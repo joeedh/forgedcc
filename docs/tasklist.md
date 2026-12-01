@@ -8,7 +8,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 
 | # | Plan | Strategy | Depends on | State |
 |---|---|---|---|---|
-| S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | planning |
+| S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | pressure-tested (waiting on UberTopo's push) |
 | S2 | Slang to WGSL through Dawn | §9 | S3 | todo (after S3's report) |
 | S4 | What of sculptcore's `gpu/` interface to keep | §8 | — | todo (after S3's report) |
 | C2 | Backend interface, Dawn backend, offscreen PBR | §8 | S2, S4 | todo |
