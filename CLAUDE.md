@@ -11,6 +11,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `docs/plans/2026-12-01-dcc-host-integration-strategy.md` ("the strategy"). Plans here cite it by
   section. Where it is wrong, tell the coredcc session ("forge-planner") so it is corrected there;
   don't fork it.
+- **Naming (owner, 2026-12-01):** a *kit* is the unit that registers things under one id (the strategy's former
+  "addon"; coredcc's `Kit`, `KitManifest`). An *addon* is only an N-API `.node` file, such as `forgedcc.node`.
+  coredcc's `docs/naming.md` defines kit, addon and extension.
 - This repository's session owns Track C (build, the one native image, GPU backends, renderer,
   neutral scene blocks, shading networks) and Track D (path.ux changes), strategy §14.
 
