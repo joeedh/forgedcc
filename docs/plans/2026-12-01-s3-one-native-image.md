@@ -250,6 +250,13 @@ After S3 (2026-12-01): findings, and one question.
 - litestl's write guard default reads `CMAKE_BUILD_TYPE`, which a multi-config generator leaves empty.
 
 ## For forge-planner (coredcc)
+Answered by forge-planner, 2026-12-01: all three are being done on a coredcc branch, together with a fix for `/WX`.
+- coredcc's targets will mark litestl's include roots `SYSTEM` for themselves only, so the refusal of
+  `COREDCC_LITESTL_SYSTEM=OFF` with `COREDCC_WERROR=ON` goes away. forgedcc then turns `COREDCC_WERROR` on, and
+  `warning_probe` and `status_nodiscard` register.
+- A litestl headers cleanup is not needed for that; forgedcc holds it.
+- forge-planner messages the coredcc master commit after its gate and CI.
+
 Not blocking S3. forgedcc works around each one in its own CMake or tools.
 1. `coredcc_napi_addon()` can't be called from another project: it names `delay_load.cc` through
    `PROJECT_SOURCE_DIR`. `CMAKE_CURRENT_FUNCTION_LIST_DIR` (CMake 3.17) would fix it.
@@ -380,7 +387,27 @@ RTTI off. Run on 2026-12-01 with clang-cl 22.1.3 (VS 18), CMake 4.3.1 and Node 2
   Slang.
 - Nothing in S3 changes the order of work or the decisions in §16.
 
+### After the outcome (2026-12-01)
+- **Pin coupling resolved (finding 2).** ubertopo-1 agreed that forgedcc may build against a coredcc that contains
+  `UBERTOPO_COREDCC_TAG`, with UberTopo's dcc tests in forgedcc's build deciding. The configure check is now
+  `git merge-base --is-ancestor <tag> HEAD`, and it clears the cached tag first so UberTopo's current default
+  applies.
+- **Pins moved:**
+  - coredcc PRs #3 and #6 (the rebased #5) were rebase-merged, so forgedcc's coredcc moved to master `61c573e`.
+    Its `source/`, `tests/` and `cmake/` are identical to `860deee`'s.
+  - UberTopo's local head is `ef9742d`, which tags `61c573e`.
+- **`/WX` (finding 3):** coredcc fixes it on its side (above). The litestl PR is on hold.
+- **The release run on the new pins:** 258 of 259. `testapp_napi` (coredcc's NW.js test app on coredcc's own
+  addon) failed once, in "a quit with an open document": NW.js exited with code `null`, not 0, while four tests ran
+  at once. It passed 3 of 3 alone, and passed in the run on `860deee`, whose `apps/` and `tests/` are identical.
+  A flake under load in coredcc's test, reported to forge-planner.
+- **`s3.mjs` takes a lock now.** Two runs at once broke each other: one initialized coredcc's `extern/litestl` while
+  the other's tests read it (`docs/debugging.md`).
+
 ### Steps not yet done
+- When forge-planner's coredcc change lands: move `extern/coredcc` to it (allowed now, since it contains
+  UberTopo's tag), turn `COREDCC_WERROR` on, and expect `warning_probe` and `status_nodiscard` to register and the
+  four "second litestl" tests to pass without coredcc's own `extern/litestl`.
 - Commit the `extern/UberTopo` gitlink once ubertopo-1 pushes, then turn CI's push and pull-request triggers on, and
   run MSVC there.
 - Send the requests below to forge-planner and ubertopo-1.

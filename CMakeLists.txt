@@ -54,6 +54,9 @@ set(UT_LITESTL_TESTS OFF CACHE BOOL "" FORCE)
 set(COREDCC_NAPI ON CACHE BOOL "" FORCE)
 # UberTopo forces COREDCC_LITESTL_SYSTEM off, and coredcc refuses /WX with it.
 set(COREDCC_WERROR OFF CACHE BOOL "" FORCE)
+# Only checked here, never cloned: clear it so that UberTopo's current default applies, not the
+# one cached when the build folder was first configured.
+unset(UBERTOPO_COREDCC_TAG CACHE)
 
 add_subdirectory(extern/UberTopo)
 
@@ -63,11 +66,13 @@ get_filename_component(_forgedcc_seen "${coredcc_SOURCE_DIR}" ABSOLUTE)
 if(NOT _forgedcc_seen STREQUAL _forgedcc_coredcc)
   message(FATAL_ERROR "coredcc came from '${coredcc_SOURCE_DIR}', not extern/coredcc")
 endif()
-execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY "${_forgedcc_coredcc}"
-  OUTPUT_VARIABLE _forgedcc_coredcc_head OUTPUT_STRIP_TRAILING_WHITESPACE)
-if(NOT _forgedcc_coredcc_head STREQUAL UBERTOPO_COREDCC_TAG)
-  message(FATAL_ERROR "extern/coredcc is at ${_forgedcc_coredcc_head}, but UberTopo is tested "
-    "against ${UBERTOPO_COREDCC_TAG} (UBERTOPO_COREDCC_TAG). Move the submodule to it.")
+# extern/coredcc may be newer than UberTopo's tag, but must contain it: UberTopo's dcc tests,
+# built and run here, decide whether the newer coredcc works (agreed with UberTopo, 2026-12-01).
+execute_process(COMMAND git merge-base --is-ancestor "${UBERTOPO_COREDCC_TAG}" HEAD
+  WORKING_DIRECTORY "${_forgedcc_coredcc}" RESULT_VARIABLE _forgedcc_contains)
+if(NOT _forgedcc_contains EQUAL 0)
+  message(FATAL_ERROR "extern/coredcc doesn't contain ${UBERTOPO_COREDCC_TAG}, the coredcc UberTopo "
+    "is tested against (UBERTOPO_COREDCC_TAG). Move the submodule to it or past it.")
 endif()
 foreach(_t binding_napi coredcc_bind_napi ubertopo_dcc)
   if(NOT TARGET ${_t})

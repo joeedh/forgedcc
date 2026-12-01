@@ -30,3 +30,12 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   `CMAKE_COMMAND` in `CMakeCache.txt`), as `tools/s3.mjs` does. coredcc's `docs/building.md` notes the same for
   label patterns.
 - **How to spot it next time:** the error names the second alternative of the pattern as a command.
+
+### S3 tests fail with "does not contain a CMakeLists.txt" in coredcc's extern/litestl
+- **Symptom:** `host_litestl_config_*` and `spike_napi` fail, and the report says coredcc's own `extern/litestl`
+  was already initialized.
+- **Cause:** two `tools/s3.mjs` runs at once. One initialized coredcc's `extern/litestl` (its second pass) while the
+  other's tests were reading it half cloned.
+- **Fix:** `s3.mjs` takes a lock (`build/s3/s3.lock`) and refuses to start while another run holds it.
+- **How to spot it next time:** a run whose report says "initialized" at the start, when the previous one
+  deinitialized it.

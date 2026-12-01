@@ -39,6 +39,25 @@ const config = preset.endsWith('-debug') ? 'Debug' : 'RelWithDebInfo'
 const buildDir = path.join(root, 'build', configure)
 const out = path.join(root, 'build', 's3')
 mkdirSync(out, {recursive: true})
+/* One run at a time: a run initializes coredcc's own extern/litestl, which another run's tests
+ * would then see half cloned. */
+const lock = path.join(out, 's3.lock')
+try {
+  writeFileSync(lock, `${process.pid} ${preset}\n`, {flag: 'wx'})
+} catch {
+  const [pid, other] = readFileSync(lock, 'utf8').trim().split(' ')
+  let alive = false
+  try {
+    process.kill(Number(pid), 0)
+    alive = true
+  } catch {}
+  if (alive) {
+    console.error(`[s3] another run (${other}, pid ${pid}) holds ${path.relative(root, lock)}; wait for it`)
+    process.exit(1)
+  }
+  writeFileSync(lock, `${process.pid} ${preset}\n`)
+}
+process.on('exit', () => rmSync(lock, {force: true}))
 const log = path.join(out, `${preset}.log`)
 writeFileSync(log, '')
 const coredcc = path.join(root, 'extern', 'coredcc')

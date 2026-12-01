@@ -21,8 +21,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `860deee` | PR #5 `ubertopo/collection-find` (on PR #3); the PR has since been rebased to `a749120` | UberTopo's `UBERTOPO_COREDCC_TAG`; configure refuses any other |
-| UberTopo | `bbaca1c` | `delegated-undo` | the dcc adapter. **Not committed yet:** not pushed; fetched from the local `C:\dev\UberTopo` for the local runs |
+| coredcc | `61c573e` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks it); PRs #3 and #6 merged |
+| UberTopo | `ef9742d` | `delegated-undo` | the dcc adapter; tags coredcc `61c573e`. **Not committed yet:** not pushed; fetched from the local `C:\dev\UberTopo` for the local runs |
 | litestl | `4343bc1` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
