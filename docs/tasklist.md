@@ -1,0 +1,29 @@
+# Task list
+
+The plans of Tracks C and D (strategy §14) and their state. `docs/index.md` lists all documentation.
+
+States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`.
+
+## Plans
+
+| # | Plan | Strategy | Depends on | State |
+|---|---|---|---|---|
+| S3 | One native image as a `.node` | §5, §14 C1 | — | planning |
+| S2 | Slang to WGSL through Dawn | §9 | S3 | todo (after S3's report) |
+| S4 | What of sculptcore's `gpu/` interface to keep | §8 | — | todo (after S3's report) |
+| C2 | Backend interface, Dawn backend, offscreen PBR | §8 | S2, S4 | todo |
+| C3 | Neutral material, light and camera blocks | §4, §6 | A1 | todo |
+| C4 | Shading networks | §8 | A6 | todo |
+| D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo |
+
+## Pins
+What forgedcc builds against. Updated whenever a submodule's gitlink moves.
+
+| Repository | Commit | Branch | Why |
+|---|---|---|---|
+
+## Process
+- Plans go in `docs/plans/`, are committed, and are pressure-tested by a fresh agent before work starts.
+- Requests to another repository are written in the plan under a heading naming that session, and the
+  session is messaged with a pointer.
+- Work is on master until parallel worktrees start; after that, every change is a branch and a PR.
