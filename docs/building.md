@@ -1,0 +1,65 @@
+# Building and testing
+
+Only Windows is built and tested so far. What the build is, and why: [S3](plans/2026-12-01-s3-one-native-image.md).
+
+## What you need
+- **Visual Studio 18** with the C++ and clang-cl components. `tools\devshell.cmd <command>` runs a command in
+  its environment (cl, clang-cl, CMake, Ninja). From Git Bash set `MSYS_NO_PATHCONV=1`, or use PowerShell.
+- **Submodules, not recursive:**
+  ```
+  git submodule update --init extern/UberTopo extern/coredcc
+  git -C extern/UberTopo submodule update --init source/litestl
+  ```
+  UberTopo's litestl is the image's one litestl. coredcc's own `extern/litestl` stays uninitialized; `tools/s3.mjs`
+  initializes it only for the four coredcc tests that need it.
+- **The node-api headers:** `node tools/install-node-api.mjs` (into `build/deps/node-api-headers`).
+- **Node 24 and pnpm** for the script tests: `npm ci` in `tests/node`, and in the coredcc submodule `npm ci` in
+  `tests/wasm` and `pnpm install` in `apps/testapp`. `tools/s3.mjs` does all three.
+- **The build cache:** `node tools/cache.mjs setup` once (see "Build cache").
+
+## Presets
+`native-clang` (clang-cl) and `native-msvc`, Ninja Multi-Config, with `-debug` and `-release` (RelWithDebInfo)
+build and test presets. The build folder is `build/<configure preset>`.
+- Configure: `tools\devshell.cmd cmake --preset native-clang`
+- Build: `tools\devshell.cmd cmake --build build/native-clang --config Debug -j 4`. Keep `-j` modest: other
+  repositories build on this machine.
+- Only forgedcc.node: add `--target forgedcc_napi`. It is `build/native-clang/source/forgedcc/<config>/forgedcc.node`.
+- Test: `tools\devshell.cmd ctest --preset native-clang-debug`. One test: add `-R forgedcc_smoke`.
+  - A `-R` pattern with `|` can't go through `devshell.cmd` (cmd.exe makes it a pipe). Run the `ctest.exe` beside
+    the configured CMake directly, as `tools/s3.mjs` does.
+  - In Debug, leave out UberTopo's slow tests: `-LE long`.
+
+## S3: the whole run
+`node tools/s3.mjs <preset> [--jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
+tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.
+- A test that didn't run is a failure, and the required tests must exist (as coredcc's gate judges).
+- It runs the FP report, `node tools/fp-report.mjs build/native-clang <Debug|RelWithDebInfo>`: every group of
+  TUs has UberTopo's FP flags (or a stricter no-contraction), no `/arch:` or `-march`, no `CL`/`_CL_`, and no TU
+  from coredcc's own litestl.
+- It checks that the coredcc submodule is clean afterwards.
+
+## What the configuration does
+The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc from `extern/coredcc`.
+- Exceptions and RTTI are off for every target.
+- Variables for the subprojects are cache variables with `FORCE`: UberTopo and litestl run with policy CMP0126
+  OLD, which drops a parent's normal variable on the first configure.
+- Configuring stops if coredcc didn't come from `extern/coredcc`, or if `extern/coredcc` isn't at UberTopo's
+  `UBERTOPO_COREDCC_TAG`. Move both together.
+- `LITESTL_WRITE_GUARD` is on in both configurations (litestl's own default reads `CMAKE_BUILD_TYPE`, which
+  Multi-Config leaves empty).
+- About 10,000 warnings come from litestl's headers: coredcc's `/W4` sees them because UberTopo's layout turns
+  `COREDCC_LITESTL_SYSTEM` off. They are expected.
+
+## Build cache
+Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with named-pipe support on the `PATH`.
+- `node tools/cache.mjs setup`, `stats`, `zero` and `stop`. **Never run `sccache` by hand:** a server started
+  without these settings has no base directories, and one started without the pipe is a TCP server.
+- The cache is `C:\dev\.forgedcc-cache`, with its own pipe; the tools are ported from coredcc's
+  (coredcc `docs/debugging.md`, "Build cache and worktrees").
+- Run `setup` again after adding or removing a worktree.
+- Configure prints `forgedcc: using the build cache`, or why not.
+
+## CI
+`.github/workflows/ci.yml` runs `tools/s3.mjs` on GitHub's Windows runners, one job per preset
+(`native-clang-debug`, `native-clang-release`, `native-msvc-release`). It is manual (`gh workflow run ci`) until the
+UberTopo submodule's commit is pushed.

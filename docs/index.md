@@ -1,5 +1,8 @@
 # forgedcc documentation
 
+## Guides
+- [Building and testing](building.md): prerequisites, presets, the S3 run, the build cache, CI.
+
 ## State
 - [Task list](tasklist.md): the plans, their state, and the pins forgedcc builds against.
 - [Debugging](debugging.md): problems that took effort to find, and techniques worth reusing.
