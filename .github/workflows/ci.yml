@@ -1,0 +1,57 @@
+# S3's run on GitHub: `node tools/s3.mjs <preset>`, one job per preset
+# (docs/plans/2026-12-01-s3-one-native-image.md). Versions and runner as coredcc's ci.yml.
+# Manual only until the extern/UberTopo gitlink is committed (it waits on UberTopo's push);
+# then push and pull_request are switched on.
+name: ci
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24
+  PNPM_VERSION: 12.15.0
+
+jobs:
+  s3:
+    name: ${{ matrix.preset }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [native-clang-debug, native-clang-release, native-msvc-release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Not recursive: coredcc's own extern/litestl stays out (one litestl in the image).
+      - name: Submodules
+        run: |
+          git submodule update --init extern/UberTopo extern/coredcc
+          git -C extern/UberTopo submodule update --init source/litestl
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Compiler versions
+        run: |
+          tools\devshell.cmd where cl clang-cl cmake ninja
+          tools\devshell.cmd clang-cl --version
+      - name: Install the node-api headers
+        run: node tools/install-node-api.mjs
+      - name: Install pnpm
+        run: npm install --global pnpm@$env:PNPM_VERSION
+      - name: S3
+        run: node tools/s3.mjs ${{ matrix.preset }} --jobs 4
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.preset }}
+          path: build/s3
