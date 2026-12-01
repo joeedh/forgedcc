@@ -194,6 +194,12 @@ for (const [g, re] of Object.entries(groups)) {
 }
 for (const p of problems) note(`  FAILED ${p}`)
 
+/* test_dcc_guard's death cases compile only with the write guard (litestl AUTO: Debug). */
+const guardTu = JSON.parse(readFileSync(path.join(buildDir, 'compile_commands.json'), 'utf8')).find(
+  (e) => /test_dcc_guard\.cc$/.test(e.file) && e.output.includes(`/${config}/`))
+const guard = /LITESTL_WRITE_GUARD=(\d)/.exec(guardTu?.command ?? '')?.[1]
+note(`write guard in ${config}: ${guard === '1' ? 'on (test_dcc_guard ran its death cases)' : guard === '0' ? 'off (test_dcc_guard has no death cases here)' : 'unknown'}`)
+
 const fp = fpReport(buildDir, config)
 for (const line of fp.lines) note(line)
 

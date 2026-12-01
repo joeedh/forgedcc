@@ -46,8 +46,9 @@ endif()
 set(LITESTL_NODE_API_HEADERS "${_forgedcc_napi_headers}" CACHE PATH "" FORCE)
 set(COREDCC_NODE_API_HEADERS "${_forgedcc_napi_headers}" CACHE PATH "" FORCE)
 set(UBERTOPO_COREDCC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/extern/coredcc" CACHE PATH "" FORCE)
-# litestl's default reads CMAKE_BUILD_TYPE, which a multi-config generator leaves empty.
-set(LITESTL_WRITE_GUARD ON CACHE BOOL "" FORCE)
+# The write guard in Debug only (litestl's AUTO, a generator expression, so Multi-Config gets it).
+# FORCE: a build folder from before litestl ef4af79 has ON cached.
+set(LITESTL_WRITE_GUARD AUTO CACHE STRING "" FORCE)
 set(UBERTOPO_COREDCC ON CACHE BOOL "" FORCE)
 set(UBERTOPO_COREDCC_TESTS ON CACHE BOOL "" FORCE)
 set(UT_LITESTL_TESTS OFF CACHE BOOL "" FORCE)

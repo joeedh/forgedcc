@@ -35,7 +35,8 @@ build and test presets. The build folder is `build/<configure preset>`.
 tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.
 - A test that didn't run is a failure, and the required tests must exist (as coredcc's gate judges).
 - It runs the FP report, `node tools/fp-report.mjs build/native-clang <Debug|RelWithDebInfo>`: every group of
-  TUs has UberTopo's FP flags (or a stricter no-contraction), no `/arch:` or `-march`, no `CL`/`_CL_`, and no TU
+  TUs has UberTopo's FP flags (or a stricter no-contraction; forgedcc's root copies UberTopo's own
+  options), no `/arch:` or `-march`, no `CL`/`_CL_`, and no TU
   from coredcc's own litestl.
 - It checks that the coredcc submodule is clean afterwards.
 
@@ -46,8 +47,7 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
   OLD, which drops a parent's normal variable on the first configure.
 - Configuring stops if coredcc didn't come from `extern/coredcc`, or if `extern/coredcc` isn't at UberTopo's
   `UBERTOPO_COREDCC_TAG`. Move both together.
-- `LITESTL_WRITE_GUARD` is on in both configurations (litestl's own default reads `CMAKE_BUILD_TYPE`, which
-  Multi-Config leaves empty).
+- `LITESTL_WRITE_GUARD` is `AUTO`: on in Debug, off in RelWithDebInfo. `test_dcc_guard`'s death cases run in Debug.
 - `COREDCC_WERROR` is on: coredcc's and forgedcc's targets build with `/W4 /WX`. coredcc marks litestl's include
   roots `SYSTEM` for its own targets (since coredcc `d8eec30`), although UberTopo's layout turns
   `COREDCC_LITESTL_SYSTEM` off.

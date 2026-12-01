@@ -1,7 +1,7 @@
 # S3: one native image as a `.node`
 
-- Status: done locally, 2026-12-01 (see "Outcome" at the end). The UberTopo gitlink and CI wait on UberTopo's
-  push. Draft 2 was revised after one pressure test.
+- Status: done, 2026-12-01 (see "Outcome" at the end). CI is green on all three presets, MSVC included.
+  Draft 2 was revised after one pressure test.
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §5 ("One native image") and §14
   (spike S3, Track C step 1).
@@ -418,8 +418,25 @@ RTTI off. Run on 2026-12-01 with clang-cl 22.1.3 (VS 18), CMake 4.3.1 and Node 2
 - **`s3.mjs` runs ctest with the VS environment** (captured from `devshell.cmd`, without `cmd.exe` in between).
   `host_litestl_werror` configures a project inside ctest and needs ninja on the `PATH`.
 
+- **UberTopo pushed; CI on.** `extern/UberTopo` was committed at `ef9742d`, and CI's push and pull-request
+  triggers were switched on. The first GitHub run (`46761654476`) passed all three presets: `native-clang-debug`,
+  `native-clang-release` and **`native-msvc-release`, the first MSVC build of the image**.
+- **UberTopo acted on findings 4 and the write-guard note** (litestl PR #23, merged as `ef4af79`):
+  - under clang-cl, UberTopo and litestl use `/clang:-ffp-contract=off` instead of `/fp:precise`;
+  - litestl's `LITESTL_WRITE_GUARD` is `AUTO` by default, a generator expression, so Multi-Config Debug gets it.
+- **forgedcc follows:**
+  - its root copies UberTopo's own directory compile options and definitions for forgedcc's targets, instead of
+    restating `/fp:precise`;
+  - `LITESTL_WRITE_GUARD` is `AUTO`, so the release addon carries no guard;
+  - `s3.mjs` reports whether the guard was compiled in.
+- **The pins now:** UberTopo `95a3b1f`, litestl master `ef4af79`, coredcc master `b905577` (whose only change
+  after `fa5278c` passes `CMAKE_MAKE_PROGRAM` to `host_litestl_werror`). Locally:
+  - release: 262 of 262, guard off;
+  - Debug: 257 of 257 without `long`, guard on, so `test_dcc_guard` ran its death cases;
+  - every TU has `/clang:-ffp-contract=off`, and the FP report passes.
+
 ### Steps not yet done
-- Commit the `extern/UberTopo` gitlink when ubertopo-1 pushes, turn CI's triggers on, and run MSVC there.
+- None for S3. S2 and S4 wait for the owner.
 - Commit the `extern/UberTopo` gitlink once ubertopo-1 pushes, then turn CI's push and pull-request triggers on, and
   run MSVC there.
 - Send the requests below to forge-planner and ubertopo-1.
