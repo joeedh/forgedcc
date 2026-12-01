@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// Spike S3 (docs/plans/2026-12-01-s3-one-native-image.md): configures, builds and tests one preset of
+// the one native image, and writes build/s3/<preset>.txt.
+//
+//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--jobs N] [--skip-build] [--skip-deps]
+//
+// - Installs the script tests' dependencies: tests/node (npm ci), and in the coredcc submodule
+//   tests/wasm (npm ci) and apps/testapp (pnpm install). Those write only ignored files there; the
+//   run checks that the submodule's `git status` stays clean.
+// - Waits for 6 GB of free memory before building (other repositories build on this machine).
+// - Judges ctest's JUnit as coredcc's gate does: a test that didn't run is a failure, and the
+//   required tests must exist. Debug leaves out the label `long` (UberTopo's, too slow there).
+// - The tests that use coredcc's own extern/litestl run first without it, and then, if they failed,
+//   again with it initialized at coredcc's gitlink. The report says which.
+import {spawnSync} from 'node:child_process'
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {freemem} from 'node:os'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {parseArgs} from 'node:util'
+import {fpReport} from './fp-report.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const {values: opts, positionals} = parseArgs({
+  allowPositionals: true,
+  options: {
+    jobs: {type: 'string', default: '4'},
+    'skip-build': {type: 'boolean', default: false},
+    'skip-deps': {type: 'boolean', default: false},
+  },
+})
+const preset = positionals[0]
+if (!/^native-(clang|msvc)-(debug|release)$/.test(preset ?? '')) {
+  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--jobs N] [--skip-build] [--skip-deps]')
+  process.exit(2)
+}
+const configure = preset.replace(/-(debug|release)$/, '')
+const config = preset.endsWith('-debug') ? 'Debug' : 'RelWithDebInfo'
+const buildDir = path.join(root, 'build', configure)
+const out = path.join(root, 'build', 's3')
+mkdirSync(out, {recursive: true})
+const log = path.join(out, `${preset}.log`)
+writeFileSync(log, '')
+const coredcc = path.join(root, 'extern', 'coredcc')
+
+/* Tests that need coredcc's own extern/litestl (the plan, "What exists"). */
+const SECOND_LITESTL = ['host_litestl_config_werror_ON', 'host_litestl_config_werror_OFF', 'spike_napi', 'testapp_napi']
+const REQUIRED = ['napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'test_dcc_build',
+  'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
+
+const report = []
+const note = (line) => {
+  console.log(`[s3] ${line}`)
+  report.push(line)
+}
+
+function run(exe, args, {cwd = root, devshell = false, allowFail = false} = {}) {
+  const [cmd, list] = devshell ? ['cmd.exe', ['/c', path.join(root, 'tools', 'devshell.cmd'), exe, ...args]] : [exe, args]
+  /* The build cache's launcher sets these itself; the caller's would be for another server. */
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^SCCACHE_/i.test(k)))
+  env.MSYS_NO_PATHCONV = '1'
+  const r = spawnSync(cmd, list, {cwd, env, encoding: 'utf8', maxBuffer: 1 << 28, shell: !devshell && process.platform === 'win32'})
+  const text = (r.stdout ?? '') + (r.stderr ?? '')
+  writeFileSync(log, `\n> ${exe} ${args.join(' ')}\n${text}`, {flag: 'a'})
+  if (r.status !== 0 && !allowFail) {
+    console.error(text.split('\n').slice(-40).join('\n'))
+    throw new Error(`${exe} ${args.slice(0, 3).join(' ')} exited ${r.status} (log: ${path.relative(root, log)})`)
+  }
+  return {status: r.status, text}
+}
+
+function waitForMemory() {
+  const need = 6 * 1024 ** 3
+  for (;;) {
+    const free = freemem()
+    if (free >= need) return
+    console.log(`[s3] ${(free / 1024 ** 3).toFixed(1)} GB free, waiting for 6`)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000)
+  }
+}
+
+const unescape = (s) =>
+  s.replace(/&(lt|gt|quot|apos|amp);/g, (_, e) => ({lt: '<', gt: '>', quot: '"', apos: "'", amp: '&'})[e])
+
+/** Each test's status in a ctest JUnit file: "run" passed, "notrun" skipped or missing, "fail". */
+function statuses(junitFile) {
+  const map = new Map()
+  for (const [, attrs] of readFileSync(junitFile, 'utf8').matchAll(/<testcase\b([^>]*)>/g)) {
+    const of = (key) => unescape(new RegExp(`\\b${key}="([^"]*)"`).exec(attrs)?.[1] ?? '')
+    map.set(of('name'), of('status') || 'no status')
+  }
+  return map
+}
+
+function ctest(junit, extra) {
+  rmSync(junit, {force: true})
+  run('ctest', ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', '4', '--output-junit', junit, ...extra],
+    {devshell: true, allowFail: true})
+  if (!existsSync(junit)) throw new Error(`ctest wrote no results (log: ${path.relative(root, log)})`)
+  return statuses(junit)
+}
+
+const t0 = Date.now()
+if (!opts['skip-deps']) {
+  run('npm', ['ci', '--no-audit', '--no-fund'], {cwd: path.join(root, 'tests', 'node')})
+  run('npm', ['ci', '--no-audit', '--no-fund'], {cwd: path.join(coredcc, 'tests', 'wasm')})
+  run('pnpm', ['install', '--frozen-lockfile'], {cwd: path.join(coredcc, 'apps', 'testapp')})
+}
+
+if (!opts['skip-build']) {
+  run('cmake', ['--preset', configure], {devshell: true})
+  waitForMemory()
+  const b0 = Date.now()
+  run('cmake', ['--build', buildDir, '--config', config, '-j', opts.jobs], {devshell: true})
+  note(`build: ${((Date.now() - b0) / 60000).toFixed(1)} min with ${opts.jobs} jobs`)
+}
+
+const addon = path.join(buildDir, 'source', 'forgedcc', config, 'forgedcc.node')
+note(`forgedcc.node: ${existsSync(addon) ? `${(readFileSync(addon).length / 1024 ** 2).toFixed(1)} MB` : 'MISSING'}`)
+
+/* 1. Everything, with coredcc's own extern/litestl as the plan leaves it: uninitialized. */
+const exclude = config === 'Debug' ? ['-LE', 'long'] : []
+if (exclude.length) note('Debug: the label `long` is left out (UberTopo: test_daylit_road is near its limit in Debug)')
+const tests = ctest(path.join(out, `${preset}.xml`), exclude)
+const second = existsSync(path.join(coredcc, 'extern', 'litestl', 'CMakeLists.txt'))
+note(`coredcc's own extern/litestl: ${second ? 'initialized (a second checkout, not in the image)' : 'uninitialized'}`)
+
+/* 2. If tests that need it failed, again with it, alone. */
+const needed = SECOND_LITESTL.filter((n) => tests.has(n) && tests.get(n) !== 'run')
+if (needed.length && !second) {
+  note(`without coredcc's own litestl: ${needed.map((n) => `${n} ${tests.get(n)}`).join(', ')}`)
+  run('git', ['-C', coredcc, 'submodule', 'update', '--init', 'extern/litestl'])
+  const again = ctest(path.join(out, `${preset}-second-litestl.xml`), ['-R', `^(${needed.join('|')})$`])
+  for (const n of needed) tests.set(n, again.get(n) ?? 'missing')
+  note(`with it (coredcc's gitlink, a second litestl checkout used by these tests only): ${needed.map((n) => `${n} ${tests.get(n)}`).join(', ')}`)
+}
+
+/* The judgement. */
+const groups = {forgedcc: /^forgedcc_/, 'coredcc N-API': /napi/, 'UberTopo dcc': /^test_dcc_/}
+const problems = []
+for (const [name, status] of tests) if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
+for (const name of REQUIRED) if (!tests.has(name)) problems.push(`${name}: there is no such test`)
+note(`tests: ${[...tests.values()].filter((s) => s === 'run').length} of ${tests.size} passed`)
+for (const [g, re] of Object.entries(groups)) {
+  const names = [...tests.keys()].filter((n) => re.test(n))
+  note(`  ${g}: ${names.filter((n) => tests.get(n) === 'run').length} of ${names.length}`)
+}
+for (const p of problems) note(`  FAILED ${p}`)
+
+const fp = fpReport(buildDir, config)
+for (const line of fp.lines) note(line)
+
+const dirty = run('git', ['-C', coredcc, 'status', '--porcelain', '--ignore-submodules=none']).text.trim()
+note(dirty ? `coredcc submodule: NOT clean after the run:\n${dirty}` : 'coredcc submodule: clean after the run')
+
+const failed = problems.length > 0 || fp.failures.length > 0 || dirty !== ''
+note(`took ${((Date.now() - t0) / 60000).toFixed(1)} min; S3 ${preset}: ${failed ? 'FAILED' : 'passed'}`)
+writeFileSync(path.join(out, `${preset}.txt`), report.join('\n') + '\n')
+process.exit(failed ? 1 : 0)
