@@ -8,7 +8,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 
 | # | Plan | Strategy | Depends on | State |
 |---|---|---|---|---|
-| S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | done locally (UberTopo gitlink and CI wait on its push) |
+| S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | done; MSVC waits on CI |
 | S2 | Slang to WGSL through Dawn | §9 | S3 | todo (after S3's report) |
 | S4 | What of sculptcore's `gpu/` interface to keep | §8 | — | todo (after S3's report) |
 | C2 | Backend interface, Dawn backend, offscreen PBR | §8 | S2, S4 | todo |
@@ -21,8 +21,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `61c573e` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks it); PRs #3 and #6 merged |
-| UberTopo | `ef9742d` | `delegated-undo` | the dcc adapter; tags coredcc `61c573e`. **Not committed yet:** not pushed; fetched from the local `C:\dev\UberTopo` for the local runs |
+| coredcc | `fa5278c` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (`61c573e`; configure checks it); `/WX` with a host's litestl, and the three S3 requests |
+| UberTopo | `ef9742d` | `delegated-undo` (pushed 2026-12-01) | the dcc adapter; its `UBERTOPO_COREDCC_TAG` is coredcc `61c573e` |
 | litestl | `4343bc1` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 

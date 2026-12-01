@@ -10,8 +10,9 @@ Only Windows is built and tested so far. What the build is, and why: [S3](plans/
   git submodule update --init extern/UberTopo extern/coredcc
   git -C extern/UberTopo submodule update --init source/litestl
   ```
-  UberTopo's litestl is the image's one litestl. coredcc's own `extern/litestl` stays uninitialized; `tools/s3.mjs`
-  initializes it only for the four coredcc tests that need it.
+  UberTopo's litestl is the image's one litestl. coredcc's own `extern/litestl` stays uninitialized: since coredcc
+  `d8eec30` its tests take litestl from the build. (If one of them fails, `tools/s3.mjs` retries it with that
+  litestl initialized and says so.)
 - **The node-api headers:** `node tools/install-node-api.mjs` (into `build/deps/node-api-headers`).
 - **Node 24 and pnpm** for the script tests: `npm ci` in `tests/node`, and in the coredcc submodule `npm ci` in
   `tests/wasm` and `pnpm install` in `apps/testapp`. `tools/s3.mjs` does all three.
@@ -47,8 +48,9 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
   `UBERTOPO_COREDCC_TAG`. Move both together.
 - `LITESTL_WRITE_GUARD` is on in both configurations (litestl's own default reads `CMAKE_BUILD_TYPE`, which
   Multi-Config leaves empty).
-- About 10,000 warnings come from litestl's headers: coredcc's `/W4` sees them because UberTopo's layout turns
-  `COREDCC_LITESTL_SYSTEM` off. They are expected.
+- `COREDCC_WERROR` is on: coredcc's and forgedcc's targets build with `/W4 /WX`. coredcc marks litestl's include
+  roots `SYSTEM` for its own targets (since coredcc `d8eec30`), although UberTopo's layout turns
+  `COREDCC_LITESTL_SYSTEM` off.
 
 ## Build cache
 Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with named-pipe support on the `PATH`.
@@ -61,5 +63,5 @@ Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with
 
 ## CI
 `.github/workflows/ci.yml` runs `tools/s3.mjs` on GitHub's Windows runners, one job per preset
-(`native-clang-debug`, `native-clang-release`, `native-msvc-release`). It is manual (`gh workflow run ci`) until the
-UberTopo submodule's commit is pushed.
+(`native-clang-debug`, `native-clang-release`, `native-msvc-release`). It runs for each push to master and each pull request,
+unless only documentation changed, and by hand with `gh workflow run ci`.

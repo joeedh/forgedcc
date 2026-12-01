@@ -404,10 +404,22 @@ RTTI off. Run on 2026-12-01 with clang-cl 22.1.3 (VS 18), CMake 4.3.1 and Node 2
 - **`s3.mjs` takes a lock now.** Two runs at once broke each other: one initialized coredcc's `extern/litestl` while
   the other's tests read it (`docs/debugging.md`).
 
+- **coredcc's three fixes and `/WX`, checked in UberTopo's real layout:**
+  - coredcc `d8eec30`: with `COREDCC_WERROR` on, exactly one coredcc TU failed: `bvh/kernels.cc`, with
+    `-Woverriding-option`. UberTopo's `/fp:precise` and the file's own `/clang:-ffp-contract=off` clash under
+    clang-cl. Reported; coredcc `fa5278c` fixed it, and coredcc's `host_litestl_werror` now builds with
+    `/fp:precise` everywhere, so coredcc catches this class itself.
+  - coredcc `fa5278c`, `COREDCC_WERROR` on: **262 of 262**, release.
+    - `compile_fail_` and `compile_ok_` for `warning_probe` and `status_nodiscard` register and pass.
+    - `host_litestl_werror`, `spike_napi` and `testapp_napi` pass with coredcc's own `extern/litestl` never
+      initialized. The image no longer needs a second litestl checkout for any test.
+    - The logs have no warnings left.
+  - forgedcc's own workaround for `delay_load.cc` is gone: `coredcc_napi_addon` works from another project.
+- **`s3.mjs` runs ctest with the VS environment** (captured from `devshell.cmd`, without `cmd.exe` in between).
+  `host_litestl_werror` configures a project inside ctest and needs ninja on the `PATH`.
+
 ### Steps not yet done
-- When forge-planner's coredcc change lands: move `extern/coredcc` to it (allowed now, since it contains
-  UberTopo's tag), turn `COREDCC_WERROR` on, and expect `warning_probe` and `status_nodiscard` to register and the
-  four "second litestl" tests to pass without coredcc's own `extern/litestl`.
+- Commit the `extern/UberTopo` gitlink when ubertopo-1 pushes, turn CI's triggers on, and run MSVC there.
 - Commit the `extern/UberTopo` gitlink once ubertopo-1 pushes, then turn CI's push and pull-request triggers on, and
   run MSVC there.
 - Send the requests below to forge-planner and ubertopo-1.

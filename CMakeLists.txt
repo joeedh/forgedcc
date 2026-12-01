@@ -52,8 +52,9 @@ set(UBERTOPO_COREDCC ON CACHE BOOL "" FORCE)
 set(UBERTOPO_COREDCC_TESTS ON CACHE BOOL "" FORCE)
 set(UT_LITESTL_TESTS OFF CACHE BOOL "" FORCE)
 set(COREDCC_NAPI ON CACHE BOOL "" FORCE)
-# UberTopo forces COREDCC_LITESTL_SYSTEM off, and coredcc refuses /WX with it.
-set(COREDCC_WERROR OFF CACHE BOOL "" FORCE)
+# coredcc's /W4 /WX on its targets (and forgedcc's): coredcc marks litestl's include roots SYSTEM
+# for its own targets, so UberTopo's COREDCC_LITESTL_SYSTEM=OFF no longer costs it /WX.
+set(COREDCC_WERROR ON CACHE BOOL "" FORCE)
 # Only checked here, never cloned: clear it so that UberTopo's current default applies, not the
 # one cached when the build folder was first configured.
 unset(UBERTOPO_COREDCC_TAG CACHE)

@@ -62,9 +62,10 @@ const log = path.join(out, `${preset}.log`)
 writeFileSync(log, '')
 const coredcc = path.join(root, 'extern', 'coredcc')
 
-/* Tests that need coredcc's own extern/litestl (the plan, "What exists"). */
-const SECOND_LITESTL = ['host_litestl_config_werror_ON', 'host_litestl_config_werror_OFF', 'spike_napi', 'testapp_napi']
-const REQUIRED = ['napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'test_dcc_build',
+/* Tests that used coredcc's own extern/litestl before coredcc d8eec30. If one fails, the run tries
+ * it again with that litestl initialized, and the report says so. */
+const SECOND_LITESTL = ['host_litestl_werror', 'spike_napi', 'testapp_napi']
+const REQUIRED = ['host_litestl_werror', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'test_dcc_build',
   'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
 
 const report = []
@@ -118,10 +119,25 @@ const ctestExe = () => {
   return path.join(path.dirname(/CMAKE_COMMAND:INTERNAL=(.*)/.exec(cache)[1].trim()), 'ctest.exe')
 }
 
+/* The VS environment, for tests that configure and build a project of their own (ninja, cl). */
+let vsEnv = null
+const devshellEnv = () => {
+  if (!vsEnv) {
+    const text = run('set', [], {devshell: true}).text
+    vsEnv = {}
+    for (const line of text.split(/\r?\n/)) {
+      const i = line.indexOf('=')
+      if (i > 0) vsEnv[line.slice(0, i)] = line.slice(i + 1)
+    }
+    for (const k of Object.keys(vsEnv)) if (/^SCCACHE_/i.test(k)) delete vsEnv[k]
+  }
+  return vsEnv
+}
+
 function ctest(junit, extra) {
   rmSync(junit, {force: true})
   const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', '4', '--output-junit', junit, ...extra],
-    {cwd: root, encoding: 'utf8', maxBuffer: 1 << 28})
+    {cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, env: devshellEnv()})
   writeFileSync(log, `\n> ctest ${extra.join(' ')}\n${(r.stdout ?? '') + (r.stderr ?? '')}`, {flag: 'a'})
   if (!existsSync(junit)) throw new Error(`ctest wrote no results (log: ${path.relative(root, log)})`)
   return statuses(junit)
@@ -167,6 +183,9 @@ const groups = {forgedcc: /^forgedcc_/, 'coredcc N-API': /napi/, 'UberTopo dcc':
 const problems = []
 for (const [name, status] of tests) if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
 const LONG = new Set(['test_dcc_random']) /* labelled long: left out in Debug */
+/* coredcc registers these only with COREDCC_WERROR. */
+if (/^COREDCC_WERROR:BOOL=ON$/m.test(readFileSync(path.join(buildDir, 'CMakeCache.txt'), 'utf8'))) REQUIRED.push('compile_fail_warning_probe', 'compile_ok_warning_probe', 'compile_fail_status_nodiscard', 'compile_ok_status_nodiscard')
+else note('COREDCC_WERROR is off: warning_probe and status_nodiscard are not registered')
 for (const name of REQUIRED) if (!tests.has(name) && !(exclude.length && LONG.has(name))) problems.push(`${name}: there is no such test`)
 note(`tests: ${[...tests.values()].filter((s) => s === 'run').length} of ${tests.size} passed`)
 for (const [g, re] of Object.entries(groups)) {

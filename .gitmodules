@@ -1,3 +1,6 @@
 [submodule "extern/coredcc"]
 	path = extern/coredcc
 	url = https://github.com/joeedh/coredcc.git
+[submodule "extern/UberTopo"]
+	path = extern/UberTopo
+	url = https://github.com/joeedh/UberTopo.git
