@@ -11,3 +11,22 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** the check, log, or tool that reveals it
 
 ## Entries
+
+### A subproject ignores a variable the root set (CMP0126)
+- **Symptom:** the first configure behaves as if a variable set in the root `CMakeLists.txt` were unset, and the
+  second configure uses it. Here, the first configure would clone coredcc from GitHub instead of using
+  `extern/coredcc`, and litestl would skip `binding_napi`.
+- **Cause:** UberTopo (`cmake_minimum_required 3.20`) and litestl (3.15) run with policy CMP0126 OLD. There, a
+  `set(X ... CACHE ...)` removes a normal variable `X` that a parent set, on the configure that creates the
+  cache entry.
+- **Fix:** the root sets every variable meant for a subproject as `CACHE ... FORCE` (`option()` variables are
+  fine: CMP0077 is NEW). Found by S3's pressure test, before it bit.
+- **How to spot it next time:** configure from an empty build folder, twice, and diff the two caches.
+
+### `ctest -R 'a|b'` runs nothing through devshell.cmd
+- **Symptom:** `'b' is not recognized as an internal or external command`, and ctest writes no results.
+- **Cause:** `tools\devshell.cmd` runs the command through `cmd.exe`, which reads `|` as a pipe.
+- **Fix:** run the `ctest.exe` beside the CMake that configured the build directly (its folder is
+  `CMAKE_COMMAND` in `CMakeCache.txt`), as `tools/s3.mjs` does. coredcc's `docs/building.md` notes the same for
+  label patterns.
+- **How to spot it next time:** the error names the second alternative of the pattern as a command.
