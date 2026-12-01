@@ -92,10 +92,18 @@ function statuses(junitFile) {
   return map
 }
 
+/* ctest beside the cmake that configured the build, run directly: through cmd.exe (devshell)
+ * a regex's | is a pipe. */
+const ctestExe = () => {
+  const cache = readFileSync(path.join(buildDir, 'CMakeCache.txt'), 'utf8')
+  return path.join(path.dirname(/CMAKE_COMMAND:INTERNAL=(.*)/.exec(cache)[1].trim()), 'ctest.exe')
+}
+
 function ctest(junit, extra) {
   rmSync(junit, {force: true})
-  run('ctest', ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', '4', '--output-junit', junit, ...extra],
-    {devshell: true, allowFail: true})
+  const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', '4', '--output-junit', junit, ...extra],
+    {cwd: root, encoding: 'utf8', maxBuffer: 1 << 28})
+  writeFileSync(log, `\n> ctest ${extra.join(' ')}\n${(r.stdout ?? '') + (r.stderr ?? '')}`, {flag: 'a'})
   if (!existsSync(junit)) throw new Error(`ctest wrote no results (log: ${path.relative(root, log)})`)
   return statuses(junit)
 }
@@ -139,7 +147,8 @@ if (needed.length && !second) {
 const groups = {forgedcc: /^forgedcc_/, 'coredcc N-API': /napi/, 'UberTopo dcc': /^test_dcc_/}
 const problems = []
 for (const [name, status] of tests) if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
-for (const name of REQUIRED) if (!tests.has(name)) problems.push(`${name}: there is no such test`)
+const LONG = new Set(['test_dcc_random']) /* labelled long: left out in Debug */
+for (const name of REQUIRED) if (!tests.has(name) && !(exclude.length && LONG.has(name))) problems.push(`${name}: there is no such test`)
 note(`tests: ${[...tests.values()].filter((s) => s === 'run').length} of ${tests.size} passed`)
 for (const [g, re] of Object.entries(groups)) {
   const names = [...tests.keys()].filter((n) => re.test(n))
