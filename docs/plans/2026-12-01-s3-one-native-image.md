@@ -1,6 +1,7 @@
 # S3: one native image as a `.node`
 
-- Status: draft 2, revised after one pressure test (see "Pressure test" at the end). Waiting on UberTopo's push.
+- Status: done locally, 2026-12-01 (see "Outcome" at the end). The UberTopo gitlink and CI wait on UberTopo's
+  push. Draft 2 was revised after one pressure test.
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §5 ("One native image") and §14
   (spike S3, Track C step 1).
@@ -237,7 +238,12 @@ The request as sent:
 2. **Not blocking S3:** a guard on `add_subdirectory(source/litestl)` (`if(NOT TARGET util)`), so a host can
    supply litestl.
 
-To report after S3 (not a request yet):
+After S3 (2026-12-01): findings, and one question.
+- UberTopo with exceptions and RTTI off: everything compiles, and its whole suite passes in RelWithDebInfo
+  (`long` included) and in Debug without `long`. Nothing broke.
+- **Question:** would UberTopo accept forgedcc building against a coredcc that *contains* `UBERTOPO_COREDCC_TAG`,
+  rather than equals it, with UberTopo's dcc tests run in forgedcc's build deciding? Otherwise forgedcc can't take
+  a coredcc change before UberTopo moves its tag (Outcome, finding 2).
 - clang-cl's `/fp:precise` is `-ffp-contract=on`. With `/arch:AVX2`, `a*b+c` compiles to `vfmadd213sd`, and
   `/clang:-ffp-contract=off` removes it (pressure test). UberTopo's "no contraction anywhere" holds under
   clang-cl only because no TU targets FMA.
@@ -296,3 +302,85 @@ ran small probes (CMake configure-only projects, clang-cl syntax checks and code
 - clang-cl's `/fp:precise` allows contraction, so the FP contract rests on no TU targeting FMA. To report to
   UberTopo after S3.
 - Request 2 to UberTopo is already done (`bbaca1c`).
+
+## Outcome
+**The answer is yes.** One image with coredcc, UberTopo and one litestl builds as `forgedcc.node`, loads under plain
+Node, and passes coredcc's whole suite under UberTopo's flags. It also passes UberTopo's suite with exceptions and
+RTTI off. Run on 2026-12-01 with clang-cl 22.1.3 (VS 18), CMake 4.3.1 and Node 24.22, against UberTopo
+`bbaca1c`, coredcc `860deee` and litestl `4343bc1`.
+
+### Results
+| | `native-clang-debug` | `native-clang-release` |
+|---|---|---|
+| Tests (ctest entries) | 254 of 254, label `long` left out | 259 of 259 |
+| forgedcc's smoke test | passed | passed |
+| coredcc N-API (`napi_load`, `spike_napi`, `napi_load_nw`, `testapp_napi`, `test_bind_napi_scan`) | 5 of 5 | 5 of 5 |
+| UberTopo `test_dcc_*` | 4 of 4 (`test_dcc_random` is `long`) | 5 of 5 |
+| FP report, one litestl | passed | passed |
+| `forgedcc.node` | 13.2 MB | 10.1 MB (debug info embedded) |
+| Build, 4 jobs, cold cache | about 785 steps | 8.8 min |
+
+- The smoke test, in plain `node` through coredcc's TS layer:
+  - `addBox` builds a cube with UberTopo's `Builder` and makes a coredcc block;
+  - a face's `weight` is set through a datapath, which runs `ubertopo.complex.set` and UberTopo's undo handler;
+  - undo and redo restore each value.
+- `test_dcc_guard` ran its death cases: `LITESTL_WRITE_GUARD=1` in both configurations.
+- FP flags, in both configurations:
+  - every TU has `/fp:precise`: 152 UberTopo, 33 litestl, 197 coredcc, 428 coredcc tests, 3 forgedcc;
+  - coredcc's `bvh/kernels.cc` also has `/clang:-ffp-contract=off`, which coredcc sets itself;
+  - no TU has `/arch:`, `-mfma` or `-march`, and no TU comes from coredcc's own litestl.
+- The coredcc submodule's `git status` is clean after each run. The installs write only ignored files there.
+
+### What isn't covered, and why
+- **`warning_probe` and `status_nodiscard`** aren't registered. They need `COREDCC_WERROR`, which coredcc refuses
+  with `COREDCC_LITESTL_SYSTEM` off, and UberTopo's layout forces that off.
+- **Four coredcc tests need coredcc's own `extern/litestl`:** `host_litestl_config_werror_ON` and `_OFF`,
+  `spike_napi` and `testapp_napi`.
+  - All four fail without it, as predicted. They pass when it is initialized at coredcc's gitlink (`c88ed58`).
+  - So they tested a second litestl *checkout*, not the image's litestl. `spike_napi` and `testapp_napi` also run
+    coredcc's own addons, not `forgedcc.node`.
+- **MSVC** is not run yet. The CI job waits on the UberTopo push.
+
+### Findings
+1. **Exceptions and RTTI off are fine for UberTopo.** It had never been built that way. All of it compiles, and
+   all of its tests pass in RelWithDebInfo, `long` ones included.
+2. **forgedcc's coredcc pin is UberTopo's.** coredcc comes into the image through UberTopo's
+   `UBERTOPO_COREDCC_DIR`, and the configure refuses a coredcc that isn't at `UBERTOPO_COREDCC_TAG`.
+   - So forgedcc can't take a coredcc change, such as Track A's steps for milestone 1, before UberTopo moves its
+     tag.
+   - forgedcc runs UberTopo's dcc tests in its own build, so the check could accept any coredcc that *contains*
+     the tag, and let those tests decide. That is not done yet; it needs UberTopo's agreement.
+3. **coredcc's `/WX` is lost in the image, and the logs carry about 10,000 warnings** (20,739 lines in the release
+   log) from litestl's headers: `-Wsign-compare`, `-Wunused-variable`, `-Wreorder-ctor`, `-Wunused-parameter`.
+   - The cause is that UberTopo's layout must turn `COREDCC_LITESTL_SYSTEM` off.
+   - The fix belongs in litestl's headers. Once they are clean at `/W4`, coredcc's `/WX` could come back in this
+     layout, and `warning_probe` and `status_nodiscard` with it. forgedcc may make that litestl PR.
+4. **clang-cl's `/fp:precise` allows FMA contraction** (`-ffp-contract=on`). UberTopo's "no contraction anywhere"
+   holds only because no TU targets FMA. coredcc's BVH kernels add `-ffp-contract=off` for that reason.
+   - Consequence for Track C: the renderer and its third-party code must never put `/arch:AVX2` (or `CL`) on
+     UberTopo's or coredcc's TUs. `fp-report.mjs` checks this on every S3 run.
+5. **The image's global flags would reach third-party code added as a subdirectory.** The root's no-exceptions
+   flags apply to everything under it.
+   - S2 must decide how Dawn and Slang come in: prebuilt, or a subdirectory with its own flags.
+   - Slang's compiler uses exceptions internally. That is fine as a prebuilt DLL behind its C API.
+6. **coredcc as a library needs three things a host must know** (requests below): `coredcc_napi_addon` from
+   another project, the node-api headers before litestl, and the tests that use coredcc's own litestl.
+7. **The pins moved twice during the spike.** coredcc PR #5 was rebased onto master (`a749120`) while UberTopo
+   still names `860deee`. The configure check catches a mismatch, and the tag is UberTopo's to move.
+
+### What S3 changes in the strategy
+- **§5, "One native image": confirmed.** The answer to UberTopo's DEC-005 ("its own addon or a combined one") is
+  combined. The layout is now concrete: the host adds UberTopo, which adds litestl and then coredcc from the host's
+  submodule.
+- **§5 should say that coredcc's `/WX` doesn't hold in the image** until litestl's headers are warning-free. That
+  is a litestl task, which forgedcc can take.
+- **§13 and §15: add the pin coupling (finding 2).** forgedcc's coredcc moves with UberTopo's tag. A coredcc change
+  that milestone 1 needs reaches forgedcc only after UberTopo moves to it, unless the check is relaxed as above.
+- **§8 and §9:** the FP constraint (finding 4) and the flags constraint (finding 5) go into S2's plan, with Dawn and
+  Slang.
+- Nothing in S3 changes the order of work or the decisions in §16.
+
+### Steps not yet done
+- Commit the `extern/UberTopo` gitlink once ubertopo-1 pushes, then turn CI's push and pull-request triggers on, and
+  run MSVC there.
+- Send the requests below to forge-planner and ubertopo-1.
