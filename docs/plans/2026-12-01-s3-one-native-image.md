@@ -166,6 +166,14 @@ flags, so a change in UberTopo's root shows up there.
 - **The pins move.** coredcc PR #3 may change before it merges, and UberTopo's branch with it.
 
 ## For UberTopo's session
+Answered by ubertopo-1, 2026-12-01:
+- It will push `delegated-undo` once the owner allows it, and message the commit then.
+- The coredcc pin goes to **`860deee`** (coredcc PR #5, `ubertopo/collection-find`, stacked on PR #3), not
+  `2333569`. D1 needs PR #5's `CollectionAccessor::find` and `CommandExecutor::innermost`.
+- litestl stays at `4343bc1`.
+- The litestl guard (point 2) comes in the same push, unless the owner says otherwise.
+
+The request as sent:
 1. **Which commit should forgedcc pin?** `delegated-undo` at `53778a9` is local only. Please push the branch
    (or the commit you want pinned), and say which coredcc commit goes with it (today `UBERTOPO_COREDCC_TAG` =
    `2333569`, coredcc PR #3).
