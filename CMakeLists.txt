@@ -81,14 +81,23 @@ foreach(_t binding_napi coredcc_bind_napi ubertopo_dcc)
   endif()
 endforeach()
 
-# UberTopo sets /fp:precise in its own directory; forgedcc's targets are outside it.
-# tools/fp-report.mjs checks that every TU ends up with the same FP flags.
-if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-  add_compile_options(/fp:precise)
-  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
-else()
-  add_compile_options(-ffp-contract=off -fno-fast-math)
+# UberTopo's determinism flags (FP contraction off, and the like) are set in its own directory, and
+# forgedcc's targets are outside it: take the same options and definitions, so forgedcc follows
+# UberTopo when they change. tools/fp-report.mjs checks that every TU ends up with the same FP flags.
+# A subdirectory starts with its parent's options, so only UberTopo's own are added.
+get_directory_property(_forgedcc_ut_options DIRECTORY extern/UberTopo COMPILE_OPTIONS)
+get_directory_property(_forgedcc_ut_defs DIRECTORY extern/UberTopo COMPILE_DEFINITIONS)
+get_directory_property(_forgedcc_own_options COMPILE_OPTIONS)
+get_directory_property(_forgedcc_own_defs COMPILE_DEFINITIONS)
+if(_forgedcc_own_options)
+  list(REMOVE_ITEM _forgedcc_ut_options ${_forgedcc_own_options})
 endif()
+if(_forgedcc_own_defs)
+  list(REMOVE_ITEM _forgedcc_ut_defs ${_forgedcc_own_defs})
+endif()
+message(STATUS "forgedcc: UberTopo's options for forgedcc's targets: ${_forgedcc_ut_options}; ${_forgedcc_ut_defs}")
+add_compile_options(${_forgedcc_ut_options})
+add_compile_definitions(${_forgedcc_ut_defs})
 
 # The CRT's dialogs off in UberTopo's test executables, as coredcc's tests have it: a failed
 # assert must end the run with a message, not wait for a click. Only in forgedcc's build.
