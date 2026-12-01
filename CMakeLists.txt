@@ -1,0 +1,99 @@
+# forgedcc: coredcc, UberTopo and one litestl in one native image (forgedcc.node).
+# The layout and the reasons for each step: docs/plans/2026-12-01-s3-one-native-image.md.
+cmake_minimum_required(VERSION 3.25)
+project(forgedcc C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+# The shared build cache, before any target (it also embeds debug info in the objects).
+if(WIN32)
+  include(ForgedccCache)
+endif()
+
+# No exceptions and no RTTI anywhere in the image, so _HAS_EXCEPTIONS agrees in every TU.
+# The same three lines as coredcc's coredcc_disable_exceptions_and_rtti.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  string(REGEX REPLACE "/EHsc|/EHs|/GR( |$)" " " CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/GR-> $<$<COMPILE_LANGUAGE:CXX>:/EHs-c->)
+  add_compile_definitions(_HAS_EXCEPTIONS=0)
+else()
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions> $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+endif()
+
+# link.exe's incremental linking fails at random with LNK1235 after rebases (coredcc).
+if(MSVC)
+  foreach(_kind EXE SHARED MODULE)
+    foreach(_config DEBUG RELWITHDEBINFO)
+      string(APPEND CMAKE_${_kind}_LINKER_FLAGS_${_config} " /INCREMENTAL:NO")
+    endforeach()
+  endforeach()
+endif()
+
+# Here, not in a subproject: ctest reads the root's CTestTestfile.
+enable_testing()
+
+# Cache variables with FORCE: UberTopo (3.20) and litestl (3.15) run with CMP0126 OLD, so
+# their set(... CACHE ...) would drop a normal variable of ours on the first configure.
+set(_forgedcc_napi_headers "${CMAKE_CURRENT_SOURCE_DIR}/build/deps/node-api-headers")
+if(NOT EXISTS "${_forgedcc_napi_headers}/include/node_api.h")
+  message(FATAL_ERROR "No node-api headers in ${_forgedcc_napi_headers}: run `node tools/install-node-api.mjs`.")
+endif()
+set(LITESTL_NODE_API_HEADERS "${_forgedcc_napi_headers}" CACHE PATH "" FORCE)
+set(COREDCC_NODE_API_HEADERS "${_forgedcc_napi_headers}" CACHE PATH "" FORCE)
+set(UBERTOPO_COREDCC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/extern/coredcc" CACHE PATH "" FORCE)
+# litestl's default reads CMAKE_BUILD_TYPE, which a multi-config generator leaves empty.
+set(LITESTL_WRITE_GUARD ON CACHE BOOL "" FORCE)
+set(UBERTOPO_COREDCC ON CACHE BOOL "" FORCE)
+set(UBERTOPO_COREDCC_TESTS ON CACHE BOOL "" FORCE)
+set(UT_LITESTL_TESTS OFF CACHE BOOL "" FORCE)
+set(COREDCC_NAPI ON CACHE BOOL "" FORCE)
+# UberTopo forces COREDCC_LITESTL_SYSTEM off, and coredcc refuses /WX with it.
+set(COREDCC_WERROR OFF CACHE BOOL "" FORCE)
+
+add_subdirectory(extern/UberTopo)
+
+# Checks that the image is what the plan says it is.
+get_filename_component(_forgedcc_coredcc "${CMAKE_CURRENT_SOURCE_DIR}/extern/coredcc" ABSOLUTE)
+get_filename_component(_forgedcc_seen "${coredcc_SOURCE_DIR}" ABSOLUTE)
+if(NOT _forgedcc_seen STREQUAL _forgedcc_coredcc)
+  message(FATAL_ERROR "coredcc came from '${coredcc_SOURCE_DIR}', not extern/coredcc")
+endif()
+execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY "${_forgedcc_coredcc}"
+  OUTPUT_VARIABLE _forgedcc_coredcc_head OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT _forgedcc_coredcc_head STREQUAL UBERTOPO_COREDCC_TAG)
+  message(FATAL_ERROR "extern/coredcc is at ${_forgedcc_coredcc_head}, but UberTopo is tested "
+    "against ${UBERTOPO_COREDCC_TAG} (UBERTOPO_COREDCC_TAG). Move the submodule to it.")
+endif()
+foreach(_t binding_napi coredcc_bind_napi ubertopo_dcc)
+  if(NOT TARGET ${_t})
+    message(FATAL_ERROR "The image needs the target ${_t}, which wasn't configured")
+  endif()
+endforeach()
+
+# UberTopo sets /fp:precise in its own directory; forgedcc's targets are outside it.
+# tools/fp-report.mjs checks that every TU ends up with the same FP flags.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  add_compile_options(/fp:precise)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+  add_compile_options(-ffp-contract=off -fno-fast-math)
+endif()
+
+# The CRT's dialogs off in UberTopo's test executables, as coredcc's tests have it: a failed
+# assert must end the run with a message, not wait for a click. Only in forgedcc's build.
+set(FORGEDCC_NO_DIALOGS "${_forgedcc_coredcc}/tests/support/no_dialogs.cc")
+get_property(_forgedcc_ut_tests DIRECTORY extern/UberTopo/source/ubertopo/tests PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_t IN LISTS _forgedcc_ut_tests)
+  get_target_property(_type ${_t} TYPE)
+  if(_type STREQUAL "EXECUTABLE")
+    target_sources(${_t} PRIVATE "${FORGEDCC_NO_DIALOGS}")
+  endif()
+endforeach()
+
+add_subdirectory(source/forgedcc)
+add_subdirectory(tests)
