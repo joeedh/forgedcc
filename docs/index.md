@@ -11,3 +11,4 @@
 
 ## Plans
 Each is pressure-tested by a fresh agent before it is implemented, and records what survived and what broke.
+- [S3: one native image as a `.node`](plans/2026-12-01-s3-one-native-image.md): coredcc, UberTopo and one litestl in `forgedcc.node`, loaded under plain Node.
