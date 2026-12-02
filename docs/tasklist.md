@@ -24,6 +24,10 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   frame origin into the object's transform: `ubertopo.complex.newObject` runs `core.object.new` with location =
   the origin, and `ubertopo.Complex` is now a `coredcc.ObjectData`. Positions stay tile-local. The host makes its
   objects with this command (C2 step 9), which checks a nonzero origin.
+- **`e26425f` on `delegated-undo`** (ubertopo-1, 2026-12-02): UberTopo's coredcc pin moves to master `b2b1d84`
+  (D3), past `2f98aab`'s kits, so taking this pin takes the coredcc pin with it ("For the next coredcc pin").
+  `ubertopo::dcc::ubertopo_kit()` (`dcc/complex_api.h`) is a `KitDef`, id `ubertopo`, version 1, whose
+  registration is `register_complex` (including `ubertopo.complex.newObject`). C2 step 9 pins this or later.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
@@ -55,8 +59,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     compares no catalog text); `Runtime::validateAll()` fails while a kit scope is open or a kit is loading or failed.
   - Then, in `host.cc`'s `makeContext`: the root struct, root owner and what forgedcc registers become the kit
     `forgedcc` (coredcc's `register*` calls inside it still open `core` scopes, so they stay `core`'s).
-  - UberTopo is loaded through its `KitDef` once ubertopo-1 supplies one, instead of `register_complex`. Until then,
-    keep `register_complex` outside forgedcc's kit (unowned beats wrongly owned).
+  - UberTopo is loaded through its `KitDef`, `rt.kits().add(ubertopo::dcc::ubertopo_kit())`, instead of
+    `register_complex` (supplied in UberTopo `e26425f`, 2026-12-02).
   - `forEachUnowned` lists what is left; then `rt.kits().setStrict()`.
   - The host declares `addHostFeature("forgedcc.gpu")` before loading kits when a device exists.
   - C3's blocks are a kit of their own from the start; a part that needs the GPU is its own kit with
