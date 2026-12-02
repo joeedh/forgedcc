@@ -9,7 +9,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | # | Plan | Strategy | Depends on | State |
 |---|---|---|---|---|
 | S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | done; CI green on all three presets |
-| S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | planning |
+| S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | draft 2, pressure-tested; building |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | draft 2, pressure-tested; waits for the owner |
 | C2 | Backend interface, Dawn backend, offscreen PBR | §8 | S2, S4 | todo |
 | C3 | Neutral material, light and camera blocks | §4, §6 | A1 | todo |
@@ -31,3 +31,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 - Requests to another repository are written in the plan under a heading naming that session, and the
   session is messaged with a pointer.
 - Work is on master until parallel worktrees start; after that, every change is a branch and a PR.
+
+## Known failures elsewhere
+- coredcc's `test_lib_library_hostile` segfaults about 1 run in 20 in clang-cl Debug, after its last printed check
+  (CI run 46766542852 on coredcc `fa5278c`; 2 of 40 locally on `b905577`; none under lldb or in RelWithDebInfo).
+  Reported to forge-planner 2026-12-01. A red `native-clang-debug` with only this test failing is this.
