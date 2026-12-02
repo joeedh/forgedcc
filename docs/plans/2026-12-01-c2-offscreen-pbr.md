@@ -224,9 +224,13 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   "Threads".
 - C2 tessellates UberTopo's complex itself until A3 and B3 exist. §8 says the renderer reads geometry through the
   capability; C2's source is a stopgap with the capability's shape.
-- **UberTopo's complex has no `Spatial`,** so its evaluated bounds are empty and picking in the scene doesn't see
-  it. C2 doesn't need it (the renderer bounds its own meshes), but milestone 1's agents query the scene; this is
-  Track B's, and I'll ask the UberTopo session to note it.
+
+## For ubertopo-1
+- **UberTopo's complex block has no `Spatial`** (`complex_block.h`: "No Spatial in the spike"), so coredcc's
+  evaluator gives it empty bounds (evaluator.cc:658-682), and scene picking and `SceneBvh` don't see it.
+  - C2 doesn't need it: the renderer bounds the meshes it extracts.
+  - Milestone 1's agents query the scene, so it matters there. Track B step 3 lists `Spatial`; this is a note
+    that it's the first thing the scene needs, not a new request.
 
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are
