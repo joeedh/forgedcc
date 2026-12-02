@@ -12,7 +12,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | done (Outcome in the plan): passes; NW.js step open; owner accepted the times |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | in progress: step 1 (gpu/ groundwork) done, 2026-12-01 |
-| C3 | Neutral material, light and camera blocks | §4, §6 | A1 | todo |
+| C3 | Neutral material, light and camera blocks | §4, §6 | A1 (on coredcc `2f98aab`) | todo; a kit of its own (see "For the next coredcc pin") |
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo |
 
@@ -25,6 +25,21 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | UberTopo | `95a3b1f` | `delegated-undo` | the dcc adapter; no FP contraction under clang-cl, write guard AUTO |
 | litestl | `ef4af79` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
+
+## For the next coredcc pin
+- **Kits (A1), coredcc `2f98aab`** (forge-planner, 2026-12-01; coredcc `docs/kits.md`, plan
+  `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). Nothing is needed to take the pin; a host that isn't
+  strict behaves as before.
+  - What changes: `apiCatalog`'s JSON gains a top-level `kits` and `kit` on each struct and command (forgedcc
+    compares no catalog text); `Runtime::validateAll()` fails while a kit scope is open or a kit is loading or failed.
+  - Then, in `host.cc`'s `makeContext`: the root struct, root owner and what forgedcc registers become the kit
+    `forgedcc` (coredcc's `register*` calls inside it still open `core` scopes, so they stay `core`'s).
+  - UberTopo is loaded through its `KitDef` once ubertopo-1 supplies one, instead of `register_complex`. Until then,
+    keep `register_complex` outside forgedcc's kit (unowned beats wrongly owned).
+  - `forEachUnowned` lists what is left; then `rt.kits().setStrict()`.
+  - The host declares `addHostFeature("forgedcc.gpu")` before loading kits when a device exists.
+  - C3's blocks are a kit of their own from the start; a part that needs the GPU is its own kit with
+    `.needs("forgedcc.gpu")`.
 
 ## Process
 - Plans go in `docs/plans/`, are committed, and are pressure-tested by a fresh agent before work starts.
