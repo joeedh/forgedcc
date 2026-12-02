@@ -1,8 +1,8 @@
 # S4: What of sculptcore's `gpu/` interface to keep
 
-- Status: draft 2, revised after one pressure test (record at the end). The strategy carries it as open decision 7
-  (§16, coredcc `c0bfc87`), recommended yes; it is done when the owner accepts it. C2's plan,
-  which builds on it, gets its own pressure test.
+- Status: done. The owner accepted the recommendation on 2026-12-01 (open decision 7 in the strategy, §16).
+  Draft 2, revised after one pressure test (record at the end). C2's plan, which builds on it, gets its own
+  pressure test.
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §8 ("sculptcore's `gpu/` layer is
   the model for the interface"), §5 ("The window", "Threads"), §14 (spike S4, Track C2).
