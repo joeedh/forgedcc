@@ -9,7 +9,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | # | Plan | Strategy | Depends on | State |
 |---|---|---|---|---|
 | S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | done; CI green on all three presets |
-| S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | draft 2, pressure-tested; building |
+| S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | done (Outcome in the plan): passes; NW.js step open; times await the owner |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | draft 2, pressure-tested; waits for the owner |
 | C2 | Backend interface, Dawn backend, offscreen PBR | §8 | S2, S4 | todo |
 | C3 | Neutral material, light and camera blocks | §4, §6 | A1 | todo |

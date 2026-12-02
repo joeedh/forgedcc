@@ -1,6 +1,6 @@
 # S2: Slang to WGSL through Dawn
 
-- Status: draft 2, revised after one pressure test (record at the end).
+- Status: done, 2026-12-01 (see "Outcome" at the end); step 8 (NW.js) not done. The times wait for the owner's judgment.
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §9 (Slang), §8 (renderer), §14 (spike S2).
   S3's findings 4 and 5 (the FP rule, and how third-party code comes into the image) apply. S4's recommendation
@@ -352,3 +352,65 @@ timing), an addon loaded from Node, and a float-against-double check.
 - WARP for D3D12 on GitHub's runner (step 7).
 - That `depth32float` can't be uploaded (the WebGPU spec says so; it isn't tested, and the plan renders it instead).
 - That a `.def`-exported release-CRT DLL builds inside a Debug configuration of Ninja Multi-Config (step 2).
+
+## Outcome (2026-12-01)
+**S2 passes: Slang's WGSL runs on Dawn, for the PBR shader and for generated networks.** Steps 1 to 7 and 9 are
+done; step 8 (the same WGSL on NW.js's own WebGPU) is not.
+
+### What was built
+- `tools/install-gpu-deps.mjs` and `tools/gpu-deps.json`: Dawn `0f88ff9`, DXC `v1.9.2609`, Slang `v2026.23`,
+  hash-checked; CI caches the archives.
+- `forgedcc_dawn.dll`: Dawn behind webgpu.h's 279 functions, release CRT in every configuration. It works from a
+  Debug build (debug CRT) with no trouble, so Dawn's Debug package isn't needed and step 2's fallback wasn't used.
+- `source/forgedcc/gpu/`: the DLLs loaded by full path before their delay-loaded imports; a device on WARP (by
+  LUID, checked) or the high-performance D3D12 adapter; Slang to WGSL with bindings from reflection; layouts per
+  pipeline from those bindings.
+- `spikes/s2/`: the shaders, the network generator (C4's stand-in), the probe (ctests `s2_wgsl`, `s2_dawn`,
+  `s2_timing`, required by `s3.mjs`) and `forgedcc::gpuProbe` in `forgedcc.node`.
+
+### Results (this machine: WARP, and an RTX 5050 laptop GPU; CI: WARP on `windows-2025-vs2026`)
+- **Compiled and accepted:** 17 programs, every pipeline, on WARP and the GPU; GitHub's runner has WARP for D3D12.
+- **Reflection agrees with the WGSL** in every program: position, kind, and which stages use each binding.
+- **The rule for generated networks is needed and works:** the branching network is rejected
+  (`'textureSample' must only be called from uniform control flow`); the 14 that follow the rule pass.
+- **Numbers:** WARP matches C++ float bit for bit; the GPU within 4.7e-7. The stable GGX `D` is within 3.7e-7 of
+  double near the specular peak, where draft 1's form is off by 52%.
+- **Picture:** five pixels, two in the shadow, match C++'s shading within 1.7e-4 (half precision) on both adapters.
+- **In the image:** `forgedcc.node` (10.6 MB, from 10.1) runs the probe under plain Node, Debug and RelWithDebInfo,
+  clang-cl and MSVC.
+- **Times** (median of 10, fresh sources):
+  - an edited network ready to draw: **84 ms on the GPU** (Slang 51 ms, module 3 ms, pipeline with DXC 31 ms),
+    87 ms on WARP;
+  - a cold start: **110 ms** (the DLL load 7 ms, the global session 103 ms);
+  - pbr_main in a new session: 63 ms.
+  - Both are under the proposed limits (100 ms and 500 ms). The owner judges them.
+
+### Findings
+1. **A parameter block field's binding is its own offset.** The pressure test read it as one too low; the WGSL says
+   otherwise for Slang 2026.23. The probe now checks reflection against the WGSL text, so a Slang upgrade that
+   changes this fails a test.
+2. **Slang drops resources no entry point uses from the WGSL.** Their bindings stay in the reflection with no stage,
+   and layouts leave them out.
+3. **Layouts are per pipeline.** A layout of the whole program would make the shadow pass bind the shadow map it
+   renders into, which WebGPU rejects. `gpu::ProgramLayout` takes the pipeline's entry points.
+4. **Generated code must not return early** before a texture sample: an early return makes the rest non-uniform.
+   The generator chooses with `select` at the end.
+5. **The stable GGX form** (`|n × h|²` for `1 - NoH²`) is required, not a nicety: 52% error near the peak without it.
+6. **Dawn finds DXC only beside its own module**, so the DLLs travel together; `PATH` has two other Slangs on this
+   machine (the Vulkan SDK's, and the owner's 2026.14), which loading by full path keeps out.
+
+### Verdict on strategy §9
+**Slang and Dawn from the renderer's first day: recommended yes** (open decision 2). The node library and the PBR
+shader are Slang modules; networks compile by generating a module that imports them, on the stable features only.
+
+### What changes in the strategy (sent to forge-planner)
+- §9: S2 passed, with the times above; the shader rules of this plan ("Shader rules") are the WGSL target's limits
+  in practice.
+- §5: third-party code comes in as DLLs with C interfaces: `forgedcc_dawn.dll` (release CRT, so Debug builds need no
+  Debug Dawn) and Slang's compiler, with DXC beside them, all loaded by full path. The one-image rule is about C++
+  interfaces; these are C.
+- §14: S2 is answered. C2 needs no more spikes; S4's recommendation (webgpu.h as the interface) is consistent with
+  what S2 built.
+- §15: "Slang's WGSL" is now concrete: five failure kinds, all avoided by rules; and Dawn's nightly binaries are
+  unofficial.
+- Still unverified: the same WGSL on the page's WebGPU (step 8).
