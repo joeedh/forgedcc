@@ -22,3 +22,10 @@ if(FORGEDCC_GPU)
     "LINKER:/DELAYLOAD:forgedcc_dawn.dll" "LINKER:/DELAYLOAD:slang-compiler.dll")
   coredcc_target_flags(forgedcc_gpu)
 endif()
+
+# forgedcc::gpuProbe in the image (S2 step 6): the spike library, and the GPU DLLs beside the addon.
+if(FORGEDCC_GPU)
+  target_link_libraries(forgedcc_host PUBLIC forgedcc_s2)
+  target_compile_definitions(forgedcc_host PRIVATE FORGEDCC_GPU=1)
+  forgedcc_gpu_runtime(forgedcc_napi)
+endif()

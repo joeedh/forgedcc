@@ -67,3 +67,15 @@ test('a box: a corner is where the size says', () => {
   assert.equal(max, 2)
   assert.equal(min, 0)
 })
+
+/* S2 (docs/plans/2026-12-01-s2-slang-wgsl-dawn.md): Dawn and Slang in the same image, under plain
+ * Node. Bound only when forgedcc is built with FORGEDCC_GPU, which sets FORGEDCC_S2_SHADERS. */
+const shaders = process.env.FORGEDCC_S2_SHADERS
+test('the GPU: Slang to WGSL, run on a WARP device in Node', {skip: shaders ? false : 'FORGEDCC_GPU is off'}, () => {
+  const probe = (fd as unknown as Record<string, (dir: string) => string>).gpuProbe
+  assert.equal(typeof probe, 'function', 'no forgedcc::gpuProbe binding')
+  const report = probe(shaders as string)
+  assert.ok(/\npassed\n$/.test(report), report)
+  assert.match(report, /Microsoft Basic Render Driver \(vendor 0x1414/)
+  assert.match(report, /forgedcc_dawn\.dll from .*forgedcc_dawn\.dll/)
+})

@@ -24,6 +24,10 @@
 
 #include <functional>
 
+#ifdef FORGEDCC_GPU
+#  include "gpu_probe.h"
+#endif
+
 namespace forgedcc {
 
 using namespace coredcc;
@@ -181,6 +185,9 @@ litestl::binding::BindingManager *manager()
     BIND_FUNCTION(mgr, "forgedcc::newDocument", forgedcc::newDocument, MARGS()).returnsOwned();
     BIND_FUNCTION(mgr, "forgedcc::context", forgedcc::context, MARGS("h"));
     BIND_FUNCTION(mgr, "forgedcc::addBox", forgedcc::addBox, MARGS("h", "name", "size"));
+#ifdef FORGEDCC_GPU
+    addGpuBindings(mgr);
+#endif
     mgr->validate();
   }
   return mgr;
