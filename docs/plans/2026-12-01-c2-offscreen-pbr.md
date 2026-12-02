@@ -349,9 +349,11 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     `Spatial` and `Invalidation`: `localBounds`, domains and `closestElements`, in the tile-local frame like
     this extractor. The scene sees their bounds and `nearestInScene` works; element picking comes later (their
     SP2). Once forgedcc pins it, step 9 can check the extracted meshes' bounds against the scene's.
-- **Open, for the owner (UberTopo's OQ-S3, `docs/plans/2026-12-01-complex-spatial.md`):** who puts the frame's
-  `origin` into the object's transform, the host or UberTopo when it makes the block. Nobody does yet, so a
-  complex whose origin isn't zero renders and bounds off by it, consistently. C2 follows the answer.
+- **Resolved (UberTopo's OQ-S3, `docs/plans/2026-12-01-complex-spatial.md`; owner, 2026-12-02):** the frame's
+  `origin` is added in the tiles, on UberTopo's side. The host adds nothing to the object's transform.
+  - Not yet in an UberTopo commit when recorded; `6319048` still lists OQ-S3 as open.
+  - At the pin that carries it, step 9 checks that a complex with a nonzero origin renders and bounds at its
+    world position.
 
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are
