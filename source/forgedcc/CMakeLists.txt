@@ -11,6 +11,13 @@ coredcc_napi_addon(forgedcc_napi OUTPUT_NAME forgedcc
   SOURCES napi/addon.cc "${FORGEDCC_NO_DIALOGS}"
   DEPS forgedcc_host)
 
+# The renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md). The render world and the test
+# meshes need no GPU.
+add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/testing/meshes.cc)
+target_include_directories(forgedcc_render PUBLIC "${PROJECT_SOURCE_DIR}/source")
+target_link_libraries(forgedcc_render PUBLIC coredcc_base)
+coredcc_target_flags(forgedcc_render)
+
 # The GPU code (S2, docs/plans/2026-12-01-s2-slang-wgsl-dawn.md): Dawn behind webgpu.h in
 # forgedcc_dawn.dll and Slang, both delay-loaded and loaded by full path (gpu/loader.h).
 if(FORGEDCC_GPU)

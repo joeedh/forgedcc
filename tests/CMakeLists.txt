@@ -13,6 +13,15 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# The render world and the test meshes (C2 step 2): no GPU.
+add_executable(forgedcc_render_world_tests render/test_render_world.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_render_world_tests PRIVATE forgedcc_render)
+coredcc_target_flags(forgedcc_render_world_tests)
+foreach(_case mat4 bounds meshes validate)
+  add_test(NAME render_world_${_case} COMMAND forgedcc_render_world_tests ${_case})
+  set_tests_properties(render_world_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()
+
 # forgedcc's gpu/ code (C2 step 1, docs/plans/2026-12-01-c2-offscreen-pbr.md): each case on WARP,
 # and again on the hardware adapter, which exits 77 (skipped) on a machine without one.
 if(FORGEDCC_GPU)

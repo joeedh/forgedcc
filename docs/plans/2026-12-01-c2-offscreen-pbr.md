@@ -1,6 +1,6 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: in progress: step 1 done (2026-12-01, "Progress" below). Draft 2, revised after one pressure test
+- Status: in progress: steps 1 and 2 done (2026-12-01, "Progress" below). Draft 2, revised after one pressure test
   (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
@@ -251,6 +251,35 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     the ring both poll and wait.
   - The mips are 2×2 means read with `Load`, so formats that don't filter (`r32float`) work; they are exact means
     for sizes that are powers of two. Odd sizes read the edge texel twice, which is enough for IBL's cubes (512²).
+
+### Step 2, done (2026-12-01)
+- **What's in `source/forgedcc/render/`** (the library `forgedcc_render`, which needs no GPU):
+  - `world.h`: `RenderMesh`, `RenderMaterial`, `RenderObject`, `RenderCamera`, `RenderLights` (`SunLight`,
+    `PointLight`, `Environment`) and `RenderWorld`, as "The shape" describes. Each has `validate()`, which names
+    what's wrong: indices out of range, normals not unit length, positions outside the bounds, ids that are zero
+    or repeated, a missing mesh, a matrix that isn't finite, material values outside 0 to 1, a camera without
+    0 < near < far, more than 16 point lights, an environment image of the wrong size.
+  - `worldBounds(local, matrix)`, exact by Arvo's method, and `RenderWorld::bounds()`.
+  - `mat4.h`: `Mat4d`, column-major as `ObjectEval::dataWorld()` and WGSL's `mat4x4`, so matrices are copied,
+    never transposed. litestl's `Matrix` isn't used: which index is the column isn't clear from its code
+    (`operator*(Vec)` reads `mat_[i][j]` as row i, while coredcc's `matrix.cc` fills `basis[column][row]`), and a
+    plain array copies straight into a GPU buffer.
+  - `testing/meshes.h`: `makeBox` (flat normals, 24 vertices), `makeUvSphere` (smooth normals, one vertex a pole)
+    and `makePlane`.
+- **Conventions, fixed here:** the world is right-handed with z up; front faces are counter-clockwise from the
+  side the normal points to; light directions are the way the light travels; colors are linear. An object's id
+  is a nonzero `uint32` (the id output's value; 0 is the background); a mesh's id is a nonzero `uint64`.
+- **Tests:** `forgedcc_render_world_tests` (`tests/render/`), four cases, `render_world_<case>`, labelled
+  `render`, required by `tools/s3.mjs`; they pass built with clang-cl and MSVC. Flipping the box's winding makes
+  `meshes` fail, as it should.
+  - mat4: the order of products, column-major storage, a right-handed rotation, orthonormality.
+  - bounds: empty stays empty; a moved, scaled box; a rotated, scaled, moved box against its eight corners to
+    1e-12; a cube turned 45° about z is √2 wide.
+  - meshes: every triangle faces the way its vertices' normals do; the box's volume is 48 for half sizes 1, 2, 3
+    and its area-weighted normals sum to zero; each box face's normal is exactly its triangles' direction; every
+    sphere vertex is the radius from the centre, with the normal along it; the sphere's volume is just under
+    4/3 πr³; the plane faces +z.
+  - validate: a valid world passes, and each of 20 broken ones is refused with its reason.
 
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be

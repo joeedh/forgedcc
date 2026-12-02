@@ -66,7 +66,8 @@ const coredcc = path.join(root, 'extern', 'coredcc')
  * it again with that litestl initialized, and the report says so. */
 const SECOND_LITESTL = ['host_litestl_werror', 'spike_napi', 'testapp_napi']
 const REQUIRED = ['host_litestl_werror', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 's2_wgsl', 's2_dawn', 's2_timing',
-  'gpu_reflection', 'gpu_upload', 'gpu_mips', 'gpu_pipelines', 'gpu_ring', 'test_dcc_build',
+  'gpu_reflection', 'gpu_upload', 'gpu_mips', 'gpu_pipelines', 'gpu_ring',
+  'render_world_mat4', 'render_world_bounds', 'render_world_meshes', 'render_world_validate', 'test_dcc_build',
   'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
 
 const report = []

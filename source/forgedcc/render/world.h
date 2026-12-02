@@ -1,0 +1,200 @@
+#pragma once
+
+/** \file
+ * The render world (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 1): plain data the
+ * renderer draws, owned by the renderer, with no reference into a document's Library.
+ *
+ * Conventions:
+ * - The world is right-handed with z up. Front faces are counter-clockwise seen from the side
+ *   their normal points to.
+ * - Matrices are `Mat4d`, column-major (mat4.h). World positions are double; a mesh's own
+ *   positions are float, in its local frame.
+ * - Light directions are the direction the light travels.
+ * - Colors are linear, not sRGB.
+ */
+
+#include "forgedcc/render/mat4.h"
+
+#include "coredcc/base/status.h"
+#include "litestl/util/vector.h"
+
+#include <limits>
+#include <cstdint>
+
+namespace forgedcc::render {
+
+/** An axis-aligned box. A new one is empty: `min` above `max`. */
+template <typename T> struct Bounds {
+  litestl::math::Vec<T, 3> min{std::numeric_limits<T>::max()};
+  litestl::math::Vec<T, 3> max{std::numeric_limits<T>::lowest()};
+
+  bool empty() const
+  {
+    return min[0] > max[0] || min[1] > max[1] || min[2] > max[2];
+  }
+  void add(const litestl::math::Vec<T, 3> &p)
+  {
+    for (int i = 0; i < 3; i++) {
+      min[i] = p[i] < min[i] ? p[i] : min[i];
+      max[i] = p[i] > max[i] ? p[i] : max[i];
+    }
+  }
+  bool contains(const litestl::math::Vec<T, 3> &p) const
+  {
+    return p[0] >= min[0] && p[1] >= min[1] && p[2] >= min[2] && p[0] <= max[0] && p[1] <= max[1] &&
+           p[2] <= max[2];
+  }
+};
+using Bounds3f = Bounds<float>;
+using Bounds3d = Bounds<double>;
+
+/** A run of vertices or of indices: [first, first + count). */
+struct Range {
+  uint32_t first = 0;
+  uint32_t count = 0;
+};
+
+/** Triangles with a normal per vertex. */
+struct RenderMesh {
+  /** Nonzero, unique in the world. */
+  uint64_t id = 0;
+  /** Grows whenever the data changes. */
+  uint64_t version = 0;
+  /** x, y, z per vertex. */
+  litestl::util::Vector<float> positions;
+  /** x, y, z per vertex, unit length. */
+  litestl::util::Vector<float> normals;
+  /** Three per triangle. */
+  litestl::util::Vector<uint32_t> indices;
+  /** Of `positions`, in the mesh's frame: computeBounds() sets it. */
+  Bounds3f bounds;
+  /** What changed since the last version, in vertices and in indices. Both empty means all of it. */
+  litestl::util::Vector<Range> changedVertices;
+  litestl::util::Vector<Range> changedIndices;
+
+  uint32_t vertexCount() const
+  {
+    return uint32_t(positions.size() / 3);
+  }
+  uint32_t triangleCount() const
+  {
+    return uint32_t(indices.size() / 3);
+  }
+  float3 position(uint32_t v) const
+  {
+    return float3(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]);
+  }
+  float3 normal(uint32_t v) const
+  {
+    return float3(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+  }
+  void computeBounds();
+  /**
+   * Checks the arrays agree: whole vertices and triangles, a normal per position, indices in
+   * range, finite unit normals, finite positions inside `bounds`, changed ranges inside the arrays.
+   */
+  coredcc::Status validate() const;
+};
+
+/** The fixed material of C2: metallic-roughness PBR. */
+struct RenderMaterial {
+  float3 baseColor{0.8f, 0.8f, 0.8f};
+  /** 0 to 1. */
+  float metallic = 0.0f;
+  /** 0 to 1, perceptual (squared for the GGX alpha). */
+  float roughness = 0.5f;
+  /** Linear radiance added to the result. */
+  float3 emission{0.0f, 0.0f, 0.0f};
+
+  coredcc::Status validate() const;
+};
+
+struct RenderObject {
+  /** Nonzero and unique: the value written to the id output (0 is the background). */
+  uint32_t id = 0;
+  /** A RenderMesh's id. */
+  uint64_t mesh = 0;
+  Mat4d world;
+  RenderMaterial material;
+  /** The object it came from, opaque to the renderer: the id table reports it. */
+  uint64_t source = 0;
+};
+
+enum class Projection : int32_t { Perspective, Orthographic };
+
+struct RenderCamera {
+  Projection projection = Projection::Perspective;
+  /** The camera's frame in the world: it looks down its −z, with +y up. Rigid (no scale). */
+  Mat4d world;
+  /** The vertical field of view, for a perspective camera, in radians: (0, π). */
+  double fovY = 0.8;
+  /** The view's height in world units, for an orthographic camera. */
+  double orthoHeight = 10.0;
+  /** 0 < near < far. */
+  double nearClip = 0.1;
+  double farClip = 1000.0;
+
+  coredcc::Status validate() const;
+};
+
+struct SunLight {
+  /** The direction the light travels, not zero (normalized by the renderer). */
+  float3 direction{0.0f, 0.0f, -1.0f};
+  float3 color{1.0f, 1.0f, 1.0f};
+  /** Irradiance on a surface facing the sun, in the renderer's units. */
+  float intensity = 3.0f;
+  bool shadowed = true;
+};
+
+struct PointLight {
+  double3 position;
+  float3 color{1.0f, 1.0f, 1.0f};
+  /** Radiant intensity. */
+  float intensity = 1.0f;
+};
+
+enum class EnvironmentKind : int32_t { Constant, Image };
+
+struct Environment {
+  EnvironmentKind kind = EnvironmentKind::Constant;
+  /** The radiance in every direction, for a constant environment. */
+  float3 color{0.05f, 0.05f, 0.05f};
+  /** An equirectangular image, for an image environment: rgb rows, `width * height * 3` floats. */
+  litestl::util::Vector<float> image;
+  uint32_t width = 0;
+  uint32_t height = 0;
+  /** Multiplies the radiance. */
+  float intensity = 1.0f;
+};
+
+constexpr int kMaxPointLights = 16;
+
+struct RenderLights {
+  SunLight sun;
+  /** At most kMaxPointLights. */
+  litestl::util::Vector<PointLight> points;
+  Environment environment;
+
+  coredcc::Status validate() const;
+};
+
+struct RenderWorld {
+  litestl::util::Vector<RenderMesh> meshes;
+  litestl::util::Vector<RenderObject> objects;
+  RenderCamera camera;
+  RenderLights lights;
+
+  const RenderMesh *findMesh(uint64_t id) const;
+  /**
+   * Checks every mesh, material, the camera and the lights, and that ids are nonzero and unique
+   * and that each object's mesh exists and its matrix is finite.
+   */
+  coredcc::Status validate() const;
+  /** The union of the objects' world bounds; empty when there are none. */
+  Bounds3d bounds() const;
+};
+
+/** @p local through @p world: the smallest box holding the transformed box (exact, by Arvo's method). */
+Bounds3d worldBounds(const Bounds3f &local, const Mat4d &world);
+
+} // namespace forgedcc::render
