@@ -67,9 +67,10 @@ Three layers, each testable alone:
      - `FaceTess` per face; the face's normal is the normalized, area-weighted sum of its triangles' cross
        products (they are wound with the front), so thin triangles don't spoil it;
      - rebuilt when `Complex::version()` changes;
-     - positions as UberTopo stores them. UberTopo adds the frame's origin in the tiles (OQ-S3, owner,
-       2026-12-02), so neither the extractor nor the object's world matrix (`dataWorld()`) adds it. This matches
-       the complex's `Spatial`, so the renderer's bounds and the scene's agree;
+     - positions as UberTopo stores them, tile-local: the extractor doesn't add `k.frame.origin`. The object's
+       world matrix (`dataWorld()`) carries it, because UberTopo's `ubertopo.complex.newObject` sets the object's
+       location to the origin (OQ-S3, UberTopo `e5ea2c3`). This matches the complex's `Spatial`, so the
+       renderer's bounds and the scene's agree;
      - temporary: the render-geometry capability (A3, then UberTopo's render tessellation, B3) replaces it, and the
        source's interface has that capability's shape, so the change is local ("For forge-planner" below).
    - camera and lights from the render call's settings until C3's blocks exist.
@@ -163,7 +164,8 @@ Three layers, each testable alone:
   results are the same everywhere unless asked. ctest runs the GPU tests on WARP, and again on hardware where
   there is one (as S2's probe does).
 - The host gets a scene: `addBox` makes an `Object` with the complex as its data, in the document's scene, so the
-  evaluated scene has something to draw. (This is host code, forgedcc's own.)
+  evaluated scene has something to draw. (This is host code, forgedcc's own.) It makes the object with
+  `ubertopo.complex.newObject`, not `core.object.new`, so the object's location is the complex's frame origin.
 
 ## Steps
 Each step ends with its tests passing on WARP locally and on CI, and on the RTX 5050 locally. Tests compare
@@ -385,11 +387,17 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     `Spatial` and `Invalidation`: `localBounds`, domains and `closestElements`, in the tile-local frame like
     this extractor. The scene sees their bounds and `nearestInScene` works; element picking comes later (their
     SP2). Once forgedcc pins it, step 9 can check the extracted meshes' bounds against the scene's.
-- **Resolved (UberTopo's OQ-S3, `docs/plans/2026-12-01-complex-spatial.md`; owner, 2026-12-02):** the frame's
-  `origin` is added in the tiles, on UberTopo's side. The host adds nothing to the object's transform.
-  - Not yet in an UberTopo commit when recorded; `6319048` still lists OQ-S3 as open.
-  - At the pin that carries it, step 9 checks that a complex with a nonzero origin renders and bounds at its
-    world position.
+- **Resolved (UberTopo's OQ-S3, `docs/plans/2026-12-01-complex-spatial.md`; owner, 2026-12-02; UberTopo
+  `e5ea2c3` on `delegated-undo`):** UberTopo puts the frame's `origin` into the object's transform.
+  - `ubertopo.complex.newObject` (`dcc/complex_object.h`) takes `data` (the complex block), `type`, `name`,
+    `parent` and `select`, and runs `core.object.new` with location = the origin, no rotation and unit scale.
+    Undo and redo are `core.object.new`'s.
+  - `ubertopo.Complex` now has `coredcc.ObjectData` as its parent struct, so `core.object.new` accepts it.
+  - Positions, `Spatial` bounds and C2's extraction stay tile-local. A host that calls `core.object.new` itself
+    must set the location to the origin, so the host uses the new command (step 9).
+  - When coredcc builds its reserved `dataMatrix`, the origin moves there, so children aren't shifted by it.
+  - Corrects 6077353, which recorded the answer as "added in the tiles" from a short note.
+  - Step 9 checks that a complex with a nonzero origin renders and bounds at its world position.
 
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are

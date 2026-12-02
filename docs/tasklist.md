@@ -19,8 +19,11 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 ## For the next UberTopo pin
 - **`6319048` on `delegated-undo`** (ubertopo-1, 2026-12-02): complex blocks have coredcc `Spatial` and
   `Invalidation`, so the scene sees their bounds. `EditCommand` notifies after live drag updates and failure exits.
-  C2's plan, "For ubertopo-1", says what it changes for C2. The frame origin (OQ-S3) is resolved (owner, 2026-12-02): UberTopo adds it
-  in the tiles, and the host adds nothing. Step 9 checks it at the pin that carries it.
+  C2's plan, "For ubertopo-1", says what it changes for C2.
+- **`e5ea2c3` on `delegated-undo`** (ubertopo-1, 2026-12-02): OQ-S3, decided by the owner. UberTopo puts the
+  frame origin into the object's transform: `ubertopo.complex.newObject` runs `core.object.new` with location =
+  the origin, and `ubertopo.Complex` is now a `coredcc.ObjectData`. Positions stay tile-local. The host makes its
+  objects with this command (C2 step 9), which checks a nonzero origin.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
