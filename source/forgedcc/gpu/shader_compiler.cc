@@ -100,7 +100,7 @@ Result<string> ShaderCompiler::compileWgsl(const char *moduleName, const char *s
   Vector<slang::IComponentType *> parts;
   parts.append(module);
   const auto releaseEntryPoints = [&]() {
-    for (size_t i = 1; i < parts.size(); i++) {
+    for (int i = 1; i < int(parts.size()); i++) {
       parts[i]->release();
     }
   };
