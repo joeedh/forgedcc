@@ -65,7 +65,7 @@ const coredcc = path.join(root, 'extern', 'coredcc')
 /* Tests that used coredcc's own extern/litestl before coredcc d8eec30. If one fails, the run tries
  * it again with that litestl initialized, and the report says so. */
 const SECOND_LITESTL = ['host_litestl_werror', 'spike_napi', 'testapp_napi']
-const REQUIRED = ['host_litestl_werror', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 's2_probe', 'test_dcc_build',
+const REQUIRED = ['host_litestl_werror', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 's2_wgsl', 's2_dawn', 's2_timing', 'test_dcc_build',
   'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
 
 const report = []

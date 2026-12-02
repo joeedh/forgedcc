@@ -9,6 +9,7 @@
 #include "networks.h"
 #include "picture.h"
 #include "pipelines.h"
+#include "timing.h"
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/layouts.h"
@@ -16,6 +17,7 @@
 #include "forgedcc/gpu/shader_compiler.h"
 
 #include <cstdio>
+#include <cstring>
 
 using coredcc::Result;
 using coredcc::Status;
@@ -156,11 +158,25 @@ Status buildPipelines(Device &dev, const Program &p)
 
 } // namespace
 
-int main()
+/**
+ * `s2_probe [wgsl|dawn|timing]`: step 1 only; steps 1 to 4; step 1 and the timing. No argument
+ * runs everything. ctest runs the three modes as s2_wgsl, s2_dawn and s2_timing.
+ */
+int main(int argc, char **argv)
 {
+  const char *mode = argc > 1 ? argv[1] : "all";
+  const bool all = strcmp(mode, "all") == 0;
+  const bool runDawn = all || strcmp(mode, "dawn") == 0, runTiming = all || strcmp(mode, "timing") == 0;
+  if (!all && !runDawn && !runTiming && strcmp(mode, "wgsl") != 0) {
+    fprintf(stderr, "usage: s2_probe [wgsl|dawn|timing]\n");
+    return 2;
+  }
+  s2::SlangTimes slangTimes;
+  const double loadStart = s2::now();
   if (!report("load the GPU DLLs", forgedcc::gpu::loadLibraries())) {
     return 1;
   }
+  slangTimes.dllLoad = s2::now() - loadStart;
   for (const auto &lib : forgedcc::gpu::loadedLibraries()) {
     printf("[s2]   %s from %s\n", lib.name.c_str(), lib.path.c_str());
   }
@@ -173,8 +189,14 @@ int main()
   report("Slang's session", slang.newSession({string(S2_SHADER_DIR)}));
   Vector<Program> progs = programs();
   compileAll(slang, progs);
+  if (runTiming && report("Slang's times", s2::timeSlang(slang, string(S2_SHADER_DIR), &slangTimes))) {
+    s2::printSlangTimes(slangTimes);
+  }
 
   for (AdapterChoice choice : {AdapterChoice::Warp, AdapterChoice::Hardware}) {
+    if (!runDawn && !runTiming) {
+      break;
+    }
     const char *adapter = choice == AdapterChoice::Warp ? "WARP" : "hardware";
     Device dev;
     Status s = dev.init(choice);
@@ -188,8 +210,12 @@ int main()
       continue;
     }
     printf("[s2]   %s\n", dev.adapter().toString().c_str());
+    if (runTiming) {
+      snprintf(what, sizeof(what), "%s times", adapter);
+      report(what, s2::timeDawn(dev, slang, adapter, slangTimes));
+    }
     for (const Program &p : progs) {
-      if (p.compiled.wgsl.size() == 0) {
+      if (!runDawn || p.compiled.wgsl.size() == 0) {
         continue;
       }
       Status built = buildPipelines(dev, p);
@@ -203,6 +229,9 @@ int main()
       report(what, built);
     }
     for (const Program &p : progs) {
+      if (!runDawn) {
+        break;
+      }
       if (p.use == Use::Compute && p.compiled.wgsl.size() > 0) {
         snprintf(what, sizeof(what), "%s BRDF numbers", adapter);
         report(what, s2::numericCheck(dev, p.compiled));
