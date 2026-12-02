@@ -38,4 +38,4 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   Reported to forge-planner 2026-12-01. A red `native-clang-debug` with only this test failing is this.
   forge-planner found it is an access violation when the machine is out of commit (about 180 MB peak in Debug);
   coredcc is adding a crash report to its test support. Meanwhile forgedcc runs it with `RUN_SERIAL` (root
-  `CMakeLists.txt`).
+  `CMakeLists.txt`). From coredcc `4283674` a crash prints its cause on stderr; send that stderr to forge-planner.
