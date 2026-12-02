@@ -21,7 +21,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `b905577` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (`61c573e`; configure checks it) |
+| coredcc | `4283674` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (`61c573e`; configure checks it) |
 | UberTopo | `95a3b1f` | `delegated-undo` | the dcc adapter; no FP contraction under clang-cl, write guard AUTO |
 | litestl | `ef4af79` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
