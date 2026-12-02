@@ -60,8 +60,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   complex block) and its bindings. `source/forgedcc/napi/`: `forgedcc.node`.
 - `source/forgedcc/gpu/`: Dawn and Slang (device, reflection, layouts, pipelines, textures, readback, shaders compiled
   into the binary). `tests/gpu/`: its tests, each on WARP and on the hardware adapter (`ctest -L gpu`).
-- `source/forgedcc/render/`: the renderer (C2). `world.h` is the render world, `testing/` the test meshes;
-  `tests/render/` (`ctest -L render`, no GPU).
+- `source/forgedcc/render/`: the renderer (C2). `world.h` is the render world, `view.h` the camera's matrices,
+  `renderer.h` the GPU frame, `shaders/` its Slang (compiled into the binary), `testing/` the test meshes.
+  `tests/render/` (`ctest -L render`): the world's tests need no GPU; the renderer's run on WARP and hardware,
+  against `reference.cc`, the shading again in C++.
 - `tests/node/`: the smoke test under plain Node, through coredcc's TS layer.
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`.
 

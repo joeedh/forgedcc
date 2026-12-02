@@ -4,8 +4,9 @@
  * A 4×4 double matrix for the render world (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md).
  *
  * Column-major, applied to column vectors: element (row r, column c) is `m[c * 4 + r]`, and the
- * translation is `m[12..14]`. This is how coredcc stores `ObjectEval::dataWorld()` and how WGSL
- * reads a `mat4x4`, so a matrix is copied, never transposed.
+ * translation is `m[12..14]`. This is how coredcc stores `ObjectEval::dataWorld()`, so a matrix
+ * from the scene is copied, never transposed. The GPU gets rows (gpu_data.h's storeRows), because
+ * Slang's `mul(M, v)` reads them that way.
  */
 
 #include "litestl/math/vector.h"

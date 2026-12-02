@@ -13,7 +13,8 @@ coredcc_napi_addon(forgedcc_napi OUTPUT_NAME forgedcc
 
 # The renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md). The render world and the test
 # meshes need no GPU.
-add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/testing/meshes.cc)
+add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/view.cc render/gpu_data.cc
+  render/testing/meshes.cc)
 target_include_directories(forgedcc_render PUBLIC "${PROJECT_SOURCE_DIR}/source")
 target_link_libraries(forgedcc_render PUBLIC coredcc_base)
 coredcc_target_flags(forgedcc_render)
@@ -32,6 +33,16 @@ if(FORGEDCC_GPU)
   target_link_options(forgedcc_gpu INTERFACE
     "LINKER:/DELAYLOAD:forgedcc_dawn.dll" "LINKER:/DELAYLOAD:slang-compiler.dll")
   coredcc_target_flags(forgedcc_gpu)
+endif()
+
+# The renderer on the GPU (C2), with its shaders compiled into the binary.
+if(FORGEDCC_GPU)
+  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc)
+  forgedcc_embed_files(forgedcc_renderer SYMBOL render_shaders FILES render/shaders/brdf.slang
+    render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang render/shaders/post.slang
+    render/shaders/ibl.slang)
+  target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu)
+  coredcc_target_flags(forgedcc_renderer)
 endif()
 
 # forgedcc::gpuProbe in the image (S2 step 6): the spike library, and the GPU DLLs beside the addon.

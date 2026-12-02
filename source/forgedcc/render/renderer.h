@@ -1,0 +1,100 @@
+#pragma once
+
+/** \file
+ * The offscreen renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 3, and "The
+ * frame"): it draws a RenderWorld into targets and reads them back.
+ *
+ * Step 3's frame: the main pass (the fixed material, a sun, point lights and a constant
+ * environment by the split sum; one sample) into `rgba16float` radiance with reversed
+ * `depth32float`, then post (exposure, Reinhard) into tone-mapped floats and sRGB `rgba8unorm`,
+ * both read back. Shadows, the prepass, image environments, MSAA, ACES, draw lists and bundles
+ * come in later steps.
+ */
+
+#include "forgedcc/gpu/device.h"
+#include "forgedcc/gpu/layouts.h"
+#include "forgedcc/gpu/pipelines.h"
+#include "forgedcc/gpu/readback.h"
+#include "forgedcc/gpu/shader_compiler.h"
+#include "forgedcc/render/cache.h"
+#include "forgedcc/render/world.h"
+
+namespace forgedcc::render {
+
+enum class ToneMap : int32_t { Reinhard };
+
+struct FrameSettings {
+  uint32_t width = 512;
+  uint32_t height = 512;
+  /** Multiplies the radiance before the tone map. */
+  float exposure = 1.0f;
+  ToneMap toneMap = ToneMap::Reinhard;
+  /** How long to wait for pipelines still being made: a still image must be complete. */
+  double pipelineWaitSeconds = 30.0;
+};
+
+struct FrameOutputs {
+  /** `rgba16float`: the tone-mapped image before encoding, kept for tests. */
+  gpu::Readback toneMapped;
+  /** `rgba8unorm`: the same, sRGB-encoded. */
+  gpu::Readback display;
+  uint32_t objectsDrawn = 0;
+};
+
+class Renderer {
+public:
+  explicit Renderer(gpu::Device &device);
+  /** Destroys its textures and buffers. Caches made with it must be gone first. */
+  ~Renderer();
+  Renderer(const Renderer &) = delete;
+  Renderer &operator=(const Renderer &) = delete;
+
+  /** Compiles the shaders, starts making the pipelines and computes the lookup table. */
+  coredcc::Status init();
+
+  /** Draws @p world, with @p cache holding its GPU copies, and reads the outputs back. */
+  coredcc::Status render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
+                         FrameOutputs *out);
+
+  /** The split-sum lookup table, `rgba16float` 128²: A and B in red and green. */
+  WGPUTexture brdfLut() const
+  {
+    return lut_;
+  }
+  gpu::Device &device()
+  {
+    return device_;
+  }
+
+private:
+  struct Targets {
+    uint32_t width = 0, height = 0;
+    WGPUTexture hdr = nullptr, depth = nullptr, toneMapped = nullptr, display = nullptr;
+    WGPUTextureView hdrView = nullptr, depthView = nullptr, toneMappedView = nullptr, displayView = nullptr;
+    WGPUBindGroup post = nullptr;
+  };
+
+  coredcc::Status compile(const char *module, const litestl::util::Vector<const char *> &entryPoints,
+                          const gpu::FixedLayout &layout, WGPUShaderModule *out);
+  coredcc::Status makeLut();
+  void makePipelines();
+  coredcc::Status makeTargets(uint32_t width, uint32_t height);
+  void releaseTargets();
+  coredcc::Status pipelinesReady(double seconds);
+
+  gpu::Device &device_;
+  gpu::ShaderCompiler compiler_;
+  gpu::FixedLayout mainLayout_, postLayout_, lutLayout_;
+  gpu::PipelineSet pipelines_;
+  gpu::ReadbackRing ring_;
+  int mainPipeline_ = -1, postPipeline_ = -1;
+  WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, iblModule_ = nullptr;
+  WGPUTexture lut_ = nullptr;
+  WGPUTextureView lutView_ = nullptr;
+  WGPUSampler linearClamp_ = nullptr;
+  WGPUBuffer viewBuffer_ = nullptr, postBuffer_ = nullptr;
+  WGPUBindGroup viewGroup_ = nullptr, materialGroup_ = nullptr;
+  Targets targets_;
+};
+
+} // namespace forgedcc::render

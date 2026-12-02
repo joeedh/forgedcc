@@ -1,0 +1,52 @@
+#pragma once
+
+/** \file
+ * The C++ mirrors of the structs in shaders/frame.slang, and how they're filled. Matrices are
+ * stored row by row: Slang's `mul(M, v)` reads them that way (S2's rule).
+ */
+
+#include "forgedcc/render/view.h"
+
+#include <cstdint>
+
+namespace forgedcc::render {
+
+struct GpuPointLight {
+  float position[4];
+  float radiance[4];
+};
+
+struct GpuView {
+  float viewProj[16];
+  float eye[4];
+  float sunToward[4];
+  float sunRadiance[4];
+  float environment[4];
+  uint32_t counts[4];
+  GpuPointLight points[kMaxPointLights];
+};
+static_assert(sizeof(GpuView) == 656, "GpuView must match ViewData in frame.slang");
+
+struct GpuObject {
+  float model[16];
+  float normalMatrix[16];
+  float baseColorMetallic[4];
+  float emissionRoughness[4];
+  uint32_t id[4];
+};
+static_assert(sizeof(GpuObject) == 176, "GpuObject must match ObjectData in frame.slang");
+
+struct GpuPost {
+  float settings[4];
+};
+
+/** @p m's elements as float, row by row. */
+void storeRows(float *dst, const Mat4d &m);
+
+/** The view and lights, relative to @p v's origin. */
+GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights);
+
+/** One object, relative to @p origin. */
+GpuObject makeGpuObject(const RenderObject &o, const double3 &origin);
+
+} // namespace forgedcc::render

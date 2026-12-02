@@ -1,0 +1,34 @@
+// The data a frame hands its shaders (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md). The C++
+// mirrors are in render/gpu_data.h; their sizes are checked there. Positions are relative to the
+// camera's origin. Matrices are stored row by row and applied as mul(M, v).
+module frame;
+
+public static const uint kMaxPointLights = 16;
+
+public struct PointLightData
+{
+    public float4 position; // xyz, relative to the camera's origin
+    public float4 radiance; // rgb: color times intensity
+};
+
+// Group 0, binding 0: the view and its lights.
+public struct ViewData
+{
+    public float4x4 viewProj;    // relative world to clip, reversed depth
+    public float4 eye;           // xyz, relative to the camera's origin
+    public float4 sunToward;     // xyz towards the sun, unit
+    public float4 sunRadiance;   // rgb: color times intensity
+    public float4 environment;   // rgb: the constant environment's radiance times its intensity
+    public uint4 counts;         // x: point lights
+    public PointLightData points[kMaxPointLights];
+};
+
+// Group 2, binding 0: one per object, indexed by the instance index (firstInstance is the slot).
+public struct ObjectData
+{
+    public float4x4 model;             // local to relative world
+    public float4x4 normalMatrix;      // the inverse transpose of model's 3×3
+    public float4 baseColorMetallic;
+    public float4 emissionRoughness;
+    public uint4 id;                   // x: the object's id
+};

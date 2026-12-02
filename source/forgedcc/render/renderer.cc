@@ -1,0 +1,481 @@
+#include "forgedcc/render/renderer.h"
+
+#include "forgedcc/gpu/embedded_files.h"
+#include "forgedcc/render/gpu_data.h"
+#include "forgedcc/render/view.h"
+
+#include <cstdio>
+
+FORGEDCC_EMBEDDED_FILES(render_shaders)
+
+namespace forgedcc::render {
+
+using coredcc::Result;
+using coredcc::Status;
+using coredcc::StatusCode;
+using litestl::util::string;
+using litestl::util::Vector;
+
+namespace {
+
+constexpr uint32_t kLutSize = 128;
+constexpr WGPUTextureFormat kHdrFormat = WGPUTextureFormat_RGBA16Float;
+constexpr WGPUTextureFormat kDepthFormat = WGPUTextureFormat_Depth32Float;
+constexpr WGPUTextureFormat kDisplayFormat = WGPUTextureFormat_RGBA8Unorm;
+
+template <typename T> void release(T &handle, void (*fn)(T))
+{
+  if (handle != nullptr) {
+    fn(handle);
+    handle = nullptr;
+  }
+}
+
+void destroyTexture(WGPUTexture &t)
+{
+  if (t != nullptr) {
+    wgpuTextureDestroy(t);
+    wgpuTextureRelease(t);
+    t = nullptr;
+  }
+}
+
+void destroyBuffer(WGPUBuffer &b)
+{
+  if (b != nullptr) {
+    wgpuBufferDestroy(b);
+    wgpuBufferRelease(b);
+    b = nullptr;
+  }
+}
+
+WGPUTexture makeTexture(gpu::Device &device, const char *label, uint32_t width, uint32_t height,
+                        WGPUTextureFormat format, WGPUTextureUsage usage)
+{
+  WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
+  td.label = {label, WGPU_STRLEN};
+  td.size = {width, height, 1};
+  td.format = format;
+  td.usage = usage;
+  return wgpuDeviceCreateTexture(device.device(), &td);
+}
+
+WGPUBuffer makeUniform(gpu::Device &device, const char *label, uint64_t size)
+{
+  WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
+  bd.label = {label, WGPU_STRLEN};
+  bd.size = size;
+  bd.usage = WGPUBufferUsage(WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+  return wgpuDeviceCreateBuffer(device.device(), &bd);
+}
+
+WGPUBindGroupEntry bufferEntry(uint32_t binding, WGPUBuffer buffer)
+{
+  WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
+  e.binding = binding;
+  e.buffer = buffer;
+  return e;
+}
+
+WGPUBindGroupEntry viewEntry(uint32_t binding, WGPUTextureView view)
+{
+  WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
+  e.binding = binding;
+  e.textureView = view;
+  return e;
+}
+
+WGPUBindGroup makeGroup(gpu::Device &device, const char *label, WGPUBindGroupLayout layout,
+                        const Vector<WGPUBindGroupEntry> &entries)
+{
+  WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+  d.label = {label, WGPU_STRLEN};
+  d.layout = layout;
+  d.entryCount = entries.size();
+  d.entries = entries.size() > 0 ? entries.data() : nullptr;
+  return wgpuDeviceCreateBindGroup(device.device(), &d);
+}
+
+} // namespace
+
+Renderer::Renderer(gpu::Device &device) : device_(device), pipelines_(device), ring_(device) {}
+
+Renderer::~Renderer()
+{
+  releaseTargets();
+  release(viewGroup_, wgpuBindGroupRelease);
+  release(materialGroup_, wgpuBindGroupRelease);
+  release(lutView_, wgpuTextureViewRelease);
+  destroyTexture(lut_);
+  release(linearClamp_, wgpuSamplerRelease);
+  destroyBuffer(viewBuffer_);
+  destroyBuffer(postBuffer_);
+  release(meshModule_, wgpuShaderModuleRelease);
+  release(postModule_, wgpuShaderModuleRelease);
+  release(iblModule_, wgpuShaderModuleRelease);
+}
+
+Status Renderer::compile(const char *module, const Vector<const char *> &entryPoints, const gpu::FixedLayout &layout,
+                         WGPUShaderModule *out)
+{
+  string diagnostics;
+  Result<gpu::CompiledProgram> program = compiler_.compileModule(module, entryPoints, &diagnostics);
+  if (!program.ok()) {
+    return Status::error(program.status().code(),
+                         string("compiling ") + module + ": " + program.status().message() + "\n" + diagnostics);
+  }
+  Status s = layout.check(program.value());
+  if (s.ok()) {
+    s = gpu::checkBindingsAgainstWgsl(program.value());
+  }
+  if (!s.ok()) {
+    return Status::error(s.code(), string(module) + ": " + s.message());
+  }
+  Result<WGPUShaderModule> m = gpu::createModule(device_, program.value().wgsl, nullptr, module);
+  if (!m.ok()) {
+    return m.status();
+  }
+  *out = m.value();
+  return Status();
+}
+
+Status Renderer::init()
+{
+  Status s = compiler_.init();
+  if (s.ok()) {
+    s = compiler_.newSession(Vector<const gpu::EmbeddedFiles *>({&embedded::render_shaders}));
+  }
+  if (!s.ok()) {
+    return s;
+  }
+
+  using namespace gpu;
+  s = mainLayout_.init(device_,
+                       {uniformEntry(0, 0, kVertexFragment, sizeof(GpuView)),
+                        textureEntry(0, 1, WGPUTextureViewDimension_2D),
+                        samplerEntry(0, 2),
+                        storageBufferEntry(2, 0, true)},
+                       "main");
+  if (s.ok()) {
+    s = postLayout_.init(device_,
+                         {textureEntry(0, 0, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat,
+                                       WGPUShaderStage_Fragment),
+                          uniformEntry(0, 1, WGPUShaderStage_Fragment, sizeof(GpuPost))},
+                         "post");
+  }
+  if (s.ok()) {
+    s = lutLayout_.init(device_,
+                        {storageTextureEntry(0, 0, kHdrFormat, WGPUStorageTextureAccess_WriteOnly,
+                                             WGPUTextureViewDimension_2D)},
+                        "lut");
+  }
+  if (s.ok()) {
+    s = compile("mesh", {"meshVertex", "mainFragment"}, mainLayout_, &meshModule_);
+  }
+  if (s.ok()) {
+    s = compile("post", {"fullscreenVertex", "toneMapFragment"}, postLayout_, &postModule_);
+  }
+  if (s.ok()) {
+    s = compile("ibl", {"brdfLutCompute"}, lutLayout_, &iblModule_);
+  }
+  if (!s.ok()) {
+    return s;
+  }
+
+  device_.pushErrorScopes();
+  WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
+  sd.label = {"linear clamp", WGPU_STRLEN};
+  sd.magFilter = WGPUFilterMode_Linear;
+  sd.minFilter = WGPUFilterMode_Linear;
+  linearClamp_ = wgpuDeviceCreateSampler(device_.device(), &sd);
+  viewBuffer_ = makeUniform(device_, "view", sizeof(GpuView));
+  postBuffer_ = makeUniform(device_, "post", sizeof(GpuPost));
+  s = device_.popErrorScopes("the renderer's sampler and buffers");
+  if (s.ok()) {
+    s = makeLut();
+  }
+  if (!s.ok()) {
+    return s;
+  }
+  makePipelines();
+
+  device_.pushErrorScopes();
+  viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
+                         {bufferEntry(0, viewBuffer_), viewEntry(1, lutView_), [this] {
+                            WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
+                            e.binding = 2;
+                            e.sampler = linearClamp_;
+                            return e;
+                          }()});
+  materialGroup_ = makeGroup(device_, "fixed material", mainLayout_.group(1), {});
+  return device_.popErrorScopes("the renderer's bind groups");
+}
+
+Status Renderer::makeLut()
+{
+  device_.pushErrorScopes();
+  lut_ = makeTexture(device_, "brdf lut", kLutSize, kLutSize, kHdrFormat,
+                     WGPUTextureUsage(WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding |
+                                      WGPUTextureUsage_CopySrc));
+  lutView_ = wgpuTextureCreateView(lut_, nullptr);
+  Result<WGPUComputePipeline> p =
+      gpu::createComputePipeline(device_, iblModule_, lutLayout_.pipelineLayout(), "brdfLutCompute");
+  if (!p.ok()) {
+    device_.popErrorScopes("the lookup table").ignore();
+    return p.status();
+  }
+  WGPUBindGroup group = makeGroup(device_, "lut", lutLayout_.group(0), {viewEntry(0, lutView_)});
+  WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
+  WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(enc, nullptr);
+  wgpuComputePassEncoderSetPipeline(pass, p.value());
+  wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
+  wgpuComputePassEncoderDispatchWorkgroups(pass, kLutSize / 8, kLutSize / 8, 1);
+  wgpuComputePassEncoderEnd(pass);
+  wgpuComputePassEncoderRelease(pass);
+  WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
+  wgpuQueueSubmit(device_.queue(), 1, &cmd);
+  wgpuCommandBufferRelease(cmd);
+  wgpuCommandEncoderRelease(enc);
+  wgpuBindGroupRelease(group);
+  wgpuComputePipelineRelease(p.value());
+  return device_.popErrorScopes("the lookup table");
+}
+
+void Renderer::makePipelines()
+{
+  WGPUVertexAttribute attributes[2];
+  WGPUVertexBufferLayout buffers[2];
+  for (uint32_t i = 0; i < 2; i++) {
+    attributes[i] = WGPU_VERTEX_ATTRIBUTE_INIT;
+    attributes[i].format = WGPUVertexFormat_Float32x3;
+    attributes[i].offset = 0;
+    attributes[i].shaderLocation = i;
+    buffers[i] = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
+    buffers[i].stepMode = WGPUVertexStepMode_Vertex;
+    buffers[i].arrayStride = 12;
+    buffers[i].attributeCount = 1;
+    buffers[i].attributes = &attributes[i];
+  }
+  WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+  desc.label = {"main", WGPU_STRLEN};
+  desc.layout = mainLayout_.pipelineLayout();
+  desc.vertex.module = meshModule_;
+  desc.vertex.entryPoint = {"meshVertex", WGPU_STRLEN};
+  desc.vertex.bufferCount = 2;
+  desc.vertex.buffers = buffers;
+  desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+  desc.primitive.frontFace = WGPUFrontFace_CCW;
+  desc.primitive.cullMode = WGPUCullMode_Back;
+  WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
+  depth.format = kDepthFormat;
+  depth.depthWriteEnabled = WGPUOptionalBool_True;
+  depth.depthCompare = WGPUCompareFunction_Greater;
+  desc.depthStencil = &depth;
+  WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
+  color.format = kHdrFormat;
+  WGPUFragmentState frag = WGPU_FRAGMENT_STATE_INIT;
+  frag.module = meshModule_;
+  frag.entryPoint = {"mainFragment", WGPU_STRLEN};
+  frag.targetCount = 1;
+  frag.targets = &color;
+  desc.fragment = &frag;
+  mainPipeline_ = pipelines_.addRender(desc);
+
+  WGPURenderPipelineDescriptor post = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+  post.label = {"post", WGPU_STRLEN};
+  post.layout = postLayout_.pipelineLayout();
+  post.vertex.module = postModule_;
+  post.vertex.entryPoint = {"fullscreenVertex", WGPU_STRLEN};
+  WGPUColorTargetState targets[2] = {WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT};
+  targets[0].format = kHdrFormat;
+  targets[1].format = kDisplayFormat;
+  WGPUFragmentState postFrag = WGPU_FRAGMENT_STATE_INIT;
+  postFrag.module = postModule_;
+  postFrag.entryPoint = {"toneMapFragment", WGPU_STRLEN};
+  postFrag.targetCount = 2;
+  postFrag.targets = targets;
+  post.fragment = &postFrag;
+  postPipeline_ = pipelines_.addRender(post);
+}
+
+Status Renderer::pipelinesReady(double seconds)
+{
+  Status s = pipelines_.waitAll(seconds);
+  if (!s.ok()) {
+    return s;
+  }
+  for (int i : {mainPipeline_, postPipeline_}) {
+    if (pipelines_.state(i) != gpu::PipelineState::Ready) {
+      return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
+    }
+  }
+  return Status();
+}
+
+void Renderer::releaseTargets()
+{
+  Targets &t = targets_;
+  release(t.post, wgpuBindGroupRelease);
+  release(t.hdrView, wgpuTextureViewRelease);
+  release(t.depthView, wgpuTextureViewRelease);
+  release(t.toneMappedView, wgpuTextureViewRelease);
+  release(t.displayView, wgpuTextureViewRelease);
+  destroyTexture(t.hdr);
+  destroyTexture(t.depth);
+  destroyTexture(t.toneMapped);
+  destroyTexture(t.display);
+  t.width = t.height = 0;
+}
+
+Status Renderer::makeTargets(uint32_t width, uint32_t height)
+{
+  if (targets_.width == width && targets_.height == height) {
+    return Status();
+  }
+  releaseTargets();
+  device_.pushErrorScopes();
+  Targets &t = targets_;
+  const WGPUTextureUsage attach = WGPUTextureUsage_RenderAttachment;
+  t.hdr = makeTexture(device_, "radiance", width, height, kHdrFormat,
+                      WGPUTextureUsage(attach | WGPUTextureUsage_TextureBinding));
+  t.depth = makeTexture(device_, "depth", width, height, kDepthFormat, attach);
+  t.toneMapped = makeTexture(device_, "tone mapped", width, height, kHdrFormat,
+                             WGPUTextureUsage(attach | WGPUTextureUsage_CopySrc));
+  t.display = makeTexture(device_, "display", width, height, kDisplayFormat,
+                          WGPUTextureUsage(attach | WGPUTextureUsage_CopySrc));
+  t.hdrView = wgpuTextureCreateView(t.hdr, nullptr);
+  t.depthView = wgpuTextureCreateView(t.depth, nullptr);
+  t.toneMappedView = wgpuTextureCreateView(t.toneMapped, nullptr);
+  t.displayView = wgpuTextureCreateView(t.display, nullptr);
+  t.post = makeGroup(device_, "post", postLayout_.group(0), {viewEntry(0, t.hdrView), bufferEntry(1, postBuffer_)});
+  t.width = width;
+  t.height = height;
+  return device_.popErrorScopes("the frame's targets");
+}
+
+Status Renderer::render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings, FrameOutputs *out)
+{
+  Status s = world.validate();
+  if (!s.ok()) {
+    return s;
+  }
+  const uint32_t maxSize = device_.limits().maxTextureDimension2D;
+  if (settings.width == 0 || settings.height == 0 || settings.width > maxSize || settings.height > maxSize) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "a frame of %ux%u: each side goes from 1 to %u", settings.width, settings.height, maxSize);
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
+  s = pipelinesReady(settings.pipelineWaitSeconds);
+  if (s.ok()) {
+    s = makeTargets(settings.width, settings.height);
+  }
+  if (!s.ok()) {
+    return s;
+  }
+
+  device_.pushErrorScopes();
+  s = cache.sync(world);
+  if (!s.ok()) {
+    device_.popErrorScopes("the frame").ignore();
+    return s;
+  }
+  const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
+  const GpuView view = makeGpuView(v, world.lights);
+  wgpuQueueWriteBuffer(device_.queue(), viewBuffer_, 0, &view, sizeof(view));
+  GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};
+  wgpuQueueWriteBuffer(device_.queue(), postBuffer_, 0, &post, sizeof(post));
+  Vector<GpuObject> objects;
+  for (const RenderObject &o : world.objects) {
+    objects.append(makeGpuObject(o, v.origin));
+  }
+  if (objects.size() > 0) {
+    wgpuQueueWriteBuffer(device_.queue(), cache.objects(), 0, objects.data(), objects.size() * sizeof(GpuObject));
+    cache.addUploaded(objects.size() * sizeof(GpuObject));
+  }
+  WGPUBindGroup objectGroup = makeGroup(device_, "objects", mainLayout_.group(2), {bufferEntry(0, cache.objects())});
+
+  WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
+  {
+    const float3 env = world.lights.environment.color * world.lights.environment.intensity;
+    WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+    color.view = targets_.hdrView;
+    color.loadOp = WGPULoadOp_Clear;
+    color.storeOp = WGPUStoreOp_Store;
+    color.clearValue = {env[0], env[1], env[2], 1.0};
+    WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+    depth.view = targets_.depthView;
+    depth.depthLoadOp = WGPULoadOp_Clear;
+    depth.depthStoreOp = WGPUStoreOp_Discard;
+    depth.depthClearValue = 0.0f;
+    WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+    rp.label = {"main", WGPU_STRLEN};
+    rp.colorAttachmentCount = 1;
+    rp.colorAttachments = &color;
+    rp.depthStencilAttachment = &depth;
+    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
+    wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(mainPipeline_));
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, viewGroup_, 0, nullptr);
+    wgpuRenderPassEncoderSetBindGroup(pass, 1, materialGroup_, 0, nullptr);
+    wgpuRenderPassEncoderSetBindGroup(pass, 2, objectGroup, 0, nullptr);
+    out->objectsDrawn = 0;
+    for (int i = 0; i < int(world.objects.size()); i++) {
+      const RenderCache::MeshBuffers *m = cache.mesh(world.objects[i].mesh);
+      if (m == nullptr || m->indexCount == 0) {
+        continue;
+      }
+      wgpuRenderPassEncoderSetVertexBuffer(pass, 0, m->positions, 0, WGPU_WHOLE_SIZE);
+      wgpuRenderPassEncoderSetVertexBuffer(pass, 1, m->normals, 0, WGPU_WHOLE_SIZE);
+      wgpuRenderPassEncoderSetIndexBuffer(pass, m->indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+      wgpuRenderPassEncoderDrawIndexed(pass, m->indexCount, 1, 0, 0, uint32_t(i));
+      out->objectsDrawn++;
+    }
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+  }
+  {
+    WGPURenderPassColorAttachment colors[2] = {WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
+                                               WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
+    colors[0].view = targets_.toneMappedView;
+    colors[1].view = targets_.displayView;
+    for (WGPURenderPassColorAttachment &c : colors) {
+      c.loadOp = WGPULoadOp_Clear;
+      c.storeOp = WGPUStoreOp_Store;
+      c.clearValue = {0.0, 0.0, 0.0, 1.0};
+    }
+    WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+    rp.label = {"post", WGPU_STRLEN};
+    rp.colorAttachmentCount = 2;
+    rp.colorAttachments = colors;
+    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
+    wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(postPipeline_));
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, targets_.post, 0, nullptr);
+    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+  }
+  gpu::TextureRegion toneMapped;
+  toneMapped.texture = targets_.toneMapped;
+  gpu::TextureRegion display;
+  display.texture = targets_.display;
+  Result<int> a = ring_.copy(enc, toneMapped);
+  Result<int> b = a.ok() ? ring_.copy(enc, display) : Result<int>(a.status());
+  WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
+  wgpuQueueSubmit(device_.queue(), 1, &cmd);
+  wgpuCommandBufferRelease(cmd);
+  wgpuCommandEncoderRelease(enc);
+  wgpuBindGroupRelease(objectGroup);
+  ring_.submitted();
+  s = device_.popErrorScopes("the frame");
+  if (s.ok() && !b.ok()) {
+    s = b.status();
+  }
+  if (s.ok()) {
+    s = ring_.take(a.value(), &out->toneMapped);
+  }
+  if (s.ok()) {
+    s = ring_.take(b.value(), &out->display);
+  }
+  return s;
+}
+
+} // namespace forgedcc::render

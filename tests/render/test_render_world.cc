@@ -2,8 +2,10 @@
  *
  *   forgedcc_render_world_tests <case>
  *
- * Cases: mat4, bounds, meshes, validate. No GPU. Exits 0 on success, 1 on a failure. */
+ * Cases: mat4, bounds, meshes, validate, view. No GPU. Exits 0 on success, 1 on a failure. */
+#include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/testing/meshes.h"
+#include "forgedcc/render/view.h"
 #include "forgedcc/render/world.h"
 
 #include <cmath>
@@ -296,12 +298,93 @@ void caseValidate()
   CHECK(w.validate().ok());
 }
 
+
+/** @p p (world) through @p v to pixel coordinates and depth. */
+double3 toPixel(const ViewMatrices &v, const double3 &p, uint32_t width, uint32_t height)
+{
+  const double3 rel = p - v.origin;
+  double clip[4];
+  for (int r = 0; r < 4; r++) {
+    clip[r] = v.viewProjection.at(r, 0) * rel[0] + v.viewProjection.at(r, 1) * rel[1] +
+              v.viewProjection.at(r, 2) * rel[2] + v.viewProjection.at(r, 3);
+  }
+  const double x = clip[0] / clip[3], y = clip[1] / clip[3], z = clip[2] / clip[3];
+  return double3((x + 1.0) * 0.5 * width, (1.0 - y) * 0.5 * height, z);
+}
+
+void caseView()
+{
+  RenderCamera cam;
+  cam.world = lookAt(double3(3, -6, 4), double3(0, 1, 0.5), double3(0, 0, 1));
+  cam.nearClip = 0.5;
+  cam.farClip = 200.0;
+  cam.fovY = 0.9;
+
+  /* lookAt: a rigid frame whose −z points at the target, with x level. */
+  const double3 x = cam.world.direction(double3(1, 0, 0)), y = cam.world.direction(double3(0, 1, 0)),
+                z = cam.world.direction(double3(0, 0, 1));
+  CHECK(within(x.dot(x), 1, 1e-14) && within(y.dot(y), 1, 1e-14) && within(x.dot(y), 0, 1e-14));
+  CHECK(within(x.cross(y).dot(z), 1, 1e-14)); /* right-handed */
+  CHECK(within(x[2], 0, 1e-15) && y[2] > 0);
+  const double3 toTarget = double3(0, 1, 0.5) - double3(3, -6, 4);
+  CHECK(within((z * -1.0).dot(toTarget) / std::sqrt(toTarget.dot(toTarget)), 1, 1e-14));
+
+  for (Projection kind : {Projection::Perspective, Projection::Orthographic}) {
+    cam.projection = kind;
+    cam.orthoHeight = 7.0;
+    const uint32_t w = 640, h = 360;
+    const ViewMatrices v = viewMatrices(cam, w, h);
+    CHECK(v.origin == double3(3, -6, 4));
+    /* Reversed depth: 1 at the near plane, 0 at the far one, decreasing between. */
+    const double3 eye = v.origin, ahead = z * -1.0;
+    CHECK(within(toPixel(v, eye + ahead * cam.nearClip, w, h)[2], 1.0, 1e-12));
+    CHECK(within(toPixel(v, eye + ahead * cam.farClip, w, h)[2], 0.0, 1e-12));
+    const double d1 = toPixel(v, eye + ahead * 2.0, w, h)[2], d2 = toPixel(v, eye + ahead * 20.0, w, h)[2];
+    CHECK(d1 < 1.0 && d2 < d1 && d2 > 0.0);
+    /* A pixel's ray lands back on that pixel, at any distance along it. */
+    const double pixels[3][2] = {{0.5, 0.5}, {320.0, 180.0}, {637.25, 11.75}};
+    for (const double *px : pixels) {
+      const Ray ray = pixelRay(cam, w, h, px[0], px[1]);
+      CHECK(within(ray.direction.dot(ray.direction), 1, 1e-14));
+      for (double t : {1.0, 7.0, 150.0}) {
+        const double3 p = toPixel(v, ray.origin + ray.direction * t, w, h);
+        CHECK(within(p[0], px[0], 1e-9) && within(p[1], px[1], 1e-9));
+      }
+    }
+  }
+
+  /* The normal matrix keeps normals perpendicular to a sheared surface. */
+  const Mat4d m = Mat4d::translation(double3(5, 6, 7)) * Mat4d::scaling(double3(1, 0.3, 0.6)) *
+                  Mat4d::rotation(double3(0, 0, 1), 0.8);
+  const double3 n = normalMatrix(m).direction(double3(1, 0, 0));
+  CHECK(within(n.dot(m.direction(double3(0, 1, 0))), 0, 1e-14) && within(n.dot(m.direction(double3(0, 0, 1))), 0, 1e-14));
+  CHECK(n.dot(m.direction(double3(1, 0, 0))) > 0);
+  const Mat4d rel = relativeTo(m, double3(5, 6, 7));
+  CHECK(rel.m[12] == 0 && rel.m[13] == 0 && rel.m[14] == 0 && rel.m[0] == m.m[0]);
+
+  /* The GPU's copies: rows, relative to the origin, the sun reversed and unit. */
+  RenderObject o;
+  o.id = 7;
+  o.world = m;
+  o.material.roughness = 0.25f;
+  const GpuObject g = makeGpuObject(o, double3(4, 6, 7));
+  CHECK(g.model[3] == 1.0f && g.model[7] == 0.0f && g.model[11] == 0.0f); /* row r, column 3 */
+  CHECK(g.model[1] == float(m.at(0, 1)) && g.id[0] == 7 && g.emissionRoughness[3] == 0.25f);
+  RenderLights lights;
+  lights.sun.direction = float3(0, 3, -4);
+  PointLight p;
+  p.position = double3(1, 2, 3);
+  lights.points.append(p);
+  const GpuView gv = makeGpuView(viewMatrices(cam, 10, 10), lights);
+  CHECK(within(gv.sunToward[1], -0.6, 1e-7) && within(gv.sunToward[2], 0.8, 1e-7));
+  CHECK(gv.counts[0] == 1 && gv.points[0].position[0] == -2.0f && gv.points[0].position[2] == -1.0f);
+}
 } // namespace
 
 int main(int argc, char **argv)
 {
   if (argc != 2) {
-    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate>\n");
+    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view>\n");
     return 1;
   }
   const char *name = argv[1];
@@ -316,6 +399,9 @@ int main(int argc, char **argv)
   }
   else if (strcmp(name, "validate") == 0) {
     caseValidate();
+  }
+  else if (strcmp(name, "view") == 0) {
+    caseView();
   }
   else {
     printf("no case \"%s\"\n", name);

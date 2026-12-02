@@ -1,6 +1,6 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: in progress: steps 1 and 2 done (2026-12-01, "Progress" below). Draft 2, revised after one pressure test
+- Status: in progress: steps 1 to 3 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
   (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
@@ -260,8 +260,8 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     or repeated, a missing mesh, a matrix that isn't finite, material values outside 0 to 1, a camera without
     0 < near < far, more than 16 point lights, an environment image of the wrong size.
   - `worldBounds(local, matrix)`, exact by Arvo's method, and `RenderWorld::bounds()`.
-  - `mat4.h`: `Mat4d`, column-major as `ObjectEval::dataWorld()` and WGSL's `mat4x4`, so matrices are copied,
-    never transposed. litestl's `Matrix` isn't used: which index is the column isn't clear from its code
+  - `mat4.h`: `Mat4d`, column-major as `ObjectEval::dataWorld()`, so the scene's matrices are copied, never
+    transposed. (Step 3: the GPU gets them row by row, as Slang's `mul(M, v)` reads them; S2's rule.) litestl's `Matrix` isn't used: which index is the column isn't clear from its code
     (`operator*(Vec)` reads `mat_[i][j]` as row i, while coredcc's `matrix.cc` fills `basis[column][row]`), and a
     plain array copies straight into a GPU buffer.
   - `testing/meshes.h`: `makeBox` (flat normals, 24 vertices), `makeUvSphere` (smooth normals, one vertex a pole)
@@ -280,6 +280,49 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     sphere vertex is the radius from the centre, with the normal along it; the sphere's volume is just under
     4/3 πr³; the plane faces +z.
   - validate: a valid world passes, and each of 20 broken ones is refused with its reason.
+
+### Step 3, done (2026-12-02)
+- **What's new:**
+  - `render/view.h` (no GPU): a camera's matrices relative to its origin, with reversed depth for both
+    projections; `relativeTo`, `normalMatrix`, `lookAt`, and `pixelRay`, the ray through a point of the image.
+  - `render/gpu_data.h` (no GPU): `GpuView`, `GpuObject`, `GpuPost`, mirrors of `shaders/frame.slang` with their
+    sizes checked, and how they're filled.
+  - `render/cache.h`: `RenderCache`, one host's mesh buffers and object buffer. In this step a mesh is uploaded
+    whole when its version changes and every object is written each frame; step 8 makes both incremental.
+  - `render/renderer.h`: `Renderer`. `init()` compiles the shaders from memory, checks them against the three
+    fixed layouts (main, post, lookup table), starts the pipelines and computes the lookup table. `render()`
+    draws the main pass into `rgba16float` with reversed `depth32float` (one sample, back faces culled), then post
+    (exposure, Reinhard) into tone-mapped `rgba16float` and sRGB `rgba8unorm`, and reads both back.
+  - Shaders: `brdf.slang` (S2's), `frame.slang` (the structs; not in the plan's list), `lighting.slang`,
+    `mesh.slang`, `post.slang`, and `ibl.slang` with the split-sum table (128², 1,024 Hammersley samples).
+- **Tests:**
+  - `render_world_view` (no GPU):
+    - `lookAt` gives a rigid, right-handed frame aimed at its target;
+    - reversed depth is 1 at the near plane and 0 at the far one, for both projections;
+    - a pixel's ray projects back onto that pixel to 1e-9, at three distances, on a 640×360 image;
+    - the normal matrix stays perpendicular to a sheared surface;
+    - the GPU copies are stored in rows and relative to the origin.
+  - `render_lut`: every texel is finite and positive; A + B ≤ 1; the smooth, head-on corner gives back nearly
+    everything, with B near zero; B grows at grazing angles. (The comparison with C++'s integration is step 6.)
+  - `render_main`, at 512²: a plane, a box, a gold sphere, and a metal box rotated and then scaled unevenly, so
+    its faces are sheared; a sun, a point light, and a constant environment.
+    - The pixels compared are those whose ray in C++ (`tests/render/reference.cc`, the shaders' formulas again
+      in double, with the GPU's own lookup table) hits a flat face that the rays 1.5 pixels around also hit. The
+      sphere is excluded.
+    - Pixels compared: 5,129 on the plane, 1,316 on the box, 189 on the metal box, and 2,802 of background.
+    - The worst difference is 4.2e-4 on WARP and on the RTX 5050, against the 2e-3 allowed. The sRGB output is
+      within 1.5/255.
+  - Built with clang-cl and MSVC, and run on WARP and on the RTX 5050.
+  - Two deliberate breaks were caught. Shading the normals with the model matrix fails at 1.0e-2. Before the box
+    was sheared, that same break went unseen: an axis-aligned scale doesn't change a box's normals.
+- **Found:**
+  - Slang's WGSL target honours `[[vk::binding(binding, group)]]` on global parameters. Group 1 can be left
+    empty (the fixed material has nothing in it), and the fixed layouts check that it is.
+  - `SV_InstanceID` becomes WGSL's `instance_index`, which counts from `firstInstance`. Each object reads its
+    own slot: the objects' four different materials all match.
+  - A vertex struct's fields get locations in order: position 0, normal 1.
+  - Test images go to `c:/dev/artifacts` (the owner's rule, through forge-planner), e.g.
+    `render-main-warp_forgedcc_forgedcc-1_2026-12-02.png`.
 
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
