@@ -31,7 +31,8 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights)
   GpuView g;
   memset(&g, 0, sizeof(g));
   storeRows(g.viewProj, v.viewProjection);
-  /* The eye is the origin. */
+  /* The eye is the origin. The camera looks down its −z: forward is minus the view matrix's third row. */
+  store3(g.forward, float3(-float(v.view.at(2, 0)), -float(v.view.at(2, 1)), -float(v.view.at(2, 2))), 0.0f);
   const float3 d = lights.sun.direction;
   const float len = std::sqrt(d.dot(d));
   store3(g.sunToward, float3(-d[0] / len, -d[1] / len, -d[2] / len), 0.0f);

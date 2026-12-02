@@ -378,6 +378,10 @@ void caseView()
   const GpuView gv = makeGpuView(viewMatrices(cam, 10, 10), lights);
   CHECK(within(gv.sunToward[1], -0.6, 1e-7) && within(gv.sunToward[2], 0.8, 1e-7));
   CHECK(gv.counts[0] == 1 && gv.points[0].position[0] == -2.0f && gv.points[0].position[2] == -1.0f);
+  /* The view direction is the camera's −z. */
+  for (int i = 0; i < 3; i++) {
+    CHECK(within(gv.forward[i], -cam.world.at(i, 2), 1e-7));
+  }
 }
 } // namespace
 

@@ -39,3 +39,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Fix:** `s3.mjs` takes a lock (`build/s3/s3.lock`) and refuses to start while another run holds it.
 - **How to spot it next time:** a run whose report says "initialized" at the start, when the previous one
   deinitialized it.
+
+### A depth output is off by up to 5e-5 relative, on WARP and hardware alike
+- **Symptom:** C2's prepass test found linear depth 2–4e-4 above the ray-traced value on some faces, the same
+  on WARP and the RTX 5050, though the shader computes it in float from positions near the camera.
+- **Cause:** not precision. D3D12 rasterizers snap vertex positions to 1/256 pixel, which moves a triangle by up
+  to about 1/512 pixel. Any attribute at a pixel's centre is exact only for the moved triangle, so where the
+  depth changes 0.1 a pixel (a face seen nearly edge-on), it is off by about 2e-4.
+- **Fix:** the test allows a shift of 1/256 pixel along the gradient, traced in C++
+  (`tests/render/test_renderer.cc`, `testPrepass`).
+- **How to spot it next time:** divide the error by the attribute's gradient in pixels. A shift of 0.002 pixel
+  or less, the same on every adapter, is snapping; 0.5 is a pixel-centre convention; anything else is a bug.

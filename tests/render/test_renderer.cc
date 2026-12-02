@@ -2,7 +2,7 @@
  *
  *   forgedcc_render_tests <case> <warp|hardware>
  *
- * Cases: lut, main. Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine
+ * Cases: lut, main, prepass. Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine
  * that has none. With FORGEDCC_TEST_OUT set to a folder, `main` writes its image there as a PPM. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -115,6 +115,7 @@ RenderObject object(uint32_t id, uint64_t mesh, const Mat4d &world, float3 color
   o.material.baseColor = color;
   o.material.metallic = metallic;
   o.material.roughness = roughness;
+  o.source = 1000 + id;
   return o;
 }
 
@@ -237,6 +238,25 @@ Hit trace(const Scene &s, const Ray &ray)
   return h;
 }
 
+/* Whether the rays 1.5 pixels around (x, y) hit what its centre hits: the same face of the same
+ * object, the sphere, or nothing. Only such pixels are tested, so edges never are. */
+bool interior(const Scene &s, const RenderCamera &camera, uint32_t x, uint32_t y, const Hit &centre)
+{
+  for (int k = 0; k < 9; k++) {
+    if (k == 4) {
+      continue;
+    }
+    const double ox = (k % 3 - 1) * 1.5, oy = (k / 3 - 1) * 1.5;
+    const Hit n = trace(s, pixelRay(camera, kSize, kSize, x + 0.5 + ox, y + 0.5 + oy));
+    if (centre.triangle < 0 ? n.triangle != centre.triangle
+                            : (n.triangle < 0 || s.triangles[n.triangle].object != s.triangles[centre.triangle].object ||
+                               s.triangles[n.triangle].normal.dot(s.triangles[centre.triangle].normal) < 1.0 - 1e-12)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void writePpm(const char *path, const gpu::Readback &display)
 {
   FILE *f = fopen(path, "wb");
@@ -295,21 +315,10 @@ void testMain(Renderer &r)
         background++;
       }
       else if (hit.triangle >= 0) {
-        /* Inside one face: rays 1.5 pixels away hit the same object's same face. */
-        const WorldTriangle &tri = scene.triangles[hit.triangle];
-        bool inside = true;
-        for (int k = 0; k < 9 && inside; k++) {
-          if (k == 4) {
-            continue; /* the centre */
-          }
-          const double ox = (k % 3 - 1) * 1.5, oy = (k / 3 - 1) * 1.5;
-          const Hit n = trace(scene, pixelRay(w.camera, kSize, kSize, x + 0.5 + ox, y + 0.5 + oy));
-          inside = n.triangle >= 0 && scene.triangles[n.triangle].object == tri.object &&
-                   scene.triangles[n.triangle].normal.dot(tri.normal) > 1.0 - 1e-12;
-        }
-        if (!inside) {
+        if (!interior(scene, w.camera, x, y, hit)) {
           continue;
         }
+        const WorldTriangle &tri = scene.triangles[hit.triangle];
         const RenderObject &o = w.objects[tri.object];
         const double3 position = ray.origin + ray.direction * hit.t;
         expected = reference::reinhard(reference::shade(w.lights, lut, o.material, position, tri.normal, eye), kExposure);
@@ -335,6 +344,143 @@ void testMain(Renderer &r)
   CHECK(tested[1] >= 30 && tested[2] >= 30 && tested[4] >= 30 && background >= 30);
   CHECK(worst <= 2e-3);
   CHECK(worstDisplay <= 1.5 / 255.0);
+}
+
+/* The prepass's outputs against the same rays: ids, linear depth and normals at interior pixels. */
+void testPrepass(Renderer &r)
+{
+  const RenderWorld w = makeScene();
+  RenderCache cache(r.device());
+  FrameSettings settings;
+  settings.width = settings.height = kSize;
+  settings.outputs.display = settings.outputs.toneMapped = false;
+  settings.outputs.depth = settings.outputs.normal = settings.outputs.id = true;
+  FrameOutputs out;
+  if (!checkOk(r.render(cache, w, settings, &out), "rendering")) {
+    return;
+  }
+  CHECK(out.display.data.size() == 0 && out.toneMapped.data.size() == 0);
+  CHECK(out.depth.width == kSize && out.depth.bytesPerTexel == 4);
+  CHECK(out.normal.width == kSize && out.normal.bytesPerTexel == 8);
+  CHECK(out.id.width == kSize && out.id.bytesPerTexel == 4);
+  if (out.depth.width != kSize || out.normal.width != kSize || out.id.width != kSize) {
+    return;
+  }
+
+  /* The id table: every object, in order, with its source. */
+  CHECK(out.ids.size() == 4);
+  for (int i = 0; i < int(out.ids.size()) && i < int(w.objects.size()); i++) {
+    CHECK(out.ids[i].id == w.objects[i].id && out.ids[i].source == w.objects[i].source);
+  }
+
+  auto idAt = [&](uint32_t x, uint32_t y) {
+    uint32_t v;
+    memcpy(&v, &out.id.data[int((y * kSize + x) * 4)], 4);
+    return v;
+  };
+  auto depthAt = [&](uint32_t x, uint32_t y) {
+    float v;
+    memcpy(&v, &out.depth.data[int((y * kSize + x) * 4)], 4);
+    return double(v);
+  };
+  auto normalAt = [&](uint32_t x, uint32_t y, int c) {
+    uint16_t h;
+    memcpy(&h, &out.normal.data[int((y * kSize + x) * 8 + c * 2)], 2);
+    return double(reference::halfToFloat(h));
+  };
+
+  if (const char *dir = getenv("FORGEDCC_TEST_OUT")) {
+    /* For viewing: each id as a color, and normals mapped from [-1, 1] to [0, 255]. */
+    gpu::Readback ids = out.id, normals = out.id;
+    for (uint32_t i = 0; i < kSize * kSize; i++) {
+      uint32_t id;
+      memcpy(&id, &out.id.data[int(i * 4)], 4);
+      const uint32_t hash = id * 2654435761u;
+      for (int c = 0; c < 3; c++) {
+        ids.data[int(i * 4 + c)] = id ? uint8_t(64 + ((hash >> (c * 8)) & 0xbf)) : 0;
+        uint16_t h;
+        memcpy(&h, &out.normal.data[int(i * 8 + c * 2)], 2);
+        normals.data[int(i * 4 + c)] = uint8_t(std::lround((reference::halfToFloat(h) * 0.5 + 0.5) * 255.0));
+      }
+    }
+    char path[512];
+    snprintf(path, sizeof(path), "%s/render_ids.ppm", dir);
+    writePpm(path, ids);
+    snprintf(path, sizeof(path), "%s/render_normals.ppm", dir);
+    writePpm(path, normals);
+  }
+
+  const Scene scene = traceable(w);
+  const double3 forward = w.camera.world.direction(double3(0, 0, -1));
+  int ids[5] = {0, 0, 0, 0, 0}, faces[5] = {0, 0, 0, 0, 0};
+  int background = 0, wrongIds = 0;
+  double worstDepth = -1.0, worstRelative = 0.0, worstShift = 0.0, worstNormal = 0.0;
+  for (uint32_t y = 2; y < kSize - 2; y += 5) {
+    for (uint32_t x = 2; x < kSize - 2; x += 5) {
+      const Ray ray = pixelRay(w.camera, kSize, kSize, x + 0.5, y + 0.5);
+      const Hit hit = trace(scene, ray);
+      if (!interior(scene, w.camera, x, y, hit)) {
+        continue;
+      }
+      uint32_t expected;
+      if (hit.triangle == -1) {
+        expected = 0;
+        background++;
+        CHECK(depthAt(x, y) == 0.0 && normalAt(x, y, 0) == 0.0 && normalAt(x, y, 1) == 0.0 &&
+              normalAt(x, y, 2) == 0.0);
+      }
+      else if (hit.triangle == -2) {
+        expected = kSphere;
+      }
+      else {
+        const WorldTriangle &tri = scene.triangles[hit.triangle];
+        expected = w.objects[tri.object].id;
+        /* The depth along the view direction. Rasterizers snap vertices to 1/256 pixel (D3D12's 8
+         * subpixel bits), which moves a face by up to about 1/512 pixel: the depth is allowed that shift
+         * along its gradient, and 1e-5 relative beyond it. */
+        auto depthThrough = [&](double px, double py) {
+          const Ray through = pixelRay(w.camera, kSize, kSize, px, py);
+          return intersect(through, tri) * through.direction.dot(forward);
+        };
+        const double depth = hit.t * ray.direction.dot(forward);
+        const double gx = (depthThrough(x + 0.6, y + 0.5) - depthThrough(x + 0.4, y + 0.5)) * 5.0;
+        const double gy = (depthThrough(x + 0.5, y + 0.6) - depthThrough(x + 0.5, y + 0.4)) * 5.0;
+        const double gradient = std::sqrt(gx * gx + gy * gy);
+        const double error = std::fabs(depthAt(x, y) - depth);
+        const double beyond = (error - gradient / 256.0) / depth;
+        if (beyond > 1e-5 && beyond > worstDepth) {
+          printf("  pixel (%u, %u): depth %.7f, expected %.7f, gradient %.4f a pixel\n", x, y, depthAt(x, y), depth,
+                 gradient);
+        }
+        worstDepth = beyond > worstDepth ? beyond : worstDepth;
+        worstRelative = error / depth > worstRelative ? error / depth : worstRelative;
+        worstShift = error / gradient > worstShift ? error / gradient : worstShift;
+        /* The face's exact normal. */
+        for (int c = 0; c < 3; c++) {
+          const double d = std::fabs(normalAt(x, y, c) - tri.normal[c]);
+          worstNormal = d > worstNormal ? d : worstNormal;
+        }
+        faces[expected]++;
+      }
+      if (idAt(x, y) != expected) {
+        if (wrongIds++ < 5) {
+          printf("  pixel (%u, %u): id %u, expected %u\n", x, y, idAt(x, y), expected);
+        }
+      }
+      if (expected != 0) {
+        ids[expected]++;
+      }
+    }
+  }
+  printf("prepass: ids tested: plane %d, box %d, sphere %d, metal box %d, background %d; wrong %d\n", ids[1], ids[2],
+         ids[3], ids[4], background, wrongIds);
+  printf("prepass: depth worst %.2e relative (%.2e beyond a 1/256 pixel shift; as a shift, %.5f pixel); normal "
+         "worst %.2e; over %d face pixels\n",
+         worstRelative, worstDepth, worstShift, worstNormal, faces[1] + faces[2] + faces[4]);
+  CHECK(ids[1] >= 30 && ids[2] >= 30 && ids[3] >= 30 && ids[4] >= 30 && background >= 30);
+  CHECK(wrongIds == 0);
+  CHECK(worstDepth <= 1e-5);
+  CHECK(worstNormal <= 1e-3);
 }
 
 } // namespace
@@ -368,8 +514,11 @@ int main(int argc, char **argv)
     else if (strcmp(which, "main") == 0) {
       testMain(r);
     }
+    else if (strcmp(which, "prepass") == 0) {
+      testPrepass(r);
+    }
     else {
-      printf("usage: forgedcc_render_tests lut|main [warp|hardware]\n");
+      printf("usage: forgedcc_render_tests lut|main|prepass [warp|hardware]\n");
       return 1;
     }
   }

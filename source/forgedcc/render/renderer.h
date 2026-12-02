@@ -4,11 +4,15 @@
  * The offscreen renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 3, and "The
  * frame"): it draws a RenderWorld into targets and reads them back.
  *
- * Step 3's frame: the main pass (the fixed material, a sun, point lights and a constant
- * environment by the split sum; one sample) into `rgba16float` radiance with reversed
- * `depth32float`, then post (exposure, Reinhard) into tone-mapped floats and sRGB `rgba8unorm`,
- * both read back. Shadows, the prepass, image environments, MSAA, ACES, draw lists and bundles
- * come in later steps.
+ * The frame so far (steps 3 and 4):
+ * - the prepass, when one of its outputs is asked for: one sample, with its own reversed
+ *   `depth32float`, into linear view depth (`r32float`), world normals (`rgba16float`) and object
+ *   ids (`r32uint`, 0 the background);
+ * - the main pass: the fixed material, a sun, point lights and a constant environment by the split
+ *   sum, one sample, into `rgba16float` radiance with reversed `depth32float`;
+ * - post: exposure and Reinhard into tone-mapped floats, and sRGB `rgba8unorm`.
+ * The outputs asked for are read back. Shadows, image environments, MSAA, ACES, draw lists and
+ * bundles come in later steps.
  */
 
 #include "forgedcc/gpu/device.h"
@@ -23,6 +27,15 @@ namespace forgedcc::render {
 
 enum class ToneMap : int32_t { Reinhard };
 
+/** Which outputs a frame reads back. */
+struct OutputSet {
+  bool display = true;
+  bool toneMapped = true;
+  bool depth = false;
+  bool normal = false;
+  bool id = false;
+};
+
 struct FrameSettings {
   uint32_t width = 512;
   uint32_t height = 512;
@@ -31,6 +44,14 @@ struct FrameSettings {
   ToneMap toneMap = ToneMap::Reinhard;
   /** How long to wait for pipelines still being made: a still image must be complete. */
   double pipelineWaitSeconds = 30.0;
+  OutputSet outputs;
+};
+
+/** One row of the id table: an id in the id output, and the object it belongs to. */
+struct IdEntry {
+  uint32_t id = 0;
+  /** The RenderObject's source. */
+  uint64_t source = 0;
 };
 
 struct FrameOutputs {
@@ -38,6 +59,14 @@ struct FrameOutputs {
   gpu::Readback toneMapped;
   /** `rgba8unorm`: the same, sRGB-encoded. */
   gpu::Readback display;
+  /** `r32float`: each pixel's distance from the camera along its view direction; 0 where nothing is drawn. */
+  gpu::Readback depth;
+  /** `rgba16float`: each pixel's world normal in xyz, unit; 0 where nothing is drawn. */
+  gpu::Readback normal;
+  /** `r32uint`: each pixel's object id; 0 where nothing is drawn. */
+  gpu::Readback id;
+  /** Every object drawn, in the world's order. */
+  litestl::util::Vector<IdEntry> ids;
   uint32_t objectsDrawn = 0;
 };
 
@@ -71,6 +100,9 @@ private:
     uint32_t width = 0, height = 0;
     WGPUTexture hdr = nullptr, depth = nullptr, toneMapped = nullptr, display = nullptr;
     WGPUTextureView hdrView = nullptr, depthView = nullptr, toneMappedView = nullptr, displayView = nullptr;
+    /* The prepass's: its own depth, then its three outputs. */
+    WGPUTexture prepassDepth = nullptr, linearDepth = nullptr, normal = nullptr, id = nullptr;
+    WGPUTextureView prepassDepthView = nullptr, linearDepthView = nullptr, normalView = nullptr, idView = nullptr;
     WGPUBindGroup post = nullptr;
   };
 
@@ -81,13 +113,19 @@ private:
   coredcc::Status makeTargets(uint32_t width, uint32_t height);
   void releaseTargets();
   coredcc::Status pipelinesReady(double seconds);
+  /** Binds and draws every object with a mesh; returns how many. */
+  uint32_t drawObjects(WGPURenderPassEncoder pass, RenderCache &cache, const RenderWorld &world,
+                       WGPUBindGroup objectGroup);
+  void encodePrepass(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world, WGPUBindGroup objectGroup);
+  uint32_t encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world, WGPUBindGroup objectGroup);
+  void encodePost(WGPUCommandEncoder enc);
 
   gpu::Device &device_;
   gpu::ShaderCompiler compiler_;
   gpu::FixedLayout mainLayout_, postLayout_, lutLayout_;
   gpu::PipelineSet pipelines_;
   gpu::ReadbackRing ring_;
-  int mainPipeline_ = -1, postPipeline_ = -1;
+  int prepassPipeline_ = -1, mainPipeline_ = -1, postPipeline_ = -1;
   WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, iblModule_ = nullptr;
   WGPUTexture lut_ = nullptr;
   WGPUTextureView lutView_ = nullptr;

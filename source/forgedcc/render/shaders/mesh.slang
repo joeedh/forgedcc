@@ -1,6 +1,6 @@
-// The meshes' passes (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md): the main pass's vertex and
-// fragment shaders. Bindings by frequency: group 0 the view, group 1 the material (none for the
-// fixed material), group 2 the objects.
+// The meshes' passes (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md): the vertex shader, and the
+// prepass's and the main pass's fragment shaders. Bindings by frequency: group 0 the view, group 1
+// the material (none for the fixed material), group 2 the objects.
 import frame;
 import lighting;
 
@@ -48,4 +48,22 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.roughness = o.emissionRoughness.a;
     s.emission = o.emissionRoughness.rgb;
     return float4(shade(view, brdfLut, linearClamp, s), 1.0);
+}
+
+// The prepass's outputs (one sample: r32uint can't be multisampled).
+struct PrepassOut
+{
+    float depth : SV_Target0;  // linear view depth: the distance along the view direction
+    float4 normal : SV_Target1; // the world normal, unit; w is 0
+    uint id : SV_Target2;      // the object's id; 0 is the background
+};
+
+[shader("fragment")]
+PrepassOut prepassFragment(VertexOut i)
+{
+    PrepassOut r;
+    r.depth = dot(i.position, view.forward.xyz);
+    r.normal = float4(normalize(i.normal), 0.0);
+    r.id = objects[i.slot].id.x;
+    return r;
 }

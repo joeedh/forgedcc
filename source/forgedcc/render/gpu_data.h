@@ -19,13 +19,14 @@ struct GpuPointLight {
 struct GpuView {
   float viewProj[16];
   float eye[4];
+  float forward[4];
   float sunToward[4];
   float sunRadiance[4];
   float environment[4];
   uint32_t counts[4];
   GpuPointLight points[kMaxPointLights];
 };
-static_assert(sizeof(GpuView) == 656, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 672, "GpuView must match ViewData in frame.slang");
 
 struct GpuObject {
   float model[16];

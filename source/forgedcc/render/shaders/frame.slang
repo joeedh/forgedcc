@@ -16,6 +16,7 @@ public struct ViewData
 {
     public float4x4 viewProj;    // relative world to clip, reversed depth
     public float4 eye;           // xyz, relative to the camera's origin
+    public float4 forward;       // xyz: the camera's view direction, unit
     public float4 sunToward;     // xyz towards the sun, unit
     public float4 sunRadiance;   // rgb: color times intensity
     public float4 environment;   // rgb: the constant environment's radiance times its intensity

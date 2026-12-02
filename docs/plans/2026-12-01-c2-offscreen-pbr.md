@@ -1,6 +1,6 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: in progress: steps 1 to 3 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
+- Status: in progress: steps 1 to 4 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
   (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
@@ -67,9 +67,9 @@ Three layers, each testable alone:
      - `FaceTess` per face; the face's normal is the normalized, area-weighted sum of its triangles' cross
        products (they are wound with the front), so thin triangles don't spoil it;
      - rebuilt when `Complex::version()` changes;
-     - positions as UberTopo stores them, in the complex's tile-local frame: the extractor doesn't add
-       `k.frame.origin`, and the object's world matrix (`dataWorld()`) carries it. This matches the complex's
-       `Spatial` (ubertopo-1, 2026-12-01), so the renderer's bounds and the scene's agree;
+     - positions as UberTopo stores them. UberTopo adds the frame's origin in the tiles (OQ-S3, owner,
+       2026-12-02), so neither the extractor nor the object's world matrix (`dataWorld()`) adds it. This matches
+       the complex's `Spatial`, so the renderer's bounds and the scene's agree;
      - temporary: the render-geometry capability (A3, then UberTopo's render tessellation, B3) replaces it, and the
        source's interface has that capability's shape, so the change is local ("For forge-planner" below).
    - camera and lights from the render call's settings until C3's blocks exist.
@@ -185,8 +185,9 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
    - Test: interior pixels of flat faces against C++'s shading of the same face (exact normal, same light, the same
      split-sum lookup values read back from the GPU's table) to 2e-3, on the tone-mapped floats.
 4. **The prepass outputs.**
-   - Tests: ids at known pixels and the id table; linear depth against the analytic depth of the plane at five
-     pixels to 1e-5 relative; normals of flat faces exact to 1e-3.
+   - Tests: ids at known pixels and the id table; linear depth against the analytic depth of flat faces to 1e-5
+     relative, beyond a shift of 1/256 pixel along the depth's gradient (rasterizers snap vertices; "Step 4,
+     done"); normals of flat faces exact to 1e-3.
 5. **The shadowed sun.**
    - Tests: points deep in the shadow and in the light, chosen analytically as in S2 (nothing within the PCF
      kernel's reach of an edge is tested); lit pixels of the plane outside the penumbra within 1e-3 of the lit
@@ -323,6 +324,41 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   - A vertex struct's fields get locations in order: position 0, normal 1.
   - Test images go to `c:/dev/artifacts` (the owner's rule, through forge-planner), e.g.
     `render-main-warp_forgedcc_forgedcc-1_2026-12-02.png`.
+
+### Step 4, done (2026-12-02)
+- **What's new:**
+  - The prepass, in `renderer.cc`: the same vertex shader, then `prepassFragment` (`mesh.slang`) into linear
+    view depth (`r32float`), world normals (`rgba16float`, w 0) and ids (`r32uint`), one sample, with its own
+    reversed `depth32float`. Everything is cleared to 0, so the background is 0 in all three.
+  - Linear depth is `dot(relative position, forward)`, the distance along the camera's view direction.
+    `GpuView` gains `forward`, the camera's −z (672 bytes now).
+  - `FrameSettings::outputs` (`OutputSet`) says which outputs are read back: display and tone-mapped by default,
+    depth, normals and ids on request. The prepass runs only when one of its outputs is asked for.
+  - `FrameOutputs` gains `depth`, `normal`, `id` and the id table, `ids`: each drawn object's id and `source`, in
+    the world's order.
+  - The readback ring has five slots, one for each output. Every ticket is taken, even after a failure.
+  - `render()` is split into `encodePrepass`, `encodeMain` and `encodePost`, which share `drawObjects`.
+- **Tests:**
+  - `render_world_view`: `GpuView::forward` is the camera's −z.
+  - `render_prepass`, on the main test's scene, at every interior pixel of the same grid (the rays 1.5 pixels
+    around hit the same face, the sphere, or nothing):
+    - ids: plane 5,129, box 1,316, sphere 689, metal box 189, background 2,772, none wrong;
+    - the id table has the four objects with their sources;
+    - depth on the flat faces (6,634 pixels): worst 4.8e-5 relative, which is a shift of 0.0023 pixel, and
+      -1.4e-6 beyond the 1/256-pixel allowance;
+    - normals: worst 4.9e-4 per component (half floats);
+    - the background is 0 in depth and normals.
+  - Built with clang-cl and MSVC, and run on WARP and the RTX 5050, with the same figures on both.
+  - A deliberate break was caught: depth scaled by 1.00003 fails, at 2.9e-5 beyond the allowance.
+  - Images: `render-prepass-ids-warp_…` and `render-prepass-normals-warp_…` in `c:/dev/artifacts`.
+- **Found, and how the plan changed:**
+  - The plan's test, "linear depth against the analytic depth of the plane to 1e-5 relative", doesn't hold on
+    steep faces. D3D12 rasterizers (WARP and the RTX 5050 alike) snap vertices to 1/256 pixel, which moves a face
+    by up to about 1/512 pixel. Where the depth changes 0.1 a pixel, as on the box's side seen edge-on, that is
+    4.8e-5 relative.
+  - The test now allows a shift of 1/256 pixel along the depth's gradient (traced in C++), plus 1e-5 relative.
+    A half-pixel error, or a wrong view direction, still fails by orders of magnitude.
+  - It checks every flat face, not five pixels of the plane. The plane alone stays within 7.5e-6.
 
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
