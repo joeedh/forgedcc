@@ -5,7 +5,7 @@
  * stored row by row: Slang's `mul(M, v)` reads them that way (S2's rule).
  */
 
-#include "forgedcc/render/view.h"
+#include "forgedcc/render/shadow.h"
 
 #include <cstdint>
 
@@ -20,13 +20,15 @@ struct GpuView {
   float viewProj[16];
   float eye[4];
   float forward[4];
+  float shadowViewProj[16];
+  float shadow[4];
   float sunToward[4];
   float sunRadiance[4];
   float environment[4];
   uint32_t counts[4];
   GpuPointLight points[kMaxPointLights];
 };
-static_assert(sizeof(GpuView) == 672, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 752, "GpuView must match ViewData in frame.slang");
 
 struct GpuObject {
   float model[16];
@@ -44,8 +46,9 @@ struct GpuPost {
 /** @p m's elements as float, row by row. */
 void storeRows(float *dst, const Mat4d &m);
 
-/** The view and lights, relative to @p v's origin. */
-GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights);
+/** The view and lights, relative to @p v's origin, with the sun's @p shadow in a map @p mapSize square. */
+GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const ShadowView &shadow = ShadowView(),
+                    uint32_t mapSize = 0);
 
 /** One object, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin);

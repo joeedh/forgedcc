@@ -2,12 +2,13 @@
  *
  *   forgedcc_render_tests <case> <warp|hardware>
  *
- * Cases: lut, main, prepass. Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine
+ * Cases: lut, main, prepass, shadow. Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine
  * that has none. With FORGEDCC_TEST_OUT set to a folder, `main` writes its image there as a PPM. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/gpu/readback.h"
 #include "forgedcc/render/renderer.h"
+#include "forgedcc/render/shadow.h"
 #include "forgedcc/render/testing/meshes.h"
 #include "forgedcc/render/view.h"
 #include "reference.h"
@@ -145,6 +146,7 @@ RenderWorld makeScene()
   p.intensity = 8.0f;
   w.lights.points.append(p);
   w.lights.environment.color = float3(0.25f, 0.3f, 0.4f);
+  w.lights.sun.shadowed = false; /* the main pass's test is unshadowed; testShadow turns it on */
   return w;
 }
 
@@ -483,6 +485,168 @@ void testPrepass(Renderer &r)
   CHECK(worstNormal <= 1e-3);
 }
 
+/* ---- The shadowed sun. ---- */
+
+constexpr uint32_t kPole = 5;
+/* The texels around a point that must all agree for it to be deep in shadow or in light: the filter
+ * reaches 2, the bias moves the shadow's edge by about 3 more, and one is spare. */
+constexpr double kDeepTexels = 6.0;
+
+/* The main scene with the sun shadowed, and a tall box to the left of the view whose shadow falls into it. */
+RenderWorld makeShadowScene()
+{
+  RenderWorld w = makeScene();
+  w.lights.sun.shadowed = true;
+  w.objects.append(object(kPole, 2, Mat4d::translation(double3(-7, 0, 4)) * Mat4d::scaling(double3(0.5, 0.5, 4)),
+                          float3(0.6f, 0.6f, 0.6f), 0.0f, 0.5f));
+  return w;
+}
+
+/* What a ray towards the sun from @p from meets first: an object's index, the sphere (-2), or nothing (-1). */
+int occluder(const Scene &s, const double3 &from, const double3 &toward)
+{
+  const Ray ray{from, toward};
+  double nearest = INFINITY;
+  int which = -1;
+  for (int i = 0; i < int(s.triangles.size()); i++) {
+    const double t = intersect(ray, s.triangles[i]);
+    if (t < nearest) {
+      nearest = t;
+      which = s.triangles[i].object;
+    }
+  }
+  const double t = sphereDistance(ray, s.sphereCentre, s.sphereRadius);
+  if (t > 0.0 && t < nearest) {
+    which = -2;
+  }
+  return which;
+}
+
+/* Whether @p q lies on the face of triangle @p face's object with its normal. */
+bool onFace(const Scene &s, const WorldTriangle &face, const double3 &q)
+{
+  constexpr double kLift = 1e-4;
+  const Ray down{q + face.normal * kLift, face.normal * -1.0};
+  double nearest = INFINITY;
+  int hit = -1;
+  for (int i = 0; i < int(s.triangles.size()); i++) {
+    const double t = intersect(down, s.triangles[i]);
+    if (t < nearest) {
+      nearest = t;
+      hit = i;
+    }
+  }
+  return hit >= 0 && nearest < 2.0 * kLift && s.triangles[hit].object == face.object &&
+         s.triangles[hit].normal.dot(face.normal) > 1.0 - 1e-12;
+}
+
+void testShadow(Renderer &r)
+{
+  reference::Lut lut;
+  if (!readLut(r, &lut)) {
+    return;
+  }
+  const RenderWorld w = makeShadowScene();
+  RenderCache cache(r.device());
+  FrameSettings settings;
+  settings.width = settings.height = kSize;
+  settings.exposure = float(kExposure);
+  FrameOutputs out;
+  if (!checkOk(r.render(cache, w, settings, &out), "rendering")) {
+    return;
+  }
+  if (const char *dir = getenv("FORGEDCC_TEST_OUT")) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/render_shadow.ppm", dir);
+    writePpm(path, out.display);
+  }
+
+  /* The renderer used shadow.h's fit, and the pole is outside the view. */
+  const ViewMatrices v = viewMatrices(w.camera, kSize, kSize);
+  const ShadowView fit = fitShadow(w, v, settings.shadowMapSize);
+  CHECK(out.shadow.valid && fit.valid && out.shadow.texelWorld == fit.texelWorld);
+  const int pole = int(w.objects.size()) - 1;
+  CHECK(!boundsInView(v, worldBounds(w.findMesh(w.objects[pole].mesh)->bounds, w.objects[pole].world)));
+  if (!out.shadow.valid) {
+    return;
+  }
+  printf("shadow: a texel is %.4f across, the depth spans %.2f\n", fit.texelWorld, fit.depthSpan);
+
+  const Scene scene = traceable(w);
+  const double3 eye = w.camera.world.point(double3(0, 0, 0));
+  const double3 toward = double3(-0.35, -0.5, 1.0) / std::sqrt(0.35 * 0.35 + 0.25 + 1.0);
+  auto gpuMapped = [&](uint32_t x, uint32_t y, int c) {
+    uint16_t h;
+    memcpy(&h, &out.toneMapped.data[int((y * kSize + x) * 8 + c * 2)], 2);
+    return double(reference::halfToFloat(h));
+  };
+  int litPlane = 0, lit = 0, shadowed = 0, byPole = 0, away = 0;
+  double worstLitPlane = 0.0, worst = 0.0;
+  for (uint32_t y = 2; y < kSize - 2; y += 5) {
+    for (uint32_t x = 2; x < kSize - 2; x += 5) {
+      const Ray ray = pixelRay(w.camera, kSize, kSize, x + 0.5, y + 0.5);
+      const Hit hit = trace(scene, ray);
+      if (hit.triangle < 0 || !interior(scene, w.camera, x, y, hit)) {
+        continue;
+      }
+      const WorldTriangle &tri = scene.triangles[hit.triangle];
+      const double3 p = ray.origin + ray.direction * hit.t;
+      const double NoL = tri.normal.dot(toward);
+      double visibility = 0.0;
+      if (NoL > 0.0) {
+        /* Deep: every point of the face within reach, seen from the sun, agrees. */
+        const double reach = kDeepTexels * fit.texelWorld / NoL;
+        const double3 t1 = (tri.b - tri.a) / std::sqrt((tri.b - tri.a).dot(tri.b - tri.a));
+        const double3 t2 = tri.normal.cross(t1);
+        int blocked = 0, open = 0;
+        bool onTheFace = true;
+        for (int j = -2; j <= 2 && onTheFace; j++) {
+          for (int i = -2; i <= 2 && onTheFace; i++) {
+            const double3 q = p + t1 * (reach * i / 2.0) + t2 * (reach * j / 2.0);
+            onTheFace = onFace(scene, tri, q);
+            (occluder(scene, q + tri.normal * 1e-6, toward) == -1 ? open : blocked)++;
+          }
+        }
+        if (!onTheFace || (blocked > 0 && open > 0)) {
+          continue;
+        }
+        visibility = open > 0 ? 1.0 : 0.0;
+        if (visibility == 0.0) {
+          shadowed++;
+          byPole += occluder(scene, p + tri.normal * 1e-6, toward) == pole;
+        }
+        else {
+          lit++;
+        }
+      }
+      else {
+        away++; /* faces turned from the sun get none of it either way */
+      }
+      const RenderObject &o = w.objects[tri.object];
+      const double3 expected =
+          reference::reinhard(reference::shade(w.lights, lut, o.material, p, tri.normal, eye, visibility), kExposure);
+      for (int c = 0; c < 3; c++) {
+        const double e = std::fabs(gpuMapped(x, y, c) - expected[c]);
+        if (e > 1e-3 && e > worst) {
+          printf("  pixel (%u, %u) object %u, sun %.0f, channel %d: GPU %.5f, C++ %.5f\n", x, y, o.id, visibility, c,
+                 gpuMapped(x, y, c), expected[c]);
+        }
+        worst = e > worst ? e : worst;
+        if (o.id == 1 && visibility == 1.0) {
+          worstLitPlane = e > worstLitPlane ? e : worstLitPlane;
+        }
+      }
+      litPlane += o.id == 1 && visibility == 1.0;
+    }
+  }
+  printf("shadow: pixels deep in light %d (plane %d), in shadow %d (from the pole %d), facing away %d\n", lit, litPlane,
+         shadowed, byPole, away);
+  printf("shadow: worst %.2e; lit plane %.2e\n", worst, worstLitPlane);
+  CHECK(litPlane >= 30 && shadowed >= 30 && byPole >= 30);
+  CHECK(worst <= 2e-3);
+  CHECK(worstLitPlane <= 1e-3); /* no acne */
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -517,8 +681,11 @@ int main(int argc, char **argv)
     else if (strcmp(which, "prepass") == 0) {
       testPrepass(r);
     }
+    else if (strcmp(which, "shadow") == 0) {
+      testShadow(r);
+    }
     else {
-      printf("usage: forgedcc_render_tests lut|main|prepass [warp|hardware]\n");
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow [warp|hardware]\n");
       return 1;
     }
   }

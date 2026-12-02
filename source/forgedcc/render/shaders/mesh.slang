@@ -7,6 +7,8 @@ import lighting;
 [[vk::binding(0, 0)]] ConstantBuffer<ViewData> view;
 [[vk::binding(1, 0)]] Texture2D<float4> brdfLut;
 [[vk::binding(2, 0)]] SamplerState linearClamp;
+[[vk::binding(3, 0)]] DepthTexture2D shadowMap;
+[[vk::binding(4, 0)]] SamplerComparisonState shadowSampler;
 [[vk::binding(0, 2)]] StructuredBuffer<ObjectData> objects;
 
 struct VertexIn
@@ -47,7 +49,7 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = o.baseColorMetallic.a;
     s.roughness = o.emissionRoughness.a;
     s.emission = o.emissionRoughness.rgb;
-    return float4(shade(view, brdfLut, linearClamp, s), 1.0);
+    return float4(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, s), 1.0);
 }
 
 // The prepass's outputs (one sample: r32uint can't be multisampled).

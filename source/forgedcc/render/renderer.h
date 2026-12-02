@@ -4,14 +4,16 @@
  * The offscreen renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 3, and "The
  * frame"): it draws a RenderWorld into targets and reads them back.
  *
- * The frame so far (steps 3 and 4):
+ * The frame so far (steps 3 to 5):
+ * - the sun's shadow map, when the sun is shadowed and something in view can receive: the meshes
+ *   from the sun (shadow.h's fit) into `depth32float`, reversed, with a depth bias;
  * - the prepass, when one of its outputs is asked for: one sample, with its own reversed
  *   `depth32float`, into linear view depth (`r32float`), world normals (`rgba16float`) and object
  *   ids (`r32uint`, 0 the background);
- * - the main pass: the fixed material, a sun, point lights and a constant environment by the split
+ * - the main pass: the fixed material, a sun shadowed by 3×3 filtered taps of the map, point lights and a constant environment by the split
  *   sum, one sample, into `rgba16float` radiance with reversed `depth32float`;
  * - post: exposure and Reinhard into tone-mapped floats, and sRGB `rgba8unorm`.
- * The outputs asked for are read back. Shadows, image environments, MSAA, ACES, draw lists and
+ * The outputs asked for are read back. Image environments, MSAA, ACES, draw lists and
  * bundles come in later steps.
  */
 
@@ -21,6 +23,7 @@
 #include "forgedcc/gpu/readback.h"
 #include "forgedcc/gpu/shader_compiler.h"
 #include "forgedcc/render/cache.h"
+#include "forgedcc/render/shadow.h"
 #include "forgedcc/render/world.h"
 
 namespace forgedcc::render {
@@ -44,6 +47,8 @@ struct FrameSettings {
   ToneMap toneMap = ToneMap::Reinhard;
   /** How long to wait for pipelines still being made: a still image must be complete. */
   double pipelineWaitSeconds = 30.0;
+  /** The sun's shadow map is this many texels square. */
+  uint32_t shadowMapSize = 2048;
   OutputSet outputs;
 };
 
@@ -67,6 +72,8 @@ struct FrameOutputs {
   gpu::Readback id;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
+  /** The sun's shadow view; not valid when no shadow was drawn. */
+  ShadowView shadow;
   uint32_t objectsDrawn = 0;
 };
 
@@ -113,9 +120,11 @@ private:
   coredcc::Status makeTargets(uint32_t width, uint32_t height);
   void releaseTargets();
   coredcc::Status pipelinesReady(double seconds);
-  /** Binds and draws every object with a mesh; returns how many. */
-  uint32_t drawObjects(WGPURenderPassEncoder pass, RenderCache &cache, const RenderWorld &world,
+  coredcc::Status makeShadowMap(uint32_t size);
+  /** Binds @p viewGroup and the objects, and draws every object with a mesh; returns how many. */
+  uint32_t drawObjects(WGPURenderPassEncoder pass, RenderCache &cache, const RenderWorld &world, WGPUBindGroup viewGroup,
                        WGPUBindGroup objectGroup);
+  void encodeShadow(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world, WGPUBindGroup objectGroup);
   void encodePrepass(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world, WGPUBindGroup objectGroup);
   uint32_t encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world, WGPUBindGroup objectGroup);
   void encodePost(WGPUCommandEncoder enc);
@@ -125,13 +134,19 @@ private:
   gpu::FixedLayout mainLayout_, postLayout_, lutLayout_;
   gpu::PipelineSet pipelines_;
   gpu::ReadbackRing ring_;
-  int prepassPipeline_ = -1, mainPipeline_ = -1, postPipeline_ = -1;
+  int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, postPipeline_ = -1;
   WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, iblModule_ = nullptr;
   WGPUTexture lut_ = nullptr;
   WGPUTextureView lutView_ = nullptr;
-  WGPUSampler linearClamp_ = nullptr;
-  WGPUBuffer viewBuffer_ = nullptr, postBuffer_ = nullptr;
-  WGPUBindGroup viewGroup_ = nullptr, materialGroup_ = nullptr;
+  WGPUSampler linearClamp_ = nullptr, shadowSampler_ = nullptr;
+  WGPUBuffer viewBuffer_ = nullptr, postBuffer_ = nullptr, shadowViewBuffer_ = nullptr;
+  /* The shadow map, and a 1×1 depth texture the shadow pass binds in its place (a pass can't sample
+   * the texture it draws into). */
+  uint32_t shadowMapSize_ = 0;
+  WGPUTexture shadowMap_ = nullptr, noShadow_ = nullptr;
+  WGPUTextureView shadowMapView_ = nullptr, noShadowView_ = nullptr;
+  /* Group 0 for the camera's passes, and for the shadow pass. */
+  WGPUBindGroup viewGroup_ = nullptr, shadowViewGroup_ = nullptr, materialGroup_ = nullptr;
   Targets targets_;
 };
 

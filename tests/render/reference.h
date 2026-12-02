@@ -23,9 +23,10 @@ struct Lut {
   void sample(double NoV, double roughness, double *a, double *b) const;
 };
 
-/** The radiance leaving @p position (world) towards @p eye, for a unit @p normal. */
+/** The radiance leaving @p position (world) towards @p eye, for a unit @p normal, with @p sunVisibility
+ * of the sun reaching it. */
 double3 shade(const RenderLights &lights, const Lut &lut, const RenderMaterial &m, const double3 &position,
-              const double3 &normal, const double3 &eye);
+              const double3 &normal, const double3 &eye, double sunVisibility = 1.0);
 
 /** Exposure and Reinhard, per channel. */
 double3 reinhard(const double3 &radiance, double exposure);

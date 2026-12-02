@@ -4,6 +4,7 @@
  *
  * Cases: mat4, bounds, meshes, validate, view. No GPU. Exits 0 on success, 1 on a failure. */
 #include "forgedcc/render/gpu_data.h"
+#include "forgedcc/render/shadow.h"
 #include "forgedcc/render/testing/meshes.h"
 #include "forgedcc/render/view.h"
 #include "forgedcc/render/world.h"
@@ -383,12 +384,97 @@ void caseView()
     CHECK(within(gv.forward[i], -cam.world.at(i, 2), 1e-7));
   }
 }
+/* The sun's shadow view: which objects receive, and that the map holds them and what casts on them. */
+void caseShadow()
+{
+  RenderWorld w;
+  w.meshes.append(testing::makePlane(1, 5, 5));
+  w.meshes.append(testing::makeBox(2, float3(1, 1, 1)));
+  auto add = [&](uint32_t id, uint64_t mesh, const Mat4d &m) {
+    RenderObject o;
+    o.id = id;
+    o.mesh = mesh;
+    o.world = m;
+    w.objects.append(o);
+  };
+  add(1, 1, Mat4d());                                  /* the ground, in view */
+  add(2, 2, Mat4d::translation(double3(0, 0, 1)));     /* a box on it, in view */
+  add(3, 2, Mat4d::translation(double3(0, -20, 1)));   /* behind the camera */
+  add(4, 2, Mat4d::translation(double3(-60, 10, 1)));  /* far to the left */
+  w.camera.world = lookAt(double3(0, -10, 5), double3(0, 0, 0), double3(0, 0, 1));
+  w.camera.fovY = 0.8;
+  w.lights.sun.direction = float3(0.3f, 0.4f, -1.0f);
+  /* A caster high towards the sun from the ground's centre, behind and above the camera. */
+  const double3 toward = double3(-0.3, -0.4, 1.0) / std::sqrt(1.25);
+  add(5, 2, Mat4d::translation(toward * 30.0));
+  CHECK(w.validate().ok());
+
+  const ViewMatrices v = viewMatrices(w.camera, 64, 48);
+  auto bounds = [&](int i) { return worldBounds(w.findMesh(w.objects[i].mesh)->bounds, w.objects[i].world); };
+  CHECK(boundsInView(v, bounds(0)) && boundsInView(v, bounds(1)));
+  CHECK(!boundsInView(v, bounds(2)) && !boundsInView(v, bounds(3)) && !boundsInView(v, bounds(4)));
+  CHECK(!boundsInView(v, Bounds3d()));
+
+  constexpr uint32_t kMap = 256;
+  const ShadowView s = fitShadow(w, v, kMap);
+  CHECK(s.valid);
+  if (!s.valid) {
+    return;
+  }
+  /* The receivers are the ground and the box. */
+  CHECK(within(s.receivers.min[0], -5, 1e-12) && within(s.receivers.max[0], 5, 1e-12));
+  CHECK(within(s.receivers.min[2], 0, 1e-12) && within(s.receivers.max[2], 2, 1e-12));
+  auto mapped = [&](const double3 &world) {
+    const double3 p = world - v.origin;
+    double r[3];
+    for (int i = 0; i < 3; i++) {
+      r[i] = s.viewProjection.at(i, 0) * p[0] + s.viewProjection.at(i, 1) * p[1] + s.viewProjection.at(i, 2) * p[2] +
+             s.viewProjection.at(i, 3);
+    }
+    return double3(r[0], r[1], r[2]);
+  };
+  /* Every corner of each receiver's bounds is in the map, inside the margin, and in its depth range.
+   * (Not the corners of the receivers' union: seen from the sun, that box is wider than the map needs.) */
+  const double inside = 1.0 - 2.0 * kShadowMarginTexels / kMap;
+  double widest = 0.0, nearestReceiver = 0.0;
+  for (int receiver = 0; receiver < 2; receiver++) {
+    const Bounds3d b = bounds(receiver);
+    for (int i = 0; i < 8; i++) {
+      const double3 c(i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]);
+      const double3 m = mapped(c);
+      CHECK(std::fabs(m[0]) <= inside + 1e-12 && std::fabs(m[1]) <= inside + 1e-12);
+      CHECK(m[2] > 0.0 && m[2] < 1.0);
+      widest = std::fmax(widest, std::fmax(std::fabs(m[0]), std::fabs(m[1])));
+      nearestReceiver = std::fmax(nearestReceiver, m[2]);
+    }
+  }
+  CHECK(widest > inside - 1e-9); /* the square is fitted, not loose */
+  /* The caster outside the view is in the depth range, nearer the sun than every receiver. */
+  const Bounds3d caster = bounds(4);
+  const double3 top = mapped(caster.max), bottom = mapped(caster.min);
+  CHECK(top[2] <= 1.0 && bottom[2] >= 0.0 && bottom[2] > nearestReceiver);
+  /* Depth runs along the sun: a step towards it raises depth by step / span; a texel is side / map. */
+  CHECK(within(mapped(toward)[2] - mapped(double3(0, 0, 0))[2], 1.0 / s.depthSpan, 1e-12));
+  const double3 across = double3(0.8, -0.6, 0.0); /* perpendicular to the sun's direction */
+  const double3 a = mapped(across), o = mapped(double3(0, 0, 0));
+  const double moved = std::sqrt((a[0] - o[0]) * (a[0] - o[0]) + (a[1] - o[1]) * (a[1] - o[1]));
+  CHECK(within(moved * 0.5 * kMap * s.texelWorld, 1.0, 1e-12));
+
+  /* No shadow: the sun unshadowed, or nothing in view. */
+  RenderWorld unshadowed = w;
+  unshadowed.lights.sun.shadowed = false;
+  CHECK(!fitShadow(unshadowed, v, kMap).valid);
+  RenderWorld empty = w;
+  empty.objects.clear();
+  empty.objects.append(w.objects[2]);
+  CHECK(!fitShadow(empty, v, kMap).valid);
+}
 } // namespace
 
 int main(int argc, char **argv)
 {
   if (argc != 2) {
-    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view>\n");
+    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view|shadow>\n");
     return 1;
   }
   const char *name = argv[1];
@@ -406,6 +492,9 @@ int main(int argc, char **argv)
   }
   else if (strcmp(name, "view") == 0) {
     caseView();
+  }
+  else if (strcmp(name, "shadow") == 0) {
+    caseShadow();
   }
   else {
     printf("no case \"%s\"\n", name);

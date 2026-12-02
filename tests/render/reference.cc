@@ -117,7 +117,7 @@ void Lut::sample(double NoV, double roughness, double *a, double *b) const
 }
 
 double3 shade(const RenderLights &lights, const Lut &lut, const RenderMaterial &m, const double3 &position,
-              const double3 &n, const double3 &eye)
+              const double3 &n, const double3 &eye, double sunVisibility)
 {
   const double3 v = normalized(eye - position);
   /* The environment by the split sum; a constant one is its own prefiltered radiance and irradiance. */
@@ -130,7 +130,7 @@ double3 shade(const RenderLights &lights, const Lut &lut, const RenderMaterial &
   color += mul(env, toDouble(m.baseColor)) * (1.0 - m.metallic);
 
   const double3 toward = normalized(toDouble(lights.sun.direction) * -1.0);
-  color += directLight(m, n, v, toward, toDouble(lights.sun.color) * double(lights.sun.intensity));
+  color += directLight(m, n, v, toward, toDouble(lights.sun.color) * (double(lights.sun.intensity) * sunVisibility));
   for (const PointLight &p : lights.points) {
     const double3 d = p.position - position;
     const double d2 = d.dot(d);

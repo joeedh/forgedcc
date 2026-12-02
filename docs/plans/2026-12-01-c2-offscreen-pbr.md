@@ -1,6 +1,6 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: in progress: steps 1 to 4 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
+- Status: in progress: steps 1 to 5 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
   (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
@@ -361,6 +361,44 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   - The test now allows a shift of 1/256 pixel along the depth's gradient (traced in C++), plus 1e-5 relative.
     A half-pixel error, or a wrong view direction, still fails by orders of magnitude.
   - It checks every flat face, not five pixels of the plane. The plane alone stays within 7.5e-6.
+
+### Step 5, done (2026-12-02)
+- **What's new:**
+  - `render/shadow.h` (no GPU): `fitShadow` and `boundsInView`.
+    - The receivers are the objects whose world bounds aren't wholly outside one plane of the view's frustum.
+    - The map is square across the sun, over the receivers' bounds seen from the sun, with 4 texels of margin.
+    - Its depth runs from the receivers' far side to the nearest point towards the sun of every object over the
+      square, so a caster outside the view still casts. Reversed, and relative to the camera's origin.
+  - The shadow pass, first in the frame when the sun is shadowed and something can receive: the meshes'
+    vertex shader with the sun's view, no fragment shader, into `depth32float` (2048² by default,
+    `FrameSettings::shadowMapSize`). No culling, so open meshes cast. Bias −16 and slope bias −3, away from the
+    sun.
+  - Group 0 gains the shadow map and a comparison sampler (`GreaterEqual`). The shadow pass binds a 1×1 depth
+    texture in the map's place, since a pass can't sample what it draws into.
+  - `lighting.slang`'s `sunVisibility`: 3×3 taps a texel apart, each a bilinear comparison, which multiplies the
+    sun. `GpuView` gains the map's matrix and settings (752 bytes).
+  - `FrameOutputs::shadow` reports the fit used.
+- **Tests:**
+  - `render_world_shadow` (no GPU):
+    - which objects are in view: in front, behind, far to one side, and an empty box;
+    - each receiver's corners fall inside the margin, and the square is fitted, not loose;
+    - a caster behind the camera, towards the sun, is in the depth range, nearer the sun than the receivers;
+    - depth runs along the sun at 1/span a unit, and a texel is `texelWorld` across;
+    - no fit when the sun isn't shadowed or nothing is in view.
+  - `render_shadow`: the main scene with the sun shadowed, plus a pole outside the view whose shadow falls in.
+    - A pixel is tested when every point of its face within 6 texels of it, seen from the sun, agrees in C++:
+      all lit or all shadowed. The filter reaches 2 texels and the bias about 3 more.
+    - 5,468 pixels deep in light (4,743 on the plane) and 195 in shadow (45 from the pole). Worst difference
+      4.2e-4 against 2e-3, and the lit plane within 4.2e-4 against 1e-3 (no acne). The same on WARP and the RTX 5050.
+    - `render_main` turns the sun's shadow off and is unchanged.
+  - Built with clang-cl and MSVC; the full S3 run passes.
+  - Two deliberate breaks were caught. With no bias, the lit plane is off by 0.12 (acne). Without the depth
+    range's extension towards the sun, the pole casts nothing, and its shadow's pixels are off by 0.20.
+  - Images: `render-shadow-warp_…` and `render-shadow-rtx5050_…` in `c:/dev/artifacts`.
+- **Found:**
+  - The first fit test compared the corners of the receivers' union box with the map. Seen from the sun, that
+    box is wider than the union of each receiver's own box, which is what the map covers. The test now checks
+    each receiver.
 
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
