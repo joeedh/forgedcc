@@ -48,6 +48,15 @@ jobs:
           tools\devshell.cmd clang-cl --version
       - name: Install the node-api headers
         run: node tools/install-node-api.mjs
+      # Dawn, DXC and Slang (S2): the archives are cached, not the unpacked trees (about 650 MB).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/gpu-downloads
+          key: gpu-deps-${{ hashFiles('tools/gpu-deps.json') }}
+      - name: Install the GPU packages
+        run: node tools/install-gpu-deps.mjs --download-dir build/gpu-downloads
+      - name: WARP adapter
+        run: tools\devshell.cmd powershell -NoProfile -Command "Get-CimInstance Win32_VideoController | Format-Table Name, AdapterCompatibility, DriverVersion"
       - name: Install pnpm
         run: npm install --global pnpm@$env:PNPM_VERSION
       - name: S3

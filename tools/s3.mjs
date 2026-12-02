@@ -65,7 +65,7 @@ const coredcc = path.join(root, 'extern', 'coredcc')
 /* Tests that used coredcc's own extern/litestl before coredcc d8eec30. If one fails, the run tries
  * it again with that litestl initialized, and the report says so. */
 const SECOND_LITESTL = ['host_litestl_werror', 'spike_napi', 'testapp_napi']
-const REQUIRED = ['host_litestl_werror', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'test_dcc_build',
+const REQUIRED = ['host_litestl_werror', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 's2_probe', 'test_dcc_build',
   'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
 
 const report = []
@@ -179,7 +179,7 @@ if (needed.length && !second) {
 }
 
 /* The judgement. */
-const groups = {forgedcc: /^forgedcc_/, 'coredcc N-API': /napi/, 'UberTopo dcc': /^test_dcc_/}
+const groups = {forgedcc: /^forgedcc_/, 'GPU (S2)': /^s2_/, 'coredcc N-API': /napi/, 'UberTopo dcc': /^test_dcc_/}
 const problems = []
 for (const [name, status] of tests) if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
 const LONG = new Set(['test_dcc_random']) /* labelled long: left out in Debug */

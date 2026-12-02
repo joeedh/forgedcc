@@ -39,7 +39,15 @@ enable_testing()
 
 # Cache variables with FORCE: UberTopo (3.20) and litestl (3.15) run with CMP0126 OLD, so
 # their set(... CACHE ...) would drop a normal variable of ours on the first configure.
-set(_forgedcc_napi_headers "${CMAKE_CURRENT_SOURCE_DIR}/build/deps/node-api-headers")
+# The installers (tools/install-*.mjs) put packages in the main checkout's build/deps.
+include(ForgedccCheckout)
+forgedcc_main_checkout(_forgedcc_main)
+if(_forgedcc_main)
+  set(FORGEDCC_DEPS "${_forgedcc_main}/build/deps")
+else()
+  set(FORGEDCC_DEPS "${CMAKE_CURRENT_SOURCE_DIR}/build/deps")
+endif()
+set(_forgedcc_napi_headers "${FORGEDCC_DEPS}/node-api-headers")
 if(NOT EXISTS "${_forgedcc_napi_headers}/include/node_api.h")
   message(FATAL_ERROR "No node-api headers in ${_forgedcc_napi_headers}: run `node tools/install-node-api.mjs`.")
 endif()
@@ -111,5 +119,10 @@ foreach(_t IN LISTS _forgedcc_ut_tests)
   endif()
 endforeach()
 
+include(ForgedccGpu)
+
 add_subdirectory(source/forgedcc)
+if(FORGEDCC_GPU)
+  add_subdirectory(spikes/s2)
+endif()
 add_subdirectory(tests)

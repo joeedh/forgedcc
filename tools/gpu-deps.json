@@ -1,0 +1,31 @@
+{
+  "dawn": {
+    "repo": "google/dawn",
+    "tag": "v20261130.202036",
+    "revision": "0f88ff9bbaa18dd32720943eb31cbc91d5f8df0b",
+    "asset": "Dawn-0f88ff9bbaa18dd32720943eb31cbc91d5f8df0b-windows-latest-Release.tar.gz",
+    "sha256": "f4faf306b4ed4f1487b36faec44672f89d080ba0d6438c2b6ce0c1c61748307c",
+    "dir": "dawn-0f88ff9",
+    "strip": "Dawn-0f88ff9bbaa18dd32720943eb31cbc91d5f8df0b-windows-latest-Release",
+    "keep": ["lib/webgpu_dawn.lib", "include"],
+    "msvc": "19.52.37029"
+  },
+  "dxc": {
+    "repo": "microsoft/DirectXShaderCompiler",
+    "tag": "v1.9.2609",
+    "asset": "dxc_2026_09_29.zip",
+    "sha256": "ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1",
+    "dir": "dxc-v1.9.2609",
+    "strip": "",
+    "keep": ["bin/x64/dxcompiler.dll", "bin/x64/dxil.dll", "LICENSE-LLVM.txt", "LICENSE-MS.txt"]
+  },
+  "slang": {
+    "repo": "shader-slang/slang",
+    "tag": "v2026.23",
+    "asset": "slang-2026.23-windows-x86_64.zip",
+    "sha256": "9fce5e31cc458a6e5752843c7b32f2f3c523efffdc65fad2031208fc0495c8b2",
+    "dir": "slang-2026.23",
+    "strip": "",
+    "keep": ["bin/slang-compiler.dll", "lib/slang-compiler.lib", "include", "LICENSE", "LICENSES", "third-party-notices"]
+  }
+}
