@@ -66,6 +66,9 @@ Three layers, each testable alone:
      - `FaceTess` per face; the face's normal is the normalized, area-weighted sum of its triangles' cross
        products (they are wound with the front), so thin triangles don't spoil it;
      - rebuilt when `Complex::version()` changes;
+     - positions as UberTopo stores them, in the complex's tile-local frame: the extractor doesn't add
+       `k.frame.origin`, and the object's world matrix (`dataWorld()`) carries it. This matches the complex's
+       `Spatial` (ubertopo-1, 2026-12-01), so the renderer's bounds and the scene's agree;
      - temporary: the render-geometry capability (A3, then UberTopo's render tessellation, B3) replaces it, and the
        source's interface has that capability's shape, so the change is local ("For forge-planner" below).
    - camera and lights from the render call's settings until C3's blocks exist.
