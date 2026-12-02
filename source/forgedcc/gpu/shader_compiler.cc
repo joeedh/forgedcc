@@ -278,6 +278,7 @@ Result<CompiledProgram> link(slang::ISession *session, slang::IModule *module, c
       metadata->isParameterLocationUsed(SLANG_PARAMETER_CATEGORY_DESCRIPTOR_TABLE_SLOT, b.group, b.binding, used);
       if (used) {
         b.visibility = WGPUShaderStage(b.visibility | stage);
+        b.usedBy |= 1u << e;
       }
     }
   }

@@ -19,11 +19,13 @@ public:
   ProgramLayout &operator=(const ProgramLayout &) = delete;
 
   /**
-   * One bind group layout per group from 0 to the highest the program uses (an empty one for
-   * a gap), with each binding visible to the stages that use it. A binding no entry point uses
-   * is visible to every stage the program has, since WebGPU wants a stage for each entry.
+   * The layouts for a pipeline made of the entry points in @p entryPointMask (bit i for
+   * CompiledProgram::entryPoints[i]): one bind group layout per group from 0 to the highest
+   * those entry points use, holding only the bindings they use, each visible to the stages that
+   * use it; a group they don't use is an empty layout. So a pipeline never binds what it doesn't
+   * read: a shadow pass doesn't bind the shadow map it renders into.
    */
-  coredcc::Status init(Device &device, const CompiledProgram &program);
+  coredcc::Status init(Device &device, const CompiledProgram &program, uint32_t entryPointMask = ~0u);
 
   WGPUPipelineLayout pipelineLayout() const
   {

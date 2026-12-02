@@ -1,15 +1,16 @@
-// Evaluates brdf.slang at given inputs, for S2's numeric check against C++.
+// Evaluates brdf.slang's terms at given scalar inputs, for S2's numeric check against C++.
+// The inputs are the terms' own (not vectors), so the GPU and C++ do the same arithmetic on the
+// same floats; the geometry (normalize, cross) is checked by the picture instead.
 import brdf;
 
 public struct BrdfSample
 {
-    float4 nRoughness; // xyz: unit normal, w: roughness
-    float4 v;          // xyz: unit view direction
-    float4 l;          // xyz: unit light direction
+    float4 dots;  // NoV, NoL, NoH, VoH
+    float4 extra; // 1 - NoH^2 (from double), roughness, f0, unused
 };
 
 StructuredBuffer<BrdfSample> samples;
-RWStructuredBuffer<float4> terms; // D, V, F (f0 = 0.04), diffuse
+RWStructuredBuffer<float4> terms; // D, V, F, Lambert
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -20,6 +21,7 @@ void brdfEval(uint3 id : SV_DispatchThreadID)
     if (id.x >= count)
         return;
     BrdfSample s = samples[id.x];
-    BrdfTerms t = evalBrdf(s.nRoughness.xyz, s.v.xyz, s.l.xyz, s.nRoughness.w, float3(0.04));
-    terms[id.x] = float4(t.D, t.V, t.F.x, t.diffuse);
+    float alpha = roughnessToAlpha(s.extra.y);
+    terms[id.x] = float4(D_GGX(s.dots.z, s.extra.x, alpha), V_SmithGGXCorrelated(s.dots.x, s.dots.y, alpha),
+                         F_Schlick(s.dots.w, float3(s.extra.z)).x, Fd_Lambert());
 }

@@ -5,7 +5,9 @@
  *    reflection, every pipeline in error scopes; the branching network must be rejected.
  */
 
+#include "checks.h"
 #include "networks.h"
+#include "picture.h"
 #include "pipelines.h"
 
 #include "forgedcc/gpu/device.h"
@@ -199,6 +201,18 @@ int main()
       }
       snprintf(what, sizeof(what), "%s pipelines of %s", adapter, p.name.c_str());
       report(what, built);
+    }
+    for (const Program &p : progs) {
+      if (p.use == Use::Compute && p.compiled.wgsl.size() > 0) {
+        snprintf(what, sizeof(what), "%s BRDF numbers", adapter);
+        report(what, s2::numericCheck(dev, p.compiled));
+      }
+      if (p.use == Use::PbrMain && p.compiled.wgsl.size() > 0) {
+        char pfm[64];
+        snprintf(pfm, sizeof(pfm), "s2_%s.pfm", choice == AdapterChoice::Warp ? "warp" : "hardware");
+        snprintf(what, sizeof(what), "%s picture (%s)", adapter, pfm);
+        report(what, s2::pictureCheck(dev, p.compiled, pfm));
+      }
     }
     const string dxc = forgedcc::gpu::modulePath("dxcompiler.dll");
     printf("[s2]   HLSL compiler: %s\n", dxc.size() ? dxc.c_str() : "DXC not loaded");

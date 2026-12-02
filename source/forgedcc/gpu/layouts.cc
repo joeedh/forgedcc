@@ -18,11 +18,11 @@ ProgramLayout::~ProgramLayout()
 
 namespace {
 
-WGPUBindGroupLayoutEntry entryFor(const ShaderBinding &b, WGPUShaderStage allStages)
+WGPUBindGroupLayoutEntry entryFor(const ShaderBinding &b, WGPUShaderStage visibility)
 {
   WGPUBindGroupLayoutEntry e = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
   e.binding = b.binding;
-  e.visibility = b.visibility != WGPUShaderStage_None ? b.visibility : allStages;
+  e.visibility = visibility;
   switch (b.kind) {
     case BindingKind::UniformBuffer:
       e.buffer.type = WGPUBufferBindingType_Uniform;
@@ -54,22 +54,31 @@ WGPUBindGroupLayoutEntry entryFor(const ShaderBinding &b, WGPUShaderStage allSta
 
 } // namespace
 
-Status ProgramLayout::init(Device &device, const CompiledProgram &program)
+Status ProgramLayout::init(Device &device, const CompiledProgram &program, uint32_t entryPointMask)
 {
-  WGPUShaderStage allStages = WGPUShaderStage_None;
-  for (const EntryPointInfo &ep : program.entryPoints) {
-    allStages = WGPUShaderStage(allStages | ep.stage);
-  }
+  /* The stages of the chosen entry points that use a binding; none if they don't use it. */
+  const auto visibility = [&](const ShaderBinding &b) {
+    WGPUShaderStage v = WGPUShaderStage_None;
+    for (int e = 0; e < int(program.entryPoints.size()) && e < 32; e++) {
+      if ((entryPointMask >> e & 1) && (b.usedBy >> e & 1)) {
+        v = WGPUShaderStage(v | program.entryPoints[e].stage);
+      }
+    }
+    return v;
+  };
   uint32_t groupCount = 0;
   for (const ShaderBinding &b : program.bindings) {
-    groupCount = b.group + 1 > groupCount ? b.group + 1 : groupCount;
+    if (visibility(b) != WGPUShaderStage_None) {
+      groupCount = b.group + 1 > groupCount ? b.group + 1 : groupCount;
+    }
   }
   device.pushErrorScopes();
   for (uint32_t g = 0; g < groupCount; g++) {
     Vector<WGPUBindGroupLayoutEntry> entries;
     for (const ShaderBinding &b : program.bindings) {
-      if (b.group == g) {
-        entries.append(entryFor(b, allStages));
+      const WGPUShaderStage v = visibility(b);
+      if (b.group == g && v != WGPUShaderStage_None) {
+        entries.append(entryFor(b, v));
       }
     }
     WGPUBindGroupLayoutDescriptor desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;

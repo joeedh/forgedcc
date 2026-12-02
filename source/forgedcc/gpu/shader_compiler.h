@@ -54,6 +54,8 @@ struct ShaderBinding {
   uint64_t size = 0;
   /** The stages of the program's entry points that use it. */
   WGPUShaderStage visibility = WGPUShaderStage_None;
+  /** Bit i is set when entry point i (CompiledProgram::entryPoints) uses it. */
+  uint32_t usedBy = 0;
 };
 
 struct EntryPointInfo {
