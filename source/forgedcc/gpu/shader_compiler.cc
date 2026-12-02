@@ -1,5 +1,7 @@
 #include "forgedcc/gpu/shader_compiler.h"
 
+#include "forgedcc/gpu/embedded_files.h"
+
 #include <slang-com-ptr.h>
 #include <slang.h>
 
@@ -122,9 +124,7 @@ private:
           b.kind = type->getResourceAccess() == SLANG_RESOURCE_ACCESS_READ ? BindingKind::ReadOnlyStorageBuffer
                                                                            : BindingKind::StorageBuffer;
         } else {
-          b.kind = (shape & SLANG_TEXTURE_SHADOW_FLAG) ? BindingKind::DepthTexture : BindingKind::Texture;
-          b.dimension = base_shape == SLANG_TEXTURE_CUBE ? WGPUTextureViewDimension_Cube
-                                                         : WGPUTextureViewDimension_2D;
+          texture(var, type, b);
         }
         break;
       }
@@ -134,7 +134,154 @@ private:
     out_.append(b);
   }
 
+  static void texture(slang::VariableLayoutReflection *var, slang::TypeLayoutReflection *type, ShaderBinding &b)
+  {
+    const SlangResourceShape shape = type->getResourceShape();
+    const bool array = (shape & SLANG_TEXTURE_ARRAY_FLAG) != 0;
+    switch (shape & SLANG_RESOURCE_BASE_SHAPE_MASK) {
+      case SLANG_TEXTURE_1D:
+        b.dimension = WGPUTextureViewDimension_1D;
+        break;
+      case SLANG_TEXTURE_3D:
+        b.dimension = WGPUTextureViewDimension_3D;
+        break;
+      case SLANG_TEXTURE_CUBE:
+        b.dimension = array ? WGPUTextureViewDimension_CubeArray : WGPUTextureViewDimension_Cube;
+        break;
+      default:
+        b.dimension = array ? WGPUTextureViewDimension_2DArray : WGPUTextureViewDimension_2D;
+        break;
+    }
+    const SlangResourceAccess access = type->getResourceAccess();
+    if (access == SLANG_RESOURCE_ACCESS_WRITE || access == SLANG_RESOURCE_ACCESS_READ_WRITE) {
+      b.kind = BindingKind::StorageTexture;
+      b.access = access == SLANG_RESOURCE_ACCESS_WRITE ? WGPUStorageTextureAccess_WriteOnly
+                                                       : WGPUStorageTextureAccess_ReadWrite;
+      b.format = formatOf(var->getImageFormat());
+      return;
+    }
+    if (shape & SLANG_TEXTURE_SHADOW_FLAG) {
+      b.kind = BindingKind::DepthTexture;
+      b.sampleType = WGPUTextureSampleType_Depth;
+      return;
+    }
+    b.kind = BindingKind::Texture;
+    slang::TypeReflection *element = type->getResourceResultType();
+    if (element != nullptr && element->getKind() == slang::TypeReflection::Kind::Vector) {
+      element = element->getElementType();
+    }
+    using Scalar = slang::TypeReflection::ScalarType;
+    const Scalar scalar = element ? element->getScalarType() : Scalar::Float32;
+    b.sampleType = scalar == Scalar::UInt32  ? WGPUTextureSampleType_Uint
+                   : scalar == Scalar::Int32 ? WGPUTextureSampleType_Sint
+                                             : WGPUTextureSampleType_Float;
+  }
+
+  /** The storage formats WebGPU has without optional features. */
+  static WGPUTextureFormat formatOf(SlangImageFormat f)
+  {
+    switch (f) {
+      case SLANG_IMAGE_FORMAT_rgba32f:
+        return WGPUTextureFormat_RGBA32Float;
+      case SLANG_IMAGE_FORMAT_rgba16f:
+        return WGPUTextureFormat_RGBA16Float;
+      case SLANG_IMAGE_FORMAT_rg32f:
+        return WGPUTextureFormat_RG32Float;
+      case SLANG_IMAGE_FORMAT_r32f:
+        return WGPUTextureFormat_R32Float;
+      case SLANG_IMAGE_FORMAT_rgba8:
+        return WGPUTextureFormat_RGBA8Unorm;
+      case SLANG_IMAGE_FORMAT_rgba8_snorm:
+        return WGPUTextureFormat_RGBA8Snorm;
+      case SLANG_IMAGE_FORMAT_rgba32ui:
+        return WGPUTextureFormat_RGBA32Uint;
+      case SLANG_IMAGE_FORMAT_rgba32i:
+        return WGPUTextureFormat_RGBA32Sint;
+      case SLANG_IMAGE_FORMAT_rgba16ui:
+        return WGPUTextureFormat_RGBA16Uint;
+      case SLANG_IMAGE_FORMAT_rgba16i:
+        return WGPUTextureFormat_RGBA16Sint;
+      case SLANG_IMAGE_FORMAT_rgba8ui:
+        return WGPUTextureFormat_RGBA8Uint;
+      case SLANG_IMAGE_FORMAT_rgba8i:
+        return WGPUTextureFormat_RGBA8Sint;
+      case SLANG_IMAGE_FORMAT_rg32ui:
+        return WGPUTextureFormat_RG32Uint;
+      case SLANG_IMAGE_FORMAT_rg32i:
+        return WGPUTextureFormat_RG32Sint;
+      case SLANG_IMAGE_FORMAT_r32ui:
+        return WGPUTextureFormat_R32Uint;
+      case SLANG_IMAGE_FORMAT_r32i:
+        return WGPUTextureFormat_R32Sint;
+      default:
+        return WGPUTextureFormat_Undefined;
+    }
+  }
+
   Vector<ShaderBinding> &out_;
+};
+
+/**
+ * A Slang file system over files compiled into the binary. Slang asks for paths joined to search
+ * paths and to the importing file's directory, and for `X.slang-module` before `X.slang`: the
+ * directory is ignored, and a name that isn't embedded is "not found".
+ */
+class MemoryFileSystem : public ISlangFileSystem {
+public:
+  explicit MemoryFileSystem(const Vector<const EmbeddedFiles *> &sets) : sets_(sets) {}
+  virtual ~MemoryFileSystem() = default;
+
+  SLANG_NO_THROW SlangResult SLANG_MCALL queryInterface(SlangUUID const &uuid, void **out) override
+  {
+    void *p = castAs(uuid);
+    *out = p;
+    if (p == nullptr) {
+      return SLANG_E_NO_INTERFACE;
+    }
+    addRef();
+    return SLANG_OK;
+  }
+  SLANG_NO_THROW uint32_t SLANG_MCALL addRef() override
+  {
+    return ++refs_;
+  }
+  SLANG_NO_THROW uint32_t SLANG_MCALL release() override
+  {
+    const uint32_t left = --refs_;
+    if (left == 0) {
+      delete this;
+    }
+    return left;
+  }
+  SLANG_NO_THROW void *SLANG_MCALL castAs(const SlangUUID &guid) override
+  {
+    if (guid == ISlangUnknown::getTypeGuid() || guid == ISlangCastable::getTypeGuid() ||
+        guid == ISlangFileSystem::getTypeGuid()) {
+      return static_cast<ISlangFileSystem *>(this);
+    }
+    return nullptr;
+  }
+  SLANG_NO_THROW SlangResult SLANG_MCALL loadFile(char const *path, ISlangBlob **outBlob) override
+  {
+    *outBlob = nullptr;
+    const char *name = path;
+    for (const char *p = path; *p; p++) {
+      if (*p == '/' || *p == '\\') {
+        name = p + 1;
+      }
+    }
+    for (const EmbeddedFiles *set : sets_) {
+      if (const EmbeddedFile *f = set->find(name)) {
+        *outBlob = slang_createBlob(f->data, f->size);
+        return *outBlob ? SLANG_OK : SLANG_FAIL;
+      }
+    }
+    return SLANG_E_NOT_FOUND;
+  }
+
+private:
+  Vector<const EmbeddedFiles *> sets_;
+  uint32_t refs_ = 0;
 };
 
 } // namespace
@@ -152,6 +299,8 @@ const char *bindingKindName(BindingKind kind)
       return "texture";
     case BindingKind::DepthTexture:
       return "depth texture";
+    case BindingKind::StorageTexture:
+      return "storage texture";
     case BindingKind::Sampler:
       return "sampler";
     case BindingKind::ComparisonSampler:
@@ -173,7 +322,7 @@ Status ShaderCompiler::init()
   if (SLANG_FAILED(slang_createGlobalSession2(&desc, impl_->global.writeRef()))) {
     return Status::error(StatusCode::Internal, "Slang made no global session");
   }
-  return newSession({});
+  return newSession(Vector<string>());
 }
 
 const char *ShaderCompiler::buildTag() const
@@ -195,6 +344,23 @@ Status ShaderCompiler::newSession(const Vector<string> &searchPaths)
   desc.targetCount = 1;
   desc.searchPaths = paths.size() > 0 ? paths.data() : nullptr;
   desc.searchPathCount = SlangInt(paths.size());
+  impl_->session = nullptr;
+  if (SLANG_FAILED(impl_->global->createSession(desc, impl_->session.writeRef()))) {
+    return Status::error(StatusCode::Internal, "Slang made no session");
+  }
+  return Status();
+}
+
+Status ShaderCompiler::newSession(const Vector<const EmbeddedFiles *> &files)
+{
+  slang::TargetDesc target = {};
+  target.format = SLANG_WGSL;
+  target.floatingPointMode = SLANG_FLOATING_POINT_MODE_PRECISE;
+  Slang::ComPtr<ISlangFileSystem> fs(new MemoryFileSystem(files));
+  slang::SessionDesc desc = {};
+  desc.targets = &target;
+  desc.targetCount = 1;
+  desc.fileSystem = fs;
   impl_->session = nullptr;
   if (SLANG_FAILED(impl_->global->createSession(desc, impl_->session.writeRef()))) {
     return Status::error(StatusCode::Internal, "Slang made no session");

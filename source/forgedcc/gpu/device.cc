@@ -213,7 +213,14 @@ Status Device::init(AdapterChoice choice)
     return Status::error(StatusCode::Internal, string("asked for WARP, got ") + identity_.toString().c_str());
   }
 
+  WGPULimits adapterLimits = WGPU_LIMITS_INIT;
+  if (wgpuAdapterGetLimits(adapter_, &adapterLimits) != WGPUStatus_Success) {
+    return Status::error(StatusCode::Internal, "no adapter limits");
+  }
+  WGPULimits required = WGPU_LIMITS_INIT;
+  required.maxTextureDimension2D = adapterLimits.maxTextureDimension2D;
   WGPUDeviceDescriptor dd = WGPU_DEVICE_DESCRIPTOR_INIT;
+  dd.requiredLimits = &required;
   dd.uncapturedErrorCallbackInfo.callback = [](WGPUDevice const *, WGPUErrorType type, WGPUStringView message,
                                                void *u1, void *) {
     static_cast<Device *>(u1)->errors_.append(string(errorTypeName(type)) + ": " + gpu::toString(message).c_str());
@@ -255,6 +262,9 @@ Status Device::init(AdapterChoice choice)
   }
   device_ = got.device;
   queue_ = wgpuDeviceGetQueue(device_);
+  if (wgpuDeviceGetLimits(device_, &limits_) != WGPUStatus_Success) {
+    return Status::error(StatusCode::Internal, "no device limits");
+  }
 
   WGPULoggingCallbackInfo logging = WGPU_LOGGING_CALLBACK_INFO_INIT;
   logging.callback = [](WGPULoggingType, WGPUStringView message, void *u1, void *) {

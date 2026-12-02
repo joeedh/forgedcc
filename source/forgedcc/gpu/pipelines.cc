@@ -1,28 +1,27 @@
-#include "pipelines.h"
+#include "forgedcc/gpu/pipelines.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
-namespace s2 {
+namespace forgedcc::gpu {
 
 using coredcc::Result;
 using coredcc::Status;
 using coredcc::StatusCode;
-using forgedcc::gpu::BindingKind;
-using forgedcc::gpu::CompiledProgram;
-using forgedcc::gpu::Device;
-using forgedcc::gpu::ShaderBinding;
 using litestl::util::string;
 using litestl::util::Vector;
 
-Result<WGPUShaderModule> createModule(Device &device, const string &wgsl, string *warnings)
+Result<WGPUShaderModule> createModule(Device &device, const string &wgsl, string *warnings, const char *label)
 {
   device.pushErrorScopes();
   WGPUShaderSourceWGSL src = WGPU_SHADER_SOURCE_WGSL_INIT;
   src.code = {wgsl.c_str(), WGPU_STRLEN};
   WGPUShaderModuleDescriptor desc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
   desc.nextInChain = &src.chain;
+  if (label != nullptr) {
+    desc.label = {label, WGPU_STRLEN};
+  }
   WGPUShaderModule module = wgpuDeviceCreateShaderModule(device.device(), &desc);
 
   struct Got {
@@ -37,12 +36,12 @@ Result<WGPUShaderModule> createModule(Device &device, const string &wgsl, string
       char where[48];
       snprintf(where, sizeof(where), "line %llu: ", (unsigned long long)m.lineNum);
       string &to = m.type == WGPUCompilationMessageType_Error ? g.errors : g.warnings;
-      to += string(where) + forgedcc::gpu::toString(m.message).c_str() + "\n";
+      to += string(where) + gpu::toString(m.message).c_str() + "\n";
     }
   };
   cb.userdata1 = &got;
   Status s = device.wait(wgpuShaderModuleGetCompilationInfo(module, cb), "compilation info");
-  Status scopes = device.popErrorScopes("the shader module");
+  Status scopes = device.popErrorScopes(label ? label : "the shader module");
   if (warnings != nullptr) {
     *warnings += got.warnings;
   }
@@ -139,9 +138,12 @@ bool kindMatches(const char *begin, const char *end, BindingKind kind)
     case BindingKind::ReadOnlyStorageBuffer:
       return strstr(d, "var<storage, read>") != nullptr || strstr(d, "var<storage>") != nullptr;
     case BindingKind::Texture:
-      return strstr(d, "texture_2d<") != nullptr || strstr(d, "texture_cube<") != nullptr;
+      return strstr(d, "texture_1d<") || strstr(d, "texture_2d<") || strstr(d, "texture_2d_array<") ||
+             strstr(d, "texture_3d<") || strstr(d, "texture_cube<") || strstr(d, "texture_cube_array<");
     case BindingKind::DepthTexture:
       return strstr(d, "texture_depth_") != nullptr;
+    case BindingKind::StorageTexture:
+      return strstr(d, "texture_storage_") != nullptr;
     case BindingKind::Sampler:
       return strstr(d, "sampler") != nullptr && strstr(d, "sampler_comparison") == nullptr;
     case BindingKind::ComparisonSampler:
@@ -181,7 +183,7 @@ Status checkBindingsAgainstWgsl(const CompiledProgram &program)
         const ShaderBinding &b = program.bindings[found];
         if (!kindMatches(line, end, b.kind)) {
           snprintf(buf, sizeof(buf), "  (%ld,%ld) %s: the reflection says %s, the WGSL doesn't\n", group, binding,
-                   b.name.c_str(), forgedcc::gpu::bindingKindName(b.kind));
+                   b.name.c_str(), bindingKindName(b.kind));
           problems += buf;
         }
         if (b.visibility == WGPUShaderStage_None) {
@@ -207,4 +209,119 @@ Status checkBindingsAgainstWgsl(const CompiledProgram &program)
   return Status::error(StatusCode::Internal, string("reflection and WGSL disagree:\n") + problems.c_str());
 }
 
-} // namespace s2
+PipelineSet::~PipelineSet()
+{
+  /* A slot whose callback never came is left allocated: the callback may still write to it. */
+  const bool settled = waitAll().ok();
+  for (Slot *s : slots_) {
+    if (s->render) {
+      wgpuRenderPipelineRelease(s->render);
+    }
+    if (s->compute) {
+      wgpuComputePipelineRelease(s->compute);
+    }
+    if (settled) {
+      delete s;
+    }
+  }
+}
+
+namespace {
+
+void settle(void *slotState, WGPUCreatePipelineAsyncStatus status, WGPUStringView message, string *error)
+{
+  PipelineState &state = *static_cast<PipelineState *>(slotState);
+  if (status == WGPUCreatePipelineAsyncStatus_Success) {
+    state = PipelineState::Ready;
+    return;
+  }
+  state = PipelineState::Failed;
+  const char *why = status == WGPUCreatePipelineAsyncStatus_ValidationError ? "validation error: "
+                    : status == WGPUCreatePipelineAsyncStatus_CallbackCancelled ? "cancelled: "
+                                                                                 : "internal error: ";
+  *error = string(why) + gpu::toString(message).c_str();
+}
+
+} // namespace
+
+int PipelineSet::addRender(const WGPURenderPipelineDescriptor &desc)
+{
+  Slot *slot = new Slot();
+  WGPUCreateRenderPipelineAsyncCallbackInfo cb = WGPU_CREATE_RENDER_PIPELINE_ASYNC_CALLBACK_INFO_INIT;
+  cb.mode = WGPUCallbackMode_AllowProcessEvents;
+  cb.callback = [](WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline, WGPUStringView message,
+                   void *u1, void *) {
+    Slot &s = *static_cast<Slot *>(u1);
+    s.render = pipeline;
+    settle(&s.state, status, message, &s.error);
+  };
+  cb.userdata1 = slot;
+  slot->future = wgpuDeviceCreateRenderPipelineAsync(device_.device(), &desc, cb);
+  slots_.append(slot);
+  return int(slots_.size()) - 1;
+}
+
+int PipelineSet::addCompute(const WGPUComputePipelineDescriptor &desc)
+{
+  Slot *slot = new Slot();
+  WGPUCreateComputePipelineAsyncCallbackInfo cb = WGPU_CREATE_COMPUTE_PIPELINE_ASYNC_CALLBACK_INFO_INIT;
+  cb.mode = WGPUCallbackMode_AllowProcessEvents;
+  cb.callback = [](WGPUCreatePipelineAsyncStatus status, WGPUComputePipeline pipeline, WGPUStringView message,
+                   void *u1, void *) {
+    Slot &s = *static_cast<Slot *>(u1);
+    s.compute = pipeline;
+    settle(&s.state, status, message, &s.error);
+  };
+  cb.userdata1 = slot;
+  slot->future = wgpuDeviceCreateComputePipelineAsync(device_.device(), &desc, cb);
+  slots_.append(slot);
+  return int(slots_.size()) - 1;
+}
+
+PipelineState PipelineSet::state(int i)
+{
+  if (slots_[i]->state == PipelineState::Pending) {
+    wgpuInstanceProcessEvents(device_.instance());
+  }
+  return slots_[i]->state;
+}
+
+WGPURenderPipeline PipelineSet::render(int i) const
+{
+  return slots_[i]->state == PipelineState::Ready ? slots_[i]->render : nullptr;
+}
+
+WGPUComputePipeline PipelineSet::compute(int i) const
+{
+  return slots_[i]->state == PipelineState::Ready ? slots_[i]->compute : nullptr;
+}
+
+const string &PipelineSet::error(int i) const
+{
+  return slots_[i]->error;
+}
+
+int PipelineSet::pendingCount() const
+{
+  int n = 0;
+  for (const Slot *s : slots_) {
+    n += s->state == PipelineState::Pending ? 1 : 0;
+  }
+  return n;
+}
+
+Status PipelineSet::waitAll(double seconds)
+{
+  for (Slot *s : slots_) {
+    if (s->state != PipelineState::Pending) {
+      continue;
+    }
+    Status w = device_.wait(s->future, "a pipeline", seconds);
+    if (!w.ok()) {
+      return w;
+    }
+  }
+  return Status();
+}
+
+} // namespace forgedcc::gpu

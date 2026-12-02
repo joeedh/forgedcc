@@ -58,6 +58,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   UberTopo's `UBERTOPO_COREDCC_TAG`.
 - `source/forgedcc/host/`: the document (`forgedcc::Host`, on coredcc's ScriptDocument pattern, plus UberTopo's
   complex block) and its bindings. `source/forgedcc/napi/`: `forgedcc.node`.
+- `source/forgedcc/gpu/`: Dawn and Slang (device, reflection, layouts, pipelines, textures, readback, shaders compiled
+  into the binary). `tests/gpu/`: its tests, each on WARP and on the hardware adapter (`ctest -L gpu`).
 - `tests/node/`: the smoke test under plain Node, through coredcc's TS layer.
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`.
 

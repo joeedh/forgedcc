@@ -8,6 +8,8 @@
  *   machine with the Vulkan SDK. The adapter is checked to be a CPU adapter from Microsoft.
  * - **Hardware** is the high-performance D3D12 adapter.
  * - The instance requires `TimedWaitAny`, so every asynchronous call is waited on with a timeout.
+ * - The device asks for the adapter's largest 2D texture size (C2's environment images); the
+ *   other limits are WebGPU's defaults.
  * - Uncaptured errors and Dawn's log messages are kept, not printed; takeErrors() turns the
  *   errors into a Status.
  *
@@ -68,6 +70,11 @@ public:
   {
     return identity_;
   }
+  /** The device's limits. */
+  const WGPULimits &limits() const
+  {
+    return limits_;
+  }
 
   /** Waits for @p future, at most @p seconds. */
   coredcc::Status wait(WGPUFuture future, const char *what, double seconds = 30.0);
@@ -94,6 +101,7 @@ private:
   WGPUDevice device_ = nullptr;
   WGPUQueue queue_ = nullptr;
   AdapterIdentity identity_;
+  WGPULimits limits_ = WGPU_LIMITS_INIT;
   litestl::util::Vector<litestl::util::string> errors_;
   litestl::util::Vector<litestl::util::string> log_;
   bool lost_ = false;

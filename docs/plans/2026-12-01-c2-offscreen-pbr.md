@@ -1,6 +1,7 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: draft 2, revised after one pressure test (record at the end).
+- Status: in progress: step 1 done (2026-12-01, "Progress" below). Draft 2, revised after one pressure test
+  (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
   - §8 "Renderer": offscreen first, a render world, basic PBR, extra outputs;
@@ -149,7 +150,8 @@ Three layers, each testable alone:
 - Compiled once per process, on first use. S2 measured 63 ms for pbr_main in a new session.
 - S2's shader rules apply: no early return before an implicit-derivative sample; `DepthTexture2D` for comparison;
   no `bool` or `half` in uniforms; a field's binding is its own offset. New rule from the pressure test: storage
-  textures are write-only `WTexture*` with a `[format(...)]`; `rgba16float` can't be read-write.
+  textures are write-only `WTexture*` with a `[format(...)]`; `rgba16float` can't be read-write. From step 1: a
+  `WTexture*` has no subscript in Slang 2026.23, so it's written with `.Store(coord, value)`.
 
 ## The script API
 - `forgedcc::render(host, settings) -> RenderResult`:
@@ -212,6 +214,43 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
 10. **Times** on WARP and the GPU: a first frame (cold, with pipelines and IBL), a second frame unchanged, a frame
     after moving one object, for 1, 100 and 1,000 boxes at 1024². Reported, not judged against a limit.
 11. **Outcome** in this plan, and what changes in the strategy, to forge-planner.
+
+## Progress
+### Step 1, done (2026-12-01)
+- **What's in `source/forgedcc/gpu/`:**
+  - The reflection knows storage textures (format from `[format(...)]`, access), sample types (float, uint, sint,
+    depth) and every view dimension. `ProgramLayout` makes layouts for them.
+  - `FixedLayout`: bind group layouts given by hand, and `check(program, entryPointMask)`, which names each binding
+    that's missing, of another kind, format or sample type, or not visible to a stage that uses it.
+  - `PipelineSet`: pipelines made with `Create*PipelineAsync`, each pending, ready or failed, and `waitAll`.
+    `createModule` and the synchronous helpers moved here from the spike, which now calls them.
+  - `uploadTexture`, `MipGenerator` (a render pass per level and layer, from the embedded `mips.slang`),
+    `ReadbackRing`.
+  - `EmbeddedFiles` and `ShaderCompiler::newSession(files)`, an in-memory `ISlangFileSystem`.
+    `cmake/ForgedccEmbed.cmake` turns `.slang` files into a generated `.cc`, rebuilt when they change.
+  - The device asks for the adapter's `maxTextureDimension2D`.
+- **Tests:** `forgedcc_gpu_tests` (`tests/gpu/`), five cases, each on WARP (`gpu_<case>`, required by
+  `tools/s3.mjs`) and on the hardware adapter (`gpu_<case>_hw`, skipped where there is none). All pass on WARP and
+  the RTX 5050, built with clang-cl and MSVC. S2's probe and the Node smoke test pass on the moved code.
+  - reflection: a chain of three imports from memory; storage, uint, cube and array bindings; a fitting layout,
+    and four that don't, each refused by name; the compute shader writes a write-only `rgba16float` texture and
+    increments a read-write `r32float` one.
+  - upload: 300×200 `rgba16float`, `rgba8unorm`, `r32uint` and `r32float` read back byte for byte; a region of mip 1
+    of layer 2 of an array, with the rest still zero; a wrong size is refused.
+  - mips: every level of every face of a cube of constants is its constant; a checkerboard's last level is 0.5; a
+    texture without `RenderAttachment` is refused.
+  - pipelines: two async pipelines ready and one failed with a validation message; one bind group from one fixed
+    layout serves two pipelines that use different subsets of it (the claim left unverified by the pressure test);
+    bad WGSL is a Status and leaves no uncaptured error.
+  - ring: four frames through three slots, the fourth waiting for the first mapping, arrive in order with their
+    own data; a fourth copy while three are unsubmitted is refused.
+- **Found:**
+  - `wgpuQueueWriteTexture` takes rows of any length: the 256-byte alignment applies to buffer-texture copies only.
+    Uploads aren't padded; readbacks are.
+  - Futures from `WGPUCallbackMode_AllowProcessEvents` can be waited on with `WaitAny` too, so the pipeline set and
+    the ring both poll and wait.
+  - The mips are 2×2 means read with `Load`, so formats that don't filter (`r32float`) work; they are exact means
+    for sizes that are powers of two. Odd sizes read the edge texel twice, which is enough for IBL's cubes (512²).
 
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
@@ -280,6 +319,6 @@ webgpu.h on `forgedcc_dawn.dll`, and Slang 2026.23 with an in-memory file system
   failing pipeline; shader modules in an error scope; the adapter chosen by environment.
 
 ### Unverified
-- That bind groups made with one fixed layout work across pipelines whose shaders use subsets of it. WebGPU's
-  rules say yes when the pipeline layouts are the same objects; step 1's tests check it.
+- ~~That bind groups made with one fixed layout work across pipelines whose shaders use subsets of it.~~ Verified
+  by step 1's `gpu_pipelines` on WARP and the RTX 5050.
 - The lookup table's accuracy at 2e-3 depends on its sample count; step 6 fixes the count before the test.

@@ -1,0 +1,93 @@
+#pragma once
+
+/** \file
+ * Shader modules and pipelines on a gpu::Device.
+ *
+ * - Shader modules are made inside error scopes and checked with GetCompilationInfo, so Tint's
+ *   errors are a Status, never uncaptured errors.
+ * - The synchronous pipeline helpers (from S2) run inside error scopes too.
+ * - PipelineSet makes pipelines with CreateRender/ComputePipelineAsync and keeps each one's
+ *   state: pending, ready or failed (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "Pipelines").
+ *   A failure arrives as a status in the callback, not as an error-scope error.
+ */
+
+#include "forgedcc/gpu/device.h"
+#include "forgedcc/gpu/shader_compiler.h"
+
+namespace forgedcc::gpu {
+
+/**
+ * The WGSL as a shader module labelled @p label. Errors from GetCompilationInfo or the error
+ * scopes fail it; warnings are appended to @p warnings when it isn't null.
+ */
+coredcc::Result<WGPUShaderModule> createModule(Device &device, const litestl::util::string &wgsl,
+                                               litestl::util::string *warnings, const char *label = nullptr);
+
+coredcc::Result<WGPUComputePipeline> createComputePipeline(Device &device, WGPUShaderModule module,
+                                                           WGPUPipelineLayout layout, const char *entryPoint);
+
+/**
+ * A full-screen render pipeline (no vertex buffers, triangle list). @p colorFormat may be
+ * Undefined for a depth-only pass, and @p depthFormat Undefined for no depth.
+ */
+coredcc::Result<WGPURenderPipeline> createRenderPipeline(Device &device, WGPUShaderModule module,
+                                                         WGPUPipelineLayout layout, const char *vertex,
+                                                         const char *fragment, WGPUTextureFormat colorFormat,
+                                                         WGPUTextureFormat depthFormat);
+
+/**
+ * Checks @p program's reflected bindings against the `@group`/`@binding` declarations in its
+ * WGSL: the same (group, binding) pairs, of the same kinds.
+ */
+coredcc::Status checkBindingsAgainstWgsl(const CompiledProgram &program);
+
+enum class PipelineState { Pending, Ready, Failed };
+
+/** Pipelines made asynchronously, each with its state, released together. */
+class PipelineSet {
+public:
+  explicit PipelineSet(Device &device) : device_(device) {}
+  /** Waits for pending pipelines first (their callbacks hold this set's slots). */
+  ~PipelineSet();
+  PipelineSet(const PipelineSet &) = delete;
+  PipelineSet &operator=(const PipelineSet &) = delete;
+
+  /** Starts making a render pipeline; its label is the descriptor's. Returns its index. */
+  int addRender(const WGPURenderPipelineDescriptor &desc);
+  /** The same for a compute pipeline. */
+  int addCompute(const WGPUComputePipelineDescriptor &desc);
+
+  /** The pipeline's state, after delivering the callbacks that are due. */
+  PipelineState state(int i);
+  /** The pipeline when it's ready, else null. */
+  WGPURenderPipeline render(int i) const;
+  WGPUComputePipeline compute(int i) const;
+  /** Why it failed ("" unless it failed). */
+  const litestl::util::string &error(int i) const;
+
+  int count() const
+  {
+    return int(slots_.size());
+  }
+  int pendingCount() const;
+
+  /**
+   * Waits until no pipeline is pending, at most @p seconds for each. Fails if the time runs out;
+   * a pipeline that failed doesn't fail the wait (see state()).
+   */
+  coredcc::Status waitAll(double seconds = 30.0);
+
+private:
+  struct Slot {
+    PipelineState state = PipelineState::Pending;
+    WGPURenderPipeline render = nullptr;
+    WGPUComputePipeline compute = nullptr;
+    WGPUFuture future = {};
+    litestl::util::string error;
+  };
+
+  Device &device_;
+  litestl::util::Vector<Slot *> slots_;
+};
+
+} // namespace forgedcc::gpu

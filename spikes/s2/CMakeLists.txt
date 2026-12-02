@@ -1,6 +1,6 @@
 # S2's probe: Slang to WGSL, run on Dawn (docs/plans/2026-12-01-s2-slang-wgsl-dawn.md).
 # forgedcc_s2 is the spike code; forgedcc.node links it for forgedcc::gpuProbe (step 6).
-add_library(forgedcc_s2 STATIC networks.cc pipelines.cc checks.cc picture.cc timing.cc gpu_probe.cc)
+add_library(forgedcc_s2 STATIC networks.cc checks.cc picture.cc timing.cc gpu_probe.cc)
 target_include_directories(forgedcc_s2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(forgedcc_s2 PUBLIC forgedcc_gpu coredcc_bind)
 coredcc_target_flags(forgedcc_s2)

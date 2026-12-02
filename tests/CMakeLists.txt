@@ -12,3 +12,20 @@ if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_smoke PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
 set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+# forgedcc's gpu/ code (C2 step 1, docs/plans/2026-12-01-c2-offscreen-pbr.md): each case on WARP,
+# and again on the hardware adapter, which exits 77 (skipped) on a machine without one.
+if(FORGEDCC_GPU)
+  add_executable(forgedcc_gpu_tests gpu/test_gpu.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_gpu_tests PRIVATE forgedcc_gpu)
+  forgedcc_embed_files(forgedcc_gpu_tests SYMBOL gpu_test_shaders FILES
+    gpu/shaders/chain_base.slang gpu/shaders/chain_mid.slang gpu/shaders/reflect.slang gpu/shaders/subsets.slang)
+  coredcc_target_flags(forgedcc_gpu_tests)
+  forgedcc_gpu_runtime(forgedcc_gpu_tests)
+  foreach(_case reflection upload mips pipelines ring)
+    add_test(NAME gpu_${_case} COMMAND forgedcc_gpu_tests ${_case} warp)
+    add_test(NAME gpu_${_case}_hw COMMAND forgedcc_gpu_tests ${_case} hardware)
+    set_tests_properties(gpu_${_case} gpu_${_case}_hw PROPERTIES LABELS gpu TIMEOUT 120)
+    set_tests_properties(gpu_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
+  endforeach()
+endif()

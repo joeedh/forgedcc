@@ -16,7 +16,9 @@
  * - Slang drops resources no entry point uses from the WGSL; their bindings stay in the
  *   reflection, with no stage;
  * - whether a texture filters isn't in the reflection: float textures are filterable, depth
- *   textures are `depth`, samplers filter unless they are comparison samplers.
+ *   textures are `depth`, samplers filter unless they are comparison samplers;
+ * - a storage texture is a `WTexture*` or `RWTexture*` with a `[format(...)]`; its format is the
+ *   variable's image format, and its access is the resource's (C2 step 1).
  */
 
 #include "coredcc/base/status.h"
@@ -36,11 +38,14 @@ enum class BindingKind {
   ReadOnlyStorageBuffer,
   Texture,
   DepthTexture,
+  StorageTexture,
   Sampler,
   ComparisonSampler,
 };
 
 const char *bindingKindName(BindingKind kind);
+
+struct EmbeddedFiles;
 
 struct ShaderBinding {
   /** The variable, as `block.field` inside a parameter block. */
@@ -48,8 +53,14 @@ struct ShaderBinding {
   uint32_t group = 0;
   uint32_t binding = 0;
   BindingKind kind = BindingKind::UniformBuffer;
-  /** For textures. */
+  /** For textures and storage textures. */
   WGPUTextureViewDimension dimension = WGPUTextureViewDimension_2D;
+  /** For textures: Float, Uint or Sint, from the element type (Depth for depth textures). */
+  WGPUTextureSampleType sampleType = WGPUTextureSampleType_Float;
+  /** For storage textures: the `[format(...)]`, Undefined if it has none or WebGPU lacks it. */
+  WGPUTextureFormat format = WGPUTextureFormat_Undefined;
+  /** For storage textures. */
+  WGPUStorageTextureAccess access = WGPUStorageTextureAccess_WriteOnly;
   /** For uniform buffers: the uniform data's size, 0 if unknown. */
   uint64_t size = 0;
   /** The stages of the program's entry points that use it. */
@@ -84,6 +95,12 @@ public:
 
   /** Replaces the session: modules loaded so far are dropped. @p searchPaths serve `import`. */
   coredcc::Status newSession(const litestl::util::Vector<litestl::util::string> &searchPaths);
+  /**
+   * Replaces the session with one that reads only from @p files, compiled into the binary
+   * (gpu/embedded_files.h): `import x;` finds `x.slang` by name in whatever directory Slang asks.
+   * A name is looked up in the sets in order.
+   */
+  coredcc::Status newSession(const litestl::util::Vector<const EmbeddedFiles *> &files);
 
   /**
    * Compiles the module @p moduleName, given as @p source, with the given entry points into one
