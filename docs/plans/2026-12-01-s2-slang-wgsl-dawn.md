@@ -1,6 +1,6 @@
 # S2: Slang to WGSL through Dawn
 
-- Status: done, 2026-12-01 (see "Outcome" at the end); step 8 (NW.js) not done. The times wait for the owner's judgment.
+- Status: done, 2026-12-01 (see "Outcome" at the end); step 8 (NW.js) not done. The owner accepted the times (2026-12-01).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §9 (Slang), §8 (renderer), §14 (spike S2).
   S3's findings 4 and 5 (the FP rule, and how third-party code comes into the image) apply. S4's recommendation
@@ -383,7 +383,7 @@ done; step 8 (the same WGSL on NW.js's own WebGPU) is not.
     87 ms on WARP;
   - a cold start: **110 ms** (the DLL load 7 ms, the global session 103 ms);
   - pbr_main in a new session: 63 ms.
-  - Both are under the proposed limits (100 ms and 500 ms). The owner judges them.
+  - Both are under the proposed limits (100 ms and 500 ms). The owner accepted them, 2026-12-01.
 
 ### Findings
 1. **A parameter block field's binding is its own offset.** The pressure test read it as one too low; the WGSL says
