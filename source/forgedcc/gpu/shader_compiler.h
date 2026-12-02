@@ -6,6 +6,17 @@
  * One global session for the process's life; sessions hold loaded modules, so a module that
  * many programs import (a node library) is parsed once per session. Call gpu::loadLibraries()
  * first: `slang-compiler.dll` is delay-loaded.
+ *
+ * A compiled program carries its bindings, from Slang's reflection, so that bind group layouts
+ * are never written by hand (gpu/layouts.h). The rules, found by S2's pressure test:
+ * - a parameter block's group is its sub-element register space;
+ * - a field's binding is its own offset, which already counts the block's uniform buffer at
+ *   binding 0 (the pressure test read it as one too low; the probe's check against the WGSL
+ *   text says otherwise for Slang 2026.23);
+ * - Slang drops resources no entry point uses from the WGSL; their bindings stay in the
+ *   reflection, with no stage;
+ * - whether a texture filters isn't in the reflection: float textures are filterable, depth
+ *   textures are `depth`, samplers filter unless they are comparison samplers.
  */
 
 #include "coredcc/base/status.h"
@@ -13,7 +24,49 @@
 #include "litestl/util/string.h"
 #include "litestl/util/vector.h"
 
+#include <webgpu/webgpu.h>
+
+#include <cstdint>
+
 namespace forgedcc::gpu {
+
+enum class BindingKind {
+  UniformBuffer,
+  StorageBuffer,
+  ReadOnlyStorageBuffer,
+  Texture,
+  DepthTexture,
+  Sampler,
+  ComparisonSampler,
+};
+
+const char *bindingKindName(BindingKind kind);
+
+struct ShaderBinding {
+  /** The variable, as `block.field` inside a parameter block. */
+  litestl::util::string name;
+  uint32_t group = 0;
+  uint32_t binding = 0;
+  BindingKind kind = BindingKind::UniformBuffer;
+  /** For textures. */
+  WGPUTextureViewDimension dimension = WGPUTextureViewDimension_2D;
+  /** For uniform buffers: the uniform data's size, 0 if unknown. */
+  uint64_t size = 0;
+  /** The stages of the program's entry points that use it. */
+  WGPUShaderStage visibility = WGPUShaderStage_None;
+};
+
+struct EntryPointInfo {
+  litestl::util::string name;
+  WGPUShaderStage stage = WGPUShaderStage_None;
+};
+
+struct CompiledProgram {
+  litestl::util::string wgsl;
+  litestl::util::Vector<EntryPointInfo> entryPoints;
+  /** Sorted by group, then binding. */
+  litestl::util::Vector<ShaderBinding> bindings;
+};
 
 class ShaderCompiler {
 public:
@@ -31,12 +84,16 @@ public:
   coredcc::Status newSession(const litestl::util::Vector<litestl::util::string> &searchPaths);
 
   /**
-   * Compiles the module @p moduleName with source @p source and the given entry points into one
-   * WGSL program. Warnings go to @p diagnostics when it isn't null.
+   * Compiles the module @p moduleName, given as @p source, with the given entry points into one
+   * WGSL program. Warnings are appended to @p diagnostics when it isn't null.
    */
-  coredcc::Result<litestl::util::string> compileWgsl(const char *moduleName, const char *source,
-                                                     const litestl::util::Vector<const char *> &entryPoints,
-                                                     litestl::util::string *diagnostics = nullptr);
+  coredcc::Result<CompiledProgram> compileSource(const char *moduleName, const char *source,
+                                                 const litestl::util::Vector<const char *> &entryPoints,
+                                                 litestl::util::string *diagnostics = nullptr);
+  /** The same for a module found on the session's search paths (`<name>.slang`). */
+  coredcc::Result<CompiledProgram> compileModule(const char *moduleName,
+                                                 const litestl::util::Vector<const char *> &entryPoints,
+                                                 litestl::util::string *diagnostics = nullptr);
 
 private:
   struct Impl;

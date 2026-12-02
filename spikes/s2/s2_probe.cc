@@ -1,142 +1,162 @@
 /** \file
- * S2's probe (docs/plans/2026-12-01-s2-slang-wgsl-dawn.md). Step 2: the DLLs load by full path,
- * Slang compiles a trivial compute kernel to WGSL, and Dawn runs it on WARP (and on the
- * hardware adapter when there is one), with the result read back and checked.
+ * S2's probe (docs/plans/2026-12-01-s2-slang-wgsl-dawn.md).
+ * 1. Slang to WGSL for every program, its reflected bindings checked against the WGSL text.
+ * 2. On WARP and on the hardware adapter: every module through GetCompilationInfo, layouts from
+ *    reflection, every pipeline in error scopes; the branching network must be rejected.
  */
 
+#include "networks.h"
+#include "pipelines.h"
+
 #include "forgedcc/gpu/device.h"
+#include "forgedcc/gpu/layouts.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/gpu/shader_compiler.h"
 
 #include <cstdio>
-#include <cstring>
 
+using coredcc::Result;
 using coredcc::Status;
 using coredcc::StatusCode;
 using forgedcc::gpu::AdapterChoice;
+using forgedcc::gpu::CompiledProgram;
 using forgedcc::gpu::Device;
+using forgedcc::gpu::ShaderBinding;
 using litestl::util::string;
+using litestl::util::Vector;
 
 namespace {
 
-const char *kDoubler = R"(
-RWStructuredBuffer<float> values;
+enum class Use { Compute, PbrMain, Network, MustFail };
 
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void doubler(uint3 id : SV_DispatchThreadID)
-{
-    values[id.x] = float(id.x) * 2.0 + 0.5;
-}
-)";
+struct Program {
+  string name;
+  Use use;
+  /** Empty for a module on the search path. */
+  string source;
+  CompiledProgram compiled;
+};
 
-constexpr uint32_t kCount = 1024;
-
-/** Runs @p wgsl's `doubler` over kCount floats and checks them. */
-Status runDoubler(Device &dev, const string &wgsl)
-{
-  WGPUDevice d = dev.device();
-  dev.pushErrorScopes();
-  WGPUShaderSourceWGSL src = WGPU_SHADER_SOURCE_WGSL_INIT;
-  src.code = {wgsl.c_str(), WGPU_STRLEN};
-  WGPUShaderModuleDescriptor md = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
-  md.nextInChain = &src.chain;
-  WGPUShaderModule module = wgpuDeviceCreateShaderModule(d, &md);
-  WGPUComputePipelineDescriptor pd = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
-  pd.compute.module = module;
-  pd.compute.entryPoint = {"doubler", WGPU_STRLEN};
-  WGPUComputePipeline pipeline = wgpuDeviceCreateComputePipeline(d, &pd);
-  Status s = dev.popErrorScopes("the doubler pipeline");
-  if (!s.ok()) {
-    wgpuComputePipelineRelease(pipeline);
-    wgpuShaderModuleRelease(module);
-    return s;
-  }
-
-  const uint64_t bytes = kCount * sizeof(float);
-  WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
-  bd.size = bytes;
-  bd.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc;
-  WGPUBuffer storage = wgpuDeviceCreateBuffer(d, &bd);
-  bd.usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst;
-  WGPUBuffer readback = wgpuDeviceCreateBuffer(d, &bd);
-
-  WGPUBindGroupLayout layout = wgpuComputePipelineGetBindGroupLayout(pipeline, 0);
-  WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
-  entry.binding = 0;
-  entry.buffer = storage;
-  entry.size = bytes;
-  WGPUBindGroupDescriptor gd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-  gd.layout = layout;
-  gd.entryCount = 1;
-  gd.entries = &entry;
-  WGPUBindGroup group = wgpuDeviceCreateBindGroup(d, &gd);
-
-  WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(d, nullptr);
-  WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(enc, nullptr);
-  wgpuComputePassEncoderSetPipeline(pass, pipeline);
-  wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
-  wgpuComputePassEncoderDispatchWorkgroups(pass, kCount / 64, 1, 1);
-  wgpuComputePassEncoderEnd(pass);
-  wgpuCommandEncoderCopyBufferToBuffer(enc, storage, 0, readback, 0, bytes);
-  WGPUCommandBuffer cmds = wgpuCommandEncoderFinish(enc, nullptr);
-  wgpuQueueSubmit(dev.queue(), 1, &cmds);
-
-  struct Mapped {
-    WGPUMapAsyncStatus status = WGPUMapAsyncStatus_Error;
-  } mapped;
-  WGPUBufferMapCallbackInfo cb = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
-  cb.mode = WGPUCallbackMode_WaitAnyOnly;
-  cb.callback = [](WGPUMapAsyncStatus status, WGPUStringView, void *u1, void *) {
-    static_cast<Mapped *>(u1)->status = status;
-  };
-  cb.userdata1 = &mapped;
-  s = dev.wait(wgpuBufferMapAsync(readback, WGPUMapMode_Read, 0, bytes, cb), "the readback");
-  int wrong = 0;
-  if (s.ok() && mapped.status == WGPUMapAsyncStatus_Success) {
-    const float *v = static_cast<const float *>(wgpuBufferGetConstMappedRange(readback, 0, bytes));
-    for (uint32_t i = 0; i < kCount; i++) {
-      wrong += v[i] != float(i) * 2.0f + 0.5f;
-    }
-    wgpuBufferUnmap(readback);
-  } else if (s.ok()) {
-    s = Status::error(StatusCode::Internal, "mapping the readback failed");
-  }
-
-  wgpuCommandBufferRelease(cmds);
-  wgpuComputePassEncoderRelease(pass);
-  wgpuCommandEncoderRelease(enc);
-  wgpuBindGroupRelease(group);
-  wgpuBindGroupLayoutRelease(layout);
-  wgpuBufferDestroy(readback);
-  wgpuBufferRelease(readback);
-  wgpuBufferDestroy(storage);
-  wgpuBufferRelease(storage);
-  wgpuComputePipelineRelease(pipeline);
-  wgpuShaderModuleRelease(module);
-  if (!s.ok()) {
-    return s;
-  }
-  if (wrong > 0) {
-    char buf[64];
-    snprintf(buf, sizeof(buf), "%d of %u values wrong", wrong, kCount);
-    return Status::error(StatusCode::Internal, buf);
-  }
-  return dev.takeErrors();
-}
+bool g_ok = true;
 
 bool report(const char *what, const Status &s)
 {
   printf("[s2] %s: %s\n", what, s.ok() ? "ok" : s.toString().c_str());
+  g_ok = g_ok && s.ok();
   return s.ok();
+}
+
+Vector<const char *> entryPointsOf(Use use)
+{
+  switch (use) {
+    case Use::Compute:
+      return {"brdfEval"};
+    case Use::PbrMain:
+      return {"fullscreenVertex", "shadeFragment", "shadowFragment"};
+    default:
+      return {s2::kNetworkVertex, s2::kNetworkFragment};
+  }
+}
+
+Vector<Program> programs()
+{
+  Vector<Program> out;
+  out.append(Program{string("brdf_eval"), Use::Compute, string(), {}});
+  out.append(Program{string("pbr_main"), Use::PbrMain, string(), {}});
+  for (const s2::NetworkSource &n : s2::generatedNetworks()) {
+    out.append(Program{n.name, Use::Network, n.source, {}});
+  }
+  for (const s2::NetworkSource &n : {s2::conditionalNetwork(), s2::coverageNetwork()}) {
+    out.append(Program{n.name, Use::Network, n.source, {}});
+  }
+  const s2::NetworkSource branching = s2::branchingNetwork();
+  out.append(Program{branching.name, Use::MustFail, branching.source, {}});
+  return out;
+}
+
+/** Step 1. */
+void compileAll(forgedcc::gpu::ShaderCompiler &slang, Vector<Program> &progs)
+{
+  for (Program &p : progs) {
+    string diag;
+    Result<CompiledProgram> r = p.source.size() == 0
+                                    ? slang.compileModule(p.name.c_str(), entryPointsOf(p.use), &diag)
+                                    : slang.compileSource(p.name.c_str(), p.source.c_str(), entryPointsOf(p.use), &diag);
+    char what[96];
+    snprintf(what, sizeof(what), "slang %s", p.name.c_str());
+    if (!report(what, r.status())) {
+      continue;
+    }
+    p.compiled = std::move(r).value();
+    if (diag.size() > 0) {
+      printf("[s2]   diagnostics: %s\n", diag.c_str());
+    }
+    snprintf(what, sizeof(what), "bindings of %s against its WGSL", p.name.c_str());
+    report(what, s2::checkBindingsAgainstWgsl(p.compiled));
+  }
+  for (const Program &p : progs) {
+    if (p.use != Use::PbrMain) {
+      continue;
+    }
+    for (const ShaderBinding &b : p.compiled.bindings) {
+      printf("[s2]   pbr_main (%u,%u) %-26s %-18s stages 0x%x size %llu\n", b.group, b.binding, b.name.c_str(),
+             forgedcc::gpu::bindingKindName(b.kind), unsigned(b.visibility), (unsigned long long)b.size);
+    }
+  }
+}
+
+/** Step 2 for one program on one device. */
+Status buildPipelines(Device &dev, const Program &p)
+{
+  string warnings;
+  Result<WGPUShaderModule> module = s2::createModule(dev, p.compiled.wgsl, &warnings);
+  if (!module.ok()) {
+    return module.status();
+  }
+  if (warnings.size() > 0) {
+    printf("[s2]   %s warnings: %s", p.name.c_str(), warnings.c_str());
+  }
+  forgedcc::gpu::ProgramLayout layout;
+  Status s = layout.init(dev, p.compiled);
+  const WGPUShaderModule m = module.value();
+  const WGPUPipelineLayout pl = layout.pipelineLayout();
+  if (s.ok() && p.use == Use::Compute) {
+    Result<WGPUComputePipeline> c = s2::createComputePipeline(dev, m, pl, "brdfEval");
+    s = c.status();
+    if (c.ok()) {
+      wgpuComputePipelineRelease(c.value());
+    }
+  } else if (s.ok()) {
+    struct Pass {
+      const char *vertex, *fragment;
+      WGPUTextureFormat color, depth;
+    };
+    Vector<Pass> passes;
+    if (p.use == Use::PbrMain) {
+      passes.append({"fullscreenVertex", "shadeFragment", WGPUTextureFormat_RGBA16Float, WGPUTextureFormat_Undefined});
+      passes.append({"fullscreenVertex", "shadowFragment", WGPUTextureFormat_Undefined, WGPUTextureFormat_Depth32Float});
+    } else {
+      passes.append({s2::kNetworkVertex, s2::kNetworkFragment, WGPUTextureFormat_RGBA16Float,
+                     WGPUTextureFormat_Undefined});
+    }
+    for (const Pass &pass : passes) {
+      Result<WGPURenderPipeline> r = s2::createRenderPipeline(dev, m, pl, pass.vertex, pass.fragment, pass.color, pass.depth);
+      if (!r.ok()) {
+        s = r.status();
+        break;
+      }
+      wgpuRenderPipelineRelease(r.value());
+    }
+  }
+  wgpuShaderModuleRelease(m);
+  return s;
 }
 
 } // namespace
 
 int main()
 {
-  bool ok = report("load the GPU DLLs", forgedcc::gpu::loadLibraries());
-  if (!ok) {
+  if (!report("load the GPU DLLs", forgedcc::gpu::loadLibraries())) {
     return 1;
   }
   for (const auto &lib : forgedcc::gpu::loadedLibraries()) {
@@ -148,35 +168,44 @@ int main()
     return 1;
   }
   printf("[s2]   Slang %s\n", slang.buildTag());
-  string diag;
-  coredcc::Result<string> wgsl = slang.compileWgsl("doubler", kDoubler, {"doubler"}, &diag);
-  if (!report("Slang to WGSL", wgsl.status())) {
-    return 1;
-  }
-  if (diag.size() > 0) {
-    printf("[s2]   diagnostics: %s\n", diag.c_str());
-  }
+  report("Slang's session", slang.newSession({string(S2_SHADER_DIR)}));
+  Vector<Program> progs = programs();
+  compileAll(slang, progs);
 
   for (AdapterChoice choice : {AdapterChoice::Warp, AdapterChoice::Hardware}) {
-    const char *name = choice == AdapterChoice::Warp ? "WARP" : "hardware";
+    const char *adapter = choice == AdapterChoice::Warp ? "WARP" : "hardware";
     Device dev;
     Status s = dev.init(choice);
-    char what[64];
-    snprintf(what, sizeof(what), "%s device", name);
+    char what[96];
+    snprintf(what, sizeof(what), "%s device", adapter);
+    if (choice == AdapterChoice::Hardware && !s.ok()) {
+      printf("[s2] %s: none (%s)\n", what, s.message());
+      continue;
+    }
     if (!report(what, s)) {
-      ok = ok && choice != AdapterChoice::Warp;
       continue;
     }
     printf("[s2]   %s\n", dev.adapter().toString().c_str());
-    snprintf(what, sizeof(what), "%s doubler", name);
-    ok = report(what, runDoubler(dev, wgsl.value())) && ok;
+    for (const Program &p : progs) {
+      if (p.compiled.wgsl.size() == 0) {
+        continue;
+      }
+      Status built = buildPipelines(dev, p);
+      if (p.use == Use::MustFail) {
+        snprintf(what, sizeof(what), "%s rejects %s", adapter, p.name.c_str());
+        printf("[s2]   %s's error: %.160s\n", p.name.c_str(), built.message());
+        report(what, built.ok() ? Status::error(StatusCode::Internal, "it was accepted") : Status());
+        continue;
+      }
+      snprintf(what, sizeof(what), "%s pipelines of %s", adapter, p.name.c_str());
+      report(what, built);
+    }
     const string dxc = forgedcc::gpu::modulePath("dxcompiler.dll");
-    const string fxc = forgedcc::gpu::modulePath("d3dcompiler_47.dll");
-    printf("[s2]   HLSL compiler: %s\n", dxc.size() ? dxc.c_str() : fxc.size() ? fxc.c_str() : "none loaded");
+    printf("[s2]   HLSL compiler: %s\n", dxc.size() ? dxc.c_str() : "DXC not loaded");
     for (const string &line : dev.log()) {
       printf("[s2]   dawn: %s\n", line.c_str());
     }
   }
-  printf("[s2] %s\n", ok ? "passed" : "FAILED");
-  return ok ? 0 : 1;
+  printf("[s2] %s\n", g_ok ? "passed" : "FAILED");
+  return g_ok ? 0 : 1;
 }

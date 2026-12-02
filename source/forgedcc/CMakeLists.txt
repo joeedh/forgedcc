@@ -14,7 +14,7 @@ coredcc_napi_addon(forgedcc_napi OUTPUT_NAME forgedcc
 # The GPU code (S2, docs/plans/2026-12-01-s2-slang-wgsl-dawn.md): Dawn behind webgpu.h in
 # forgedcc_dawn.dll and Slang, both delay-loaded and loaded by full path (gpu/loader.h).
 if(FORGEDCC_GPU)
-  add_library(forgedcc_gpu STATIC gpu/loader.cc gpu/device.cc gpu/shader_compiler.cc)
+  add_library(forgedcc_gpu STATIC gpu/loader.cc gpu/device.cc gpu/shader_compiler.cc gpu/layouts.cc)
   target_include_directories(forgedcc_gpu PUBLIC "${PROJECT_SOURCE_DIR}/source"
     "${FORGEDCC_DAWN_INCLUDE}" "${FORGEDCC_SLANG_INCLUDE}")
   target_link_libraries(forgedcc_gpu PUBLIC coredcc_base forgedcc_dawn "${FORGEDCC_SLANG_IMPLIB}" dxgi delayimp.lib)
