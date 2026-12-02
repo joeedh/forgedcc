@@ -16,6 +16,12 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
+## For the next UberTopo pin
+- **`6319048` on `delegated-undo`** (ubertopo-1, 2026-12-02): complex blocks have coredcc `Spatial` and
+  `Invalidation`, so the scene sees their bounds. `EditCommand` notifies after live drag updates and failure exits.
+  C2's plan, "For ubertopo-1", says what it changes for C2. The open question of the frame origin (OQ-S3) waits on
+  the owner.
+
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
 `frontend-design` skill (the plugin enabled in `.claude/settings.json`):

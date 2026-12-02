@@ -345,6 +345,13 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   - C2 doesn't need it: the renderer bounds the meshes it extracts.
   - Milestone 1's agents query the scene, so it matters there. Track B step 3 lists `Spatial`; this is a note
     that it's the first thing the scene needs, not a new request.
+  - **Answered (ubertopo-1, 2026-12-02):** UberTopo `6319048` (branch `delegated-undo`) gives complex blocks
+    `Spatial` and `Invalidation`: `localBounds`, domains and `closestElements`, in the tile-local frame like
+    this extractor. The scene sees their bounds and `nearestInScene` works; element picking comes later (their
+    SP2). Once forgedcc pins it, step 9 can check the extracted meshes' bounds against the scene's.
+- **Open, for the owner (UberTopo's OQ-S3, `docs/plans/2026-12-01-complex-spatial.md`):** who puts the frame's
+  `origin` into the object's transform, the host or UberTopo when it makes the block. Nobody does yet, so a
+  complex whose origin isn't zero renders and bounds off by it, consistently. C2 follows the answer.
 
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are
