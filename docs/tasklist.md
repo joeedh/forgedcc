@@ -36,3 +36,6 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 - coredcc's `test_lib_library_hostile` segfaults about 1 run in 20 in clang-cl Debug, after its last printed check
   (CI run 46766542852 on coredcc `fa5278c`; 2 of 40 locally on `b905577`; none under lldb or in RelWithDebInfo).
   Reported to forge-planner 2026-12-01. A red `native-clang-debug` with only this test failing is this.
+  forge-planner found it is an access violation when the machine is out of commit (about 180 MB peak in Debug);
+  coredcc is adding a crash report to its test support. Meanwhile forgedcc runs it with `RUN_SERIAL` (root
+  `CMakeLists.txt`).

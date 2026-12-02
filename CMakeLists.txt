@@ -126,3 +126,9 @@ if(FORGEDCC_GPU)
   add_subdirectory(spikes/s2)
 endif()
 add_subdirectory(tests)
+
+# coredcc's test_lib_library_hostile can crash (0xC0000005) when the machine runs out of commit
+# beside other tests (forge-planner, 2026-12-01): run it alone. docs/tasklist.md, "Known failures".
+# (TEST ... DIRECTORY needs CMake 3.28; the presets use 4.x.)
+set_property(TEST test_lib_library_hostile DIRECTORY "${PROJECT_SOURCE_DIR}/extern/coredcc/tests"
+  PROPERTY RUN_SERIAL TRUE)
