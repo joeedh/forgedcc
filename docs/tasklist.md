@@ -16,9 +16,35 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
-## UberTopo `e26425f` (pinned 2026-12-02)
+## UberTopo `8338fb6` (pinned 2026-12-02)
+- UberTopo master, which now holds `delegated-undo`. Taken with coredcc `82c9899` (its `UBERTOPO_COREDCC_TAG`)
+  and litestl `b9aea16` (its gitlink). ubertopo-b7 named this head as safe: clang-cl Release, 85 of 85.
+- What it brings:
+  - `31fed32` (ubertopo-1): datapath undo D0 to D6. `ubertopo.complex.drag` for slider drags: `beginInteractive`
+    when the drag starts, `coredcc::writeInteractive(ctx, path, value)` each tick, commit on release, cancel on
+    Escape; one undo step per drag. Undo over a complex whose history was lost returns ok with a notice
+    (`history.lastNotice()`) and a barrier; a host's undo UI shows it (Track D, when the window has undo).
+  - `5df372e` (ubertopo-b7): `FaceTess::build` returns `topo::TessStatus`. `complex_source.cc` compares it with
+    `Ok`; a face with any other status is still counted in `facesSkipped`, with no reason kept.
+    `bvh_stamps`/`BvhStamps` are now `tess_stamps`/`TessStamps`, unused here.
+  - `60bf334` (ubertopo-b7): `topo::TessCache<C>` (`topo/tess_cache.h`) keeps each face's triangles between
+    edits; `update(k, faces)` returns only the faces whose entry changed. Not used yet; the extractor may move
+    onto it (C2's plan, "For ubertopo-ee"). Take copies on the owning thread.
+  - litestl `ef4af79` to `b9aea16`:
+    - `6571a5b`: `util/alloc` aborts when memory runs out; `tryAlloc` returns null. forgedcc never calls
+      `tryAlloc` and checks no `alloc::New` result for null, so nothing changes.
+    - `d9acec7`, `c2b75dd`: WASM binding fixes; forgedcc has no WASM build.
+    - `1d9948f` (`io/png.h`), `0530b3b` (detmath), `9ced5ef` and `b9aea16` (`AttrFamily`,
+      `PoolStore::ref_version`): unused here. Output stays on `third_party/stb`.
+- Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
+  - `native-clang-debug`, the whole S3 run: 325 of 325, including the render tests on WARP and the RTX 5050 and
+    UberTopo's dcc tests. The label `long` was left out. The same run on `b682da0` (before the litestl move)
+    also passed 325 of 325.
+  - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
+
+## UberTopo `e26425f` (pinned 2026-12-02, replaced by `8338fb6`)
 - Taken with coredcc master `b2b1d84`, which it names as `UBERTOPO_COREDCC_TAG`; litestl stays `ef4af79`.
-- What it brings, from ubertopo-1:
+- What it brought, from ubertopo-1:
   - `6319048`: complex blocks have coredcc `Spatial` and `Invalidation`, so the scene sees their bounds.
     `EditCommand` notifies after live drag updates and failure exits. C2's plan, "For ubertopo-1", says what this
     changes for C2.
@@ -33,35 +59,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
-- **`20a316f` on `delegated-undo`** (ubertopo-1, 2026-12-02): pins coredcc master `26a6f59` (D5, a failed undo
-  rolls forward); litestl stays `ef4af79`. UberTopo's suite passes there: 83 of 83 in Release, and 82 of 82 in
-  Debug without `test_daylit_road`. Not needed now, since `e26425f` with `b2b1d84` still works; take this one at
-  the next move.
-- **Newer: `31fed32` on `delegated-undo`** (ubertopo-1, 2026-12-02), with coredcc `82c9899`; litestl stays
-  `ef4af79`. Release 83 of 83, Debug 82 of 82 without `test_daylit_road`. Take this one instead of `20a316f`.
-  - Datapath-undo D0 to D6 are done (D7 deferred).
-  - Slider drags on a complex: `ubertopo.complex.drag` (Interactive, input `block`). Call `beginInteractive` when
-    the drag starts and `coredcc::writeInteractive(ctx, path, value)` each tick (any paths of that complex; all
-    are kept). Commit on release and cancel on Escape: one undo step per drag. `ubertopo_kit()` registers it.
-  - Undo and redo check every `EditCommand` first. A complex whose history was lost (an outside write, a cleared
-    journal, an uncommanded commit) makes undo return ok with a notice (`history.lastNotice()`) and a barrier,
-    instead of failing and clearing the journal. A host's undo UI shows `lastNotice()` when it isn't empty
-    (Track D, when the window has undo).
-- **litestl master is at `c2b75dd`** (forge-planner, 2026-12-02), three commits after `ef4af79`. It reaches
-  forgedcc only through UberTopo's gitlink, so moving it is ubertopo-1's step.
-  - `6571a5b`: `util/alloc` aborts when memory runs out, and `tryAlloc` returns null. Checked 2026-12-02: forgedcc
-    never calls `tryAlloc` and checks no `alloc::New` result for null, so nothing changes.
-  - `d9acec7` and `c2b75dd`: WASM binding fixes (a descriptor cache per module; views refreshed after
-    `LSTL_GetBindingInfo`). forgedcc has no WASM build.
-- **API change on UberTopo master `60bf334`, `5df372e`** (ubertopo-b7, 2026-12-02). A pin that includes it
-  breaks the build until this is done:
-  - `FaceTess::build` returns `topo::TessStatus`, not `bool`. `render/extract/complex_source.cc:53` must compare
-    with `topo::TessStatus::Ok`. Count the other values (`BadLoops`, `NoAxis`, `NotProjectable`,
-    `HoleOrientation`) per reason in the skipped faces; `tess_status_name()` gives their text.
-  - `bvh_stamps` / `BvhStamps` are now `tess_stamps` / `TessStamps` (`face_tess.h`). forgedcc doesn't use them.
-  - New, optional: `topo::TessCache<C>` (`topo/tess_cache.h`) keeps each face's triangles between edits, and
-    `update(k, faces)` returns only the faces whose entry changed. The extractor may move onto it (C2's plan,
-    "For ubertopo-ee"). Take copies on the owning thread.
+- Nothing waiting.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
@@ -80,9 +78,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `b2b1d84` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `e26425f` (configure checks it); kits (A1) |
-| UberTopo | `e26425f` | `delegated-undo` | the dcc adapter, `Spatial`, `newObject` with the frame origin, `ubertopo_kit()` |
-| litestl | `ef4af79` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
+| coredcc | `82c9899` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `8338fb6` (configure checks it); kits (A1), datapath undo |
+| UberTopo | `8338fb6` | master | the dcc adapter, `Spatial`, `newObject`, `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` |
+| litestl | `b9aea16` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin

@@ -50,7 +50,7 @@ public:
     topo::FaceTess<double> tess;
     *skipped = 0;
     k.faces.for_each_live([&](uint32_t f) {
-      if (!tess.build(k, topo::FaceRef(f), sk) || tess.triangles().empty()) {
+      if (tess.build(k, topo::FaceRef(f), sk) != topo::TessStatus::Ok || tess.triangles().empty()) {
         (*skipped)++;
         return;
       }
