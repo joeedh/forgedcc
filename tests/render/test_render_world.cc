@@ -80,6 +80,20 @@ void caseMat4()
   Mat4d bad;
   bad.m[7] = NAN;
   CHECK(!bad.finite() && a.finite());
+
+  /* The inverse: of a projection times a rigid motion, and none of a singular matrix. */
+  RenderCamera cam;
+  cam.world = lookAt(double3(3, -4, 2), double3(0, 0, 0.5), double3(0, 0, 1));
+  const Mat4d vp = viewMatrices(cam, 64, 48).viewProjection;
+  Mat4d inv;
+  CHECK(vp.inverted(&inv));
+  const Mat4d round = inv * vp;
+  for (int row = 0; row < 4; row++) {
+    for (int c = 0; c < 4; c++) {
+      CHECK(within(round.at(row, c), row == c ? 1.0 : 0.0, 1e-12));
+    }
+  }
+  CHECK(!Mat4d::scaling(double3(1, 0, 1)).inverted(&inv));
 }
 
 void caseBounds()

@@ -2,30 +2,12 @@
 // has the split-sum lookup table: for NoV and roughness at each texel's centre, the scale A and
 // bias B of F0 in the specular integral, ∫ f cos = F0 A + B, by importance sampling GGX.
 import brdf;
+import sampling;
 
 static const uint kLutSize = 128;
 static const uint kLutSamples = 1024;
 
 [[vk::binding(0, 0)]] [format("rgba16f")] WTexture2D<float4> lutOut;
-
-float radicalInverse(uint bits)
-{
-    bits = (bits << 16u) | (bits >> 16u);
-    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
-    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
-    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
-    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
-    return float(bits) * 2.3283064365386963e-10;
-}
-
-// A half vector around +z, distributed as D(h) (n.h).
-float3 sampleGgx(float2 xi, float alpha)
-{
-    float phi = 2.0 * kPi * xi.x;
-    float cosTheta = sqrt((1.0 - xi.y) / (1.0 + (alpha * alpha - 1.0) * xi.y));
-    float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
-    return float3(sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
-}
 
 // With pdf(l) = D (n.h) / (4 v.h), each sample adds V F (n.l) 4 (v.h) / (n.h), split into the
 // parts with and without the Fresnel term Fc = (1 - v.h)^5.

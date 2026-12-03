@@ -115,7 +115,10 @@ WGPUBindGroup makeGroup(gpu::Device &device, const char *label, WGPUBindGroupLay
 
 } // namespace
 
-Renderer::Renderer(gpu::Device &device) : device_(device), pipelines_(device), ring_(device, kReadbackSlots) {}
+Renderer::Renderer(gpu::Device &device)
+    : device_(device), pipelines_(device), ring_(device, kReadbackSlots), environment_(device)
+{
+}
 
 Renderer::~Renderer()
 {
@@ -139,30 +142,6 @@ Renderer::~Renderer()
   release(iblModule_, wgpuShaderModuleRelease);
 }
 
-Status Renderer::compile(const char *module, const Vector<const char *> &entryPoints, const gpu::FixedLayout &layout,
-                         WGPUShaderModule *out)
-{
-  string diagnostics;
-  Result<gpu::CompiledProgram> program = compiler_.compileModule(module, entryPoints, &diagnostics);
-  if (!program.ok()) {
-    return Status::error(program.status().code(),
-                         string("compiling ") + module + ": " + program.status().message() + "\n" + diagnostics);
-  }
-  Status s = layout.check(program.value());
-  if (s.ok()) {
-    s = gpu::checkBindingsAgainstWgsl(program.value());
-  }
-  if (!s.ok()) {
-    return Status::error(s.code(), string(module) + ": " + s.message());
-  }
-  Result<WGPUShaderModule> m = gpu::createModule(device_, program.value().wgsl, nullptr, module);
-  if (!m.ok()) {
-    return m.status();
-  }
-  *out = m.value();
-  return Status();
-}
-
 Status Renderer::init()
 {
   Status s = compiler_.init();
@@ -180,6 +159,8 @@ Status Renderer::init()
                         samplerEntry(0, 2),
                         textureEntry(0, 3, WGPUTextureViewDimension_2D, WGPUTextureSampleType_Depth),
                         samplerEntry(0, 4, WGPUSamplerBindingType_Comparison),
+                        textureEntry(0, 5, WGPUTextureViewDimension_Cube),
+                        textureEntry(0, 6, WGPUTextureViewDimension_Cube),
                         storageBufferEntry(2, 0, true)},
                        "main");
   if (s.ok()) {
@@ -196,13 +177,19 @@ Status Renderer::init()
                         "lut");
   }
   if (s.ok()) {
-    s = compile("mesh", {"meshVertex", "prepassFragment", "mainFragment"}, mainLayout_, &meshModule_);
+    s = compileForLayout(device_, compiler_, "mesh",
+                         {"meshVertex", "prepassFragment", "mainFragment", "skyVertex", "skyFragment"}, mainLayout_,
+                         &meshModule_);
   }
   if (s.ok()) {
-    s = compile("post", {"fullscreenVertex", "toneMapFragment"}, postLayout_, &postModule_);
+    s = compileForLayout(device_, compiler_, "post", {"fullscreenVertex", "toneMapFragment"}, postLayout_,
+                         &postModule_);
   }
   if (s.ok()) {
-    s = compile("ibl", {"brdfLutCompute"}, lutLayout_, &iblModule_);
+    s = compileForLayout(device_, compiler_, "ibl", {"brdfLutCompute"}, lutLayout_, &iblModule_);
+  }
+  if (s.ok()) {
+    s = environment_.init(compiler_);
   }
   if (!s.ok()) {
     return s;
@@ -213,7 +200,9 @@ Status Renderer::init()
   sd.label = {"linear clamp", WGPU_STRLEN};
   sd.magFilter = WGPUFilterMode_Linear;
   sd.minFilter = WGPUFilterMode_Linear;
+  sd.mipmapFilter = WGPUMipmapFilterMode_Linear; /* between the prefiltered cube's levels */
   linearClamp_ = wgpuDeviceCreateSampler(device_.device(), &sd);
+  sd.mipmapFilter = WGPUMipmapFilterMode_Nearest;
   /* A tap passes where the point's depth is at least the map's: as near the sun, or nearer. */
   sd.label = {"shadow comparison", WGPU_STRLEN};
   sd.compare = WGPUCompareFunction_GreaterEqual;
@@ -234,11 +223,27 @@ Status Renderer::init()
   makePipelines();
 
   device_.pushErrorScopes();
-  shadowViewGroup_ = makeGroup(device_, "shadow view", mainLayout_.group(0),
-                               {bufferEntry(0, shadowViewBuffer_), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
-                                viewEntry(3, noShadowView_), samplerBinding(4, shadowSampler_)});
   materialGroup_ = makeGroup(device_, "fixed material", mainLayout_.group(1), {});
   return device_.popErrorScopes("the renderer's bind groups");
+}
+
+Status Renderer::makeViewGroups()
+{
+  release(viewGroup_, wgpuBindGroupRelease);
+  release(shadowViewGroup_, wgpuBindGroupRelease);
+  device_.pushErrorScopes();
+  const WGPUTextureView specular = environment_.specularView(), sky = environment_.environmentView();
+  viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
+                         {bufferEntry(0, viewBuffer_), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
+                          viewEntry(3, shadowMapView_), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
+                          viewEntry(6, sky)});
+  shadowViewGroup_ = makeGroup(device_, "shadow view", mainLayout_.group(0),
+                               {bufferEntry(0, shadowViewBuffer_), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
+                                viewEntry(3, noShadowView_), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
+                                viewEntry(6, sky)});
+  Status s = device_.popErrorScopes("the view's bind groups");
+  viewGroupsStale_ = !s.ok();
+  return s;
 }
 
 Status Renderer::makeShadowMap(uint32_t size)
@@ -250,13 +255,11 @@ Status Renderer::makeShadowMap(uint32_t size)
   release(shadowMapView_, wgpuTextureViewRelease);
   destroyTexture(shadowMap_);
   shadowMapSize_ = 0;
+  viewGroupsStale_ = true;
   device_.pushErrorScopes();
   shadowMap_ = makeTexture(device_, "shadow map", size, size, kDepthFormat,
                            WGPUTextureUsage(WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding));
   shadowMapView_ = wgpuTextureCreateView(shadowMap_, nullptr);
-  viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
-                         {bufferEntry(0, viewBuffer_), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
-                          viewEntry(3, shadowMapView_), samplerBinding(4, shadowSampler_)});
   Status s = device_.popErrorScopes("the shadow map");
   if (s.ok()) {
     shadowMapSize_ = size;
@@ -357,6 +360,19 @@ void Renderer::makePipelines()
   frag.targets = &color;
   mainPipeline_ = pipelines_.addRender(desc);
 
+  /* The background: no vertex buffers, and only where the depth is still the far plane's 0. */
+  WGPUDepthStencilState skyDepth = depth;
+  skyDepth.depthWriteEnabled = WGPUOptionalBool_False;
+  skyDepth.depthCompare = WGPUCompareFunction_GreaterEqual;
+  desc.label = {"sky", WGPU_STRLEN};
+  desc.vertex.entryPoint = {"skyVertex", WGPU_STRLEN};
+  desc.vertex.bufferCount = 0;
+  desc.vertex.buffers = nullptr;
+  desc.primitive.cullMode = WGPUCullMode_None;
+  desc.depthStencil = &skyDepth;
+  frag.entryPoint = {"skyFragment", WGPU_STRLEN};
+  skyPipeline_ = pipelines_.addRender(desc);
+
   WGPURenderPipelineDescriptor post = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
   post.label = {"post", WGPU_STRLEN};
   post.layout = postLayout_.pipelineLayout();
@@ -380,7 +396,7 @@ Status Renderer::pipelinesReady(double seconds)
   if (!s.ok()) {
     return s;
   }
-  for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, postPipeline_}) {
+  for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, skyPipeline_, postPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }
@@ -464,6 +480,14 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   if (s.ok()) {
     s = makeShadowMap(settings.shadowMapSize);
   }
+  bool environmentChanged = false;
+  if (s.ok()) {
+    s = environment_.update(world.lights.environment, settings.environmentSize, settings.specularSize,
+                            &environmentChanged);
+  }
+  if (s.ok() && (environmentChanged || viewGroupsStale_)) {
+    s = makeViewGroups();
+  }
   if (!s.ok()) {
     return s;
   }
@@ -476,7 +500,9 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   }
   const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
   out->shadow = fitShadow(world, v, settings.shadowMapSize);
-  const GpuView view = makeGpuView(v, world.lights, out->shadow, settings.shadowMapSize);
+  GpuView view = makeGpuView(v, world.lights, out->shadow, settings.shadowMapSize);
+  storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
+                   environment_.specularLevels());
   wgpuQueueWriteBuffer(device_.queue(), viewBuffer_, 0, &view, sizeof(view));
   if (out->shadow.valid) {
     ViewMatrices fromSun = v;
@@ -638,12 +664,11 @@ void Renderer::encodePrepass(WGPUCommandEncoder enc, RenderCache &cache, const R
 uint32_t Renderer::encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world,
                               WGPUBindGroup objectGroup)
 {
-  const float3 env = world.lights.environment.color * world.lights.environment.intensity;
   WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
   color.view = targets_.hdrView;
   color.loadOp = WGPULoadOp_Clear;
   color.storeOp = WGPUStoreOp_Store;
-  color.clearValue = {env[0], env[1], env[2], 1.0};
+  color.clearValue = {0.0, 0.0, 0.0, 1.0};
   WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
   depth.view = targets_.depthView;
   depth.depthLoadOp = WGPULoadOp_Clear;
@@ -657,6 +682,8 @@ uint32_t Renderer::encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const 
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
   wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(mainPipeline_));
   const uint32_t drawn = drawObjects(pass, cache, world, viewGroup_, objectGroup);
+  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(skyPipeline_));
+  wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);
   return drawn;

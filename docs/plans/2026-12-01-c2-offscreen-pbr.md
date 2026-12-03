@@ -1,6 +1,6 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: in progress: steps 1 to 5 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
+- Status: in progress: steps 1 to 6 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
   (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
@@ -400,6 +400,79 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     box is wider than the union of each receiver's own box, which is what the map covers. The test now checks
     each receiver.
 
+### Step 6, done (2026-12-02)
+- **What's new:**
+  - `render/environment.h` (no GPU):
+    - `readHdr`: Radiance `.hdr` files, with flat or run-length scanlines, in the standard orientation only.
+      `readHdrFile` takes UTF-8 paths.
+    - `prepareEnvironment`: clamps to 65504 (infinity too), and rejects NaN and negative values, naming the pixel.
+      A constant environment becomes an 8×4 image and takes the same path. The image is halved until it fits
+      `maxTextureDimension2D`, and is stored as half floats.
+    - `projectIrradiance`: nine harmonics, from the clamped image at full size. Each pixel is integrated exactly
+      over its patch of the sphere, so a constant or a hemisphere comes out exact. Directions are z up; the
+      image's u runs from −x through +y, and its v down from +z.
+    - `environmentHash`: covers the kind, the image or the constant, but not the intensity.
+  - `render/ibl.h`, `EnvironmentLighting`:
+    - The environment cube: 512² per face, `rgba16float`, with a full mip chain. `equirect.slang` writes level 0
+      through a 2D-array view, and `gpu::MipGenerator` makes the rest.
+    - The prefiltered cube: 128² per face, with 5 levels for roughness 0, 0.25, 0.5, 0.75 and 1. `prefilter.slang`
+      takes 1024 GGX samples per texel, with the view along the normal. Each sample reads the environment cube at
+      the mip that matches its share of the lobe, with Křivánek and Colbert's +1 bias.
+    - Both cubes are made again only when the hash or a size changes. `FrameSettings::environmentSize` and
+      `specularSize` are powers of two from 8 up.
+  - Shading: the prefiltered cube along the reflection, at lod = roughness × 4, with the lookup table. The diffuse
+    is the harmonics through Lambert, and the intensity is applied in the shader.
+  - `GpuView` (960 bytes) gains `invViewProj` and the nine coefficients. Group 0 gains both cubes, at bindings 5
+    and 6. The linear sampler now filters between mips.
+  - The background: a triangle at depth 0 after the meshes, drawn with `GreaterEqual` and no depth write, where
+    nothing else was drawn. It shows the environment cube along each pixel's ray, unprojected through
+    `invViewProj`, so it works for both projections.
+  - `gpu::compileForLayout` (moved from the renderer) and `Mat4d::inverted`.
+  - The renderer's GPU tests were split: shared helpers in `tests/render/harness.h` and the scene in `scene.h`.
+- **Tests:**
+  - `environment_hdr`, `_sh`, `_fit` and `_prepare` (no GPU):
+    - `.hdr`: run-length and flat files, and the largest RGBE value. Seven refusals: not a `.hdr` file, an XYZE
+      format, another orientation, a zero size, an unended header, a truncated file, and a run too long or of
+      zero. Also a missing file, and a file with a non-ASCII name.
+    - Irradiance at 200 normals:
+      - one bright hemisphere against π(1 + z)/2: 4.1e-14;
+      - a constant: 3.8e-8;
+      - a linear sky against π a + (2π/3) M n: 8.7e-6.
+    - Halving, odd sizes, and half floats (ties to even, subnormals, 65520 to infinity).
+    - The clamp, NaN and negative refusals, and the hash.
+  - `render_lut`: the table against the same estimator in C++ at 16 texel centres: 4.1e-4, against a limit of 2e-3.
+  - `render_ibl_constant`: every level of both cubes holds the constant, to 8.5e-4 relative (limit 1e-3). The
+    cubes aren't made again for the same frame or for a new intensity. They are made again for a new color or a
+    new size, and a size that isn't a power of two is refused.
+  - `render_ibl_image`, a sky linear in the direction, L = a + M d, as a 1024×512 image:
+    - The environment cube against L at each texel: 7.3e-4 (WARP) and 4.8e-4 (RTX 5050).
+    - Each prefiltered level against a + s·M m, where m is the estimator's mean direction in C++ and s is a blur
+      factor fitted for the level. Leftover error at most 1.7e-3 (limit 2e-3). Blur from 0.9993 at roughness 0
+      to 0.981 at roughness 1; the test requires at least 0.97.
+    - The scene against the C++ shading with the exact irradiance and the fitted levels, and the background
+      against L: 7.0e-4 (limit 2e-3).
+  - `render_ibl_bright`: a sun of 10⁶, the float's largest value and infinity. Every cube level and every pixel is
+    finite, and the sun stays in the cube as 65504.
+  - `render_main`, `_prepare` and `_shadow` are unchanged.
+  - Three deliberate breaks were caught:
+    - one cube face flipped: `ibl_image`'s cube and level checks fail;
+    - the diffuse without its 1/π: `render_main` is off by 0.15;
+    - no clamp: `ibl_bright` has 35,964 non-finite pixels, and `environment_prepare` fails.
+  - Images: `render-ibl-warp_…` and `render-ibl-rtx5050_…` in `c:/dev/artifacts`.
+- **Found:**
+  - **The prefilter's sample count sets its blur.** A sample reads the mip whose texel covers its share of the
+    lobe. With few samples those texels are large, and they blur the sky, shrinking its directional part.
+    - At roughness 1, with 64 samples, the sky's directional part keeps 0.78 of its size, and the levels were off
+      by up to 5.9e-2.
+    - With 256 samples it keeps 0.93, and with 1024 it keeps 0.98.
+    - 1024 costs 0.7 s on WARP and 0.07 to 0.1 s on the RTX 5050, once per environment. The test fits the blur,
+      so that the prefilter's sampling is tested apart from it.
+  - **The lookup table's own error at 1024 samples:** up to 1.1e-2 in A at the grazing column (NoV = 0.004),
+    against 65,536 samples, and at most 3.3e-3 elsewhere at the 16 points. 4096 samples only halve it at grazing.
+    Kept at 1024; the 2e-3 test is against the same estimator, as the plan says.
+  - Some first-run sizes for step 10: the cubes, with a 64×64 frame, take 0.70 s on WARP and 0.07 s on the RTX
+    5050. An unchanged second frame takes 1 ms.
+
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
   swapped for it:
@@ -484,4 +557,5 @@ webgpu.h on `forgedcc_dawn.dll`, and Slang 2026.23 with an in-memory file system
 ### Unverified
 - ~~That bind groups made with one fixed layout work across pipelines whose shaders use subsets of it.~~ Verified
   by step 1's `gpu_pipelines` on WARP and the RTX 5050.
-- The lookup table's accuracy at 2e-3 depends on its sample count; step 6 fixes the count before the test.
+- ~~The lookup table's accuracy at 2e-3 depends on its sample count; step 6 fixes the count before the test.~~
+  Step 6: 1024 samples. The test is against the same estimator; the table's own error is in step 6's "Found".

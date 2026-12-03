@@ -117,17 +117,22 @@ void Lut::sample(double NoV, double roughness, double *a, double *b) const
 }
 
 double3 shade(const RenderLights &lights, const Lut &lut, const RenderMaterial &m, const double3 &position,
-              const double3 &n, const double3 &eye, double sunVisibility)
+              const double3 &n, const double3 &eye, double sunVisibility, const EnvironmentProbe *probe)
 {
   const double3 v = normalized(eye - position);
-  /* The environment by the split sum; a constant one is its own prefiltered radiance and irradiance. */
-  const double3 env = toDouble(lights.environment.color) * double(lights.environment.intensity);
+  /* The environment by the split sum. A constant one is its own prefiltered radiance, and its
+   * irradiance is π times it. */
+  const double intensity = lights.environment.intensity;
+  const double3 constant = toDouble(lights.environment.color);
+  const double3 r = n * (2.0 * n.dot(v)) - v;
+  const double3 radiance = (probe ? probe->prefiltered(normalized(r), m.roughness) : constant) * intensity;
+  const double3 irradiance = (probe ? probe->irradiance(n) : constant * kPi) * intensity;
   double A, B;
   lut.sample(saturate(n.dot(v)), m.roughness, &A, &B);
   const double3 f0 = baseReflectance(m);
   double3 color = toDouble(m.emission);
-  color += mul(env, f0 * A + double3(B, B, B));
-  color += mul(env, toDouble(m.baseColor)) * (1.0 - m.metallic);
+  color += mul(radiance, f0 * A + double3(B, B, B));
+  color += mul(irradiance, toDouble(m.baseColor)) * ((1.0 - m.metallic) / kPi);
 
   const double3 toward = normalized(toDouble(lights.sun.direction) * -1.0);
   color += directLight(m, n, v, toward, toDouble(lights.sun.color) * (double(lights.sun.intensity) * sunVisibility));
@@ -137,6 +142,101 @@ double3 shade(const RenderLights &lights, const Lut &lut, const RenderMaterial &
     color += directLight(m, n, v, d / std::sqrt(d2), toDouble(p.color) * (double(p.intensity) / d2));
   }
   return color;
+}
+
+double radicalInverse(uint32_t bits)
+{
+  bits = (bits << 16u) | (bits >> 16u);
+  bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+  bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+  bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+  bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+  return double(bits) * 2.3283064365386963e-10;
+}
+
+namespace {
+
+double alphaOf(double roughness)
+{
+  const double r = roughness < 0.02 ? 0.02 : roughness;
+  return r * r;
+}
+
+/* A half vector around +z, distributed as D(h) (n.h). */
+double3 sampleGgx(double xi0, double xi1, double alpha)
+{
+  const double phi = 2.0 * kPi * xi0;
+  const double cosTheta = std::sqrt((1.0 - xi1) / (1.0 + (alpha * alpha - 1.0) * xi1));
+  const double sinTheta = std::sqrt(1.0 - cosTheta * cosTheta);
+  return double3(sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta);
+}
+
+double visibility(double NoV, double NoL, double alpha)
+{
+  const double a2 = alpha * alpha;
+  const double ggxL = NoV * std::sqrt((NoL - NoL * a2) * NoL + a2);
+  const double ggxV = NoL * std::sqrt((NoV - NoV * a2) * NoV + a2);
+  return 0.5 / (ggxV + ggxL);
+}
+
+} // namespace
+
+void integrateBrdf(double NoV, double roughness, uint32_t samples, double *a, double *b)
+{
+  const double3 v(std::sqrt(1.0 - NoV * NoV), 0.0, NoV);
+  const double alpha = alphaOf(roughness);
+  *a = *b = 0.0;
+  for (uint32_t i = 0; i < samples; i++) {
+    const double3 h = sampleGgx((i + 0.5) / samples, radicalInverse(i), alpha);
+    double VoH = v.dot(h);
+    const double3 l = h * (2.0 * VoH) - v;
+    const double NoL = saturate(l[2]);
+    if (NoL > 0.0) {
+      VoH = saturate(VoH);
+      const double g = 4.0 * visibility(NoV, NoL, alpha) * NoL * VoH / h[2];
+      const double fc = std::pow(1.0 - VoH, 5.0);
+      *a += (1.0 - fc) * g;
+      *b += fc * g;
+    }
+  }
+  *a /= samples;
+  *b /= samples;
+}
+
+double3 cubeDirection(int face, double u, double v)
+{
+  const double x = u * 2.0 - 1.0, y = v * 2.0 - 1.0;
+  double3 d;
+  switch (face) {
+    case 0: d = double3(1.0, -y, -x); break;
+    case 1: d = double3(-1.0, -y, x); break;
+    case 2: d = double3(x, 1.0, y); break;
+    case 3: d = double3(x, -1.0, -y); break;
+    case 4: d = double3(x, -y, 1.0); break;
+    default: d = double3(-x, -y, -1.0); break;
+  }
+  return normalized(d);
+}
+
+double3 prefilterMeanDirection(const double3 &n, double roughness, uint32_t samples)
+{
+  const double3 up = std::fabs(n[2]) < 0.999 ? double3(0, 0, 1) : double3(1, 0, 0);
+  const double3 fx = normalized(up.cross(n));
+  const double3 fy = n.cross(fx);
+  const double alpha = alphaOf(roughness);
+  double3 sum(0.0, 0.0, 0.0);
+  double weight = 0.0;
+  for (uint32_t i = 0; i < samples; i++) {
+    const double3 h = sampleGgx((i + 0.5) / samples, radicalInverse(i), alpha);
+    const double3 hw = fx * h[0] + fy * h[1] + n * h[2];
+    const double3 l = hw * (2.0 * h[2]) - n;
+    const double NoL = n.dot(l);
+    if (NoL > 0.0) {
+      sum += l * NoL;
+      weight += NoL;
+    }
+  }
+  return sum / weight;
 }
 
 double3 reinhard(const double3 &radiance, double exposure)

@@ -11,7 +11,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | done; CI green on all three presets |
 | S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | done (Outcome in the plan): passes; NW.js step open; owner accepted the times |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
-| C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | in progress: steps 1 to 5 done (gpu/, render world, main pass, prepass, shadowed sun), 2026-12-02 |
+| C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | in progress: steps 1 to 6 done (gpu/, render world, main pass, prepass, shadowed sun, image-based lighting), 2026-12-02 |
 | C3 | Neutral material, light and camera blocks | §4, §6 | A1 (on coredcc `2f98aab`) | todo; a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below |
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
@@ -31,6 +31,12 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - `native-clang-debug`, the whole S3 run: 289 of 289. That includes UberTopo's `test_dcc_build`, `_commands`,
     `_guard` (its death cases ran), `_datapath` and `_spatial`. The label `long` was left out.
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
+
+## For the next UberTopo pin
+- **`20a316f` on `delegated-undo`** (ubertopo-1, 2026-12-02): pins coredcc master `26a6f59` (D5, a failed undo
+  rolls forward); litestl stays `ef4af79`. UberTopo's suite passes there: 83 of 83 in Release, and 82 of 82 in
+  Debug without `test_daylit_road`. Not needed now, since `e26425f` with `b2b1d84` still works; take this one at
+  the next move.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the

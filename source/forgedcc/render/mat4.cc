@@ -93,4 +93,50 @@ bool Mat4d::finite() const
   return true;
 }
 
+bool Mat4d::inverted(Mat4d *out) const
+{
+  double a[4][8];
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) {
+      a[r][c] = at(r, c);
+      a[r][c + 4] = r == c ? 1.0 : 0.0;
+    }
+  }
+  *out = Mat4d();
+  for (int c = 0; c < 4; c++) {
+    int pivot = c;
+    for (int r = c + 1; r < 4; r++) {
+      if (std::fabs(a[r][c]) > std::fabs(a[pivot][c])) {
+        pivot = r;
+      }
+    }
+    if (a[pivot][c] == 0.0 || !std::isfinite(a[pivot][c])) {
+      return false;
+    }
+    for (int k = 0; k < 8; k++) {
+      const double t = a[c][k];
+      a[c][k] = a[pivot][k];
+      a[pivot][k] = t;
+    }
+    const double scale = 1.0 / a[c][c];
+    for (int k = 0; k < 8; k++) {
+      a[c][k] *= scale;
+    }
+    for (int r = 0; r < 4; r++) {
+      if (r != c && a[r][c] != 0.0) {
+        const double f = a[r][c];
+        for (int k = 0; k < 8; k++) {
+          a[r][k] -= f * a[c][k];
+        }
+      }
+    }
+  }
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) {
+      out->at(r, c) = a[r][c + 4];
+    }
+  }
+  return true;
+}
+
 } // namespace forgedcc::render

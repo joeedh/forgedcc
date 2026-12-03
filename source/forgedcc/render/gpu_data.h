@@ -5,6 +5,7 @@
  * stored row by row: Slang's `mul(M, v)` reads them that way (S2's rule).
  */
 
+#include "forgedcc/render/environment.h"
 #include "forgedcc/render/shadow.h"
 
 #include <cstdint>
@@ -18,6 +19,7 @@ struct GpuPointLight {
 
 struct GpuView {
   float viewProj[16];
+  float invViewProj[16];
   float eye[4];
   float forward[4];
   float shadowViewProj[16];
@@ -25,10 +27,11 @@ struct GpuView {
   float sunToward[4];
   float sunRadiance[4];
   float environment[4];
+  float irradiance[9][4];
   uint32_t counts[4];
   GpuPointLight points[kMaxPointLights];
 };
-static_assert(sizeof(GpuView) == 752, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 960, "GpuView must match ViewData in frame.slang");
 
 struct GpuObject {
   float model[16];
@@ -49,6 +52,12 @@ void storeRows(float *dst, const Mat4d &m);
 /** The view and lights, relative to @p v's origin, with the sun's @p shadow in a map @p mapSize square. */
 GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const ShadowView &shadow = ShadowView(),
                     uint32_t mapSize = 0);
+
+/**
+ * The environment's part of @p g: its intensity, the last level of a prefiltered cube of @p specularLevels,
+ * and the irradiance @p sh times the intensity.
+ */
+void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint32_t specularLevels);
 
 /** One object, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin);

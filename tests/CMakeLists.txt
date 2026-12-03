@@ -22,6 +22,15 @@ foreach(_case mat4 bounds meshes validate view shadow)
   set_tests_properties(render_world_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
 
+# Image-based lighting's CPU half (C2 step 6): the .hdr reader, the harmonics, fitting and half floats.
+add_executable(forgedcc_environment_tests render/test_environment.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_environment_tests PRIVATE forgedcc_render)
+coredcc_target_flags(forgedcc_environment_tests)
+foreach(_case hdr sh fit prepare)
+  add_test(NAME environment_${_case} COMMAND forgedcc_environment_tests ${_case})
+  set_tests_properties(environment_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()
+
 # forgedcc's gpu/ code (C2 step 1, docs/plans/2026-12-01-c2-offscreen-pbr.md): each case on WARP,
 # and again on the hardware adapter, which exits 77 (skipped) on a machine without one.
 if(FORGEDCC_GPU)
@@ -39,11 +48,12 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/harness.cc render/scene.cc
+    render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_render_tests)
   forgedcc_gpu_runtime(forgedcc_render_tests)
-  foreach(_case lut main prepass shadow)
+  foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright)
     add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)

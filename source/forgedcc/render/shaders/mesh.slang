@@ -9,6 +9,8 @@ import lighting;
 [[vk::binding(2, 0)]] SamplerState linearClamp;
 [[vk::binding(3, 0)]] DepthTexture2D shadowMap;
 [[vk::binding(4, 0)]] SamplerComparisonState shadowSampler;
+[[vk::binding(5, 0)]] TextureCube<float4> specularCube;    // GGX-prefiltered, a level per roughness
+[[vk::binding(6, 0)]] TextureCube<float4> environmentCube; // the environment itself, for the background
 [[vk::binding(0, 2)]] StructuredBuffer<ObjectData> objects;
 
 struct VertexIn
@@ -49,7 +51,35 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = o.baseColorMetallic.a;
     s.roughness = o.emissionRoughness.a;
     s.emission = o.emissionRoughness.rgb;
-    return float4(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, s), 1.0);
+    return float4(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, specularCube, s), 1.0);
+}
+
+// The background: one triangle over the image at depth 0 (the far plane, reversed), drawn after
+// the meshes where nothing nearer is, showing the environment along each pixel's ray.
+struct SkyOut
+{
+    float4 clip : SV_Position;
+    float2 ndc : NDC;
+};
+
+[shader("vertex")]
+SkyOut skyVertex(uint id : SV_VertexID)
+{
+    float2 uv = float2(float((id << 1) & 2), float(id & 2));
+    SkyOut o;
+    o.ndc = uv * 2.0 - 1.0;
+    o.clip = float4(o.ndc, 0.0, 1.0);
+    return o;
+}
+
+[shader("fragment")]
+float4 skyFragment(SkyOut i) : SV_Target
+{
+    // Two points on the pixel's ray, at depths 1 (the near plane) and 0.5: works for both projections.
+    float4 a = mul(view.invViewProj, float4(i.ndc, 1.0, 1.0));
+    float4 b = mul(view.invViewProj, float4(i.ndc, 0.5, 1.0));
+    float3 d = normalize(b.xyz / b.w - a.xyz / a.w);
+    return float4(environmentCube.SampleLevel(linearClamp, d, 0.0).rgb * view.environment.x, 1.0);
 }
 
 // The prepass's outputs (one sample: r32uint can't be multisampled).

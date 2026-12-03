@@ -31,15 +31,32 @@ public float3 directLight(Surface s, float3 v, float3 l, float3 radiance)
     return (diffuse + specular) * radiance * NoL;
 }
 
-// The environment by the split sum. A constant environment's prefiltered radiance and irradiance
-// are both the constant (step 6 adds the cube and the harmonics).
-public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerState linearClamp, Surface s, float3 v)
+// The irradiance on a surface facing unit n, from nine harmonics (render/environment.h's basis).
+public float3 irradiance(ViewData view, float3 n)
+{
+    float3 e = view.irradiance[0].rgb * 0.28209479177387814;
+    e += view.irradiance[1].rgb * (0.48860251190291992 * n.y);
+    e += view.irradiance[2].rgb * (0.48860251190291992 * n.z);
+    e += view.irradiance[3].rgb * (0.48860251190291992 * n.x);
+    e += view.irradiance[4].rgb * (1.0925484305920792 * n.x * n.y);
+    e += view.irradiance[5].rgb * (1.0925484305920792 * n.y * n.z);
+    e += view.irradiance[6].rgb * (0.31539156525252005 * (3.0 * n.z * n.z - 1.0));
+    e += view.irradiance[7].rgb * (1.0925484305920792 * n.x * n.z);
+    e += view.irradiance[8].rgb * (0.54627421529603959 * (n.x * n.x - n.y * n.y));
+    return max(e, float3(0.0));
+}
+
+// The environment by the split sum: the prefiltered cube's level for the roughness, along the
+// reflection, and the irradiance through Lambert.
+public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
+                               TextureCube<float4> specularCube, Surface s, float3 v)
 {
     float NoV = saturate(dot(s.normal, v));
     float2 ab = lut.SampleLevel(linearClamp, float2(NoV, s.roughness), 0.0).rg;
-    float3 radiance = view.environment.rgb;
-    float3 specular = radiance * (baseReflectance(s) * ab.x + ab.y);
-    float3 diffuse = radiance * (1.0 - s.metallic) * s.baseColor;
+    float3 r = reflect(-v, s.normal);
+    float3 radiance = specularCube.SampleLevel(linearClamp, r, s.roughness * view.environment.y).rgb;
+    float3 specular = radiance * view.environment.x * (baseReflectance(s) * ab.x + ab.y);
+    float3 diffuse = irradiance(view, s.normal) * (1.0 - s.metallic) * s.baseColor * (1.0 / kPi);
     return specular + diffuse;
 }
 
@@ -65,10 +82,10 @@ public float sunVisibility(ViewData view, DepthTexture2D shadowMap, SamplerCompa
 
 // The radiance leaving the surface towards the eye.
 public float3 shade(ViewData view, Texture2D<float4> lut, SamplerState linearClamp, DepthTexture2D shadowMap,
-                    SamplerComparisonState shadowSampler, Surface s)
+                    SamplerComparisonState shadowSampler, TextureCube<float4> specularCube, Surface s)
 {
     float3 v = normalize(view.eye.xyz - s.position);
-    float3 color = s.emission + environmentLight(view, lut, linearClamp, s, v);
+    float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v);
     float sun = sunVisibility(view, shadowMap, shadowSampler, s.position);
     color += directLight(s, v, view.sunToward.xyz, view.sunRadiance.rgb * sun);
     for (uint i = 0; i < view.counts.x; i++)

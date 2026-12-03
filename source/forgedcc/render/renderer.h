@@ -4,17 +4,17 @@
  * The offscreen renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 3, and "The
  * frame"): it draws a RenderWorld into targets and reads them back.
  *
- * The frame so far (steps 3 to 5):
+ * The frame so far (steps 3 to 6):
  * - the sun's shadow map, when the sun is shadowed and something in view can receive: the meshes
  *   from the sun (shadow.h's fit) into `depth32float`, reversed, with a depth bias;
  * - the prepass, when one of its outputs is asked for: one sample, with its own reversed
  *   `depth32float`, into linear view depth (`r32float`), world normals (`rgba16float`) and object
  *   ids (`r32uint`, 0 the background);
- * - the main pass: the fixed material, a sun shadowed by 3×3 filtered taps of the map, point lights and a constant environment by the split
- *   sum, one sample, into `rgba16float` radiance with reversed `depth32float`;
+ * - the main pass: the fixed material, a sun shadowed by 3×3 filtered taps of the map, point lights and
+ *   the environment by the split sum (ibl.h's cubes and harmonics), one sample, into `rgba16float`
+ *   radiance with reversed `depth32float`; then the background, the environment where nothing was drawn;
  * - post: exposure and Reinhard into tone-mapped floats, and sRGB `rgba8unorm`.
- * The outputs asked for are read back. Image environments, MSAA, ACES, draw lists and
- * bundles come in later steps.
+ * The outputs asked for are read back. MSAA, ACES, draw lists and bundles come in later steps.
  */
 
 #include "forgedcc/gpu/device.h"
@@ -23,6 +23,7 @@
 #include "forgedcc/gpu/readback.h"
 #include "forgedcc/gpu/shader_compiler.h"
 #include "forgedcc/render/cache.h"
+#include "forgedcc/render/ibl.h"
 #include "forgedcc/render/shadow.h"
 #include "forgedcc/render/world.h"
 
@@ -49,6 +50,9 @@ struct FrameSettings {
   double pipelineWaitSeconds = 30.0;
   /** The sun's shadow map is this many texels square. */
   uint32_t shadowMapSize = 2048;
+  /** The environment cube's and the prefiltered cube's faces are this many texels square: powers of two. */
+  uint32_t environmentSize = 512;
+  uint32_t specularSize = 128;
   OutputSet outputs;
 };
 
@@ -92,6 +96,11 @@ public:
   coredcc::Status render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
                          FrameOutputs *out);
 
+  /** The environment's cubes and harmonics, as the last frame made them. */
+  const EnvironmentLighting &environment() const
+  {
+    return environment_;
+  }
   /** The split-sum lookup table, `rgba16float` 128²: A and B in red and green. */
   WGPUTexture brdfLut() const
   {
@@ -113,14 +122,14 @@ private:
     WGPUBindGroup post = nullptr;
   };
 
-  coredcc::Status compile(const char *module, const litestl::util::Vector<const char *> &entryPoints,
-                          const gpu::FixedLayout &layout, WGPUShaderModule *out);
   coredcc::Status makeLut();
   void makePipelines();
   coredcc::Status makeTargets(uint32_t width, uint32_t height);
   void releaseTargets();
   coredcc::Status pipelinesReady(double seconds);
   coredcc::Status makeShadowMap(uint32_t size);
+  /** Group 0 for the camera's passes and for the shadow pass, with the current shadow map and cubes. */
+  coredcc::Status makeViewGroups();
   /** Binds @p viewGroup and the objects, and draws every object with a mesh; returns how many. */
   uint32_t drawObjects(WGPURenderPassEncoder pass, RenderCache &cache, const RenderWorld &world, WGPUBindGroup viewGroup,
                        WGPUBindGroup objectGroup);
@@ -134,7 +143,8 @@ private:
   gpu::FixedLayout mainLayout_, postLayout_, lutLayout_;
   gpu::PipelineSet pipelines_;
   gpu::ReadbackRing ring_;
-  int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, postPipeline_ = -1;
+  int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
+  EnvironmentLighting environment_;
   WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, iblModule_ = nullptr;
   WGPUTexture lut_ = nullptr;
   WGPUTextureView lutView_ = nullptr;
@@ -145,8 +155,9 @@ private:
   uint32_t shadowMapSize_ = 0;
   WGPUTexture shadowMap_ = nullptr, noShadow_ = nullptr;
   WGPUTextureView shadowMapView_ = nullptr, noShadowView_ = nullptr;
-  /* Group 0 for the camera's passes, and for the shadow pass. */
+  /* Group 0 for the camera's passes, and for the shadow pass; remade when the map or the cubes change. */
   WGPUBindGroup viewGroup_ = nullptr, shadowViewGroup_ = nullptr, materialGroup_ = nullptr;
+  bool viewGroupsStale_ = true;
   Targets targets_;
 };
 

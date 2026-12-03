@@ -226,6 +226,30 @@ PipelineSet::~PipelineSet()
   }
 }
 
+Status compileForLayout(Device &device, ShaderCompiler &compiler, const char *module,
+                        const Vector<const char *> &entryPoints, const FixedLayout &layout, WGPUShaderModule *out)
+{
+  string diagnostics;
+  Result<CompiledProgram> program = compiler.compileModule(module, entryPoints, &diagnostics);
+  if (!program.ok()) {
+    return Status::error(program.status().code(),
+                         string("compiling ") + module + ": " + program.status().message() + "\n" + diagnostics);
+  }
+  Status s = layout.check(program.value());
+  if (s.ok()) {
+    s = checkBindingsAgainstWgsl(program.value());
+  }
+  if (!s.ok()) {
+    return Status::error(s.code(), string(module) + ": " + s.message());
+  }
+  Result<WGPUShaderModule> m = createModule(device, program.value().wgsl, nullptr, module);
+  if (!m.ok()) {
+    return m.status();
+  }
+  *out = m.value();
+  return Status();
+}
+
 namespace {
 
 void settle(void *slotState, WGPUCreatePipelineAsyncStatus status, WGPUStringView message, string *error)

@@ -12,6 +12,7 @@
  */
 
 #include "forgedcc/gpu/device.h"
+#include "forgedcc/gpu/layouts.h"
 #include "forgedcc/gpu/shader_compiler.h"
 
 namespace forgedcc::gpu {
@@ -40,6 +41,15 @@ coredcc::Result<WGPURenderPipeline> createRenderPipeline(Device &device, WGPUSha
  * WGSL: the same (group, binding) pairs, of the same kinds.
  */
 coredcc::Status checkBindingsAgainstWgsl(const CompiledProgram &program);
+
+/**
+ * Compiles @p module's @p entryPoints in @p compiler's current session, checks the program's bindings
+ * against @p layout and against its WGSL, and makes the shader module. Errors name the module and carry
+ * Slang's diagnostics.
+ */
+coredcc::Status compileForLayout(Device &device, ShaderCompiler &compiler, const char *module,
+                                 const litestl::util::Vector<const char *> &entryPoints, const FixedLayout &layout,
+                                 WGPUShaderModule *out);
 
 enum class PipelineState { Pending, Ready, Failed };
 

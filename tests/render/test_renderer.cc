@@ -2,8 +2,8 @@
  *
  *   forgedcc_render_tests <case> <warp|hardware>
  *
- * Cases: lut, main, prepass, shadow. Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine
- * that has none. With FORGEDCC_TEST_OUT set to a folder, `main` writes its image there as a PPM. */
+ * Cases: lut, main, prepass, shadow, and test_ibl.h's. Exits 0 on success, 1 on a failure, and 77 when
+ * asked for hardware on a machine that has none. With FORGEDCC_TEST_OUT set to a folder, `main` writes its image there as a PPM. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/gpu/readback.h"
@@ -11,7 +11,10 @@
 #include "forgedcc/render/shadow.h"
 #include "forgedcc/render/testing/meshes.h"
 #include "forgedcc/render/view.h"
+#include "harness.h"
 #include "reference.h"
+#include "scene.h"
+#include "test_ibl.h"
 
 #include <cmath>
 #include <cstdio>
@@ -22,51 +25,9 @@ using namespace forgedcc;
 using namespace forgedcc::render;
 using coredcc::Status;
 using litestl::util::Vector;
+using namespace rtest;
 
 namespace {
-
-int failures = 0;
-
-void check(bool ok, const char *what, int line)
-{
-  if (!ok) {
-    printf("FAILED (line %d): %s\n", line, what);
-    failures++;
-  }
-}
-#define CHECK(expr) check((expr), #expr, __LINE__)
-
-bool checkOk(const Status &s, const char *what)
-{
-  if (!s.ok()) {
-    printf("FAILED: %s: %s\n", what, s.message());
-    failures++;
-  }
-  return s.ok();
-}
-
-bool readLut(Renderer &r, reference::Lut *lut)
-{
-  gpu::Device &dev = r.device();
-  gpu::ReadbackRing ring(dev);
-  gpu::TextureRegion region;
-  region.texture = r.brdfLut();
-  WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(dev.device(), nullptr);
-  coredcc::Result<int> ticket = ring.copy(enc, region);
-  WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
-  wgpuQueueSubmit(dev.queue(), 1, &cmd);
-  wgpuCommandBufferRelease(cmd);
-  wgpuCommandEncoderRelease(enc);
-  ring.submitted();
-  gpu::Readback back;
-  if (!checkOk(ticket.status(), "copying the table") || !checkOk(ring.take(ticket.value(), &back), "reading the table")) {
-    return false;
-  }
-  lut->size = back.width;
-  lut->rgba.resize(back.data.size() / 2);
-  memcpy(lut->rgba.data(), back.data.data(), back.data.size());
-  return true;
-}
 
 void testLut(Renderer &r)
 {
@@ -99,177 +60,24 @@ void testLut(Renderer &r)
   lut.texel(4, 0, &ga, &gb);
   CHECK(gb > b);
   printf("lut: max A+B %.4f; smooth at normal (%.4f, %.4f), grazing (%.4f, %.4f)\n", worst, a, b, ga, gb);
-}
 
-/* ---- The main pass's test scene, and rays through it in C++. ---- */
-
-constexpr uint32_t kSize = 512;
-constexpr double kExposure = 0.8;
-constexpr uint32_t kSphere = 3;
-
-RenderObject object(uint32_t id, uint64_t mesh, const Mat4d &world, float3 color, float metallic, float roughness)
-{
-  RenderObject o;
-  o.id = id;
-  o.mesh = mesh;
-  o.world = world;
-  o.material.baseColor = color;
-  o.material.metallic = metallic;
-  o.material.roughness = roughness;
-  o.source = 1000 + id;
-  return o;
-}
-
-RenderWorld makeScene()
-{
-  RenderWorld w;
-  w.meshes.append(testing::makePlane(1, 10, 10));
-  w.meshes.append(testing::makeBox(2, float3(1, 1, 1)));
-  w.meshes.append(testing::makeUvSphere(3, 1.0f, 48, 24));
-  w.objects.append(object(1, 1, Mat4d(), float3(0.5f, 0.5f, 0.5f), 0.0f, 0.8f));
-  w.objects.append(object(2, 2, Mat4d::translation(double3(-1.5, 0, 1)) * Mat4d::rotation(double3(0, 0, 1), 0.5),
-                          float3(0.8f, 0.2f, 0.1f), 0.0f, 0.45f));
-  w.objects.append(object(kSphere, 3, Mat4d::translation(double3(1.6, 0.6, 1)), float3(1.0f, 0.78f, 0.34f), 1.0f, 0.3f));
-  /* A metal box rotated, then scaled unevenly: sheared, so its normals need the normal matrix. */
-  w.objects.append(object(4, 2,
-                          Mat4d::translation(double3(0.3, 2.6, 0.5)) * Mat4d::scaling(double3(1.0, 0.3, 0.6)) *
-                              Mat4d::rotation(double3(0, 0, 1), 0.8),
-                          float3(0.9f, 0.9f, 0.95f), 1.0f, 0.25f));
-  w.camera.world = lookAt(double3(1.0, -7.5, 4.5), double3(0, 0.5, 0.8), double3(0, 0, 1));
-  w.camera.fovY = 0.75;
-  w.lights.sun.direction = float3(0.35f, 0.5f, -1.0f);
-  w.lights.sun.color = float3(1.0f, 0.95f, 0.9f);
-  w.lights.sun.intensity = 3.0f;
-  PointLight p;
-  p.position = double3(2.5, -3, 2.5);
-  p.color = float3(1.0f, 0.8f, 0.6f);
-  p.intensity = 8.0f;
-  w.lights.points.append(p);
-  w.lights.environment.color = float3(0.25f, 0.3f, 0.4f);
-  w.lights.sun.shadowed = false; /* the main pass's test is unshadowed; testShadow turns it on */
-  return w;
-}
-
-struct WorldTriangle {
-  double3 a, b, c;
-  double3 normal; /* the vertex normal through the normal matrix: exact for a flat face */
-  int object;
-};
-
-struct Hit {
-  double t = INFINITY;
-  int triangle = -1;
-};
-
-/* Möller–Trumbore, front faces only. */
-double intersect(const Ray &ray, const WorldTriangle &tri)
-{
-  const double3 e1 = tri.b - tri.a, e2 = tri.c - tri.a;
-  const double3 p = ray.direction.cross(e2);
-  const double det = e1.dot(p);
-  if (det <= 1e-14) {
-    return INFINITY;
-  }
-  const double3 s = ray.origin - tri.a;
-  const double u = s.dot(p) / det;
-  const double3 q = s.cross(e1);
-  const double v = ray.direction.dot(q) / det;
-  const double t = e2.dot(q) / det;
-  return (u < 0 || v < 0 || u + v > 1 || t <= 0) ? INFINITY : t;
-}
-
-/* The distance along the ray to the sphere object's circumscribed sphere, or infinity. */
-double sphereDistance(const Ray &ray, const double3 &centre, double radius)
-{
-  const double3 oc = ray.origin - centre;
-  const double b = oc.dot(ray.direction);
-  const double disc = b * b - (oc.dot(oc) - radius * radius);
-  return disc < 0 ? INFINITY : -b - std::sqrt(disc);
-}
-
-struct Scene {
-  Vector<WorldTriangle> triangles;
-  double3 sphereCentre;
-  double sphereRadius = 0;
-};
-
-Scene traceable(const RenderWorld &w)
-{
-  Scene s;
-  for (int oi = 0; oi < int(w.objects.size()); oi++) {
-    const RenderObject &o = w.objects[oi];
-    if (o.id == kSphere) {
-      s.sphereCentre = o.world.point(double3(0, 0, 0));
-      s.sphereRadius = 1.0;
-      continue;
-    }
-    const RenderMesh &m = *w.findMesh(o.mesh);
-    const Mat4d nm = normalMatrix(o.world);
-    for (uint32_t t = 0; t < m.triangleCount(); t++) {
-      auto world = [&](uint32_t v) {
-        const float3 p = m.position(m.indices[int(t * 3 + v)]);
-        return o.world.point(double3(p[0], p[1], p[2]));
-      };
-      WorldTriangle wt;
-      wt.a = world(0);
-      wt.b = world(1);
-      wt.c = world(2);
-      const float3 n = m.normal(m.indices[int(t * 3)]);
-      const double3 wn = nm.direction(double3(n[0], n[1], n[2]));
-      wt.normal = wn / std::sqrt(wn.dot(wn));
-      wt.object = oi;
-      s.triangles.append(wt);
+  /* At 16 texel centres, against the same estimator in double (1024 samples), and for the record against
+   * a near-exact one (65,536 samples): the table's own error. */
+  const int at[4] = {0, 42, 85, 127};
+  double worstSame = 0.0, worstExact = 0.0;
+  for (int j : at) {
+    for (int i : at) {
+      const double NoV = (i + 0.5) / 128.0, roughness = (j + 0.5) / 128.0;
+      double ta, tb, sa, sb, xa, xb;
+      lut.texel(i, j, &ta, &tb);
+      reference::integrateBrdf(NoV, roughness, 1024, &sa, &sb);
+      reference::integrateBrdf(NoV, roughness, 65536, &xa, &xb);
+      worstSame = std::fmax(worstSame, std::fmax(std::fabs(ta - sa), std::fabs(tb - sb)));
+      worstExact = std::fmax(worstExact, std::fmax(std::fabs(ta - xa), std::fabs(tb - xb)));
     }
   }
-  return s;
-}
-
-Hit trace(const Scene &s, const Ray &ray)
-{
-  Hit h;
-  for (int i = 0; i < int(s.triangles.size()); i++) {
-    const double t = intersect(ray, s.triangles[i]);
-    if (t < h.t) {
-      h.t = t;
-      h.triangle = i;
-    }
-  }
-  if (sphereDistance(ray, s.sphereCentre, s.sphereRadius) < h.t) {
-    h.triangle = -2; /* the sphere, or near it */
-  }
-  return h;
-}
-
-/* Whether the rays 1.5 pixels around (x, y) hit what its centre hits: the same face of the same
- * object, the sphere, or nothing. Only such pixels are tested, so edges never are. */
-bool interior(const Scene &s, const RenderCamera &camera, uint32_t x, uint32_t y, const Hit &centre)
-{
-  for (int k = 0; k < 9; k++) {
-    if (k == 4) {
-      continue;
-    }
-    const double ox = (k % 3 - 1) * 1.5, oy = (k / 3 - 1) * 1.5;
-    const Hit n = trace(s, pixelRay(camera, kSize, kSize, x + 0.5 + ox, y + 0.5 + oy));
-    if (centre.triangle < 0 ? n.triangle != centre.triangle
-                            : (n.triangle < 0 || s.triangles[n.triangle].object != s.triangles[centre.triangle].object ||
-                               s.triangles[n.triangle].normal.dot(s.triangles[centre.triangle].normal) < 1.0 - 1e-12)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-void writePpm(const char *path, const gpu::Readback &display)
-{
-  FILE *f = fopen(path, "wb");
-  if (f == nullptr) {
-    return;
-  }
-  fprintf(f, "P6\n%u %u\n255\n", display.width, display.height);
-  for (uint32_t i = 0; i < display.width * display.height; i++) {
-    fwrite(&display.data[int(i * 4)], 1, 3, f);
-  }
-  fclose(f);
+  printf("lut: against the same estimator %.2e, against 65,536 samples %.2e\n", worstSame, worstExact);
+  CHECK(worstSame <= 2e-3);
 }
 
 void testMain(Renderer &r)
@@ -684,8 +492,8 @@ int main(int argc, char **argv)
     else if (strcmp(which, "shadow") == 0) {
       testShadow(r);
     }
-    else {
-      printf("usage: forgedcc_render_tests lut|main|prepass|shadow [warp|hardware]\n");
+    else if (!runIblCase(which, r)) {
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s [warp|hardware]\n", kIblCases);
       return 1;
     }
   }

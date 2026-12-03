@@ -47,6 +47,8 @@ struct Mat4d {
   double3 direction(const double3 &d) const;
   /** Whether every element is finite. */
   bool finite() const;
+  /** The inverse, by Gauss-Jordan elimination with partial pivoting; false, and identity, if singular. */
+  bool inverted(Mat4d *out) const;
 };
 
 } // namespace forgedcc::render
