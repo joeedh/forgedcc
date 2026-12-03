@@ -614,9 +614,39 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     which they could go, and the DLLs stay loaded anyway. Each document drops its own cache.
   - **The tone-mapped HDR picture isn't written** (the goal's "optionally the HDR picture (PFM)"); depth, normals
     and ids are.
-  - **`Complex::version()` doesn't follow the geometry store** (UberTopo's `complex.h`: "version() itself ignores
-    the store"). An edit that only interns into the store wouldn't rebuild the mesh. `Spatial` uses its own 17
-    stamps. The render-geometry capability (A3) should give one version for this.
+  - **Whether `Complex::version()` follows the geometry store** was asked, since `complex.h` says it ignores the
+    store. ubertopo-1 answered that it needn't ("For ubertopo-1"): every change T(f) can see is a column write.
+
+### Step 10, done (2026-12-02)
+- **The tool:** `forgedcc_render_times <boxes> [warp|hardware] [size]` (`tests/render/times.cc`, built with the
+  GPU, run by hand). One process for each count, so the first frame is cold. Boxes of 0.8 stand on a square grid
+  of step 1. The camera is fixed, framed on the grid once, so moving one box inside its cell changes nothing
+  else. Each frame reads back the picture and the ids and writes no files. The move is a datapath write of
+  `scene.objects[i].transform.location` through `setValueUndo`.
+- **`RenderResult::startMs`** is new: starting the renderer (the GPU DLLs, the device, its pipelines), which was
+  counted in `extractMs` before.
+- **Times** in milliseconds, 1024², clang RelWithDebInfo, on this machine. "Start" is in the cold frame's total.
+
+  | Adapter | Boxes | Cold (start) | Unchanged | One moved | Uploaded, cold / moved | Adding the boxes |
+  |---|---|---|---|---|---|---|
+  | WARP | 1 | 1,139 (372) | 30.8 | 31.5 | 2,832 / 2,096 B | 5 |
+  | WARP | 100 | 1,127 (353) | 31.0 | 30.9 | 91,536 / 176 B | 13 |
+  | WARP | 1,000 | 1,177 (361) | 82.2 | 79.9 | 897,936 / 176 B | 89 |
+  | RTX 5050 | 1 | 1,575 (1,395) | 6.9 | 10.8 | 2,832 / 2,096 B | 4 |
+  | RTX 5050 | 100 | 721 (620) | 7.7 | 7.7 | 91,536 / 176 B | 13 |
+  | RTX 5050 | 1,000 | 796 (652) | 12.4 | 16.1 | 897,936 / 176 B | 93 |
+
+- **What they say:**
+  - The cold frame is the renderer starting plus about 0.8 s on WARP (0.1 to 0.2 s on the GPU): the pipelines,
+    the lookup table and the environment's cubes. It hardly depends on the scene. The GPU's start varies from
+    0.6 to 1.4 s, the driver making its pipelines.
+  - Unchanged and one-moved frames are close: the rules hold, with 0 bytes and then one object (176 B) written,
+    and no bundle encoded. On WARP they are rasterizing and reading back 1024² (31 ms), plus about 50 ms for
+    1,000 boxes. On the GPU they are 7 to 16 ms, mostly reading back the picture and the ids.
+  - Moving the only box writes 2,096 B: the object, the view and the sun's view. The box set the world's bounds,
+    so the shadow's fit moved with it. With 100 or 1,000 boxes the bounds stay, and only the object is written.
+  - The extractor takes 15 ms cold and 2 to 3 ms after for 1,000 boxes: evaluating the scene and checking each
+    complex's version.
 
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
@@ -660,6 +690,17 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   ignores the store", `topo/complex.h`), and `Spatial` keys its cache on 17 stamps instead. C2 rebuilds a
   complex's mesh when `version()` moves. Can an edit change what T(f) gives without moving `version()`? If it
   can, which stamp should a renderer key on until the render-geometry capability (B3) gives one?
+  - **Answered (ubertopo-1, 2026-12-02): no; keying on `version()` is safe.**
+    - `version()` is the largest of the column groups' stamps, and those come from one process-wide counter, so
+      any column write gives it a value never seen before. Everything T(f) reads is in columns: positions, the
+      topology, curve and surface refs, `.e.range`, the projection axis and `.g.skeleton_tol`.
+    - The geometry store needn't be counted: an entry can't change while a column refers to it, and renumbering
+      rewrites the ref columns. `Spatial` drops its entries on the store's version because a freed slot can be
+      reused with other content, and its keys compare refs.
+    - Compare with `!=`, never `>`: undoing a barrier restores old stamps, so `version()` can go back. The
+      extractor compares with `!=`.
+    - It's coarse: `version()` also moves for writes that don't change the mesh (a face's `weight`). `Spatial`'s
+      17 stamps are for granularity. For a renderer, `version()` is the right key until B3.
 
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are

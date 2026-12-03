@@ -221,6 +221,8 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     r.status = p->started;
     return r;
   }
+  r.startMs = millisecondsSince(start);
+  const auto extracted = std::chrono::steady_clock::now();
   RenderState *&st = h.renderState();
   if (st == nullptr) {
     st = litestl::alloc::New<RenderState>("forgedcc render state");
@@ -233,7 +235,7 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   if (r.status.ok()) {
     r.status = setView(*st, settings);
   }
-  r.extractMs = millisecondsSince(start);
+  r.extractMs = millisecondsSince(extracted);
   if (!r.status.ok()) {
     return r;
   }
@@ -379,6 +381,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, meshesBuilt);
     BIND_STRUCT_MEMBER(st, objectsSkipped);
     BIND_STRUCT_MEMBER(st, facesSkipped);
+    BIND_STRUCT_MEMBER(st, startMs);
     BIND_STRUCT_MEMBER(st, extractMs);
     BIND_STRUCT_MEMBER(st, renderMs);
     BIND_STRUCT_MEMBER(st, writeMs);

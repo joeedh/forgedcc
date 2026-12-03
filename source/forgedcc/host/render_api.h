@@ -111,8 +111,9 @@ struct RenderResult {
   int32_t objectsSkipped = 0;
   int32_t facesSkipped = 0;
 
-  /* In milliseconds: the extractor (with the scene's evaluation), the renderer (with readback), writing the
-   * files, and all of it. */
+  /* In milliseconds: starting the renderer (the GPU DLLs, the device and its pipelines; 0 after the first render),
+   * the extractor (with the scene's evaluation), the renderer (with readback), writing the files, and all of it. */
+  double startMs = 0.0;
   double extractMs = 0.0;
   double renderMs = 0.0;
   double writeMs = 0.0;

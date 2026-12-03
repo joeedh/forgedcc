@@ -62,6 +62,12 @@ if(FORGEDCC_GPU)
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_render_tests)
   forgedcc_gpu_runtime(forgedcc_render_tests)
+
+  # C2 step 10: forgedcc::render's times for a number of boxes. Run by hand; not a test.
+  add_executable(forgedcc_render_times render/times.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_render_times PRIVATE forgedcc_host)
+  coredcc_target_flags(forgedcc_render_times)
+  forgedcc_gpu_runtime(forgedcc_render_times)
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy)
     add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
