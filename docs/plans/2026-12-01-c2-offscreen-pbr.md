@@ -696,6 +696,32 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
 - C2 tessellates UberTopo's complex itself until A3 and B3 exist. §8 says the renderer reads geometry through the
   capability; C2's source is a stopgap with the capability's shape.
 
+### A3's plan, §9 (coredcc `6f4d0df`, read 2026-12-03)
+Checked against `extract.cc`, `cache.cc` and `world.h`. Right as written: `RenderMesh::version` is already
+forgedcc's own counter (`++entry->version`); "both lists empty" is already `RenderMesh`'s "all of it"; `update`'s
+unit normals meet `validate`'s 1e-4; meshes are already keyed by the carrying block's handle; `skipped` maps to
+`facesSkipped`. Four things to settle before G1:
+- **A grown tail.** `GeometryChangeSink::resize` counts vertices and indices past the old sizes as changed
+  without listing them. `changedPositions()` and `changedIndices()` must include them as runs. Within a buffer's
+  capacity (a mesh that shrank, then grew back), the cache writes only the listed runs, so a tail left out would
+  draw old data.
+- **Bounds a block gives.** `update` takes them as given, but `RenderMesh::validate` requires every position
+  inside them, and the renderer culls draw lists with them. Ask `update` to check that the positions written in
+  that fill lie inside the given box, and fail the update if not; or say in §9 that forgedcc recomputes them.
+  (Rounding a `Box3d` to floats is monotone, so a box that holds the positions still holds their floats.)
+- **An attribute nobody asked for.** If a block reports only `attribute("uv", …)` and the caller asked only for
+  `normal`, `changed()` should be false, so the mesh version doesn't move and nothing uploads. §3.5 says such a
+  name is ignored; say that `changed()` stays false too.
+- **An object that carries its own geometry.** Its coordinates are "the block's own", but forgedcc places a
+  mesh with `ObjectEval::dataWorld()`, which coredcc's comment says will gain an offset of the data that the
+  object's own `state.world` won't have. Say which of the two applies to an object's own geometry.
+
+forgedcc's own work when the extractor moves onto `GeometryBuffers` (not for forge-planner):
+- The cache writes a mesh's runs onto whatever version it holds. That is safe now, since every mesh is a whole
+  rebuild. With runs, `RenderMesh` must carry the version they are relative to, and the cache must write
+  everything when it holds another.
+- `clearChanged()` only after a sync that succeeded, so that a failed frame's runs add up into the next one.
+
 ## For ubertopo-1
 - **UberTopo's complex block has no `Spatial`** (`complex_block.h`: "No Spatial in the spike"), so coredcc's
   evaluator gives it empty bounds (evaluator.cc:658-682), and scene picking and `SceneBvh` don't see it.
