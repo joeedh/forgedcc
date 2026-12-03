@@ -4,17 +4,19 @@
  * The offscreen renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 3, and "The
  * frame"): it draws a RenderWorld into targets and reads them back.
  *
- * The frame so far (steps 3 to 6):
+ * The frame so far (steps 3 to 7):
  * - the sun's shadow map, when the sun is shadowed and something in view can receive: the meshes
  *   from the sun (shadow.h's fit) into `depth32float`, reversed, with a depth bias;
  * - the prepass, when one of its outputs is asked for: one sample, with its own reversed
  *   `depth32float`, into linear view depth (`r32float`), world normals (`rgba16float`) and object
  *   ids (`r32uint`, 0 the background);
  * - the main pass: the fixed material, a sun shadowed by 3×3 filtered taps of the map, point lights and
- *   the environment by the split sum (ibl.h's cubes and harmonics), one sample, into `rgba16float`
- *   radiance with reversed `depth32float`; then the background, the environment where nothing was drawn;
- * - post: exposure and Reinhard into tone-mapped floats, and sRGB `rgba8unorm`.
- * The outputs asked for are read back. MSAA, ACES, draw lists and bundles come in later steps.
+ *   the environment by the split sum (ibl.h's cubes and harmonics), into `rgba16float` radiance with
+ *   reversed `depth32float`, 4 samples a pixel by default, resolved; then the background, the environment
+ *   where nothing was drawn. The fragment shader runs once a pixel, at its centre;
+ * - post: exposure and a tone map (ACES fitted, or Reinhard for tests) into tone-mapped floats, and sRGB
+ *   `rgba8unorm`.
+ * The outputs asked for are read back. Draw lists and bundles come in a later step.
  */
 
 #include "forgedcc/gpu/device.h"
@@ -29,7 +31,8 @@
 
 namespace forgedcc::render {
 
-enum class ToneMap : int32_t { Reinhard };
+/** ACES is Stephen Hill's fit of the RRT and ODT (with its sRGB matrices); Reinhard is x / (1 + x) per channel. */
+enum class ToneMap : int32_t { Reinhard, Aces };
 
 /** Which outputs a frame reads back. */
 struct OutputSet {
@@ -45,7 +48,9 @@ struct FrameSettings {
   uint32_t height = 512;
   /** Multiplies the radiance before the tone map. */
   float exposure = 1.0f;
-  ToneMap toneMap = ToneMap::Reinhard;
+  ToneMap toneMap = ToneMap::Aces;
+  /** Samples a pixel in the main pass: 1 or 4. The prepass always has one (`r32uint` can't be multisampled). */
+  uint32_t samples = 4;
   /** How long to wait for pipelines still being made: a still image must be complete. */
   double pipelineWaitSeconds = 30.0;
   /** The sun's shadow map is this many texels square. */
@@ -113,9 +118,12 @@ public:
 
 private:
   struct Targets {
-    uint32_t width = 0, height = 0;
+    uint32_t width = 0, height = 0, samples = 0;
     WGPUTexture hdr = nullptr, depth = nullptr, toneMapped = nullptr, display = nullptr;
     WGPUTextureView hdrView = nullptr, depthView = nullptr, toneMappedView = nullptr, displayView = nullptr;
+    /* With 4 samples, the main pass draws into these and resolves into `hdr`; `depth` is unused. */
+    WGPUTexture msaaColor = nullptr, msaaDepth = nullptr;
+    WGPUTextureView msaaColorView = nullptr, msaaDepthView = nullptr;
     /* The prepass's: its own depth, then its three outputs. */
     WGPUTexture prepassDepth = nullptr, linearDepth = nullptr, normal = nullptr, id = nullptr;
     WGPUTextureView prepassDepthView = nullptr, linearDepthView = nullptr, normalView = nullptr, idView = nullptr;
@@ -124,7 +132,7 @@ private:
 
   coredcc::Status makeLut();
   void makePipelines();
-  coredcc::Status makeTargets(uint32_t width, uint32_t height);
+  coredcc::Status makeTargets(uint32_t width, uint32_t height, uint32_t samples);
   void releaseTargets();
   coredcc::Status pipelinesReady(double seconds);
   coredcc::Status makeShadowMap(uint32_t size);
@@ -144,6 +152,7 @@ private:
   gpu::PipelineSet pipelines_;
   gpu::ReadbackRing ring_;
   int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
+  int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1;
   EnvironmentLighting environment_;
   WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, iblModule_ = nullptr;
   WGPUTexture lut_ = nullptr;

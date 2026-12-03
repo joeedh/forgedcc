@@ -3,7 +3,7 @@
 
 struct PostData
 {
-    float4 settings; // x: exposure; y: the tone map (0 Reinhard)
+    float4 settings; // x: exposure; y: the tone map (0 Reinhard, 1 ACES)
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> hdr;
@@ -20,6 +20,21 @@ float4 fullscreenVertex(uint id : SV_VertexID) : SV_Position
 float3 reinhard(float3 x)
 {
     return x / (1.0 + x);
+}
+
+// ACES fitted (Stephen Hill): sRGB into the RRT's space, the RRT and ODT's fitted curve, and back.
+// The matrices are written row by row and applied as mul(M, v).
+float3 aces(float3 x)
+{
+    const float3x3 toRrt = float3x3(0.59719, 0.35458, 0.04823,
+                                    0.07600, 0.90834, 0.01566,
+                                    0.02840, 0.13383, 0.83777);
+    const float3x3 fromOdt = float3x3(1.60475, -0.53108, -0.07367,
+                                      -0.10208, 1.10813, -0.00605,
+                                      -0.00327, -0.07276, 1.07602);
+    float3 v = mul(toRrt, x);
+    v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
+    return saturate(mul(fromOdt, v));
 }
 
 float3 encodeSrgb(float3 c)
@@ -40,7 +55,8 @@ struct PostOut
 PostOut toneMapFragment(float4 position : SV_Position)
 {
     float3 radiance = hdr.Load(int3(int2(position.xy), 0)).rgb;
-    float3 mapped = reinhard(radiance * post.settings.x);
+    float3 exposed = radiance * post.settings.x;
+    float3 mapped = post.settings.y == 1.0 ? aces(exposed) : reinhard(exposed);
     PostOut o;
     o.toneMapped = float4(mapped, 1.0);
     o.display = float4(encodeSrgb(mapped), 1.0);

@@ -50,3 +50,16 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   (`tests/render/test_renderer.cc`, `testPrepass`).
 - **How to spot it next time:** divide the error by the attribute's gradient in pixels. A shift of 0.002 pixel
   or less, the same on every adapter, is snapping; 0.5 is a pixel-centre convention; anything else is a bug.
+
+### A background pixel fails once MSAA is on, though one sample passed
+- **Symptom:** with 4 samples, C2's `render_main` and `render_ibl_image` found a few "background" pixels off by
+  up to 0.15, all on one row along the plane's far edge. Interior face pixels were fine, and so was the image
+  with 1 sample.
+- **Cause:** the tests. They checked that face pixels were away from edges (`interior`), but took every pixel
+  whose centre ray missed everything as background. The plane's far edge passed within 0.005 pixel of that row's
+  centres. With one sample, the centre decided the pixel, so the test agreed by luck. With four, the pixel is
+  rightly a blend.
+- **Fix:** background pixels go through `interior` too (C2 step 7).
+- **How to spot it next time:** find where the failing pixel's neighbours change in the 1-sample image. Pixels on
+  one row or column at a silhouette are an edge that the test didn't exclude. Solve for the edge's row
+  analytically before suspecting the rasterizer.

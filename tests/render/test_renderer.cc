@@ -2,8 +2,9 @@
  *
  *   forgedcc_render_tests <case> <warp|hardware>
  *
- * Cases: lut, main, prepass, shadow, and test_ibl.h's. Exits 0 on success, 1 on a failure, and 77 when
- * asked for hardware on a machine that has none. With FORGEDCC_TEST_OUT set to a folder, `main` writes its image there as a PPM. */
+ * Cases: lut, main, prepass, shadow, and those of test_ibl.h and test_post.h. Exits 0 on success, 1 on a
+ * failure, and 77 when asked for hardware on a machine that has none. With FORGEDCC_TEST_OUT set to a
+ * folder, the cases that make images write them there as PPMs. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/gpu/readback.h"
@@ -15,6 +16,7 @@
 #include "reference.h"
 #include "scene.h"
 #include "test_ibl.h"
+#include "test_post.h"
 
 #include <cmath>
 #include <cstdio>
@@ -91,6 +93,7 @@ void testMain(Renderer &r)
   FrameSettings settings;
   settings.width = settings.height = kSize;
   settings.exposure = float(kExposure);
+  settings.toneMap = ToneMap::Reinhard;
   FrameOutputs out;
   if (!checkOk(r.render(cache, w, settings, &out), "rendering")) {
     return;
@@ -120,7 +123,10 @@ void testMain(Renderer &r)
       const Hit hit = trace(scene, ray);
       double3 expected;
       if (hit.triangle == -1) {
-        /* The background is the environment. */
+        /* The background is the environment, away from the edges, which its samples blend. */
+        if (!interior(scene, w.camera, x, y, hit)) {
+          continue;
+        }
         expected = reference::reinhard(double3(0.25, 0.3, 0.4), kExposure);
         background++;
       }
@@ -359,6 +365,7 @@ void testShadow(Renderer &r)
   FrameSettings settings;
   settings.width = settings.height = kSize;
   settings.exposure = float(kExposure);
+  settings.toneMap = ToneMap::Reinhard;
   FrameOutputs out;
   if (!checkOk(r.render(cache, w, settings, &out), "rendering")) {
     return;
@@ -492,8 +499,9 @@ int main(int argc, char **argv)
     else if (strcmp(which, "shadow") == 0) {
       testShadow(r);
     }
-    else if (!runIblCase(which, r)) {
-      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s [warp|hardware]\n", kIblCases);
+    else if (!runIblCase(which, r) && !runPostCase(which, r)) {
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s [warp|hardware]\n", kIblCases,
+             kPostCases);
       return 1;
     }
   }

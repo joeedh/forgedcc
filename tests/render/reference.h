@@ -59,6 +59,9 @@ double3 prefilterMeanDirection(const double3 &n, double roughness, uint32_t samp
 /** Exposure and Reinhard, per channel. */
 double3 reinhard(const double3 &radiance, double exposure);
 
+/** Exposure and post.slang's ACES fitted (Stephen Hill's), clamped to [0, 1]. */
+double3 aces(const double3 &radiance, double exposure);
+
 /** sRGB encoding of a value from 0 to 1. */
 double encodeSrgb(double c);
 

@@ -1,6 +1,6 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: in progress: steps 1 to 6 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
+- Status: in progress: steps 1 to 7 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
   (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
@@ -472,6 +472,36 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     Kept at 1024; the 2e-3 test is against the same estimator, as the plan says.
   - Some first-run sizes for step 10: the cubes, with a 64×64 frame, take 0.70 s on WARP and 0.07 s on the RTX
     5050. An unchanged second frame takes 1 ms.
+
+### Step 7, done (2026-12-02)
+- **What's new:**
+  - The main pass draws into 4-sample `rgba16float` color and `depth32float`, and resolves into the radiance
+    target at the end of the pass; the background is drawn there too. The fragment shader runs once a pixel, at
+    its centre. `FrameSettings::samples` is 1 or 4 (4 by default), and anything else is refused. The prepass
+    keeps one sample.
+  - `ToneMap::Aces`, now the default: Stephen Hill's fit of the RRT and ODT, with its sRGB matrices, clamped to
+    [0, 1]. Reinhard stays for the tests that compare shading.
+- **Tests:**
+  - `render_msaa`: the main scene with 1 sample and with 4, both with Reinhard.
+    - Interior pixels (9,406, background included) are identical: a difference of 0, against the plan's 1e-3.
+    - 173 edge pixels against the background, 56, 64 and 53 of them with 1, 2 and 3 of 4 samples covered. Each
+      matches the mean of its samples to 4.8e-4 (WARP) and 3.4e-4 (RTX 5050), against a limit of 2e-3.
+      - The mean takes the face's shading at the pixel's centre on the covered samples, and the environment on
+        the rest.
+      - Coverage comes from tracing WebGPU's standard sample positions in C++. A pixel counts only when no
+        sample is within 0.01 pixel of an edge.
+      - With one sample, the same pixels are off by up to 7.5e-2.
+  - `render_aces`: the default frame against the C++ shading through the same curve, at 9,406 interior pixels:
+    7.1e-4 for the floats (limit 2e-3), and 2.4e-3 for the sRGB bytes (limit 1.5/255). The curve differs from
+    Reinhard by up to 0.094 there.
+  - `render_main`, `_shadow` and `_ibl_image` now run with 4 samples and Reinhard, and are unchanged.
+  - Images: `render-aces-…`, `render-msaa4-…` and `render-msaa1-warp_…` in `c:/dev/artifacts`.
+- **Found:**
+  - **Two tests took edge pixels as background.** They didn't apply `interior` to pixels whose centre ray missed
+    everything. Under MSAA those pixels blend, as they should. Fixed; `docs/debugging.md` has the entry.
+  - **`render_ibl_image` took 28 s** after step 6 went to 1024 prefilter samples: it computed the C++ mean
+    direction for every texel of every level, twice. Each texel is now computed once, for every third texel
+    each way plus every edge row and column. It takes 4.8 s, and the fit and the errors are the same.
 
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be

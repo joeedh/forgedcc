@@ -59,13 +59,14 @@ void destroyBuffer(WGPUBuffer &b)
 }
 
 WGPUTexture makeTexture(gpu::Device &device, const char *label, uint32_t width, uint32_t height,
-                        WGPUTextureFormat format, WGPUTextureUsage usage)
+                        WGPUTextureFormat format, WGPUTextureUsage usage, uint32_t samples = 1)
 {
   WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
   td.label = {label, WGPU_STRLEN};
   td.size = {width, height, 1};
   td.format = format;
   td.usage = usage;
+  td.sampleCount = samples;
   return wgpuDeviceCreateTexture(device.device(), &td);
 }
 
@@ -359,6 +360,10 @@ void Renderer::makePipelines()
   frag.targetCount = 1;
   frag.targets = &color;
   mainPipeline_ = pipelines_.addRender(desc);
+  desc.label = {"main, 4 samples", WGPU_STRLEN};
+  desc.multisample.count = 4;
+  mainMsaaPipeline_ = pipelines_.addRender(desc);
+  desc.multisample.count = 1;
 
   /* The background: no vertex buffers, and only where the depth is still the far plane's 0. */
   WGPUDepthStencilState skyDepth = depth;
@@ -372,6 +377,9 @@ void Renderer::makePipelines()
   desc.depthStencil = &skyDepth;
   frag.entryPoint = {"skyFragment", WGPU_STRLEN};
   skyPipeline_ = pipelines_.addRender(desc);
+  desc.label = {"sky, 4 samples", WGPU_STRLEN};
+  desc.multisample.count = 4;
+  skyMsaaPipeline_ = pipelines_.addRender(desc);
 
   WGPURenderPipelineDescriptor post = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
   post.label = {"post", WGPU_STRLEN};
@@ -396,7 +404,8 @@ Status Renderer::pipelinesReady(double seconds)
   if (!s.ok()) {
     return s;
   }
-  for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, skyPipeline_, postPipeline_}) {
+  for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
+                postPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }
@@ -416,16 +425,18 @@ void Renderer::releaseTargets()
   release(t.linearDepthView, wgpuTextureViewRelease);
   release(t.normalView, wgpuTextureViewRelease);
   release(t.idView, wgpuTextureViewRelease);
+  release(t.msaaColorView, wgpuTextureViewRelease);
+  release(t.msaaDepthView, wgpuTextureViewRelease);
   for (WGPUTexture *texture : {&t.hdr, &t.depth, &t.toneMapped, &t.display, &t.prepassDepth, &t.linearDepth,
-                               &t.normal, &t.id}) {
+                               &t.normal, &t.id, &t.msaaColor, &t.msaaDepth}) {
     destroyTexture(*texture);
   }
-  t.width = t.height = 0;
+  t.width = t.height = t.samples = 0;
 }
 
-Status Renderer::makeTargets(uint32_t width, uint32_t height)
+Status Renderer::makeTargets(uint32_t width, uint32_t height, uint32_t samples)
 {
-  if (targets_.width == width && targets_.height == height) {
+  if (targets_.width == width && targets_.height == height && targets_.samples == samples) {
     return Status();
   }
   releaseTargets();
@@ -450,9 +461,16 @@ Status Renderer::makeTargets(uint32_t width, uint32_t height)
   t.linearDepthView = wgpuTextureCreateView(t.linearDepth, nullptr);
   t.normalView = wgpuTextureCreateView(t.normal, nullptr);
   t.idView = wgpuTextureCreateView(t.id, nullptr);
+  if (samples > 1) {
+    t.msaaColor = makeTexture(device_, "radiance, 4 samples", width, height, kHdrFormat, attach, samples);
+    t.msaaDepth = makeTexture(device_, "depth, 4 samples", width, height, kDepthFormat, attach, samples);
+    t.msaaColorView = wgpuTextureCreateView(t.msaaColor, nullptr);
+    t.msaaDepthView = wgpuTextureCreateView(t.msaaDepth, nullptr);
+  }
   t.post = makeGroup(device_, "post", postLayout_.group(0), {viewEntry(0, t.hdrView), bufferEntry(1, postBuffer_)});
   t.width = width;
   t.height = height;
+  t.samples = samples;
   return device_.popErrorScopes("the frame's targets");
 }
 
@@ -473,9 +491,14 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "a shadow map of %u texels: it goes from 16 to %u", settings.shadowMapSize, maxSize);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  if (settings.samples != 1 && settings.samples != 4) {
+    char buf[96];
+    snprintf(buf, sizeof(buf), "%u samples a pixel: it must be 1 or 4", settings.samples);
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
   s = pipelinesReady(settings.pipelineWaitSeconds);
   if (s.ok()) {
-    s = makeTargets(settings.width, settings.height);
+    s = makeTargets(settings.width, settings.height, settings.samples);
   }
   if (s.ok()) {
     s = makeShadowMap(settings.shadowMapSize);
@@ -664,13 +687,16 @@ void Renderer::encodePrepass(WGPUCommandEncoder enc, RenderCache &cache, const R
 uint32_t Renderer::encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world,
                               WGPUBindGroup objectGroup)
 {
+  /* With 4 samples, into the multisampled targets, resolved into `hdr` at the end of the pass. */
+  const bool msaa = targets_.samples > 1;
   WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
-  color.view = targets_.hdrView;
+  color.view = msaa ? targets_.msaaColorView : targets_.hdrView;
+  color.resolveTarget = msaa ? targets_.hdrView : nullptr;
   color.loadOp = WGPULoadOp_Clear;
-  color.storeOp = WGPUStoreOp_Store;
+  color.storeOp = msaa ? WGPUStoreOp_Discard : WGPUStoreOp_Store;
   color.clearValue = {0.0, 0.0, 0.0, 1.0};
   WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
-  depth.view = targets_.depthView;
+  depth.view = msaa ? targets_.msaaDepthView : targets_.depthView;
   depth.depthLoadOp = WGPULoadOp_Clear;
   depth.depthStoreOp = WGPUStoreOp_Discard;
   depth.depthClearValue = 0.0f;
@@ -680,9 +706,9 @@ uint32_t Renderer::encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const 
   rp.colorAttachments = &color;
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(mainPipeline_));
+  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(msaa ? mainMsaaPipeline_ : mainPipeline_));
   const uint32_t drawn = drawObjects(pass, cache, world, viewGroup_, objectGroup);
-  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(skyPipeline_));
+  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(msaa ? skyMsaaPipeline_ : skyPipeline_));
   wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);

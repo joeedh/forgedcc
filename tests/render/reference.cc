@@ -249,6 +249,24 @@ double3 reinhard(const double3 &radiance, double exposure)
   return r;
 }
 
+double3 aces(const double3 &radiance, double exposure)
+{
+  static const double toRrt[3][3] = {
+      {0.59719, 0.35458, 0.04823}, {0.07600, 0.90834, 0.01566}, {0.02840, 0.13383, 0.83777}};
+  static const double fromOdt[3][3] = {
+      {1.60475, -0.53108, -0.07367}, {-0.10208, 1.10813, -0.00605}, {-0.00327, -0.07276, 1.07602}};
+  const double3 x = radiance * exposure;
+  double3 v, out;
+  for (int r = 0; r < 3; r++) {
+    v[r] = toRrt[r][0] * x[0] + toRrt[r][1] * x[1] + toRrt[r][2] * x[2];
+    v[r] = (v[r] * (v[r] + 0.0245786) - 0.000090537) / (v[r] * (0.983729 * v[r] + 0.4329510) + 0.238081);
+  }
+  for (int r = 0; r < 3; r++) {
+    out[r] = saturate(fromOdt[r][0] * v[0] + fromOdt[r][1] * v[1] + fromOdt[r][2] * v[2]);
+  }
+  return out;
+}
+
 double encodeSrgb(double c)
 {
   c = saturate(c);

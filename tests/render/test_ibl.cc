@@ -184,6 +184,7 @@ void testImage(Renderer &r)
   FrameSettings settings;
   settings.width = settings.height = kSize;
   settings.exposure = float(kExposure);
+  settings.toneMap = ToneMap::Reinhard;
   FrameOutputs out;
   const auto start = std::chrono::steady_clock::now();
   if (!checkOk(r.render(cache, w, settings, &out), "rendering")) {
@@ -216,37 +217,40 @@ void testImage(Renderer &r)
     }
   }
   /* Each prefiltered level holds a + s M m, where m is the estimator's mean direction there and s the
-   * level's blur, fitted by least squares over every texel. What's left is the error. */
+   * level's blur, fitted by least squares. Every third texel each way, every edge row and column
+   * included, since m costs 1024 samples in C++. What's left is the error. */
   double worstLevel[kSpecularLevels] = {};
   for (uint32_t level = 0; level < env.specularLevels(); level++) {
     if (!readCube(r.device(), env.specularCube(), level, faces)) {
       return;
     }
     const double roughness = float(level / double(env.specularLevels() - 1));
-    for (int pass = 0; pass < 2; pass++) {
-      double num = 0.0, den = 0.0;
-      for (int face = 0; face < 6; face++) {
-        const gpu::Readback &f = faces[face];
-        for (uint32_t y = 0; y < f.height; y++) {
-          for (uint32_t x = 0; x < f.width; x++) {
-            const double3 n = texelDirection(face, x, y, f.width);
-            const double3 m = reference::prefilterMeanDirection(n, roughness, kPrefilterSamples);
-            for (int k = 0; k < 3; k++) {
-              const double directional = probe.sky.m[k].dot(m), g = halfAt(f, x, y, k) - probe.sky.a[k];
-              if (pass == 0) {
-                num += g * directional;
-                den += directional * directional;
-              }
-              else {
-                worstLevel[level] = std::fmax(worstLevel[level], std::fabs(g - probe.blur[level] * directional));
-              }
-            }
+    litestl::util::Vector<double> measured, directional; /* g − a and M m, a channel at a time */
+    for (int face = 0; face < 6; face++) {
+      const gpu::Readback &f = faces[face];
+      for (uint32_t y = 0; y < f.height; y++) {
+        for (uint32_t x = 0; x < f.width; x++) {
+          const bool edge = x == 0 || y == 0 || x + 1 == f.width || y + 1 == f.height;
+          if (!edge && (x % 3 != 1 || y % 3 != 1)) {
+            continue;
+          }
+          const double3 m = reference::prefilterMeanDirection(texelDirection(face, x, y, f.width), roughness,
+                                                              kPrefilterSamples);
+          for (int k = 0; k < 3; k++) {
+            measured.append(halfAt(f, x, y, k) - probe.sky.a[k]);
+            directional.append(probe.sky.m[k].dot(m));
           }
         }
       }
-      if (pass == 0) {
-        probe.blur[level] = num / den;
-      }
+    }
+    double num = 0.0, den = 0.0;
+    for (int i = 0; i < int(measured.size()); i++) {
+      num += measured[i] * directional[i];
+      den += directional[i] * directional[i];
+    }
+    probe.blur[level] = num / den;
+    for (int i = 0; i < int(measured.size()); i++) {
+      worstLevel[level] = std::fmax(worstLevel[level], std::fabs(measured[i] - probe.blur[level] * directional[i]));
     }
   }
   printf("image: environment cube %.2e; prefiltered levels %.2e %.2e %.2e %.2e %.2e\n", worstCube, worstLevel[0],
@@ -271,6 +275,9 @@ void testImage(Renderer &r)
       const Hit hit = trace(scene, ray);
       double3 expected;
       if (hit.triangle == -1) {
+        if (!interior(scene, w.camera, x, y, hit)) {
+          continue;
+        }
         expected = reference::reinhard(probe.sky.at(ray.direction) * double(w.lights.environment.intensity), kExposure);
         background++;
       }
