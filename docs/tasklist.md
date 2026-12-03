@@ -41,6 +41,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
     UberTopo's dcc tests. The label `long` was left out. The same run on `b682da0` (before the litestl move)
     also passed 325 of 325.
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
+  - CI run 47053277470: green on all three presets.
 
 ## UberTopo `e26425f` (pinned 2026-12-02, replaced by `8338fb6`)
 - Taken with coredcc master `b2b1d84`, which it names as `UBERTOPO_COREDCC_TAG`; litestl stays `ef4af79`.
