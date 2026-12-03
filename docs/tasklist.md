@@ -47,6 +47,12 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
     journal, an uncommanded commit) makes undo return ok with a notice (`history.lastNotice()`) and a barrier,
     instead of failing and clearing the journal. A host's undo UI shows `lastNotice()` when it isn't empty
     (Track D, when the window has undo).
+- **litestl master is at `c2b75dd`** (forge-planner, 2026-12-02), three commits after `ef4af79`. It reaches
+  forgedcc only through UberTopo's gitlink, so moving it is ubertopo-1's step.
+  - `6571a5b`: `util/alloc` aborts when memory runs out, and `tryAlloc` returns null. At the pin, check whether
+    anything in forgedcc relies on an allocation returning null.
+  - `d9acec7` and `c2b75dd`: WASM binding fixes (a descriptor cache per module; views refreshed after
+    `LSTL_GetBindingInfo`). forgedcc has no WASM build.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
