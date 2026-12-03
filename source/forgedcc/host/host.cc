@@ -1,6 +1,7 @@
 #include "forgedcc/host/host.h"
 
 #include "coredcc/api/struct.h"
+#include "coredcc/base/kit.h"
 #include "coredcc/bind/manager.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/last_used.h"
@@ -42,6 +43,7 @@ namespace {
 
 constexpr const char *kDocumentStruct = "forgedcc.Document";
 constexpr const char *kDocumentOwner = "document";
+constexpr const char *kHostKit = "forgedcc";
 
 /* The root's members reach everything through the Context; the owner needs an instance. */
 struct Root {
@@ -88,14 +90,14 @@ CollectionAccessor complexesAccessor()
   return c;
 }
 
-Context makeContext(Runtime &rt, Library &lib, Root &root)
+/* The kit `forgedcc`: the document's root struct and owner. coredcc's register* calls open
+ * `core` scopes of their own, so what they add stays coredcc's. */
+Status registerHost(Runtime &rt, Root &root)
 {
-  ubertopo::topo::register_column_types();
-  CDCC_CHECK(registerSceneCommands(rt).ok(), "forgedcc: registering scenes");
-  CDCC_CHECK(registerGraphCommands(rt).ok(), "forgedcc: registering graphs");
-  CDCC_CHECK(registerDriveTypes(rt).ok(), "forgedcc: registering drivers");
-  CDCC_CHECK(registerToolBuiltins(rt).ok(), "forgedcc: registering tools");
-  CDCC_CHECK(dcc::register_complex(rt).ok(), "forgedcc: registering UberTopo's complex");
+  CDCC_TRY(registerSceneCommands(rt));
+  CDCC_TRY(registerGraphCommands(rt));
+  CDCC_TRY(registerDriveTypes(rt));
+  CDCC_TRY(registerToolBuiltins(rt));
   ApiRegistry &reg = rt.ext<ApiRegistry>();
   ApiStruct s(kDocumentStruct);
   PointerAccessor scene;
@@ -110,14 +112,28 @@ Context makeContext(Runtime &rt, Library &lib, Root &root)
   rt.ext<ToolSettingsStore>().addCollectionTo(s);
   addEvaluated(s);
   addDriverGraphsMember(s);
-  CDCC_CHECK(reg.add(std::move(s)).ok(), "forgedcc: registering the root struct");
+  CDCC_TRY(reg.add(std::move(s)).status());
   Root *data = &root;
-  CDCC_CHECK(reg.addRuntimeOwner(kDocumentOwner,
-                                 StructId::of(kDocumentStruct),
-                                 [data]() { return static_cast<void *>(data); })
-                 .ok(),
-             "forgedcc: registering the root owner");
-  return Context(&rt, &lib, reg.runtimeOwner(kDocumentOwner));
+  return reg
+      .addRuntimeOwner(kDocumentOwner, StructId::of(kDocumentStruct), [data]() { return static_cast<void *>(data); })
+      .status();
+}
+
+/* Kits in dependency order, then strict: from here on a registration outside a kit is refused. */
+Context makeContext(Runtime &rt, Library &lib, Root &root)
+{
+  ubertopo::topo::register_column_types(); /* process-wide, outside the Runtime's registries */
+  CDCC_CHECK(rt.kits().add(dcc::ubertopo_kit()).ok(), "forgedcc: loading the kit ubertopo");
+  KitDef def(kHostKit);
+  def.version(1)
+      .uiName("forgedcc")
+      .description("The document: its scene, its complexes and what forgedcc adds to them.")
+      .dependency("ubertopo", 1)
+      .registerFn([&root](Runtime &r) { return registerHost(r, root); });
+  CDCC_CHECK(rt.kits().add(std::move(def)).ok(), "forgedcc: loading the kit forgedcc");
+  CDCC_CHECK(rt.kits().unownedCount() == 0, "forgedcc: something was registered outside every kit");
+  rt.kits().setStrict();
+  return Context(&rt, &lib, rt.ext<ApiRegistry>().runtimeOwner(kDocumentOwner));
 }
 
 } // namespace

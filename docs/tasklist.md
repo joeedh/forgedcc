@@ -90,12 +90,11 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   doesn't use kits yet. Nothing was needed to take the pin, since a host that isn't strict behaves as before.
   - What changes: `apiCatalog`'s JSON gains a top-level `kits` and `kit` on each struct and command (forgedcc
     compares no catalog text); `Runtime::validateAll()` fails while a kit scope is open or a kit is loading or failed.
-  - Then, in `host.cc`'s `makeContext`: the root struct, root owner and what forgedcc registers become the kit
-    `forgedcc` (coredcc's `register*` calls inside it still open `core` scopes, so they stay `core`'s).
-  - UberTopo is loaded through its `KitDef`, `rt.kits().add(ubertopo::dcc::ubertopo_kit())`, instead of
-    `register_complex` (supplied in UberTopo `e26425f`, 2026-12-02).
-  - `forEachUnowned` lists what is left; then `rt.kits().setStrict()`.
-  - The host declares `addHostFeature("forgedcc.gpu")` before loading kits when a device exists.
+  - **Done in C3 step 1 (2026-12-03):** `host.cc`'s `makeContext` loads `ubertopo_kit()`, then the kit `forgedcc`
+    (the root struct and owner; coredcc's `register*` calls inside it open `core` scopes, so they stay `core`'s),
+    checks that nothing is unowned, and calls `setStrict()`. `tests/host/test_host.cc` (`host_kits`) checks it.
+  - Not done: `addHostFeature("forgedcc.gpu")`. The device is made on the first render, after the kits load, and no
+    kit needs the feature yet.
   - C3's blocks are a kit of their own from the start; a part that needs the GPU is its own kit with
     `.needs("forgedcc.gpu")`.
 - **Render geometry, coredcc `0e21e24`** (forge-planner, 2026-12-03; A3's G1 full fills and G2 changed runs; CI

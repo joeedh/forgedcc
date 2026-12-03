@@ -13,6 +13,15 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# The document host (C3 step 1): its kits. No GPU.
+add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)
+coredcc_target_flags(forgedcc_host_tests)
+foreach(_case kits)
+  add_test(NAME host_${_case} COMMAND forgedcc_host_tests ${_case})
+  set_tests_properties(host_${_case} PROPERTIES LABELS forgedcc TIMEOUT 60)
+endforeach()
+
 # The render world and the test meshes (C2 step 2): no GPU.
 add_executable(forgedcc_render_world_tests render/test_render_world.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_render_world_tests PRIVATE forgedcc_render)
