@@ -1,7 +1,7 @@
 # C2: The offscreen PBR renderer on webgpu.h, with Dawn
 
-- Status: in progress: steps 1 to 7 done (2026-12-02, "Progress" below). Draft 2, revised after one pressure test
-  (record at the end).
+- Status: done (2026-12-02): "Outcome" below; each step's record is in "Progress". Draft 2, revised after one
+  pressure test (record at the end).
 - Date: 2026-12-01.
 - Strategy: coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`:
   - §8 "Renderer": offscreen first, a render world, basic PBR, extra outputs;
@@ -22,6 +22,39 @@ mapping. One fixed material per object: C3 brings material, light and camera blo
 
 Not in C2: the window and the page path (milestone 4), overlays (coredcc's DrawList, with the window), a render
 thread, transparency, textures on materials (C4).
+
+## Outcome (2026-12-02)
+- **The goal is met, except the HDR picture.** `forgedcc::render(host, settings)` under plain Node draws a
+  document's scene on WARP or the GPU. It writes the sRGB PNG, linear depth and world normals as PFM, and the ids
+  as raw `uint32` with a viewing PNG. It returns the id table, the counts, the times and the warnings. The
+  optional HDR picture (PFM) isn't written; it is a few lines when someone needs it.
+- **PBR as §8 lists it:** metallic-roughness GGX checked against C++ shading to about 1e-3, a sun with a 3×3 PCF
+  shadow, up to 16 point lights, image-based lighting by the split sum (equirect to cube, a GGX-prefiltered cube,
+  SH9 irradiance), 4× MSAA, ACES (Hill's fit) with Reinhard for tests.
+- **The renderer's rules hold, counted** (step 8): an unchanged frame writes nothing and encodes nothing; one
+  moved object writes its slot only. A camera turned about its position writes only the view. A mesh edit
+  sends its changed range. Membership and growth re-encode only the lists they touch. A failed material program
+  draws with the fixed material and is reported. A destroyed mesh never reaches a submit.
+- **Times** (step 10, 1024²): a cold frame is about 1.1 s on WARP and 0.7 to 1.6 s on the RTX 5050, most of it
+  the renderer starting. After that, 31 to 82 ms a frame on WARP and 7 to 16 ms on the GPU, for 1 to 1,000
+  boxes. The risks about WARP's speed and IBL on WARP didn't happen.
+- **Checked on:** WARP and the RTX 5050 at every step, clang and MSVC, and S3's whole run in Debug (323 tests
+  at step 9). CI ran each step's push.
+- **Departures**, each recorded in its step:
+  - The renderer and its device live for the process and are never destroyed. Each document drops its own
+    cache (step 9).
+  - In C++ the function is `renderDocument`, because `forgedcc::render` is the namespace; scripts see
+    `forgedcc::render` (step 9).
+  - Lists are culled whole by their union bounds, so a list with one object in view draws all of its objects.
+  - Each document makes its scene when it is made, outside the history (step 9).
+  - The split-sum lookup table is 128² from 1024 samples; against 65,536 samples it is off by up to 1.1e-2 at the
+    grazing column (step 6).
+- **What it leaves for later:** C3's material, light and camera blocks (camera and lights come from the render
+  call's settings until then); C4's shading networks (the program hook is in place); the render-geometry
+  capability in place of the complex's source (A3, then B3); cascaded shadows; the window and the page path
+  (milestone 4).
+- **For the strategy** (sent to forge-planner): "For forge-planner" below, and the outcome's points about §8's
+  ownership, the script API and the times.
 
 ## What exists, and what doesn't (survey of coredcc `4283674` and UberTopo `95a3b1f`)
 - **The evaluated scene** gives every object's world transform:
