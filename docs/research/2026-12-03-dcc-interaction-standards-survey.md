@@ -1,7 +1,7 @@
 # Survey: interaction behaviour standards in 3D DCC and CAD apps
 
 Date: 2026-12-03. Apps: Blender, Maya, Unreal Engine editor, Fusion (360), Onshape.
-Audience: forgedcc Track D (path.ux), and anyone deciding which interaction contracts the forgedcc shell must provide.
+Purpose: reference for later design work. It makes no recommendations for forgedcc.
 
 ## 0. Method and confidence
 - Each claim is tagged by evidence:
@@ -56,8 +56,8 @@ Audience: forgedcc Track D (path.ux), and anyone deciding which interaction cont
 - Filters appear contextually in sketches, assemblies and drawings. [?]
 
 ### 2.6 Takeaways
-- A shared **selection-set abstraction** (set, active, lead) with the same verbs across editors is the Blender standard. Maya and CAD apps instead filter by type.
-- CAD apps bind selection to a command input slot; DCCs bind it to an implicit "current selection". forgedcc needs both: the input-slot form is how a tool declares what it needs.
+- Blender's standard is a shared selection set (set, active) with the same verbs across editors. Maya and the CAD apps instead filter by type.
+- CAD apps bind selection to a command input slot; DCCs bind it to an implicit "current selection".
 
 ## 3. Modes and tool slots
 ### 3.1 Blender
@@ -92,8 +92,8 @@ Audience: forgedcc Track D (path.ux), and anyone deciding which interaction cont
 
 ### 3.6 Takeaways
 - Three patterns: **global mode** (Blender, UE), **mask/context** (Maya), **document type** (Fusion, Onshape).
-- Only Blender and UE give each mode its own remembered tool and tool-settings object. If path.ux wants Blender-like behaviour, modes need a first-class "tool state record".
-- UE's Accept/Cancel tool lifecycle matches CAD dialogs and could unify them with Blender's modal operators.
+- Only Blender and UE give each mode its own remembered tool and tool-settings object.
+- UE's Accept/Cancel tool lifecycle resembles CAD dialogs and Blender's modal operators.
 
 ## 4. Operators, redo and the "last command" idea
 - **Blender** [K]:
@@ -116,7 +116,7 @@ Audience: forgedcc Track D (path.ux), and anyone deciding which interaction cont
 
 ### Takeaways
 - Two families: **operator replay** (Blender: only the last op is live) and **parametric history** (Fusion, Onshape: all ops are live; Maya in a node-graph form).
-- A host that wants both needs commands that carry typed, serialisable parameters and a re-runnable pre-state. coredcc's command/Status model is the natural base [K, not checked against coredcc here].
+- Supporting both needs commands that carry typed, serialisable parameters and a re-runnable pre-state.
 
 ## 5. Menus, radial menus, shortcuts, search
 - **Blender** [K]:
@@ -156,23 +156,9 @@ Audience: forgedcc Track D (path.ux), and anyone deciding which interaction cont
 - **Onshape** [K]: browser tabs per tab type; fixed side lists.
 
 ### Takeaways
-- Interchangeable editors (Blender) make the "every editor shares selection and keymap behaviour" promise possible. CAD apps avoid the problem by having few editors.
+- Interchangeable editors (Blender) are what make "every editor shares selection and keymap behaviour" possible. CAD apps avoid the problem by having few editors.
 
-## 8. Implications for forgedcc (proposals, not decisions)
-- Treat these as contracts path.ux should offer, in rough priority:
-  1. **Selection sets** with set/active/lead, one verb set, and per-editor adapters. (Blender)
-  2. **Mode records** that own tool state and tool settings, restored on switch. (Blender, UE)
-  3. **Command parameters as data**, re-runnable, backing both Adjust Last Operation and parametric redo. (Blender, Fusion, Onshape)
-  4. **Accept/Cancel tool lifecycle** for interactive tools. (UE, CAD)
-  5. **Menus and radial menus as data**, with command search and per-command shortcuts. (Blender, Maya)
-  6. **Shading / overlay / gizmo** as three separate display toggles, with per-class show flags. (Blender, UE)
-  7. **Scripting parity**: every UI action is a command a script can issue and an Info log can echo. (Blender, Maya)
-- Open questions for the owner:
-  - Is the target closer to Blender (operator replay) or Fusion (parametric history)? That decision shapes section 4.
-  - Does the shell need free docking (Unreal) or is Blender's tiling enough?
-  - Which of these belong in coredcc (command model) rather than path.ux? Per CLAUDE.md that is a request to `forge-planner`.
-
-## 9. Sources
+## 8. Sources
 - Blender brush assets: https://code.blender.org/2024/07/brush-assets-is-out/ ; manual "Manage Brushes": https://docs.blender.org/manual/en/4.3/sculpt_paint/brush/brush_management.html ; community feedback: https://devtalk.blender.org/t/brush-assets-feedback/35498
 - Fusion selection and priority filters: https://help.autodesk.com/cloudhelp/ENU/Fusion-Model/files/SLD-SELECTION.htm ; https://help.autodesk.com/cloudhelp/ENU/Fusion-Model/files/SLD-SELECTION-PRIORITY-FILTERS.htm
 - Fusion timeline: https://help.autodesk.com/cloudhelp/ENU/Fusion-Assemble/files/ASM-TIMELINE.htm ; interface: https://help.autodesk.com/cloudhelp/ENU/Fusion-GetStarted/files/GS-THE-FUSION-INTERFACE.htm ; marking menu: https://www.autodesk.com/products/fusion-360/blog/quick-tip-marking-menu/ ; Edit in Place: https://help.autodesk.com/cloudhelp/ENU/Fusion-Assemble/files/ASM-EDIT-IN-PLACE-SUPPORTED-COMMANDS.htm

@@ -21,4 +21,4 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 
 ## Research
 - [S4 survey: sculptcore's GPU layer](research/2026-12-01-s4-sculptcore-gpu-survey.md): what exists, with file and line.
-- [Survey: DCC and CAD interaction standards](research/2026-12-03-dcc-interaction-standards-survey.md): selection, modes and tool slots, last-operation recall, menus, overlays and window management in Blender, Maya, Unreal, Fusion and Onshape; each claim tagged by evidence.
+- [Survey: DCC and CAD interaction standards](research/2026-12-03-dcc-interaction-standards-survey.md): selection, modes and tool slots, last-operation recall, menus, overlays and window management in Blender, Maya, Unreal, Fusion and Onshape; each claim tagged by evidence. No forgedcc recommendations.
