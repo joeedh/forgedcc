@@ -12,7 +12,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | done (Outcome in the plan): passes; NW.js step open; owner accepted the times |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
-| C3 | Neutral material, light and camera blocks | §4, §6 | A1 (on coredcc `2f98aab`) | todo; a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below |
+| C3 | Neutral material, light and camera blocks | §4, §6 | A1 (on coredcc `2f98aab`) | todo; a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
@@ -98,6 +98,20 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   - The host declares `addHostFeature("forgedcc.gpu")` before loading kits when a device exists.
   - C3's blocks are a kit of their own from the start; a part that needs the GPU is its own kit with
     `.needs("forgedcc.gpu")`.
+- **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
+  scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
+  started; no date, as it waits on one more pressure test the owner will call.
+  - One absence value, `Undefined` (no null pointer); `Optional` on any kind; a command input is required unless
+    it has an explicit default (`defaultSet_`; implicit ones like `""` or `0` don't count) or is Optional.
+  - **Now, for C3:** decide for each Pointer property and command input whether it may be empty, and declare it
+    so (the plan's §4.2 and §4.3). Nothing enforces it until O3.
+  - From O1, TypeScript reads an empty pointer as `undefined` and writes take `null`.
+  - **O3 enforces it and breaks hosts that haven't decided each def.** UberTopo fixes its own and pins a coredcc
+    with O3 first; then forgedcc pins both and fixes its defs. Until UberTopo has pinned, stay on a coredcc from
+    before O3 (configure's `UBERTOPO_COREDCC_TAG` check already holds forgedcc to UberTopo's). coredcc-2 will
+    announce O3 before it lands.
+  - forgedcc's defs today: one Pointer, the root's `scene` (`host.cc`), which is always set, so not Optional.
+    forgedcc registers no commands; `addBoxAt` runs UberTopo's `newObject`, whose inputs are UberTopo's.
 
 ## Process
 - Plans go in `docs/plans/`, are committed, and are pressure-tested by a fresh agent before work starts.
