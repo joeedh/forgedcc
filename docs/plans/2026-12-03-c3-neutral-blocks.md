@@ -1,6 +1,6 @@
 # C3: neutral material, light and camera blocks (2026-12-03)
 
-Status: v2, after one pressure test (§10). Waiting on the owner's answers to §8. Strategy §4, §6, §14 Track C
+Status: v2, after one pressure test (§10); the owner answered §8 (2026-12-03). Ready to build. Strategy §4, §6, §14 Track C
 step 3.
 
 ## 1. Problem
@@ -299,6 +299,10 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
 - Animated values: strategy §6, milestone 6.
 
 ## 8. Questions for the owner
+**Answered (owner, 2026-12-03): all four as recommended.** Neutral blocks below the host (strategy §16, open
+decision 1, is decided; forge-planner told); the kit's id is `render`; photometric units; a material on the
+object's slot, else the data block's.
+
 1. **Strategy §16, open decision 1:** do materials, lights and cameras become neutral blocks below the host?
    The strategy recommends yes and C3 assumes it.
 2. **The kit's id:** `render` (recommended; its structs read `render.Material`, `render.Light`) or another.

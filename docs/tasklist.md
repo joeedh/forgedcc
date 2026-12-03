@@ -12,7 +12,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | done (Outcome in the plan): passes; NW.js step open; owner accepted the times |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
-| C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | pressure-tested once (v2); waiting on the owner's four questions (§8); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
+| C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
@@ -110,6 +110,10 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   - A native implementer puts `version` and `fill` on the struct that already answers `Spatial` for its type.
   - At C4: active attributes (coredcc `docs/plans/2026-12-03-a3b-active-attributes.md`); a bare `uv` resolves to
     the block's active set at each update.
+  - coredcc `5225514` (G3): a script object type may carry the capability itself, so `geometryOwner` can return
+    the object. Next, G5: MikkTSpace tangents, with `attributeSource(i)`, `tangentConflicts(i)` (worth showing in
+    the render report) and `tangentFallback(i)`; asking for `tangent` needs `uv` and `normal` too.
+    `RenderMesh` has no tangents yet, so nothing in `validate` conflicts.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
   started; no date, as it waits on one more pressure test the owner will call.
