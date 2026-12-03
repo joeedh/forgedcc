@@ -716,6 +716,17 @@ unit normals meet `validate`'s 1e-4; meshes are already keyed by the carrying bl
   mesh with `ObjectEval::dataWorld()`, which coredcc's comment says will gain an offset of the data that the
   object's own `state.world` won't have. Say which of the two applies to an object's own geometry.
 
+**Answered, coredcc `6fd6220` (forge-planner, 2026-12-03):** all four are in the plan.
+- A grown tail is marked as runs in `changedPositions()`, every attribute's list and `changedIndices()` (§3.5).
+- A block's own bounds are widened to float, and every position written in that fill must lie inside them or the
+  update fails; positions the fill didn't write aren't checked again (§3.3).
+- A report of only an attribute the caller didn't ask for leaves `changed()` false (§3.5).
+- An object's own geometry is in the data's space, placed with `dataWorld()`, like its `Spatial` bounds and its
+  `OverlayDrawable`; a future data offset applies to it too (§3.1).
+- Still open before G1: attribute names may become a role plus an optional set name (`uv:detail`,
+  `tangent:detail`) instead of the four fixed names, for shading networks with several UV sets (C4). Waiting on
+  the owner.
+
 forgedcc's own work when the extractor moves onto `GeometryBuffers` (not for forge-planner):
 - The cache writes a mesh's runs onto whatever version it holds. That is safe now, since every mesh is a whole
   rebuild. With runs, `RenderMesh` must carry the version they are relative to, and the cache must write
