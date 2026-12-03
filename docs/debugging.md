@@ -75,3 +75,16 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   touch it afterwards; then rebuild.
 - **How to spot it next time:** a result that contradicts the source. Before debugging it, check that the
   object file is newer than the source, or add a print and see whether it appears.
+
+### A new block made by a command has the previous call's values
+- **Symptom:** in C3 step 3, `render.material.new(name='Steel' metallic=1.0)` right after
+  `render.material.new(name='Red' baseColor=(0.8, 0.05, 0.05))` made a red metal; the picture showed a dark red box
+  where a grey metal was expected.
+- **Cause:** coredcc's `invoke` fills inputs the call didn't give from the command's last-used values
+  (`LastUsedStore`), and only then from their defaults. Every input of a top-level command is remembered unless
+  its def has `PropAccess::NotRemembered` (or is a Pointer or a Collection).
+- **Fix:** inputs that describe a block being made are `NotRemembered`, so what a call leaves out is the default
+  (`kits/renderkit/src/material.cc`). Remembering is right for an operator's settings (an extrude's distance), not
+  for the values of a new thing.
+- **How to spot it next time:** a value that depends on what ran before. Run the same call in a fresh document; or
+  read `commandDefaults["<command>"]` on the root, which shows what the next call would take.

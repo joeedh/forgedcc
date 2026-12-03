@@ -18,6 +18,7 @@ Status registerAll(Runtime &rt)
     CDCC_TRY(clients.add(kClient).status());
   }
   CDCC_TRY(detail::registerMaterial(rt));
+  CDCC_TRY(detail::registerSlot(rt));
   return Status();
 }
 

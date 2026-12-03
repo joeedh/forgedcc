@@ -190,3 +190,38 @@ test('render: the object carries the complex frame origin', {skip: gpu}, () => {
   const expected = (8 * Math.sqrt(106)) / 9
   assert.ok(Math.abs(depth - expected) < 0.05, `depth ${depth}, expected ${expected}`)
 })
+
+/* C3 step 3 (docs/plans/2026-12-03-c3-neutral-blocks.md): materials of the kit `render`, made and assigned by
+ * commands. A red material on one box, a metal on the other box's mesh; then an edit of the red's color sends
+ * that one object's bytes to the GPU and nothing else. */
+test('render: materials from commands; a color edit writes one object', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const host = (ctx as unknown as {__host: Host}).__host
+  ok(fd.addBoxAt(host, 'a', 1, 0, 0, 0))
+  ok(fd.addBoxAt(host, 'b', 1, 1.5, 0, 0))
+  const red = cdcc.invoke(ctx, "render.material.new(name='Red' baseColor=(0.8, 0.05, 0.05))").material as cdcc.Ref
+  const steel = cdcc.invoke(ctx, "render.material.new(name='Steel' metallic=1.0 roughness=0.25)").material as cdcc.Ref
+  const a = cdcc.get(ctx, 'scene.objects[0]') as cdcc.Ref
+  const meshB = cdcc.get(ctx, 'scene.objects[1].data') as cdcc.Ref
+  assert.ok(a instanceof cdcc.Ref && meshB instanceof cdcc.Ref)
+  cdcc.invoke(ctx, `render.material.assign(target='${a.text}' material='${red.text}')`)
+  cdcc.invoke(ctx, `render.material.assign(target='${meshB.text}' material='${steel.text}')`)
+  assert.equal(cdcc.get(ctx, 'materials.length'), 2)
+
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-materials-'))
+  using s = settings(256, 192)
+  s.displayPath = join(dir, 'materials.png')
+  using first = rendered(renderer()(host, s))
+  assert.deepEqual(Array.from(first.ids()), [1, 2])
+  using same = rendered(renderer()(host, s))
+  assert.equal(same.objectsWritten, 0)
+
+  cdcc.set(ctx, 'materials["Red"].baseColor', [0.1, 0.2, 0.9])
+  using edited = rendered(renderer()(host, s))
+  assert.equal(edited.objectsWritten, 1, 'only the object drawn with the edited material')
+  assert.equal(edited.meshesBuilt, 0)
+  const keep = process.env.FORGEDCC_RENDER_OUT
+  if (keep) copyFileSync(s.displayPath, join(keep, 'render-materials.png'))
+  rmSync(dir, {recursive: true, force: true})
+})

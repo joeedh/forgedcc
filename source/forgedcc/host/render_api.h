@@ -61,7 +61,13 @@ struct RenderSettings {
   litestl::util::string environmentPath;
   double environmentIntensity = 1.0;
 
+  /** Multiplies the picture after it is lit, in the settings' relative light units (as in C2). */
   double exposure = 1.0;
+  /**
+   * The exposure, as EV100, for photometric values from the document: an emissive material's nits (C3). 15 is a
+   * sunny day. They are multiplied by `1 / (1.2 · 2^ev100)` before they reach the GPU.
+   */
+  double ev100 = 15.0;
   /** "aces" or "reinhard". */
   litestl::util::string toneMap = "aces";
   /** 1 or 4. */

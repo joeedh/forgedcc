@@ -25,6 +25,9 @@ inline constexpr const char *kClient = "render";
 inline constexpr const char *kMaterialType = "render.Material";
 inline constexpr const char *kMaterialStruct = "render.Material";
 inline constexpr const char *kNewMaterialCommand = "render.material.new";
+inline constexpr const char *kMaterialSlotType = "render.MaterialSlot";
+inline constexpr const char *kMaterialSlotStruct = "render.MaterialSlot";
+inline constexpr const char *kAssignMaterialCommand = "render.material.assign";
 
 /**
  * A material's values: the metallic-roughness core that glTF, Unreal and forgedcc's renderer share.
@@ -44,13 +47,29 @@ struct Material {
   litestl::util::Vector<coredcc::BlockEntry> unread;
 };
 
+/**
+ * An attachment on an object, or on object data: the material it is drawn with. The reference is OptStrong, so it
+ * reads empty while the material is deleted and comes back with an undo. One material per slot until per-face
+ * materials (the plan's §3.4).
+ */
+struct MaterialSlot {
+  coredcc::RefCell material{coredcc::RefKind::OptStrong};
+};
+
 /** The kit's manifest. */
 coredcc::KitDef kit();
 
 /** Adds `materials` (by name) to a host's root struct. Call before registering the root. */
 void addRootMembers(coredcc::ApiStruct &root);
 
-/** The material of a block of type render.Material, or null for any other block. */
+/** The material of a Live block of type render.Material, or null for any other block. */
 const Material *materialOf(const coredcc::Library &lib, coredcc::BlockHandle h);
+
+/**
+ * The material block an object is drawn with: its own slot's, else its data block's (`data` may be null), else a
+ * null handle, which means the host's default. A slot whose material was deleted counts as empty.
+ */
+coredcc::BlockHandle assignedMaterial(const coredcc::Library &lib, coredcc::BlockHandle object,
+                                      coredcc::BlockHandle data);
 
 } // namespace renderkit

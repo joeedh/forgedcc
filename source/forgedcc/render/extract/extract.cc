@@ -5,9 +5,12 @@
 #include "coredcc/scene/evaluated.h"
 #include "coredcc/scene/scene.h"
 
+#include "renderkit/renderkit.h"
+
 #include "litestl/util/alloc.h"
 
 #include <cmath>
+#include <cstdio>
 
 namespace forgedcc::render::extract {
 
@@ -16,6 +19,54 @@ using coredcc::Library;
 using coredcc::Status;
 using coredcc::StatusCode;
 using litestl::util::Vector;
+
+float exposureScale(double ev100)
+{
+  return float(1.0 / (1.2 * std::exp2(ev100)));
+}
+
+namespace {
+
+/* A value in [lo, hi]: one outside is clamped, one that isn't a number is `fallback`; either is reported. */
+float drawable(float v, float lo, float hi, float fallback, const char *what, const char *material,
+               ExtractCounts *counts)
+{
+  if (v >= lo && v <= hi) {
+    return v;
+  }
+  const float drawn = std::isfinite(v) ? (v < lo ? lo : hi) : fallback;
+  char text[256];
+  snprintf(text, sizeof(text), "Material '%s': its %s, %g, is outside %g to %g; drew it as %g.", material, what,
+           double(v), double(lo), double(hi), double(drawn));
+  counts->warnings.append(litestl::util::string(text));
+  return drawn;
+}
+
+/* The render material of `block` (a render.Material), or the default for a null handle. */
+RenderMaterial materialFor(const Library &lib, BlockHandle block, float exposure, ExtractCounts *counts)
+{
+  RenderMaterial out;
+  const renderkit::Material *m = renderkit::materialOf(lib, block);
+  if (m == nullptr) {
+    return out;
+  }
+  const char *name = lib.get(block)->name().c_str();
+  const renderkit::Material def;
+  for (int c = 0; c < 3; c++) {
+    out.baseColor[c] = drawable(m->baseColor[c], 0.0f, 1.0f, def.baseColor[c], "base color", name, counts);
+  }
+  out.metallic = drawable(m->metallic, 0.0f, 1.0f, def.metallic, "metallic", name, counts);
+  out.roughness = drawable(m->roughness, 0.0f, 1.0f, def.roughness, "roughness", name, counts);
+  const float strength =
+      drawable(m->emissionStrength, 0.0f, 3.0e38f, def.emissionStrength, "emission strength", name, counts);
+  for (int c = 0; c < 3; c++) {
+    out.emission[c] = drawable(m->emission[c], 0.0f, 1.0f, def.emission[c], "emission color", name, counts) *
+                      strength * exposure;
+  }
+  return out;
+}
+
+} // namespace
 
 Extractor::Extractor()
 {
@@ -40,7 +91,8 @@ BlockHandle Extractor::objectOf(uint32_t id) const
   return h;
 }
 
-Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCounts *counts)
+Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCounts *counts,
+                          const ExtractOptions &options)
 {
   *counts = ExtractCounts();
   if (!ctx.scene()) {
@@ -53,6 +105,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   const Vector<BlockHandle> &handles = scene->evaluatedObjects();
 
   litestl::util::Map<uint64_t, int> used;
+  litestl::util::Map<uint64_t, RenderMaterial> materials;
   world->objects.clear();
   for (size_t i = 0; i < results.size(); i++) {
     const coredcc::ObjectEval &e = results[i];
@@ -120,6 +173,14 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     o.mesh = meshId;
     o.world = Mat4d::fromColumns(static_cast<const double *>(e.dataWorld()));
     o.source = objectKey;
+    /* Each material is converted, and reported, once a frame. */
+    const BlockHandle material = renderkit::assignedMaterial(lib, handles[int(i)], e.data);
+    const RenderMaterial *seen = materials.lookup_ptr(material.computeHash());
+    if (seen == nullptr) {
+      materials.insert(material.computeHash(), materialFor(lib, material, options.exposure, counts));
+      seen = materials.lookup_ptr(material.computeHash());
+    }
+    o.material = *seen;
     world->objects.append(o);
     counts->objects++;
   }

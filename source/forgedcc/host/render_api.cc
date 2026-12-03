@@ -231,7 +231,12 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   coredcc::Context &ctx = h.context();
 
   render::extract::ExtractCounts ec;
-  r.status = st->extractor.extract(ctx, &st->world, &ec);
+  render::extract::ExtractOptions eo;
+  eo.exposure = render::extract::exposureScale(settings.ev100);
+  r.status = st->extractor.extract(ctx, &st->world, &ec, eo);
+  for (const string &w : ec.warnings) {
+    r.warningList.append(w);
+  }
   if (r.status.ok()) {
     r.status = setView(*st, settings);
   }
@@ -344,6 +349,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, environmentPath);
     BIND_STRUCT_MEMBER(st, environmentIntensity);
     BIND_STRUCT_MEMBER(st, exposure);
+    BIND_STRUCT_MEMBER(st, ev100);
     BIND_STRUCT_MEMBER(st, toneMap);
     BIND_STRUCT_MEMBER(st, samples);
     BIND_STRUCT_MEMBER(st, displayPath);

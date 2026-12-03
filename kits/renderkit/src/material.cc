@@ -297,9 +297,13 @@ Status registerMaterial(Runtime &rt)
   CommandDef cmd(kNewMaterialCommand);
   cmd.uiName("New Material")
       .description("Makes a material. It is kept, and saved, until you delete it, whether or not anything uses it.")
-      .input(PropertyDef::stringProp("name").defaultValue(PropValue::ofString("Material")).uiName("Name"));
-  for (const PropertyDef &d : memberDefs()) {
-    cmd.input(d);
+      .input(PropertyDef::stringProp("name")
+                 .defaultValue(PropValue::ofString("Material"))
+                 .uiName("Name")
+                 .access(PropAccess::NotRemembered));
+  /* Not remembered: a material made without a color is the default grey, not the last material's color. */
+  for (PropertyDef d : memberDefs()) {
+    cmd.input(std::move(d.access(PropAccess::NotRemembered)));
   }
   cmd.output(PropertyDef::pointerProp("material", StructId()).uiName("Material"));
   return addNativeCommand<NewMaterial>(rt, std::move(cmd)).status();

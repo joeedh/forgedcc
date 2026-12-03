@@ -298,6 +298,26 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
 - Mutants caught: no FakeUser (the save test finds no material after the load); a redo that does nothing (the
   material doesn't come back).
 
+### Step 3, done (2026-12-03)
+- `kits/renderkit/src/slot.cc`: `render.MaterialSlot` (payload version 1, one reference; `onDuplicate = Copy`) and
+  `render.material.assign`. With no slot on the target it attaches one through `attachUndo` (the sub-command's undo
+  and redo are the whole of it); with one, it writes the reference and keeps the old and new ids.
+  `renderkit::assignedMaterial(lib, object, data)` gives the material block.
+- **The extractor** (`render/extract/extract.cc`) gives each drawn object its assigned material, each material
+  converted once a frame. A value out of range is drawn clamped, one that isn't a number as the default, and
+  either is a warning in `ExtractCounts::warnings`, which `forgedcc::render` adds to the result's warnings.
+  Emission is `emission × emissionStrength × exposure`, with `ExtractOptions::exposure` from the new
+  `RenderSettings.ev100` (default 15).
+- **Found while testing:** coredcc remembers a command's inputs, so a second `render.material.new` without a color
+  took the first one's (`docs/debugging.md`). The command's value inputs are `NotRemembered`.
+- Tests: `renderkit_assign` (bare Runtime: an object's slot set, changed, undone, redone; a material refused as a
+  target; a deleted material reads empty until undone; an empty material empties the slot; inputs not remembered);
+  `render_extract_materials` (UberTopo boxes: default, mesh slot, object slot winning, emptied; NaN and 2 drawn as
+  0.5 and 1 with two warnings; 1.2 · 2¹⁵ nits at EV100 15 gives an emission of 1); the smoke test's materials case
+  (two boxes, materials made and assigned from script; an unchanged frame writes nothing; a color edit writes one
+  object). The picture: `c:/dev/artifacts/render-materials_forgedcc_forgedcc-1_2026-12-03.png`.
+- S3 native-clang-debug: 334 of 334.
+
 ## 6. Claims this design depends on
 1. A kit in its own static library and include root can register block types, attachment types, structs and
    commands with only coredcc's headers, and load into a Runtime with no forgedcc code.

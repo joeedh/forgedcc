@@ -4,7 +4,8 @@
  * The extractor (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 2): fills a render world from a
  * document on the JS thread.
  * - Objects: the scene's members that the last evaluation found Ok, not hidden, with Live data a geometry source
- *   handles. Each is drawn with its `dataWorld()` and the fixed material.
+ *   handles. Each is drawn with its `dataWorld()` and the material the kit `render` assigns it (its own slot's,
+ *   else its data's, else the default; C3, docs/plans/2026-12-03-c3-neutral-blocks.md §3.4).
  * - Meshes: one per data block, made by its geometry source, and made again only when the source's version of
  *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh.
  * - Ids: each object keeps the id it was first given, from 1, for the life of the extractor; ids are not reused.
@@ -58,7 +59,20 @@ struct ExtractCounts {
   uint32_t objectsSkipped = 0;
   /** Faces left out of the meshes made this time. */
   uint32_t facesSkipped = 0;
+  /** What was drawn other than as the document says, for a person to read: a material value out of its range. */
+  litestl::util::Vector<litestl::util::string> warnings;
 };
+
+struct ExtractOptions {
+  /**
+   * Multiplies photometric values (an emission's nits, and from C3 step 4 the lights) before they reach the GPU:
+   * `1 / (1.2 · 2^EV100)`, the camera's exposure (the plan's §3.2).
+   */
+  float exposure = 1.0f;
+};
+
+/** The exposure scale of an EV100: `1 / (1.2 · 2^ev100)`. */
+float exposureScale(double ev100);
 
 class Extractor {
 public:
@@ -72,7 +86,8 @@ public:
    * Evaluates the Context's scene and brings @p world's meshes and objects up to date with it. The camera and
    * lights are left alone. FailedPrecondition without a scene.
    */
-  coredcc::Status extract(coredcc::Context &ctx, RenderWorld *world, ExtractCounts *counts);
+  coredcc::Status extract(coredcc::Context &ctx, RenderWorld *world, ExtractCounts *counts,
+                          const ExtractOptions &options = ExtractOptions());
 
   /** The object that id @p id was given to; a null handle for none. */
   coredcc::BlockHandle objectOf(uint32_t id) const;

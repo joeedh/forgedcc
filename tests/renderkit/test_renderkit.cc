@@ -3,14 +3,18 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save. Exits 0 on success, 1 on a failure. */
+ * Cases: kit, material, discard, save, assign. Exits 0 on success, 1 on a failure. */
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
 #include "coredcc/api/resolve.h"
+#include "coredcc/command/block_commands.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
 #include "coredcc/lib/io/library_io.h"
+#include "coredcc/scene/commands.h"
+#include "coredcc/scene/object.h"
+#include "coredcc/scene/scene.h"
 
 #include <cmath>
 #include <cstdio>
@@ -53,9 +57,15 @@ struct Bare {
   CommandExecutor ex{&rt, &history};
   Context ctx{load()};
 
-  Bare()
+  /* Without a scene, the library is empty: a load needs that. */
+  explicit Bare(bool withScene = true)
   {
     ctx.setExecutor(&ex);
+    if (withScene) {
+      Result<BlockHandle> scene = newScene(lib, "Scene");
+      CDCC_CHECK(scene.ok(), "a scene");
+      ctx.setScene(*scene);
+    }
   }
 
   /* The kits, in order, then strict; the Context's root is the kit `bare`'s. */
@@ -64,6 +74,7 @@ struct Bare {
     CDCC_CHECK(rt.kits().add(renderkit::kit()).ok(), "the kit render");
     KitDef host("bare");
     host.dependency(renderkit::kKitId, 1).registerFn([this](Runtime &r) {
+      CDCC_TRY(registerSceneCommands(r));
       ApiStruct s("bare.Root");
       renderkit::addRootMembers(s);
       CDCC_TRY(r.ext<ApiRegistry>().add(std::move(s)).status());
@@ -75,6 +86,30 @@ struct Bare {
     CDCC_CHECK(rt.kits().add(std::move(host)).ok(), "the kit bare");
     rt.kits().setStrict();
     return Context(&rt, &lib, rt.ext<ApiRegistry>().runtimeOwner("bare"));
+  }
+
+  /* The first Live block of `type` named `name`. */
+  BlockHandle named(const char *type, const char *name)
+  {
+    BlockHandle found;
+    lib.forEach([&](BlockHandle h, const Datablock &d) {
+      if (!found && d.type() == TypeId::of(type) && d.state() == BlockState::Live &&
+          strcmp(d.name().c_str(), name) == 0)
+      {
+        found = h;
+      }
+    });
+    return found;
+  }
+  /* Runs `id` with pointer inputs, each a block or null. */
+  Status run(const char *id, std::initializer_list<std::pair<const char *, BlockHandle>> pointers)
+  {
+    const CommandDef *def = rt.ext<CommandRegistry>().find(id);
+    PropertyBag in = def->newInputs();
+    for (const auto &[name, h] : pointers) {
+      CDCC_TRY(in.set(name, h ? coredcc::detail::pointerTo(lib, h) : PropValue()));
+    }
+    return ex.run(ctx, *def, std::move(in)).status();
   }
 
   BlockHandle only()
@@ -176,7 +211,7 @@ void testSave()
     }
     bytes = std::move(saved).value();
   }
-  Bare b;
+  Bare b(false);
   if (!checkOk(loadLibrary(b.ctx, std::span<const uint8_t>(bytes.data(), size_t(bytes.size()))).status(),
                "loading")) {
     return;
@@ -186,6 +221,56 @@ void testSave()
   CHECK(m != nullptr && m->unread.size() == 1 && strcmp(m->unread[0].name.c_str(), "sheen") == 0);
   printf("saved %lld bytes; unread entries after load: %lld\n", (long long)bytes.size(),
          m ? (long long)m->unread.size() : -1LL);
+}
+
+/* Assigned to an object, changed, undone and redone; refused for a block that isn't an object or object data; a
+ * deleted material reads as empty until the delete is undone. */
+void testAssign()
+{
+  Bare b;
+  if (!checkOk(invoke(b.ctx, "core.object.new(name='A')").status(), "an object") ||
+      !checkOk(invoke(b.ctx, "render.material.new(name='Red' baseColor=(1.0, 0.0, 0.0))").status(), "Red") ||
+      !checkOk(invoke(b.ctx, "render.material.new(name='Steel' metallic=1.0)").status(), "Steel"))
+  {
+    return;
+  }
+  /* Inputs aren't remembered: Steel didn't get Red's color. */
+  CHECK(renderkit::materialOf(b.lib, b.named(renderkit::kMaterialType, "Steel"))->baseColor[0] == 0.8f);
+  const BlockHandle a = b.named(kObjectType, "A");
+  const BlockHandle red = b.named(renderkit::kMaterialType, "Red");
+  const BlockHandle steel = b.named(renderkit::kMaterialType, "Steel");
+  const renderkit::Material *r = renderkit::materialOf(b.lib, red);
+  const renderkit::Material *st = renderkit::materialOf(b.lib, steel);
+  auto on = [&]() { return renderkit::materialOf(b.lib, renderkit::assignedMaterial(b.lib, a, BlockHandle())); };
+  CHECK(on() == nullptr);
+
+  checkOk(b.run(renderkit::kAssignMaterialCommand, {{"target", a}, {"material", red}}), "assigning Red");
+  CHECK(on() == r && b.lib.hasAttachment(a, TypeId::of(renderkit::kMaterialSlotType)));
+  checkOk(b.run(renderkit::kAssignMaterialCommand, {{"target", a}, {"material", steel}}), "assigning Steel");
+  CHECK(on() == st);
+  checkOk(b.history.undo(b.ctx), "undoing Steel");
+  CHECK(on() == r);
+  checkOk(b.history.undo(b.ctx), "undoing Red");
+  CHECK(on() == nullptr && !b.lib.hasAttachment(a, TypeId::of(renderkit::kMaterialSlotType)));
+  checkOk(b.history.redo(b.ctx), "redoing Red");
+  CHECK(on() == r);
+  checkOk(b.history.redo(b.ctx), "redoing Steel");
+  CHECK(on() == st);
+
+  /* A material isn't an object or object data. */
+  const Status refused = b.run(renderkit::kAssignMaterialCommand, {{"target", red}, {"material", steel}});
+  printf("assigning to a material: %s\n", refused.toString().c_str());
+  CHECK(refused.code() == StatusCode::FailedPrecondition);
+
+  /* Deleted, the slot reads empty; the delete undone, it is back. */
+  checkOk(b.run(kDeleteBlockCommand, {{"block", steel}}), "deleting Steel");
+  CHECK(on() == nullptr);
+  checkOk(b.history.undo(b.ctx), "undoing the delete");
+  CHECK(on() == st);
+
+  /* An empty material empties the slot. */
+  checkOk(b.run(renderkit::kAssignMaterialCommand, {{"target", a}, {"material", BlockHandle()}}), "emptying");
+  CHECK(on() == nullptr);
 }
 
 } // namespace
@@ -202,11 +287,14 @@ int main(int argc, char **argv)
   else if (strcmp(which, "discard") == 0) {
     testDiscard();
   }
+  else if (strcmp(which, "assign") == 0) {
+    testAssign();
+  }
   else if (strcmp(which, "save") == 0) {
     testSave();
   }
   else {
-    printf("usage: forgedcc_renderkit_tests kit|material|discard|save\n");
+    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

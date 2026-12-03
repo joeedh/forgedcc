@@ -2,12 +2,16 @@
  *
  *   forgedcc_extract_tests <case>
  *
- * Cases: mesh, versions, objects. No GPU. Exits 0 on success, 1 on a failure. */
+ * Cases: mesh, versions, objects, materials. No GPU. Exits 0 on success, 1 on a failure. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/extract/extract.h"
 
+#include "renderkit/renderkit.h"
+
 #include "coredcc/api/resolve.h"
+#include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
+#include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/scene.h"
 
@@ -174,6 +178,100 @@ void testObjects()
   CHECK(f.world.validate().ok());
 }
 
+/* Runs `id` with pointer inputs, each a block or null. */
+Status runWith(coredcc::Context &ctx, const char *id,
+               std::initializer_list<std::pair<const char *, coredcc::BlockHandle>> pointers)
+{
+  const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(id);
+  coredcc::PropertyBag in = def->newInputs();
+  for (const auto &[name, h] : pointers) {
+    CDCC_TRY(in.set(name, h ? coredcc::detail::pointerTo(*ctx.library(), h) : coredcc::PropValue()));
+  }
+  return ctx.executor()->run(ctx, *def, std::move(in)).status();
+}
+
+coredcc::BlockHandle materialNamed(const coredcc::Library &lib, const char *name)
+{
+  coredcc::BlockHandle found;
+  lib.forEach([&](coredcc::BlockHandle h, const coredcc::Datablock &d) {
+    if (renderkit::materialOf(lib, h) && strcmp(d.name().c_str(), name) == 0) {
+      found = h;
+    }
+  });
+  return found;
+}
+
+/* The kit's slots (C3 step 3): the object's beats its data's beats the default; values out of range are drawn
+ * clamped and reported; emission in nits is exposed. */
+void testMaterials()
+{
+  Fixture f;
+  coredcc::Context &ctx = f.host.context();
+  if (!checkOk(addBoxAt(f.host, "a", 1.0, 0.0, 0.0, 0.0), "adding a") ||
+      !checkOk(addBoxAt(f.host, "b", 1.0, 3.0, 0.0, 0.0), "adding b") ||
+      !checkOk(coredcc::invoke(ctx, "render.material.new(name='Red' baseColor=(1.0, 0.0, 0.0))").status(), "Red") ||
+      !checkOk(coredcc::invoke(ctx, "render.material.new(name='Steel' metallic=1.0 roughness=0.2)").status(), "Steel"))
+  {
+    return;
+  }
+  const coredcc::Library &lib = *ctx.library();
+  const coredcc::BlockHandle red = materialNamed(lib, "Red"), steel = materialNamed(lib, "Steel");
+  if (!f.extract()) {
+    return;
+  }
+  const coredcc::Scene *scene = coredcc::activeScene(ctx);
+  const coredcc::BlockHandle objA = scene->evaluatedObjects()[0];
+  const coredcc::BlockHandle dataA = scene->results()[0].data;
+  const coredcc::BlockHandle dataB = scene->results()[1].data;
+  auto drawn = [&](int i) { return f.world.objects[i].material; };
+  /* Nothing assigned: C2's fixed material, which is the kit's default. */
+  CHECK(drawn(0).baseColor[0] == 0.8f && drawn(0).metallic == 0.0f && drawn(0).roughness == 0.5f);
+
+  /* A's mesh is red; B has nothing; A's own slot then wins with steel; emptied, A's mesh shows through. */
+  checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", dataA}, {"material", red}}), "Red on a's mesh");
+  if (!f.extract()) {
+    return;
+  }
+  CHECK(drawn(0).baseColor[0] == 1.0f && drawn(0).baseColor[1] == 0.0f && drawn(1).baseColor[0] == 0.8f);
+  checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", objA}, {"material", steel}}), "Steel on a");
+  checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", dataB}, {"material", red}}), "Red on b's mesh");
+  if (!f.extract()) {
+    return;
+  }
+  CHECK(drawn(0).metallic == 1.0f && std::fabs(drawn(0).roughness - 0.2f) < 1e-6f && drawn(1).baseColor[0] == 1.0f);
+  checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", objA}, {"material", coredcc::BlockHandle()}}),
+          "emptying a's slot");
+  if (!f.extract()) {
+    return;
+  }
+  CHECK(drawn(0).baseColor[0] == 1.0f && drawn(0).metallic == 0.0f);
+
+  /* A value the datapath would never write, put in by hand: drawn as the default, and reported. */
+  renderkit::Material *r = const_cast<renderkit::Material *>(renderkit::materialOf(lib, red));
+  r->roughness = std::nanf("");
+  r->metallic = 2.0f;
+  if (!f.extract()) {
+    return;
+  }
+  for (const litestl::util::string &w : f.counts.warnings) {
+    printf("warning: %s\n", w.c_str());
+  }
+  CHECK(drawn(0).roughness == 0.5f && drawn(0).metallic == 1.0f && f.counts.warnings.size() == 2);
+  CHECK(f.world.validate().ok());
+  r->roughness = 0.5f;
+  r->metallic = 0.0f;
+
+  /* 1.2 · 2^15 nits at EV100 15 is exactly 1. */
+  r->emissionStrength = float(1.2 * 32768.0);
+  extract::ExtractOptions options;
+  options.exposure = extract::exposureScale(15.0);
+  if (!checkOk(f.extractor.extract(ctx, &f.world, &f.counts, options), "extracting, exposed")) {
+    return;
+  }
+  printf("emission at EV100 15: %g\n", double(drawn(0).emission[0]));
+  CHECK(std::fabs(drawn(0).emission[0] - 1.0f) < 1e-5f && f.counts.warnings.size() == 0);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -188,8 +286,11 @@ int main(int argc, char **argv)
   else if (strcmp(which, "objects") == 0) {
     testObjects();
   }
+  else if (strcmp(which, "materials") == 0) {
+    testMaterials();
+  }
   else {
-    printf("usage: forgedcc_extract_tests mesh|versions|objects\n");
+    printf("usage: forgedcc_extract_tests mesh|versions|objects|materials\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
