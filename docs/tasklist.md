@@ -49,8 +49,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
     (Track D, when the window has undo).
 - **litestl master is at `c2b75dd`** (forge-planner, 2026-12-02), three commits after `ef4af79`. It reaches
   forgedcc only through UberTopo's gitlink, so moving it is ubertopo-1's step.
-  - `6571a5b`: `util/alloc` aborts when memory runs out, and `tryAlloc` returns null. At the pin, check whether
-    anything in forgedcc relies on an allocation returning null.
+  - `6571a5b`: `util/alloc` aborts when memory runs out, and `tryAlloc` returns null. Checked 2026-12-02: forgedcc
+    never calls `tryAlloc` and checks no `alloc::New` result for null, so nothing changes.
   - `d9acec7` and `c2b75dd`: WASM binding fixes (a descriptor cache per module; views refreshed after
     `LSTL_GetBindingInfo`). forgedcc has no WASM build.
 - **API change on UberTopo master `60bf334`, `5df372e`** (ubertopo-b7, 2026-12-02). A pin that includes it
