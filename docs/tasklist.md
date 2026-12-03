@@ -16,18 +16,21 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
-## For the next UberTopo pin
-- **`6319048` on `delegated-undo`** (ubertopo-1, 2026-12-02): complex blocks have coredcc `Spatial` and
-  `Invalidation`, so the scene sees their bounds. `EditCommand` notifies after live drag updates and failure exits.
-  C2's plan, "For ubertopo-1", says what it changes for C2.
-- **`e5ea2c3` on `delegated-undo`** (ubertopo-1, 2026-12-02): OQ-S3, decided by the owner. UberTopo puts the
-  frame origin into the object's transform: `ubertopo.complex.newObject` runs `core.object.new` with location =
-  the origin, and `ubertopo.Complex` is now a `coredcc.ObjectData`. Positions stay tile-local. The host makes its
-  objects with this command (C2 step 9), which checks a nonzero origin.
-- **`e26425f` on `delegated-undo`** (ubertopo-1, 2026-12-02): UberTopo's coredcc pin moves to master `b2b1d84`
-  (D3), past `2f98aab`'s kits, so taking this pin takes the coredcc pin with it ("For the next coredcc pin").
-  `ubertopo::dcc::ubertopo_kit()` (`dcc/complex_api.h`) is a `KitDef`, id `ubertopo`, version 1, whose
-  registration is `register_complex` (including `ubertopo.complex.newObject`). C2 step 9 pins this or later.
+## UberTopo `e26425f` (pinned 2026-12-02)
+- Taken with coredcc master `b2b1d84`, which it names as `UBERTOPO_COREDCC_TAG`; litestl stays `ef4af79`.
+- What it brings, from ubertopo-1:
+  - `6319048`: complex blocks have coredcc `Spatial` and `Invalidation`, so the scene sees their bounds.
+    `EditCommand` notifies after live drag updates and failure exits. C2's plan, "For ubertopo-1", says what this
+    changes for C2.
+  - `e5ea2c3`: OQ-S3, decided by the owner. `ubertopo.complex.newObject` runs `core.object.new` with the frame
+    origin as the location, and `ubertopo.Complex` is a `coredcc.ObjectData`. Positions stay tile-local. The host
+    makes its objects with this command in C2 step 9, which checks a nonzero origin.
+  - `e26425f`: `ubertopo::dcc::ubertopo_kit()` (`dcc/complex_api.h`), a `KitDef` with id `ubertopo`, version 1,
+    that registers `register_complex` ("For the next coredcc pin" below).
+- Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
+  - `native-clang-debug`, the whole S3 run: 289 of 289. That includes UberTopo's `test_dcc_build`, `_commands`,
+    `_guard` (its death cases ran), `_datapath` and `_spatial`. The label `long` was left out.
+  - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
@@ -46,15 +49,15 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `4283674` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (`61c573e`; configure checks it) |
-| UberTopo | `95a3b1f` | `delegated-undo` | the dcc adapter; no FP contraction under clang-cl, write guard AUTO |
+| coredcc | `b2b1d84` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `e26425f` (configure checks it); kits (A1) |
+| UberTopo | `e26425f` | `delegated-undo` | the dcc adapter, `Spatial`, `newObject` with the frame origin, `ubertopo_kit()` |
 | litestl | `ef4af79` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
 - **Kits (A1), coredcc `2f98aab`** (forge-planner, 2026-12-01; coredcc `docs/kits.md`, plan
-  `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). Nothing is needed to take the pin; a host that isn't
-  strict behaves as before.
+  `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). In the pin since `b2b1d84` (2026-12-02); the host
+  doesn't use kits yet. Nothing was needed to take the pin, since a host that isn't strict behaves as before.
   - What changes: `apiCatalog`'s JSON gains a top-level `kits` and `kit` on each struct and command (forgedcc
     compares no catalog text); `Runtime::validateAll()` fails while a kit scope is open or a kit is loading or failed.
   - Then, in `host.cc`'s `makeContext`: the root struct, root owner and what forgedcc registers become the kit
