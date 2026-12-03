@@ -16,6 +16,11 @@ All syntax below is **hypothetical** and exists to make semantics concrete.
   - Reading the UX code should reasonably tell a human or an LLM what the model says.
 - **Non-goals:** an authoring syntax; executing behaviour from the model; replacing path.ux's widgets; any decision about forgedcc's schedule.
 
+- **Decided (owner, 2026-12-03):**
+  - The closed predicate language (3.5) is enough for now; no arithmetic.
+  - Derived state is installed through a registering call that also emits the rule (option C, 3.5 and 6.2). Where a predicate cannot express the logic, the call takes an `opaque` function with declared reads.
+  - Checking derived disabled states is not a priority: other systems (`canRun`, refusals) already handle them. The checks that matter are guarantees that something is *never* disabled under stated conditions (3.5).
+
 ## 1. Reading of the sketch
 Kept, and why:
 - **A tree of described nodes** with `id`, `debugTag`, `llmNotes`, `roles`, `state`, `anchors`, `children`, `rules`. Matches how path.ux metadata hangs off widgets.
@@ -114,6 +119,21 @@ rule disable-when-wrong-mode
   - `require P`: an obligation (see protocols).
   - `forbid P`: the predicate must never hold.
 - Inline rules (on a node) and global rules (with a selector) are the same construct; only the scope differs.
+- **Who evaluates a derivation (decided):** the call that installs it also emits it, so there is one statement.
+```ts
+this.disabledWhen(not(isVariant("viewport.toolMode", "Select")));       // closed predicate: the runtime evaluates it, the model records it
+this.disabledWhen(opaque(() => canRunInContext(tool), { reads: ["scene.active", "viewport.toolMode"] }));
+```
+  - **`opaque(fn, {reads})`** runs the function at runtime. The model records only the declared `reads`, so the checker cannot evaluate the rule and reports it *unverified* and uncovered.
+  - Declared reads are checked at runtime in a debug mode: reading a state path not listed is reported, so the declaration cannot silently rot.
+- **Guarantees about enabled state:** the useful check is a `require` over a derived state, not the derivation itself.
+```text
+require  enabled on role route(select-all, button)  when  viewport.toolMode is Select and scene.hasObjects
+```
+  - Meaning: whenever the predicate holds, the node must not be disabled. A violation means a control is refusing in a state where it must work.
+  - It is checked on a snapshot using the node's *actual* `disabled` flag, so it works even when the disabling logic is opaque.
+  - The converse (`forbid enabled when P`) is available for controls that must refuse.
+  - A refusal's reason (path.ux `Refusal`) is recorded in snapshots, so a violation can say why the control refused.
 
 ### 3.6 Machines and input ownership
 ```text
@@ -210,6 +230,8 @@ class Viewport3D extends Editor {
 
 ### 6.2 Three levels of emission
 - **Automatic:** builders (`container.tool`, path-bound widgets) already carry the data path.ux meta tags hold: tool path, datapath, enabled, refusal. They emit nodes, roles and routes without extra author work.
+  - `c.tool(path)` installs the disabled state itself: `disabledWhen(opaque(() => toolCanRunInContext(path), { reads }))`, using the tool's own `canRun` and its refusal. An author writes no disabling code for ordinary tools; the model records that the state is opaque and what it reads.
+  - An author adds `disabledWhen` with a closed predicate only for state the model should see, or a `require enabled when ...` guarantee (3.5).
 - **Declared:** `implement`, `role`, `rule`, `family`, `machine` appear next to the code that satisfies them, in the same class, so reading the class reads the contract.
 - **Custom `describe()`:** returns nodes for things with no builder. It may only *add* nodes, roles and anchors; it cannot override what a builder emitted.
 
@@ -236,8 +258,9 @@ class Viewport3D extends Editor {
 | Tier | Example checks |
 |---|---|
 | **Static (schema)** | Unknown role, kind or state path; protocol obligations present; machine reachability and exits; shadowed hotkeys by layer order; two owners for one device in one state; total pick-layer order; gesture-only actions; every tool role enabled by some mode; every mode reachable and exitable; verbs declared without their capability |
-| **Snapshot** | Derived tags (e.g. `disabled`) match rules; selection ⊆ selectable; overlapping pickable anchors without resolved order; a family sample violating its declared kind; undeclared duplicate selection stores |
+| **Snapshot** | `require enabled when P` guarantees hold against the actual `disabled` flags; derived tags written with closed predicates match rules; selection ⊆ selectable; overlapping pickable anchors without resolved order; a family sample violating its declared kind; undeclared duplicate selection stores |
 | **Trace** | Hover and click resolve alike; cancel restores state; mode re-entry restores slots; ownership transfers follow declared machines; a press produced a decision from a declared rule |
+- Checking opaque disable logic is not a goal. Tool buttons are `unverified` for derivation by design; the guarantees in 3.5 are the checks that matter.
 - Reports separate `violated`, `proved` and `unverified`, and list **uncovered** handlers and controls so coverage cannot grow by wrapping unmodelled code.
 - Traces use the same node ids and rule ids as the schema, so a violation points at a declaration and a source line.
 
@@ -271,8 +294,8 @@ check  every route(select-all) has a hotkey    // from Selection: satisfied by h
 ## 9. Open questions
 1. **Surface syntax of the emitted text.** TS-flavoured generics (as the sketch) or a flatter form? Emission is by machine, so the choice is about LLM and human reading only, and canonical formatting.
 2. **Type-system power.** Do protocols need parametric kinds (`Selection<K>`) as a real generic mechanism, or is a template expanded before checking enough? Parametric roles (`toolmode(m)`) assume at least simple parameters.
-3. **Expression language.** Is the closed predicate form (3.5) enough, or do some surveyed rules need arithmetic (drag threshold, counts)? Facts computed by the host are the proposed escape.
-4. **Who evaluates `derive`.** Does the runtime evaluate derived tags from the model (single source of truth), or does the code compute them and the checker only compares? The first removes duplication, the second keeps the model descriptive.
+3. **Expression language.** Decided for now: the closed predicate form is enough. Revisit if a surveyed rule needs arithmetic; facts computed by the host remain the escape.
+4. **Who evaluates `derive`.** Decided: the installing call evaluates closed predicates and emits them; `opaque(fn, {reads})` covers the rest (3.5, 6.2). Remaining detail: how `reads` is verified in debug mode, and whether path.ux datapath observation supplies change notification for closed predicates.
 5. **Per-object modes and multi-object edit** (Blender). Needed in version 1?
 6. **Where the language implementation lives and in what language.** It must run headless in Node and inside forgedcc; path.ux (TS) is the likely host, with coredcc supplying kinds and commands. Any coredcc change is for `forge-planner`.
 7. **Snapshot cost on large scenes.** Sampling policy for families, and what an LLM actually needs from a 3D snapshot.
@@ -287,4 +310,5 @@ A fresh agent, given this file and the code but not the reasoning:
 - Registration-is-description can be added to path.ux's builders without breaking existing widgets, and `StdUXMeta` can emit nodes of this form. Verify against `ui_meta_tags.ts`, `ui_meta_walk.ts`, and the NodeEditor selection code.
 - Anchor families with layer and order give a total pick order for a viewport with gizmos, scene elements and widgets over it.
 - Emission of a 3D editor with 100k elements stays small with families and sampling.
+- A tool's `canRun` and refusal can be wrapped as `opaque(fn, {reads})` by `container.tool` with honest `reads`, and `require enabled when P` can be checked from the node's actual flag. Verify against path.ux `ToolOp.canRun`, `Refusal` and the meta walk.
 - A structural id scheme survives moves of a control between scopes (path.ux `widgetPath` does not).
