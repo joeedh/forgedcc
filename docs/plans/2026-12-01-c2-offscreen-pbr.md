@@ -735,6 +735,25 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     - It's coarse: `version()` also moves for writes that don't change the mesh (a face's `weight`). `Spatial`'s
       17 stamps are for granularity. For a renderer, `version()` is the right key until B3.
 
+## For ubertopo-ee
+Feedback on UberTopo's UV plan (`docs/plans/2026-12-02-uv-generation.md`, §4.3, `TessCache`), asked for on
+2026-12-02. C2's use of T(f) is temporary, until the render-geometry capability (A3, then B3).
+- **How C2 reads T(f) now** (`render/extract/complex_source.cc`): on the JS thread, `FaceTess::build` for every
+  live face with a fresh `Skeleton`, whenever `Complex::version()` changes. It uses `points()` (all corners, in
+  double), `triangles()` and `corner(t, i)`, and it counts faces whose `build()` is false as skipped. It reads none
+  of the cached copies (FrozenCaches, FaceGrid, FaceBvh).
+- **One shared `TessCache` would fit**, and would save rebuilding every face after any edit:
+  - **Partial updates:** a way to learn which faces changed since a stamp the reader keeps, so the renderer can
+    send only their vertex ranges. Even "these faces changed, or all of them" is enough.
+  - **Threads:** taking a copy on the JS thread and reading it on another thread later (a render thread, in
+    milestone 4) is the pattern. Shared `RcBuffer` pages suit that.
+  - **Staleness:** one stamp to compare with `!=` is enough.
+- **Status values:** `NoTess` and `Curved` matter to a renderer. A `Curved` face's T(f) is only an approximation of
+  what should be drawn, so it should be reported, not silently drawn flat. The face's normal (area-weighted, from
+  the triangles) would be useful next to the triangles, since every consumer that shades computes it.
+- **The corner → coedge map:** C2 doesn't need it. A future renderer that draws edges (wireframe, selection) would
+  use it.
+
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are
   measured on both.
