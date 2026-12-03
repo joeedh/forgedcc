@@ -20,6 +20,11 @@ target_include_directories(forgedcc_render PUBLIC "${PROJECT_SOURCE_DIR}/source"
 target_link_libraries(forgedcc_render PUBLIC coredcc_base)
 coredcc_target_flags(forgedcc_render)
 
+# The extractor (C2): the render world from a document's scene, with the complex's geometry source.
+add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/complex_source.cc)
+target_link_libraries(forgedcc_extract PUBLIC forgedcc_render ubertopo_dcc)
+coredcc_target_flags(forgedcc_extract)
+
 # The GPU code (S2, docs/plans/2026-12-01-s2-slang-wgsl-dawn.md): Dawn behind webgpu.h in
 # forgedcc_dawn.dll and Slang, both delay-loaded and loaded by full path (gpu/loader.h).
 if(FORGEDCC_GPU)
@@ -38,7 +43,12 @@ endif()
 
 # The renderer on the GPU (C2), with its shaders compiled into the binary.
 if(FORGEDCC_GPU)
-  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/passes.cc render/ibl.cc)
+  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/passes.cc render/ibl.cc
+    render/output/files.cc render/output/png.cc)
+  # stb_image_write (third_party/stb), vendored: its one translation unit has warnings off.
+  target_include_directories(forgedcc_renderer PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
+  set_source_files_properties(render/output/png.cc PROPERTIES COMPILE_OPTIONS "/W0;/WX-"
+    COMPILE_DEFINITIONS "_CRT_SECURE_NO_WARNINGS")
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_shaders FILES render/shaders/brdf.slang
     render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang render/shaders/post.slang
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang
@@ -49,7 +59,9 @@ endif()
 
 # forgedcc::gpuProbe in the image (S2 step 6): the spike library, and the GPU DLLs beside the addon.
 if(FORGEDCC_GPU)
-  target_link_libraries(forgedcc_host PUBLIC forgedcc_s2)
+  # forgedcc::render (C2 step 9): the process's renderer and each document's render state.
+  target_sources(forgedcc_host PRIVATE host/render_api.cc)
+  target_link_libraries(forgedcc_host PUBLIC forgedcc_s2 forgedcc_renderer forgedcc_extract)
   target_compile_definitions(forgedcc_host PRIVATE FORGEDCC_GPU=1)
   forgedcc_gpu_runtime(forgedcc_napi)
 endif()

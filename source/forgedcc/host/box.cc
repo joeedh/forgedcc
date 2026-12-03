@@ -1,8 +1,10 @@
-/* forgedcc::addBox (host.h): a cube complex through UberTopo's public Builder. Spike code
- * for S3; UberTopo's own primitives replace it (strategy §7). */
+/* forgedcc::addBox (host.h): a cube complex through UberTopo's public Builder, and its object in the scene. Spike
+ * code for S3 and C2; UberTopo's own primitives replace it (strategy §7). */
 #include "forgedcc/host/host.h"
 
+#include "coredcc/command/executor.h"
 #include "coredcc/lib/library.h"
+#include "coredcc/scene/commands.h"
 
 #include "ubertopo/dcc/complex_api.h"
 #include "ubertopo/ident/id.h"
@@ -21,6 +23,11 @@ namespace dcc = ubertopo::dcc;
 
 Status addBox(Host &h, const litestl::util::string &name, double size)
 {
+  return addBoxAt(h, name, size, 0.0, 0.0, 0.0);
+}
+
+Status addBoxAt(Host &h, const litestl::util::string &name, double size, double x, double y, double z)
+{
   if (!(size > 0)) {
     return Status::error(StatusCode::InvalidArgument, "a box's size must be positive");
   }
@@ -30,8 +37,8 @@ Status addBox(Host &h, const litestl::util::string &name, double size)
   topo::Builder<double> b;
   std::array<uint32_t, 8> v{};
   for (int i = 0; i < 8; i++) {
-    const int x = i & 1, y = (i >> 1) & 1, z = (i >> 2) & 1;
-    v[i] = b.vertex(ident::derive_generator(root, "v", x, y, z), {x * size, y * size, z * size});
+    const int cx = i & 1, cy = (i >> 1) & 1, cz = (i >> 2) & 1;
+    v[i] = b.vertex(ident::derive_generator(root, "v", cx, cy, cz), {cx * size, cy * size, cz * size});
   }
   /* Corner index bits are x | y << 1 | z << 2; each loop is counter-clockwise from outside. */
   const std::array<std::array<int, 4>, 6> faces = {{
@@ -53,6 +60,7 @@ Status addBox(Host &h, const litestl::util::string &name, double size)
   if (!b.build(k, br) || !br.ok()) {
     return Status::error(StatusCode::Internal, "the box's complex didn't build");
   }
+  k.frame.origin = litestl::math::double3(x, y, z);
   topo::RegionReport rr;
   if (!topo::build_regions(k, rr)) {
     return Status::error(StatusCode::Internal, "the box's regions didn't build");
@@ -66,7 +74,17 @@ Status addBox(Host &h, const litestl::util::string &name, double size)
     return blk.status();
   }
   lib.setFlag(*blk, BlockFlags::Root, true);
-  return Status();
+
+  /* Its object, placed at the frame's origin by UberTopo's command (OQ-S3). */
+  Context &ctx = h.context();
+  const CommandDef *def = ctx.runtime().ext<CommandRegistry>().find(dcc::kComplexNewObjectCommand);
+  if (def == nullptr) {
+    return Status::error(StatusCode::FailedPrecondition, "ubertopo.complex.newObject isn't registered");
+  }
+  PropertyBag in = def->newInputs();
+  CDCC_TRY(in.set("name", PropValue::ofString(nm)));
+  CDCC_TRY(in.set("data", coredcc::detail::pointerTo(lib, *blk)));
+  return ctx.executor()->run(ctx, *def, std::move(in)).status();
 }
 
 } // namespace forgedcc

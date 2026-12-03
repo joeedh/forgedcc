@@ -549,6 +549,75 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   mesh generation out of the signature, which kept a bundle on destroyed buffers and failed the queue submit
   (`mesh`, the vertex-only growth).
 
+### Step 9, done (2026-12-02)
+- **What's new:**
+  - **The document's scene:** each `forgedcc::Host` makes a scene named "Scene" when it's made, outside the
+    history, and it is the Context's. `addBox` now also makes the box's object with `ubertopo.complex.newObject`
+    (one undoable step). `addBoxAt(h, name, size, x, y, z)` sets the complex's frame origin first, so the object
+    is placed there and the positions stay tile-local.
+  - **The extractor** (`render/extract/`): evaluates the scene and fills the render world.
+    - Objects: members that evaluated Ok, not hidden, whose Live data a geometry source handles, drawn with
+      `dataWorld()` and the fixed material.
+    - Ids: from 1, kept for the extractor's life and never reused. A RenderObject's source is its object's
+      handle.
+    - Meshes: one per data block, made again when the source's version moves.
+    - `GeometrySource` is the interface the render-geometry capability (A3, B3) will have. The complex's source
+      makes T(f) for every live face, with the face's vertices its own and the area-weighted normal. It reports
+      faces that don't triangulate as skipped.
+  - **"Frame all"** (`render/view.h`, `frameAll`): fits the sphere around the bounds, with a 5% margin, to the
+    narrower field of view (or the orthographic height). It looks from `kFrameFrom` (front, right, above), and
+    the clip planes hold the sphere.
+  - **Output files** (`render/output/`): the picture as an opaque sRGB PNG (`stb_image_write` 1.16, vendored in
+    `third_party/stb`, its translation unit compiled with warnings off); depth and normals as PFM; ids as a raw
+    `uint32` file and a viewing PNG.
+  - **`forgedcc::render(host, settings)`** (`host/render_api.h`):
+    - In C++ it is `renderDocument`, because `forgedcc::render` is the namespace; scripts see `forgedcc::render`.
+    - Scripts make the settings with `construct('forgedcc::RenderSettings')`. Every member has a default, and
+      `lookFrom(eye, target)` sets an explicit camera.
+    - The result: the status, the adapter, the counts (the frame's and the extractor's), the times (extract,
+      render, write, total), the id table (`ids()`, `objectOf(id)`), `idAt`, `depthAt` and the warnings (the
+      frame's problems and Dawn's log since the last render).
+    - The process's renderer is made on the first render, with `FORGEDCC_ADAPTER` (`warp` by default, or
+      `hardware`). Each document keeps its render state: the extractor, the world and the cache.
+- **Tests:**
+  - `render_extract_mesh`, `_versions` and `_objects` (no GPU):
+    - the box at (100, −50, 20) is 24 vertices and 12 triangles with tile-local positions in [0, 2], and its
+      object's matrix carries the origin;
+    - every normal is an axis pointing out, and every triangle winds with it;
+    - a second extract builds nothing, and a face weight set through `setValueUndo` builds the mesh again;
+    - a second object gets id 2 and the first keeps 1;
+    - a hidden object is left out with its mesh; shown again, it has its id back.
+  - `render_world_frame`: for both projections and both aspects, all 8 corners are inside the image and the
+    clip range, and the largest is 0.69 to 0.93 of the half-size.
+  - `forgedcc_smoke`, two new cases under plain Node:
+    - A box framed at 256×192: the id table is `[1]`, naming the scene's object. The box's id is at the
+      centre and 0 at the corners. The PNG has the PNG signature, and the raw ids are 256·192·4 bytes. A second
+      render builds no mesh, encodes no bundle and uploads 0 bytes.
+    - With an explicit camera on the far box at (100, −50, 20) and a second box at the origin: the far box is
+      at the centre, and the depth there is 8·√106/9 (within 0.05).
+  - Both pass on WARP and on the RTX 5050 (`FORGEDCC_ADAPTER=hardware`). On WARP the first render takes 1.1 to
+    1.3 s, with its pipelines, the IBL and the lookup table; the second, 15 ms.
+  - Images: `render-box-{warp,rtx5050}_…` and `render-box-ids-…` in `c:/dev/artifacts`.
+  - `render_extract_mesh` also checks the scene's bounds against the extracted mesh's. coredcc rounds its world
+    box outward by a few ulps (99.999999999999815 for 100), so the check is containment within 1e-9.
+  - S3 in Debug: 323 of 323. MSVC: the 48 render tests and the 6 smoke cases pass.
+- **Breaks caught:** an extractor that drops the object's matrix fails the origin case: the far box isn't at
+  the centre.
+- **Found:**
+  - **A list is culled whole,** so a box outside the view, in the same list as one inside it, is drawn too. That
+    is the design, and the test says so; cutting lists by space is later work.
+  - **A complex is written only through an `EditCommand`** (`setValueUndo`), and moving one vertex of the box
+    makes its faces non-planar, which UberTopo refuses. The test changes a face's weight instead.
+  - **A stale object file** kept a deliberate break alive after it was restored (`docs/debugging.md`).
+- **Departures from the plan:**
+  - **The renderer and its device are never destroyed.** A document's render state may outlive any point at
+    which they could go, and the DLLs stay loaded anyway. Each document drops its own cache.
+  - **The tone-mapped HDR picture isn't written** (the goal's "optionally the HDR picture (PFM)"); depth, normals
+    and ids are.
+  - **`Complex::version()` doesn't follow the geometry store** (UberTopo's `complex.h`: "version() itself ignores
+    the store"). An edit that only interns into the store wouldn't rebuild the mesh. `Spatial` uses its own 17
+    stamps. The render-geometry capability (A3) should give one version for this.
+
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
   swapped for it:
@@ -585,6 +654,12 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   - When coredcc builds its reserved `dataMatrix`, the origin moves there, so children aren't shifted by it.
   - Corrects 6077353, which recorded the answer as "added in the tiles" from a short note.
   - Step 9 checks that a complex with a nonzero origin renders and bounds at its world position.
+  - **Checked in step 9:** `render_extract_mesh` finds the scene's bounds for the box at (100, −50, 20) equal to
+    the extracted mesh's world bounds, and the Node smoke test renders it at its world position.
+- **A question from step 9 (not blocking):** `Complex::version()` ignores the geometry store ("version() itself
+  ignores the store", `topo/complex.h`), and `Spatial` keys its cache on 17 stamps instead. C2 rebuilds a
+  complex's mesh when `version()` moves. Can an edit change what T(f) gives without moving `version()`? If it
+  can, which stamp should a renderer key on until the render-geometry capability (B3) gives one?
 
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are

@@ -1,0 +1,96 @@
+#pragma once
+
+/** \file
+ * The extractor (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 2): fills a render world from a
+ * document on the JS thread.
+ * - Objects: the scene's members that the last evaluation found Ok, not hidden, with Live data a geometry source
+ *   handles. Each is drawn with its `dataWorld()` and the fixed material.
+ * - Meshes: one per data block, made by its geometry source, and made again only when the source's version of
+ *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh.
+ * - Ids: each object keeps the id it was first given, from 1, for the life of the extractor; ids are not reused.
+ *   The source of a RenderObject is its object's handle (`computeHash()`).
+ * - Camera and lights are left as they are: the caller sets them (C3 gives them blocks).
+ */
+
+#include "forgedcc/render/world.h"
+
+#include "coredcc/api/context.h"
+#include "coredcc/lib/block.h"
+
+#include "litestl/util/map.h"
+
+namespace forgedcc::render::extract {
+
+/**
+ * Meshes for one type of data block. C2 has one, for UberTopo's complex; the render-geometry capability (A3, then
+ * UberTopo's B3) replaces it, with this shape.
+ */
+class GeometrySource {
+public:
+  virtual ~GeometrySource() = default;
+  /** Whether it makes meshes for @p block, a Live block. */
+  virtual bool handles(const coredcc::Library &lib, coredcc::BlockHandle block) const = 0;
+  /** The version of @p block's geometry: the mesh is made again when it changes. */
+  virtual uint64_t version(const coredcc::Library &lib, coredcc::BlockHandle block) const = 0;
+  /**
+   * Fills @p mesh's positions, normals and indices, in the data's space, and says how many faces were left out
+   * (as ones that don't triangulate) in @p skipped.
+   */
+  virtual coredcc::Status build(const coredcc::Library &lib, coredcc::BlockHandle block, RenderMesh *mesh,
+                                uint32_t *skipped) = 0;
+};
+
+/**
+ * UberTopo's complex (`ubertopo.Complex` of double): a mesh of T(f) for every live face, each face's vertices its
+ * own, with the face's normal. The normal is the normalized sum of its triangles' cross products, which T(f)
+ * winds with the face's front, so it is area-weighted and thin triangles don't spoil it. Positions are
+ * tile-local, as the complex stores them: the object's matrix carries the frame's origin. The version is
+ * `Complex::version()`.
+ */
+GeometrySource *newComplexSource();
+
+/** What one extract() did. */
+struct ExtractCounts {
+  uint32_t objects = 0;
+  /** Meshes made again this time. */
+  uint32_t meshesBuilt = 0;
+  /** Objects left out: hidden, failed, or with data no source handles. */
+  uint32_t objectsSkipped = 0;
+  /** Faces left out of the meshes made this time. */
+  uint32_t facesSkipped = 0;
+};
+
+class Extractor {
+public:
+  /** With the complex's source. */
+  Extractor();
+  ~Extractor();
+  Extractor(const Extractor &) = delete;
+  Extractor &operator=(const Extractor &) = delete;
+
+  /**
+   * Evaluates the Context's scene and brings @p world's meshes and objects up to date with it. The camera and
+   * lights are left alone. FailedPrecondition without a scene.
+   */
+  coredcc::Status extract(coredcc::Context &ctx, RenderWorld *world, ExtractCounts *counts);
+
+  /** The object that id @p id was given to; a null handle for none. */
+  coredcc::BlockHandle objectOf(uint32_t id) const;
+
+private:
+  struct MeshEntry {
+    GeometrySource *source = nullptr;
+    uint64_t sourceVersion = 0;
+    uint64_t version = 0;
+  };
+
+  litestl::util::Vector<GeometrySource *> sources_;
+  /* By the data block's handle (computeHash()). */
+  litestl::util::Map<uint64_t, MeshEntry> meshes_;
+  /* By the object's handle; and back. */
+  litestl::util::Map<uint64_t, uint32_t> ids_;
+  litestl::util::Map<uint32_t, uint64_t> objects_;
+  uint32_t nextId_ = 1;
+};
+
+} // namespace forgedcc::render::extract

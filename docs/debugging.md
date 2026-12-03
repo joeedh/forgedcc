@@ -63,3 +63,15 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** find where the failing pixel's neighbours change in the 1-sample image. Pixels on
   one row or column at a silhouette are an edge that the test didn't exclude. Solve for the edge's row
   analytically before suspecting the rasterizer.
+
+### A deliberate break is still in the binary after the file was restored
+- **Symptom:** in C2 step 9, after a deliberate break in `render/extract/extract.cc` was put back, a new test
+  still saw the broken behaviour (an identity matrix). A debug print added to the same file then showed the
+  right values, and the failure went away.
+- **Cause:** the file was restored with PowerShell's `Copy-Item` from a backup. `Copy-Item` keeps the backup's
+  modification time, which is older than the object file, so Ninja saw nothing to rebuild and kept the broken
+  object. Every binary built from it, `forgedcc.node` included, was still the broken one.
+- **Fix:** restore with something that writes the file anew (`cp` without `-p`, `[IO.File]::WriteAllText`), or
+  touch it afterwards; then rebuild.
+- **How to spot it next time:** a result that contradicts the source. Before debugging it, check that the
+  object file is newer than the source, or add a print and see whether it appears.

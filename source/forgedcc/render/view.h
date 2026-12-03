@@ -45,4 +45,15 @@ struct Ray {
 /** The ray in the world through the point (@p x, @p y) of the image, in pixels. */
 Ray pixelRay(const RenderCamera &camera, uint32_t width, uint32_t height, double x, double y);
 
+/** The direction "frame all" looks from by default: in front, to the right and above (z is up). */
+constexpr double kFrameFrom[3] = {1.0, -1.4, 0.9};
+
+/**
+ * "Frame all": places @p camera, keeping its projection and field of view, so the sphere around @p bounds fills
+ * the image of @p width by @p height pixels with a margin of 5%. It looks at the sphere's centre from the
+ * direction @p from (not zero), with z as near up as it can be, and its clip planes hold the sphere. Empty
+ * bounds are taken as the unit sphere at the origin.
+ */
+void frameAll(RenderCamera *camera, const Bounds3d &bounds, uint32_t width, uint32_t height, const double3 &from);
+
 } // namespace forgedcc::render

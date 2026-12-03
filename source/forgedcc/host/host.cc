@@ -25,7 +25,12 @@
 #include <functional>
 
 #ifdef FORGEDCC_GPU
+#  include "forgedcc/host/render_api.h"
 #  include "gpu_probe.h"
+#else
+namespace forgedcc {
+static void destroyRenderState(RenderState *) {}
+} // namespace forgedcc
 #endif
 
 namespace forgedcc {
@@ -124,9 +129,13 @@ public:
   {
     ctx.setExecutor(&ex);
     ctx.setTools(&tools);
+    Result<BlockHandle> scene = newScene(lib, "Scene");
+    CDCC_CHECK(scene.ok(), "forgedcc: making the document's scene");
+    ctx.setScene(*scene);
   }
   ~HostParts()
   {
+    destroyRenderState(render);
     tools.shutdown(ctx);
     ctx.setTools(nullptr);
     history.clear();
@@ -140,6 +149,8 @@ public:
   CommandExecutor ex{&rt, &history};
   Context ctx;
   ToolManager tools{rt};
+  /* Goes first: its GPU resources don't depend on the rest. */
+  RenderState *render = nullptr;
 };
 
 Host::Host() : parts_(litestl::alloc::New<HostParts>("forgedcc::HostParts")) {}
@@ -152,6 +163,11 @@ Host::~Host()
 Context &Host::context()
 {
   return parts_->ctx;
+}
+
+RenderState *&Host::renderState()
+{
+  return parts_->render;
 }
 
 const litestl::binding::types::Struct<Host> *Host::defineBindings()
@@ -185,8 +201,10 @@ litestl::binding::BindingManager *manager()
     BIND_FUNCTION(mgr, "forgedcc::newDocument", forgedcc::newDocument, MARGS()).returnsOwned();
     BIND_FUNCTION(mgr, "forgedcc::context", forgedcc::context, MARGS("h"));
     BIND_FUNCTION(mgr, "forgedcc::addBox", forgedcc::addBox, MARGS("h", "name", "size"));
+    BIND_FUNCTION(mgr, "forgedcc::addBoxAt", forgedcc::addBoxAt, MARGS("h", "name", "size", "x", "y", "z"));
 #ifdef FORGEDCC_GPU
     addGpuBindings(mgr);
+    addRenderBindings(mgr);
 #endif
     mgr->validate();
   }

@@ -114,4 +114,42 @@ Ray pixelRay(const RenderCamera &camera, uint32_t width, uint32_t height, double
   return r;
 }
 
+void frameAll(RenderCamera *camera, const Bounds3d &bounds, uint32_t width, uint32_t height, const double3 &from)
+{
+  double3 centre(0.0, 0.0, 0.0);
+  double radius = 1.0;
+  if (!bounds.empty()) {
+    double3 half;
+    for (int i = 0; i < 3; i++) {
+      centre[i] = (bounds.min[i] + bounds.max[i]) * 0.5;
+      half[i] = (bounds.max[i] - bounds.min[i]) * 0.5;
+    }
+    radius = sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
+    /* A point or a degenerate box still gets a view of some size. */
+    const double scale = sqrt(centre[0] * centre[0] + centre[1] * centre[1] + centre[2] * centre[2]);
+    radius = radius > 1e-6 * (1.0 + scale) ? radius : 1e-3 * (1.0 + scale);
+  }
+  radius *= 1.05;
+  const double aspect = double(width) / double(height);
+  const double len = sqrt(from[0] * from[0] + from[1] * from[1] + from[2] * from[2]);
+  const double3 dir(from[0] / len, from[1] / len, from[2] * (1.0 / len));
+  double distance;
+  if (camera->projection == Projection::Perspective) {
+    /* The sphere fits the narrower of the two fields of view. */
+    const double halfY = camera->fovY * 0.5;
+    const double halfX = atan(tan(halfY) * aspect);
+    distance = radius / sin(halfY < halfX ? halfY : halfX);
+  }
+  else {
+    camera->orthoHeight = 2.0 * radius * (aspect < 1.0 ? 1.0 / aspect : 1.0);
+    distance = 2.0 * radius;
+  }
+  const double3 eye(centre[0] + dir[0] * distance, centre[1] + dir[1] * distance, centre[2] + dir[2] * distance);
+  const bool vertical = fabs(dir[2]) > 0.999;
+  camera->world = lookAt(eye, centre, vertical ? double3(0.0, 1.0, 0.0) : double3(0.0, 0.0, 1.0));
+  const double nearest = distance - radius;
+  camera->nearClip = nearest > distance * 1e-3 ? nearest * 0.5 : distance * 1e-3;
+  camera->farClip = (distance + radius) * 1.5;
+}
+
 } // namespace forgedcc::render

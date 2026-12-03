@@ -19,6 +19,7 @@ struct BindingManager;
 namespace forgedcc {
 
 class HostParts;
+struct RenderState;
 
 /**
  * One document, owning in destruction order everything it needs:
@@ -27,7 +28,9 @@ class HostParts;
  * - a Library, a LinearHistory, a CommandExecutor and a ToolManager;
  * - a Context whose root is the runtime owner `document`, of the struct `forgedcc.Document`,
  *   with the members `scene`, `complexes` (the complex blocks, by name), `commandDefaults`,
- *   `toolSettings`, `evaluated` and `driverGraphs`.
+ *   `toolSettings`, `evaluated` and `driverGraphs`;
+ * - a scene named "Scene", the Context's (C2), made outside the history;
+ * - with the GPU, its render state: the extractor's ids and meshes, and the renderer's cache.
  */
 class Host {
 public:
@@ -37,6 +40,8 @@ public:
   Host &operator=(const Host &) = delete;
 
   coredcc::Context &context();
+  /** What forgedcc::render keeps for this document (host/render_api.h); null until the first render. */
+  struct RenderState *&renderState();
 
   static const litestl::binding::types::Struct<Host> *defineBindings();
 
@@ -51,9 +56,15 @@ coredcc::Context *context(Host &h);
 /**
  * Adds a complex block named @p name: an axis-aligned cube of edge @p size with a corner at
  * the origin, its regions built, and the face column `weight` (0) that the datapath exposes.
- * The block is a root, so the collector keeps it. Spike code: primitives are UberTopo's.
+ * The block is a root, so the collector keeps it. Its object, of the same name, is made in the document's scene
+ * with `ubertopo.complex.newObject`, as one undoable step. Spike code: primitives are UberTopo's.
  */
 coredcc::Status addBox(Host &h, const litestl::util::string &name, double size);
+/**
+ * The same, with the complex's frame origin at (@p x, @p y, @p z): the positions stay tile-local, and the object
+ * is placed at the origin, so the box's corner is there in the world.
+ */
+coredcc::Status addBoxAt(Host &h, const litestl::util::string &name, double size, double x, double y, double z);
 
 /** coredcc's bindings and forgedcc's, built on first use. */
 litestl::binding::BindingManager *manager();

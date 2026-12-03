@@ -485,10 +485,53 @@ void caseShadow()
 }
 } // namespace
 
+/* "Frame all" (C2 step 9): every corner of the bounds is inside the image and between the clip planes, and the
+ * box isn't small in it, for both projections and both aspects. */
+void caseFrame()
+{
+  Bounds3d b;
+  b.add(double3(100.0, -50.0, 20.0));
+  b.add(double3(102.0, -48.0, 23.0));
+  const uint32_t sizes[][2] = {{128, 96}, {96, 128}};
+  for (int ortho = 0; ortho < 2; ortho++) {
+    for (const auto &size : sizes) {
+      RenderCamera c;
+      c.projection = ortho ? Projection::Orthographic : Projection::Perspective;
+      frameAll(&c, b, size[0], size[1], double3(kFrameFrom[0], kFrameFrom[1], kFrameFrom[2]));
+      CHECK(c.validate().ok());
+      const ViewMatrices v = viewMatrices(c, size[0], size[1]);
+      double largest = 0.0;
+      bool inside = true;
+      for (int i = 0; i < 8; i++) {
+        const double3 p((i & 1) ? b.max[0] : b.min[0], (i & 2) ? b.max[1] : b.min[1], (i & 4) ? b.max[2] : b.min[2]);
+        const double r[4] = {p[0] - v.origin[0], p[1] - v.origin[1], p[2] - v.origin[2], 1.0};
+        double clip[4];
+        for (int row = 0; row < 4; row++) {
+          clip[row] = 0.0;
+          for (int k = 0; k < 4; k++) {
+            clip[row] += v.viewProjection.at(row, k) * r[k];
+          }
+        }
+        const double x = clip[0] / clip[3], y = clip[1] / clip[3], z = clip[2] / clip[3];
+        inside = inside && clip[3] > 0.0 && fabs(x) <= 1.0 && fabs(y) <= 1.0 && z >= 0.0 && z <= 1.0;
+        largest = fmax(largest, fmax(fabs(x), fabs(y)));
+      }
+      printf("frame %s %ux%u: largest corner %.3f of the half-size\n", ortho ? "ortho" : "persp", size[0], size[1],
+             largest);
+      CHECK(inside);
+      CHECK(largest > 0.5);
+    }
+  }
+  /* No bounds: the unit sphere at the origin. */
+  RenderCamera c;
+  frameAll(&c, Bounds3d(), 64, 64, double3(1.0, 0.0, 0.0));
+  CHECK(c.validate().ok() && fabs(c.world.point(double3(0, 0, 0))[1]) < 1e-12);
+}
+
 int main(int argc, char **argv)
 {
   if (argc != 2) {
-    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view|shadow>\n");
+    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view|shadow|frame>\n");
     return 1;
   }
   const char *name = argv[1];
@@ -509,6 +552,9 @@ int main(int argc, char **argv)
   }
   else if (strcmp(name, "shadow") == 0) {
     caseShadow();
+  }
+  else if (strcmp(name, "frame") == 0) {
+    caseFrame();
   }
   else {
     printf("no case \"%s\"\n", name);

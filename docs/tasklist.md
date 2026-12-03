@@ -11,7 +11,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S3 | [One native image as a `.node`](plans/2026-12-01-s3-one-native-image.md) | §5, §14 C1 | — | done; CI green on all three presets |
 | S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | done (Outcome in the plan): passes; NW.js step open; owner accepted the times |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
-| C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | in progress: steps 1 to 8 done (gpu/, render world, main pass, prepass, shadowed sun, image-based lighting, MSAA and ACES, the cache and bundle rules), 2026-12-02 |
+| C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | in progress: steps 1 to 9 done (gpu/, render world, main pass, prepass, shadowed sun, image-based lighting, MSAA and ACES, the cache and bundle rules, the scene and `forgedcc::render`), 2026-12-02 |
 | C3 | Neutral material, light and camera blocks | §4, §6 | A1 (on coredcc `2f98aab`) | todo; a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below |
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
@@ -37,6 +37,16 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   rolls forward); litestl stays `ef4af79`. UberTopo's suite passes there: 83 of 83 in Release, and 82 of 82 in
   Debug without `test_daylit_road`. Not needed now, since `e26425f` with `b2b1d84` still works; take this one at
   the next move.
+- **Newer: `31fed32` on `delegated-undo`** (ubertopo-1, 2026-12-02), with coredcc `82c9899`; litestl stays
+  `ef4af79`. Release 83 of 83, Debug 82 of 82 without `test_daylit_road`. Take this one instead of `20a316f`.
+  - Datapath-undo D0 to D6 are done (D7 deferred).
+  - Slider drags on a complex: `ubertopo.complex.drag` (Interactive, input `block`). Call `beginInteractive` when
+    the drag starts and `coredcc::writeInteractive(ctx, path, value)` each tick (any paths of that complex; all
+    are kept). Commit on release and cancel on Escape: one undo step per drag. `ubertopo_kit()` registers it.
+  - Undo and redo check every `EditCommand` first. A complex whose history was lost (an outside write, a cleared
+    journal, an uncommanded commit) makes undo return ok with a notice (`history.lastNotice()`) and a barrier,
+    instead of failing and clearing the journal. A host's undo UI shows `lastNotice()` when it isn't empty
+    (Track D, when the window has undo).
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the

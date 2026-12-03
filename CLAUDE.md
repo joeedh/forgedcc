@@ -65,7 +65,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `renderer.h` the GPU frame (its passes in `passes.cc`), `cache.h` the GPU copies with the draw lists and bundles, `shaders/` its Slang (compiled into the binary), `testing/` the test meshes.
   `tests/render/` (`ctest -L render`): the world's tests need no GPU; the renderer's run on WARP and hardware,
   against `reference.cc`, the shading again in C++.
-- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer.
+  `render/extract/`: the extractor (a document's scene as a render world, and the complex's geometry source);
+  `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
+- `source/forgedcc/host/render_api.h`: `forgedcc::render` for scripts, the process's renderer and each document's
+  render state. `tests/render/test_extract.cc`: the extractor, without a GPU.
+- `third_party/stb/`: `stb_image_write.h`, vendored, for PNG output only.
+- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box.
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`.
 
 ### Build and test

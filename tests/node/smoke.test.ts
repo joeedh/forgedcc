@@ -1,10 +1,16 @@
 /**
  * S3's smoke test (docs/plans/2026-12-01-s3-one-native-image.md): forgedcc.node in plain Node,
- * through coredcc's TS layer, editing an UberTopo complex by datapath with undo and redo.
+ * through coredcc's TS layer, editing an UberTopo complex by datapath with undo and redo; and C2's
+ * renders of the document's scene.
  */
 import assert from 'node:assert/strict'
+import {copyFileSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
 import {createRequire} from 'node:module'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {test} from 'node:test'
+
+import {getBindingBackend} from '@litestl/typescript-runtime'
 
 import * as cdcc from 'coredcc-script'
 import {Session, type Context} from 'coredcc-script'
@@ -78,4 +84,109 @@ test('the GPU: Slang to WGSL, run on a WARP device in Node', {skip: shaders ? fa
   assert.ok(/\npassed\n$/.test(report), report)
   assert.match(report, /Microsoft Basic Render Driver \(vendor 0x1414/)
   assert.match(report, /forgedcc_dawn\.dll from .*forgedcc_dawn\.dll/)
+})
+
+/* C2 step 9 (docs/plans/2026-12-01-c2-offscreen-pbr.md): forgedcc::render under plain Node, on WARP unless
+ * FORGEDCC_ADAPTER says otherwise. Bound only with FORGEDCC_GPU, so its types are declared here. */
+interface RenderSettings extends Disposable {
+  width: number
+  height: number
+  ids: boolean
+  depth: boolean
+  displayPath: string
+  idPath: string
+  idPngPath: string
+  lookFrom(ex: number, ey: number, ez: number, tx: number, ty: number, tz: number): void
+}
+interface RenderResult extends Disposable {
+  status: {ok(): boolean; message(): string}
+  adapter: string
+  objectsDrawn: number
+  objectsWritten: number
+  meshesBuilt: number
+  bundlesEncoded: number
+  bytesUploaded: number
+  ids(): ArrayLike<number>
+  idAt(x: number, y: number): number
+  depthAt(x: number, y: number): number
+  objectOf(id: number): string
+  warningCount(): number
+  warning(i: number): string
+}
+const gpu = shaders ? false : 'FORGEDCC_GPU is off'
+const renderer = () => (fd as unknown as {render: (h: Host, s: RenderSettings) => RenderResult}).render
+const settings = (width: number, height: number) => {
+  const s = getBindingBackend().construct('forgedcc::RenderSettings') as RenderSettings
+  s.width = width
+  s.height = height
+  s.ids = true
+  return s
+}
+const rendered = (r: RenderResult) => {
+  const warnings = Array.from({length: r.warningCount()}, (_, i) => r.warning(i))
+  assert.ok(r.status.ok(), r.status.message())
+  assert.deepEqual(warnings, [])
+  return r
+}
+
+test('render: a box, framed, with its ids and files', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const host = (ctx as unknown as {__host: Host}).__host
+  ok(fd.addBoxAt(host, 'box', 2, 100, -50, 20))
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-render-'))
+  using s = settings(256, 192)
+  s.displayPath = join(dir, 'box.png')
+  s.idPath = join(dir, 'box.ids')
+  s.idPngPath = join(dir, 'box-ids.png')
+
+  using first = rendered(renderer()(host, s))
+  if (!process.env.FORGEDCC_ADAPTER) assert.match(first.adapter, /Microsoft Basic Render Driver/)
+  assert.deepEqual(Array.from(first.ids()), [1])
+  const [object] = cdcc.sceneObjects(ctx)
+  assert.equal(first.objectOf(1), object?.text)
+  assert.equal(first.idAt(128, 96), 1, 'the box is at the centre')
+  for (const [x, y] of [[0, 0], [255, 0], [0, 191], [255, 191]]) assert.equal(first.idAt(x, y), 0, `background at ${x}, ${y}`)
+  assert.equal(first.objectsDrawn, 1)
+  assert.equal(first.meshesBuilt, 1)
+  const png = readFileSync(s.displayPath)
+  assert.deepEqual(Array.from(png.subarray(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  assert.equal(statSync(s.idPath).size, 256 * 192 * 4)
+  assert.ok(statSync(s.idPngPath).size > 0)
+
+  /* Nothing changed: no mesh made again, no bundle encoded, nothing written to the GPU. */
+  using second = rendered(renderer()(host, s))
+  assert.equal(second.meshesBuilt, 0)
+  assert.equal(second.bundlesEncoded, 0)
+  assert.equal(second.objectsWritten, 0)
+  assert.equal(second.bytesUploaded, 0)
+  assert.equal(second.idAt(128, 96), 1)
+  /* For people to look at: FORGEDCC_RENDER_OUT names a directory to copy the pictures to. */
+  const keep = process.env.FORGEDCC_RENDER_OUT
+  if (keep) {
+    copyFileSync(s.displayPath, join(keep, 'render-box.png'))
+    copyFileSync(s.idPngPath, join(keep, 'render-box-ids.png'))
+  }
+  rmSync(dir, {recursive: true, force: true})
+})
+
+test('render: the object carries the complex frame origin', {skip: gpu}, () => {
+  using session = open()
+  const host = (session.ctx as unknown as {__host: Host}).__host
+  /* The far box's corner is at (100, -50, 20); a box at the origin would cover the same pixels if the
+   * origin were lost. */
+  ok(fd.addBoxAt(host, 'far', 2, 100, -50, 20))
+  ok(fd.addBox(host, 'near', 2))
+  using s = settings(64, 64)
+  s.depth = true
+  s.lookFrom(101, -58, 26, 101, -49, 21)
+  using r = rendered(renderer()(host, s))
+  assert.equal(r.idAt(32, 32), 1, 'the far box is at the centre')
+  /* Both are in one list, which is culled as a whole, so both are drawn; only the far one is in view. */
+  assert.deepEqual(Array.from(r.ids()), [1, 2])
+  /* The view runs along (0, 9, -5) / sqrt(106) from 8 in front of the face y = -50, so it meets the face at
+   * 8 sqrt(106) / 9 (at z = 21.6, on the face). Pixel (32, 32) is half a pixel off that axis. */
+  const depth = r.depthAt(32, 32)
+  const expected = (8 * Math.sqrt(106)) / 9
+  assert.ok(Math.abs(depth - expected) < 0.05, `depth ${depth}, expected ${expected}`)
 })

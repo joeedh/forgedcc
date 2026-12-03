@@ -17,9 +17,18 @@ set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 
 add_executable(forgedcc_render_world_tests render/test_render_world.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_render_world_tests PRIVATE forgedcc_render)
 coredcc_target_flags(forgedcc_render_world_tests)
-foreach(_case mat4 bounds meshes validate view shadow)
+foreach(_case mat4 bounds meshes validate view shadow frame)
   add_test(NAME render_world_${_case} COMMAND forgedcc_render_world_tests ${_case})
   set_tests_properties(render_world_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()
+
+# The extractor (C2 step 9): a document's scene as a render world. No GPU.
+add_executable(forgedcc_extract_tests render/test_extract.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_extract_tests PRIVATE forgedcc_host forgedcc_extract)
+coredcc_target_flags(forgedcc_extract_tests)
+foreach(_case mesh versions objects)
+  add_test(NAME render_extract_${_case} COMMAND forgedcc_extract_tests ${_case})
+  set_tests_properties(render_extract_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
 
 # Image-based lighting's CPU half (C2 step 6): the .hdr reader, the harmonics, fitting and half floats.
