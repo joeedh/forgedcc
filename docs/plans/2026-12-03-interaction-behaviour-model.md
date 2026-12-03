@@ -1,6 +1,6 @@
 # Interaction behaviour model: runtime metadata for selection, modes, tools and invocation
 
-Status: **draft for discussion, not pressure-tested, nothing decided.** Date: 2026-12-03.
+Status: **partly superseded by [the UX model language draft](2026-12-03-ux-model-language.md)**, which replaces the engine and closed action lists with protocols written in the language. Sections 4.2 to 4.4 remain as analysis feeding those protocols. Draft, not pressure-tested, nothing decided. Date: 2026-12-03.
 Evidence base: [DCC interaction standards survey](../research/2026-12-03-dcc-interaction-standards-survey.md) (claims tagged [V]/[K]/[?] there).
 Related: path.ux `documentation/research/ux-authoring-language.md` (the authoring-language report), path.ux `meta_tags.md`, Visualnovel `src/shared/uxmodel.ts`.
 Home of the code is open (section 10). Nothing here commits forgedcc to an implementation.
