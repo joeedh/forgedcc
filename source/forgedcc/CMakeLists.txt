@@ -38,7 +38,7 @@ endif()
 
 # The renderer on the GPU (C2), with its shaders compiled into the binary.
 if(FORGEDCC_GPU)
-  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/ibl.cc)
+  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/passes.cc render/ibl.cc)
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_shaders FILES render/shaders/brdf.slang
     render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang render/shaders/post.slang
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang

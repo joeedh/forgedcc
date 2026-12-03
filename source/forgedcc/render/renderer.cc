@@ -1,6 +1,7 @@
 #include "forgedcc/render/renderer.h"
 
 #include "forgedcc/gpu/embedded_files.h"
+#include "forgedcc/render/formats.h"
 #include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/view.h"
 
@@ -19,11 +20,6 @@ using litestl::util::Vector;
 namespace {
 
 constexpr uint32_t kLutSize = 128;
-constexpr WGPUTextureFormat kHdrFormat = WGPUTextureFormat_RGBA16Float;
-constexpr WGPUTextureFormat kDepthFormat = WGPUTextureFormat_Depth32Float;
-constexpr WGPUTextureFormat kDisplayFormat = WGPUTextureFormat_RGBA8Unorm;
-constexpr WGPUTextureFormat kLinearDepthFormat = WGPUTextureFormat_R32Float;
-constexpr WGPUTextureFormat kIdFormat = WGPUTextureFormat_R32Uint;
 /* The shadow pass's bias, away from the sun (reversed depth, so negative): the 3×3 filter with
  * bilinear taps compares a point with the map up to 2 texels away, so a surface needs 2 texels of
  * its own slope, and some to spare. */
@@ -141,6 +137,9 @@ Renderer::~Renderer()
   release(meshModule_, wgpuShaderModuleRelease);
   release(postModule_, wgpuShaderModuleRelease);
   release(iblModule_, wgpuShaderModuleRelease);
+  for (WGPUShaderModule &m : programModules_) {
+    release(m, wgpuShaderModuleRelease);
+  }
 }
 
 Status Renderer::init()
@@ -244,6 +243,7 @@ Status Renderer::makeViewGroups()
                                 viewEntry(6, sky)});
   Status s = device_.popErrorScopes("the view's bind groups");
   viewGroupsStale_ = !s.ok();
+  viewGeneration_++;
   return s;
 }
 
@@ -296,6 +296,70 @@ Status Renderer::makeLut()
   wgpuBindGroupRelease(group);
   wgpuComputePipelineRelease(p.value());
   return device_.popErrorScopes("the lookup table");
+}
+
+int Renderer::addMainPipeline(WGPUShaderModule fragment, uint32_t samples, const char *label)
+{
+  WGPUVertexAttribute attributes[2];
+  WGPUVertexBufferLayout buffers[2];
+  for (uint32_t i = 0; i < 2; i++) {
+    attributes[i] = WGPU_VERTEX_ATTRIBUTE_INIT;
+    attributes[i].format = WGPUVertexFormat_Float32x3;
+    attributes[i].offset = 0;
+    attributes[i].shaderLocation = i;
+    buffers[i] = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
+    buffers[i].stepMode = WGPUVertexStepMode_Vertex;
+    buffers[i].arrayStride = 12;
+    buffers[i].attributeCount = 1;
+    buffers[i].attributes = &attributes[i];
+  }
+  WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+  desc.label = {label, WGPU_STRLEN};
+  desc.layout = mainLayout_.pipelineLayout();
+  desc.vertex.module = meshModule_;
+  desc.vertex.entryPoint = {"meshVertex", WGPU_STRLEN};
+  desc.vertex.bufferCount = 2;
+  desc.vertex.buffers = buffers;
+  desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+  desc.primitive.frontFace = WGPUFrontFace_CCW;
+  desc.primitive.cullMode = WGPUCullMode_Back;
+  desc.multisample.count = samples;
+  WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
+  depth.format = kDepthFormat;
+  depth.depthWriteEnabled = WGPUOptionalBool_True;
+  depth.depthCompare = WGPUCompareFunction_Greater;
+  desc.depthStencil = &depth;
+  WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
+  color.format = kHdrFormat;
+  WGPUFragmentState frag = WGPU_FRAGMENT_STATE_INIT;
+  frag.module = fragment;
+  frag.entryPoint = {"mainFragment", WGPU_STRLEN};
+  frag.targetCount = 1;
+  frag.targets = &color;
+  desc.fragment = &frag;
+  return pipelines_.addRender(desc);
+}
+
+Status Renderer::addProgramForTest(uint32_t id, const char *wgsl)
+{
+  for (const Program &p : programs_) {
+    if (p.id == id) {
+      return Status::error(StatusCode::AlreadyExists, "the renderer already has that program");
+    }
+  }
+  Program p;
+  p.id = id;
+  Result<WGPUShaderModule> m = gpu::createModule(device_, string(wgsl), nullptr, "test program");
+  if (!m.ok()) {
+    p.error = m.status().message();
+  }
+  else {
+    programModules_.append(m.value());
+    p.main = addMainPipeline(m.value(), 1, "test program");
+    p.mainMsaa = addMainPipeline(m.value(), 4, "test program, 4 samples");
+  }
+  programs_.append(p);
+  return Status();
 }
 
 void Renderer::makePipelines()
@@ -353,17 +417,17 @@ void Renderer::makePipelines()
   desc.fragment = &frag;
   prepassPipeline_ = pipelines_.addRender(desc);
 
+  mainPipeline_ = addMainPipeline(meshModule_, 1, "main");
+  mainMsaaPipeline_ = addMainPipeline(meshModule_, 4, "main, 4 samples");
+  Program fixed;
+  fixed.main = mainPipeline_;
+  fixed.mainMsaa = mainMsaaPipeline_;
+  programs_.append(fixed);
+
   WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
   color.format = kHdrFormat;
-  desc.label = {"main", WGPU_STRLEN};
-  frag.entryPoint = {"mainFragment", WGPU_STRLEN};
   frag.targetCount = 1;
   frag.targets = &color;
-  mainPipeline_ = pipelines_.addRender(desc);
-  desc.label = {"main, 4 samples", WGPU_STRLEN};
-  desc.multisample.count = 4;
-  mainMsaaPipeline_ = pipelines_.addRender(desc);
-  desc.multisample.count = 1;
 
   /* The background: no vertex buffers, and only where the depth is still the far plane's 0. */
   WGPUDepthStencilState skyDepth = depth;
@@ -515,45 +579,45 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     return s;
   }
 
+  out->counts = FrameCounts();
+  out->problems.clear();
   device_.pushErrorScopes();
-  s = cache.sync(world);
+  const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
+  SyncCounts synced;
+  s = cache.sync(world, v.origin, mainLayout_.group(2), &synced);
   if (!s.ok()) {
     device_.popErrorScopes("the frame").ignore();
     return s;
   }
-  const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
+  out->counts.objectsWritten = synced.objectsWritten;
+  out->counts.meshesUploaded = synced.meshesUploaded;
+  out->counts.bytesUploaded = synced.bytesUploaded;
+  out->counts.lists = uint32_t(cache.lists().size());
+  checkPrograms(cache, out);
+
   out->shadow = fitShadow(world, v, settings.shadowMapSize);
   GpuView view = makeGpuView(v, world.lights, out->shadow, settings.shadowMapSize);
   storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
                    environment_.specularLevels());
-  wgpuQueueWriteBuffer(device_.queue(), viewBuffer_, 0, &view, sizeof(view));
+  writeUniform(viewBuffer_, &lastView_, &lastViewValid_, &view, sizeof(view), out);
+  ViewMatrices fromSun = v;
   if (out->shadow.valid) {
-    ViewMatrices fromSun = v;
     fromSun.viewProjection = out->shadow.viewProjection;
     const GpuView sunView = makeGpuView(fromSun, world.lights);
-    wgpuQueueWriteBuffer(device_.queue(), shadowViewBuffer_, 0, &sunView, sizeof(sunView));
+    writeUniform(shadowViewBuffer_, &lastSunView_, &lastSunViewValid_, &sunView, sizeof(sunView), out);
   }
-  GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};
-  wgpuQueueWriteBuffer(device_.queue(), postBuffer_, 0, &post, sizeof(post));
-  Vector<GpuObject> objects;
-  for (const RenderObject &o : world.objects) {
-    objects.append(makeGpuObject(o, v.origin));
-  }
-  if (objects.size() > 0) {
-    wgpuQueueWriteBuffer(device_.queue(), cache.objects(), 0, objects.data(), objects.size() * sizeof(GpuObject));
-    cache.addUploaded(objects.size() * sizeof(GpuObject));
-  }
-  WGPUBindGroup objectGroup = makeGroup(device_, "objects", mainLayout_.group(2), {bufferEntry(0, cache.objects())});
+  const GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};
+  writeUniform(postBuffer_, &lastPost_, &lastPostValid_, &post, sizeof(post), out);
 
   WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
   const OutputSet &want = settings.outputs;
   if (out->shadow.valid) {
-    encodeShadow(enc, cache, world, objectGroup);
+    encodeShadow(enc, cache, fromSun, out);
   }
   if (want.depth || want.normal || want.id) {
-    encodePrepass(enc, cache, world, objectGroup);
+    encodePrepass(enc, cache, v, out);
   }
-  out->objectsDrawn = encodeMain(enc, cache, world, objectGroup);
+  encodeMain(enc, cache, v, out);
   encodePost(enc);
   out->ids.clear();
   for (const RenderObject &o : world.objects) {
@@ -595,7 +659,6 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   wgpuQueueSubmit(device_.queue(), 1, &cmd);
   wgpuCommandBufferRelease(cmd);
   wgpuCommandEncoderRelease(enc);
-  wgpuBindGroupRelease(objectGroup);
   ring_.submitted();
   s = device_.popErrorScopes("the frame");
   if (s.ok()) {
@@ -612,130 +675,6 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     }
   }
   return s;
-}
-
-uint32_t Renderer::drawObjects(WGPURenderPassEncoder pass, RenderCache &cache, const RenderWorld &world,
-                               WGPUBindGroup viewGroup, WGPUBindGroup objectGroup)
-{
-  wgpuRenderPassEncoderSetBindGroup(pass, 0, viewGroup, 0, nullptr);
-  wgpuRenderPassEncoderSetBindGroup(pass, 1, materialGroup_, 0, nullptr);
-  wgpuRenderPassEncoderSetBindGroup(pass, 2, objectGroup, 0, nullptr);
-  uint32_t drawn = 0;
-  for (int i = 0; i < int(world.objects.size()); i++) {
-    const RenderCache::MeshBuffers *m = cache.mesh(world.objects[i].mesh);
-    if (m == nullptr || m->indexCount == 0) {
-      continue;
-    }
-    wgpuRenderPassEncoderSetVertexBuffer(pass, 0, m->positions, 0, WGPU_WHOLE_SIZE);
-    wgpuRenderPassEncoderSetVertexBuffer(pass, 1, m->normals, 0, WGPU_WHOLE_SIZE);
-    wgpuRenderPassEncoderSetIndexBuffer(pass, m->indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
-    wgpuRenderPassEncoderDrawIndexed(pass, m->indexCount, 1, 0, 0, uint32_t(i));
-    drawn++;
-  }
-  return drawn;
-}
-
-void Renderer::encodeShadow(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world,
-                            WGPUBindGroup objectGroup)
-{
-  WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
-  depth.view = shadowMapView_;
-  depth.depthLoadOp = WGPULoadOp_Clear;
-  depth.depthStoreOp = WGPUStoreOp_Store;
-  depth.depthClearValue = 0.0f;
-  WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-  rp.label = {"shadow", WGPU_STRLEN};
-  rp.depthStencilAttachment = &depth;
-  WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(shadowPipeline_));
-  drawObjects(pass, cache, world, shadowViewGroup_, objectGroup);
-  wgpuRenderPassEncoderEnd(pass);
-  wgpuRenderPassEncoderRelease(pass);
-}
-
-void Renderer::encodePrepass(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world,
-                             WGPUBindGroup objectGroup)
-{
-  WGPURenderPassColorAttachment colors[3] = {WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
-                                             WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
-                                             WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
-  colors[0].view = targets_.linearDepthView;
-  colors[1].view = targets_.normalView;
-  colors[2].view = targets_.idView;
-  for (WGPURenderPassColorAttachment &c : colors) {
-    c.loadOp = WGPULoadOp_Clear;
-    c.storeOp = WGPUStoreOp_Store;
-    c.clearValue = {0.0, 0.0, 0.0, 0.0};
-  }
-  WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
-  depth.view = targets_.prepassDepthView;
-  depth.depthLoadOp = WGPULoadOp_Clear;
-  depth.depthStoreOp = WGPUStoreOp_Discard;
-  depth.depthClearValue = 0.0f;
-  WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-  rp.label = {"prepass", WGPU_STRLEN};
-  rp.colorAttachmentCount = 3;
-  rp.colorAttachments = colors;
-  rp.depthStencilAttachment = &depth;
-  WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(prepassPipeline_));
-  drawObjects(pass, cache, world, viewGroup_, objectGroup);
-  wgpuRenderPassEncoderEnd(pass);
-  wgpuRenderPassEncoderRelease(pass);
-}
-
-uint32_t Renderer::encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const RenderWorld &world,
-                              WGPUBindGroup objectGroup)
-{
-  /* With 4 samples, into the multisampled targets, resolved into `hdr` at the end of the pass. */
-  const bool msaa = targets_.samples > 1;
-  WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
-  color.view = msaa ? targets_.msaaColorView : targets_.hdrView;
-  color.resolveTarget = msaa ? targets_.hdrView : nullptr;
-  color.loadOp = WGPULoadOp_Clear;
-  color.storeOp = msaa ? WGPUStoreOp_Discard : WGPUStoreOp_Store;
-  color.clearValue = {0.0, 0.0, 0.0, 1.0};
-  WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
-  depth.view = msaa ? targets_.msaaDepthView : targets_.depthView;
-  depth.depthLoadOp = WGPULoadOp_Clear;
-  depth.depthStoreOp = WGPUStoreOp_Discard;
-  depth.depthClearValue = 0.0f;
-  WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-  rp.label = {"main", WGPU_STRLEN};
-  rp.colorAttachmentCount = 1;
-  rp.colorAttachments = &color;
-  rp.depthStencilAttachment = &depth;
-  WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(msaa ? mainMsaaPipeline_ : mainPipeline_));
-  const uint32_t drawn = drawObjects(pass, cache, world, viewGroup_, objectGroup);
-  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(msaa ? skyMsaaPipeline_ : skyPipeline_));
-  wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-  wgpuRenderPassEncoderEnd(pass);
-  wgpuRenderPassEncoderRelease(pass);
-  return drawn;
-}
-
-void Renderer::encodePost(WGPUCommandEncoder enc)
-{
-  WGPURenderPassColorAttachment colors[2] = {WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
-                                             WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
-  colors[0].view = targets_.toneMappedView;
-  colors[1].view = targets_.displayView;
-  for (WGPURenderPassColorAttachment &c : colors) {
-    c.loadOp = WGPULoadOp_Clear;
-    c.storeOp = WGPUStoreOp_Store;
-    c.clearValue = {0.0, 0.0, 0.0, 1.0};
-  }
-  WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-  rp.label = {"post", WGPU_STRLEN};
-  rp.colorAttachmentCount = 2;
-  rp.colorAttachments = colors;
-  WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(postPipeline_));
-  wgpuRenderPassEncoderSetBindGroup(pass, 0, targets_.post, 0, nullptr);
-  wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-  wgpuRenderPassEncoderEnd(pass);
-  wgpuRenderPassEncoderRelease(pass);
 }
 
 } // namespace forgedcc::render

@@ -62,7 +62,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   into the binary). `tests/gpu/`: its tests, each on WARP and on the hardware adapter (`ctest -L gpu`).
 - `source/forgedcc/render/`: the renderer (C2). `world.h` is the render world, `view.h` the camera's matrices, `shadow.h` the sun's shadow view,
   `environment.h` and `ibl.h` image-based lighting (CPU and GPU halves),
-  `renderer.h` the GPU frame, `shaders/` its Slang (compiled into the binary), `testing/` the test meshes.
+  `renderer.h` the GPU frame (its passes in `passes.cc`), `cache.h` the GPU copies with the draw lists and bundles, `shaders/` its Slang (compiled into the binary), `testing/` the test meshes.
   `tests/render/` (`ctest -L render`): the world's tests need no GPU; the renderer's run on WARP and hardware,
   against `reference.cc`, the shading again in C++.
 - `tests/node/`: the smoke test under plain Node, through coredcc's TS layer.

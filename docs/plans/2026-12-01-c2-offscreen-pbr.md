@@ -503,6 +503,52 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     direction for every texel of every level, twice. Each texel is now computed once, for every third texel
     each way plus every edge row and column. It takes 4.8 s, and the fit and the errors are the same.
 
+### Step 8, done (2026-12-02)
+- **What's new:**
+  - **The cache** (`cache.h`) keeps:
+    - mesh buffers across versions: a new version uploads only its changed ranges (all of it when none are
+      given); a mesh that outgrows its buffers gets new ones, with a new generation;
+    - a slot per object id, kept from frame to frame, with a removed object's slot reused. Each slot's
+      `GpuObject` is kept on the CPU, and only slots whose bytes changed are written, in runs of neighbours;
+    - one draw list per material program, with the union of its objects' world bounds. A list's signature
+      covers each item's slot, its mesh's generation and index count, and the object buffer's generation; a
+      new signature is a new version.
+  - **Bundles:** each list has one per pass kind (shadow, prepass, main, main with 4 samples). One is encoded
+    again when the list's version changes, when the view's bind groups are made again, or when the pipeline it
+    uses changes. Each pass culls lists whole against its own view, then executes their bundles; the main pass
+    draws the sky after them.
+  - **Uniforms:** the view's, the sun's and post's are written only when their bytes change.
+  - **Programs:** `RenderMaterial::program` (0 is the fixed material). `Renderer::addProgramForTest(id, wgsl)`
+    adds one whose main-pass fragment shader is the given WGSL. A program that is missing, failed or not ready
+    draws with the fixed material, and the frame says so in `FrameOutputs::problems` and counts it.
+  - **`FrameCounts`** replaces `objectsDrawn`: objects and meshes written, bytes uploaded, lists, lists culled,
+    bundles encoded, objects drawn, programs pending and failed.
+  - **Split:** the passes and bundles moved to `render/passes.cc`, and the target formats to
+    `render/formats.h`. `renderer.cc` went from 32 KB to 27 KB.
+- **Tests** (`tests/render/test_rules.cc`, `render_rules_*`): each draws the main scene at 128², changes one
+  thing, and draws again with the same cache. It checks the counts, and that the image (display, tone-mapped
+  and ids) is byte for byte what a new cache draws of the changed world.
+  - `unchanged`: the second frame writes 0 bytes and encodes 0 bundles (the first: 4 objects, 3 meshes,
+    55,560 bytes, 1 bundle).
+  - `move`: one object moved writes 176 bytes (one `GpuObject`) and encodes nothing.
+  - `camera`: turned about its position, it writes only the view (960 bytes); moved, it writes all 4 objects.
+    Looking straight up, the list is culled whole and 0 objects are drawn.
+  - `mesh`: 100 vertices edited send 2,400 bytes and encode nothing. A finer sphere under the same id, and a
+    mesh grown by three vertices with the same index count, each get new buffers and re-encode their list.
+  - `membership`: with two lists, adding and then removing an object re-encodes only its list (2 bundles:
+    prepass and main). The id image and table show the new id and drop the removed one. A program the renderer
+    doesn't have is reported.
+  - `grow`: 70 more objects pass 64 slots; the new buffer re-encodes both lists and rewrites all 74 objects.
+  - `program`: invalid WGSL fails; its object draws with the fixed material, the frame reports "Material
+    program 7 failed, …" with the WGSL error, and the image equals the world with that object on program 0.
+  - `destroy`: the sphere and its mesh removed; the mesh's buffers are destroyed, its list re-encoded, and the
+    submit succeeds.
+  - Every frame's error scopes are checked by `render()`, and the uncaptured errors at the end of each run.
+  - S3 in Debug: 319 of 319. MSVC: the 44 render tests pass.
+- **Breaks caught:** writing every slot every frame (failed `unchanged`, `move` and `mesh`); leaving the
+  mesh generation out of the signature, which kept a bundle on destroyed buffers and failed the queue submit
+  (`mesh`, the vertex-only growth).
+
 ## For forge-planner
 - **What C2 needs of the render-geometry capability (Track A step 3),** so the temporary complex source can be
   swapped for it:

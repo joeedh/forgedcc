@@ -1,10 +1,12 @@
 #include "forgedcc/render/cache.h"
 
-#include "forgedcc/render/gpu_data.h"
+#include <cstdio>
+#include <cstring>
 
 namespace forgedcc::render {
 
 using coredcc::Status;
+using coredcc::StatusCode;
 using litestl::util::Vector;
 
 namespace {
@@ -18,12 +20,38 @@ void destroyBuffer(WGPUBuffer &b)
   }
 }
 
+void releaseBundles(RenderCache::DrawList &l)
+{
+  for (RenderCache::Bundle &b : l.bundles) {
+    if (b.bundle != nullptr) {
+      wgpuRenderBundleRelease(b.bundle);
+      b = RenderCache::Bundle();
+    }
+  }
+}
+
+struct Hasher {
+  uint64_t h = 0xcbf29ce484222325ull;
+  void add(uint64_t v)
+  {
+    for (int i = 0; i < 8; i++) {
+      h = (h ^ ((v >> (i * 8)) & 0xff)) * 0x100000001b3ull;
+    }
+  }
+};
+
 } // namespace
 
 RenderCache::~RenderCache()
 {
+  for (DrawList &l : lists_) {
+    releaseBundles(l);
+  }
   for (MeshBuffers &m : meshes_) {
     destroy(m);
+  }
+  if (objectGroup_ != nullptr) {
+    wgpuBindGroupRelease(objectGroup_);
   }
   destroyBuffer(objects_);
 }
@@ -33,80 +61,282 @@ void RenderCache::destroy(MeshBuffers &m)
   destroyBuffer(m.positions);
   destroyBuffer(m.normals);
   destroyBuffer(m.indices);
+  m.vertexCapacity = m.indexCapacity = 0;
 }
 
-WGPUBuffer RenderCache::upload(const char *label, WGPUBufferUsage usage, const void *data, uint64_t bytes)
+WGPUBuffer RenderCache::makeBuffer(const char *label, WGPUBufferUsage usage, uint64_t bytes)
 {
   WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
   bd.label = {label, WGPU_STRLEN};
   bd.size = bytes;
   bd.usage = WGPUBufferUsage(usage | WGPUBufferUsage_CopyDst);
-  WGPUBuffer b = wgpuDeviceCreateBuffer(device_.device(), &bd);
-  wgpuQueueWriteBuffer(device_.queue(), b, 0, data, bytes);
-  bytesUploaded_ += bytes;
-  return b;
+  return wgpuDeviceCreateBuffer(device_.device(), &bd);
 }
 
-Status RenderCache::sync(const RenderWorld &world)
+void RenderCache::write(WGPUBuffer buffer, uint64_t offset, const void *data, uint64_t bytes, SyncCounts *counts)
 {
-  /* Drop what's gone. */
+  if (bytes == 0) {
+    return;
+  }
+  wgpuQueueWriteBuffer(device_.queue(), buffer, offset, data, bytes);
+  counts->bytesUploaded += bytes;
+  bytesUploaded_ += bytes;
+}
+
+Status RenderCache::sync(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
+                         SyncCounts *counts)
+{
+  *counts = SyncCounts();
+  Status s = syncMeshes(world, counts);
+  if (s.ok()) {
+    s = syncObjects(world, origin, objectLayout, counts);
+  }
+  if (s.ok()) {
+    syncLists(world);
+  }
+  return s;
+}
+
+Status RenderCache::syncMeshes(const RenderWorld &world, SyncCounts *counts)
+{
+  /* Drop what's gone, and index what's left. */
+  bool removed = false;
   for (int i = int(meshes_.size()) - 1; i >= 0; i--) {
     if (world.findMesh(meshes_[i].id) == nullptr) {
       destroy(meshes_[i]);
       meshes_.remove_at(i);
+      removed = true;
     }
   }
-  for (const RenderMesh &m : world.meshes) {
-    MeshBuffers *b = nullptr;
-    for (MeshBuffers &have : meshes_) {
-      if (have.id == m.id) {
-        b = &have;
-      }
+  if (removed || meshIndex_.size() != meshes_.size()) {
+    meshIndex_.clear();
+    for (int i = 0; i < int(meshes_.size()); i++) {
+      meshIndex_.insert(meshes_[i].id, i);
     }
-    if (b != nullptr && b->version == m.version) {
-      continue;
-    }
-    if (b == nullptr) {
-      meshes_.append(MeshBuffers());
-      b = &meshes_.last();
-      b->id = m.id;
-    }
-    destroy(*b);
-    b->version = m.version;
-    b->indexCount = uint32_t(m.indices.size());
-    if (m.indices.size() == 0) {
-      continue;
-    }
-    b->positions = upload("mesh positions", WGPUBufferUsage_Vertex, m.positions.data(), m.positions.size() * 4);
-    b->normals = upload("mesh normals", WGPUBufferUsage_Vertex, m.normals.data(), m.normals.size() * 4);
-    b->indices = upload("mesh indices", WGPUBufferUsage_Index, m.indices.data(), m.indices.size() * 4);
   }
 
-  const uint32_t needed = uint32_t(world.objects.size());
-  if (objects_ == nullptr || objectCapacity_ < needed) {
-    destroyBuffer(objects_);
-    uint32_t capacity = objectCapacity_ < 64 ? 64 : objectCapacity_;
-    while (capacity < needed) {
-      capacity *= 2;
+  for (const RenderMesh &m : world.meshes) {
+    const int *at = meshIndex_.lookup_ptr(m.id);
+    if (at != nullptr && meshes_[*at].version == m.version) {
+      continue;
     }
-    WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
-    bd.label = {"objects", WGPU_STRLEN};
-    bd.size = uint64_t(capacity) * sizeof(GpuObject);
-    bd.usage = WGPUBufferUsage(WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
-    objects_ = wgpuDeviceCreateBuffer(device_.device(), &bd);
-    objectCapacity_ = capacity;
+    if (at == nullptr) {
+      meshes_.append(MeshBuffers());
+      meshes_.last().id = m.id;
+      meshIndex_.insert(m.id, int(meshes_.size()) - 1);
+      at = meshIndex_.lookup_ptr(m.id);
+    }
+    MeshBuffers &b = meshes_[*at];
+    b.version = m.version;
+    b.indexCount = uint32_t(m.indices.size());
+    counts->meshesUploaded++;
+    const uint32_t vertices = m.vertexCount(), indices = uint32_t(m.indices.size());
+    const bool whole = m.changedVertices.size() == 0 && m.changedIndices.size() == 0;
+    if (vertices > b.vertexCapacity || indices > b.indexCapacity || b.positions == nullptr) {
+      /* New buffers, sized to the mesh: a new generation, so the lists that draw it are encoded again. */
+      destroy(b);
+      b.generation = nextGeneration_++;
+      if (indices == 0) {
+        continue;
+      }
+      b.positions = makeBuffer("mesh positions", WGPUBufferUsage_Vertex, uint64_t(vertices) * 12);
+      b.normals = makeBuffer("mesh normals", WGPUBufferUsage_Vertex, uint64_t(vertices) * 12);
+      b.indices = makeBuffer("mesh indices", WGPUBufferUsage_Index, uint64_t(indices) * 4);
+      b.vertexCapacity = vertices;
+      b.indexCapacity = indices;
+      write(b.positions, 0, m.positions.data(), uint64_t(vertices) * 12, counts);
+      write(b.normals, 0, m.normals.data(), uint64_t(vertices) * 12, counts);
+      write(b.indices, 0, m.indices.data(), uint64_t(indices) * 4, counts);
+      continue;
+    }
+    if (whole) {
+      write(b.positions, 0, m.positions.data(), uint64_t(vertices) * 12, counts);
+      write(b.normals, 0, m.normals.data(), uint64_t(vertices) * 12, counts);
+      write(b.indices, 0, m.indices.data(), uint64_t(indices) * 4, counts);
+      continue;
+    }
+    for (const Range &r : m.changedVertices) {
+      write(b.positions, uint64_t(r.first) * 12, m.positions.data() + size_t(r.first) * 3, uint64_t(r.count) * 12,
+            counts);
+      write(b.normals, uint64_t(r.first) * 12, m.normals.data() + size_t(r.first) * 3, uint64_t(r.count) * 12, counts);
+    }
+    for (const Range &r : m.changedIndices) {
+      write(b.indices, uint64_t(r.first) * 4, m.indices.data() + r.first, uint64_t(r.count) * 4, counts);
+    }
   }
   return Status();
 }
 
-const RenderCache::MeshBuffers *RenderCache::mesh(uint64_t id) const
+Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
+                                SyncCounts *counts)
 {
-  for (const MeshBuffers &m : meshes_) {
-    if (m.id == id) {
-      return &m;
+  /* Free the slots of objects that are gone, then give new objects a slot. */
+  litestl::util::Map<uint32_t, uint32_t> seen;
+  for (const RenderObject &o : world.objects) {
+    seen.insert(o.id, 0);
+  }
+  Vector<uint32_t> gone;
+  for (const auto &pair : slots_) {
+    if (!seen.contains(pair.key)) {
+      gone.append(pair.key);
     }
   }
-  return nullptr;
+  for (uint32_t id : gone) {
+    uint32_t slot = 0;
+    slots_.remove(id, &slot);
+    freeSlots_.append(slot);
+    valid_[int(slot)] = 0;
+  }
+  for (const RenderObject &o : world.objects) {
+    if (slots_.contains(o.id)) {
+      continue;
+    }
+    uint32_t slot;
+    if (freeSlots_.size() > 0) {
+      slot = freeSlots_.last();
+      freeSlots_.pop_back();
+    }
+    else {
+      slot = slotCount_++;
+      written_.append(GpuObject());
+      valid_.append(0);
+    }
+    slots_.insert(o.id, slot);
+  }
+
+  /* A larger buffer when the slots outgrow it: everything is written to it again. */
+  if (objects_ == nullptr || objectCapacity_ < slotCount_) {
+    uint32_t capacity = objectCapacity_ < 64 ? 64 : objectCapacity_;
+    while (capacity < slotCount_) {
+      capacity *= 2;
+    }
+    if (objectGroup_ != nullptr) {
+      wgpuBindGroupRelease(objectGroup_);
+      objectGroup_ = nullptr;
+    }
+    destroyBuffer(objects_);
+    objects_ = makeBuffer("objects", WGPUBufferUsage_Storage, uint64_t(capacity) * sizeof(GpuObject));
+    objectCapacity_ = capacity;
+    objectGeneration_ = nextGeneration_++;
+    for (uint8_t &v : valid_) {
+      v = 0;
+    }
+    WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
+    e.binding = 0;
+    e.buffer = objects_;
+    WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    d.label = {"objects", WGPU_STRLEN};
+    d.layout = objectLayout;
+    d.entryCount = 1;
+    d.entries = &e;
+    objectGroup_ = wgpuDeviceCreateBindGroup(device_.device(), &d);
+  }
+
+  /* Only the slots whose bytes changed, in runs of neighbours. */
+  int runStart = -1, runEnd = -1;
+  auto flush = [&]() {
+    if (runStart >= 0) {
+      write(objects_, uint64_t(runStart) * sizeof(GpuObject), &written_[runStart],
+            uint64_t(runEnd - runStart) * sizeof(GpuObject), counts);
+      runStart = runEnd = -1;
+    }
+  };
+  Vector<uint32_t> changed;
+  for (const RenderObject &o : world.objects) {
+    const uint32_t slot = *slots_.lookup_ptr(o.id);
+    const GpuObject g = makeGpuObject(o, origin);
+    if (valid_[int(slot)] && memcmp(&g, &written_[int(slot)], sizeof(g)) == 0) {
+      continue;
+    }
+    written_[int(slot)] = g;
+    valid_[int(slot)] = 1;
+    changed.append(slot);
+    counts->objectsWritten++;
+  }
+  /* Slots in order, so neighbours go in one write. */
+  for (int i = 1; i < int(changed.size()); i++) {
+    for (int j = i; j > 0 && changed[j - 1] > changed[j]; j--) {
+      const uint32_t t = changed[j];
+      changed[j] = changed[j - 1];
+      changed[j - 1] = t;
+    }
+  }
+  for (uint32_t slot : changed) {
+    if (int(slot) != runEnd) {
+      flush();
+      runStart = int(slot);
+    }
+    runEnd = int(slot) + 1;
+  }
+  flush();
+  return Status();
+}
+
+void RenderCache::syncLists(const RenderWorld &world)
+{
+  Vector<DrawList> next;
+  for (const RenderObject &o : world.objects) {
+    const MeshBuffers *m = mesh(o.mesh);
+    if (m == nullptr || m->indexCount == 0) {
+      continue;
+    }
+    DrawList *l = nullptr;
+    for (DrawList &have : next) {
+      if (have.program == o.material.program) {
+        l = &have;
+      }
+    }
+    if (l == nullptr) {
+      next.append(DrawList());
+      l = &next.last();
+      l->program = o.material.program;
+    }
+    l->items.append({*slots_.lookup_ptr(o.id), o.mesh});
+    const Bounds3d b = worldBounds(world.findMesh(o.mesh)->bounds, o.world);
+    l->bounds.add(b.min);
+    l->bounds.add(b.max);
+  }
+  for (DrawList &l : next) {
+    Hasher h;
+    h.add(l.program);
+    h.add(objectGeneration_);
+    for (const DrawItem &item : l.items) {
+      const MeshBuffers *m = mesh(item.mesh);
+      h.add(item.slot);
+      h.add(m->generation);
+      h.add(m->indexCount);
+    }
+    l.signature = h.h;
+    /* Keep the old list's bundles and version; a new signature is a new version. */
+    for (DrawList &old : lists_) {
+      if (old.program == l.program) {
+        for (int k = 0; k < kPassKinds; k++) {
+          l.bundles[k] = old.bundles[k];
+          old.bundles[k] = Bundle();
+        }
+        l.version = old.version + (old.signature != l.signature ? 1 : 0);
+      }
+    }
+    if (l.version == 0) {
+      l.version = 1;
+    }
+  }
+  for (DrawList &old : lists_) {
+    releaseBundles(old);
+  }
+  lists_ = static_cast<Vector<DrawList> &&>(next);
+}
+
+const RenderCache::MeshBuffers *RenderCache::mesh(uint64_t id) const
+{
+  const int *at = meshIndex_.lookup_ptr(id);
+  return at == nullptr ? nullptr : &meshes_[*at];
+}
+
+int RenderCache::slotOf(uint32_t id) const
+{
+  const uint32_t *slot = slots_.lookup_ptr(id);
+  return slot == nullptr ? -1 : int(*slot);
 }
 
 } // namespace forgedcc::render

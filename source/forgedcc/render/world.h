@@ -105,6 +105,12 @@ struct RenderMaterial {
   float roughness = 0.5f;
   /** Linear radiance added to the result. */
   float3 emission{0.0f, 0.0f, 0.0f};
+  /**
+   * The shader program that shades it in the main pass: 0 is the fixed material's. Another is one given to
+   * the renderer (in C2, only by a test hook). One the renderer doesn't have, or whose pipeline failed, draws
+   * as 0, and the frame reports it.
+   */
+  uint32_t program = 0;
 
   coredcc::Status validate() const;
 };
