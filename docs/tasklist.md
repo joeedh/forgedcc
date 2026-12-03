@@ -98,6 +98,18 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   - The host declares `addHostFeature("forgedcc.gpu")` before loading kits when a device exists.
   - C3's blocks are a kit of their own from the start; a part that needs the GPU is its own kit with
     `.needs("forgedcc.gpu")`.
+- **Render geometry, coredcc `0e21e24`** (forge-planner, 2026-12-03; A3's G1 full fills and G2 changed runs; CI
+  green). How to use it: coredcc `docs/render-geometry.md`. Headers `scene/render_geometry.h` (`RenderGeometry`,
+  `GeometrySink`, `GeometryChangeSink`, `geometryOwner`) and `scene/geometry_buffers.h` (`GeometryBuffers`).
+  - Reaches forgedcc only when UberTopo names a coredcc at or after it. Then the extractor asks the capability
+    first and keeps `complex_source.cc` until UberTopo's B3 implements it for the complex.
+  - The four points from C2's plan ("A3's plan, §9") are built as agreed. Attributes are named by a role and an
+    optional set (`uv`, `uv:lightmap`); the fixed material asks for `normal` only.
+  - Before moving onto it, forgedcc's own two fixes in that section: runs carry the version they are relative to,
+    and `clearChanged()` only after a successful sync.
+  - A native implementer puts `version` and `fill` on the struct that already answers `Spatial` for its type.
+  - At C4: active attributes (coredcc `docs/plans/2026-12-03-a3b-active-attributes.md`); a bare `uv` resolves to
+    the block's active set at each update.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
   started; no date, as it waits on one more pressure test the owner will call.
