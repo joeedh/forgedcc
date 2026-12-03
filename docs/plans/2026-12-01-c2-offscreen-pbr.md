@@ -753,6 +753,19 @@ Feedback on UberTopo's UV plan (`docs/plans/2026-12-02-uv-generation.md`, §4.3,
   the triangles) would be useful next to the triangles, since every consumer that shades computes it.
 - **The corner → coedge map:** C2 doesn't need it. A future renderer that draws edges (wireframe, selection) would
   use it.
+- **Taken into the UV plan** (ubertopo-b7, 2026-12-02; UberTopo's §4.3, W1 and W1b, OI-UV-5, §13; uncommitted
+  there):
+  - Per face (W1): a status separating "not built" from `NoTess` (with the reason). `Curved` and `Surfaced` faces
+    keep their T(f), flagged as a coarse stand-in. Corner positions, `uint32` triangles local to the face, and
+    `tri_off` and `corner_off`, so a block-global index is `corner_off` plus the local one.
+  - Copies on the owner's thread. An update writes a new page when the old one is shared, so an older copy is
+    never disturbed. One updater; readers get const copies.
+  - W1b, after OI-UV-5 is decided: `changed_since(generation)`, read without consuming, listing rebuilt, new and
+    deleted faces, or "all"; and a box and an area-weighted normal per face. This is what the render source
+    needs to upload only changed faces.
+  - For straight-edged faces the render mesh is exactly T(f). UV's flips stay in a private overlay.
+  - Whether one cache replaces the others (OI-UV-5) is open. forge-planner wants one in `dcc/`, owned by the
+    block, read by `complex_spatial` and the render source.
 
 ## Risks
 - **WARP's speed:** 1,000 boxes at 1024² with 4× MSAA may be slow on CI. If so, CI renders smaller; the times are
