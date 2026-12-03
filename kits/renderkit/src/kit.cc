@@ -1,0 +1,45 @@
+/* The kit `render` (docs/plans/2026-12-03-c3-neutral-blocks.md §3.1). */
+#include "renderkit/renderkit.h"
+
+#include "kit_parts.h"
+
+#include "coredcc/lib/registry.h"
+
+namespace renderkit {
+
+using namespace coredcc;
+
+namespace {
+
+Status registerAll(Runtime &rt)
+{
+  ClientRegistry &clients = rt.ext<ClientRegistry>();
+  if (!clients.isRegistered(ClientId::of(kClient))) {
+    CDCC_TRY(clients.add(kClient).status());
+  }
+  CDCC_TRY(detail::registerMaterial(rt));
+  return Status();
+}
+
+} // namespace
+
+KitDef kit()
+{
+  KitDef def(kKitId);
+  def.version(1)
+      .uiName("Materials, Lights and Cameras")
+      .description("Materials, lights and cameras that any host can render. forgedcc draws them; another host maps "
+                   "them to its own.")
+      .registerFn([](Runtime &rt) { return registerAll(rt); });
+  return def;
+}
+
+void addRootMembers(ApiStruct &root)
+{
+  root.addCollection(PropertyDef::collectionProp("materials", StructId::of(kMaterialStruct))
+                         .uiName("Materials")
+                         .description("The document's materials, by name."),
+                     detail::materialsAccessor());
+}
+
+} // namespace renderkit

@@ -47,16 +47,20 @@ void testKits()
   const Kit *forgedcc = kits.find("forgedcc");
   CHECK(ubertopo != nullptr && ubertopo->state() == KitState::Loaded);
   CHECK(forgedcc != nullptr && forgedcc->state() == KitState::Loaded);
+  const Kit *render = kits.find("render");
+  CHECK(render != nullptr && render->state() == KitState::Loaded);
   CHECK(kits.strict() && kits.unownedCount() == 0 && kits.validate().ok());
 
   /* Who owns what: the root struct is forgedcc's, the complex's commands UberTopo's, scenes coredcc's. */
   CHECK(ownedBy(kits.ownerOf<ApiRegistry>("forgedcc.Document"), "forgedcc"));
   CHECK(ownedBy(kits.ownerOf<CommandRegistry>(ubertopo::dcc::kComplexNewObjectCommand), "ubertopo"));
   CHECK(ownedBy(kits.ownerOf<CommandRegistry>("core.object.new"), "core"));
+  CHECK(ownedBy(kits.ownerOf<CommandRegistry>("render.material.new"), "render"));
 
   /* The catalog lists both kits. */
   const std::string catalog = apiCatalog(host.context());
-  CHECK(catalog.find("\"forgedcc\"") != std::string::npos && catalog.find("\"ubertopo\"") != std::string::npos);
+  CHECK(catalog.find("\"forgedcc\"") != std::string::npos && catalog.find("\"ubertopo\"") != std::string::npos &&
+        catalog.find("\"render\"") != std::string::npos);
 
   /* Strict: a registration outside every kit is refused where it is made. */
   const Status stray = rt.ext<ApiRegistry>().add(ApiStruct("forgedcc.Stray")).status();

@@ -2,7 +2,7 @@
 
 add_library(forgedcc_host STATIC host/host.cc host/box.cc)
 target_include_directories(forgedcc_host PUBLIC "${PROJECT_SOURCE_DIR}/source")
-target_link_libraries(forgedcc_host PUBLIC coredcc_bind ubertopo_dcc binding_generators)
+target_link_libraries(forgedcc_host PUBLIC coredcc_bind ubertopo_dcc forgedcc_renderkit binding_generators)
 coredcc_target_flags(forgedcc_host)
 
 # The delay-load hook lets one binary load in Node and in NW.js. The CRT's dialogs are off:

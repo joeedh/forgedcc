@@ -22,6 +22,22 @@ foreach(_case kits)
   set_tests_properties(host_${_case} PROPERTIES LABELS forgedcc TIMEOUT 60)
 endforeach()
 
+# The kit `render` (C3 step 2) in a bare coredcc Runtime: no forgedcc host, no UberTopo.
+add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit)
+coredcc_target_flags(forgedcc_renderkit_tests)
+foreach(_case kit material discard save)
+  add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
+  set_tests_properties(renderkit_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
+endforeach()
+# Its sources include nothing of forgedcc or UberTopo; the planted directory proves the scan can fail.
+add_test(NAME renderkit_scan COMMAND "${CMAKE_COMMAND}" "-DDIR=${PROJECT_SOURCE_DIR}/kits/renderkit"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/renderkit/scan_includes.cmake")
+add_test(NAME renderkit_scan_planted COMMAND "${CMAKE_COMMAND}" "-DDIR=${CMAKE_CURRENT_SOURCE_DIR}/renderkit/planted"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/renderkit/scan_includes.cmake")
+set_tests_properties(renderkit_scan renderkit_scan_planted PROPERTIES LABELS renderkit TIMEOUT 60)
+set_tests_properties(renderkit_scan_planted PROPERTIES WILL_FAIL TRUE)
+
 # The render world and the test meshes (C2 step 2): no GPU.
 add_executable(forgedcc_render_world_tests render/test_render_world.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_render_world_tests PRIVATE forgedcc_render)

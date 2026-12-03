@@ -1,0 +1,15 @@
+# Fails when a source under DIR includes forgedcc or UberTopo headers: the kit `render` needs only coredcc.
+#   cmake -DDIR=<directory> -P scan_includes.cmake
+file(GLOB_RECURSE _files "${DIR}/*.h" "${DIR}/*.cc")
+set(_bad "")
+foreach(_f IN LISTS _files)
+  file(STRINGS "${_f}" _lines REGEX "^[ \t]*#[ \t]*include[ \t]*[\"<](forgedcc|ubertopo)/")
+  if(_lines)
+    list(APPEND _bad "${_f}: ${_lines}")
+  endif()
+endforeach()
+list(LENGTH _files _count)
+if(_bad)
+  message(FATAL_ERROR "Includes outside coredcc:\n${_bad}")
+endif()
+message(STATUS "${_count} files, none includes forgedcc or UberTopo")

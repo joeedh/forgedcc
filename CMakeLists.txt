@@ -121,6 +121,7 @@ endforeach()
 
 include(ForgedccGpu)
 
+add_subdirectory(kits/renderkit)
 add_subdirectory(source/forgedcc)
 if(FORGEDCC_GPU)
   add_subdirectory(spikes/s2)

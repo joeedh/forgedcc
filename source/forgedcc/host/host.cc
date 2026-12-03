@@ -17,6 +17,8 @@
 #include "coredcc/tool/manager.h"
 #include "coredcc/tool/settings.h"
 
+#include "renderkit/renderkit.h"
+
 #include "ubertopo/dcc/complex_api.h"
 #include "ubertopo/topo/schema.h"
 
@@ -112,6 +114,7 @@ Status registerHost(Runtime &rt, Root &root)
   rt.ext<ToolSettingsStore>().addCollectionTo(s);
   addEvaluated(s);
   addDriverGraphsMember(s);
+  renderkit::addRootMembers(s);
   CDCC_TRY(reg.add(std::move(s)).status());
   Root *data = &root;
   return reg
@@ -124,11 +127,13 @@ Context makeContext(Runtime &rt, Library &lib, Root &root)
 {
   ubertopo::topo::register_column_types(); /* process-wide, outside the Runtime's registries */
   CDCC_CHECK(rt.kits().add(dcc::ubertopo_kit()).ok(), "forgedcc: loading the kit ubertopo");
+  CDCC_CHECK(rt.kits().add(renderkit::kit()).ok(), "forgedcc: loading the kit render");
   KitDef def(kHostKit);
   def.version(1)
       .uiName("forgedcc")
       .description("The document: its scene, its complexes and what forgedcc adds to them.")
       .dependency("ubertopo", 1)
+      .dependency(renderkit::kKitId, 1)
       .registerFn([&root](Runtime &r) { return registerHost(r, root); });
   CDCC_CHECK(rt.kits().add(std::move(def)).ok(), "forgedcc: loading the kit forgedcc");
   CDCC_CHECK(rt.kits().unownedCount() == 0, "forgedcc: something was registered outside every kit");

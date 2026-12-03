@@ -69,6 +69,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
 - `source/forgedcc/host/render_api.h`: `forgedcc::render` for scripts, the process's renderer and each document's
   render state. `tests/render/test_extract.cc`: the extractor, without a GPU.
+- `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
+  another host can load them. Its own include root; `tests/renderkit/` runs it in a bare coredcc Runtime and scans
+  its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
+  in `host.cc` and is strict: a registration outside a kit is refused.
 - `third_party/stb/`: `stb_image_write.h`, vendored, for PNG output only.
 - `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box.
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`.

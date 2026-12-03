@@ -271,6 +271,33 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
 | 6 | Scripts: the smoke test builds boxes with `addBoxAt` (UberTopo has no primitive command), then materials, a sun, an environment and a camera with commands, renders, saves and loads | Under Node, the picture after load equals the one before; the catalog's names and descriptions reviewed against §12's writing rules |
 | 7 | Outcome: times, what was learned; strategy notes for forge-planner | — |
 
+## Progress
+
+### Step 1, done (2026-12-03)
+- `host.cc`'s `makeContext` loads `ubertopo_kit()`, then the kit `forgedcc` (the root struct and owner; coredcc's
+  `register*` calls inside it keep their `core` scopes), checks that nothing is unowned, and calls `setStrict()`.
+- `tests/host/test_host.cc` (`host_kits`): the three kits are Loaded; owners are `forgedcc` for the root struct,
+  `ubertopo` for `ubertopo.complex.newObject`, `core` for `core.object.new`, `render` for `render.material.new`;
+  the catalog lists the kits; a struct registered outside a kit is refused with FailedPrecondition.
+- S3 native-clang-debug: 326 of 326, unchanged otherwise.
+
+### Step 2, done (2026-12-03)
+- `kits/renderkit/`: the kit (`kit.cc`), `render.Material` with its struct, the `materials` root collection and
+  `render.material.new` (`material.cc`). The host loads it before `forgedcc`, which depends on it.
+- **Differs from §3.3:** the material is a plain struct in memory (members through `addField`), written as a bag
+  only in `serialize`, every entry set. The same `PropertyDef`s make the struct's members, the command's inputs
+  and the payload's entries.
+- `NewMaterial` keeps a `LibraryRef`, as coredcc's `NewScene` does, so a material that is undone and then pushed
+  out of the history is destroyed (`renderkit_discard`).
+- Tests in a bare coredcc Runtime, with a two-kit host and strict kits (`tests/renderkit/test_renderkit.cc`):
+  `kit`, `material` (made with values, read and written by path, an edit undone and redone, the making undone and
+  redone under the same id), `discard`, `save` (an unassigned material saved and loaded with its values; a planted
+  unknown entry `sheen` kept). `renderkit_scan` passes on the kit, and `renderkit_scan_planted` fails, as it must,
+  on a planted `forgedcc/` include.
+- S3 native-clang-debug: 332 of 332, the kit's six among them.
+- Mutants caught: no FakeUser (the save test finds no material after the load); a redo that does nothing (the
+  material doesn't come back).
+
 ## 6. Claims this design depends on
 1. A kit in its own static library and include root can register block types, attachment types, structs and
    commands with only coredcc's headers, and load into a Runtime with no forgedcc code.

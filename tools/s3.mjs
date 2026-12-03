@@ -69,6 +69,7 @@ const REQUIRED = ['host_litestl_werror', 'host_kits', 'napi_load', 'spike_napi',
   'gpu_reflection', 'gpu_upload', 'gpu_mips', 'gpu_pipelines', 'gpu_ring',
   'render_world_mat4', 'render_world_bounds', 'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
   'render_extract_mesh', 'render_extract_versions', 'render_extract_objects',
+  'renderkit_kit', 'renderkit_material', 'renderkit_discard', 'renderkit_save', 'renderkit_scan', 'renderkit_scan_planted',
   'render_lut', 'render_main', 'render_prepass', 'render_shadow', 'render_ibl_constant', 'render_ibl_image',
   'render_ibl_bright', 'render_msaa', 'render_aces', 'render_rules_unchanged',
   'render_rules_move', 'render_rules_camera', 'render_rules_mesh', 'render_rules_membership', 'render_rules_grow',
@@ -186,7 +187,7 @@ if (needed.length && !second) {
 }
 
 /* The judgement. */
-const groups = {forgedcc: /^forgedcc_/, 'GPU (S2)': /^s2_/, 'coredcc N-API': /napi/, 'UberTopo dcc': /^test_dcc_/}
+const groups = {forgedcc: /^forgedcc_/, 'render kit': /^renderkit_/, 'GPU (S2)': /^s2_/, 'coredcc N-API': /napi/, 'UberTopo dcc': /^test_dcc_/}
 const problems = []
 for (const [name, status] of tests) if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
 const LONG = new Set(['test_dcc_random']) /* labelled long: left out in Debug */

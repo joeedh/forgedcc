@@ -1,0 +1,214 @@
+/* The kit `render` (kits/renderkit, C3: docs/plans/2026-12-03-c3-neutral-blocks.md), in a bare coredcc Runtime:
+ * no forgedcc host and no UberTopo, which is what makes it loadable by another host.
+ *
+ *   forgedcc_renderkit_tests <case>
+ *
+ * Cases: kit, material, discard, save. Exits 0 on success, 1 on a failure. */
+#include "renderkit/renderkit.h"
+
+#include "coredcc/api/library_io.h"
+#include "coredcc/api/resolve.h"
+#include "coredcc/command/executor.h"
+#include "coredcc/command/set_property.h"
+#include "coredcc/lib/io/library_io.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+using namespace coredcc;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char *what, int line)
+{
+  if (!ok) {
+    printf("FAILED (line %d): %s\n", line, what);
+    failures++;
+  }
+}
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+bool checkOk(const Status &s, const char *what)
+{
+  if (!s.ok()) {
+    printf("FAILED: %s: %s\n", what, s.toString().c_str());
+    failures++;
+  }
+  return s.ok();
+}
+
+struct Root {
+  int unused = 0;
+};
+
+/* The least host: a Runtime, a Library and an executor, a root struct with the kit's members, strict kits. */
+struct Bare {
+  Runtime rt;
+  Library lib{&rt};
+  Root root;
+  LinearHistory history;
+  CommandExecutor ex{&rt, &history};
+  Context ctx{load()};
+
+  Bare()
+  {
+    ctx.setExecutor(&ex);
+  }
+
+  /* The kits, in order, then strict; the Context's root is the kit `bare`'s. */
+  Context load()
+  {
+    CDCC_CHECK(rt.kits().add(renderkit::kit()).ok(), "the kit render");
+    KitDef host("bare");
+    host.dependency(renderkit::kKitId, 1).registerFn([this](Runtime &r) {
+      ApiStruct s("bare.Root");
+      renderkit::addRootMembers(s);
+      CDCC_TRY(r.ext<ApiRegistry>().add(std::move(s)).status());
+      Root *data = &root;
+      return r.ext<ApiRegistry>()
+          .addRuntimeOwner("bare", StructId::of("bare.Root"), [data]() { return static_cast<void *>(data); })
+          .status();
+    });
+    CDCC_CHECK(rt.kits().add(std::move(host)).ok(), "the kit bare");
+    rt.kits().setStrict();
+    return Context(&rt, &lib, rt.ext<ApiRegistry>().runtimeOwner("bare"));
+  }
+
+  BlockHandle only()
+  {
+    BlockHandle found;
+    lib.forEach([&](BlockHandle h, const Datablock &) {
+      if (renderkit::materialOf(lib, h)) {
+        found = h;
+      }
+    });
+    return found;
+  }
+  double number(const char *path)
+  {
+    Result<PropValue> v = getValue(ctx, path);
+    return v.ok() ? v->asFloat() : -1.0;
+  }
+};
+
+bool near(double a, double b)
+{
+  return std::fabs(a - b) < 1e-6;
+}
+
+void testKit()
+{
+  Bare b;
+  const Kit *kit = b.rt.kits().find(renderkit::kKitId);
+  CHECK(kit != nullptr && kit->state() == KitState::Loaded && b.rt.kits().strict());
+  auto ownedByRender = [&](const Kit *k) { return k != nullptr && strcmp(k->name().c_str(), "render") == 0; };
+  CHECK(ownedByRender(b.rt.kits().ownerOf<ApiRegistry>(renderkit::kMaterialStruct)));
+  CHECK(ownedByRender(b.rt.kits().ownerOf<CommandRegistry>(renderkit::kNewMaterialCommand)));
+}
+
+/* Made by its command, edited through the datapath, undone and redone. */
+void testMaterial()
+{
+  Bare b;
+  Result<PropertyBag> out = invoke(b.ctx, "render.material.new(name='Steel' metallic=1.0 roughness=0.3)");
+  if (!checkOk(out.status(), "render.material.new")) {
+    return;
+  }
+  const BlockHandle h = b.only();
+  const renderkit::Material *m = renderkit::materialOf(b.lib, h);
+  CHECK(m != nullptr && m->metallic == 1.0f && near(m->roughness, 0.3) && m->baseColor[0] == 0.8f);
+  CHECK(b.lib.get(h)->hasFlag(BlockFlags::FakeUser));
+  const BlockId id = b.lib.get(h)->id();
+  CHECK(near(b.number("materials[\"Steel\"].metallic"), 1.0));
+
+  checkOk(setValueUndo(b.ctx, "materials[\"Steel\"].roughness", PropValue::ofFloat(0.8)), "setting roughness");
+  CHECK(near(b.number("materials[\"Steel\"].roughness"), 0.8));
+  checkOk(b.history.undo(b.ctx), "undoing the edit");
+  CHECK(near(b.number("materials[\"Steel\"].roughness"), 0.3));
+  checkOk(b.history.redo(b.ctx), "redoing the edit");
+  CHECK(near(b.number("materials[\"Steel\"].roughness"), 0.8));
+
+  /* Undo the edit and the making; redo brings the same block back. */
+  checkOk(b.history.undo(b.ctx), "undoing the edit again");
+  checkOk(b.history.undo(b.ctx), "undoing the material");
+  CHECK(!b.only());
+  checkOk(b.history.redo(b.ctx), "redoing the material");
+  const BlockHandle again = b.only();
+  CHECK(again && b.lib.get(again)->id() == id);
+  CHECK(near(b.number("materials[\"Steel\"].roughness"), 0.3));
+}
+
+/* Undone, then pushed out of the history by a new command: the material is destroyed, not left behind. */
+void testDiscard()
+{
+  Bare b;
+  if (!checkOk(invoke(b.ctx, "render.material.new(name='Gone')").status(), "making")) {
+    return;
+  }
+  const BlockId id = b.lib.get(b.only())->id();
+  checkOk(b.history.undo(b.ctx), "undoing");
+  CHECK(bool(b.lib.find(id)));
+  checkOk(invoke(b.ctx, "render.material.new(name='Kept')").status(), "making another");
+  CHECK(!b.lib.find(id));
+  CHECK(b.only() && strcmp(b.lib.get(b.only())->name().c_str(), "Kept") == 0);
+}
+
+/* Saved without a user, loaded with its values, and an entry this build doesn't know kept. */
+void testSave()
+{
+  litestl::util::Vector<uint8_t> bytes;
+  {
+    Bare b;
+    if (!checkOk(invoke(b.ctx, "render.material.new(name='Glow' emissionStrength=500.0)").status(), "making")) {
+      return;
+    }
+    renderkit::Material *m = const_cast<renderkit::Material *>(renderkit::materialOf(b.lib, b.only()));
+    BlockEntry sheen;
+    sheen.name = "sheen";
+    sheen.value = PropValue::ofFloat(0.25);
+    m->unread.append(sheen);
+    Result<litestl::util::Vector<uint8_t>> saved = saveLibrary(b.lib);
+    if (!checkOk(saved.status(), "saving")) {
+      return;
+    }
+    bytes = std::move(saved).value();
+  }
+  Bare b;
+  if (!checkOk(loadLibrary(b.ctx, std::span<const uint8_t>(bytes.data(), size_t(bytes.size()))).status(),
+               "loading")) {
+    return;
+  }
+  const renderkit::Material *m = renderkit::materialOf(b.lib, b.only());
+  CHECK(m != nullptr && m->emissionStrength == 500.0f && m->roughness == 0.5f);
+  CHECK(m != nullptr && m->unread.size() == 1 && strcmp(m->unread[0].name.c_str(), "sheen") == 0);
+  printf("saved %lld bytes; unread entries after load: %lld\n", (long long)bytes.size(),
+         m ? (long long)m->unread.size() : -1LL);
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+  const char *which = argc > 1 ? argv[1] : "";
+  if (strcmp(which, "kit") == 0) {
+    testKit();
+  }
+  else if (strcmp(which, "material") == 0) {
+    testMaterial();
+  }
+  else if (strcmp(which, "discard") == 0) {
+    testDiscard();
+  }
+  else if (strcmp(which, "save") == 0) {
+    testSave();
+  }
+  else {
+    printf("usage: forgedcc_renderkit_tests kit|material|discard|save\n");
+    return 1;
+  }
+  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
+  return failures == 0 ? 0 : 1;
+}
