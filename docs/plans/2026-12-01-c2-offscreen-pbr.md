@@ -39,7 +39,7 @@ thread, transparency, textures on materials (C4).
   the renderer starting. After that, 31 to 82 ms a frame on WARP and 7 to 16 ms on the GPU, for 1 to 1,000
   boxes. The risks about WARP's speed and IBL on WARP didn't happen.
 - **Checked on:** WARP and the RTX 5050 at every step, clang and MSVC, and S3's whole run in Debug (323 tests
-  at step 9). CI ran each step's push.
+  at step 9). CI passed every step's push (steps 8 to 10: runs 47015272489, 47018622708, 47019176078).
 - **Departures**, each recorded in its step:
   - The renderer and its device live for the process and are never destroyed. Each document drops its own
     cache (step 9).
