@@ -33,6 +33,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 - Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
   - `native-clang-debug`, the whole S3 run, 2 jobs: 384 of 384, including the render tests on WARP and the RTX
     5050, UberTopo's 8 dcc tests and the boxes' save and load. The label `long` was left out.
+  - CI run 47434670337: green on all three presets. Its first Debug attempt failed only `test_layout_hostile`'s
+    time limits ("Known failures elsewhere"); the rerun passed.
   - The first attempt, on `b54d580` with 4 jobs, stopped when the machine ran out of commit (clang-cl "out of
     memory"); nothing failed in the code.
 
