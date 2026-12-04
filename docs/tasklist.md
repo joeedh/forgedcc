@@ -60,7 +60,9 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
-- Nothing waiting.
+- **Complexes save and load, UberTopo `b54d580`** (ubertopo-1 via forge-planner, 2026-12-03): `saveLibrary` and
+  `loadLibrary` take a complex, and coredcc saves its active attribute names with the block. Then C3's
+  save-and-load smoke test (`tests/node/smoke.test.ts`) gains boxes, and milestone 1's "saves it" is unblocked.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
@@ -130,6 +132,12 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     - `begin` refuses more than 2^26 vertices.
     - Frame budget, a million triangles: a fill takes 14 ms (17 ms with computed normals); one moved vertex
       0.4 ms (4 ms); 10 000 unchanged blocks 0.25 ms.
+- **Loader fault fixed, coredcc `c78209c`** (forge-planner, 2026-12-03; wait for its note that CI is green). It
+  moves coredcc's litestl pin to `5f95d61`. litestl `6571a5b` made `alloc::alloc` abort when memory can't be had,
+  and coredcc's load probe (`detail::libio::probeMemory`) checked for null, so in forgedcc's builds (litestl
+  `b9aea16`, past `6571a5b`) a load short of memory, or a file claiming a huge size, aborts instead of answering
+  OutOfRange. `c78209c` uses `alloc::tryAlloc`, which `b9aea16` already has. Reaches forgedcc only when UberTopo's
+  `UBERTOPO_COREDCC_TAG` names it.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
   started; no date, as it waits on one more pressure test the owner will call.
@@ -156,5 +164,6 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   (CI run 46766542852 on coredcc `fa5278c`; 2 of 40 locally on `b905577`; none under lldb or in RelWithDebInfo).
   Reported to forge-planner 2026-12-01. A red `native-clang-debug` with only this test failing is this.
   forge-planner found it is an access violation when the machine is out of commit (about 180 MB peak in Debug);
-  coredcc is adding a crash report to its test support. Meanwhile forgedcc runs it with `RUN_SERIAL` (root
+  coredcc is adding a crash report to its test support. A different failure: an abort (exit 3, stderr
+  "allocation error of size …") is the loader fault above, fixed in coredcc `c78209c`. Meanwhile forgedcc runs it with `RUN_SERIAL` (root
   `CMakeLists.txt`). From coredcc `4283674` a crash prints its cause on stderr; send that stderr to forge-planner.
