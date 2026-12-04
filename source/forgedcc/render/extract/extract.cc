@@ -119,6 +119,10 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
         source = source == nullptr && s->handles(lib, e.data) ? s : source;
       }
     }
+    if (renderkit::lightOf(lib, e.data) != nullptr) {
+      counts->lights++;
+      continue;
+    }
     if (hidden || e.status != coredcc::EvalStatus::Ok || source == nullptr) {
       counts->objectsSkipped++;
       continue;

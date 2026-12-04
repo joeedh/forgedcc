@@ -318,6 +318,41 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
   object). The picture: `c:/dev/artifacts/render-materials_forgedcc_forgedcc-1_2026-12-03.png`.
 - S3 native-clang-debug: 334 of 334.
 
+### Step 4, done (2026-12-03)
+- `kits/renderkit/src/light.cc`: `render.Light` (object data; payload version 1) and `render.light.newObject`, which
+  makes the light with its kind's intensity and runs `core.object.new` as a sub-command for its object. Its inputs
+  are not remembered. `lights` is a root collection by name.
+- `kits/renderkit/src/look_at.cc`: `render.lookAt` turns an object's −z toward a point, up as near the world's +z as
+  it can be. It is one Rotate delta through `core.object.applyDelta` (a sub-command, so undo and redo are that
+  command's), about the object's world position. With no `target` it is refused, not aimed at the origin. A locked
+  or driven rotation is refused too.
+- `kits/renderkit/src/fields.h`: a block's plain values described once (def, type, offset). The struct, the
+  command's inputs and the payload come from that one list. `blocks.cc` holds what the kit's object-data types
+  share (the root collection, `name`, the object made for new data). Material still has its own code from step 2.
+- **The extractor's lights** (`render/extract/lights.cc`, `extractLights`): the brightest visible sun, the first 16
+  points in scene order and the first environment, each pre-exposed. Those left out are named in a warning. No sun
+  gives intensity 0 and no shadow pass (`shadow.cc` already skipped it); no environment gives black. Light objects
+  are counted in `ExtractCounts::lights`, not `objectsSkipped`.
+- **`forgedcc::render`**: `RenderSettings.lightsFrom` ("auto", "scene", "settings"), and `RenderResult.lightsFrom`
+  says which was used. Under the scene's lights, `exposure` is 1 (the lights are already exposed). A scene
+  environment's image that can't be read is drawn as its color, with a warning. A picture with a mean under 2% or
+  over 98% gets a warning that suggests an EV100. `RenderResult.colorAt(x, y)` reads the picture.
+- **The main pass clamps radiance to 65000.** Found while testing: on D3D12 (WARP and the RTX 5050), removing the
+  clamp doesn't change the mirror case. A roughness-0 metal's peak there is about 10⁶ times its irradiance, far
+  over 65504, and it is still drawn white. The clamp stays for backends not checked (Vulkan, Metal); the
+  `scene_mirror` test checks the result, not the clamp.
+- Tests:
+  - `renderkit_light` (bare Runtime): a sun by path, undone and redone with the same ids; turned toward the origin
+    and back; refused without a target.
+  - `render_extract_lights`: 17 points, 16 drawn, the 17th named; no sun and no environment; a hidden point
+    doesn't count; two suns, the brighter drawn; two environments, the first drawn.
+  - `scene_match`, `scene_mirror`, `scene_dark` (WARP and hardware). A kit sun and environment draw the same
+    picture as the settings' with the same values exposed by hand (0 of 255 apart). A mirror under 100 000 lux is
+    white. A lone point light at the daylight exposure warns that the picture is almost black.
+  - Not done from the step's list: the point lights against `reference.cc`. The renderer's point lights are C2's
+    and tested there; this step only feeds them.
+- S3 native-clang-debug: 342 of 342.
+
 ## 6. Claims this design depends on
 1. A kit in its own static library and include root can register block types, attachment types, structs and
    commands with only coredcc's headers, and load into a Runtime with no forgedcc code.

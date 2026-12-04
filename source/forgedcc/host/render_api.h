@@ -68,6 +68,11 @@ struct RenderSettings {
    * sunny day. They are multiplied by `1 / (1.2 · 2^ev100)` before they reach the GPU.
    */
   double ev100 = 15.0;
+  /**
+   * Whose lights: "auto" (the scene's when it has a visible light of the kit `render`, else these settings'),
+   * "scene" or "settings". The scene's are photometric and pre-exposed by `ev100`, and `exposure` isn't used.
+   */
+  litestl::util::string lightsFrom = "auto";
   /** "aces" or "reinhard". */
   litestl::util::string toneMap = "aces";
   /** 1 or 4. */
@@ -116,6 +121,10 @@ struct RenderResult {
   int32_t meshesBuilt = 0;
   int32_t objectsSkipped = 0;
   int32_t facesSkipped = 0;
+  /** Objects whose data is a light of the kit `render`. */
+  int32_t lights = 0;
+  /** Whose lights were drawn: "scene" or "settings". */
+  litestl::util::string lightsFrom;
 
   /* In milliseconds: starting the renderer (the GPU DLLs, the device and its pipelines; 0 after the first render),
    * the extractor (with the scene's evaluation), the renderer (with readback), writing the files, and all of it. */
@@ -130,6 +139,8 @@ struct RenderResult {
   litestl::util::Vector<litestl::util::string> warningList;
   litestl::util::Vector<uint32_t> idPixels;
   litestl::util::Vector<float> depthPixels;
+  /** The picture: RGBA, 8 bits each, sRGB, rows from the top. */
+  litestl::util::Vector<uint32_t> displayPixels;
 
   /** The id table's ids, in the order drawn; objectOf names each one's object. */
   litestl::util::Vector<int32_t> ids() const
@@ -150,6 +161,8 @@ struct RenderResult {
   int32_t idAt(int32_t x, int32_t y) const;
   /** The linear view depth there; 0 for the background, -1 outside or when depth wasn't made. */
   double depthAt(int32_t x, int32_t y) const;
+  /** The picture's pixel as 0xAABBGGRR (red in the low byte); -1 outside it. */
+  double colorAt(int32_t x, int32_t y) const;
   /** The object of id @p id as pointer text; "" for an id not in the table. */
   litestl::util::string objectOf(int32_t id) const;
 

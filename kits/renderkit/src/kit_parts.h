@@ -7,8 +7,21 @@ namespace renderkit::detail {
 
 coredcc::Status registerMaterial(coredcc::Runtime &rt);
 coredcc::Status registerSlot(coredcc::Runtime &rt);
+coredcc::Status registerLight(coredcc::Runtime &rt);
+coredcc::Status registerLookAt(coredcc::Runtime &rt);
 coredcc::CollectionAccessor materialsAccessor();
 /** A material block as a datapath pointer; a null one for any other block. */
 coredcc::PointerRef materialRef(const coredcc::Library &lib, coredcc::BlockHandle h);
+
+/** A Live block of `type` as a datapath pointer to `st`; a null one otherwise. */
+coredcc::PointerRef blockRef(const coredcc::Library &lib, coredcc::BlockHandle h, coredcc::TypeId type,
+                             coredcc::StructId st);
+/** A root collection of the blocks of `type`, by name. */
+coredcc::CollectionAccessor blocksAccessor(coredcc::TypeId type, coredcc::StructId st);
+/** A `name` member that renames the block. */
+coredcc::Status addNameMember(coredcc::ApiStruct &s);
+/** Runs `core.object.new` as a sub-command for `data`; its `object` output. */
+coredcc::Result<coredcc::PropValue> newObjectFor(coredcc::Context &ctx, coredcc::BlockHandle data,
+                                                 const coredcc::PropValue &name, const coredcc::PropValue &location);
 
 } // namespace renderkit::detail

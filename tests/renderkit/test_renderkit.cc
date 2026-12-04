@@ -3,7 +3,7 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save, assign. Exits 0 on success, 1 on a failure. */
+ * Cases: kit, material, discard, save, assign, light. Exits 0 on success, 1 on a failure. */
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
@@ -77,6 +77,10 @@ struct Bare {
       CDCC_TRY(registerSceneCommands(r));
       ApiStruct s("bare.Root");
       renderkit::addRootMembers(s);
+      PointerAccessor scene;
+      scene.target = StructId::of(kSceneType);
+      scene.get = [](const PointerRef &, Context &c) { return coredcc::detail::blockRoot(c, c.scene()); };
+      s.addPointer(PropertyDef::pointerProp("scene", scene.target), std::move(scene));
       CDCC_TRY(r.ext<ApiRegistry>().add(std::move(s)).status());
       Root *data = &root;
       return r.ext<ApiRegistry>()
@@ -273,6 +277,68 @@ void testAssign()
   CHECK(on() == nullptr);
 }
 
+/* The object's world matrix after an evaluation; column-major, translation in 12..14. */
+const double *worldOf(Bare &b, BlockHandle object)
+{
+  CDCC_CHECK(evaluateScene(b.ctx).ok(), "evaluating");
+  const Scene *scene = activeScene(b.ctx);
+  for (int i = 0; i < int(scene->evaluatedObjects().size()); i++) {
+    if (scene->evaluatedObjects()[i] == object) {
+      return static_cast<const double *>(scene->results()[size_t(i)].state.world);
+    }
+  }
+  return nullptr;
+}
+
+/* A sun made with its object, by path, undone and redone; turned to look at a point; refused without one. */
+void testLight()
+{
+  Bare b;
+  if (!checkOk(invoke(b.ctx, "render.light.newObject(name='Sun' kind='sun' location=(0.0, -5.0, 0.0))").status(),
+               "a sun")) {
+    return;
+  }
+  const BlockHandle light = b.named(renderkit::kLightType, "Sun");
+  const BlockHandle object = b.named(kObjectType, "Sun");
+  const renderkit::Light *l = renderkit::lightOf(b.lib, light);
+  CHECK(l != nullptr && l->kind == int32_t(renderkit::LightKind::Sun) && l->intensity == 100000.0f);
+  CHECK(near(b.number("lights[\"Sun\"].intensity"), 100000.0));
+  CHECK(near(b.number("scene.objects[0].data.intensity"), 100000.0));
+  const double *w = worldOf(b, object);
+  CHECK(w != nullptr && w[13] == -5.0);
+  const BlockId lightId = b.lib.get(light)->id(), objectId = b.lib.get(object)->id();
+  checkOk(b.history.undo(b.ctx), "undoing the sun");
+  CHECK(!b.named(renderkit::kLightType, "Sun") && !b.named(kObjectType, "Sun"));
+  checkOk(b.history.redo(b.ctx), "redoing the sun");
+  const BlockHandle light2 = b.named(renderkit::kLightType, "Sun"), object2 = b.named(kObjectType, "Sun");
+  CHECK(light2 && object2 && b.lib.get(light2)->id() == lightId && b.lib.get(object2)->id() == objectId);
+  CHECK(near(b.number("scene.objects[0].data.intensity"), 100000.0));
+
+  /* From (0, -5, 0) toward the origin: −z is +y, so z is −y, x is +x and y, the up, is +z. */
+  auto look = [&](const char *target) {
+    const CommandDef *def = b.rt.ext<CommandRegistry>().find(renderkit::kLookAtCommand);
+    PropertyBag in = def->newInputs();
+    CDCC_CHECK(in.set("object", coredcc::detail::pointerTo(b.lib, object2)).ok(), "object");
+    if (target) {
+      CDCC_CHECK(in.set("target", PropValue::ofVec3(0.0, 0.0, 0.0)).ok(), "target");
+    }
+    return b.ex.run(b.ctx, *def, std::move(in)).status();
+  };
+  checkOk(look("origin"), "looking at the origin");
+  w = worldOf(b, object2);
+  printf("columns: x (%.6f %.6f %.6f) y (%.6f %.6f %.6f) z (%.6f %.6f %.6f)\n", w[0], w[1], w[2], w[4], w[5], w[6],
+         w[8], w[9], w[10]);
+  CHECK(near(w[0], 1.0) && near(w[6], 1.0) && near(w[9], -1.0) && w[13] == -5.0);
+  checkOk(look("origin"), "looking again: nothing to turn");
+  checkOk(b.history.undo(b.ctx), "undoing the second look");
+  checkOk(b.history.undo(b.ctx), "undoing the turn");
+  w = worldOf(b, object2);
+  CHECK(near(w[0], 1.0) && near(w[5], 1.0) && near(w[10], 1.0));
+  const Status none = look(nullptr);
+  printf("without a target: %s\n", none.toString().c_str());
+  CHECK(none.code() == StatusCode::FailedPrecondition);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -287,6 +353,9 @@ int main(int argc, char **argv)
   else if (strcmp(which, "discard") == 0) {
     testDiscard();
   }
+  else if (strcmp(which, "light") == 0) {
+    testLight();
+  }
   else if (strcmp(which, "assign") == 0) {
     testAssign();
   }
@@ -294,7 +363,7 @@ int main(int argc, char **argv)
     testSave();
   }
   else {
-    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign\n");
+    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|light\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

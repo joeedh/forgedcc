@@ -2,9 +2,10 @@
  *
  *   forgedcc_extract_tests <case>
  *
- * Cases: mesh, versions, objects, materials. No GPU. Exits 0 on success, 1 on a failure. */
+ * Cases: mesh, versions, objects, materials, lights. No GPU. Exits 0 on success, 1 on a failure. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/extract/extract.h"
+#include "forgedcc/render/extract/lights.h"
 
 #include "renderkit/renderkit.h"
 
@@ -274,6 +275,103 @@ void testMaterials()
 
 } // namespace
 
+namespace {
+
+coredcc::BlockHandle objectNamed(const coredcc::Library &lib, const char *name)
+{
+  coredcc::BlockHandle found;
+  lib.forEach([&](coredcc::BlockHandle h, const coredcc::Datablock &d) {
+    if (d.type() == coredcc::TypeId::of(coredcc::kObjectType) && strcmp(d.name().c_str(), name) == 0) {
+      found = h;
+    }
+  });
+  return found;
+}
+
+bool invoked(Fixture &f, const char *text)
+{
+  return checkOk(coredcc::invoke(f.host.context(), text).status(), text);
+}
+
+int warningsNaming(const extract::SceneLights &sl, const char *name)
+{
+  int n = 0;
+  for (const litestl::util::string &w : sl.warnings) {
+    n += strstr(w.c_str(), name) != nullptr ? 1 : 0;
+  }
+  return n;
+}
+
+/* The kit's lights (C3 step 4): no sun is no sun and no shadow, the brightest sun wins, 16 points and one
+ * environment are drawn and the rest reported, hidden lights don't count, and everything is pre-exposed. */
+void testLights()
+{
+  Fixture f;
+  coredcc::Context &ctx = f.host.context();
+  const float k = extract::exposureScale(15.0);
+  extract::SceneLights sl;
+  auto lights = [&]() { return f.extract() && checkOk(extract::extractLights(ctx, k, &sl), "the lights"); };
+  if (!checkOk(addBox(f.host, "box", 1.0), "adding the box") || !lights()) {
+    return;
+  }
+  CHECK(!sl.any && sl.warnings.size() == 0 && f.counts.lights == 0);
+
+  char text[160];
+  for (int i = 0; i < 17; i++) {
+    snprintf(text, sizeof(text), "render.light.newObject(name='P%d' kind='point' location=(%d.0, 0.0, 2.0))", i, i);
+    if (!invoked(f, text)) {
+      return;
+    }
+  }
+  if (!lights()) {
+    return;
+  }
+  printf("17 points: %d drawn, %d warnings\n", int(sl.lights.points.size()), int(sl.warnings.size()));
+  CHECK(sl.any && f.counts.lights == 17 && f.counts.objectsSkipped == 0 && f.world.objects.size() == 1);
+  CHECK(sl.lights.points.size() == 16 && sl.warnings.size() == 1 && warningsNaming(sl, "'P16'") == 1);
+  CHECK(sl.lights.points[3].position[0] == 3.0 && sl.lights.points[3].position[2] == 2.0);
+  CHECK(sl.lights.points[3].intensity == 1000.0f * k);
+  /* No sun and no environment: no sunlight, no shadow, a black sky. */
+  CHECK(sl.lights.sun.intensity == 0.0f && !sl.lights.sun.shadowed);
+  CHECK(sl.lights.environment.color[0] == 0.0f && sl.lights.environment.kind == EnvironmentKind::Constant);
+
+  /* A hidden point doesn't count: the 17th is drawn. */
+  checkOk(coredcc::writeFlags(ctx, objectNamed(*ctx.library(), "P0"), coredcc::ObjectFlags::Hidden), "hiding P0");
+  if (!lights()) {
+    return;
+  }
+  CHECK(sl.lights.points.size() == 16 && sl.warnings.size() == 0 && sl.lights.points[0].position[0] == 1.0);
+
+  /* Two suns: the brighter is drawn, whichever comes first; the other is named. */
+  if (!invoked(f, "render.light.newObject(name='Dim' kind='sun' location=(0.0, 0.0, 10.0))") ||
+      !invoked(f, "render.light.newObject(name='Bright' kind='sun' location=(0.0, 0.0, 10.0))"))
+  {
+    return;
+  }
+  checkOk(coredcc::setValueUndo(ctx, "lights[\"Dim\"].intensity", coredcc::PropValue::ofFloat(50000.0)), "dimming");
+  if (!lights()) {
+    return;
+  }
+  CHECK(sl.lights.sun.intensity == 100000.0f * k && sl.lights.sun.shadowed);
+  CHECK(sl.lights.sun.direction[2] == -1.0f && sl.lights.sun.direction[0] == 0.0f);
+  CHECK(sl.warnings.size() == 1 && warningsNaming(sl, "'Dim' was left out for 'Bright'") == 1);
+
+  /* Two environments: the first is drawn. */
+  if (!invoked(f, "render.light.newObject(name='Sky' kind='environment')") ||
+      !invoked(f, "render.light.newObject(name='Sky2' kind='environment')") || !lights())
+  {
+    return;
+  }
+  for (const litestl::util::string &w : sl.warnings) {
+    printf("warning: %s\n", w.c_str());
+  }
+  CHECK(sl.lights.environment.intensity == 5000.0f * k && sl.lights.environment.color[0] == 1.0f);
+  CHECK(sl.warnings.size() == 2 && warningsNaming(sl, "'Sky2' was left out for 'Sky'") == 1);
+  CHECK(f.counts.lights == 21 && f.world.objects.size() == 1);
+}
+
+} // namespace
+
 int main(int argc, char **argv)
 {
   const char *which = argc > 1 ? argv[1] : "";
@@ -286,11 +384,14 @@ int main(int argc, char **argv)
   else if (strcmp(which, "objects") == 0) {
     testObjects();
   }
+  else if (strcmp(which, "lights") == 0) {
+    testLights();
+  }
   else if (strcmp(which, "materials") == 0) {
     testMaterials();
   }
   else {
-    printf("usage: forgedcc_extract_tests mesh|versions|objects|materials\n");
+    printf("usage: forgedcc_extract_tests mesh|versions|objects|materials|lights\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

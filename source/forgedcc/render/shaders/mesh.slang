@@ -51,7 +51,9 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = o.baseColorMetallic.a;
     s.roughness = o.emissionRoughness.a;
     s.emission = o.emissionRoughness.rgb;
-    return float4(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, specularCube, s), 1.0);
+    // Clamped below the half float's largest value (65504): a mirror-like metal's specular peak under a sun
+    // overflows it, and an infinity becomes NaN in the tone map (C3, the plan's §3.2).
+    return float4(min(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, specularCube, s), 65000.0), 1.0);
 }
 
 // The background: one triangle over the image at depth 0 (the far plane, reversed), drawn after

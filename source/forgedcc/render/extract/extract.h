@@ -55,8 +55,11 @@ struct ExtractCounts {
   uint32_t objects = 0;
   /** Meshes made again this time. */
   uint32_t meshesBuilt = 0;
-  /** Objects left out: hidden, failed, or with data no source handles. */
+  /** Objects left out: hidden, failed, or with data no source handles (lights and cameras aren't counted). */
   uint32_t objectsSkipped = 0;
+  /** Objects whose data is a light or a camera of the kit `render`: not drawn, and not skipped. */
+  uint32_t lights = 0;
+  uint32_t cameras = 0;
   /** Faces left out of the meshes made this time. */
   uint32_t facesSkipped = 0;
   /** What was drawn other than as the document says, for a person to read: a material value out of its range. */

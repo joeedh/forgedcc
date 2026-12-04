@@ -21,7 +21,7 @@ target_link_libraries(forgedcc_render PUBLIC coredcc_base)
 coredcc_target_flags(forgedcc_render)
 
 # The extractor (C2): the render world from a document's scene, with the complex's geometry source.
-add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/complex_source.cc)
+add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/lights.cc render/extract/complex_source.cc)
 target_link_libraries(forgedcc_extract PUBLIC forgedcc_render ubertopo_dcc forgedcc_renderkit)
 coredcc_target_flags(forgedcc_extract)
 

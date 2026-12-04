@@ -19,6 +19,8 @@ Status registerAll(Runtime &rt)
   }
   CDCC_TRY(detail::registerMaterial(rt));
   CDCC_TRY(detail::registerSlot(rt));
+  CDCC_TRY(detail::registerLight(rt));
+  CDCC_TRY(detail::registerLookAt(rt));
   return Status();
 }
 
@@ -41,6 +43,10 @@ void addRootMembers(ApiStruct &root)
                          .uiName("Materials")
                          .description("The document's materials, by name."),
                      detail::materialsAccessor());
+  root.addCollection(PropertyDef::collectionProp("lights", StructId::of(kLightStruct))
+                         .uiName("Lights")
+                         .description("The document's lights, by name: the data their objects place."),
+                     detail::blocksAccessor(TypeId::of(kLightType), StructId::of(kLightStruct)));
 }
 
 } // namespace renderkit

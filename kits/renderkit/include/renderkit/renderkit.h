@@ -28,6 +28,10 @@ inline constexpr const char *kNewMaterialCommand = "render.material.new";
 inline constexpr const char *kMaterialSlotType = "render.MaterialSlot";
 inline constexpr const char *kMaterialSlotStruct = "render.MaterialSlot";
 inline constexpr const char *kAssignMaterialCommand = "render.material.assign";
+inline constexpr const char *kLightType = "render.Light";
+inline constexpr const char *kLightStruct = "render.Light";
+inline constexpr const char *kNewLightObjectCommand = "render.light.newObject";
+inline constexpr const char *kLookAtCommand = "render.lookAt";
 
 /**
  * A material's values: the metallic-roughness core that glTF, Unreal and forgedcc's renderer share.
@@ -56,6 +60,30 @@ struct MaterialSlot {
   coredcc::RefCell material{coredcc::RefKind::OptStrong};
 };
 
+enum class LightKind : int32_t { Sun = 0, Point = 1, Environment = 2 };
+
+/**
+ * A light, as object data: its object places it. Photometric (the plan's §3.2): a sun's intensity is lux, a
+ * point's candela, an environment's nits. A sun shines along its object's −z; a point sits at its object's
+ * origin; an environment is everywhere and ignores its object's transform.
+ */
+struct Light {
+  int32_t kind = int32_t(LightKind::Point);
+  /** Linear, 0 to 1. */
+  float color[3] = {1.0f, 1.0f, 1.0f};
+  /** 0 and up. */
+  float intensity = 1000.0f;
+  /** A sun only, in forgedcc's renderer. */
+  bool castShadows = true;
+  /** An environment only: an equirectangular `.hdr`; empty means a constant color. */
+  litestl::util::string image;
+
+  litestl::util::Vector<coredcc::BlockEntry> unread;
+};
+
+/** The intensity `render.light.newObject` gives a new light of `kind`: 100 000 lux, 1 000 cd or 5 000 nits. */
+float defaultIntensity(LightKind kind);
+
 /** The kit's manifest. */
 coredcc::KitDef kit();
 
@@ -64,6 +92,9 @@ void addRootMembers(coredcc::ApiStruct &root);
 
 /** The material of a Live block of type render.Material, or null for any other block. */
 const Material *materialOf(const coredcc::Library &lib, coredcc::BlockHandle h);
+
+/** The light of a Live block of type render.Light, or null for any other block. */
+const Light *lightOf(const coredcc::Library &lib, coredcc::BlockHandle h);
 
 /**
  * The material block an object is drawn with: its own slot's, else its data block's (`data` may be null), else a

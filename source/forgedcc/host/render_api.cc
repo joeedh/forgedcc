@@ -7,6 +7,7 @@
 #include "forgedcc/render/cache.h"
 #include "forgedcc/render/environment.h"
 #include "forgedcc/render/extract/extract.h"
+#include "forgedcc/render/extract/lights.h"
 #include "forgedcc/render/output/files.h"
 #include "forgedcc/render/renderer.h"
 #include "forgedcc/render/view.h"
@@ -20,6 +21,8 @@
 #include "litestl/util/alloc.h"
 
 #include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <functional>
 #include <cstdlib>
 #include <cstring>
@@ -96,8 +99,38 @@ render::float3 toFloat3(const litestl::math::double3 &v)
   return render::float3(float(v[0]), float(v[1]), float(v[2]));
 }
 
-/* The camera and lights from the settings; the environment image is read when its path changes. */
-Status setView(RenderState &st, const RenderSettings &s)
+/* Reads the environment's image into @p e when its path changed; an empty path is the constant color. */
+Status loadEnvironment(RenderState &st, const string &path, render::Environment &e)
+{
+  if (path.size() == 0) {
+    e.kind = render::EnvironmentKind::Constant;
+    e.image.clear();
+    e.width = e.height = 0;
+    st.environmentPath = string();
+    return Status();
+  }
+  if (path == st.environmentPath && e.kind == render::EnvironmentKind::Image) {
+    return Status();
+  }
+  coredcc::Result<render::HdrImage> image = render::readHdrFile(path.c_str());
+  if (!image.ok()) {
+    return image.status();
+  }
+  e.kind = render::EnvironmentKind::Image;
+  e.image = static_cast<Vector<float> &&>(image->rgb);
+  e.width = image->width;
+  e.height = image->height;
+  st.environmentPath = path;
+  return Status();
+}
+
+/*
+ * The camera from the settings, and the lights from @p scene when it is given (C3), else from the settings. A
+ * scene environment's image that can't be read is reported and drawn as its color; a settings one fails the
+ * render, since it is the caller's argument.
+ */
+Status setView(RenderState &st, const RenderSettings &s, const render::extract::SceneLights *scene,
+               Vector<string> *warnings)
 {
   render::RenderWorld &w = st.world;
   render::RenderCamera &c = w.camera;
@@ -113,31 +146,58 @@ Status setView(RenderState &st, const RenderSettings &s)
   else {
     c.world = render::lookAt(s.eye, s.target, s.up);
   }
+  if (scene != nullptr) {
+    /* The environment's image stays in the world until its path changes. */
+    w.lights.sun = scene->lights.sun;
+    w.lights.points = scene->lights.points;
+    w.lights.environment.color = scene->lights.environment.color;
+    w.lights.environment.intensity = scene->lights.environment.intensity;
+    const Status read = loadEnvironment(st, scene->environmentImage, w.lights.environment);
+    if (!read.ok()) {
+      warnings->append(string("The environment's image couldn't be read, so its color was drawn instead: ") +
+                       read.message());
+      CDCC_TRY(loadEnvironment(st, string(), w.lights.environment));
+    }
+    return w.validate();
+  }
   w.lights.sun.direction = toFloat3(s.sunDirection);
   w.lights.sun.color = toFloat3(s.sunColor);
   w.lights.sun.intensity = float(s.sunIntensity);
   w.lights.sun.shadowed = s.sunShadowed;
+  w.lights.points.clear();
   render::Environment &e = w.lights.environment;
   e.intensity = float(s.environmentIntensity);
-  if (s.environmentPath.size() == 0) {
-    e.kind = render::EnvironmentKind::Constant;
-    e.color = toFloat3(s.environmentColor);
-    e.image.clear();
-    e.width = e.height = 0;
-    st.environmentPath = string();
-  }
-  else if (!(s.environmentPath == st.environmentPath)) {
-    coredcc::Result<render::HdrImage> image = render::readHdrFile(s.environmentPath.c_str());
-    if (!image.ok()) {
-      return image.status();
-    }
-    e.kind = render::EnvironmentKind::Image;
-    e.image = static_cast<Vector<float> &&>(image->rgb);
-    e.width = image->width;
-    e.height = image->height;
-    st.environmentPath = s.environmentPath;
-  }
+  e.color = toFloat3(s.environmentColor);
+  CDCC_TRY(loadEnvironment(st, s.environmentPath, e));
   return w.validate();
+}
+
+/*
+ * Under the scene's lights, a picture whose mean is under 2% or over 98% gets a warning with the EV100 that
+ * would bring it near 18%. The display is tone-mapped sRGB, so this decodes its mean and assumes the tone map
+ * is near linear there: the suggestion is a starting point, not exact.
+ */
+void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string> *warnings)
+{
+  const Vector<uint8_t> &d = out.display.data;
+  if (d.size() < 4) {
+    return;
+  }
+  double sum = 0.0;
+  for (int i = 0; i + 3 < int(d.size()); i += 4) {
+    sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255.0;
+  }
+  const double mean = sum / double(d.size() / 4);
+  if (mean >= 0.02 && mean <= 0.98) {
+    return;
+  }
+  const double linear = mean <= 0.04045 ? mean / 12.92 : std::pow((mean + 0.055) / 1.055, 2.4);
+  const double suggest = ev100 + std::log2(std::fmax(linear, 1e-6) / 0.18);
+  char text[256];
+  snprintf(text, sizeof(text),
+           "The picture is %s (mean %.1f%%). Try the camera's exposure at about EV100 %.1f, or change the lights.",
+           mean < 0.02 ? "almost black" : "almost white", mean * 100.0, suggest);
+  warnings->append(string(text));
 }
 
 string objectText(coredcc::Context &ctx, coredcc::BlockHandle h)
@@ -181,6 +241,9 @@ Status checkSettings(const RenderSettings &s, render::FrameSettings *fs)
   }
   else {
     return Status::error(StatusCode::InvalidArgument, "the tone map must be \"aces\" or \"reinhard\"");
+  }
+  if (!(s.lightsFrom == string("auto") || s.lightsFrom == string("scene") || s.lightsFrom == string("settings"))) {
+    return Status::error(StatusCode::InvalidArgument, "lightsFrom must be \"auto\", \"scene\" or \"settings\"");
   }
   fs->width = uint32_t(s.width);
   fs->height = uint32_t(s.height);
@@ -237,8 +300,21 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   for (const string &w : ec.warnings) {
     r.warningList.append(w);
   }
+  /* The scene's lights, pre-exposed: then the post pass's exposure is 1 (the plan's §3.2 and §3.8). */
+  render::extract::SceneLights sl;
   if (r.status.ok()) {
-    r.status = setView(*st, settings);
+    r.status = render::extract::extractLights(ctx, eo.exposure, &sl);
+  }
+  const bool sceneLights = settings.lightsFrom == string("scene") || (settings.lightsFrom == string("auto") && sl.any);
+  r.lightsFrom = sceneLights ? "scene" : "settings";
+  if (sceneLights) {
+    fs.exposure = 1.0f;
+    for (const string &w : sl.warnings) {
+      r.warningList.append(w);
+    }
+  }
+  if (r.status.ok()) {
+    r.status = setView(*st, settings, sceneLights ? &sl : nullptr, &r.warningList);
   }
   r.extractMs = millisecondsSince(extracted);
   if (!r.status.ok()) {
@@ -280,6 +356,10 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   r.meshesBuilt = int32_t(ec.meshesBuilt);
   r.objectsSkipped = int32_t(ec.objectsSkipped);
   r.facesSkipped = int32_t(ec.facesSkipped);
+  r.lights = int32_t(ec.lights);
+  if (sceneLights) {
+    checkExposure(out, settings.ev100, &r.warningList);
+  }
   for (const render::IdEntry &e : out.ids) {
     r.idList.append(int32_t(e.id));
     r.objectList.append(objectText(ctx, st->extractor.objectOf(e.id)));
@@ -292,6 +372,8 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     r.depthPixels.resize(int(out.depth.data.size() / 4));
     memcpy(r.depthPixels.data(), out.depth.data.data(), out.depth.data.size());
   }
+  r.displayPixels.resize(int(out.display.data.size() / 4));
+  memcpy(r.displayPixels.data(), out.display.data.data(), out.display.data.size());
   r.totalMs = millisecondsSince(start);
   return r;
 }
@@ -302,6 +384,14 @@ int32_t RenderResult::idAt(int32_t x, int32_t y) const
     return -1;
   }
   return int32_t(idPixels[y * width + x]);
+}
+
+double RenderResult::colorAt(int32_t x, int32_t y) const
+{
+  if (x < 0 || y < 0 || x >= width || y >= height || displayPixels.size() != size_t(width) * height) {
+    return -1.0;
+  }
+  return double(displayPixels[y * width + x]);
 }
 
 double RenderResult::depthAt(int32_t x, int32_t y) const
@@ -350,6 +440,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, environmentIntensity);
     BIND_STRUCT_MEMBER(st, exposure);
     BIND_STRUCT_MEMBER(st, ev100);
+    BIND_STRUCT_MEMBER(st, lightsFrom);
     BIND_STRUCT_MEMBER(st, toneMap);
     BIND_STRUCT_MEMBER(st, samples);
     BIND_STRUCT_MEMBER(st, displayPath);
@@ -387,6 +478,8 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, meshesBuilt);
     BIND_STRUCT_MEMBER(st, objectsSkipped);
     BIND_STRUCT_MEMBER(st, facesSkipped);
+    BIND_STRUCT_MEMBER(st, lights);
+    BIND_STRUCT_MEMBER(st, lightsFrom);
     BIND_STRUCT_MEMBER(st, startMs);
     BIND_STRUCT_MEMBER(st, extractMs);
     BIND_STRUCT_MEMBER(st, renderMs);
@@ -397,6 +490,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_METHOD(st, warning, MARGS("i"));
     BIND_STRUCT_METHOD(st, idAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, depthAt, MARGS("x", "y"));
+    BIND_STRUCT_METHOD(st, colorAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, objectOf, MARGS("id"));
   }
   return st;
