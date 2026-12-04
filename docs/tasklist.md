@@ -159,6 +159,14 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   `b9aea16`, past `6571a5b`) a load short of memory, or a file claiming a huge size, aborts instead of answering
   OutOfRange. `c78209c` uses `alloc::tryAlloc`, which `b9aea16` already has. In the pin since UberTopo `367007d`
   (2026-12-04).
+- **List, struct and bytes values, coredcc `028713c` onward** (forge-planner, 2026-12-04; coredcc
+  `docs/values.md`; in progress). forgedcc compiles unchanged (no switch over `PropKind` or `PropValue::Type`).
+  - Don't give a saved, duplicated or snapshotted block a property of the new kinds until forge-planner says
+    stage V3 is in; until then such a write fails.
+  - Stage P2 (after O3, announced a stage ahead): inputs that take block ids as text, like `objects`, become lists
+    of pointers. The one C++ caller is `kits/renderkit/src/look_at.cc` (`in.set("objects", …formatBlockIds…)`);
+    it becomes `blockList(lib, ids)`. The tests' text invocations keep working for one release. It lands when
+    forgedcc, UberTopo and coredcc each have a commit ready.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
   started; no date, as it waits on one more pressure test the owner will call.
