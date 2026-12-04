@@ -191,8 +191,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 ## Known failures elsewhere
 - coredcc's `test_layout_hostile` can fail on CI's clang-cl Debug at coredcc `c78209c`: `test_bounds` has fixed 5 s
   and 10 s limits, and two cases took 5.7 s and 5.5 s (run 47434670337, answers right). A rerun gets through;
-  `COREDCC_TEST_SCALE` doesn't reach these limits there. forge-planner gives them four times the room in Debug in
-  its next gated commit; take that one, not `028713c` or `9a5219a`, which don't compile on MSVC (C4456).
+  `COREDCC_TEST_SCALE` doesn't reach these limits there. coredcc `f7f12eb` gives them four times the room in Debug and
+  scales them; take `c10e3ac` or later (its MSVC fix), not `028713c` or `9a5219a` (C4456), once forge-planner says
+  its CI is green and UberTopo names it.
 - coredcc's `test_lib_library_hostile` segfaults about 1 run in 20 in clang-cl Debug, after its last printed check
   (CI run 46766542852 on coredcc `fa5278c`; 2 of 40 locally on `b905577`; none under lldb or in RelWithDebInfo).
   Reported to forge-planner 2026-12-01. A red `native-clang-debug` with only this test failing is this.
