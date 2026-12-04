@@ -186,21 +186,21 @@ struct NewMaterial {
   }
   Status exec(Context &ctx)
   {
-    Library &lib = *ctx.library();
-    this->lib = lib.ref();
+    Library &l = *ctx.library();
+    lib = l.ref();
     const PropertyBag &in = *ctx.inputs();
     Material *m = litestl::alloc::New<Material>("renderkit::Material");
     for (const PropertyDef &d : memberDefs()) {
       setValue(*m, d.apiName().c_str(), *in.get(d.apiName().c_str()));
     }
-    Result<BlockHandle> h = lib.create(kType, in.get("name")->asString().c_str(), m);
+    Result<BlockHandle> h = l.create(kType, in.get("name")->asString().c_str(), m);
     if (!h.ok()) {
       litestl::alloc::Delete(m);
       return h.status();
     }
-    lib.setFlag(*h, BlockFlags::FakeUser, true);
-    created.add(lib, *h);
-    return ctx.outputs()->set("material", coredcc::detail::pointerTo(lib, *h));
+    l.setFlag(*h, BlockFlags::FakeUser, true);
+    created.add(l, *h);
+    return ctx.outputs()->set("material", coredcc::detail::pointerTo(l, *h));
   }
   void undo(Context &ctx)
   {

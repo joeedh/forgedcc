@@ -88,3 +88,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   for the values of a new thing.
 - **How to spot it next time:** a value that depends on what ran before. Run the same call in a fresh document; or
   read `commandDefaults["<command>"]` on the root, which shows what the next call would take.
+
+### CI's MSVC job fails on a warning the local build never shows
+- **Symptom:** C3 steps 2 to 4 passed S3 locally (clang-cl Debug), and CI's `native-msvc-release` job failed:
+  `material.cc(189): warning C4458: declaration of 'lib' hides class member`, made an error by `/WX`.
+- **Cause:** a local `Library &lib` in a method of a struct with a member `lib`. MSVC warns about a local that
+  hides a member (C4456 to C4459); clang-cl doesn't, without `-Wshadow`. S3 builds clang only.
+- **Fix:** the local renamed `l` (`kits/renderkit/src/material.cc`).
+- **How to spot it next time:** before pushing new native code, build its targets with MSVC:
+  `tools\devshell.cmd cmake --preset native-msvc`, then
+  `tools\devshell.cmd cmake --build build/native-msvc --config RelWithDebInfo -j 4 --target <targets> -- -k 0`
+  and look for `warning C` in the output. `-k 0` keeps going, so one run lists them all.
