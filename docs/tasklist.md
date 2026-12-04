@@ -166,8 +166,12 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   (2026-12-04).
 - **List, struct and bytes values, coredcc `028713c` onward** (forge-planner, 2026-12-04; coredcc
   `docs/values.md`; in progress). forgedcc compiles unchanged (no switch over `PropKind` or `PropValue::Type`).
-  - Don't give a saved, duplicated or snapshotted block a property of the new kinds until forge-planner says
-    stage V3 is in; until then such a write fails.
+  - Stage V3 is in at coredcc `d687486` (forge-planner, 2026-12-04): the new kinds save, load, duplicate and
+    snapshot, so blocks may use them from a pin at or after it. `PropertyDef::listProp`, `structProp`,
+    `bytesProp`; text forms `faces=[3, 7, 12]`, `stop={position=0.5}`, `key=x"00ff"`; scripts pass arrays, plain
+    objects and `Uint8Array`. Not built: a pointer inside a list or struct, a path into a value (`stops[2].x`).
+  - For scripts: an array of strings is now a list, not the text "A|B"; a String property refuses it. forgedcc's
+    scripts write only numbers and number arrays (Vec3), so nothing changes.
   - Stage P2 (after O3, announced a stage ahead): inputs that take block ids as text, like `objects`, become lists
     of pointers. The one C++ caller is `kits/renderkit/src/look_at.cc` (`in.set("objects", …formatBlockIds…)`);
     it becomes `blockList(lib, ids)`. The tests' text invocations keep working for one release. It lands when
