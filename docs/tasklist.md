@@ -60,6 +60,14 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
+- **After `b54d580`** (ubertopo-b7, 2026-12-04; not on origin yet, the owner pushes): `d73ffd3` names coredcc
+  `c78209c` (so both move together; see "For the next coredcc pin"), `c30e43b` charges loads what they allocate
+  (S2), and litestl moves to `14bf3ac` (litestl master with PR #31, `solve/`, the sparse LDLᵀ; includes `3e9bbb9`,
+  the read budget). ubertopo-b7 sends a note when they're pushed.
+- **One shared tessellation cache** (owner, UberTopo `b34ad0e`, UV plan §4.3, W1c, OI-UV-5; scheduled in UV phase
+  3): the editor's `EditTess` is a block's one T(f) cache, flushed on its owning thread; Spatial and the render
+  source read const copies, and complexes outside an editor use `refresh(k)`. When it lands, `complex_source.cc`
+  reads it instead of building its own with `FaceTess`.
 - **Complexes save and load, UberTopo `b54d580`** (ubertopo-1 via forge-planner, 2026-12-03): `saveLibrary` and
   `loadLibrary` take a complex, and coredcc saves its active attribute names with the block. Then C3's
   save-and-load smoke test (`tests/node/smoke.test.ts`) gains boxes, and milestone 1's "saves it" is unblocked.
