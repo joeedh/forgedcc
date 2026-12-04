@@ -108,7 +108,15 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     and `clearChanged()` only after a successful sync.
   - A native implementer puts `version` and `fill` on the struct that already answers `Spatial` for its type.
   - At C4: active attributes (coredcc `docs/plans/2026-12-03-a3b-active-attributes.md`); a bare `uv` resolves to
-    the block's active set at each update.
+    the block's active set at each update. Done in coredcc `281be8b` (forge-planner, 2026-12-03; coredcc
+    `docs/render-geometry.md`, "Active attributes"):
+    - Each frame, for each name a material asks for: `resolveGeometryName(lib, owner.block, asked, name)`, then
+      `buffers.retarget(i, name)`, checking its Status. `tangent` follows the UV set. After a retarget, the next
+      update fills everything; a retarget and back before the update costs nothing.
+    - Two asked names can become one (`uv` and `uv:lightmap`): `retarget` refuses, and the renderer makes new
+      buffers with the distinct names. Keep a map from asked name to attribute.
+    - The active sets are at `<data block>.activeAttributes.uvSet` (`colorSet`, `normalSet`) and set by
+      `core.attribute.setActive`. No `render.*` struct may have a member named `activeAttributes` (none has).
   - coredcc `5225514` (G3): a script object type may carry the capability itself, so `geometryOwner` can return
     the object. Next, G5: MikkTSpace tangents, with `attributeSource(i)`, `tangentConflicts(i)` (worth showing in
     the render report) and `tangentFallback(i)`; asking for `tangent` needs `uv` and `normal` too.
