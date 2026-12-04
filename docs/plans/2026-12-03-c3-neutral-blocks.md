@@ -415,6 +415,70 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
     error.
 - S3 native-clang-debug: 347 of 347 (the smoke test is one of them, now with 9 cases).
 
+## Outcome (2026-12-03)
+C3 is done: forgedcc renders a scene's own materials, lights and camera. They are made, aimed, assigned, saved
+and loaded with the kit `render`'s commands, and that kit needs only coredcc.
+
+### The claims of §6
+All ten held:
+1. **Held.** The kit is its own library and include root. `renderkit_kit` loads it into a bare Runtime, and
+   `renderkit_scan` finds no forgedcc or UberTopo include.
+2. **Held.** `renderkit_save` keeps an unknown entry.
+3. **Held.** Slots work on objects and on UberTopo's complex block (`render_extract_materials`). The reference
+   empties on delete and comes back on undo (`renderkit_assign`). A slot is copied with its object, with the same
+   material, and the copy's slot is its own (`renderkit_duplicate`, added at step 7).
+4. **Held.** `core.property.set` undoes a write to a material, with no kit code (`renderkit_material`).
+5. **Held.** Lights and cameras are object data with no `Spatial`, and `scene.objects[0].data.intensity` resolves.
+6. **Held.** `render.lookAt` is one `core.object.applyDelta` sub-command.
+7. **Held.** `render.light.newObject` and `render.camera.newObject` run `core.object.new` (and `setCamera`) as
+   sub-commands, and redo brings back the same ids.
+8. **Held.** The renderer changed in two places only: the main pass's clamp, and an exposure of 1 when
+   pre-exposed. The clamp isn't needed on D3D12 (step 4), and stays for other backends.
+9. **Held.** Reading every object's material, the lights and the camera takes 0.22 to 0.24 ms a frame for
+   1,001 objects in RelWithDebInfo, and 1.2 ms in Debug (`render_extract_reading`, added at step 7).
+10. **Held.** `host_kits`.
+
+### Times and counts
+- S3 native-clang-debug went from 325 tests (C2) to 349. 24 are new:
+  - The kit: 10 (`renderkit_*`, the two include scans among them).
+  - The extractor: 3 (`render_extract_materials`, `_lights`, `_reading`).
+  - The scene through `forgedcc::render`: 5 cases on WARP, plus the same 5 on hardware (`scene_*`).
+  - `host_kits`.
+  - The smoke test, one ctest, has 3 new cases.
+- The scene tests take 1 to 2 s each.
+
+### What was learned
+- **Commands that make a block shouldn't remember their inputs.** coredcc's `invoke` fills what a call leaves out
+  from the last call (`docs/debugging.md`).
+- **clang-cl and MSVC warn differently.** C4458 (a local hiding a member) broke CI's MSVC job for three steps.
+  Building the changed targets with the `native-msvc` preset before a push catches it (`docs/debugging.md`).
+- **Pre-exposure keeps the numbers small.** At EV100 15, 100 000 lux is 2.5 in the shader, so photometric units
+  cost nothing in precision. A dark or blown-out picture gets a warning with an EV100 to try, which caught the
+  dark defaults the pressure test predicted.
+- **A file can't hold a box yet.** UberTopo's complex block doesn't serialize, and coredcc refuses to save a
+  document that holds one. Step 6's save test leaves the boxes out.
+
+### Different from the plan
+- Material and the other blocks are plain structs in memory, with a bag only in the file (step 2). `fields.h`
+  describes each value once, for the struct, the command's inputs and the payload (step 4).
+- `cameraFrom: "scene"` with no usable camera fails the render and says why: there is nothing to draw from.
+  `lightsFrom: "scene"` with no lights draws a black scene, as the plan says.
+- The point lights weren't checked against `reference.cc` again; they are C2's and tested there.
+- `forgedcc::newEmptyDocument` and `useFirstScene` are new, for loading from script.
+
+### For forge-planner, from building it
+In addition to §9:
+- **Saving a forgedcc document needs `serialize` on UberTopo's complex block.** The strategy lists it for Track B,
+  without a date. Until then, no document with geometry can be saved. That now matters more than any other gap
+  on C3's side.
+- **`render.lookAt` may belong in coredcc** as `core.object.lookAt`. It needs only an object's evaluated world
+  frame and `applyDelta`. Every host's cameras and lights want it, and so do spot lights later.
+- **coredcc's remembered inputs:** a command that makes a block wants its value inputs not remembered. Making that
+  the default for a command with a block output, or saying so in coredcc's command docs, would save the next kit
+  the bug (`docs/debugging.md`).
+- When O3 makes inputs required, `render.lookAt`'s `target` and `render.material.assign`'s `target` can drop their
+  own checks.
+
 ## 6. Claims this design depends on
 1. A kit in its own static library and include root can register block types, attachment types, structs and
    commands with only coredcc's headers, and load into a Runtime with no forgedcc code.

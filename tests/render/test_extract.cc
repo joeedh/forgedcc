@@ -2,8 +2,9 @@
  *
  *   forgedcc_extract_tests <case>
  *
- * Cases: mesh, versions, objects, materials, lights. No GPU. Exits 0 on success, 1 on a failure. */
+ * Cases: mesh, versions, objects, materials, lights, reading. No GPU. Exits 0 on success, 1 on a failure. */
 #include "forgedcc/host/host.h"
+#include "forgedcc/render/extract/camera.h"
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/extract/lights.h"
 
@@ -16,6 +17,7 @@
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/scene.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -370,6 +372,55 @@ void testLights()
   CHECK(f.counts.lights == 21 && f.world.objects.size() == 1);
 }
 
+/* The plan's claim 9: reading the kit's blocks each frame (every object's material, the lights, the camera) for
+ * 1,000 objects. Times it after an evaluation; the bound here is loose, for Debug. */
+void testReading()
+{
+  Fixture f;
+  coredcc::Context &ctx = f.host.context();
+  constexpr int kObjects = 1000;
+  if (!invoked(f, "render.material.new(name='Red')") || !invoked(f, "render.camera.newObject(name='Cam')")) {
+    return;
+  }
+  const coredcc::BlockHandle red = materialNamed(*ctx.library(), "Red");
+  char text[160];
+  for (int i = 0; i < kObjects; i++) {
+    snprintf(text, sizeof(text), "render.light.newObject(name='P%d' location=(%d.0, 0.0, 2.0))", i, i);
+    if (!invoked(f, text)) {
+      return;
+    }
+  }
+  if (!f.extract()) {
+    return;
+  }
+  const coredcc::Scene *scene = coredcc::activeScene(ctx);
+  for (int i = 0; i < int(scene->evaluatedObjects().size()); i++) {
+    checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", scene->evaluatedObjects()[i]}, {"material", red}}),
+            "assigning");
+  }
+  if (!f.extract()) {
+    return;
+  }
+  const coredcc::Library &lib = *ctx.library();
+  const auto start = std::chrono::steady_clock::now();
+  int found = 0;
+  extract::SceneLights sl;
+  extract::SceneCamera sc;
+  constexpr int kRounds = 20;
+  for (int round = 0; round < kRounds; round++) {
+    for (int i = 0; i < int(scene->evaluatedObjects().size()); i++) {
+      found += renderkit::assignedMaterial(lib, scene->evaluatedObjects()[i], scene->results()[size_t(i)].data) ? 1 : 0;
+    }
+    checkOk(extract::extractLights(ctx, 1.0f, &sl), "the lights");
+    checkOk(extract::extractCamera(ctx, &sc), "the camera");
+  }
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / kRounds;
+  printf("%d objects: materials, lights and camera read in %.3f ms a frame\n", int(scene->evaluatedObjects().size()),
+         ms);
+  CHECK(found == kRounds * (kObjects + 1) && sc.found && sl.lights.points.size() == 16);
+  CHECK(ms < 50.0);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -384,6 +435,9 @@ int main(int argc, char **argv)
   else if (strcmp(which, "objects") == 0) {
     testObjects();
   }
+  else if (strcmp(which, "reading") == 0) {
+    testReading();
+  }
   else if (strcmp(which, "lights") == 0) {
     testLights();
   }
@@ -391,7 +445,7 @@ int main(int argc, char **argv)
     testMaterials();
   }
   else {
-    printf("usage: forgedcc_extract_tests mesh|versions|objects|materials|lights\n");
+    printf("usage: forgedcc_extract_tests mesh|versions|objects|materials|lights|reading\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

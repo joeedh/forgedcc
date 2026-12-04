@@ -3,7 +3,7 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save, assign, light, camera. Exits 0 on success, 1 on a failure. */
+ * Cases: kit, material, discard, save, assign, duplicate, light, camera. Exits 0 on success, 1 on a failure. */
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
@@ -341,6 +341,38 @@ void testLight()
   CHECK(none.code() == StatusCode::FailedPrecondition);
 }
 
+/* An object's slot is copied with the object (onDuplicate Copy): the copy is drawn with the same material, and
+ * changing the copy's leaves the original's alone. */
+void testDuplicate()
+{
+  Bare b;
+  if (!checkOk(invoke(b.ctx, "render.light.newObject(name='Lamp')").status(), "a light") ||
+      !checkOk(invoke(b.ctx, "render.material.new(name='Red')").status(), "Red") ||
+      !checkOk(invoke(b.ctx, "render.material.new(name='Blue')").status(), "Blue"))
+  {
+    return;
+  }
+  const BlockHandle lamp = b.named(kObjectType, "Lamp");
+  const BlockHandle red = b.named(renderkit::kMaterialType, "Red"), blue = b.named(renderkit::kMaterialType, "Blue");
+  checkOk(b.run(renderkit::kAssignMaterialCommand, {{"target", lamp}, {"material", red}}), "Red on the lamp");
+  const BlockId id = b.lib.get(lamp)->id();
+  const std::string objects = std::string("core.object.duplicate(objects='") +
+                              formatBlockIds(b.rt, std::span<const BlockId>(&id, 1)) + "')";
+  if (!checkOk(invoke(b.ctx, objects.c_str()).status(), "duplicating the lamp")) {
+    return;
+  }
+  BlockHandle copy;
+  b.lib.forEach([&](BlockHandle h, const Datablock &d) {
+    if (d.type() == TypeId::of(kObjectType) && d.state() == BlockState::Live && h != lamp) {
+      copy = h;
+    }
+  });
+  CHECK(bool(copy) && renderkit::assignedMaterial(b.lib, copy, BlockHandle()) == red);
+  checkOk(b.run(renderkit::kAssignMaterialCommand, {{"target", copy}, {"material", blue}}), "Blue on the copy");
+  CHECK(renderkit::assignedMaterial(b.lib, copy, BlockHandle()) == blue);
+  CHECK(renderkit::assignedMaterial(b.lib, lamp, BlockHandle()) == red);
+}
+
 /* The first camera becomes the scene's; setCamera changes it, empties it and is undone; it refuses what isn't a
  * camera in the scene; undoing the first camera empties the scene's camera and redoing brings it back. */
 void testCamera()
@@ -412,6 +444,9 @@ int main(int argc, char **argv)
   else if (strcmp(which, "discard") == 0) {
     testDiscard();
   }
+  else if (strcmp(which, "duplicate") == 0) {
+    testDuplicate();
+  }
   else if (strcmp(which, "camera") == 0) {
     testCamera();
   }
@@ -425,7 +460,7 @@ int main(int argc, char **argv)
     testSave();
   }
   else {
-    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|light|camera\n");
+    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|duplicate|light|camera\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
