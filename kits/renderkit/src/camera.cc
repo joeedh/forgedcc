@@ -83,7 +83,8 @@ detail::Fields cameraFields()
                 .range(-10.0, 30.0)
                 .defaultValue(PropValue::ofFloat(15.0))
                 .uiName("Exposure (EV100)")
-                .description("15 suits daylight, 8 a lit room, 3 a night street. One less is twice as bright."),
+                .description("15 suits daylight, 8 a lit room, 3 a night street. Each step lower makes the picture twice as "
+                             "bright."),
             FieldType::Float, offsetof(Camera, exposure)});
   return f;
 }

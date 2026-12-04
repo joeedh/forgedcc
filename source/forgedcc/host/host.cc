@@ -146,13 +146,15 @@ Context makeContext(Runtime &rt, Library &lib, Root &root)
 /* Members in construction order; they go in the reverse one. */
 class HostParts {
 public:
-  HostParts() : lib(&rt), ctx(makeContext(rt, lib, root))
+  explicit HostParts(bool withScene) : lib(&rt), ctx(makeContext(rt, lib, root))
   {
     ctx.setExecutor(&ex);
     ctx.setTools(&tools);
-    Result<BlockHandle> scene = newScene(lib, "Scene");
-    CDCC_CHECK(scene.ok(), "forgedcc: making the document's scene");
-    ctx.setScene(*scene);
+    if (withScene) {
+      Result<BlockHandle> scene = newScene(lib, "Scene");
+      CDCC_CHECK(scene.ok(), "forgedcc: making the document's scene");
+      ctx.setScene(*scene);
+    }
   }
   ~HostParts()
   {
@@ -174,7 +176,7 @@ public:
   RenderState *render = nullptr;
 };
 
-Host::Host() : parts_(litestl::alloc::New<HostParts>("forgedcc::HostParts")) {}
+Host::Host(bool withScene) : parts_(litestl::alloc::New<HostParts>("forgedcc::HostParts", withScene)) {}
 
 Host::~Host()
 {
@@ -206,6 +208,27 @@ Host *newDocument()
   return litestl::alloc::New<Host>("forgedcc::Host");
 }
 
+Host *newEmptyDocument()
+{
+  return litestl::alloc::New<Host>("forgedcc::Host", false);
+}
+
+Status useFirstScene(Host &h)
+{
+  Context &ctx = h.context();
+  BlockHandle first;
+  ctx.library()->forEach([&](BlockHandle b, const Datablock &d) {
+    if (!first && d.type() == TypeId::of(kSceneType) && d.state() == BlockState::Live) {
+      first = b;
+    }
+  });
+  if (!first) {
+    return Status::error(StatusCode::NotFound, "The document has no scene. Load a file that has one first.");
+  }
+  ctx.setScene(first);
+  return Status();
+}
+
 Context *context(Host &h)
 {
   return &h.context();
@@ -220,6 +243,8 @@ litestl::binding::BindingManager *manager()
     script::addBindings(mgr);
     mgr->add(litestl::binding::Bind<Host>());
     BIND_FUNCTION(mgr, "forgedcc::newDocument", forgedcc::newDocument, MARGS()).returnsOwned();
+    BIND_FUNCTION(mgr, "forgedcc::newEmptyDocument", forgedcc::newEmptyDocument, MARGS()).returnsOwned();
+    BIND_FUNCTION(mgr, "forgedcc::useFirstScene", forgedcc::useFirstScene, MARGS("h"));
     BIND_FUNCTION(mgr, "forgedcc::context", forgedcc::context, MARGS("h"));
     BIND_FUNCTION(mgr, "forgedcc::addBox", forgedcc::addBox, MARGS("h", "name", "size"));
     BIND_FUNCTION(mgr, "forgedcc::addBoxAt", forgedcc::addBoxAt, MARGS("h", "name", "size", "x", "y", "z"));

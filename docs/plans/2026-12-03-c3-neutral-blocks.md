@@ -391,6 +391,30 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
     reason.
 - S3 native-clang-debug: 347 of 347. The C3 targets also build without warnings under MSVC RelWithDebInfo.
 
+### Step 6, done (2026-12-03), with one check split
+- **The plan's check can't be done as written yet.** A file can't hold the boxes:
+  - UberTopo's `ubertopo.Complex` block has no `serialize` at the pin (8338fb6), nor on UberTopo's master.
+  - coredcc's save refuses a type that neither serializes nor is Transient.
+  - The strategy already lists `serialize` for the complex as Track B's.
+- So the smoke test has two cases:
+  - **The whole scene from commands:** two boxes, two materials assigned, a sun aimed with `render.lookAt`, a
+    sky and a camera, all from script. It renders from the scene's camera and lights, with no warnings. The
+    picture: `c:/dev/artifacts/render-scene_forgedcc_forgedcc-1_2026-12-03.png`.
+  - **The kit's blocks saved and loaded:** a material, a sun, a blue sky and a camera with EV100 13. The file
+    is loaded into an empty document. The four values read back the same, and the picture is the same, pixel
+    for pixel (a blue sky, so not two black pictures).
+- When UberTopo's complex serializes: put the boxes into the save-and-load case.
+- New for loading from script: `forgedcc::newEmptyDocument()`, a document with no blocks (coredcc's
+  `loadLibrary` needs that). `forgedcc::useFirstScene(host)` makes the loaded scene the Context's.
+- **The catalog's text, reviewed** against §12's writing rules. Four strings changed:
+  - `render.lookAt` with no scene: "There is no scene to turn an object in."
+  - Without a target: "Choose a point for 'Sun' to look at (target)."
+  - The light's intensity description says "For a sun, in lux: …" instead of "A sun's in lux".
+  - Cast Shadows: "forgedcc draws shadows only from the sun it draws, the brightest."
+  - The rest already says what a thing is, gives its unit and a sense of scale, and says what to do after an
+    error.
+- S3 native-clang-debug: 347 of 347 (the smoke test is one of them, now with 9 cases).
+
 ## 6. Claims this design depends on
 1. A kit in its own static library and include root can register block types, attachment types, structs and
    commands with only coredcc's headers, and load into a Runtime with no forgedcc code.

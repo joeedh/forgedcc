@@ -92,7 +92,7 @@ Status refused(const std::string &text)
 struct LookAt {
   Status canRun(Context &ctx) const
   {
-    return ctx.library() && ctx.scene() ? Status() : refused("There is no scene.");
+    return ctx.library() && ctx.scene() ? Status() : refused("There is no scene to turn an object in.");
   }
   Status exec(Context &ctx)
   {
@@ -113,7 +113,7 @@ struct LookAt {
     const V3 at{m[12], m[13], m[14]};
     const PropertyBag &args = *ctx.inputs();
     if (!args.wasSet(args.indexOf("target"))) {
-      return refused("Give the point for '" + name + "' to look at (target).");
+      return refused("Choose a point for '" + name + "' to look at (target).");
     }
     const PropValue t = *args.get("target");
     const V3 forward = sub(V3{t.component(0), t.component(1), t.component(2)}, at);

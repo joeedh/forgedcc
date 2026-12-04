@@ -29,12 +29,13 @@ struct RenderState;
  * - a Context whose root is the runtime owner `document`, of the struct `forgedcc.Document`,
  *   with the members `scene`, `complexes` (the complex blocks, by name), `commandDefaults`,
  *   `toolSettings`, `evaluated` and `driverGraphs`;
- * - a scene named "Scene", the Context's (C2), made outside the history;
+ * - unless made empty, a scene named "Scene", the Context's (C2), made outside the history;
  * - with the GPU, its render state: the extractor's ids and meshes, and the renderer's cache.
  */
 class Host {
 public:
-  Host();
+  /** With @p withScene false, the library is empty and the Context has no scene: for loading a file into. */
+  explicit Host(bool withScene = true);
   ~Host();
   Host(const Host &) = delete;
   Host &operator=(const Host &) = delete;
@@ -51,6 +52,11 @@ private:
 
 /** A new document. Scripts own it. */
 Host *newDocument();
+/** A new document with no blocks and no scene, to load a file into (coredcc's loadLibrary needs an empty
+ * library); then useFirstScene. Scripts own it. */
+Host *newEmptyDocument();
+/** Makes the first scene in the document's library its Context's: after loading a file into newEmptyDocument. */
+coredcc::Status useFirstScene(Host &h);
 /** The document's Context. It lives as long as the document. */
 coredcc::Context *context(Host &h);
 /**

@@ -56,14 +56,15 @@ detail::Fields lightFields()
                 .softRange(0.0, 200000.0)
                 .defaultValue(PropValue::ofFloat(1000.0))
                 .uiName("Intensity")
-                .description("A sun's in lux: direct sun is about 100 000, an overcast day about 1 000. A point's in "
-                             "candela: a 100 W bulb is about 140. An environment's in nits: a clear sky is about "
-                             "5 000. At the camera's default exposure (EV100 15, daylight), indoor lights look dark."),
+                .description("For a sun, in lux: direct sunlight is about 100 000, an overcast day about 1 000. For a "
+                             "point light, in candela: a 100 W bulb is about 140. For an environment, in nits: a clear "
+                             "sky is about 5 000. At the camera's default exposure (EV100 15, daylight), indoor "
+                             "lights look dark."),
             FieldType::Float, offsetof(Light, intensity)});
   f.append({PropertyDef::boolProp("castShadows")
                 .defaultValue(PropValue::ofBool(true))
                 .uiName("Cast Shadows")
-                .description("Whether it casts shadows. forgedcc draws them for one sun."),
+                .description("Whether it casts shadows. forgedcc draws shadows only from the sun it draws, the brightest."),
             FieldType::Bool, offsetof(Light, castShadows)});
   f.append({PropertyDef::stringProp("image")
                 .subtype(PropSubtype::FilePath)

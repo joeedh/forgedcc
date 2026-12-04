@@ -109,6 +109,13 @@ interface RenderResult extends Disposable {
   ids(): ArrayLike<number>
   idAt(x: number, y: number): number
   depthAt(x: number, y: number): number
+  colorAt(x: number, y: number): number
+  width: number
+  height: number
+  cameraFrom: string
+  lightsFrom: string
+  lights: number
+  cameras: number
   objectOf(id: number): string
   warningCount(): number
   warning(i: number): string
@@ -224,4 +231,84 @@ test('render: materials from commands; a color edit writes one object', {skip: g
   const keep = process.env.FORGEDCC_RENDER_OUT
   if (keep) copyFileSync(s.displayPath, join(keep, 'render-materials.png'))
   rmSync(dir, {recursive: true, force: true})
+})
+
+/* C3 step 6 (docs/plans/2026-12-03-c3-neutral-blocks.md): a scene made with the kit's commands, from materials to
+ * the camera, renders from its own lights and camera. */
+test('render: a whole scene from commands draws from its own lights and camera', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const host = (ctx as unknown as {__host: Host}).__host
+  ok(fd.addBoxAt(host, 'a', 1, 0, 0, 0))
+  ok(fd.addBoxAt(host, 'b', 1, 1.5, 0, 0))
+  const made = (invocation: string) => cdcc.invoke(ctx, invocation) as Record<string, cdcc.Ref>
+  const red = made("render.material.new(name='Red' baseColor=(0.8, 0.05, 0.05))").material
+  const steel = made("render.material.new(name='Steel' metallic=1.0 roughness=0.25)").material
+  const a = cdcc.get(ctx, 'scene.objects[0]') as cdcc.Ref
+  const b = cdcc.get(ctx, 'scene.objects[1]') as cdcc.Ref
+  cdcc.invoke(ctx, `render.material.assign(target='${a.text}' material='${red.text}')`)
+  cdcc.invoke(ctx, `render.material.assign(target='${b.text}' material='${steel.text}')`)
+  const sun = made("render.light.newObject(name='Sun' kind='sun' location=(2.0, -3.0, 4.0))").object
+  cdcc.invoke(ctx, `render.lookAt(object='${sun.text}' target=(0.0, 0.0, 0.0))`)
+  made("render.light.newObject(name='Sky' kind='environment')")
+  const cam = made("render.camera.newObject(name='Cam' location=(5.0, -6.0, 4.0))").object
+  cdcc.invoke(ctx, `render.lookAt(object='${cam.text}' target=(1.25, 0.5, 0.5))`)
+  assert.equal(cdcc.get(ctx, 'lights.length'), 2)
+  assert.equal(cdcc.get(ctx, 'cameras["Cam"].exposure'), 15)
+
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-scene-'))
+  using s = settings(256, 192)
+  s.displayPath = join(dir, 'scene.png')
+  using r = rendered(renderer()(host, s))
+  assert.equal(r.cameraFrom, 'scene')
+  assert.equal(r.lightsFrom, 'scene')
+  assert.deepEqual([r.lights, r.cameras, r.objectsDrawn], [2, 1, 2])
+  const keep = process.env.FORGEDCC_RENDER_OUT
+  if (keep) copyFileSync(s.displayPath, join(keep, 'render-scene.png'))
+  rmSync(dir, {recursive: true, force: true})
+})
+
+/* C3 step 6: the kit's blocks saved and loaded into an empty document keep their values and draw the same picture.
+ * No boxes: UberTopo's complex block doesn't serialize yet, and a save refuses a type that doesn't. */
+test("render: the kit's blocks saved and loaded draw the same", {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const host = (ctx as unknown as {__host: Host}).__host
+  const made = (invocation: string) => cdcc.invoke(ctx, invocation) as Record<string, cdcc.Ref>
+  made("render.material.new(name='Steel' metallic=1.0 roughness=0.25)")
+  const sun = made("render.light.newObject(name='Sun' kind='sun' location=(2.0, -3.0, 4.0))").object
+  cdcc.invoke(ctx, `render.lookAt(object='${sun.text}' target=(0.0, 0.0, 0.0))`)
+  made("render.light.newObject(name='Sky' kind='environment')")
+  cdcc.set(ctx, 'lights["Sky"].color', [0.4, 0.6, 1.0])
+  const cam = made("render.camera.newObject(name='Cam' location=(0.0, -6.0, 1.0))").object
+  cdcc.invoke(ctx, `render.lookAt(object='${cam.text}' target=(0.0, 0.0, 3.0))`)
+  cdcc.set(ctx, 'cameras["Cam"].exposure', 13)
+
+  using s = settings(64, 48)
+  using before = rendered(renderer()(host, s))
+  assert.equal(before.cameraFrom, 'scene')
+
+  const {bytes, report} = cdcc.saveLibrary(ctx)
+  assert.equal(report.issues.total, 0)
+  const empty = fd.newEmptyDocument() as Host
+  using loaded = new Session(empty, fd.context(empty) as Context)
+  cdcc.loadLibrary(loaded.ctx, bytes)
+  ok(fd.useFirstScene(empty))
+  const values = (c: Context) =>
+    ['materials["Steel"].metallic', 'lights["Sun"].intensity', 'lights["Sky"].color', 'cameras["Cam"].exposure'].map(
+      (path) => cdcc.get(c, path),
+    )
+  assert.deepEqual(values(loaded.ctx), values(ctx))
+  using after = rendered(renderer()(empty, s))
+  assert.equal(after.cameraFrom, 'scene')
+  assert.equal(after.lightsFrom, 'scene')
+  let differing = 0
+  for (let y = 0; y < before.height; y++) {
+    for (let x = 0; x < before.width; x++) {
+      if (before.colorAt(x, y) !== after.colorAt(x, y)) differing++
+    }
+  }
+  assert.equal(differing, 0, 'pixels that differ after the load')
+  const sky = before.colorAt(32, 24)
+  assert.ok(((sky >>> 16) & 0xff) > 60 && ((sky >>> 16) & 0xff) > (sky & 0xff), `a blue sky, not black: ${sky.toString(16)}`)
 })
