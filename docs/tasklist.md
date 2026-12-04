@@ -132,7 +132,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     - `begin` refuses more than 2^26 vertices.
     - Frame budget, a million triangles: a fill takes 14 ms (17 ms with computed normals); one moved vertex
       0.4 ms (4 ms); 10 000 unchanged blocks 0.25 ms.
-- **Loader fault fixed, coredcc `c78209c`** (forge-planner, 2026-12-03; wait for its note that CI is green). It
+- **Loader fault fixed, coredcc `c78209c`** (forge-planner, 2026-12-03; CI green on all six presets; coredcc master `ae8b0c7` adds only docs). It
   moves coredcc's litestl pin to `5f95d61`. litestl `6571a5b` made `alloc::alloc` abort when memory can't be had,
   and coredcc's load probe (`detail::libio::probeMemory`) checked for null, so in forgedcc's builds (litestl
   `b9aea16`, past `6571a5b`) a load short of memory, or a file claiming a huge size, aborts instead of answering
