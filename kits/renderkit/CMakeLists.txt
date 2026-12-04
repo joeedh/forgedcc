@@ -2,7 +2,7 @@
 # It needs only coredcc, so another host can load it. Its include root is its own: forgedcc's `source/` and
 # UberTopo's headers aren't on it, and tests/renderkit scans its sources for them.
 add_library(forgedcc_renderkit STATIC src/kit.cc src/material.cc src/slot.cc src/fields.cc src/blocks.cc src/light.cc
-  src/look_at.cc)
+  src/look_at.cc src/camera.cc)
 target_include_directories(forgedcc_renderkit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(forgedcc_renderkit PUBLIC coredcc_scene coredcc_command)
 coredcc_target_flags(forgedcc_renderkit)

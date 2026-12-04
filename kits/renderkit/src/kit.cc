@@ -21,6 +21,7 @@ Status registerAll(Runtime &rt)
   CDCC_TRY(detail::registerSlot(rt));
   CDCC_TRY(detail::registerLight(rt));
   CDCC_TRY(detail::registerLookAt(rt));
+  CDCC_TRY(detail::registerCamera(rt));
   return Status();
 }
 
@@ -47,6 +48,10 @@ void addRootMembers(ApiStruct &root)
                          .uiName("Lights")
                          .description("The document's lights, by name: the data their objects place."),
                      detail::blocksAccessor(TypeId::of(kLightType), StructId::of(kLightStruct)));
+  root.addCollection(PropertyDef::collectionProp("cameras", StructId::of(kCameraStruct))
+                         .uiName("Cameras")
+                         .description("The document's cameras, by name: the data their objects place."),
+                     detail::blocksAccessor(TypeId::of(kCameraType), StructId::of(kCameraStruct)));
 }
 
 } // namespace renderkit

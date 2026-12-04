@@ -32,6 +32,12 @@ inline constexpr const char *kLightType = "render.Light";
 inline constexpr const char *kLightStruct = "render.Light";
 inline constexpr const char *kNewLightObjectCommand = "render.light.newObject";
 inline constexpr const char *kLookAtCommand = "render.lookAt";
+inline constexpr const char *kCameraType = "render.Camera";
+inline constexpr const char *kCameraStruct = "render.Camera";
+inline constexpr const char *kSceneViewType = "render.SceneView";
+inline constexpr const char *kSceneViewStruct = "render.SceneView";
+inline constexpr const char *kNewCameraObjectCommand = "render.camera.newObject";
+inline constexpr const char *kSetCameraCommand = "render.scene.setCamera";
 
 /**
  * A material's values: the metallic-roughness core that glTF, Unreal and forgedcc's renderer share.
@@ -81,6 +87,32 @@ struct Light {
   litestl::util::Vector<coredcc::BlockEntry> unread;
 };
 
+enum class CameraProjection : int32_t { Perspective = 0, Orthographic = 1 };
+
+/**
+ * A camera, as object data. It looks down its object's −z with +y up, as glTF's does; its frame is the object's
+ * world position and rotation (no scale). The picture's aspect is the render's.
+ */
+struct Camera {
+  int32_t projection = int32_t(CameraProjection::Perspective);
+  /** Vertical, in radians: 1° to 179°. */
+  float fieldOfView = 0.8f;
+  /** An orthographic view's height, in scene units. */
+  float orthographicHeight = 10.0f;
+  float nearClip = 0.1f;
+  float farClip = 1000.0f;
+  /** EV100: 15 is daylight; each step down doubles the brightness. */
+  float exposure = 15.0f;
+
+  litestl::util::Vector<coredcc::BlockEntry> unread;
+};
+
+/** The scene's camera: an attachment on the scene block. */
+struct SceneView {
+  /** An object whose data is a render.Camera; may be empty. */
+  coredcc::RefCell camera{coredcc::RefKind::OptStrong};
+};
+
 /** The intensity `render.light.newObject` gives a new light of `kind`: 100 000 lux, 1 000 cd or 5 000 nits. */
 float defaultIntensity(LightKind kind);
 
@@ -92,6 +124,15 @@ void addRootMembers(coredcc::ApiStruct &root);
 
 /** The material of a Live block of type render.Material, or null for any other block. */
 const Material *materialOf(const coredcc::Library &lib, coredcc::BlockHandle h);
+
+/** The camera of a Live block of type render.Camera, or null for any other block. */
+const Camera *cameraOf(const coredcc::Library &lib, coredcc::BlockHandle h);
+
+/**
+ * The scene's camera object, as its SceneView names it: null without one, or when the object isn't Live. Whether
+ * its data is a camera, and whether it is in the scene, is the reader's to check (it may have changed since).
+ */
+coredcc::BlockHandle sceneCamera(const coredcc::Library &lib, coredcc::BlockHandle scene);
 
 /** The light of a Live block of type render.Light, or null for any other block. */
 const Light *lightOf(const coredcc::Library &lib, coredcc::BlockHandle h);

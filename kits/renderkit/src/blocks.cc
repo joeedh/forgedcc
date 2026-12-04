@@ -4,6 +4,7 @@
 #include "coredcc/command/executor.h"
 #include "coredcc/lib/registry.h"
 #include "coredcc/scene/commands.h"
+#include "coredcc/scene/scene.h"
 
 #include <cstring>
 
@@ -70,6 +71,19 @@ Status addNameMember(ApiStruct &s)
   };
   s.add(PropertyDef::stringProp("name").maxLength(64).uiName("Name"), std::move(name));
   return Status();
+}
+
+Result<const ObjectEval *> evaluatedMember(Context &ctx, BlockHandle object)
+{
+  CDCC_TRY(evaluateScene(ctx));
+  const Scene *scene = activeScene(ctx);
+  for (int i = 0; scene && i < int(scene->evaluatedObjects().size()); i++) {
+    if (scene->evaluatedObjects()[i] == object) {
+      const ObjectEval *e = &scene->results()[size_t(i)];
+      return e->member ? e : nullptr;
+    }
+  }
+  return static_cast<const ObjectEval *>(nullptr);
 }
 
 Result<PropValue> newObjectFor(Context &ctx, BlockHandle data, const PropValue &name, const PropValue &location)

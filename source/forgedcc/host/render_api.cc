@@ -6,6 +6,7 @@
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/cache.h"
 #include "forgedcc/render/environment.h"
+#include "forgedcc/render/extract/camera.h"
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/extract/lights.h"
 #include "forgedcc/render/output/files.h"
@@ -16,6 +17,7 @@
 #include "coredcc/bind/manager.h"
 #include "coredcc/lib/library.h"
 #include "coredcc/scene/commands.h"
+#include "coredcc/scene/scene.h"
 
 #include "litestl/binding/manager.h"
 #include "litestl/util/alloc.h"
@@ -124,15 +126,9 @@ Status loadEnvironment(RenderState &st, const string &path, render::Environment 
   return Status();
 }
 
-/*
- * The camera from the settings, and the lights from @p scene when it is given (C3), else from the settings. A
- * scene environment's image that can't be read is reported and drawn as its color; a settings one fails the
- * render, since it is the caller's argument.
- */
-Status setView(RenderState &st, const RenderSettings &s, const render::extract::SceneLights *scene,
-               Vector<string> *warnings)
+/* The camera from the settings: framed, or looking from `eye` at `target`. */
+void settingsCamera(render::RenderWorld &w, const RenderSettings &s)
 {
-  render::RenderWorld &w = st.world;
   render::RenderCamera &c = w.camera;
   c.projection = s.orthographic ? render::Projection::Orthographic : render::Projection::Perspective;
   c.fovY = s.fovY;
@@ -145,6 +141,23 @@ Status setView(RenderState &st, const RenderSettings &s, const render::extract::
   }
   else {
     c.world = render::lookAt(s.eye, s.target, s.up);
+  }
+}
+
+/*
+ * The camera from @p sceneCamera and the lights from @p scene when they are given (C3), else from the settings. A
+ * scene environment's image that can't be read is reported and drawn as its color; a settings one fails the
+ * render, since it is the caller's argument.
+ */
+Status setView(RenderState &st, const RenderSettings &s, const render::RenderCamera *sceneCamera,
+               const render::extract::SceneLights *scene, Vector<string> *warnings)
+{
+  render::RenderWorld &w = st.world;
+  if (sceneCamera != nullptr) {
+    w.camera = *sceneCamera;
+  }
+  else {
+    settingsCamera(w, s);
   }
   if (scene != nullptr) {
     /* The environment's image stays in the world until its path changes. */
@@ -242,6 +255,9 @@ Status checkSettings(const RenderSettings &s, render::FrameSettings *fs)
   else {
     return Status::error(StatusCode::InvalidArgument, "the tone map must be \"aces\" or \"reinhard\"");
   }
+  if (!(s.cameraFrom == string("auto") || s.cameraFrom == string("scene") || s.cameraFrom == string("settings"))) {
+    return Status::error(StatusCode::InvalidArgument, "cameraFrom must be \"auto\", \"scene\" or \"settings\"");
+  }
   if (!(s.lightsFrom == string("auto") || s.lightsFrom == string("scene") || s.lightsFrom == string("settings"))) {
     return Status::error(StatusCode::InvalidArgument, "lightsFrom must be \"auto\", \"scene\" or \"settings\"");
   }
@@ -293,10 +309,40 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   }
   coredcc::Context &ctx = h.context();
 
+  /* The camera first: its EV100 exposes the materials' emission and the lights. */
+  render::extract::SceneCamera sc;
+  r.status = coredcc::evaluateScene(ctx);
+  if (r.status.ok()) {
+    r.status = render::extract::extractCamera(ctx, &sc);
+  }
+  if (r.status.ok() && settings.cameraFrom == string("scene") && !sc.found) {
+    const string why = sc.unusable.size() > 0 ? sc.unusable : string("the scene has no camera");
+    r.status = Status::error(StatusCode::FailedPrecondition,
+                             (string("cameraFrom is \"scene\", but ") + why.c_str() +
+                              ". Set one with render.scene.setCamera, or use \"auto\".")
+                                 .c_str());
+    return r;
+  }
+  const bool sceneCamera = sc.found && settings.cameraFrom != string("settings");
+  r.cameraFrom = sceneCamera ? "scene" : "settings";
+  if (settings.cameraFrom == string("auto") && sc.unusable.size() > 0) {
+    string text = sc.unusable + ", so the render's own camera was used.";
+    text[0] = 'T'; /* every reason starts "the scene's camera" */
+    r.warningList.append(text);
+  }
+  if (sceneCamera) {
+    for (const string &w : sc.warnings) {
+      r.warningList.append(w);
+    }
+  }
+  const double ev100 = sceneCamera ? sc.ev100 : settings.ev100;
+
   render::extract::ExtractCounts ec;
   render::extract::ExtractOptions eo;
-  eo.exposure = render::extract::exposureScale(settings.ev100);
-  r.status = st->extractor.extract(ctx, &st->world, &ec, eo);
+  eo.exposure = render::extract::exposureScale(ev100);
+  if (r.status.ok()) {
+    r.status = st->extractor.extract(ctx, &st->world, &ec, eo);
+  }
   for (const string &w : ec.warnings) {
     r.warningList.append(w);
   }
@@ -314,7 +360,7 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     }
   }
   if (r.status.ok()) {
-    r.status = setView(*st, settings, sceneLights ? &sl : nullptr, &r.warningList);
+    r.status = setView(*st, settings, sceneCamera ? &sc.camera : nullptr, sceneLights ? &sl : nullptr, &r.warningList);
   }
   r.extractMs = millisecondsSince(extracted);
   if (!r.status.ok()) {
@@ -357,8 +403,9 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   r.objectsSkipped = int32_t(ec.objectsSkipped);
   r.facesSkipped = int32_t(ec.facesSkipped);
   r.lights = int32_t(ec.lights);
+  r.cameras = int32_t(ec.cameras);
   if (sceneLights) {
-    checkExposure(out, settings.ev100, &r.warningList);
+    checkExposure(out, ev100, &r.warningList);
   }
   for (const render::IdEntry &e : out.ids) {
     r.idList.append(int32_t(e.id));
@@ -441,6 +488,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, exposure);
     BIND_STRUCT_MEMBER(st, ev100);
     BIND_STRUCT_MEMBER(st, lightsFrom);
+    BIND_STRUCT_MEMBER(st, cameraFrom);
     BIND_STRUCT_MEMBER(st, toneMap);
     BIND_STRUCT_MEMBER(st, samples);
     BIND_STRUCT_MEMBER(st, displayPath);
@@ -479,7 +527,9 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, objectsSkipped);
     BIND_STRUCT_MEMBER(st, facesSkipped);
     BIND_STRUCT_MEMBER(st, lights);
+    BIND_STRUCT_MEMBER(st, cameras);
     BIND_STRUCT_MEMBER(st, lightsFrom);
+    BIND_STRUCT_MEMBER(st, cameraFrom);
     BIND_STRUCT_MEMBER(st, startMs);
     BIND_STRUCT_MEMBER(st, extractMs);
     BIND_STRUCT_MEMBER(st, renderMs);

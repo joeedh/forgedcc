@@ -8,6 +8,7 @@
  * - mirror: a mirror-like metal (roughness 0) under 100 000 lux, the sun reflected straight into an orthographic
  *   camera, gives white pixels, not black or NaN ones. The radiance there is far over a half float's 65504; on
  *   D3D12 (WARP, RTX 5050) it is white without the main pass's clamp too, so this checks the result, not the clamp.
+ * - camera_match, camera_fallback: the scene's camera (C3 step 5); see each.
  * - dark: a point light alone at the daylight exposure gives an almost black picture, and a warning saying so.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
@@ -18,14 +19,17 @@
 
 #include "renderkit/renderkit.h"
 
+#include "coredcc/api/ref_text.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
 #include "coredcc/scene/commands.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 using namespace forgedcc;
 using coredcc::Status;
@@ -208,6 +212,108 @@ void testDark()
   CHECK(said);
 }
 
+int largestDifference(const RenderResult &a, const RenderResult &b)
+{
+  int worst = 0;
+  for (int y = 0; y < a.height; y++) {
+    for (int x = 0; x < a.width; x++) {
+      for (int c = 0; c < 3; c++) {
+        worst = std::max(worst, std::abs(channel(a.colorAt(x, y), c) - channel(b.colorAt(x, y), c)));
+      }
+    }
+  }
+  return worst;
+}
+
+bool hasWarning(const RenderResult &r, const char *text)
+{
+  for (int i = 0; i < r.warningCount(); i++) {
+    if (strstr(r.warning(i).c_str(), text) != nullptr) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/*
+ * Under a sun and a sky, a scene camera at (6, -8, 5) looking at the origin, with EV100 16, draws what lookFrom does with the same eye
+ * and target at EV100 16; at EV100 15 the picture differs, so the camera's exposure is what was used. lookFrom
+ * wins over the scene's camera under "auto".
+ */
+void testCameraMatch()
+{
+  Host h;
+  if (!checkOk(addBoxAt(h, "box", 1.0, 0.0, 0.0, 0.0), "a box") ||
+      !run(h, "render.light.newObject(name='Sun' kind='sun' location=(2.0, -3.0, 4.0))") ||
+      !lookAt(h, "Sun", 0.0, 0.0, 0.0) || !run(h, "render.light.newObject(name='Sky' kind='environment')") ||
+      !run(h, "render.camera.newObject(name='Cam' location=(6.0, -8.0, 5.0))") ||
+      !lookAt(h, "Cam", 0.0, 0.0, 0.0))
+  {
+    return;
+  }
+  checkOk(coredcc::setValueUndo(h.context(), "cameras[\"Cam\"].exposure", coredcc::PropValue::ofFloat(16.0)),
+          "EV100 16");
+  RenderResult a = renderDocument(h, framed(128, 96));
+  printWarnings(a);
+  RenderSettings same = framed(128, 96);
+  same.lookFrom(6.0, -8.0, 5.0, 0.0, 0.0, 0.0);
+  same.ev100 = 16.0;
+  RenderResult b = renderDocument(h, same);
+  same.ev100 = 15.0;
+  RenderResult c = renderDocument(h, same);
+  if (!checkOk(a.status, "from the scene's camera") || !checkOk(b.status, "from lookFrom") ||
+      !checkOk(c.status, "from lookFrom at EV100 15"))
+  {
+    return;
+  }
+  const int ab = largestDifference(a, b), ac = largestDifference(a, c);
+  printf("camera %s, then %s: %d of 255 apart; at EV100 15, %d apart\n", a.cameraFrom.c_str(), b.cameraFrom.c_str(),
+         ab, ac);
+  CHECK(strcmp(a.cameraFrom.c_str(), "scene") == 0 && strcmp(b.cameraFrom.c_str(), "settings") == 0);
+  CHECK(a.cameras == 1 && a.lights == 2 && a.objectsSkipped == 0 && a.warningCount() == 0);
+  CHECK(ab <= 1 && ac > 20);
+}
+
+/* A deleted camera, or one taken out of the scene, falls back to the render's own camera with a warning; undone,
+ * the scene's camera is used again. cameraFrom "scene" without a camera fails, saying why. */
+void testCameraFallback()
+{
+  Host h;
+  if (!checkOk(addBoxAt(h, "box", 1.0, 0.0, 0.0, 0.0), "a box") ||
+      !run(h, "render.camera.newObject(name='Cam' location=(6.0, -8.0, 5.0))") || !lookAt(h, "Cam", 0.0, 0.0, 0.0))
+  {
+    return;
+  }
+  coredcc::Context &ctx = h.context();
+  const coredcc::BlockId id = ctx.library()->get(named(h, coredcc::kObjectType, "Cam"))->id();
+  const std::string objects =
+      std::string("objects='") + coredcc::formatBlockIds(ctx.runtime(), std::span<const coredcc::BlockId>(&id, 1)) + "'";
+  auto from = [&](const char *expect, const char *warning) {
+    RenderResult r = renderDocument(h, framed(64, 48));
+    printWarnings(r);
+    CHECK(r.status.ok() && strcmp(r.cameraFrom.c_str(), expect) == 0);
+    CHECK(warning == nullptr ? r.warningCount() == 0 : hasWarning(r, warning));
+  };
+  from("scene", nullptr);
+  if (!run(h, ("core.object.delete(" + objects + ")").c_str())) {
+    return;
+  }
+  from("settings", "The scene's camera was deleted");
+  checkOk(ctx.executor()->undo(ctx), "undoing the delete");
+  from("scene", nullptr);
+  if (!run(h, ("core.scene.unlink(" + objects + ")").c_str())) {
+    return;
+  }
+  from("settings", "isn't in the scene");
+  RenderSettings forced = framed(64, 48);
+  forced.cameraFrom = "scene";
+  RenderResult r = renderDocument(h, forced);
+  printf("forced: %s\n", r.status.toString().c_str());
+  CHECK(r.status.code() == coredcc::StatusCode::FailedPrecondition &&
+        strstr(r.status.message(), "but the scene's camera 'Cam' isn't in the scene") != nullptr &&
+        strstr(r.status.message(), "own camera") == nullptr);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -235,11 +341,17 @@ int main(int argc, char **argv)
   else if (strcmp(which, "mirror") == 0) {
     testMirror();
   }
+  else if (strcmp(which, "camera_match") == 0) {
+    testCameraMatch();
+  }
+  else if (strcmp(which, "camera_fallback") == 0) {
+    testCameraFallback();
+  }
   else if (strcmp(which, "dark") == 0) {
     testDark();
   }
   else {
-    printf("usage: forgedcc_scene_tests match|mirror|dark warp|hardware\n");
+    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

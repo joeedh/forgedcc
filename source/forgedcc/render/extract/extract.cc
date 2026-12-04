@@ -123,6 +123,10 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       counts->lights++;
       continue;
     }
+    if (renderkit::cameraOf(lib, e.data) != nullptr) {
+      counts->cameras++;
+      continue;
+    }
     if (hidden || e.status != coredcc::EvalStatus::Ok || source == nullptr) {
       counts->objectsSkipped++;
       continue;

@@ -103,13 +103,10 @@ struct LookAt {
       return refused("Choose an object to turn.");
     }
     const std::string name = lib.get(*h)->name().c_str();
-    CDCC_TRY(evaluateScene(ctx));
-    const Scene *scene = activeScene(ctx);
-    const ObjectEval *e = nullptr;
-    for (int i = 0; scene && i < int(scene->evaluatedObjects().size()); i++) {
-      e = scene->evaluatedObjects()[i] == *h ? &scene->results()[size_t(i)] : e;
-    }
-    if (e == nullptr || !e->member) {
+    Result<const ObjectEval *> member = detail::evaluatedMember(ctx, *h);
+    CDCC_TRY(member.status());
+    const ObjectEval *e = *member;
+    if (e == nullptr) {
       return refused("'" + name + "' isn't in this scene. Add it to the scene first.");
     }
     const double *m = static_cast<const double *>(e->state.world);

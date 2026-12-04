@@ -352,6 +352,44 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
   - Not done from the step's list: the point lights against `reference.cc`. The renderer's point lights are C2's
     and tested there; this step only feeds them.
 - S3 native-clang-debug: 342 of 342.
+- CI: steps 2 to 4 failed on `native-msvc-release` (C4458, a local hiding a member; `docs/debugging.md`). Fixed
+  in `5e37057`.
+
+### Step 5, done (2026-12-03)
+- `kits/renderkit/src/camera.cc`:
+  - `render.Camera` (object data; payload version 1; §3.5's members on `fields.h`).
+  - `render.SceneView`, an attachment on the scene with an `OptStrong` reference to the camera object.
+  - `render.scene.setCamera`, and `render.camera.newObject`. When the scene has no usable camera, the new one
+    becomes the scene's, through `setCamera` as a sub-command.
+  - `renderkit::cameraOf` and `renderkit::sceneCamera`. `cameras` is a root collection.
+- `setCamera` refuses three things, each with the plan's kind of message: a block that isn't an object, an
+  object whose data isn't a camera, and an object outside the scene. An empty camera empties the scene's.
+- **The extractor's camera** (`render/extract/camera.cc`, `extractCamera`):
+  - Its frame is the object's world position and `TransformState::rotation`.
+  - Its values are clamped to their ranges and reported. A near clip at or beyond the far clip draws with 0.1
+    and 1000.
+  - A camera that is named but deleted, outside the scene, or no longer a camera gives `SceneCamera::unusable`,
+    a reason. The caller says what it did instead.
+  - Camera objects are counted in `ExtractCounts::cameras`.
+- **`forgedcc::render`**:
+  - The scene is evaluated and the camera read first, so its EV100 exposes the materials' emission and the
+    lights.
+  - `RenderSettings.cameraFrom` ("auto", "scene", "settings"). "scene" without a usable camera fails the render
+    and says why. `lookFrom` sets "settings".
+  - `RenderResult.cameraFrom` and `cameras`.
+- Tests:
+  - `renderkit_camera` (bare Runtime):
+    - The first camera becomes the scene's; a second doesn't take over.
+    - `setCamera` changes the camera, empties it, and is undone and redone.
+    - The three refusals.
+    - Undoing the first camera empties the scene's camera; redoing it brings the same id back as the scene's.
+  - `scene_camera_match` (WARP and hardware): under a sun and a sky, a scene camera at EV100 16 draws the same
+    picture as `lookFrom` with the same eye and target at `ev100` 16 (0 of 255 apart). At 15 the picture differs
+    by 51, so the camera's exposure is the one used. `lookFrom` wins under "auto".
+  - `scene_camera_fallback` (WARP and hardware): a deleted camera, then one taken out of the scene, falls back
+    with a warning. Undone, the scene's camera is used again. "scene" forced without a camera fails with the
+    reason.
+- S3 native-clang-debug: 347 of 347. The C3 targets also build without warnings under MSVC RelWithDebInfo.
 
 ## 6. Claims this design depends on
 1. A kit in its own static library and include root can register block types, attachment types, structs and

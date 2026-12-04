@@ -3,10 +3,11 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save, assign, light. Exits 0 on success, 1 on a failure. */
+ * Cases: kit, material, discard, save, assign, light, camera. Exits 0 on success, 1 on a failure. */
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
+#include "coredcc/api/ref_text.h"
 #include "coredcc/api/resolve.h"
 #include "coredcc/command/block_commands.h"
 #include "coredcc/command/executor.h"
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 using namespace coredcc;
 
@@ -339,6 +341,63 @@ void testLight()
   CHECK(none.code() == StatusCode::FailedPrecondition);
 }
 
+/* The first camera becomes the scene's; setCamera changes it, empties it and is undone; it refuses what isn't a
+ * camera in the scene; undoing the first camera empties the scene's camera and redoing brings it back. */
+void testCamera()
+{
+  Bare b;
+  if (!checkOk(invoke(b.ctx, "render.camera.newObject(name='Cam' location=(0.0, -10.0, 2.0))").status(), "a camera") ||
+      !checkOk(invoke(b.ctx, "render.camera.newObject(name='Cam2')").status(), "a second camera") ||
+      !checkOk(invoke(b.ctx, "render.light.newObject(name='Lamp')").status(), "a light"))
+  {
+    return;
+  }
+  const BlockHandle cam = b.named(kObjectType, "Cam"), cam2 = b.named(kObjectType, "Cam2");
+  auto current = [&]() { return renderkit::sceneCamera(b.lib, b.ctx.scene()); };
+  CHECK(current() == cam);
+  CHECK(renderkit::cameraOf(b.lib, b.named(renderkit::kCameraType, "Cam"))->exposure == 15.0f);
+  CHECK(near(b.number("cameras[\"Cam\"].fieldOfView"), 0.8));
+
+  checkOk(b.run(renderkit::kSetCameraCommand, {{"camera", cam2}}), "Cam2 as the scene's camera");
+  CHECK(current() == cam2);
+  checkOk(b.history.undo(b.ctx), "undoing it");
+  CHECK(current() == cam);
+  checkOk(b.history.redo(b.ctx), "redoing it");
+  CHECK(current() == cam2);
+  checkOk(b.run(renderkit::kSetCameraCommand, {{"camera", BlockHandle()}}), "no camera");
+  CHECK(!current());
+  checkOk(b.history.undo(b.ctx), "undoing that");
+  CHECK(current() == cam2);
+
+  const Status light = b.run(renderkit::kSetCameraCommand, {{"camera", b.named(kObjectType, "Lamp")}});
+  const Status data = b.run(renderkit::kSetCameraCommand, {{"camera", b.named(renderkit::kCameraType, "Cam")}});
+  printf("a light: %s\nits data: %s\n", light.toString().c_str(), data.toString().c_str());
+  CHECK(light.code() == StatusCode::FailedPrecondition && strstr(light.message(), "isn't a camera") != nullptr);
+  CHECK(data.code() == StatusCode::FailedPrecondition && strstr(data.message(), "isn't an object") != nullptr);
+  const BlockId cam2Id = b.lib.get(cam2)->id();
+  checkOk(invoke(b.ctx, (std::string("core.scene.unlink(objects='") +
+                         formatBlockIds(b.rt, std::span<const BlockId>(&cam2Id, 1)) + "')")
+                            .c_str())
+              .status(),
+          "taking Cam2 out of the scene");
+  const Status outside = b.run(renderkit::kSetCameraCommand, {{"camera", cam2}});
+  printf("outside the scene: %s\n", outside.toString().c_str());
+  CHECK(outside.code() == StatusCode::FailedPrecondition && strstr(outside.message(), "isn't in this scene"));
+  checkOk(b.history.undo(b.ctx), "putting Cam2 back");
+
+  /* Undo everything back to before the first camera, then redo it: the same ids, and it is the scene's again. */
+  const BlockId camId = b.lib.get(cam)->id();
+  for (int i = 0; i < 3; i++) { // setCamera, the light, Cam2
+    checkOk(b.history.undo(b.ctx), "undoing");
+  }
+  CHECK(!b.named(kObjectType, "Cam2") && b.named(kObjectType, "Cam") && current() == cam);
+  checkOk(b.history.undo(b.ctx), "undoing the first camera");
+  CHECK(!b.named(kObjectType, "Cam") && !current());
+  checkOk(b.history.redo(b.ctx), "redoing the first camera");
+  const BlockHandle back = b.named(kObjectType, "Cam");
+  CHECK(back && b.lib.get(back)->id() == camId && current() == back);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -353,6 +412,9 @@ int main(int argc, char **argv)
   else if (strcmp(which, "discard") == 0) {
     testDiscard();
   }
+  else if (strcmp(which, "camera") == 0) {
+    testCamera();
+  }
   else if (strcmp(which, "light") == 0) {
     testLight();
   }
@@ -363,7 +425,7 @@ int main(int argc, char **argv)
     testSave();
   }
   else {
-    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|light\n");
+    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|light|camera\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

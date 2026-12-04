@@ -73,6 +73,11 @@ struct RenderSettings {
    * "scene" or "settings". The scene's are photometric and pre-exposed by `ev100`, and `exposure` isn't used.
    */
   litestl::util::string lightsFrom = "auto";
+  /**
+   * Whose camera: "auto" (the scene's when it has one, else these settings'), "scene" (an error without one) or
+   * "settings". The scene's camera's EV100 then replaces `ev100`. lookFrom sets "settings".
+   */
+  litestl::util::string cameraFrom = "auto";
   /** "aces" or "reinhard". */
   litestl::util::string toneMap = "aces";
   /** 1 or 4. */
@@ -89,12 +94,14 @@ struct RenderSettings {
   bool depth = false;
   bool ids = false;
 
-  /** Looks from (@p ex, @p ey, @p ez) at (@p tx, @p ty, @p tz), with z up; turns frameAll off. */
+  /** Looks from (@p ex, @p ey, @p ez) at (@p tx, @p ty, @p tz), with z up; turns frameAll off and uses these
+   * settings' camera over the scene's. */
   void lookFrom(double ex, double ey, double ez, double tx, double ty, double tz)
   {
     eye = litestl::math::double3(ex, ey, ez);
     target = litestl::math::double3(tx, ty, tz);
     frameAll = false;
+    cameraFrom = "settings";
   }
 
   static const litestl::binding::types::Struct<RenderSettings> *defineBindings();
@@ -121,10 +128,13 @@ struct RenderResult {
   int32_t meshesBuilt = 0;
   int32_t objectsSkipped = 0;
   int32_t facesSkipped = 0;
-  /** Objects whose data is a light of the kit `render`. */
+  /** Objects whose data is a light, or a camera, of the kit `render`. */
   int32_t lights = 0;
+  int32_t cameras = 0;
   /** Whose lights were drawn: "scene" or "settings". */
   litestl::util::string lightsFrom;
+  /** Whose camera was used: "scene" or "settings". */
+  litestl::util::string cameraFrom;
 
   /* In milliseconds: starting the renderer (the GPU DLLs, the device and its pipelines; 0 after the first render),
    * the extractor (with the scene's evaluation), the renderer (with readback), writing the files, and all of it. */
