@@ -268,25 +268,33 @@ test('render: a whole scene from commands draws from its own lights and camera',
   rmSync(dir, {recursive: true, force: true})
 })
 
-/* C3 step 6: the kit's blocks saved and loaded into an empty document keep their values and draw the same picture.
- * No boxes: UberTopo's complex block doesn't serialize yet, and a save refuses a type that doesn't. */
-test("render: the kit's blocks saved and loaded draw the same", {skip: gpu}, () => {
+/* C3 step 6: the kit's blocks and two boxes, saved and loaded into an empty document, keep their values and draw
+ * the same picture. The boxes need UberTopo b54d580, from which a complex saves and loads. */
+test("render: the kit's blocks and boxes saved and loaded draw the same", {skip: gpu}, () => {
   using session = open()
   const ctx = session.ctx
   const host = (ctx as unknown as {__host: Host}).__host
+  ok(fd.addBoxAt(host, 'a', 1, 0, 0, 0))
+  ok(fd.addBoxAt(host, 'b', 1, 1.5, 0, 0))
   const made = (invocation: string) => cdcc.invoke(ctx, invocation) as Record<string, cdcc.Ref>
-  made("render.material.new(name='Steel' metallic=1.0 roughness=0.25)")
+  const red = made("render.material.new(name='Red' baseColor=(0.8, 0.05, 0.05))").material
+  const steel = made("render.material.new(name='Steel' metallic=1.0 roughness=0.25)").material
+  const a = cdcc.get(ctx, 'scene.objects[0]') as cdcc.Ref
+  const meshB = cdcc.get(ctx, 'scene.objects[1].data') as cdcc.Ref
+  cdcc.invoke(ctx, `render.material.assign(target='${a.text}' material='${red.text}')`)
+  cdcc.invoke(ctx, `render.material.assign(target='${meshB.text}' material='${steel.text}')`)
   const sun = made("render.light.newObject(name='Sun' kind='sun' location=(2.0, -3.0, 4.0))").object
   cdcc.invoke(ctx, `render.lookAt(object='${sun.text}' target=(0.0, 0.0, 0.0))`)
   made("render.light.newObject(name='Sky' kind='environment')")
   cdcc.set(ctx, 'lights["Sky"].color', [0.4, 0.6, 1.0])
-  const cam = made("render.camera.newObject(name='Cam' location=(0.0, -6.0, 1.0))").object
-  cdcc.invoke(ctx, `render.lookAt(object='${cam.text}' target=(0.0, 0.0, 3.0))`)
+  const cam = made("render.camera.newObject(name='Cam' location=(5.0, -6.0, 4.0))").object
+  cdcc.invoke(ctx, `render.lookAt(object='${cam.text}' target=(1.25, 0.5, 0.5))`)
   cdcc.set(ctx, 'cameras["Cam"].exposure', 13)
 
   using s = settings(64, 48)
   using before = rendered(renderer()(host, s))
   assert.equal(before.cameraFrom, 'scene')
+  assert.equal(before.objectsDrawn, 2)
 
   const {bytes, report} = cdcc.saveLibrary(ctx)
   assert.equal(report.issues.total, 0)
@@ -302,13 +310,18 @@ test("render: the kit's blocks saved and loaded draw the same", {skip: gpu}, () 
   using after = rendered(renderer()(empty, s))
   assert.equal(after.cameraFrom, 'scene')
   assert.equal(after.lightsFrom, 'scene')
+  assert.equal(after.objectsDrawn, 2)
   let differing = 0
+  let reddish = 0
   for (let y = 0; y < before.height; y++) {
     for (let x = 0; x < before.width; x++) {
-      if (before.colorAt(x, y) !== after.colorAt(x, y)) differing++
+      const c = before.colorAt(x, y)
+      if (c !== after.colorAt(x, y)) differing++
+      if ((c & 0xff) > 60 && (c & 0xff) > 2 * ((c >>> 16) & 0xff)) reddish++
     }
   }
   assert.equal(differing, 0, 'pixels that differ after the load')
-  const sky = before.colorAt(32, 24)
+  assert.ok(reddish > 20, `the red box is drawn red: ${reddish} reddish pixels`)
+  const sky = before.colorAt(1, 1)
   assert.ok(((sky >>> 16) & 0xff) > 60 && ((sky >>> 16) & 0xff) > (sky & 0xff), `a blue sky, not black: ${sky.toString(16)}`)
 })

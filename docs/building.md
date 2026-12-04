@@ -34,6 +34,8 @@ build and test presets. The build folder is `build/<configure preset>`.
 `node tools/s3.mjs <preset> [--jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
 tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.
 - A test that didn't run is a failure, and the required tests must exist (as coredcc's gate judges).
+- One exception: UberTopo's `test_blend_mesh` reads the owner's local .blend meshes and skips when
+  `UBERTOPO_BLEND_DIR` is unset; then its skip is reported and not counted.
 - It runs the FP report, `node tools/fp-report.mjs build/native-clang <Debug|RelWithDebInfo>`: every group of
   TUs has UberTopo's FP flags (or a stricter no-contraction; forgedcc's root copies UberTopo's own
   options), no `/arch:` or `-march`, no `CL`/`_CL_`, and no TU

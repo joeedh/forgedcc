@@ -189,7 +189,15 @@ if (needed.length && !second) {
 /* The judgement. */
 const groups = {forgedcc: /^forgedcc_/, 'render kit': /^renderkit_/, 'GPU (S2)': /^s2_/, 'coredcc N-API': /napi/, 'UberTopo dcc': /^test_dcc_/}
 const problems = []
-for (const [name, status] of tests) if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
+/* Tests that read data kept only on the owner's machine skip (exit 77) when its variable is unset. */
+const LOCAL_DATA = {test_blend_mesh: 'UBERTOPO_BLEND_DIR'}
+for (const [name, status] of tests) {
+  const variable = LOCAL_DATA[name]
+  if (status === 'notrun' && variable && !process.env[variable]) {
+    note(`${name}: skipped, as it should be without ${variable}`)
+    tests.delete(name)
+  } else if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
+}
 const LONG = new Set(['test_dcc_random']) /* labelled long: left out in Debug */
 /* coredcc registers these only with COREDCC_WERROR. */
 if (/^COREDCC_WERROR:BOOL=ON$/m.test(readFileSync(path.join(buildDir, 'CMakeCache.txt'), 'utf8'))) REQUIRED.push('compile_fail_warning_probe', 'compile_ok_warning_probe', 'compile_fail_status_nodiscard', 'compile_ok_status_nodiscard')

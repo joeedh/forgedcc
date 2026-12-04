@@ -12,11 +12,31 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S2 | [Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md) | §9 | S3 | done (Outcome in the plan): passes; NW.js step open; owner accepted the times |
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
-| C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | done (2026-12-03): steps 1–7 and the outcome; CI green from 6734329 to 1537b7d; saving boxes waits on UberTopo serializing the complex; pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
+| C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | done (2026-12-03): steps 1–7 and the outcome; CI green from 6734329 to 1537b7d; boxes save and load since the UberTopo `367007d` pin (the smoke test checks it); pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
-## UberTopo `8338fb6` (pinned 2026-12-02)
+## UberTopo `367007d` (pinned 2026-12-04)
+- UberTopo master, taken with coredcc `c78209c` (its `UBERTOPO_COREDCC_TAG`, moved in `d73ffd3`) and litestl
+  `14bf3ac` (its gitlink). ubertopo-b7 named this head: 104 of 104 of UberTopo's fast tests.
+- What it brings:
+  - `b54d580` (ubertopo-1): a complex saves and loads through `saveLibrary`/`loadLibrary` (its own stream, validated
+    on load); `c30e43b` charges a load what it allocates (S2). The save-and-load smoke test now has two boxes.
+  - `f202fc9`, `2f5c708`: pick and box select on the complex's Spatial (coredcc's pick sink and `pickRegion`), for
+    the viewport later. `3b4a503`: the builder reports `DegenerateLoop` for coincident consecutive corners.
+  - The UV work (`uv/`, `ut_uvlab`, phases W2 to W10a): not used here. `test_blend_mesh` needs the owner's local
+    meshes; S3 reports its skip and doesn't count it.
+  - coredcc `82c9899` to `c78209c`: render geometry (A3) and active attributes (A3b), unused until C4 ("For the
+    next coredcc pin" below), block snapshot undo (S1), and the loader's probe on `alloc::tryAlloc`. No O3.
+  - litestl `b9aea16` to `14bf3ac`: `Vector::sort` rejects bool comparators (forgedcc sorts nothing), void* binding
+    order, `attr::ReadBudget`, `Vector::reserve_exact`, `solve/` (sparse LDLᵀ). None used here.
+- Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
+  - `native-clang-debug`, the whole S3 run, 2 jobs: 384 of 384, including the render tests on WARP and the RTX
+    5050, UberTopo's 8 dcc tests and the boxes' save and load. The label `long` was left out.
+  - The first attempt, on `b54d580` with 4 jobs, stopped when the machine ran out of commit (clang-cl "out of
+    memory"); nothing failed in the code.
+
+## UberTopo `8338fb6` (pinned 2026-12-02, replaced by `367007d`)
 - UberTopo master, which now holds `delegated-undo`. Taken with coredcc `82c9899` (its `UBERTOPO_COREDCC_TAG`)
   and litestl `b9aea16` (its gitlink). ubertopo-b7 named this head as safe: clang-cl Release, 85 of 85.
 - What it brings:
@@ -60,17 +80,10 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
-- **After `b54d580`** (ubertopo-b7, 2026-12-04; not on origin yet, the owner pushes): `d73ffd3` names coredcc
-  `c78209c` (so both move together; see "For the next coredcc pin"), `c30e43b` charges loads what they allocate
-  (S2), and litestl moves to `14bf3ac` (litestl master with PR #31, `solve/`, the sparse LDLᵀ; includes `3e9bbb9`,
-  the read budget). ubertopo-b7 sends a note when they're pushed.
 - **One shared tessellation cache** (owner, UberTopo `b34ad0e`, UV plan §4.3, W1c, OI-UV-5; scheduled in UV phase
   3): the editor's `EditTess` is a block's one T(f) cache, flushed on its owning thread; Spatial and the render
   source read const copies, and complexes outside an editor use `refresh(k)`. When it lands, `complex_source.cc`
   reads it instead of building its own with `FaceTess`.
-- **Complexes save and load, UberTopo `b54d580`** (ubertopo-1 via forge-planner, 2026-12-03): `saveLibrary` and
-  `loadLibrary` take a complex, and coredcc saves its active attribute names with the block. Then C3's
-  save-and-load smoke test (`tests/node/smoke.test.ts`) gains boxes, and milestone 1's "saves it" is unblocked.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
@@ -89,9 +102,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `82c9899` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `8338fb6` (configure checks it); kits (A1), datapath undo |
-| UberTopo | `8338fb6` | master | the dcc adapter, `Spatial`, `newObject`, `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` |
-| litestl | `b9aea16` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
+| coredcc | `c78209c` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `367007d` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe |
+| UberTopo | `367007d` | master | the dcc adapter, `Spatial`, `newObject`, `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache`, complexes save and load |
+| litestl | `14bf3ac` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
@@ -110,7 +123,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 - **Render geometry, coredcc `0e21e24`** (forge-planner, 2026-12-03; A3's G1 full fills and G2 changed runs; CI
   green). How to use it: coredcc `docs/render-geometry.md`. Headers `scene/render_geometry.h` (`RenderGeometry`,
   `GeometrySink`, `GeometryChangeSink`, `geometryOwner`) and `scene/geometry_buffers.h` (`GeometryBuffers`).
-  - Reaches forgedcc only when UberTopo names a coredcc at or after it. Then the extractor asks the capability
+  - In the pin since `367007d` (2026-12-04), not used yet. When C4 uses it, the extractor asks the capability
     first and keeps `complex_source.cc` until UberTopo's B3 implements it for the complex.
   - The four points from C2's plan ("A3's plan, §9") are built as agreed. Attributes are named by a role and an
     optional set (`uv`, `uv:lightmap`); the fixed material asks for `normal` only.
@@ -144,8 +157,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   moves coredcc's litestl pin to `5f95d61`. litestl `6571a5b` made `alloc::alloc` abort when memory can't be had,
   and coredcc's load probe (`detail::libio::probeMemory`) checked for null, so in forgedcc's builds (litestl
   `b9aea16`, past `6571a5b`) a load short of memory, or a file claiming a huge size, aborts instead of answering
-  OutOfRange. `c78209c` uses `alloc::tryAlloc`, which `b9aea16` already has. Reaches forgedcc only when UberTopo's
-  `UBERTOPO_COREDCC_TAG` names it.
+  OutOfRange. `c78209c` uses `alloc::tryAlloc`, which `b9aea16` already has. In the pin since UberTopo `367007d`
+  (2026-12-04).
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
   started; no date, as it waits on one more pressure test the owner will call.
