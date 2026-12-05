@@ -16,7 +16,25 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
-## UberTopo `367007d` (pinned 2026-12-04)
+## UberTopo `221a32e` (pinned 2026-12-04)
+- UberTopo master, taken with coredcc `0e5e51d` (its `UBERTOPO_COREDCC_TAG`, moved in `e743ba3`); litestl stays
+  `14bf3ac`.
+- What it brings:
+  - coredcc `c78209c` to `0e5e51d`: list, struct and bytes values in memory and in invocation text (A2 V0 to V2;
+    not yet saved, so not on blocks: see "For the next coredcc pin"), the MSVC fix, and `test_layout_hostile`'s
+    limits with room in Debug (`f7f12eb`), which ends that CI flake.
+  - `70d8e72` (W17b): CSG carries coedge columns, so UV layouts survive a Boolean; CSG's `kEngineVersion` 2 to 3.
+  - `c1b272a` (W1b): `topo::TessCache` gains `refresh(k)`, `changed_since(g)`, `drop()` and a per-face box and
+    normal; build and update flatten curved edges in parallel. See "For the next UberTopo pin" for the extractor.
+  - `221a32e` (ubertopo-b7): fixes a read of freed memory in CSG's `find_corners` (`group.append(group[s - 1])`
+    while the Vector grew), which W17b exposed. forgedcc's Debug S3 at `e743ba3` failed `test_csg_attributes`
+    and `test_csg_repair` on it; Release read the old value by luck. litestl's `append` is being made safe for
+    this in another session.
+- Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
+  - `native-clang-debug`, the whole S3 run, 2 jobs: 389 of 389 (`test_blend_mesh`'s skip not counted). The label
+    `long` was left out. The first build at `e743ba3` ran out of commit with Blender open.
+
+## UberTopo `367007d` (pinned 2026-12-04, replaced by `221a32e`)
 - UberTopo master, taken with coredcc `c78209c` (its `UBERTOPO_COREDCC_TAG`, moved in `d73ffd3`) and litestl
   `14bf3ac` (its gitlink). ubertopo-b7 named this head: 104 of 104 of UberTopo's fast tests.
 - What it brings:
@@ -82,13 +100,15 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
-- **For ubertopo-1: move `UBERTOPO_COREDCC_TAG` to coredcc `c10e3ac` or later** (asked 2026-12-04; whenever it
-  suits UberTopo). forge-planner: CI green on all six presets. It gives `test_layout_hostile`'s limits room in Debug
-  (the flake under "Known failures elsewhere") and adds list, struct and bytes values. forgedcc pins both together.
 - **One shared tessellation cache** (owner, UberTopo `b34ad0e`, UV plan §4.3, W1c, OI-UV-5; scheduled in UV phase
   3): the editor's `EditTess` is a block's one T(f) cache, flushed on its owning thread; Spatial and the render
   source read const copies, and complexes outside an editor use `refresh(k)`. When it lands, `complex_source.cc`
   reads it instead of building its own with `FaceTess`.
+  - Already possible from the `221a32e` pin (ubertopo-b7, 2026-12-04): the extractor could keep a
+    `topo::TessCache` per complex and call `refresh(k)`, which triangulates again only the faces whose keys changed
+    (`changed_since(g)` lists them). Moving onto it is forgedcc's and the owner's call; not scheduled.
+  - ubertopo-b7 keeps `FaceTess<double>`'s `build`, `triangles()`, `corner(t, i)`, `points().pts` and
+    `Skeleton<double>` unchanged through W1c, or warns before a change reaches master.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
@@ -107,8 +127,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `c78209c` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `367007d` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe |
-| UberTopo | `367007d` | master | the dcc adapter, `Spatial`, `newObject`, `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache`, complexes save and load |
+| coredcc | `0e5e51d` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `221a32e` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values in memory and text |
+| UberTopo | `221a32e` | master | the dcc adapter, `Spatial`, `newObject`, `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), complexes save and load |
 | litestl | `14bf3ac` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
@@ -198,11 +218,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 - Work is on master until parallel worktrees start; after that, every change is a branch and a PR.
 
 ## Known failures elsewhere
-- coredcc's `test_layout_hostile` can fail on CI's clang-cl Debug at coredcc `c78209c`: `test_bounds` has fixed 5 s
-  and 10 s limits, and two cases took 5.7 s and 5.5 s (run 47434670337, answers right). A rerun gets through;
-  `COREDCC_TEST_SCALE` doesn't reach these limits there. coredcc `f7f12eb` gives them four times the room in Debug and
-  scales them; take `c10e3ac` or later (its MSVC fix), not `028713c` or `9a5219a` (C4456), once forge-planner says
-  its CI is green and UberTopo names it.
+- Fixed in the `221a32e` pin (coredcc `0e5e51d`): coredcc's `test_layout_hostile` failed now and then on CI's
+  clang-cl Debug at `c78209c`, on `test_bounds`' fixed 5 s limits (run 47434670337; a rerun got through).
 - coredcc's `test_lib_library_hostile` segfaults about 1 run in 20 in clang-cl Debug, after its last printed check
   (CI run 46766542852 on coredcc `fa5278c`; 2 of 40 locally on `b905577`; none under lldb or in RelWithDebInfo).
   Reported to forge-planner 2026-12-01. A red `native-clang-debug` with only this test failing is this.
