@@ -101,6 +101,12 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
+- **UberTopo `6ff65fd`** (ubertopo-b7, 2026-12-04; 19 commits on `221a32e`; same coredcc `0e5e51d`): litestl to
+  `68462b9` (the `solve/` core, litestl #32); UV W1c, one `TessCache` per editor (`EditTess`) read by FaceBvh,
+  FaceGrid, validation and dcc's Spatial (FrozenCaches' T(f) copy gone; `BvhUpdate::bounds_changed`,
+  `FaceBvh::bounds()`); UV W10b (LSCM, Tutte) and W11 (ABF++). What forgedcc uses is unchanged: `FaceTess`'s
+  header changed only a comment, and `complex_block.h` lost internals of Spatial's refill, not `complex()` or
+  `version()`. Not taken yet; take it at the next pin.
 - **One shared tessellation cache** (owner, UberTopo `b34ad0e`, UV plan §4.3, W1c, OI-UV-5; scheduled in UV phase
   3): the editor's `EditTess` is a block's one T(f) cache, flushed on its owning thread; Spatial and the render
   source read const copies, and complexes outside an editor use `refresh(k)`. When it lands, `complex_source.cc`
