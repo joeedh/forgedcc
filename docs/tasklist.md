@@ -33,6 +33,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 - Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
   - `native-clang-debug`, the whole S3 run, 2 jobs: 389 of 389 (`test_blend_mesh`'s skip not counted). The label
     `long` was left out. The first build at `e743ba3` ran out of commit with Blender open.
+  - CI run 47459278457: green on all three presets, first time.
 
 ## UberTopo `367007d` (pinned 2026-12-04, replaced by `221a32e`)
 - UberTopo master, taken with coredcc `c78209c` (its `UBERTOPO_COREDCC_TAG`, moved in `d73ffd3`) and litestl
