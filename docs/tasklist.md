@@ -190,7 +190,14 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     snapshot, so blocks may use them from a pin at or after it. `PropertyDef::listProp`, `structProp`,
     `bytesProp`; text forms `faces=[3, 7, 12]`, `stop={position=0.5}`, `key=x"00ff"`; scripts pass arrays, plain
     objects and `Uint8Array`. Not built: a pointer inside a list or struct, a path into a value (`stops[2].x`).
-  - For scripts: an array of strings is now a list, not the text "A|B"; a String property refuses it. forgedcc's
+  - Finished but for pointers inside values at coredcc `70abbb9` (forge-planner, 2026-12-04; CI green on all six;
+    master `99870de`). Take `70abbb9` or later, not `d687486` to it (the feature review's fixes). It brings paths
+    into values (`ramp.stops[2].position`, `.length`), `core.list.insert`/`remove`/`move` (one undo step each),
+    `visibleIf` on a list, and an `addField` check that the field's type goes with the def's kind (renderkit's
+    fields are scalars of the matching kind). Costs: a list of numbers is 48 bytes an item, a two-field struct
+    value about 700 bytes, so bulk data goes in lists of numbers or bytes.
+  - For scripts: an array of strings is now a list, not the text "A|B"; a String property refuses it. A bigint past
+    2^53 in a short array makes a list of Ints. forgedcc's
     scripts write only numbers and number arrays (Vec3), so nothing changes.
   - Stage P2 (after O3, announced a stage ahead): inputs that take block ids as text, like `objects`, become lists
     of pointers. The one C++ caller is `kits/renderkit/src/look_at.cc` (`in.set("objects", …formatBlockIds…)`);
