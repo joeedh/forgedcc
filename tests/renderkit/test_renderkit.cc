@@ -12,6 +12,7 @@
 #include "coredcc/command/block_commands.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
+#include "coredcc/lib/block_list.h"
 #include "coredcc/lib/io/library_io.h"
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
@@ -44,6 +45,13 @@ bool checkOk(const Status &s, const char *what)
     failures++;
   }
   return s.ok();
+}
+
+/* An invocation's list of one block: `["ref"]`. */
+std::string refList(const Runtime &rt, const BlockId &id)
+{
+  const PropValue list = blockList(std::span<const BlockId>(&id, 1));
+  return "[\"" + formatRef(rt, list.listItem(0).asPointer()) + "\"]";
 }
 
 struct Root {
@@ -356,8 +364,7 @@ void testDuplicate()
   const BlockHandle red = b.named(renderkit::kMaterialType, "Red"), blue = b.named(renderkit::kMaterialType, "Blue");
   checkOk(b.run(renderkit::kAssignMaterialCommand, {{"target", lamp}, {"material", red}}), "Red on the lamp");
   const BlockId id = b.lib.get(lamp)->id();
-  const std::string objects = std::string("core.object.duplicate(objects='") +
-                              formatBlockIds(b.rt, std::span<const BlockId>(&id, 1)) + "')";
+  const std::string objects = "core.object.duplicate(objects=" + refList(b.rt, id) + ")";
   if (!checkOk(invoke(b.ctx, objects.c_str()).status(), "duplicating the lamp")) {
     return;
   }
@@ -407,10 +414,7 @@ void testCamera()
   CHECK(light.code() == StatusCode::FailedPrecondition && strstr(light.message(), "isn't a camera") != nullptr);
   CHECK(data.code() == StatusCode::FailedPrecondition && strstr(data.message(), "isn't an object") != nullptr);
   const BlockId cam2Id = b.lib.get(cam2)->id();
-  checkOk(invoke(b.ctx, (std::string("core.scene.unlink(objects='") +
-                         formatBlockIds(b.rt, std::span<const BlockId>(&cam2Id, 1)) + "')")
-                            .c_str())
-              .status(),
+  checkOk(invoke(b.ctx, ("core.scene.unlink(objects=" + refList(b.rt, cam2Id) + ")").c_str()).status(),
           "taking Cam2 out of the scene");
   const Status outside = b.run(renderkit::kSetCameraCommand, {{"camera", cam2}});
   printf("outside the scene: %s\n", outside.toString().c_str());

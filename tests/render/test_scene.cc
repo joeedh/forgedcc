@@ -22,6 +22,7 @@
 #include "coredcc/api/ref_text.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
+#include "coredcc/lib/block_list.h"
 #include "coredcc/scene/commands.h"
 
 #include <algorithm>
@@ -286,8 +287,8 @@ void testCameraFallback()
   }
   coredcc::Context &ctx = h.context();
   const coredcc::BlockId id = ctx.library()->get(named(h, coredcc::kObjectType, "Cam"))->id();
-  const std::string objects =
-      std::string("objects='") + coredcc::formatBlockIds(ctx.runtime(), std::span<const coredcc::BlockId>(&id, 1)) + "'";
+  const coredcc::PropValue list = coredcc::blockList(std::span<const coredcc::BlockId>(&id, 1));
+  const std::string objects = "objects=[\"" + coredcc::formatRef(ctx.runtime(), list.listItem(0).asPointer()) + "\"]";
   auto from = [&](const char *expect, const char *warning) {
     RenderResult r = renderDocument(h, framed(64, 48));
     printWarnings(r);

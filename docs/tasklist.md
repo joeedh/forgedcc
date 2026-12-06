@@ -218,8 +218,11 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
       `tests/render/test_scene.cc:290` (`core.object.delete`, `core.scene.unlink`) and
       `tests/renderkit/test_renderkit.cc:359` and `:410` (`core.object.duplicate`, `core.scene.unlink`) keep
       working for one release; move them to pointers in the same commit. Nothing reads those outputs.
-    - Lands in one window with O3 and A2's P1 (owner, 2026-12-05), once forgedcc and UberTopo each have a commit
-      ready for all three. forge-planner sends a local branch to build against; coredcc-2 sends O3's instructions.
+    - Lands in one window with O3 and A2's P1a (owner, 2026-12-05). Order (coredcc-2, 2026-12-06): coredcc to
+      master, then UberTopo (`46b16a7` or later, its coredcc tag moved), then forgedcc with both pins moved.
+    - forgedcc's commit (branch `optional-o3`, not pushed until the window): look_at uses `blockList`, and the
+      three test invocations give `objects=["ref"]`. Debug 405/405 (`-LE long`) on coredcc `a2-p1` (`ef97608`,
+      which is `optional-o3` plus P1a and P2) with UberTopo `46b16a7` (2026-12-06).
     - Until then, note here any new call that passes block ids as text or reads those outputs as text.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`).

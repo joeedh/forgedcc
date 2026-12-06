@@ -3,8 +3,8 @@
 
 #include "kit_parts.h"
 
-#include "coredcc/api/ref_text.h"
 #include "coredcc/command/executor.h"
+#include "coredcc/lib/block_list.h"
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/evaluated.h"
 #include "coredcc/scene/object.h"
@@ -150,7 +150,7 @@ struct LookAt {
     CDCC_TRY(in.set("axis", PropValue::ofVec3(turn.v[0] / s, turn.v[1] / s, turn.v[2] / s)));
     CDCC_TRY(in.set("angle", PropValue::ofFloat(2.0 * half)));
     const BlockId id = lib.get(*h)->id();
-    CDCC_TRY(in.set("objects", PropValue::ofString(formatBlockIds(ctx.runtime(), std::span<const BlockId>(&id, 1)))));
+    CDCC_TRY(in.set("objects", blockList(std::span<const BlockId>(&id, 1))));
     Result<PropertyBag> out = ctx.executor()->runSub(ctx, *def, std::move(in));
     CDCC_TRY(out.status());
     if (out->get("skipped")->asInt() + out->get("locked")->asInt() + out->get("driven")->asInt() > 0) {
