@@ -225,6 +225,7 @@ Status registerSlot(Runtime &rt)
   };
   material.cell = [](const PointerRef &self, Context &) { return &static_cast<MaterialSlot *>(self.data)->material; };
   s.addPointer(PropertyDef::pointerProp("material", StructId::of(kMaterialStruct))
+                   .access(PropAccess::Optional)
                    .uiName("Material")
                    .description("Empty means the mesh's material, or else the default grey."),
                std::move(material));
@@ -235,7 +236,7 @@ Status registerSlot(Runtime &rt)
       .description("Draws an object, or every object that uses a mesh, with a material. An object's own material "
                    "wins over its mesh's. Leave the material empty to remove the assignment.")
       .input(PropertyDef::pointerProp("target", StructId()).uiName("Object or Mesh"))
-      .input(PropertyDef::pointerProp("material", StructId()).uiName("Material"));
+      .input(PropertyDef::pointerProp("material", StructId()).access(PropAccess::Optional).uiName("Material"));
   return addNativeCommand<AssignMaterial>(rt, std::move(cmd)).status();
 }
 

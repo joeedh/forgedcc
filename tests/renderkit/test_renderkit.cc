@@ -338,7 +338,7 @@ void testLight()
   CHECK(near(w[0], 1.0) && near(w[5], 1.0) && near(w[10], 1.0));
   const Status none = look(nullptr);
   printf("without a target: %s\n", none.toString().c_str());
-  CHECK(none.code() == StatusCode::FailedPrecondition);
+  CHECK(none.code() == StatusCode::FailedPrecondition && strstr(none.message(), "'target'") != nullptr);
 }
 
 /* An object's slot is copied with the object (onDuplicate Copy): the copy is drawn with the same material, and

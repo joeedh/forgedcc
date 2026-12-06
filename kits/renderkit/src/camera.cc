@@ -426,7 +426,7 @@ Status registerCamera(Runtime &rt)
   };
   camera.cell = [](const PointerRef &self, Context &) { return &static_cast<SceneView *>(self.data)->camera; };
   v.addPointer(PropertyDef::pointerProp("camera", StructId::of(kObjectType))
-                   .access(PropAccess::ReadOnly)
+                   .access(PropAccess::ReadOnly | PropAccess::Optional)
                    .uiName("Camera")
                    .description("The camera object the scene is rendered from; set it with render.scene.setCamera. "
                                 "Empty means the render's own camera."),
@@ -437,7 +437,7 @@ Status registerCamera(Runtime &rt)
   set.uiName("Set Scene Camera")
       .description("Renders the scene from a camera object in it. Leave the camera empty to render from the "
                    "render's own camera.")
-      .input(PropertyDef::pointerProp("camera", StructId()).uiName("Camera"));
+      .input(PropertyDef::pointerProp("camera", StructId()).access(PropAccess::Optional).uiName("Camera"));
   CDCC_TRY(addNativeCommand<SetCamera>(rt, std::move(set)).status());
 
   CommandDef cmd(kNewCameraObjectCommand);

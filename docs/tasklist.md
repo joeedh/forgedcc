@@ -222,19 +222,24 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
       ready for all three. forge-planner sends a local branch to build against; coredcc-2 sends O3's instructions.
     - Until then, note here any new call that passes block ids as text or reads those outputs as text.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
-  scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
-  started; no date, as it waits on one more pressure test the owner will call.
+  scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`).
   - One absence value, `Undefined` (no null pointer); `Optional` on any kind; a command input is required unless
     it has an explicit default (`defaultSet_`; implicit ones like `""` or `0` don't count) or is Optional.
-  - **Now, for C3:** decide for each Pointer property and command input whether it may be empty, and declare it
-    so (the plan's §4.2 and §4.3). Nothing enforces it until O3.
   - From O1, TypeScript reads an empty pointer as `undefined` and writes take `null`.
-  - **O3 enforces it and breaks hosts that haven't decided each def.** UberTopo fixes its own and pins a coredcc
-    with O3 first; then forgedcc pins both and fixes its defs. Until UberTopo has pinned, stay on a coredcc from
-    before O3 (configure's `UBERTOPO_COREDCC_TAG` check already holds forgedcc to UberTopo's). coredcc-2 will
-    announce O3 before it lands.
-  - forgedcc's defs today: one Pointer, the root's `scene` (`host.cc`), which is always set, so not Optional.
-    forgedcc registers no commands; `addBoxAt` runs UberTopo's `newObject`, whose inputs are UberTopo's.
+  - **O3** (coredcc branch `optional-o3`, announced by coredcc-2 2026-12-06; rules in coredcc `docs/embedding.md`,
+    "Optional properties", and `docs/optional-audit.md`, "What each host sees from O3") enforces it: an unmarked
+    Pointer refuses `Undefined`, a run missing a required input is refused in `start` (FailedPrecondition, "'X'
+    needs input 'y'"), and a required output left unset fails the run. It lands in the P2 window above.
+  - forgedcc's commit for it (built on branch `optional-o3`, not pushed until the window):
+    - Optional: the scene view's `camera` and the material slot's `material` (members with cells), the inputs
+      `camera` of `render.scene.setCamera` and `material` of Assign Material ("leave it empty"), and the
+      document's `scene` member (no scene reads as none, not an Internal error).
+    - Required: Assign Material's `target`, look_at's `object` and `target`; look_at's own "no target" check went,
+      as coredcc refuses that run first. Add Camera's and Add Light's `object` and New Material's `material`
+      outputs are written last on every success, so they stay as they are.
+    - `addBoxAt` needs UberTopo's `46b16a7` (`newObject`'s `parent` Optional, `select` defaulting to false).
+    - Checked 2026-12-06: Debug 404/404 (`-LE long`) on coredcc `334963e` and UberTopo `46b16a7` (litestl
+      `f359f04`). With UberTopo still at `221a32e`, every box test failed on "needs input 'parent'".
 
 ## Process
 - Plans go in `docs/plans/`, are committed, and are pressure-tested by a fresh agent before work starts.

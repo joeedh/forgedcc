@@ -111,11 +111,8 @@ struct LookAt {
     }
     const double *m = static_cast<const double *>(e->state.world);
     const V3 at{m[12], m[13], m[14]};
-    const PropertyBag &args = *ctx.inputs();
-    if (!args.wasSet(args.indexOf("target"))) {
-      return refused("Choose a point for '" + name + "' to look at (target).");
-    }
-    const PropValue t = *args.get("target");
+    /* `target` has no default, so it's required: coredcc refuses a run without it before canRun. */
+    const PropValue t = *ctx.inputs()->get("target");
     const V3 forward = sub(V3{t.component(0), t.component(1), t.component(2)}, at);
     const double distance = length(forward);
     if (!(distance > 1e-9)) {

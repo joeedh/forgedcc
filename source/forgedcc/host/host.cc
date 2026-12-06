@@ -107,7 +107,7 @@ Status registerHost(Runtime &rt, Root &root)
   scene.get = [](const PointerRef &, Context &ctx) {
     return coredcc::detail::blockRoot(ctx, ctx.scene());
   };
-  s.addPointer(PropertyDef::pointerProp("scene", scene.target), std::move(scene));
+  s.addPointer(PropertyDef::pointerProp("scene", scene.target).access(PropAccess::Optional), std::move(scene));
   s.addCollection(PropertyDef::collectionProp("complexes", StructId::of(dcc::kComplexStruct)),
                   complexesAccessor());
   rt.ext<LastUsedStore>().addCollectionTo(s);
