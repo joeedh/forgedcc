@@ -34,6 +34,9 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 - Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
   - `native-clang-debug`, the whole S3 run, 2 jobs: 404 of 404 (`test_blend_mesh`'s skip not counted); FP check
     passed; the label `long` was left out.
+  - CI run 47652805556: green on all three presets, first time.
+  - MSVC (cl, RelWithDebInfo) warns C4661 15 times in UberTopo's `tess_cache.cc`; fixed in UberTopo `50b485c`
+    (ubertopo-b7, not pushed when this was written). forgedcc builds UberTopo at cl's default /W1.
 
 ## UberTopo `221a32e` (pinned 2026-12-04, replaced by `bf23cdc`)
 - UberTopo master, taken with coredcc `0e5e51d` (its `UBERTOPO_COREDCC_TAG`, moved in `e743ba3`); litestl stays
