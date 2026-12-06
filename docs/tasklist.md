@@ -209,10 +209,18 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   - For scripts: an array of strings is now a list, not the text "A|B"; a String property refuses it. A bigint past
     2^53 in a short array makes a list of Ints. forgedcc's
     scripts write only numbers and number arrays (Vec3), so nothing changes.
-  - Stage P2 (after O3, announced a stage ahead): inputs that take block ids as text, like `objects`, become lists
-    of pointers. The one C++ caller is `kits/renderkit/src/look_at.cc` (`in.set("objects", …formatBlockIds…)`);
-    it becomes `blockList(lib, ids)`. The tests' text invocations keep working for one release. It lands when
-    forgedcc, UberTopo and coredcc each have a commit ready.
+  - Stage P2 (coredcc A2 plan §3.10; announced 2026-12-05, not pushed): inputs that take block ids as text become
+    lists of pointers (`objects` of the scene and object commands, `blocks` of block delete and duplicate), as do
+    the outputs `blocks` and `objects`; `core.object.setWorld`'s `matrices` becomes a list of Mat4. A C++ `set` with
+    `formatBlockIds` text then fails, as does reading those outputs with `asString()`.
+    - forgedcc's callers (checked 2026-12-05): the one that breaks is `kits/renderkit/src/look_at.cc:156`
+      (`in.set("objects", …formatBlockIds…)`), which becomes `blockList(lib, ids)`. The text invocations in
+      `tests/render/test_scene.cc:290` (`core.object.delete`, `core.scene.unlink`) and
+      `tests/renderkit/test_renderkit.cc:359` and `:410` (`core.object.duplicate`, `core.scene.unlink`) keep
+      working for one release; move them to pointers in the same commit. Nothing reads those outputs.
+    - Lands in one window with O3 and A2's P1 (owner, 2026-12-05), once forgedcc and UberTopo each have a commit
+      ready for all three. forge-planner sends a local branch to build against; coredcc-2 sends O3's instructions.
+    - Until then, note here any new call that passes block ids as text or reads those outputs as text.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`). Not
   started; no date, as it waits on one more pressure test the owner will call.
