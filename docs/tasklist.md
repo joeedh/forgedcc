@@ -16,7 +16,26 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
-## UberTopo `221a32e` (pinned 2026-12-04)
+## UberTopo `bf23cdc` (pinned 2026-12-06)
+- UberTopo master, taken with coredcc `8f6be7a` (its `UBERTOPO_COREDCC_TAG`) and litestl `9fd0f83` (its gitlink),
+  in coredcc's window for optional-props O3 and A2's P1a and P2 (ubertopo-1 and coredcc-2, 2026-12-06). Origin's
+  tip `f6462a6` adds only a litestl bump to `91d1279`, untested with coredcc; not taken.
+- What it brings:
+  - coredcc `0e5e51d` to `8f6be7a`: O2 and O3 (Optional on every kind, required inputs and outputs enforced),
+    P1a, and P2 (sets of blocks are lists of pointers). forgedcc's two commits for it, `1f6abf8` (O3) and
+    `aafd6b5` (P2), are pushed with the pin: see "For the next coredcc pin" below.
+  - UberTopo `87589e5`: `ubertopo.complex.newObject`'s `parent` is Optional and `select` defaults to false;
+    without it every forgedcc test that adds a box is refused ("needs input 'parent'").
+  - UberTopo `6ff65fd` and `23d64e5` (see the old "For the next UberTopo pin"): UV W1c, one `TessCache` per editor
+    (`EditTess`); W10b, W11, W12 (ARAP, Tutte+SD, the flip guard). `face_tess.h` changed a comment only;
+    `complex_block.h` lost Spatial's refill internals, not `complex()` or `version()`.
+  - litestl `14bf3ac` to `9fd0f83`: the `solve/` core, `gmres`, `FlipGuard2d`, supernodal symbolic analysis and
+    nested dissection; Vector, Map, Set and PagedStore accept their own elements (`v.append(v[i])` is safe).
+- Checked at the pin, with exceptions and RTTI off (clang-cl, forgedcc's flags):
+  - `native-clang-debug`, the whole S3 run, 2 jobs: 404 of 404 (`test_blend_mesh`'s skip not counted); FP check
+    passed; the label `long` was left out.
+
+## UberTopo `221a32e` (pinned 2026-12-04, replaced by `bf23cdc`)
 - UberTopo master, taken with coredcc `0e5e51d` (its `UBERTOPO_COREDCC_TAG`, moved in `e743ba3`); litestl stays
   `14bf3ac`.
 - What it brings:
@@ -101,15 +120,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
-- **UberTopo `6ff65fd`** (ubertopo-b7, 2026-12-04; 19 commits on `221a32e`; same coredcc `0e5e51d`): litestl to
-  `68462b9` (the `solve/` core, litestl #32); UV W1c, one `TessCache` per editor (`EditTess`) read by FaceBvh,
-  FaceGrid, validation and dcc's Spatial (FrozenCaches' T(f) copy gone; `BvhUpdate::bounds_changed`,
-  `FaceBvh::bounds()`); UV W10b (LSCM, Tutte) and W11 (ABF++). What forgedcc uses is unchanged: `FaceTess`'s
-  header changed only a comment, and `complex_block.h` lost internals of Spatial's refill, not `complex()` or
-  `version()`. Not taken yet; take it at the next pin.
-  - Then `23d64e5` (ubertopo-b7, 2026-12-04): litestl to `36a86c2` (#33: Vector, Map, Set and PagedStore accept
-    their own elements, so `v.append(v[i])` is safe; #34: `solve::gmres`), Tutte on gmres, ABF++ follow-ups
-    (W11b). No dcc API changes.
+- UberTopo `f6462a6`: litestl to `91d1279`, untested with coredcc `8f6be7a` when the `bf23cdc` pin was taken.
 - **One shared tessellation cache** (owner, UberTopo `b34ad0e`, UV plan §4.3, W1c, OI-UV-5; scheduled in UV phase
   3): the editor's `EditTess` is a block's one T(f) cache, flushed on its owning thread; Spatial and the render
   source read const copies, and complexes outside an editor use `refresh(k)`. When it lands, `complex_source.cc`
@@ -137,9 +148,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `0e5e51d` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `221a32e` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values in memory and text |
-| UberTopo | `221a32e` | master | the dcc adapter, `Spatial`, `newObject`, `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), complexes save and load |
-| litestl | `14bf3ac` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
+| coredcc | `8f6be7a` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `bf23cdc` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2) |
+| UberTopo | `bf23cdc` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
+| litestl | `9fd0f83` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
@@ -209,7 +220,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   - For scripts: an array of strings is now a list, not the text "A|B"; a String property refuses it. A bigint past
     2^53 in a short array makes a list of Ints. forgedcc's
     scripts write only numbers and number arrays (Vec3), so nothing changes.
-  - Stage P2 (coredcc A2 plan §3.10; announced 2026-12-05, not pushed): inputs that take block ids as text become
+  - Stage P2 (coredcc A2 plan §3.10; in the pin since UberTopo `bf23cdc`, 2026-12-06): inputs that take block ids as text become
     lists of pointers (`objects` of the scene and object commands, `blocks` of block delete and duplicate), as do
     the outputs `blocks` and `objects`; `core.object.setWorld`'s `matrices` becomes a list of Mat4. A C++ `set` with
     `formatBlockIds` text then fails, as does reading those outputs with `asString()`.
@@ -220,20 +231,19 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
       working for one release; move them to pointers in the same commit. Nothing reads those outputs.
     - Lands in one window with O3 and A2's P1a (owner, 2026-12-05). Order (coredcc-2, 2026-12-06): coredcc to
       master, then UberTopo (`46b16a7` or later, its coredcc tag moved), then forgedcc with both pins moved.
-    - forgedcc's commit (branch `optional-o3`, not pushed until the window): look_at uses `blockList`, and the
+    - forgedcc's commit `aafd6b5`, pushed with the pin: look_at uses `blockList`, and the
       three test invocations give `objects=["ref"]`. Debug 405/405 (`-LE long`) on coredcc `a2-p1` (`ef97608`,
       which is `optional-o3` plus P1a and P2) with UberTopo `46b16a7` (2026-12-06).
-    - Until then, note here any new call that passes block ids as text or reads those outputs as text.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`).
   - One absence value, `Undefined` (no null pointer); `Optional` on any kind; a command input is required unless
     it has an explicit default (`defaultSet_`; implicit ones like `""` or `0` don't count) or is Optional.
   - From O1, TypeScript reads an empty pointer as `undefined` and writes take `null`.
-  - **O3** (coredcc branch `optional-o3`, announced by coredcc-2 2026-12-06; rules in coredcc `docs/embedding.md`,
+  - **O3** (in the pin since UberTopo `bf23cdc`, 2026-12-06; rules in coredcc `docs/embedding.md`,
     "Optional properties", and `docs/optional-audit.md`, "What each host sees from O3") enforces it: an unmarked
     Pointer refuses `Undefined`, a run missing a required input is refused in `start` (FailedPrecondition, "'X'
     needs input 'y'"), and a required output left unset fails the run. It lands in the P2 window above.
-  - forgedcc's commit for it (built on branch `optional-o3`, not pushed until the window):
+  - forgedcc's commit for it, `1f6abf8`, pushed with the pin:
     - Optional: the scene view's `camera` and the material slot's `material` (members with cells), the inputs
       `camera` of `render.scene.setCamera` and `material` of Assign Material ("leave it empty"), and the
       document's `scene` member (no scene reads as none, not an Internal error).
