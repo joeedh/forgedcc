@@ -237,6 +237,16 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     - forgedcc's commit `aafd6b5`, pushed with the pin: look_at uses `blockList`, and the
       three test invocations give `objects=["ref"]`. Debug 405/405 (`-LE long`) on coredcc `a2-p1` (`ef97608`,
       which is `optional-o3` plus P1a and P2) with UberTopo `46b16a7` (2026-12-06).
+- **Pointers a block keeps (A2 stage P1b), coredcc `b7436d0`** (forge-planner, 2026-12-08; CI green; not in the pin,
+  which is `8f6be7a`). A block may keep a list or struct of pointers to other blocks, with cells, a file form (tag
+  16) and undo. Nothing in forgedcc changes; only what was refused before is allowed. Read coredcc `docs/values.md`,
+  "Pointers a block keeps", and `docs/embedding.md`, "Lists of pointers that a block keeps".
+  - For such a property (a mesh's materials, a constraint's objects): a `BagRefs` beside the block's `PropertyBag`,
+    reported from `forEachRef`, and set only through it. The member's `get` is `BagRefs::liveValue`, `getStored`
+    `BagRefs::value`, `set` `BagRefs::setAt`; `ApiRegistry::add` refuses a settable pointer member without
+    `getStored`. A read shows the live view (a deleted target reads `Undefined`); files and undo keep every link.
+  - Cost at 100,000 pointers: about 46 ms to set one item and 58 MB per undo step of a list command, so a long,
+    often-edited list wants typed cells of its own.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`).
   - One absence value, `Undefined` (no null pointer); `Optional` on any kind; a command input is required unless
