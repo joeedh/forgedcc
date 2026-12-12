@@ -247,6 +247,15 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     `getStored`. A read shows the live view (a deleted target reads `Undefined`); files and undo keep every link.
   - Cost at 100,000 pointers: about 46 ms to set one item and 58 MB per undo step of a list command, so a long,
     often-edited list wants typed cells of its own.
+- **Schemas in library files and custom properties (Track A step 5), coredcc `d17f76e`, litestl `319ba7d`**
+  (forge-planner, 2026-12-11; reviewed; not in the pin). The render kit builds unchanged: `bag()` and
+  `Vector<BlockEntry>` keep working, with no schema. Read coredcc `docs/schemas.md`, `docs/file-format.md`,
+  `docs/custom-properties.md`; the full list of changes is `docs/reports/feature-report-schemas-custom-props-2026-12-11.md`.
+  - Moving a block type to `fields()` with a `FieldLayout` is two calls and halves its payload.
+  - If the kit adopts it: unread fields are `UnreadFields`; `PayloadMigrators::add` takes a `PayloadKind`;
+    migrator helpers are `coredcc::fieldedit::setField/removeField/renameField` (no clash with
+    `renderkit::detail::setField`); a type with migrators renames in a migrator, not with `formerly()`; a dynamic
+    def's hook must accept a null owner.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`).
   - One absence value, `Undefined` (no null pointer); `Optional` on any kind; a command input is required unless
