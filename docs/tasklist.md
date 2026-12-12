@@ -256,6 +256,13 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     migrator helpers are `coredcc::fieldedit::setField/removeField/renameField` (no clash with
     `renderkit::detail::setField`); a type with migrators renames in a migrator, not with `formerly()`; a dynamic
     def's hook must accept a null owner.
+- **Objects as schema fields, coredcc `cf38a92`** (forge-planner, 2026-12-12; CI green; not in the pin). Plan:
+  coredcc `docs/plans/2026-12-12-object-schema.md`; rules in `docs/schemas.md` and `source/coredcc/scene/object.h`.
+  - A library file with an object needs file format 2. An object's payload drops from about 305 to 127 bytes.
+  - Objects saved before this aren't read: they stay MissingType placeholders with an Unsupported issue and save back
+    unchanged. There is no reader for the old form, so saved files with objects must be saved again from a new build.
+  - forgedcc tracks no saved files (checked 2026-12-12), so nothing needs saving again. No C++ API it calls went away.
+  - Record names are `coredcc.Object:<transform type>:<version>`; fields a build doesn't take are kept and written back.
 - **Optional properties, coredcc plan `docs/plans/2026-12-02-optional-props.md`** (forge-planner, 2026-12-02;
   scheduled in coredcc `docs/implementation-tasklist.md`, "Schedule of plans 13 to 16", master `1b583b9`).
   - One absence value, `Undefined` (no null pointer); `Optional` on any kind; a command input is required unless
