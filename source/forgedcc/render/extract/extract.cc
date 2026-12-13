@@ -1,5 +1,6 @@
 #include "forgedcc/render/extract/extract.h"
 
+#include "coredcc/graph/socket_type.h"
 #include "coredcc/lib/library.h"
 #include "coredcc/scene/capabilities.h"
 #include "coredcc/scene/evaluated.h"
@@ -43,7 +44,7 @@ float drawable(float v, float lo, float hi, float fallback, const char *what, co
 }
 
 /* The render material of `block` (a render.Material), or the default for a null handle. */
-RenderMaterial materialFor(const Library &lib, BlockHandle block, float exposure, ExtractCounts *counts)
+RenderMaterial materialFor(const Library &lib, BlockHandle block, ExtractCounts *counts)
 {
   RenderMaterial out;
   const renderkit::Material *m = renderkit::materialOf(lib, block);
@@ -61,7 +62,7 @@ RenderMaterial materialFor(const Library &lib, BlockHandle block, float exposure
       drawable(m->emissionStrength, 0.0f, 3.0e38f, def.emissionStrength, "emission strength", name, counts);
   for (int c = 0; c < 3; c++) {
     out.emission[c] = drawable(m->emission[c], 0.0f, 1.0f, def.emission[c], "emission color", name, counts) *
-                      strength * exposure;
+                      strength;
   }
   return out;
 }
@@ -107,6 +108,10 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   litestl::util::Map<uint64_t, int> used;
   litestl::util::Map<uint64_t, RenderMaterial> materials;
   world->objects.clear();
+  /* Exposure is the GPU's, so a network's computed emission gets it too (C4 §6); lights stay pre-exposed. */
+  world->shading.exposure = options.exposure;
+  const coredcc::LuminanceWeights lw = ctx.runtime().ext<coredcc::SocketTypeRegistry>().luminanceWeights();
+  world->shading.luminance = float3(float(lw.r), float(lw.g), float(lw.b));
   for (size_t i = 0; i < results.size(); i++) {
     const coredcc::ObjectEval &e = results[i];
     if (!e.member) {
@@ -185,7 +190,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     const BlockHandle material = renderkit::assignedMaterial(lib, handles[int(i)], e.data);
     const RenderMaterial *seen = materials.lookup_ptr(material.computeHash());
     if (seen == nullptr) {
-      materials.insert(material.computeHash(), materialFor(lib, material, options.exposure, counts));
+      materials.insert(material.computeHash(), materialFor(lib, material, counts));
       seen = materials.lookup_ptr(material.computeHash());
     }
     o.material = *seen;

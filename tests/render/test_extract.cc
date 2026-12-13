@@ -271,8 +271,11 @@ void testMaterials()
   if (!checkOk(f.extractor.extract(ctx, &f.world, &f.counts, options), "extracting, exposed")) {
     return;
   }
-  printf("emission at EV100 15: %g\n", double(drawn(0).emission[0]));
-  CHECK(std::fabs(drawn(0).emission[0] - 1.0f) < 1e-5f && f.counts.warnings.size() == 0);
+  /* The material keeps its nits; the world carries the exposure, which the GPU applies (C4 §6). */
+  const double exposed = double(drawn(0).emission[0]) * double(f.world.shading.exposure);
+  printf("emission at EV100 15: %g\n", exposed);
+  CHECK(std::fabs(exposed - 1.0) < 1e-5 && f.counts.warnings.size() == 0);
+  CHECK(drawn(0).emission[0] == float(1.2 * 32768.0));
 }
 
 } // namespace

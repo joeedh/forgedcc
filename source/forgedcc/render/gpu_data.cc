@@ -57,6 +57,17 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const Sha
   return g;
 }
 
+void storeShading(GpuView *g, const RenderShading &s, const double3 &origin)
+{
+  store3(g->origin, float3(float(origin[0]), float(origin[1]), float(origin[2])), 0.0f);
+  const float sum = s.luminance[0] + s.luminance[1] + s.luminance[2];
+  const float k = sum > 0.0f ? 1.0f / sum : 0.0f;
+  g->shading[0] = s.exposure;
+  g->shading[1] = s.luminance[0] * k;
+  g->shading[2] = s.luminance[1] * k;
+  g->shading[3] = s.luminance[2] * k;
+}
+
 void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint32_t specularLevels)
 {
   g->environment[0] = intensity;

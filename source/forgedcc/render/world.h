@@ -103,7 +103,7 @@ struct RenderMaterial {
   float metallic = 0.0f;
   /** 0 to 1, perceptual (squared for the GGX alpha). */
   float roughness = 0.5f;
-  /** Linear radiance added to the result. */
+  /** Linear radiance added to the result, before the world's exposure (RenderShading), which the GPU applies. */
   float3 emission{0.0f, 0.0f, 0.0f};
   /**
    * The shader program that shades it in the main pass: 0 is the fixed material's. Another is one given to
@@ -184,11 +184,23 @@ struct RenderLights {
   coredcc::Status validate() const;
 };
 
+/** What every material's shading reads besides its own values (C4, docs/plans/2026-12-13-c4-shading-networks.md §6). */
+struct RenderShading {
+  /**
+   * Multiplies every material's emission, on the GPU, so that a shading network's computed emission gets it too.
+   * The extractor sets the camera's exposure scale. Lights come already multiplied by it.
+   */
+  float exposure = 1.0f;
+  /** A color's luminance weights (coredcc's, a Runtime setting): relative, divided by their sum on the GPU. */
+  float3 luminance{0.2126f, 0.7152f, 0.0722f};
+};
+
 struct RenderWorld {
   litestl::util::Vector<RenderMesh> meshes;
   litestl::util::Vector<RenderObject> objects;
   RenderCamera camera;
   RenderLights lights;
+  RenderShading shading;
 
   const RenderMesh *findMesh(uint64_t id) const;
   /**

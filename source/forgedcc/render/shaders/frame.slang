@@ -26,6 +26,8 @@ public struct ViewData
     public float4 irradiance[9]; // rgb: the irradiance's harmonics times the intensity (render/environment.h)
     public uint4 counts;         // x: point lights
     public PointLightData points[kMaxPointLights];
+    public float4 origin;        // xyz: the camera's origin in the world, which positions here are relative to
+    public float4 shading;       // x: the materials' exposure; yzw: the luminance weights over their sum
 };
 
 // Group 2, binding 0: one per object, indexed by the instance index (firstInstance is the slot).

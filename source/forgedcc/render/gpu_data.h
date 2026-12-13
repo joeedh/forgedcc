@@ -30,8 +30,10 @@ struct GpuView {
   float irradiance[9][4];
   uint32_t counts[4];
   GpuPointLight points[kMaxPointLights];
+  float origin[4];
+  float shading[4];
 };
-static_assert(sizeof(GpuView) == 960, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 992, "GpuView must match ViewData in frame.slang");
 
 struct GpuObject {
   float model[16];
@@ -58,6 +60,8 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const Sha
  * and the irradiance @p sh times the intensity.
  */
 void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint32_t specularLevels);
+/** The shading's part of @p g: the camera's @p origin, the exposure, and the luminance weights over their sum. */
+void storeShading(GpuView *g, const RenderShading &s, const double3 &origin);
 
 /** One object, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin);

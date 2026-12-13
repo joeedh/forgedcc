@@ -599,6 +599,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   GpuView view = makeGpuView(v, world.lights, out->shadow, settings.shadowMapSize);
   storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
                    environment_.specularLevels());
+  storeShading(&view, world.shading, v.origin);
   writeUniform(viewBuffer_, &lastView_, &lastViewValid_, &view, sizeof(view), out);
   ViewMatrices fromSun = v;
   if (out->shadow.valid) {

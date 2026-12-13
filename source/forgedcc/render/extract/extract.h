@@ -68,8 +68,8 @@ struct ExtractCounts {
 
 struct ExtractOptions {
   /**
-   * Multiplies photometric values (an emission's nits, and from C3 step 4 the lights) before they reach the GPU:
-   * `1 / (1.2 · 2^EV100)`, the camera's exposure (the plan's §3.2).
+   * The camera's exposure, `1 / (1.2 · 2^EV100)` (the C3 plan's §3.2). Lights are multiplied by it here; a
+   * material's emission in nits goes to the world's RenderShading, which the GPU applies (C4 §6).
    */
   float exposure = 1.0f;
 };
