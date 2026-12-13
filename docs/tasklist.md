@@ -16,7 +16,34 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | Shading networks | §8 | A6 | todo |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
-## UberTopo `bf23cdc` (pinned 2026-12-06)
+## UberTopo `ed7bdea` (pinned 2026-12-13)
+- The owner asked for both latest masters: UberTopo `ed7bdea`, coredcc `4c7199a` (past UberTopo's
+  `UBERTOPO_COREDCC_TAG`, `8f2ee35`; the extra commits are test fixes), litestl `319ba7d` (UberTopo's gitlink, and
+  coredcc's).
+- Three fixes made it possible, all asked for by forgedcc on 2026-12-13 (see "For the next UberTopo pin"):
+  - UberTopo `59964d4`: litestl to `319ba7d`, which coredcc master needs, and the coredcc tag to `8f2ee35`.
+  - UberTopo `ed7bdea`: `uv/api.cc`'s unwrap entry points use `try` only when exceptions are on. Under forgedcc's
+    flags nothing is caught, so `UnwrapCode::Internal` is never returned (UberTopo's `uv/api.h` says so).
+  - coredcc `db9c227`: `test_file_format_doc.cc` defines `_CRT_SECURE_NO_WARNINGS` only if it isn't defined.
+- What it brings:
+  - coredcc `8f6be7a` to `4c7199a` (203 commits): A2's P1b (pointers a block keeps), Track A step 5 (schemas in
+    library files, custom properties), and `coredcc.Object` saved as schema fields (file format 2). See "For the
+    next coredcc pin" below. `Scene::add` gained a scene argument (`523e2a9`); forgedcc doesn't call it.
+  - UberTopo `bf23cdc` to `ed7bdea` (77 commits): UV W7 to W20 (`UvLinearSolver`, automatic charting, merging,
+    packing, the unwrap API), `Editor::set_attr_bulk`, and the C4661 fix (`50b485c`). The dcc adapter, `TessCache`
+    and `FaceTess` that forgedcc uses didn't change.
+  - litestl `9fd0f83` to `319ba7d`: `io/record.h`, record values and `matchFields`, `io/deflate.h`, the supernodal
+    solver as the default, Vector fixes.
+- Checked at the pin, with exceptions and RTTI off:
+  - `native-clang-debug`, the whole S3 run, 2 jobs: 469 of 469 (`test_blend_mesh`'s skip not counted); FP check
+    passed; the label `long` was left out; coredcc's own `extern/litestl` was never needed.
+  - The first S3 run failed only its clean check: an earlier run had initialized coredcc's own `extern/litestl`
+    at the old gitlink `14bf3ac`. Deinitialized (no local changes), the rerun passed.
+  - MSVC (cl, RelWithDebInfo), everything: builds, no warning from forgedcc's files. Elsewhere: C4068 (pragma
+    `STDC`) in litestl's `math/predicates/expansion.h`, unchanged since the last pin, and C4477 (`size_t` to `%d`) in
+    UberTopo's `tests/test_uv_pins.cc:312`, which ubertopo-1 already knows about.
+
+## UberTopo `bf23cdc` (pinned 2026-12-06, replaced by `ed7bdea`)
 - UberTopo master, taken with coredcc `8f6be7a` (its `UBERTOPO_COREDCC_TAG`) and litestl `9fd0f83` (its gitlink),
   in coredcc's window for optional-props O3 and A2's P1a and P2 (ubertopo-1 and coredcc-2, 2026-12-06). Origin's
   tip `f6462a6` adds only a litestl bump to `91d1279`, untested with coredcc; not taken.
@@ -135,7 +162,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
       clang-cl refuses `try` with exceptions disabled. Asked: no exceptions there, as UberTopo's rules already say.
     - **For forge-planner:** coredcc `tests/lib/test_file_format_doc.cc:5` defines `_CRT_SECURE_NO_WARNINGS`
       unguarded; forgedcc defines it too, so `-Wmacro-redefined` fails (the same fix as coredcc's `334963e`).
-- UberTopo `f6462a6`: litestl to `91d1279`, untested with coredcc `8f6be7a` when the `bf23cdc` pin was taken.
+  - Both fixed (UberTopo `ed7bdea`, coredcc `db9c227`) and pinned 2026-12-13: see "UberTopo `ed7bdea`" above.
 - **One shared tessellation cache** (owner, UberTopo `b34ad0e`, UV plan §4.3, W1c, OI-UV-5; scheduled in UV phase
   3): the editor's `EditTess` is a block's one T(f) cache, flushed on its owning thread; Spatial and the render
   source read const copies, and complexes outside an editor use `refresh(k)`. When it lands, `complex_source.cc`
@@ -163,9 +190,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `8f6be7a` | master | UberTopo's `UBERTOPO_COREDCC_TAG` at `bf23cdc` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2) |
-| UberTopo | `bf23cdc` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
-| litestl | `9fd0f83` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl |
+| coredcc | `4c7199a` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `ed7bdea`, `8f2ee35` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields |
+| UberTopo | `ed7bdea` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
+| litestl | `319ba7d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
@@ -249,8 +276,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     - forgedcc's commit `aafd6b5`, pushed with the pin: look_at uses `blockList`, and the
       three test invocations give `objects=["ref"]`. Debug 405/405 (`-LE long`) on coredcc `a2-p1` (`ef97608`,
       which is `optional-o3` plus P1a and P2) with UberTopo `46b16a7` (2026-12-06).
-- **Pointers a block keeps (A2 stage P1b), coredcc `b7436d0`** (forge-planner, 2026-12-08; CI green; not in the pin,
-  which is `8f6be7a`). A block may keep a list or struct of pointers to other blocks, with cells, a file form (tag
+- **Pointers a block keeps (A2 stage P1b), coredcc `b7436d0`** (forge-planner, 2026-12-08; CI green; in the pin since UberTopo
+  `ed7bdea`, 2026-12-13). A block may keep a list or struct of pointers to other blocks, with cells, a file form (tag
   16) and undo. Nothing in forgedcc changes; only what was refused before is allowed. Read coredcc `docs/values.md`,
   "Pointers a block keeps", and `docs/embedding.md`, "Lists of pointers that a block keeps".
   - For such a property (a mesh's materials, a constraint's objects): a `BagRefs` beside the block's `PropertyBag`,
@@ -260,7 +287,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   - Cost at 100,000 pointers: about 46 ms to set one item and 58 MB per undo step of a list command, so a long,
     often-edited list wants typed cells of its own.
 - **Schemas in library files and custom properties (Track A step 5), coredcc `d17f76e`, litestl `319ba7d`**
-  (forge-planner, 2026-12-11; reviewed; not in the pin). The render kit builds unchanged: `bag()` and
+  (forge-planner, 2026-12-11; reviewed; in the pin since UberTopo `ed7bdea`). The render kit builds unchanged: `bag()` and
   `Vector<BlockEntry>` keep working, with no schema. Read coredcc `docs/schemas.md`, `docs/file-format.md`,
   `docs/custom-properties.md`; the full list of changes is `docs/reports/feature-report-schemas-custom-props-2026-12-11.md`.
   - Moving a block type to `fields()` with a `FieldLayout` is two calls and halves its payload.
@@ -268,7 +295,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     migrator helpers are `coredcc::fieldedit::setField/removeField/renameField` (no clash with
     `renderkit::detail::setField`); a type with migrators renames in a migrator, not with `formerly()`; a dynamic
     def's hook must accept a null owner.
-- **Objects as schema fields, coredcc `cf38a92`** (forge-planner, 2026-12-12; CI green; not in the pin). Plan:
+- **Objects as schema fields, coredcc `cf38a92`** (forge-planner, 2026-12-12; CI green; in the pin since `ed7bdea`). Plan:
   coredcc `docs/plans/2026-12-12-object-schema.md`; rules in `docs/schemas.md` and `source/coredcc/scene/object.h`.
   - A library file with an object needs file format 2. An object's payload drops from about 305 to 127 bytes.
   - Objects saved before this aren't read: they stay MissingType placeholders with an Unsupported issue and save back
