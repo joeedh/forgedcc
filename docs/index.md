@@ -2,6 +2,7 @@
 
 ## Guides
 - [Building and testing](building.md): prerequisites, presets, the S3 run, the build cache, CI.
+- [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
 
 ## State
 - [Task list](tasklist.md): the plans, their state, and the pins forgedcc builds against.
