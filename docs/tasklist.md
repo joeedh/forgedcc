@@ -299,13 +299,18 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   `docs/plans/2026-12-13-a6-compiled-graphs.md` (forge-planner, 2026-12-13; being pressure-tested; the owner has
   five open questions). Don't build against it yet. forgedcc-1's answer on what C4 needs is in it as "What
   forgedcc asked for", and the mapping matches.
-  - Stages G1 to G5. C4 can start after G3 (kinds on defs and node types, `color`, implicit casts, the
-    `flattenGraph` view); G4 (structural and value parameters, `structureKey`/`structureHash`, `values`) saves compiles.
+  - Revised after its pressure test (coredcc `55adf2c`, still a draft). Stages: G1 kinds in memory, G2 kinds in
+    files and scripts, G3 `color` (built in, RGB over vec3) and conversions, G4 the `flattenGraph` view, G5 the
+    structure key and hash, G6 the upgrade hook. C4 can start after G4; G5 saves compiles.
+  - What the compiler reads: a linked input carries a chain of socket types, one cast per group interface it
+    crosses (a color through a float interface arrives grey), and the key holds the chain. An input fed by the
+    root def's `graph.input` has its own state with the interface's default: use it, or make it a material
+    parameter.
   - Left to forgedcc: the compiler's own version in the program hash; the vertex attributes a network reads;
     noticing an image block's change; checking that a material's pointer names a def of the shading kind (a
     Pointer's target is the struct `coredcc.GraphDef`, which can't say a kind).
-  - For C4's design: a ramp's stops may be a value parameter, so their count can change under one structure hash.
-    The uniform layout needs a fixed maximum, or the count must be structural.
+  - For C4's design: a list value's length isn't fixed by the structure key. A ramp's stops are a structural
+    parameter, or a value parameter with a largest length C4 fixes for the uniform layout.
 - **Objects as schema fields, coredcc `cf38a92`** (forge-planner, 2026-12-12; CI green; in the pin since `ed7bdea`). Plan:
   coredcc `docs/plans/2026-12-12-object-schema.md`; rules in `docs/schemas.md` and `source/coredcc/scene/object.h`.
   - A library file with an object needs file format 2. An object's payload drops from about 305 to 127 bytes.
