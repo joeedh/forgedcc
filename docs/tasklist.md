@@ -295,6 +295,17 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     migrator helpers are `coredcc::fieldedit::setField/removeField/renameField` (no clash with
     `renderkit::detail::setField`); a type with migrators renames in a migrator, not with `formerly()`; a dynamic
     def's hook must accept a null owner.
+- **Compiled graphs (Track A step 6, which C4 waits on): a draft plan, nothing built.** coredcc
+  `docs/plans/2026-12-13-a6-compiled-graphs.md` (forge-planner, 2026-12-13; being pressure-tested; the owner has
+  five open questions). Don't build against it yet. forgedcc-1's answer on what C4 needs is in it as "What
+  forgedcc asked for", and the mapping matches.
+  - Stages G1 to G5. C4 can start after G3 (kinds on defs and node types, `color`, implicit casts, the
+    `flattenGraph` view); G4 (structural and value parameters, `structureKey`/`structureHash`, `values`) saves compiles.
+  - Left to forgedcc: the compiler's own version in the program hash; the vertex attributes a network reads;
+    noticing an image block's change; checking that a material's pointer names a def of the shading kind (a
+    Pointer's target is the struct `coredcc.GraphDef`, which can't say a kind).
+  - For C4's design: a ramp's stops may be a value parameter, so their count can change under one structure hash.
+    The uniform layout needs a fixed maximum, or the count must be structural.
 - **Objects as schema fields, coredcc `cf38a92`** (forge-planner, 2026-12-12; CI green; in the pin since `ed7bdea`). Plan:
   coredcc `docs/plans/2026-12-12-object-schema.md`; rules in `docs/schemas.md` and `source/coredcc/scene/object.h`.
   - A library file with an object needs file format 2. An object's payload drops from about 305 to 127 bytes.
