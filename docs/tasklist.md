@@ -310,6 +310,13 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     (coredcc `docs/embedding.md`, "Kinds"). A compiled def is refused in the driver list, `GraphInstance` and the
     evaluator. The graph payload is version 2: older files load, but a build pinned before it reads a newer graph
     as a placeholder. forgedcc writes no graph payloads (checked 2026-12-13).
+  - **G2, kinds for commands and scripts: coredcc `12446c6`, CI green; not in the pin** (forge-planner). An
+    optional, unremembered `kind` input on `core.graph.new` (an unregistered kind is NotFound and creates nothing);
+    a read-only `kind` on `coredcc.GraphDef`; scripts' `newGraph(ctx, name, kind)`, `nodeTypes(ctx, kind?)` (with
+    `everyKind` on `graph.input`, `graph.output` and `graph.group`) and `graphKinds(ctx)`. Only C++ registers kinds
+    and compiled node types. coredcc `docs/embedding.md`, "Graphs", and `docs/script-hosts.md`.
+  - From G3, registering a conversion between two of bool, int, float, vec2, vec3, vec4 and color is
+    AlreadyExists. forgedcc calls neither `addConversion` nor G2's script calls (checked 2026-12-13).
   - What the compiler reads: a linked input carries a chain of socket types, one cast per group interface it
     crosses (a color through a float interface arrives grey), and the key holds the chain. An input fed by the
     root def's `graph.input` has its own state with the interface's default: use it, or make it a material
