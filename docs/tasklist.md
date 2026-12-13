@@ -129,6 +129,12 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   litestl from UberTopo's gitlink, so coredcc master doesn't build there. `319ba7d` contains `e933bc5`.
   - Asked: move UberTopo's `source/litestl` to litestl master (`319ba7d` or later). If UberTopo's dcc tests pass
     with coredcc `8f2ee35`, move `UBERTOPO_COREDCC_TAG` to it too. forgedcc pins both once that's on origin.
+  - Done in UberTopo `59964d4` (2026-12-13). Under forgedcc's flags (exceptions off, coredcc's `-Werror`), Debug
+    then fails in two files, neither forgedcc's; everything else builds:
+    - **For ubertopo-1:** `source/ubertopo/uv/api.cc:312` and `:345` (from `c2ddd26`, W17) use `try`/`catch`;
+      clang-cl refuses `try` with exceptions disabled. Asked: no exceptions there, as UberTopo's rules already say.
+    - **For forge-planner:** coredcc `tests/lib/test_file_format_doc.cc:5` defines `_CRT_SECURE_NO_WARNINGS`
+      unguarded; forgedcc defines it too, so `-Wmacro-redefined` fails (the same fix as coredcc's `334963e`).
 - UberTopo `f6462a6`: litestl to `91d1279`, untested with coredcc `8f6be7a` when the `bf23cdc` pin was taken.
 - **One shared tessellation cache** (owner, UberTopo `b34ad0e`, UV plan §4.3, W1c, OI-UV-5; scheduled in UV phase
   3): the editor's `EditTess` is a block's one T(f) cache, flushed on its owning thread; Spatial and the render
