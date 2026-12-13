@@ -303,6 +303,13 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   - Revised after its pressure test (coredcc `55adf2c`, still a draft). Stages: G1 kinds in memory, G2 kinds in
     files and scripts, G3 `color` (built in, RGB over vec3) and conversions, G4 the `flattenGraph` view, G5 the
     structure key and hash, G6 the upgrade hook. C4 can start after G4; G5 saves compiles.
+  - The owner answered the plan's questions as recommended; the upgrade hook is put off.
+  - **G1, kinds of graph: coredcc `692628d` (code `097b10e`), CI green; not in the pin** (forge-planner,
+    2026-12-13). `GraphKindRegistry::add("forge.shader")` in the kit's scope, `NodeTypeDef::kind(...)` with no
+    kernel and no outputs, `newGraph(lib, name, kind)`, a closure through `addPayloadType<T>()` of an empty struct
+    (coredcc `docs/embedding.md`, "Kinds"). A compiled def is refused in the driver list, `GraphInstance` and the
+    evaluator. The graph payload is version 2: older files load, but a build pinned before it reads a newer graph
+    as a placeholder. forgedcc writes no graph payloads (checked 2026-12-13).
   - What the compiler reads: a linked input carries a chain of socket types, one cast per group interface it
     crosses (a color through a float interface arrives grey), and the key holds the chain. An input fed by the
     root def's `graph.input` has its own state with the interface's default: use it, or make it a material
