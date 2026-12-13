@@ -2,8 +2,8 @@
 
 Status: plan, revised after its pressure test ("Pressure test", near the end), which found that the node types
 wait on coredcc's G3, that exposure and positions can't be handled on the CPU as the fixed material handles
-them, and that programs, Slang modules and the values buffer would grow or clash across documents. Nothing is
-built. The owner's questions are open.
+them, and that programs, Slang modules and the values buffer would grow or clash across documents. The owner
+answered its questions on 2026-12-13 ("Decided by the owner"). Nothing is built.
 
 Track C, step 4 of [the host integration strategy](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-01-dcc-host-integration-strategy.md)
 (§8, "Shading networks"). With coredcc's step 6 it makes milestone 3: "Shading networks, edited from scripts".
@@ -84,7 +84,7 @@ Checked in the code on 2026-12-13 (forgedcc `51abeaa`, coredcc `12446c6` for G1 
 
 | Node type | Inputs | Outputs | Params |
 |---|---|---|---|
-| `render.shader.output` (Material Output) | Surface (closure) | none | none |
+| `render.shader.output` (Material Output) | Surface (closure) | none | Active (bool) |
 | `render.shader.principled` (Principled BSDF) | Base Color (color), Metallic, Roughness (float), Emission Color (color), Emission Strength (float) | BSDF (closure) | none |
 | `render.shader.mixShader` (Mix Shader) | Factor (float), A, B (closures) | Shader (closure) | none |
 | `render.shader.math` (Math) | A, B (float) | Value (float) | Operation (enum, *code*) |
@@ -138,11 +138,17 @@ Checked in the code on 2026-12-13 (forgedcc `51abeaa`, coredcc `12446c6` for G1 
 `render/network/compile.h`: from coredcc's flattened view (G4) to Slang source and the material's values. It
 runs in the extractor, which has no GPU: its result is text and numbers.
 
-- **Root:** the def's `render.shader.output` node. With several, the one with the lowest node id, and a
-  warning. With none, the fixed fields and a warning.
+- **Root: the active output** (the owner, 2026-12-13, after Blender, which draws the output selected last).
+  - An output's `active` param says which. `render.shader.setActiveOutput(network, node)` sets it on one output
+    and clears it on the others, as one undo step; milestone 4's editor calls it when an output is selected.
+    The nodes aren't reordered.
+  - `newNetwork`'s output is active. An output added later isn't, unless it is the network's only one.
+  - With no active output, or several (after a paste), the lowest node id among them draws, with a warning.
+  - With no output node, the fixed fields and a warning.
 - **The walk** is the view's order: each node becomes calls to its Slang function in `nodes.slang`, each link a
   local variable, each cast of a link's chain a call to the cast for that pair (coredcc's table in its plan's
-  §3). The luminance weights come from `ViewData`.
+  §3). The luminance weights come from `ViewData`, divided by their sum: coredcc's color to float is a
+  weighted mean, `R + (wg/s)(G − R) + (wb/s)(B − R)`, so a gray stays that gray.
 - **An unlinked input, a value param, a root interface default:** a read from the material's values, at an
   offset the compiler assigns in the view's order.
 - **A code param:** written into the source as a constant.
@@ -200,7 +206,7 @@ runs in the extractor, which has no GPU: its result is text and numbers.
 |---|---|---|
 | N1 | The kit: the kind, the closure, `network` on the material with its `BagRefs`, the kind check, `registerGraphCommands`. Pin coredcc at G2 or later. | coredcc G1, G2 |
 | N2 | The renderer: exposure, origin and luminance in `ViewData`; the world's materials table; the document's values buffer and its bundle generation; `mesh_interface.slang`; programs from Slang by text, with their own session, release and failure cache; `test_rules.cc`'s WGSL hook ported. | nothing |
-| N3 | The node types, `render.material.newNetwork`. | coredcc G3 |
+| N3 | The node types, `render.material.newNetwork`, `render.shader.setActiveOutput`. | coredcc G3 (built, `018dd52`) |
 | N4 | The compiler for Output and Principled, the extractor's use of it, the fallbacks. | coredcc G4, N2, N3 |
 | N5 | The other node types' code, and Mix Shader's lobes. | N4 |
 | N6 | The script test and the times. | N5 |
@@ -260,6 +266,18 @@ beyond them; "Pressure test" says how, and the sections above are the revised de
 3. **Mix Shader mixes results, not parameters** (§4). Recommended, as Blender does.
 4. **Several output nodes:** the lowest id draws, with a warning. Blender uses the active one, which coredcc
    doesn't have.
+
+## Decided by the owner
+
+On 2026-12-13:
+- **The node types are in the portable kit `render`;** forgedcc keeps the code (question 1).
+- **Mix Shader mixes the shaders' results** (question 3).
+- **Exposure moves to the GPU for every material,** the fixed one too (question 5).
+- **Several outputs: the one selected last draws,** as in Blender, without reordering the nodes (question 4).
+  coredcc graphs have no selection or active node, so it is the output's `active` param, set by
+  `render.shader.setActiveOutput` (§5). If coredcc gives graphs an active node for milestone 4's editor, C4
+  moves to it.
+- Question 2, the node set, had no objection.
 5. **Exposure moves to the GPU for the fixed material too** (§6). Recommended: one place for it, so a network
    and the fixed material agree. The fixed path's pixels may change in the last bit.
 

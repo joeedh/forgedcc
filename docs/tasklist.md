@@ -13,7 +13,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
 | C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | done (2026-12-03): steps 1–7 and the outcome; CI green from 6734329 to 1537b7d; boxes save and load since the UberTopo `367007d` pin (the smoke test checks it); pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
-| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1, G2 built; N3 waits on G3, N4 on G4) | pressure-tested (2026-12-13); five questions for the owner; N1 and N2 can start |
+| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G3 built; N4 waits on G4) | pressure-tested; the owner answered its questions (2026-12-13); N1 to N3 can start |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
 ## UberTopo `ed7bdea` (pinned 2026-12-13)
@@ -317,6 +317,13 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     and compiled node types. coredcc `docs/embedding.md`, "Graphs", and `docs/script-hosts.md`.
   - From G3, registering a conversion between two of bool, int, float, vec2, vec3, vec4 and color is
     AlreadyExists. forgedcc calls neither `addConversion` nor G2's script calls (checked 2026-12-13).
+  - **G3, `color` and the conversions: coredcc `018dd52`, CI green; not in the pin** (forge-planner).
+    - A Vec3 input with subtype `Color` is a `color` socket. Only the `SocketType` tells it from `vec3`, so
+      compare socket types by address.
+    - All 42 pairs among the seven value types convert; nothing converts to or from a payload (a closure).
+    - Color to float is a weighted mean: divide the luminance weights by their sum in a shader. coredcc saves no
+      weights; a host sets them at startup.
+    - No payload version change. Meanings: coredcc `graph/socket_type.h` and `docs/embedding.md`.
   - What the compiler reads: a linked input carries a chain of socket types, one cast per group interface it
     crosses (a color through a float interface arrives grey), and the key holds the chain. An input fed by the
     root def's `graph.input` has its own state with the interface's default: use it, or make it a material
