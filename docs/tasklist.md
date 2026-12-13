@@ -42,6 +42,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - MSVC (cl, RelWithDebInfo), everything: builds, no warning from forgedcc's files. Elsewhere: C4068 (pragma
     `STDC`) in litestl's `math/predicates/expansion.h`, unchanged since the last pin, and C4477 (`size_t` to `%d`) in
     UberTopo's `tests/test_uv_pins.cc:312`, which ubertopo-1 already knows about.
+  - CI run 49123924988 on `bb61168`: green on all three presets.
 
 ## UberTopo `bf23cdc` (pinned 2026-12-06, replaced by `ed7bdea`)
 - UberTopo master, taken with coredcc `8f6be7a` (its `UBERTOPO_COREDCC_TAG`) and litestl `9fd0f83` (its gitlink),
