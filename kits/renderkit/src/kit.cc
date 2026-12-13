@@ -17,6 +17,7 @@ Status registerAll(Runtime &rt)
   if (!clients.isRegistered(ClientId::of(kClient))) {
     CDCC_TRY(clients.add(kClient).status());
   }
+  CDCC_TRY(detail::registerNetwork(rt));
   CDCC_TRY(detail::registerMaterial(rt));
   CDCC_TRY(detail::registerSlot(rt));
   CDCC_TRY(detail::registerLight(rt));
@@ -32,8 +33,8 @@ KitDef kit()
   KitDef def(kKitId);
   def.version(1)
       .uiName("Materials, Lights and Cameras")
-      .description("Materials, lights and cameras that any host can render. forgedcc draws them; another host maps "
-                   "them to its own.")
+      .description("Materials, lights and cameras that any host can render, and the node networks that shade "
+                   "materials. forgedcc draws them; another host maps them to its own.")
       .registerFn([](Runtime &rt) { return registerAll(rt); });
   return def;
 }

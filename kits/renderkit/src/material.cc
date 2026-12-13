@@ -7,10 +7,12 @@
 #include "coredcc/base/iface/registry.h"
 #include "coredcc/command/block_commands.h"
 #include "coredcc/command/command.h"
+#include "coredcc/graph/provider.h"
 #include "coredcc/lib/block_io.h"
 #include "coredcc/lib/pin.h"
 #include "coredcc/lib/registry.h"
 #include "coredcc/scene/commands.h"
+#include "coredcc/scene/object.h"
 
 #include "litestl/binding/binding.h"
 #include "litestl/util/alloc.h"
@@ -65,6 +67,15 @@ litestl::util::Vector<PropertyDef> memberDefs()
   return d;
 }
 
+/* The pointer to the material's shading network (C4), kept in Material::refs. Not a command input. */
+PropertyDef networkDef()
+{
+  return PropertyDef::pointerProp("network", StructId::of(kGraphDefType))
+      .access(PropAccess::Optional)
+      .uiName("Shading Network")
+      .description("A node network that computes the surface. Empty means the values above.");
+}
+
 PropValue valueOf(const Material &m, const char *name)
 {
   if (strcmp(name, "baseColor") == 0) {
@@ -106,7 +117,10 @@ void setValue(Material &m, const char *name, const PropValue &v)
   }
 }
 
-/* A bag with every member's def; with `m`, every entry set, so a file says what each value was. */
+/*
+ * A bag with every member's def; with `m`, every value set, so a file says what each was. `network` comes last
+ * and is never set in the bag: Material::refs holds it, and the writer and reader take it from there.
+ */
 PropertyBag bagOf(const Material *m)
 {
   PropertyBag bag;
@@ -116,6 +130,7 @@ PropertyBag bagOf(const Material *m)
       CDCC_CHECK(bag.set(d.apiName().c_str(), valueOf(*m, d.apiName().c_str())).ok(), "renderkit: a material value");
     }
   }
+  CDCC_CHECK(bag.add(networkDef()).ok(), "renderkit: the material's network def");
   return bag;
 }
 
@@ -127,6 +142,7 @@ struct MaterialProvider {
   void forEachRef(const Datablock &b, RefVisitor &v) const
   {
     if (Material *m = static_cast<Material *>(b.clientData())) {
+      m->refs.forEachRef(v);
       for (BlockEntry &e : m->unread) {
         for (RefCell &cell : e.refs) {
           v.visit(cell);
@@ -141,7 +157,7 @@ struct MaterialProvider {
   Status serialize(const Datablock &b, BlockWriter &out) const
   {
     const Material *m = static_cast<const Material *>(b.clientData());
-    out.bag(bagOf(m), BagRefs(), std::span<const BlockEntry>(m->unread.data(), size_t(m->unread.size())));
+    out.bag(bagOf(m), m->refs, std::span<const BlockEntry>(m->unread.data(), size_t(m->unread.size())));
     return Status();
   }
   Status deserialize(const Datablock &, BlockReader &in)
@@ -149,10 +165,11 @@ struct MaterialProvider {
     Material *m = litestl::alloc::New<Material>("renderkit::Material");
     in.setData(m);
     PropertyBag bag = bagOf(nullptr);
-    BagRefs refs;
-    in.bag(bag, refs, m->unread);
+    in.bag(bag, m->refs, m->unread);
     for (int i = 0; i < bag.size(); i++) {
-      setValue(*m, bag.def(i).apiName().c_str(), bag.value(i));
+      if (bag.def(i).kind() != PropKind::Pointer) {
+        setValue(*m, bag.def(i).apiName().c_str(), bag.value(i));
+      }
     }
     return Status();
   }
@@ -239,6 +256,22 @@ const Datablock *blockOf(const PointerRef &self, Context &ctx)
   return ctx.library()->get(ctx.library()->find(self.owner.block));
 }
 
+/* `network`: undoable through its cell, which keeps a link to a deleted network for undo. */
+PointerAccessor networkAccessor()
+{
+  PointerAccessor a;
+  a.target = StructId::of(kGraphDefType);
+  a.get = [](const PointerRef &self, Context &ctx) {
+    const RefCell *cell = static_cast<Material *>(self.data)->refs.find("network");
+    return cell ? coredcc::detail::blockRoot(ctx, ctx.library()->resolveRef(*cell)) : PointerRef();
+  };
+  a.set = [](const PointerRef &self, Context &ctx, const PointerRef &to) {
+    return ctx.library()->writeRef(static_cast<Material *>(self.data)->refs.cell("network"), to.owner.block);
+  };
+  a.cell = [](const PointerRef &self, Context &) { return &static_cast<Material *>(self.data)->refs.cell("network"); };
+  return a;
+}
+
 } // namespace
 
 const Material *materialOf(const Library &lib, BlockHandle h)
@@ -246,6 +279,24 @@ const Material *materialOf(const Library &lib, BlockHandle h)
   const Datablock *b = lib.get(h);
   return b && b->type() == kType && b->state() == BlockState::Live ? static_cast<const Material *>(b->clientData())
                                                                      : nullptr;
+}
+
+BlockHandle materialNetwork(const Library &lib, BlockHandle material, NetworkState *state)
+{
+  NetworkState s = NetworkState::None;
+  BlockHandle out;
+  const Material *m = materialOf(lib, material);
+  const RefCell *cell = m ? m->refs.find("network") : nullptr;
+  const BlockHandle h = cell ? lib.resolveRef(*cell) : BlockHandle();
+  if (h) {
+    const GraphDef *def = graphDefOf(lib, h);
+    s = def && strcmp(def->kind().c_str(), kShaderKind) == 0 ? NetworkState::Network : NetworkState::WrongKind;
+    out = s == NetworkState::Network ? h : BlockHandle();
+  }
+  if (state) {
+    *state = s;
+  }
+  return out;
 }
 
 namespace detail {
@@ -292,6 +343,7 @@ Status registerMaterial(Runtime &rt)
   s.addField(defs[2], &Material::roughness);
   s.addField(defs[3], &Material::emission);
   s.addField(defs[4], &Material::emissionStrength);
+  s.addPointer(networkDef(), networkAccessor());
   CDCC_TRY(rt.ext<ApiRegistry>().add(std::move(s)).status());
 
   CommandDef cmd(kNewMaterialCommand);

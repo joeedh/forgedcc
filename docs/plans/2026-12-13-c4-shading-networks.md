@@ -144,6 +144,8 @@ runs in the extractor, which has no GPU: its result is text and numbers.
     The nodes aren't reordered.
   - `newNetwork`'s output is active. An output added later isn't, unless it is the network's only one.
   - With no active output, or several (after a paste), the lowest node id among them draws, with a warning.
+  - Only the chosen output is passed to `flattenGraph` as the root, so `active` never changes the program. From
+    G5 it is a `valueParam`, which keeps it out of the structure key (forge-planner, 2026-12-13).
   - With no output node, the fixed fields and a warning.
 - **The walk** is the view's order: each node becomes calls to its Slang function in `nodes.slang`, each link a
   local variable, each cast of a link's chain a call to the cast for that pair (coredcc's table in its plan's
@@ -331,3 +333,23 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 **Not checked by anything yet**
 - Slang's memory for 64 modules in a session, and the time to replace a session.
 - Whether coredcc `12446c6` builds in forgedcc: it is past UberTopo's tag, which configure allows.
+
+## Results
+
+### N1 (2026-12-13, on master)
+
+**Built**
+- The kit registers coredcc's graph commands (idempotent), the kind `render.shader` and `render.Closure` (an empty
+  struct, `addPayloadType`), in `kits/renderkit/src/network.cc`.
+- `render.Material::refs`, a `BagRefs` with one cell, `network`. The material's bag gets a last def, `network`, never
+  set in the bag: `BlockWriter::bag` and `BlockReader::bag` take the pointer from the cell. `forEachRef` reports it.
+- The datapath member `network` (Optional, target `coredcc.GraphDef`), with `get`, `set` and `cell`.
+- `renderkit::materialNetwork(lib, material, &state)`: None, Network, or WrongKind for a graph of another kind or a
+  block that isn't a graph.
+- Test `renderkit_network`: the kind and closure registered; the pointer set, undone and redone; a driver graph is
+  WrongKind; the link saved and loaded. `renderkit_save` (a material without `network`) still passes.
+
+**Where it differs from the plan**
+- The plan's `BagRefs` is kept beside the values, not beside a bag: the material's values stay plain fields, and only
+  the cell lives in `BagRefs`. The bag is built for each save, as before.
+- Nothing refuses a graph of another kind when it is set; `materialNetwork` reports it, as §3 says.

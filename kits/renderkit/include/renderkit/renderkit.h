@@ -14,6 +14,8 @@
 
 #include "coredcc/api/struct.h"
 #include "coredcc/base/kit.h"
+#include "coredcc/graph/payload.h"
+#include "coredcc/lib/bag_refs.h"
 #include "coredcc/lib/block_io.h"
 #include "coredcc/lib/library.h"
 
@@ -38,6 +40,8 @@ inline constexpr const char *kSceneViewType = "render.SceneView";
 inline constexpr const char *kSceneViewStruct = "render.SceneView";
 inline constexpr const char *kNewCameraObjectCommand = "render.camera.newObject";
 inline constexpr const char *kSetCameraCommand = "render.scene.setCamera";
+/** The kind of a shading network: a coredcc graph that a host compiles, never evaluates (C4). */
+inline constexpr const char *kShaderKind = "render.shader";
 
 /**
  * A material's values: the metallic-roughness core that glTF, Unreal and forgedcc's renderer share.
@@ -52,6 +56,11 @@ struct Material {
   float emission[3] = {1.0f, 1.0f, 1.0f};
   /** Nits, 0 and up. Emission is off at 0. */
   float emissionStrength = 0.0f;
+  /**
+   * The cell `network`: the shading network the material is drawn with, a graph of kind kShaderKind. Empty means
+   * the values above. Read it with materialNetwork(); the datapath member writes it.
+   */
+  coredcc::BagRefs refs{coredcc::RefKind::OptStrong};
 
   /** Entries a file had that this build doesn't know: kept and written back. */
   litestl::util::Vector<coredcc::BlockEntry> unread;
@@ -125,6 +134,23 @@ void addRootMembers(coredcc::ApiStruct &root);
 /** The material of a Live block of type render.Material, or null for any other block. */
 const Material *materialOf(const coredcc::Library &lib, coredcc::BlockHandle h);
 
+/** What materialNetwork() found. */
+enum class NetworkState {
+  /** The material has no network: draw its values. */
+  None,
+  /** A Live graph of kind kShaderKind. */
+  Network,
+  /** A graph of another kind, or a block that isn't a graph: draw the values, and say so. */
+  WrongKind,
+};
+
+/** The network of material block @p material (a null handle unless the state is Network). */
+coredcc::BlockHandle materialNetwork(const coredcc::Library &lib, coredcc::BlockHandle material,
+                                     NetworkState *state = nullptr);
+
+/** A closure, a shading network's surface: it has no value of its own, and links only to a closure (C4). */
+struct Closure {};
+
 /** The camera of a Live block of type render.Camera, or null for any other block. */
 const Camera *cameraOf(const coredcc::Library &lib, coredcc::BlockHandle h);
 
@@ -145,3 +171,7 @@ coredcc::BlockHandle assignedMaterial(const coredcc::Library &lib, coredcc::Bloc
                                       coredcc::BlockHandle data);
 
 } // namespace renderkit
+
+template <> struct coredcc::PayloadTraits<renderkit::Closure> {
+  static constexpr const char *name = "render.Closure";
+};

@@ -7,6 +7,8 @@
 
 namespace renderkit::detail {
 
+/** The kind kShaderKind and the closure, with coredcc's graph block, which a material's network points at. */
+coredcc::Status registerNetwork(coredcc::Runtime &rt);
 coredcc::Status registerMaterial(coredcc::Runtime &rt);
 coredcc::Status registerSlot(coredcc::Runtime &rt);
 coredcc::Status registerLight(coredcc::Runtime &rt);

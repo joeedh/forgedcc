@@ -13,8 +13,14 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
 | C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | done (2026-12-03): steps 1–7 and the outcome; CI green from 6734329 to 1537b7d; boxes save and load since the UberTopo `367007d` pin (the smoke test checks it); pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
-| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G3 built; N4 waits on G4) | pressure-tested; the owner answered its questions (2026-12-13); N1 to N3 can start |
+| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G4 built and pinned; N7 waits on G5) | the owner answered its questions (2026-12-13); N1 done (2026-12-13); N2 to N6 can start |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
+
+## coredcc `aedc832` (pinned 2026-12-13, with UberTopo `ed7bdea`)
+- coredcc master with step 6's G1 to G4, for C4. UberTopo and litestl unchanged (`ed7bdea`, `319ba7d`).
+- Taken with C4's N1 (the kind `render.shader`, the closure, `network` on `render.Material`).
+- Checked: `native-clang-debug`, the whole S3 run, 2 jobs: 480 of 480 (`test_blend_mesh`'s skip not counted); FP
+  check passed. MSVC RelWithDebInfo builds the render kit's tests and `forgedcc.node` with no warning.
 
 ## UberTopo `ed7bdea` (pinned 2026-12-13)
 - The owner asked for both latest masters: UberTopo `ed7bdea`, coredcc `4c7199a` (past UberTopo's
@@ -191,7 +197,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `4c7199a` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `ed7bdea`, `8f2ee35` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields |
+| coredcc | `aedc832` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `ed7bdea`, `8f2ee35` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G4 (graph kinds, `color` and conversions, `flattenGraph`) |
 | UberTopo | `ed7bdea` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
 | litestl | `319ba7d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
@@ -304,20 +310,24 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     files and scripts, G3 `color` (built in, RGB over vec3) and conversions, G4 the `flattenGraph` view, G5 the
     structure key and hash, G6 the upgrade hook. C4 can start after G4; G5 saves compiles.
   - The owner answered the plan's questions as recommended; the upgrade hook is put off.
-  - **G1, kinds of graph: coredcc `692628d` (code `097b10e`), CI green; not in the pin** (forge-planner,
+  - **G1, kinds of graph: coredcc `692628d` (code `097b10e`), CI green; in the pin since `aedc832`** (forge-planner,
     2026-12-13). `GraphKindRegistry::add("forge.shader")` in the kit's scope, `NodeTypeDef::kind(...)` with no
     kernel and no outputs, `newGraph(lib, name, kind)`, a closure through `addPayloadType<T>()` of an empty struct
     (coredcc `docs/embedding.md`, "Kinds"). A compiled def is refused in the driver list, `GraphInstance` and the
     evaluator. The graph payload is version 2: older files load, but a build pinned before it reads a newer graph
     as a placeholder. forgedcc writes no graph payloads (checked 2026-12-13).
-  - **G2, kinds for commands and scripts: coredcc `12446c6`, CI green; not in the pin** (forge-planner). An
+  - **G2, kinds for commands and scripts: coredcc `12446c6`, CI green; in the pin since `aedc832`** (forge-planner). An
     optional, unremembered `kind` input on `core.graph.new` (an unregistered kind is NotFound and creates nothing);
     a read-only `kind` on `coredcc.GraphDef`; scripts' `newGraph(ctx, name, kind)`, `nodeTypes(ctx, kind?)` (with
     `everyKind` on `graph.input`, `graph.output` and `graph.group`) and `graphKinds(ctx)`. Only C++ registers kinds
     and compiled node types. coredcc `docs/embedding.md`, "Graphs", and `docs/script-hosts.md`.
   - From G3, registering a conversion between two of bool, int, float, vec2, vec3, vec4 and color is
     AlreadyExists. forgedcc calls neither `addConversion` nor G2's script calls (checked 2026-12-13).
-  - **G3, `color` and the conversions: coredcc `018dd52`, CI green; not in the pin** (forge-planner).
+  - **G3, `color` and the conversions: coredcc `018dd52`, CI green; in the pin since `aedc832`** (forge-planner).
+  - **G4, `flattenGraph`: coredcc `aedc832`, CI green; in the pin** (forge-planner, 2026-12-13). `graph/flat.h`
+    and coredcc `docs/embedding.md`. Inputs are Linked (with a chain of socket types), Value, RootInterface,
+    Nothing, Error or NotFollowed; unknown and other-kind nodes are marks, errors a list. G5 (`valueParam`,
+    `structureKey`/`structureHash`, `values`, `current`) is next.
     - A Vec3 input with subtype `Color` is a `color` socket. Only the `SocketType` tells it from `vec3`, so
       compare socket types by address.
     - All 42 pairs among the seven value types convert; nothing converts to or from a payload (a closure).

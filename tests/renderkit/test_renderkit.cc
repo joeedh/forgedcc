@@ -3,7 +3,8 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save, assign, duplicate, light, camera. Exits 0 on success, 1 on a failure. */
+ * Cases: kit, material, discard, save, assign, duplicate, light, camera, network. Exits 0 on success, 1 on a
+ * failure. */
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
@@ -12,6 +13,9 @@
 #include "coredcc/command/block_commands.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
+#include "coredcc/graph/kind.h"
+#include "coredcc/graph/provider.h"
+#include "coredcc/graph/socket_type.h"
 #include "coredcc/lib/block_list.h"
 #include "coredcc/lib/io/library_io.h"
 #include "coredcc/scene/commands.h"
@@ -235,6 +239,57 @@ void testSave()
   CHECK(m != nullptr && m->unread.size() == 1 && strcmp(m->unread[0].name.c_str(), "sheen") == 0);
   printf("saved %lld bytes; unread entries after load: %lld\n", (long long)bytes.size(),
          m ? (long long)m->unread.size() : -1LL);
+}
+
+/* A material's shading network (C4 N1): the kind and the closure registered, the pointer set through the datapath,
+ * undone and redone, a graph of another kind told apart, and the link saved and loaded. */
+void testNetwork()
+{
+  litestl::util::Vector<uint8_t> bytes;
+  {
+    Bare b;
+    CHECK(b.rt.ext<GraphKindRegistry>().has(renderkit::kShaderKind));
+    CHECK(b.rt.ext<SocketTypeRegistry>().find("render.Closure") != nullptr);
+    if (!checkOk(invoke(b.ctx, "render.material.new(name='M')").status(), "a material")) {
+      return;
+    }
+    const BlockHandle m = b.only();
+    Result<BlockHandle> net = newGraph(b.lib, "Net", renderkit::kShaderKind);
+    Result<BlockHandle> driver = newGraph(b.lib, "Driver");
+    if (!checkOk(net.status(), "a network") || !checkOk(driver.status(), "an evaluated graph")) {
+      return;
+    }
+    renderkit::NetworkState state = renderkit::NetworkState::Network;
+    CHECK(!renderkit::materialNetwork(b.lib, m, &state) && state == renderkit::NetworkState::None);
+
+    const char *path = "materials[\"M\"].network";
+    checkOk(setValueUndo(b.ctx, path, coredcc::detail::pointerTo(b.lib, *net)), "setting the network");
+    CHECK(renderkit::materialNetwork(b.lib, m, &state) == *net && state == renderkit::NetworkState::Network);
+    Result<PropValue> read = getValue(b.ctx, path);
+    CHECK(read.ok() && read->type() == PropValue::Type::Pointer);
+    checkOk(b.history.undo(b.ctx), "undoing it");
+    CHECK(!renderkit::materialNetwork(b.lib, m, &state) && state == renderkit::NetworkState::None);
+    checkOk(b.history.redo(b.ctx), "redoing it");
+    CHECK(renderkit::materialNetwork(b.lib, m) == *net);
+
+    checkOk(setValueUndo(b.ctx, path, coredcc::detail::pointerTo(b.lib, *driver)), "pointing at a driver graph");
+    CHECK(!renderkit::materialNetwork(b.lib, m, &state) && state == renderkit::NetworkState::WrongKind);
+    checkOk(b.history.undo(b.ctx), "undoing that");
+
+    Result<litestl::util::Vector<uint8_t>> saved = saveLibrary(b.lib);
+    if (!checkOk(saved.status(), "saving")) {
+      return;
+    }
+    bytes = std::move(saved).value();
+  }
+  Bare b(false);
+  if (!checkOk(loadLibrary(b.ctx, std::span<const uint8_t>(bytes.data(), size_t(bytes.size()))).status(),
+               "loading")) {
+    return;
+  }
+  renderkit::NetworkState state = renderkit::NetworkState::None;
+  const BlockHandle net = renderkit::materialNetwork(b.lib, b.only(), &state);
+  CHECK(state == renderkit::NetworkState::Network && net && strcmp(b.lib.get(net)->name().c_str(), "Net") == 0);
 }
 
 /* Assigned to an object, changed, undone and redone; refused for a block that isn't an object or object data; a
@@ -463,8 +518,11 @@ int main(int argc, char **argv)
   else if (strcmp(which, "save") == 0) {
     testSave();
   }
+  else if (strcmp(which, "network") == 0) {
+    testNetwork();
+  }
   else {
-    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|duplicate|light|camera\n");
+    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|duplicate|light|camera|network\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
