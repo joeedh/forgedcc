@@ -1,0 +1,315 @@
+# C4: shading networks
+
+Status: plan, revised after its pressure test ("Pressure test", near the end), which found that the node types
+wait on coredcc's G3, that exposure and positions can't be handled on the CPU as the fixed material handles
+them, and that programs, Slang modules and the values buffer would grow or clash across documents. Nothing is
+built. The owner's questions are open.
+
+Track C, step 4 of [the host integration strategy](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-01-dcc-host-integration-strategy.md)
+(§8, "Shading networks"). With coredcc's step 6 it makes milestone 3: "Shading networks, edited from scripts".
+coredcc's side is its plan `docs/plans/2026-12-13-a6-compiled-graphs.md` (at `12446c6`; G1 and G2 built).
+
+## Goal and non-goals
+
+**Goal:** a script builds a shading network as a coredcc graph, attaches it to a `render.Material`, and the
+renderer draws the material with a shader compiled from the network. Editing a value in the network doesn't
+recompile; editing its structure does, in about 100 ms on the GPU.
+
+**Not in C4** (each is later work, named so nothing waits on it by accident):
+- Image textures, UV sets and the image block. They need an image block with a color-space field
+  (`docs/color.md`), texture upload, and UVs from the geometry source. That is C4b.
+- Normal and bump inputs, displacement, alpha, transparency and volumes. The prepass and shadow pass stay as
+  they are.
+- A material's own parameters exposed from the network's interface. A root `graph.input` takes its defaults.
+- Functions per group in the generated code. coredcc's view expands groups.
+- A node editor (milestone 4), and compiling off the script's thread (the window's, milestone 4).
+
+## What exists
+
+Checked in the code on 2026-12-13 (forgedcc `51abeaa`, coredcc `12446c6` for G1 and G2).
+
+- **The renderer has a program hook** (`render/renderer.h:131`, `addProgramForTest`): a main-pass fragment
+  shader in WGSL with the fixed material's bindings, made into two pipelines (1 and 4 samples,
+  `renderer.cc:357-359`). `RenderMaterial::program` picks it (`render/world.h:113`); 0 is the fixed material. A
+  program that's missing or failed draws as 0, and the frame counts it.
+- **Draw lists are one per program** (`render/cache.h`). Per-object values go through `ObjectData`
+  (`render/shaders/frame.slang:32`), so lists need no change when materials share a program
+  (`cache.cc:275-323`).
+- **Bind group 1 is the renderer's one `materialGroup_`** (`renderer.h:225`), bound into bundles when they are
+  encoded (`passes.cc:107`). A bundle's key is the view's generation and the pipeline (`passes.cc:18`).
+- **Exposure and ranges are applied on the CPU:** the extractor multiplies emission by strength and exposure,
+  and clamps every value to its range with a warning (`render/extract/extract.cc:46-65`).
+- **Positions on the GPU are relative to the camera** (`render/view.h:6-7`). A complex's positions are
+  tile-local; the object's matrix carries its frame's origin (`render/extract/extract.h:45-49`).
+- **Shading is a function:** `shade(view, ..., Surface s)` in `shaders/lighting.slang`, a sum of terms per
+  surface. The 65000 clamp is in `mainFragment` (`mesh.slang:56`).
+- **`mesh.slang` isn't a module:** its bindings and `VertexOut` are declared inline (`mesh.slang:7-28`).
+- **Slang compiles at run time** in one long-lived session (`renderer.cc:149`). `compileSource` loads each
+  module into it with no way to unload it (`gpu/shader_compiler.cc:464`). `PipelineSet` can't release one
+  pipeline (`gpu/pipelines.h`). S2 measured an edited network ready to draw in 84 ms on the GPU with one
+  pipeline (`docs/plans/2026-12-01-s2-slang-wgsl-dawn.md`, "Outcome"); a reused module name can return the
+  cached module (S2's spike used nonces, `spikes/s2/timing.cc:96`).
+- **One renderer for the process,** a cache per document (`host/render_api.h:7-12`).
+- **`render.Material`** (`kits/renderkit/include/renderkit/renderkit.h:46`) has plain fields written as a bag
+  (`kits/renderkit/src/fields.h`), with unread entries kept and their references reported by `forEachRef`.
+  `BagRefs` supports pointer entries (`coredcc/lib/bag_refs.h:30-55`); the material passes an empty one today.
+- **coredcc after G1 and G2:** a compiled kind, node types of it with no kernel and no outputs,
+  `newGraph(lib, name, kind)`, `core.graph.new` with `kind`, `nodeTypes(ctx, kind)`. **Not yet:** the `color`
+  socket type and the conversions (G3; before it `output(name, "color")` fails, `graph/node_type.cc:505-508`),
+  the flattened view (G4), `valueParam`, the key, the hash and `values` (G5).
+- **The host loads the kit `render` before it registers `coredcc.GraphDef`** (`host.cc:130`, `:100`).
+
+## The design
+
+### 1. Where things live
+
+- **The kit `render` (`kits/renderkit/`) owns the network's data:** the kind `render.shader`, the closure
+  payload type, every shader node type, and the material's pointer to its network. They need only coredcc,
+  like C3's blocks, so another host that loads the kit can open, edit and save a network without forgedcc.
+- **forgedcc owns the meaning:** the compiler (`render/network/`), each node's Slang body
+  (`render/shaders/nodes.slang`), the program cache and the renderer's changes.
+- **The kit registers coredcc's graph commands itself** (`registerGraphCommands`, which is idempotent), so it
+  works in a bare Runtime and in a host that loads it first.
+- The kit's source scan (`tests/renderkit/`) keeps checking that it includes nothing of forgedcc's.
+
+### 2. The kind, the closure and the node types
+
+- **Kind:** `render.shader`, registered in the kit's scope.
+- **Closure:** `render.Closure`, an empty struct registered with `addPayloadType`. It has no literal and links
+  only to a closure (coredcc's rule).
+- **Node types**, all of kind `render.shader`, with no kernel. A param marked *code* changes the generated
+  code; every other param and every unlinked literal is a *value*, read at draw time.
+  - Until coredcc's G5 the compiler keeps this split in its own table per node type. From G5 the node types say
+    it themselves (`NodeTypeDef::valueParam`).
+
+| Node type | Inputs | Outputs | Params |
+|---|---|---|---|
+| `render.shader.output` (Material Output) | Surface (closure) | none | none |
+| `render.shader.principled` (Principled BSDF) | Base Color (color), Metallic, Roughness (float), Emission Color (color), Emission Strength (float) | BSDF (closure) | none |
+| `render.shader.mixShader` (Mix Shader) | Factor (float), A, B (closures) | Shader (closure) | none |
+| `render.shader.math` (Math) | A, B (float) | Value (float) | Operation (enum, *code*) |
+| `render.shader.vectorMath` (Vector Math) | A, B (vec3), Scale (float) | Vector (vec3), Value (float) | Operation (enum, *code*) |
+| `render.shader.mixColor` (Mix Color) | Factor (float), A, B (color) | Color (color) | Blend (enum, *code*), Clamp (bool, *code*) |
+| `render.shader.colorRamp` (Color Ramp) | Factor (float) | Color (color), Alpha (float) | Stops (list of {position, color, alpha}, `maxCount` 32), Interpolation (enum, *code*) |
+| `render.shader.geometry` (Geometry) | none | Position, Normal, Object Position (vec3) | none |
+| `render.shader.noise` (Noise Texture) | Vector (vec3), Scale, Detail, Roughness (float) | Factor (float), Color (color) | none |
+| `render.shader.value` (Value) and `render.shader.rgb` (RGB) | none | Value (float) / Color (color) | the constant, a *value* |
+
+- The defaults of Principled's inputs are `render.Material`'s defaults, so a new Principled node draws like a
+  new material.
+- **Detail** is a value; the shader loops to it, capped at 15, and the compiler warns above that.
+- **A ramp's stops** are a value with a largest length of 32 (`maxCount`), so moving a stop never recompiles.
+  A file or another host with more is cut to 32, with a warning.
+- **Geometry:**
+  - *Position* is in the world. The camera's origin goes in `ViewData`, since the GPU's positions are relative
+    to it. Far from the world's origin it has float's precision.
+  - *Object Position* is the mesh's own coordinates as stored. For a complex those are tile-local, so a change
+    of its frame's origin moves the pattern, as editing the mesh would.
+- UI names and descriptions follow "Visual design" in `docs/tasklist.md`.
+- **Why `value` and `rgb` of our own:** a node type has one kind, and coredcc's `value.*` nodes are evaluated.
+
+### 3. The material's pointer
+
+- **`render.Material` gets `network`**, an Optional `OptStrong` pointer to a `coredcc.GraphDef`, kept in a
+  `BagRefs` beside the material's bag (coredcc's pattern for a bag with pointers), set through its cell so
+  that the write is undoable. Empty means the material's own fields, as today.
+- **A file from before C4** has no `network` entry, and reads as empty.
+- **The pointer accepts any graph** (coredcc can't limit a pointer to a kind). The extractor checks the kind;
+  a graph of another kind draws with the fixed fields and a warning.
+- **A command for agents, `render.material.newNetwork`:** makes a network with an Output and a Principled node
+  linked, Principled's literals copied from the material's fields, and points the material at it. One undo
+  step. The pointer keeps the network alive; a network a script makes with `core.graph.new` and never assigns
+  can be purged, as any unused block can.
+
+### 4. Closures
+
+- **A closure is a weighted set of Principled lobes, decided at compile time,** one entry per Principled node
+  of the view. A Principled node is weight 1. Mix Shader scales A's weights by 1 − factor and B's by factor,
+  and adds weights of the same node, so a chain of mixes that read one node twice stays one lobe per node.
+- **The output's radiance is Σ wᵢ · shade(sᵢ),** clamped at 65000 after the sum. `shade` returns a sum of
+  terms per surface, so this is a mix of the shaders' results, as Blender's Mix Shader is.
+- **At most 8 lobes;** more draws with the fixed fields and a warning. Each lobe calls `shade`, so the sun's
+  shadow visibility is computed once and passed to each call.
+- **A closure input with nothing linked is black:** an Output with no Surface draws black (with no warning, as
+  in Blender), and an unlinked side of a Mix Shader adds nothing.
+
+### 5. The compiler
+
+`render/network/compile.h`: from coredcc's flattened view (G4) to Slang source and the material's values. It
+runs in the extractor, which has no GPU: its result is text and numbers.
+
+- **Root:** the def's `render.shader.output` node. With several, the one with the lowest node id, and a
+  warning. With none, the fixed fields and a warning.
+- **The walk** is the view's order: each node becomes calls to its Slang function in `nodes.slang`, each link a
+  local variable, each cast of a link's chain a call to the cast for that pair (coredcc's table in its plan's
+  §3). The luminance weights come from `ViewData`.
+- **An unlinked input, a value param, a root interface default:** a read from the material's values, at an
+  offset the compiler assigns in the view's order.
+- **A code param:** written into the source as a constant.
+- **Principled clamps its inputs on the GPU** to the fixed material's ranges (base color, metallic and roughness
+  to 0 to 1, strength to 0 and up), and multiplies emission by exposure there.
+- **What falls back to the fixed fields, with a warning naming the material and the node:** a node of unknown
+  type or of another kind, an error in the view's list, more than 8 lobes, a Slang or pipeline failure.
+- **The compiler's version is written into the source,** so a new compiler gives new text.
+- **A network shared by several materials** is compiled once a frame, not once per material.
+
+### 6. The renderer
+
+- **Exposure moves to the GPU for every material,** the fixed one too, as a value in `ViewData`. The extractor
+  stops multiplying emission by it, so a network's linked emission and the fixed material's get the same
+  exposure in the same place. `ViewData` also gets the camera's origin and the luminance weights (the
+  document's Runtime setting, coredcc G3).
+- **The world gets a materials table:** each material once, with its program's source text and its values.
+  An object refers to its row. `RenderMaterial` stays small, since it is copied into every object.
+- **The values buffer is the document's:** a storage buffer of `float4` in bind group 1, owned by the
+  `RenderCache` as the objects' buffer in group 2 is. `ObjectData.id.y` is the first `float4` of the object's
+  material.
+  - It has one layout for every program; the fixed material's shader doesn't read it, and the layout check
+    looks only at bindings a program uses (`gpu/layouts.cc:271-304`).
+  - When it grows, its bind group is made again and its generation joins the bundle key, so no bundle binds a
+    destroyed buffer. An empty world still has 16 bytes.
+  - A material's values are compared before they are written, so an unchanged frame writes 0 bytes.
+- **The shared shader interface moves into a module:** the bindings of groups 0 and 2, `VertexOut` and the
+  vertex shader, in `shaders/mesh_interface.slang`, which `mesh.slang` and every generated program import. The
+  vertex shader adds the object-space position.
+- **Programs are found by their source text, in the renderer:** a map from the full text to a program id, so
+  documents share programs and two texts can't collide. `RenderMaterial::program` takes that id.
+- **Compiling:**
+  - synchronous, in `render()`, the first time a program is drawn;
+  - only the pipeline for the frame's sample count is made, the other when it is needed;
+  - generated modules go to a Slang session of their own, with a unique module name each, which is replaced
+    after 64 modules so its memory is returned. The renderer's own modules keep their session;
+  - a failure is kept by its text, so a failed network isn't compiled again every frame.
+- **Programs are released when unused for 8 renders of any document** (least recently used first), with their
+  pipelines and modules. `PipelineSet` gets a release, and a released pipeline's index isn't reused while a
+  bundle may hold it. Alternate renders of two documents, an undo to a structure seen recently and an object
+  hidden for one frame don't recompile.
+- **`FrameCounts`** gets the programs compiled and the time spent.
+
+### 7. The extractor
+
+- For a material with a network of kind `render.shader`: flatten (G4), compile to text and values (§5), and
+  put both in the world's materials table. Each network once a frame.
+- **Before G5,** the view is flattened and the text generated every frame. G5's `current` and `structureHash`
+  let it skip both when nothing changed.
+- A block a pointer names is out of scope until images (C4b).
+
+## Stages
+
+| Stage | What | Waits on |
+|---|---|---|
+| N1 | The kit: the kind, the closure, `network` on the material with its `BagRefs`, the kind check, `registerGraphCommands`. Pin coredcc at G2 or later. | coredcc G1, G2 |
+| N2 | The renderer: exposure, origin and luminance in `ViewData`; the world's materials table; the document's values buffer and its bundle generation; `mesh_interface.slang`; programs from Slang by text, with their own session, release and failure cache; `test_rules.cc`'s WGSL hook ported. | nothing |
+| N3 | The node types, `render.material.newNetwork`. | coredcc G3 |
+| N4 | The compiler for Output and Principled, the extractor's use of it, the fallbacks. | coredcc G4, N2, N3 |
+| N5 | The other node types' code, and Mix Shader's lobes. | N4 |
+| N6 | The script test and the times. | N5 |
+| N7 | `valueParam`, `structureHash` and `current`. | coredcc G5 |
+
+## Tests
+
+- **N1:** the kind registered by the kit, in a bare Runtime too; `network` set, cleared, undone, saved and
+  loaded, and its reference reported; a file from before C4 loads; a graph of another kind refused at draw
+  with a warning; the kit's source scan.
+- **N2:**
+  - the default scene's pixels unchanged with exposure on the GPU, against `reference.cc` as before;
+  - a hand-written Slang program that reads the fixed material's values from the document's buffer draws the
+    same pixels as program 0;
+  - two documents rendered in turn share a program and keep their own values;
+  - growing the values buffer between two frames with bundles; an unchanged frame writes 0 bytes;
+  - a program unused for 8 renders is released; a failed text isn't compiled twice;
+  - 70 structural edits in a row don't grow the process past one Slang session's worth.
+- **N3:** each node type with its kind; a network refuses other kinds' nodes; `newNetwork` and its undo.
+- **N4, equality with the fixed path:** a material and a Principled network with the same values draw the same
+  pixels as the fixed material, with emission and at an exposure other than 1; then with out-of-range values
+  (clamped the same); then with Principled's inputs through casts and a group.
+- **N4, fallbacks:** each case in §5 draws the fixed fields and gives its warning; an unlinked Output is black.
+- **N5, per node:** each node computes, through Emission Color with lights off, a value at interior pixels that
+  a C++ port of its function gives, to 1e-3. Noise against a C++ port of the same noise; Position doesn't move
+  with the camera.
+- **N5, Mix Shader:** factor 0 and 1 give A's and B's pixels, 0.5 their mean; a chain of 20 mixes that read one
+  node twice is one lobe.
+- **N6:** a script under Node, through coredcc's TS graph API, builds a network, assigns it, renders a picture
+  to `c:/dev/artifacts`, edits a value (no compile, counted) and a structure (one compile, timed). The time is
+  reported, not a gate: S2's 84 ms on the GPU was one pipeline, and WARP took 87 ms.
+
+## Claims this plan depends on
+
+As written for the pressure test, before it ran. Claims 4 (partly), 7 and 9 broke, and the test found gaps
+beyond them; "Pressure test" says how, and the sections above are the revised design.
+
+1. Node types of a compiled kind can be registered from a portable kit's scope, as C3's commands are.
+2. An `OptStrong` pointer member can be added to `render.Material`, whose other values are a bag, and a file
+   without it reads as empty.
+3. A pointer member whose target struct is `coredcc.GraphDef` can be set from scripts and through the datapath.
+4. coredcc's G4 view gives, for every input of a node in the view, enough to generate code: the node and output
+   it reads with the chain of types, or its value.
+5. `shade()` is linear in its result, so a weighted sum of lobes is a mix of shader results.
+6. One storage buffer in group 1 can serve every program, and adding it doesn't change program 0's pixels.
+7. Slang compiles a generated module that imports `frame` and `lighting` from the embedded session, at about
+   the time S2 measured.
+8. A list param of structs with a fixed largest length is enough for a ramp, and its stops can be values.
+9. Generating text each frame for each network material costs little next to a frame, until G5.
+10. Draw lists keyed by program need no change when several materials share one program with different values.
+
+## Open questions for the owner
+
+1. **Node types in the portable kit (`render`), or in forgedcc's own?** Recommended: the kit, so a network
+   opens in any host with the kit. forgedcc keeps the code.
+2. **The first node set** (§2): enough for a procedural material without images. Images and UVs are C4b.
+3. **Mix Shader mixes results, not parameters** (§4). Recommended, as Blender does.
+4. **Several output nodes:** the lowest id draws, with a warning. Blender uses the active one, which coredcc
+   doesn't have.
+5. **Exposure moves to the GPU for the fixed material too** (§6). Recommended: one place for it, so a network
+   and the fixed material agree. The fixed path's pixels may change in the last bit.
+
+## Pressure test
+
+Run on 2026-12-13 by a fresh agent with the plan and the code, and without the author's reasoning. It read
+the code and ran nothing. Its verdict: sound with changes. Its main findings were checked in the code before
+this revision (exposure in `extract.cc:46-65`, camera-relative positions in `view.h:6-7`, Slang's
+`loadModuleFromSourceString` at `shader_compiler.cc:464`, the renderer's `materialGroup_` and the bundle key).
+
+**Survived**
+- Claim 1: kinds, node types and payload types record their kit (`graph/kind.cc:49-51`,
+  `node_type.cc:275,293`, `socket_type.cc:159-169`).
+- Claim 2: `BagRefs` holds pointer entries; a missing entry reads as its default (`lib/bag_refs.h:30-55`).
+- Claim 3: a pointer's cell gives undoable writes, as the slot's does.
+- Claim 5: `shade()` sums terms per surface. The 65000 clamp goes after the sum.
+- Claim 6: the layout check looks only at bindings a program uses; 2 of 8 fragment storage buffers.
+- Claim 8: list params have `minCount` and `maxCount` (`props/def.h:82-86`).
+- Claim 10: values per object go through `ObjectData`; lists need no change.
+
+**Broke, and what changed**
+- **N1 can't hold the node types before G3:** a `color` socket is unknown until then. The node types moved to
+  N3, after G3; N1 keeps what G1 and G2 allow.
+- **Code and value params need G5** (`valueParam`, `values`). The compiler keeps its own table until then (§2).
+- **Exposure and ranges are applied on the CPU,** which a linked input can't get. Both move to the GPU (§5, §6).
+- **The luminance weights had no home.** They go in `ViewData` (§6).
+- **Programs dropped after one unused render would thrash** between documents, and one values buffer in the
+  renderer would mix documents' offsets. The buffer is the document's, and programs are released after 8
+  unused renders (§6).
+- **Memory grew without bound:** Slang can't unload a module, and `PipelineSet` can't release a pipeline. A
+  session of its own, replaced after 64 modules, unique module names, and a release (§6).
+- **Claim 7, the time, was for one pipeline,** and C2 makes two. Only the frame's sample count is made, and the
+  time is reported, not a gate.
+- **A 32-bit hash as the program id could collide.** The full text maps to the id (§6).
+- **§7 had the extractor compiling,** but it has no GPU. It makes text and values; the renderer compiles.
+
+**Found unwritten, now in the design**
+- Position is camera-relative on the GPU (the origin goes in `ViewData`); Object Position is tile-local.
+- A grown values buffer must not leave bundles bound to the old one (its generation in the bundle key).
+- Mix Shader chains enumerated lobes exponentially; weights are now added per Principled node.
+- A failed compile is cached by its text.
+- An unlinked closure is black.
+- More than 32 stops or a Detail above 15 from a file is cut, with a warning.
+- A network shared by several materials is compiled once a frame.
+- `mesh.slang` declares the interface inline; it moves into a module the generated programs import.
+- The world needs a materials table; `RenderMaterial` is copied into every object.
+- The kit must register coredcc's graph commands itself.
+- `test_rules.cc:279-289` uses the WGSL hook and is ported.
+- The sun's shadow taps are hoisted out of the lobes.
+
+**Not checked by anything yet**
+- Slang's memory for 64 modules in a session, and the time to replace a session.
+- Whether coredcc `12446c6` builds in forgedcc: it is past UberTopo's tag, which configure allows.

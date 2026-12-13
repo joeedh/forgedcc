@@ -19,6 +19,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [S2: Slang to WGSL through Dawn](plans/2026-12-01-s2-slang-wgsl-dawn.md): the shader language and the native WebGPU, and how both come into the image.
 - [S4: what of sculptcore's `gpu/` to keep](plans/2026-12-01-s4-sculptcore-gpu.md): ideas kept, code dropped; webgpu.h is the interface, Dawn natively, a recording layer for the page later.
 - [C2: the offscreen PBR renderer](plans/2026-12-01-c2-offscreen-pbr.md): a render world, an extractor and a renderer on webgpu.h; PBR with a shadowed sun and IBL; depth, normal and id outputs; `forgedcc::render` from scripts.
+- [C4: shading networks](plans/2026-12-13-c4-shading-networks.md): coredcc graphs of kind `render.shader` in the kit `render`, compiled to Slang by forgedcc; values without recompiling.
 
 - UX model language, interaction behaviour model and the DCC interaction-standards survey moved to path.ux (`C:/dev/path.ux/documentation/plans` and `documentation/research`, 2026-12-03); see `C:/dev/path.ux/resume.md`.
 
