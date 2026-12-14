@@ -143,7 +143,8 @@ runs in the extractor, which has no GPU: its result is text and numbers.
     and clears it on the others, as one undo step; milestone 4's editor calls it when an output is selected.
     The nodes aren't reordered.
   - `newNetwork`'s output is active. An output added later isn't, unless it is the network's only one.
-  - With no active output, or several (after a paste), the lowest node id among them draws, with a warning.
+  - With no active output, or several (after a paste), the first added among them (node order) draws, with a
+    warning. Node ids are random, so the lowest id would be an arbitrary one (changed in N4).
   - Only the chosen output is passed to `flattenGraph` as the root, so `active` never changes the program. From
     G5 it is a `valueParam`, which keeps it out of the structure key (forge-planner, 2026-12-13).
   - With no output node, the fixed fields and a warning.
@@ -387,6 +388,8 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
   at the 8th, compiled again after), `sessions` (70 edits: 2 sessions, 8 programs live; about 3 s on WARP).
   `rules_program` and `rules_membership` use a text that isn't Slang in place of the WGSL hook.
 
+**Checked:** S3 490 of 490; MSVC without warnings; CI run 49185329928 green.
+
 **Where it differs from the plan**
 - The values buffer's generation is in the lists' signature, as the object buffer's is, not the bundle key:
   the effect is the same.
@@ -418,3 +421,37 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 - The Output's param is `isActive`, not `active`: coredcc reserves `active` in datapaths.
 - coredcc was pinned at G5 in N3, not N7, so there is no table of value params in the compiler.
 
+**Checked:** S3 497 of 497; MSVC without warnings; CI run 49187605534 green.
+
+### N4 (2026-12-13, on master)
+
+**Built**
+- `source/forgedcc/render/network/compile.{h,cc}`, `compileNetwork(def)`: the active output's flattened view as a
+  Slang module that imports `nodes` and defines `mainFragment`, and the values it reads. Compiler version 1 is
+  in the text's first line.
+  - Values are laid out in the order of `FlatGraph::values()`, packed so a float3 never crosses a float4; Value
+    inputs are read as their own type, RootInterface inputs as `chain[0]` and converted along the chain in code.
+  - Casts follow coredcc's table: a color to a number through `castLuminance` (the weights from `ViewData`), a
+    vector to a number by the mean, a number to a vector by splatting, to int by `trunc`, to bool by `!= 0`.
+  - Output and Principled only; any other node in the view is a fallback until N5. One lobe draws through
+    `shadeSurface`; an unlinked Surface is black.
+- `render/shaders/nodes.slang`: the casts and `principled(position, normal, …)`, which clamps as the extractor
+  clamps the fixed material and applies the exposure there.
+- The extractor (`extract.cc`): a material with a network gets a row of `world.shaders`, one per network a frame
+  however many materials share it; its fixed fields stay for the other passes and a failed program. Every
+  fallback and note is a warning that names the material: no output, a node it can't draw, an error in the
+  view, a graph of another kind; several active outputs or none.
+- Tests `network_compile` (no GPU: the text and values, a shared network compiled once, each fallback) and, on
+  WARP and hardware, `network_equal` (emission at an exposure: difference 0), `network_clamped` (0),
+  `network_casts` (a color into Metallic and a number into Base Color through the root's interface: 0),
+  `network_group` (Principled inside a group, its Roughness set on the group node: 0) and `network_black`.
+
+**Where it differs from the plan**
+- With several or no active outputs, the first added draws, not the lowest id (§5): ids are random.
+- `principled` takes the position and normal, not `VertexOut`: Slang's WGSL for a function parameter of that
+  struct carries its `nointerpolation` field's `@interpolate` without a `@location`, which Dawn refuses
+  (docs/debugging.md).
+- More than 8 lobes is checked, but can't happen before N5's Mix Shader.
+
+**Checked:** S3 native-clang-debug passed, with the 11 new tests; MSVC RelWithDebInfo without warnings, and
+`network_compile` and `network_casts` pass in that build.

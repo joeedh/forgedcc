@@ -99,3 +99,16 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   `tools\devshell.cmd cmake --preset native-msvc`, then
   `tools\devshell.cmd cmake --build build/native-msvc --config RelWithDebInfo -j 4 --target <targets> -- -k 0`
   and look for `warning C` in the output. `-k 0` keeps going, so one run lists them all.
+
+### A generated program fails with "'@interpolate' can only be used with '@location'"
+- **Symptom:** C4 N4's compiled networks all fell back to the fixed material; the frame's problem read "WGSL
+  errors: line 80: '@interpolate' can only be used with '@location'". N2's hand-written program, which reads
+  `VertexOut`'s fields inside `mainFragment`, compiled.
+- **Cause:** the generated code passed `VertexOut i` to a function in `nodes.slang`. Slang's WGSL then declares
+  `VertexOut` as an ordinary struct for that parameter, and keeps `@interpolate(flat)` on its `nointerpolation`
+  field (`slot`) without a `@location`, which Dawn's WGSL reader refuses.
+- **Fix:** pass the fields a function needs (`principled(i.position, i.normal, …)`), never the entry point's
+  input struct (`render/shaders/nodes.slang`).
+- **How to spot it next time:** an `@interpolate` error in a program's problem. Keep `VertexOut` inside entry
+  points.
+

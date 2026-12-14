@@ -1,10 +1,13 @@
 #include "forgedcc/render/extract/extract.h"
 
+#include "coredcc/graph/provider.h"
 #include "coredcc/graph/socket_type.h"
 #include "coredcc/lib/library.h"
 #include "coredcc/scene/capabilities.h"
 #include "coredcc/scene/evaluated.h"
 #include "coredcc/scene/scene.h"
+
+#include "forgedcc/render/network/compile.h"
 
 #include "renderkit/renderkit.h"
 
@@ -43,8 +46,49 @@ float drawable(float v, float lo, float hi, float fallback, const char *what, co
   return drawn;
 }
 
+/* A network as the world has it this frame: its row of `shaders`, or -1 and why it can't be drawn. */
+struct NetworkEntry {
+  int32_t shader = -1;
+  litestl::util::string error;
+  Vector<litestl::util::string> notes;
+};
+
+/* What one frame has compiled, by network, so a network that several materials share is compiled once. */
+struct Networks {
+  litestl::util::Map<uint64_t, NetworkEntry> entries;
+
+  const NetworkEntry &of(const Library &lib, BlockHandle net, RenderWorld *world)
+  {
+    const NetworkEntry *have = entries.lookup_ptr(net.computeHash());
+    if (have != nullptr) {
+      return *have;
+    }
+    NetworkEntry e;
+    coredcc::Result<network::CompiledNetwork> c = network::compileNetwork(*coredcc::graphDefOf(lib, net));
+    if (c.ok()) {
+      RenderShader sh;
+      sh.source = std::move(c->source);
+      sh.values = std::move(c->values);
+      world->shaders.append(std::move(sh));
+      e.shader = int32_t(world->shaders.size()) - 1;
+      e.notes = std::move(c->notes);
+    }
+    else {
+      e.error = c.status().message();
+    }
+    entries.insert(net.computeHash(), std::move(e));
+    return *entries.lookup_ptr(net.computeHash());
+  }
+};
+
+void warn(ExtractCounts *counts, const char *material, const char *text, const char *after = "")
+{
+  counts->warnings.append(litestl::util::string("Material '") + material + "': " + text + after);
+}
+
 /* The render material of `block` (a render.Material), or the default for a null handle. */
-RenderMaterial materialFor(const Library &lib, BlockHandle block, ExtractCounts *counts)
+RenderMaterial materialFor(const Library &lib, BlockHandle block, ExtractCounts *counts, Networks &networks,
+                           RenderWorld *world)
 {
   RenderMaterial out;
   const renderkit::Material *m = renderkit::materialOf(lib, block);
@@ -63,6 +107,22 @@ RenderMaterial materialFor(const Library &lib, BlockHandle block, ExtractCounts 
   for (int c = 0; c < 3; c++) {
     out.emission[c] = drawable(m->emission[c], 0.0f, 1.0f, def.emission[c], "emission color", name, counts) *
                       strength;
+  }
+  /* A network draws the main pass; the fields above stay for the other passes, and for a program that fails. */
+  renderkit::NetworkState state = renderkit::NetworkState::None;
+  const BlockHandle net = renderkit::materialNetwork(lib, block, &state);
+  if (state == renderkit::NetworkState::WrongKind) {
+    warn(counts, name, "its network isn't a shading network (a graph of kind render.shader); drew its own values.");
+  }
+  else if (state == renderkit::NetworkState::Network) {
+    const NetworkEntry &e = networks.of(lib, net, world);
+    out.shader = e.shader;
+    if (e.shader < 0) {
+      warn(counts, name, e.error.c_str(), "; drew its own values.");
+    }
+    for (const litestl::util::string &note : e.notes) {
+      warn(counts, name, note.c_str());
+    }
   }
   return out;
 }
@@ -107,7 +167,9 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
 
   litestl::util::Map<uint64_t, int> used;
   litestl::util::Map<uint64_t, RenderMaterial> materials;
+  Networks networks;
   world->objects.clear();
+  world->shaders.clear();
   /* Exposure is the GPU's, so a network's computed emission gets it too (C4 §6); lights stay pre-exposed. */
   world->shading.exposure = options.exposure;
   const coredcc::LuminanceWeights lw = ctx.runtime().ext<coredcc::SocketTypeRegistry>().luminanceWeights();
@@ -190,7 +252,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     const BlockHandle material = renderkit::assignedMaterial(lib, handles[int(i)], e.data);
     const RenderMaterial *seen = materials.lookup_ptr(material.computeHash());
     if (seen == nullptr) {
-      materials.insert(material.computeHash(), materialFor(lib, material, counts));
+      materials.insert(material.computeHash(), materialFor(lib, material, counts, networks, world));
       seen = materials.lookup_ptr(material.computeHash());
     }
     o.material = *seen;

@@ -1,0 +1,486 @@
+/* Shading networks drawn (C4 N4, docs/plans/2026-12-13-c4-shading-networks.md, "Tests").
+ *
+ *   forgedcc_network_tests <case> [warp|hardware]
+ *
+ * Cases:
+ * - compile: no GPU. A material's network as the extractor gives it to the renderer: its program and values, a
+ *   network shared by two materials compiled once, and each fallback with its warning.
+ * - equal: a material and its network (newNetwork) draw the same pixels, with emission at an EV100 other than 15.
+ * - clamped: a network's out-of-range values draw as the fixed material's clamped ones.
+ * - casts: a color into Metallic and a number into Base Color, through the root's interface, converted on the GPU.
+ * - group: Principled inside a node group, its Roughness set on the group node.
+ * - black: an Output with nothing linked draws black.
+ * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
+#include "forgedcc/gpu/device.h"
+#include "forgedcc/gpu/loader.h"
+#include "forgedcc/host/host.h"
+#include "forgedcc/host/render_api.h"
+#include "forgedcc/render/extract/extract.h"
+
+#include "renderkit/renderkit.h"
+
+#include "coredcc/api/resolve.h"
+#include "coredcc/command/executor.h"
+#include "coredcc/command/set_property.h"
+#include "coredcc/graph/def.h"
+#include "coredcc/graph/node_type.h"
+#include "coredcc/graph/provider.h"
+#include "coredcc/graph/socket_type.h"
+#include "coredcc/scene/commands.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+using namespace forgedcc;
+using coredcc::BlockHandle;
+using coredcc::GraphDef;
+using coredcc::NodeId;
+using coredcc::PropValue;
+using coredcc::SocketSide;
+using coredcc::Status;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char *what, int line)
+{
+  if (!ok) {
+    printf("FAILED (line %d): %s\n", line, what);
+    failures++;
+  }
+}
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+bool checkOk(const Status &s, const char *what)
+{
+  if (!s.ok()) {
+    printf("FAILED: %s: %s\n", what, s.toString().c_str());
+    failures++;
+  }
+  return s.ok();
+}
+
+bool run(Host &h, const char *invocation)
+{
+  return checkOk(coredcc::invoke(h.context(), invocation).status(), invocation);
+}
+
+BlockHandle named(Host &h, const char *type, const char *name)
+{
+  const coredcc::Library &lib = *h.context().library();
+  BlockHandle found;
+  lib.forEach([&](BlockHandle b, const coredcc::Datablock &d) {
+    if (d.type() == coredcc::TypeId::of(type) && strcmp(d.name().c_str(), name) == 0) {
+      found = b;
+    }
+  });
+  return found;
+}
+
+bool runWith(Host &h, const char *id, std::initializer_list<std::pair<const char *, BlockHandle>> pointers)
+{
+  coredcc::Context &ctx = h.context();
+  const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(id);
+  coredcc::PropertyBag in = def->newInputs();
+  for (const auto &[name, b] : pointers) {
+    CDCC_CHECK(in.set(name, coredcc::detail::pointerTo(*ctx.library(), b)).ok(), "a pointer input");
+  }
+  return checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), id);
+}
+
+/* A box named @p box with material @p material, made by @p invocation (a render.material.new). */
+bool boxWith(Host &h, const char *box, double x, const char *invocation, const char *material)
+{
+  return checkOk(addBoxAt(h, box, 1.0, x, 0.0, 0.0), "a box") && run(h, invocation) &&
+         runWith(h, renderkit::kAssignMaterialCommand,
+                 {{"target", named(h, coredcc::kObjectType, box)},
+                  {"material", named(h, renderkit::kMaterialType, material)}});
+}
+
+/* Gives @p material a network (render.material.newNetwork) and returns it. */
+GraphDef *newNetwork(Host &h, const char *material)
+{
+  const BlockHandle m = named(h, renderkit::kMaterialType, material);
+  if (!runWith(h, renderkit::kNewNetworkCommand, {{"material", m}})) {
+    return nullptr;
+  }
+  return coredcc::graphDefOf(*h.context().library(), renderkit::materialNetwork(*h.context().library(), m));
+}
+
+NodeId nodeOf(const GraphDef &d, const char *type)
+{
+  NodeId found;
+  d.forEachNode([&](const coredcc::GraphNode &n) {
+    found = found.isNull() && strcmp(n.typeName().c_str(), type) == 0 ? n.id() : found;
+  });
+  return found;
+}
+
+RenderSettings framed(int w, int h)
+{
+  RenderSettings s;
+  s.width = w;
+  s.height = h;
+  return s;
+}
+
+int channel(double rgba, int c)
+{
+  return int((uint32_t(rgba) >> (8 * c)) & 0xff);
+}
+
+void printWarnings(const char *what, const RenderResult &r)
+{
+  for (int i = 0; i < r.warningCount(); i++) {
+    printf("%s: warning: %s\n", what, r.warning(i).c_str());
+  }
+}
+
+int largestDifference(const RenderResult &a, const RenderResult &b)
+{
+  int worst = 0;
+  for (int y = 0; y < a.height; y++) {
+    for (int x = 0; x < a.width; x++) {
+      for (int c = 0; c < 3; c++) {
+        worst = std::max(worst, std::abs(channel(a.colorAt(x, y), c) - channel(b.colorAt(x, y), c)));
+      }
+    }
+  }
+  return worst;
+}
+
+/* Renders @p net (a network document) and @p fixed (the same scene drawn by its materials' values) and returns the
+ * largest difference, or -1 when either fails or the network wasn't drawn by its program. */
+int compare(Host &net, Host &fixed, const RenderSettings &s)
+{
+  RenderResult a = renderDocument(net, s);
+  RenderResult b = renderDocument(fixed, s);
+  printWarnings("network", a);
+  printWarnings("fixed", b);
+  if (!checkOk(a.status, "rendering the network") || !checkOk(b.status, "rendering the fixed material")) {
+    return -1;
+  }
+  CHECK(a.warningCount() == 0 && a.programsFailed == 0 && a.programsPending == 0);
+  const int worst = largestDifference(a, b);
+  printf("the largest difference from the fixed material is %d of 255\n", worst);
+  return worst;
+}
+
+/* ---- compile ---- */
+
+struct Extracted {
+  render::RenderWorld world;
+  render::extract::ExtractCounts counts;
+};
+
+bool extractInto(Host &h, render::extract::Extractor &x, Extracted *out)
+{
+  const bool ok = checkOk(x.extract(h.context(), &out->world, &out->counts), "extracting");
+  for (const litestl::util::string &w : out->counts.warnings) {
+    printf("warning: %s\n", w.c_str());
+  }
+  return ok;
+}
+
+bool warned(const Extracted &e, const char *text)
+{
+  for (const litestl::util::string &w : e.counts.warnings) {
+    if (strstr(w.c_str(), text) != nullptr) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void testCompile()
+{
+  Host h;
+  if (!boxWith(h, "a", 0.0, "render.material.new(name='Red' baseColor=(1.0, 0.0, 0.0) roughness=0.25)", "Red") ||
+      !boxWith(h, "b", 3.0, "render.material.new(name='Blue' baseColor=(0.0, 0.0, 1.0))", "Blue"))
+  {
+    return;
+  }
+  GraphDef *d = newNetwork(h, "Red");
+  if (d == nullptr) {
+    return;
+  }
+  render::extract::Extractor x;
+  Extracted e;
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  /* Red's network: one program; Base Color, Metallic and Roughness first in its values; Blue has none. */
+  CHECK(e.world.shaders.size() == 1 && e.world.objects[0].material.shader == 0);
+  CHECK(e.world.objects[1].material.shader == -1 && e.counts.warnings.size() == 0);
+  if (e.world.shaders.size() == 1) {
+    const render::RenderShader &sh = e.world.shaders[0];
+    printf("%s", sh.source.c_str());
+    CHECK(sh.values.size() % 4 == 0 && sh.values.size() >= 12);
+    CHECK(sh.values[0] == 1.0f && sh.values[1] == 0.0f && sh.values[2] == 0.0f && sh.values[4] == 0.25f);
+    CHECK(strstr(sh.source.c_str(), "principled(i.position") && strstr(sh.source.c_str(), "shadeSurface(s"));
+    CHECK(e.world.validate().ok());
+  }
+
+  /* Blue shares Red's network: still one program. */
+  const BlockHandle net = renderkit::materialNetwork(*h.context().library(), named(h, renderkit::kMaterialType, "Red"));
+  checkOk(coredcc::setValueUndo(h.context(), "materials[\"Blue\"].network",
+                                coredcc::detail::pointerTo(*h.context().library(), net)),
+          "Blue on Red's network");
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  CHECK(e.world.shaders.size() == 1 && e.world.objects[1].material.shader == 0);
+
+  /* Two active outputs: the first added draws, and both materials say so. */
+  const NodeId first = nodeOf(*d, renderkit::kShaderOutputNode);
+  coredcc::Result<NodeId> second = d->addNode(renderkit::kShaderOutputNode);
+  checkOk(second.status(), "a second output");
+  checkOk(d->setParam(*second, "isActive", PropValue::ofBool(true)), "making it active");
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  CHECK(e.world.objects[0].material.shader == 0 && warned(e, "2 of its network's outputs are active"));
+  CHECK(e.counts.warnings.size() == 2);
+  /* The second, active alone: it has nothing linked, so the program draws black. */
+  checkOk(d->setParam(first, "isActive", PropValue::ofBool(false)), "first inactive");
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  CHECK(e.counts.warnings.size() == 0 && e.world.shaders.size() == 1 &&
+        strstr(e.world.shaders[0].source.c_str(), "return float4(0.0, 0.0, 0.0, 1.0)"));
+  checkOk(d->removeNode(*second), "removing the second output");
+
+  /* A node N4 can't draw yet, into Metallic: the material's own values, with a warning naming it. */
+  coredcc::Result<NodeId> math = d->addNode(renderkit::kShaderMathNode);
+  checkOk(math.status(), "a math node");
+  checkOk(d->link({*math, "value"}, {nodeOf(*d, renderkit::kShaderPrincipledNode), "metallic"}).status(), "a link");
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  CHECK(e.world.shaders.size() == 0 && e.world.objects[0].material.shader == -1);
+  CHECK(warned(e, "(Math) can't be drawn yet; drew its own values."));
+  CHECK(e.world.objects[0].material.baseColor[0] == 1.0f);
+  checkOk(d->removeNode(*math), "removing the math node");
+
+  /* No output at all. */
+  checkOk(d->removeNode(first), "removing the output");
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  CHECK(e.world.objects[0].material.shader == -1 && warned(e, "its network has no Material Output node"));
+
+  /* A graph of another kind. */
+  if (!run(h, "core.graph.new(name='Plain')")) {
+    return;
+  }
+  checkOk(coredcc::setValueUndo(h.context(), "materials[\"Blue\"].network",
+                                coredcc::detail::pointerTo(*h.context().library(),
+                                                           named(h, coredcc::kGraphDefType, "Plain"))),
+          "Blue on a plain graph");
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  CHECK(e.world.objects[1].material.shader == -1 && warned(e, "Material 'Blue': its network isn't a shading network"));
+}
+
+/* ---- on the GPU ---- */
+
+void testEqual()
+{
+  /* Emission of 1.2 · 2^14 nits at EV100 15 is 0.5 after exposure, which the GPU applies to both. */
+  const char *red = "render.material.new(name='M' baseColor=(0.9, 0.3, 0.1) metallic=0.3 roughness=0.35 "
+                    "emission=(0.2, 0.6, 1.0) emissionStrength=19660.8)";
+  Host net, fixed;
+  if (!boxWith(net, "box", 0.0, red, "M") || !boxWith(fixed, "box", 0.0, red, "M") || newNetwork(net, "M") == nullptr) {
+    return;
+  }
+  CHECK(compare(net, fixed, framed(96, 96)) == 0);
+}
+
+void testClamped()
+{
+  Host net, fixed;
+  if (!boxWith(net, "box", 0.0, "render.material.new(name='M')", "M") ||
+      !boxWith(fixed, "box", 0.0,
+               "render.material.new(name='M' baseColor=(1.0, 0.0, 0.5) metallic=1.0 roughness=0.0 "
+               "emission=(1.0, 0.0, 0.0) emissionStrength=0.0)",
+               "M"))
+  {
+    return;
+  }
+  GraphDef *d = newNetwork(net, "M");
+  if (d == nullptr) {
+    return;
+  }
+  const NodeId p = nodeOf(*d, renderkit::kShaderPrincipledNode);
+  checkOk(d->setLiteral(p, "baseColor", PropValue::ofVec3(1.5, -0.2, 0.5)), "base color");
+  checkOk(d->setLiteral(p, "metallic", PropValue::ofFloat(2.0)), "metallic");
+  checkOk(d->setLiteral(p, "roughness", PropValue::ofFloat(-1.0)), "roughness");
+  checkOk(d->setLiteral(p, "emission", PropValue::ofVec3(3.0, -1.0, 0.0)), "emission");
+  checkOk(d->setLiteral(p, "emissionStrength", PropValue::ofFloat(-5.0)), "strength");
+  CHECK(compare(net, fixed, framed(96, 96)) == 0);
+}
+
+/* The document's luminance of @p c, as coredcc's color to float gives it. */
+double luminance(Host &h, double r, double g, double b)
+{
+  const coredcc::LuminanceWeights w = h.context().runtime().ext<coredcc::SocketTypeRegistry>().luminanceWeights();
+  const double s = w.r + w.g + w.b;
+  return r + (w.g / s) * (g - r) + (w.b / s) * (b - r);
+}
+
+void testCasts()
+{
+  Host net, fixed;
+  if (!boxWith(net, "box", 0.0, "render.material.new(name='M')", "M")) {
+    return;
+  }
+  char invocation[256];
+  snprintf(invocation, sizeof(invocation), "render.material.new(name='M' baseColor=(0.3, 0.3, 0.3) metallic=%.9g)",
+           luminance(net, 0.2, 0.6, 0.9));
+  if (!boxWith(fixed, "box", 0.0, invocation, "M")) {
+    return;
+  }
+  GraphDef *d = newNetwork(net, "M");
+  if (d == nullptr) {
+    return;
+  }
+  /* The root's interface: what a material would set, if networks had parameters; here, their defaults. */
+  coredcc::Result<int64_t> tint = d->addInterface(SocketSide::Input, "tint", "color");
+  coredcc::Result<int64_t> gray = d->addInterface(SocketSide::Input, "gray", "float");
+  coredcc::Result<NodeId> in = d->addNode(coredcc::kGraphInputType);
+  if (!checkOk(tint.status(), "tint") || !checkOk(gray.status(), "gray") || !checkOk(in.status(), "an input node")) {
+    return;
+  }
+  checkOk(d->setInterfaceDefault(*tint, PropValue::ofVec3(0.2, 0.6, 0.9)), "tint's default");
+  checkOk(d->setInterfaceDefault(*gray, PropValue::ofFloat(0.3)), "gray's default");
+  const NodeId p = nodeOf(*d, renderkit::kShaderPrincipledNode);
+  const litestl::util::string tintKey = coredcc::interfaceKey(*tint), grayKey = coredcc::interfaceKey(*gray);
+  checkOk(d->link({*in, tintKey.c_str()}, {p, "metallic"}).status(), "tint into metallic");
+  checkOk(d->link({*in, grayKey.c_str()}, {p, "baseColor"}).status(), "gray into base color");
+  /* The weighted mean on the GPU in floats against the CPU's in doubles: a step at most. */
+  const int worst = compare(net, fixed, framed(96, 96));
+  CHECK(worst >= 0 && worst <= 1);
+}
+
+void testGroup()
+{
+  Host net, fixed;
+  if (!boxWith(net, "box", 0.0, "render.material.new(name='M')", "M") ||
+      !boxWith(fixed, "box", 0.0, "render.material.new(name='M' roughness=0.8)", "M") ||
+      !run(net, "core.graph.new(name='Inner' kind='render.shader')"))
+  {
+    return;
+  }
+  GraphDef *d = newNetwork(net, "M");
+  const BlockHandle innerBlock = named(net, coredcc::kGraphDefType, "Inner");
+  GraphDef *inner = coredcc::graphDefOf(*net.context().library(), innerBlock);
+  if (d == nullptr || inner == nullptr) {
+    return;
+  }
+  /* Inner: its input `rough` into a Principled's Roughness, whose BSDF is its output `bsdf`. */
+  coredcc::Result<int64_t> rough = inner->addInterface(SocketSide::Input, "rough", "float");
+  coredcc::Result<int64_t> bsdf = inner->addInterface(SocketSide::Output, "bsdf", renderkit::kClosureType);
+  coredcc::Result<NodeId> in = inner->addNode(coredcc::kGraphInputType);
+  coredcc::Result<NodeId> out = inner->addNode(coredcc::kGraphOutputType);
+  coredcc::Result<NodeId> p = inner->addNode(renderkit::kShaderPrincipledNode);
+  if (!checkOk(rough.status(), "rough") || !checkOk(bsdf.status(), "bsdf") || !checkOk(in.status(), "input") ||
+      !checkOk(out.status(), "output") || !checkOk(p.status(), "principled"))
+  {
+    return;
+  }
+  const litestl::util::string roughKey = coredcc::interfaceKey(*rough), bsdfKey = coredcc::interfaceKey(*bsdf);
+  checkOk(inner->link({*in, roughKey.c_str()}, {*p, "roughness"}).status(), "rough into roughness");
+  checkOk(inner->link({*p, "bsdf"}, {*out, bsdfKey.c_str()}).status(), "the bsdf out");
+  /* The network: the group node, its `rough` set to 0.8, in place of the Principled node. */
+  coredcc::Result<NodeId> g = d->addNode(coredcc::kGraphGroupType);
+  if (!checkOk(g.status(), "a group node") ||
+      !checkOk(d->setGroup(*g, net.context().library()->get(innerBlock)->id()), "its def"))
+  {
+    return;
+  }
+  checkOk(d->setLiteral(*g, roughKey.c_str(), PropValue::ofFloat(0.8)), "rough on the group node");
+  checkOk(d->removeNode(nodeOf(*d, renderkit::kShaderPrincipledNode)), "the network's own principled");
+  checkOk(d->link({*g, bsdfKey.c_str()}, {nodeOf(*d, renderkit::kShaderOutputNode), "surface"}).status(),
+          "the group into the output");
+  CHECK(compare(net, fixed, framed(96, 96)) == 0);
+}
+
+void testBlack()
+{
+  Host h;
+  if (!boxWith(h, "box", 0.0, "render.material.new(name='M' emission=(1.0, 1.0, 1.0) emissionStrength=30000.0)",
+               "M"))
+  {
+    return;
+  }
+  GraphDef *d = newNetwork(h, "M");
+  if (d == nullptr) {
+    return;
+  }
+  checkOk(d->removeNode(nodeOf(*d, renderkit::kShaderPrincipledNode)), "removing principled");
+  RenderResult r = renderDocument(h, framed(64, 64));
+  printWarnings("black", r);
+  if (!checkOk(r.status, "rendering")) {
+    return;
+  }
+  const double c = r.colorAt(32, 32), corner = r.colorAt(1, 1);
+  printf("the box's centre: %d %d %d; a corner: %d %d %d\n", channel(c, 0), channel(c, 1), channel(c, 2),
+         channel(corner, 0), channel(corner, 1), channel(corner, 2));
+  CHECK(channel(c, 0) == 0 && channel(c, 1) == 0 && channel(c, 2) == 0);
+  CHECK(channel(corner, 0) + channel(corner, 1) + channel(corner, 2) > 0);
+  CHECK(r.warningCount() == 0);
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+  setvbuf(stdout, nullptr, _IONBF, 0);
+  const char *which = argc > 1 ? argv[1] : "";
+  if (strcmp(which, "compile") == 0) {
+    testCompile();
+    printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
+    return failures == 0 ? 0 : 1;
+  }
+  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
+  if (hardware) {
+    if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
+      return 1;
+    }
+    gpu::Device probe;
+    const Status s = probe.init(gpu::AdapterChoice::Hardware);
+    if (!s.ok() || probe.adapter().type == WGPUAdapterType_CPU) {
+      printf("no hardware adapter: %s\n", s.ok() ? probe.adapter().toString().c_str() : s.message());
+      return 77;
+    }
+  }
+#ifdef _WIN32
+  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
+#endif
+  if (strcmp(which, "equal") == 0) {
+    testEqual();
+  }
+  else if (strcmp(which, "clamped") == 0) {
+    testClamped();
+  }
+  else if (strcmp(which, "casts") == 0) {
+    testCasts();
+  }
+  else if (strcmp(which, "group") == 0) {
+    testGroup();
+  }
+  else if (strcmp(which, "black") == 0) {
+    testBlack();
+  }
+  else {
+    printf("usage: forgedcc_network_tests compile | equal|clamped|casts|group|black warp|hardware\n");
+    return 1;
+  }
+  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
+  return failures == 0 ? 0 : 1;
+}

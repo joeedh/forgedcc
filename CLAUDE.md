@@ -62,14 +62,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   into the binary). `tests/gpu/`: its tests, each on WARP and on the hardware adapter (`ctest -L gpu`).
 - `source/forgedcc/render/`: the renderer (C2). `world.h` is the render world, `view.h` the camera's matrices, `shadow.h` the sun's shadow view,
   `environment.h` and `ibl.h` image-based lighting (CPU and GPU halves),
-  `renderer.h` the GPU frame (its passes in `passes.cc`, material programs from Slang text in `programs.cc`), `cache.h` the GPU copies with the draw lists, bundles and material values, `shaders/` its Slang (compiled into the binary; `mesh_interface.slang` is what every material program imports), `testing/` the test meshes.
+  `renderer.h` the GPU frame (its passes in `passes.cc`, material programs from Slang text in `programs.cc`), `cache.h` the GPU copies with the draw lists, bundles and material values, `shaders/` its Slang (compiled into the binary; `mesh_interface.slang` is what every material program imports, `nodes.slang` the shader nodes' code), `network/` the shading network compiler (a network as Slang text and values; the extractor runs it), `testing/` the test meshes.
   `tests/render/` (`ctest -L render`): the world's tests need no GPU; the renderer's run on WARP and hardware,
   against `reference.cc`, the shading again in C++.
   `render/extract/`: the extractor (a document's scene as a render world, the complex's geometry source, and the
   kit `render`'s lights and camera in `lights.h` and `camera.h`); `tests/render/test_scene.cc`: the scene's lights through `forgedcc::render`;
   `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
 - `source/forgedcc/host/render_api.h`: `forgedcc::render` for scripts, the process's renderer and each document's
-  render state. `tests/render/test_extract.cc`: the extractor, without a GPU.
+  render state. `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material.
 - `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
   another host can load them. Its own include root; `tests/renderkit/` runs it in a bare coredcc Runtime and scans
   its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
