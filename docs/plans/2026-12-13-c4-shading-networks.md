@@ -562,6 +562,8 @@ warnings.
 `network_compile`, `network_kept` and `forgedcc_smoke` pass in that build on WARP and the RTX 5050. There the
 whole extract of the two-box scene takes 0.04 to 0.14 ms with its network kept, and 0.08 to 0.09 ms with it
 refilled.
+CI 49371611844: debug and MSVC green; native-clang-release failed only on coredcc's flaky `testapp_napi`
+(see For forge-planner, fixed upstream in litestl `20b5e1d`, not yet in forgedcc's pins).
 
 ## For forge-planner (coredcc)
 
