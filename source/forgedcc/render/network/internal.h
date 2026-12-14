@@ -1,0 +1,57 @@
+#pragma once
+
+/* The compiler's parts (render/network/compile.h): what they share. Not for use outside render/network/. */
+
+#include "forgedcc/render/network/compile.h"
+
+#include "renderkit/renderkit.h"
+
+#include "coredcc/graph/flat.h"
+
+namespace forgedcc::render::network::detail {
+
+using coredcc::FlatGraph;
+using coredcc::FlatInput;
+using coredcc::FlatNode;
+using coredcc::Result;
+using coredcc::SocketType;
+using coredcc::Status;
+using litestl::util::string;
+using litestl::util::Vector;
+
+/* The ramp's block in the values: a count, 32 stops of (position, r, g, b), their alphas four to a float4. */
+inline constexpr int kRampFloat4s = 1 + renderkit::kMaxRampStops + renderkit::kMaxRampStops / 4;
+
+string format(const char *fmt, ...);
+/** An error that sends the material back to its own values. */
+Status refused(const string &text);
+
+/* How a socket type's values live in a program: numbers as a float, vec3 and color as a float3. */
+enum class Repr { None, Float, Float3, Closure };
+Repr reprOf(const SocketType *t);
+inline int componentsOf(Repr r)
+{
+  return r == Repr::Float3 ? 3 : 1;
+}
+
+/** `node 12 (Principled BSDF)`, for messages. */
+string describe(const FlatNode &n);
+/** @p e, of type @p from, as @p to: coredcc's conversion table (graph/socket_type.cc) in Slang. */
+Result<string> cast(const string &e, const SocketType *from, const SocketType *to);
+/** The Slang that reads @p count floats at float @p offset of the material's values. */
+string readValues(int offset, int count);
+/** The index of @p n's param named @p name, or -1. */
+int paramIndex(const FlatNode &n, const char *name);
+
+/* Where each value the program reads starts, in floats from the material's first; -1 where none. */
+struct Layout {
+  Vector<Vector<int>> inputAt;
+  Vector<Vector<int>> paramAt;
+};
+
+/** Lays out the view's values in the order of FlatGraph::values(), and writes them. */
+Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
+/** The body of `mainFragment`, after `b` (the material's first float4) is declared. */
+Result<string> emitBody(const FlatGraph &view, const Layout &layout, Vector<string> *notes);
+
+} // namespace forgedcc::render::network::detail

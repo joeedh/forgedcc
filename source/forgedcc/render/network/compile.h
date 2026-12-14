@@ -26,7 +26,7 @@ class GraphDef;
 namespace forgedcc::render::network {
 
 /** Written into every program's text, so a new compiler gives new text, and so a new program. */
-inline constexpr int kCompilerVersion = 1;
+inline constexpr int kCompilerVersion = 2;
 /** The most Principled nodes one output may draw (§4). */
 inline constexpr int kMaxLobes = 8;
 

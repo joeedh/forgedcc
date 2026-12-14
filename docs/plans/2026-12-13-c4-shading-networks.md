@@ -455,3 +455,49 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 
 **Checked:** S3 native-clang-debug passed, with the 11 new tests; MSVC RelWithDebInfo without warnings, and
 `network_compile` and `network_casts` pass in that build.
+
+### N5 (2026-12-13, on master)
+
+**Built**
+- `render/shaders/nodes.slang`: every node's code. A code param (an operation, a blend, Clamp, an
+  interpolation) is a constant in the call, so Slang folds the switch.
+  - Math and Vector Math as listed in N3; a division by 0 gives 0; a negative base gives a real power only for
+    a whole exponent. Vector Math's Vector is 0 for the operations that give a Value, and the reverse.
+  - Mix Color: Blender's blends, with Factor clamped to 0 to 1.
+  - Color Ramp: its stops in the values, sorted by position on the CPU: a count, 32 float4s of (position, rgb),
+    and the alphas four to a float4 (41 float4s, so changing a stop never recompiles). The first stop's color
+    before it, the last's after it.
+  - Geometry: Position is `i.position + view.origin`, the world's; Object Position is the vertex shader's local
+    position.
+  - Noise Texture: Perlin's gradient noise hashed by pcg3d, summed over octaves; Detail's fraction blends one
+    more octave in. Factor is from 0 to 1; Color is three noises apart. Unlinked, Vector is the Object Position.
+- Mix Shader (§4): each closure is a list of lobes (a Principled node, a weight). Mix Shader writes
+  `w = wA · (1 − f) + wB · f` per Principled node, as a local, so a chain of mixes grows linearly.
+  `lighting.slang`'s `shade` is split into `sunVisibility` and `shadeLit`, and `mesh_interface.slang` gains
+  `sunAt`, `radianceOf` and `finishRadiance`, so the sun's shadow taps run once for every lobe and the clamp
+  comes after the sum. One lobe of weight 1 still goes through `shadeSurface`.
+- The compiler is split by job: `compile.cc` (the output, the view's checks), `layout.cc` (the values),
+  `emit.cc` (the code), `common.cc` (casts and messages). Compiler version 2.
+- Notes: a ramp of more than 32 stops (drawn with the first 32 by position), a Detail above 15 (drawn as 15).
+- Tests, each on WARP and hardware, through `forgedcc_network_tests nodes_*` (`tests/render/test_nodes.cc`
+  against `tests/render/node_reference.cc`, the same code in C++): geometry (Position from two camera
+  positions, Normal), math (12 operations), vector (10), mixcolor (8 blends and Clamp), ramp (3
+  interpolations and alpha, stops given out of order), noise (Color and Factor; Vector unlinked equals Object
+  Position linked, exactly), values (Value and RGB), mix (factor 0, 1 and 0.5 against the expected emission;
+  lit, factor 0 equals A alone exactly). `network_compile` adds a chain of 20 mixes of two nodes (2 lobes) and
+  nine Principled nodes (refused, drawn with the material's own values).
+- Largest difference, beyond the readback's rounding: 5.6e-4 (Mix Color), the same on WARP and the RTX 5050.
+
+**Where it differs from the plan**
+- The 1e-3 is beyond the readback's rounding, not absolute: the main pass's target and the tone-mapped image
+  are half floats, each rounding to 2^-11 of the value, so a value near 1 can't be read back to 1e-3. The tests
+  allow 2^-10 of the expected value on top. They read the image through Reinhard at a post exposure of 0.25,
+  undone in the test.
+- A Constant ramp is compared away from its steps (1e-3 either side): there the GPU's factor and the CPU's may
+  fall on either side.
+- Object Position isn't compared with a value: it is tile-local for a complex (§2). The noise test checks that
+  unlinked Vector is the same as Object Position linked.
+
+**Checked:** S3 native-clang-debug passed with the 16 new tests (the fixed material's tests too, after the split of
+`shade`); MSVC RelWithDebInfo without warnings, and `compile`, `nodes_noise` and `nodes_mix` pass in that build.
+

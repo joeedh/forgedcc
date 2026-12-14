@@ -69,7 +69,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   kit `render`'s lights and camera in `lights.h` and `camera.h`); `tests/render/test_scene.cc`: the scene's lights through `forgedcc::render`;
   `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
 - `source/forgedcc/host/render_api.h`: `forgedcc::render` for scripts, the process's renderer and each document's
-  render state. `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material.
+  render state. `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
 - `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
   another host can load them. Its own include root; `tests/renderkit/` runs it in a bare coredcc Runtime and scans
   its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)

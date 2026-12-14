@@ -80,13 +80,13 @@ public float sunVisibility(ViewData view, DepthTexture2D shadowMap, SamplerCompa
     return sum / 9.0;
 }
 
-// The radiance leaving the surface towards the eye.
-public float3 shade(ViewData view, Texture2D<float4> lut, SamplerState linearClamp, DepthTexture2D shadowMap,
-                    SamplerComparisonState shadowSampler, TextureCube<float4> specularCube, Surface s)
+// The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). A
+// shading network with several Principled nodes at one point computes the visibility once (C4 §4).
+public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
+                       TextureCube<float4> specularCube, Surface s, float sun)
 {
     float3 v = normalize(view.eye.xyz - s.position);
     float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v);
-    float sun = sunVisibility(view, shadowMap, shadowSampler, s.position);
     color += directLight(s, v, view.sunToward.xyz, view.sunRadiance.rgb * sun);
     for (uint i = 0; i < view.counts.x; i++)
     {
@@ -95,4 +95,12 @@ public float3 shade(ViewData view, Texture2D<float4> lut, SamplerState linearCla
         color += directLight(s, v, toLight * rsqrt(d2), view.points[i].radiance.rgb / d2);
     }
     return color;
+}
+
+// The radiance leaving the surface towards the eye.
+public float3 shade(ViewData view, Texture2D<float4> lut, SamplerState linearClamp, DepthTexture2D shadowMap,
+                    SamplerComparisonState shadowSampler, TextureCube<float4> specularCube, Surface s)
+{
+    float sun = sunVisibility(view, shadowMap, shadowSampler, s.position);
+    return shadeLit(view, lut, linearClamp, specularCube, s, sun);
 }

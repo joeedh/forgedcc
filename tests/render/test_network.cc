@@ -11,6 +11,8 @@
  * - group: Principled inside a node group, its Roughness set on the group node.
  * - black: an Output with nothing linked draws black.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
+#include "test_nodes.h"
+
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
@@ -41,6 +43,7 @@ using coredcc::NodeId;
 using coredcc::PropValue;
 using coredcc::SocketSide;
 using coredcc::Status;
+using litestl::util::Vector;
 
 namespace {
 
@@ -254,17 +257,65 @@ void testCompile()
         strstr(e.world.shaders[0].source.c_str(), "return float4(0.0, 0.0, 0.0, 1.0)"));
   checkOk(d->removeNode(*second), "removing the second output");
 
-  /* A node N4 can't draw yet, into Metallic: the material's own values, with a warning naming it. */
-  coredcc::Result<NodeId> math = d->addNode(renderkit::kShaderMathNode);
-  checkOk(math.status(), "a math node");
-  checkOk(d->link({*math, "value"}, {nodeOf(*d, renderkit::kShaderPrincipledNode), "metallic"}).status(), "a link");
+  /* A chain of 20 Mix Shaders, each mixing the last with P or Q in turn: two lobes, not 2^20. */
+  const NodeId p = nodeOf(*d, renderkit::kShaderPrincipledNode);
+  coredcc::Result<NodeId> q = d->addNode(renderkit::kShaderPrincipledNode);
+  checkOk(q.status(), "a second principled");
+  NodeId last = p;
+  const char *lastKey = "bsdf";
+  Vector<NodeId> added;
+  for (int k = 0; k < 20; k++) {
+    coredcc::Result<NodeId> m = d->addNode(renderkit::kShaderMixNode);
+    checkOk(m.status(), "a mix");
+    checkOk(d->link({last, lastKey}, {*m, "a"}).status(), "the chain");
+    checkOk(d->link({k % 2 ? p : *q, "bsdf"}, {*m, "b"}).status(), "a side");
+    last = *m;
+    lastKey = "shader";
+    added.append(*m);
+  }
+  checkOk(d->link({last, "shader"}, {first, "surface"}).status(), "the chain's end");
+  if (!extractInto(h, x, &e)) {
+    return;
+  }
+  CHECK(e.world.shaders.size() == 1 && e.counts.warnings.size() == 0);
+  if (e.world.shaders.size() == 1) {
+    int lobes = 0;
+    for (const char *t = e.world.shaders[0].source.c_str(); (t = strstr(t, "radianceOf(")) != nullptr; t++) {
+      lobes++;
+    }
+    printf("20 mixes of two Principled nodes: %d lobes, %d bytes of source\n", lobes,
+           int(e.world.shaders[0].source.size()));
+    CHECK(lobes == 2);
+  }
+
+  /* Nine Principled nodes in a tree of mixes: more than 8 lobes, so the material's own values. */
+  for (NodeId m : added) {
+    checkOk(d->removeNode(m), "removing a mix");
+  }
+  Vector<NodeId> sides;
+  sides.append(p);
+  sides.append(*q);
+  for (int k = 0; k < 7; k++) {
+    coredcc::Result<NodeId> more = d->addNode(renderkit::kShaderPrincipledNode);
+    checkOk(more.status(), "another principled");
+    sides.append(*more);
+  }
+  NodeId tree = sides[0];
+  const char *treeKey = "bsdf";
+  for (int k = 1; k < int(sides.size()); k++) {
+    coredcc::Result<NodeId> m = d->addNode(renderkit::kShaderMixNode);
+    checkOk(d->link({tree, treeKey}, {*m, "a"}).status(), "the tree");
+    checkOk(d->link({sides[k], "bsdf"}, {*m, "b"}).status(), "a leaf");
+    tree = *m;
+    treeKey = "shader";
+  }
+  checkOk(d->link({tree, "shader"}, {first, "surface"}).status(), "the tree's root");
   if (!extractInto(h, x, &e)) {
     return;
   }
   CHECK(e.world.shaders.size() == 0 && e.world.objects[0].material.shader == -1);
-  CHECK(warned(e, "(Math) can't be drawn yet; drew its own values."));
+  CHECK(warned(e, "draws 9 Principled BSDF nodes; at most 8 can be drawn; drew its own values."));
   CHECK(e.world.objects[0].material.baseColor[0] == 1.0f);
-  checkOk(d->removeNode(*math), "removing the math node");
 
   /* No output at all. */
   checkOk(d->removeNode(first), "removing the output");
@@ -478,8 +529,12 @@ int main(int argc, char **argv)
     testBlack();
   }
   else {
-    printf("usage: forgedcc_network_tests compile | equal|clamped|casts|group|black warp|hardware\n");
-    return 1;
+    const int nodeFailures = runNodeCase(which, hardware);
+    if (nodeFailures < 0) {
+      printf("usage: forgedcc_network_tests compile | equal|clamped|casts|group|black|nodes_* warp|hardware\n");
+      return 1;
+    }
+    failures += nodeFailures;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
   return failures == 0 ? 0 : 1;

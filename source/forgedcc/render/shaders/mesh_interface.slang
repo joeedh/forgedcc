@@ -52,3 +52,21 @@ public float4 shadeSurface(Surface s)
 {
     return float4(min(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, specularCube, s), 65000.0), 1.0);
 }
+
+// For a shading network that mixes several surfaces at one point (C4 §4): the sun's visibility once, each
+// surface's radiance with it, and the weighted sum clamped as shadeSurface clamps one.
+public float sunAt(float3 position)
+{
+    return sunVisibility(view, shadowMap, shadowSampler, position);
+}
+
+public float3 radianceOf(Surface s, float sun)
+{
+    return shadeLit(view, brdfLut, linearClamp, specularCube, s, sun);
+}
+
+public float4 finishRadiance(float3 radiance)
+{
+    return float4(min(radiance, 65000.0), 1.0);
+}
+
