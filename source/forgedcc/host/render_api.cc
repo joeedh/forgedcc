@@ -399,6 +399,8 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   r.bundlesEncoded = int32_t(c.bundlesEncoded);
   r.programsPending = int32_t(c.programsPending);
   r.programsFailed = int32_t(c.programsFailed);
+  r.programsCompiled = int32_t(c.programsCompiled);
+  r.compileMs = c.compileMilliseconds;
   r.meshesBuilt = int32_t(ec.meshesBuilt);
   r.objectsSkipped = int32_t(ec.objectsSkipped);
   r.facesSkipped = int32_t(ec.facesSkipped);
@@ -523,6 +525,8 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, bundlesEncoded);
     BIND_STRUCT_MEMBER(st, programsPending);
     BIND_STRUCT_MEMBER(st, programsFailed);
+    BIND_STRUCT_MEMBER(st, programsCompiled);
+    BIND_STRUCT_MEMBER(st, compileMs);
     BIND_STRUCT_MEMBER(st, meshesBuilt);
     BIND_STRUCT_MEMBER(st, objectsSkipped);
     BIND_STRUCT_MEMBER(st, facesSkipped);

@@ -454,7 +454,7 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 - More than 8 lobes is checked, but can't happen before N5's Mix Shader.
 
 **Checked:** S3 native-clang-debug passed, with the 11 new tests; MSVC RelWithDebInfo without warnings, and
-`network_compile` and `network_casts` pass in that build.
+`network_compile` and `network_casts` pass in that build. CI 49197151191 green.
 
 ### N5 (2026-12-13, on master)
 
@@ -501,3 +501,32 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 **Checked:** S3 native-clang-debug passed with the 16 new tests (the fixed material's tests too, after the split of
 `shade`); MSVC RelWithDebInfo without warnings, and `compile`, `nodes_noise` and `nodes_mix` pass in that build.
 
+### N6 (2026-12-14, on master)
+
+**Built**
+- `tests/node/network.test.ts`, a second suite of `forgedcc_smoke`: a script makes two boxes, a material, a sun, a
+  sky and a camera with the kit's commands, gives the material a network (`render.material.newNetwork`), and adds
+  Noise into a Color Ramp into Base Color with coredcc's TS graph API (`addGraphNode`, `addGraphLink`, and
+  `set` on `nodes[#id].inputs` and `.params.stops[i].color`).
+  - The first render compiles one program; the same frame again compiles none and draws the same pixels.
+  - A value edit (Noise's Scale, a stop's color) compiles nothing and changes the picture.
+  - A structural edit (a link to Roughness) compiles one program; removing the link compiles nothing, as the
+    earlier program is still kept, and draws the picture from before the link.
+- `RenderResult` gains `programsCompiled` and `compileMs`, the renderer's counts made visible to scripts.
+- The suites share `tests/node/support.ts`: the addon, a session, and `forgedcc::render`'s types.
+- The picture: `c:/dev/artifacts/network_forgedcc_forgedcc-1_2026-12-14.png`.
+
+**Times** (reported, not a gate; MSVC RelWithDebInfo, three runs each, 256×192)
+
+| | WARP | RTX 5050 |
+|---|---|---|
+| Value edit, whole render | 8 to 23 ms | 6 to 7 ms |
+| Structural edit, whole render | 338 to 409 ms | 200 to 229 ms |
+| of which Slang | 73 to 91 ms | 60 to 75 ms |
+
+- The rest of a structural edit is making the pipeline (Dawn's WGSL to HLSL, then D3D12's compile), within the
+  renderer's time. S2's 84 ms was Slang for one module; this program imports `nodes`, `lighting` and `frame`.
+- The first render of a process is 1.2 to 1.9 s: the renderer's start, its own pipelines and the program.
+
+**Checked:** `forgedcc_smoke` passes in Debug and MSVC RelWithDebInfo, on WARP and the RTX 5050; MSVC without
+warnings.

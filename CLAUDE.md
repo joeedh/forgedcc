@@ -75,7 +75,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
   in `host.cc` and is strict: a registration outside a kit is refused.
 - `third_party/stb/`: `stb_image_write.h`, vendored, for PNG output only.
-- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box.
+- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, and `network.test.ts` a shading network made by script (`support.ts` is what the suites share).
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`.
 
 ### Build and test

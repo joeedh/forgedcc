@@ -5,33 +5,16 @@
  */
 import assert from 'node:assert/strict'
 import {copyFileSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
-import {createRequire} from 'node:module'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
-
-import {getBindingBackend} from '@litestl/typescript-runtime'
 
 import * as cdcc from 'coredcc-script'
 import {Session, type Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
 
-const addonPath = process.env.FORGEDCC_ADDON as string
-const addon = createRequire(import.meta.url)(addonPath) as {kind: string; bindingKeys(): string[]}
-cdcc.load(addon)
-
-const open = () => {
-  const host = fd.newDocument() as Host
-  return new Session(host, fd.context(host) as Context)
-}
-const ok = (st: {ok(): boolean; message(): string} & Disposable) => {
-  try {
-    assert.ok(st.ok(), st.message())
-  } finally {
-    st[Symbol.dispose]()
-  }
-}
+import {addon, gpu, ok, open, renderer, rendered, settings, shaders} from './support.ts'
 
 test('one image: coredcc and forgedcc bindings in one addon', () => {
   assert.equal(addon.kind, 'napi')
@@ -76,7 +59,6 @@ test('a box: a corner is where the size says', () => {
 
 /* S2 (docs/plans/2026-12-01-s2-slang-wgsl-dawn.md): Dawn and Slang in the same image, under plain
  * Node. Bound only when forgedcc is built with FORGEDCC_GPU, which sets FORGEDCC_S2_SHADERS. */
-const shaders = process.env.FORGEDCC_S2_SHADERS
 test('the GPU: Slang to WGSL, run on a WARP device in Node', {skip: shaders ? false : 'FORGEDCC_GPU is off'}, () => {
   const probe = (fd as unknown as Record<string, (dir: string) => string>).gpuProbe
   assert.equal(typeof probe, 'function', 'no forgedcc::gpuProbe binding')
@@ -87,55 +69,7 @@ test('the GPU: Slang to WGSL, run on a WARP device in Node', {skip: shaders ? fa
 })
 
 /* C2 step 9 (docs/plans/2026-12-01-c2-offscreen-pbr.md): forgedcc::render under plain Node, on WARP unless
- * FORGEDCC_ADAPTER says otherwise. Bound only with FORGEDCC_GPU, so its types are declared here. */
-interface RenderSettings extends Disposable {
-  width: number
-  height: number
-  ids: boolean
-  depth: boolean
-  displayPath: string
-  idPath: string
-  idPngPath: string
-  lookFrom(ex: number, ey: number, ez: number, tx: number, ty: number, tz: number): void
-}
-interface RenderResult extends Disposable {
-  status: {ok(): boolean; message(): string}
-  adapter: string
-  objectsDrawn: number
-  objectsWritten: number
-  meshesBuilt: number
-  bundlesEncoded: number
-  bytesUploaded: number
-  ids(): ArrayLike<number>
-  idAt(x: number, y: number): number
-  depthAt(x: number, y: number): number
-  colorAt(x: number, y: number): number
-  width: number
-  height: number
-  cameraFrom: string
-  lightsFrom: string
-  lights: number
-  cameras: number
-  objectOf(id: number): string
-  warningCount(): number
-  warning(i: number): string
-}
-const gpu = shaders ? false : 'FORGEDCC_GPU is off'
-const renderer = () => (fd as unknown as {render: (h: Host, s: RenderSettings) => RenderResult}).render
-const settings = (width: number, height: number) => {
-  const s = getBindingBackend().construct('forgedcc::RenderSettings') as RenderSettings
-  s.width = width
-  s.height = height
-  s.ids = true
-  return s
-}
-const rendered = (r: RenderResult) => {
-  const warnings = Array.from({length: r.warningCount()}, (_, i) => r.warning(i))
-  assert.ok(r.status.ok(), r.status.message())
-  assert.deepEqual(warnings, [])
-  return r
-}
-
+ * FORGEDCC_ADAPTER says otherwise. Its types are in support.ts. */
 test('render: a box, framed, with its ids and files', {skip: gpu}, () => {
   using session = open()
   const ctx = session.ctx

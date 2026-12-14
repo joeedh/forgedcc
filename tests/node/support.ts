@@ -1,0 +1,89 @@
+/**
+ * What the suites share: forgedcc.node loaded through coredcc's TS layer, a document's session, and
+ * forgedcc::render's types, which are bound only with FORGEDCC_GPU and so are declared here.
+ */
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+
+import {getBindingBackend} from '@litestl/typescript-runtime'
+
+import * as cdcc from 'coredcc-script'
+import {Session, type Context} from 'coredcc-script'
+import * as fd from 'coredcc-gen/forgedcc/functions'
+import type {Host} from 'coredcc-gen/forgedcc/Host'
+
+export const addonPath = process.env.FORGEDCC_ADDON as string
+export const addon = createRequire(import.meta.url)(addonPath) as {kind: string; bindingKeys(): string[]}
+cdcc.load(addon)
+
+export const open = () => {
+  const host = fd.newDocument() as Host
+  return new Session(host, fd.context(host) as Context)
+}
+export const hostOf = (ctx: Context) => (ctx as unknown as {__host: Host}).__host
+export const ok = (st: {ok(): boolean; message(): string} & Disposable) => {
+  try {
+    assert.ok(st.ok(), st.message())
+  } finally {
+    st[Symbol.dispose]()
+  }
+}
+
+/* S2 (docs/plans/2026-12-01-s2-slang-wgsl-dawn.md): set when forgedcc is built with FORGEDCC_GPU. */
+export const shaders = process.env.FORGEDCC_S2_SHADERS
+export const gpu = shaders ? false : 'FORGEDCC_GPU is off'
+
+export interface RenderSettings extends Disposable {
+  width: number
+  height: number
+  ids: boolean
+  depth: boolean
+  displayPath: string
+  idPath: string
+  idPngPath: string
+  lookFrom(ex: number, ey: number, ez: number, tx: number, ty: number, tz: number): void
+}
+export interface RenderResult extends Disposable {
+  status: {ok(): boolean; message(): string}
+  adapter: string
+  objectsDrawn: number
+  objectsWritten: number
+  meshesBuilt: number
+  bundlesEncoded: number
+  bytesUploaded: number
+  programsCompiled: number
+  programsPending: number
+  programsFailed: number
+  compileMs: number
+  extractMs: number
+  renderMs: number
+  totalMs: number
+  ids(): ArrayLike<number>
+  idAt(x: number, y: number): number
+  depthAt(x: number, y: number): number
+  colorAt(x: number, y: number): number
+  width: number
+  height: number
+  cameraFrom: string
+  lightsFrom: string
+  lights: number
+  cameras: number
+  objectOf(id: number): string
+  warningCount(): number
+  warning(i: number): string
+}
+export const renderer = () => (fd as unknown as {render: (h: Host, s: RenderSettings) => RenderResult}).render
+export const settings = (width: number, height: number) => {
+  const s = getBindingBackend().construct('forgedcc::RenderSettings') as RenderSettings
+  s.width = width
+  s.height = height
+  s.ids = true
+  return s
+}
+/** @p r, after checking that it rendered with no warnings. */
+export const rendered = (r: RenderResult) => {
+  const warnings = Array.from({length: r.warningCount()}, (_, i) => r.warning(i))
+  assert.ok(r.status.ok(), r.status.message())
+  assert.deepEqual(warnings, [])
+  return r
+}

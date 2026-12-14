@@ -125,6 +125,8 @@ struct RenderResult {
   int32_t bundlesEncoded = 0;
   int32_t programsPending = 0;
   int32_t programsFailed = 0;
+  /** Material programs compiled from Slang (a shading network's text not seen before). */
+  int32_t programsCompiled = 0;
   int32_t meshesBuilt = 0;
   int32_t objectsSkipped = 0;
   int32_t facesSkipped = 0;
@@ -143,6 +145,8 @@ struct RenderResult {
   double renderMs = 0.0;
   double writeMs = 0.0;
   double totalMs = 0.0;
+  /** Compiling those programs, within renderMs; their pipelines are made afterwards, also within it. */
+  double compileMs = 0.0;
 
   litestl::util::Vector<int32_t> idList;
   litestl::util::Vector<litestl::util::string> objectList;
