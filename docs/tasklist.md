@@ -13,7 +13,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
 | C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | done (2026-12-03): steps 1–7 and the outcome; CI green from 6734329 to 1537b7d; boxes save and load since the UberTopo `367007d` pin (the smoke test checks it); pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
-| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G4 built and pinned; N7 waits on G5) | the owner answered its questions (2026-12-13); N1 done (2026-12-13); N2 to N6 can start |
+| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G4 built and pinned; N7 waits on G5) | the owner answered its questions (2026-12-13); N1 done; N2 step 1 (exposure on the GPU) done (2026-12-13) |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
 ## coredcc `aedc832` (pinned 2026-12-13, with UberTopo `ed7bdea`)

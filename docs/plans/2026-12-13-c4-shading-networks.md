@@ -353,3 +353,15 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 - The plan's `BagRefs` is kept beside the values, not beside a bag: the material's values stay plain fields, and only
   the cell lives in `BagRefs`. The bag is built for each save, as before.
 - Nothing refuses a graph of another kind when it is set; `materialNetwork` reports it, as §3 says.
+
+**Checked:** S3 native-clang-debug 480 of 480; MSVC RelWithDebInfo without warnings; CI run 49173984073 green.
+
+### N2, step 1 (2026-12-13, on master, 6b2c10a)
+
+**Built**
+- `RenderWorld::shading` (`RenderShading`): the exposure and coredcc's luminance weights. The extractor sets both; a
+  material's emission stays in nits.
+- `GpuView`/`ViewData` gain `origin` (the camera's origin) and `shading` (x: exposure; yzw: the weights over their
+  sum), 992 bytes. `mesh.slang` multiplies emission by `view.shading.x`. Lights stay pre-exposed on the CPU.
+
+**Checked:** S3 480 of 480; MSVC without warnings; CI run 49175768511 green.
