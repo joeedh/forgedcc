@@ -14,14 +14,12 @@
  * material's own fields and reports it.
  */
 
+#include "coredcc/base/sip_hash.h"
 #include "coredcc/base/status.h"
+#include "coredcc/graph/flat.h"
 
 #include "litestl/util/string.h"
 #include "litestl/util/vector.h"
-
-namespace coredcc {
-class GraphDef;
-}
 
 namespace forgedcc::render::network {
 
@@ -41,5 +39,32 @@ struct CompiledNetwork {
 
 /** Compiles @p def, a graph of kind `render.shader`. An error means: draw the fixed fields, and say why. */
 coredcc::Result<CompiledNetwork> compileNetwork(const coredcc::GraphDef &def);
+
+/**
+ * A network's last compile, kept from frame to frame so an unchanged network costs nothing (§7, coredcc G5).
+ * `error` is not ok when the network can't be drawn; `compiled` holds the result otherwise.
+ */
+struct KeptNetwork {
+  /** Whether `view` and `hash` are what the result was made from: false before the first update, and when
+   * the network had no output or couldn't be flattened. */
+  bool hasView = false;
+  coredcc::FlatGraph view;
+  coredcc::Hash128 hash;
+  coredcc::Status error;
+  CompiledNetwork compiled;
+};
+
+/** What updateNetwork did. */
+enum class NetworkUpdate {
+  /** The view is current (FlatGraph::current): nothing flattened, nothing made. */
+  Kept,
+  /** Flattened again with the same structure hash: the values and notes made again, the text kept. */
+  Refilled,
+  /** Compiled: the text made again, or the network refused. */
+  Compiled,
+};
+
+/** Brings @p kept up to date with @p def, doing as little as its change needs. */
+NetworkUpdate updateNetwork(const coredcc::GraphDef &def, KeptNetwork *kept);
 
 } // namespace forgedcc::render::network

@@ -168,6 +168,12 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
     if (v.kind != FlatValue::Kind::ValueParam) {
       const FlatInput &in = n.inputs[v.index];
       CDCC_TRY(writeInput(v.value, reprOf(v.kind == FlatValue::Kind::Input ? in.type : in.chain[0]), dst));
+      /* A note that depends on a value is made here, so a refill (updateNetwork) makes it again. */
+      if (v.kind == FlatValue::Kind::Input && strcmp(n.typeName.c_str(), renderkit::kShaderNoiseNode) == 0 &&
+          strcmp(in.key.c_str(), "detail") == 0 && v.value.asFloat() > 15.0) {
+        out->notes.append(format("%s's Detail, %g, is more than 15; drew it as 15.", describe(n).c_str(),
+                                 v.value.asFloat()));
+      }
     }
     else if (strcmp(n.typeName.c_str(), renderkit::kShaderColorRampNode) == 0) {
       writeRamp(n, v.param, dst, &out->notes);

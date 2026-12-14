@@ -19,8 +19,7 @@ bool is(const FlatNode &n, const char *type)
 
 class Emitter {
 public:
-  Emitter(const FlatGraph &view, const Layout &layout, Vector<string> *notes)
-      : view_(view), layout_(layout), notes_(notes)
+  Emitter(const FlatGraph &view, const Layout &layout) : view_(view), layout_(layout)
   {
     for (int i = 0; i < int(view.nodes.size()); i++) {
       closures_.append(Vector<Lobe>());
@@ -142,7 +141,7 @@ private:
     return Status();
   }
 
-  /* Unlinked, Vector is the Object Position; a Detail above 15 is drawn as 15. */
+  /* Unlinked, Vector is the Object Position. A Detail above 15 is drawn as 15 (its note is layOut's). */
   Status noise(int i)
   {
     const FlatNode &n = view_.nodes[i];
@@ -153,10 +152,6 @@ private:
       if (k == 0 && in != nullptr && in->state == FlatInput::State::Value) {
         args[k] = "i.local";
         continue;
-      }
-      if (k == 2 && in != nullptr && in->state == FlatInput::State::Value && in->value.asFloat() > 15.0) {
-        notes_->append(format("%s's Detail, %g, is more than 15; drew it as 15.", describe(n).c_str(),
-                              in->value.asFloat()));
       }
       Result<string> e = input(i, keys[k]);
       CDCC_TRY(e.status());
@@ -294,7 +289,6 @@ private:
 
   const FlatGraph &view_;
   const Layout &layout_;
-  Vector<string> *notes_;
   string text_;
   /* Per node of the view: the lobes of its closure output (Principled, Mix Shader). */
   Vector<Vector<Lobe>> closures_;
@@ -302,9 +296,9 @@ private:
 
 } // namespace
 
-Result<string> emitBody(const FlatGraph &view, const Layout &layout, Vector<string> *notes)
+Result<string> emitBody(const FlatGraph &view, const Layout &layout)
 {
-  Emitter e(view, layout, notes);
+  Emitter e(view, layout);
   return e.run();
 }
 

@@ -53,31 +53,51 @@ struct NetworkEntry {
   Vector<litestl::util::string> notes;
 };
 
-/* What one frame has compiled, by network, so a network that several materials share is compiled once. */
+/* What one frame draws, by network, so a network that several materials share is updated once. Each network's
+ * compile is kept between frames (`kept`), so an unchanged one is neither flattened nor compiled (§7). */
 struct Networks {
   litestl::util::Map<uint64_t, NetworkEntry> entries;
+  litestl::util::Map<uint64_t, Extractor::KeptEntry> *kept = nullptr;
+  uint64_t extract = 0;
+  ExtractCounts *counts = nullptr;
 
   const NetworkEntry &of(const Library &lib, BlockHandle net, RenderWorld *world)
   {
-    const NetworkEntry *have = entries.lookup_ptr(net.computeHash());
+    const uint64_t key = net.computeHash();
+    const NetworkEntry *have = entries.lookup_ptr(key);
     if (have != nullptr) {
       return *have;
     }
+    if (kept->lookup_ptr(key) == nullptr) {
+      kept->insert(key, Extractor::KeptEntry());
+    }
+    Extractor::KeptEntry &k = *kept->lookup_ptr(key);
+    k.lastUsed = extract;
+    switch (network::updateNetwork(*coredcc::graphDefOf(lib, net), &k.kept)) {
+      case network::NetworkUpdate::Kept:
+        counts->networksKept++;
+        break;
+      case network::NetworkUpdate::Refilled:
+        counts->networksRefilled++;
+        break;
+      case network::NetworkUpdate::Compiled:
+        counts->networksCompiled++;
+        break;
+    }
     NetworkEntry e;
-    coredcc::Result<network::CompiledNetwork> c = network::compileNetwork(*coredcc::graphDefOf(lib, net));
-    if (c.ok()) {
+    if (k.kept.error.ok()) {
       RenderShader sh;
-      sh.source = std::move(c->source);
-      sh.values = std::move(c->values);
+      sh.source = k.kept.compiled.source;
+      sh.values = k.kept.compiled.values;
       world->shaders.append(std::move(sh));
       e.shader = int32_t(world->shaders.size()) - 1;
-      e.notes = std::move(c->notes);
+      e.notes = k.kept.compiled.notes;
     }
     else {
-      e.error = c.status().message();
+      e.error = k.kept.error.message();
     }
-    entries.insert(net.computeHash(), std::move(e));
-    return *entries.lookup_ptr(net.computeHash());
+    entries.insert(key, std::move(e));
+    return *entries.lookup_ptr(key);
   }
 };
 
@@ -168,6 +188,9 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   litestl::util::Map<uint64_t, int> used;
   litestl::util::Map<uint64_t, RenderMaterial> materials;
   Networks networks;
+  networks.kept = &networks_;
+  networks.extract = ++extracts_;
+  networks.counts = counts;
   world->objects.clear();
   world->shaders.clear();
   /* Exposure is the GPU's, so a network's computed emission gets it too (C4 §6); lights stay pre-exposed. */
@@ -266,6 +289,17 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       meshes_.remove(world->meshes[i].id);
       world->meshes.remove_at(i);
     }
+  }
+  /* So do networks this extract didn't draw. Drawn again later, one is compiled to text again, which costs
+   * little; the renderer keeps its program for 8 renders. */
+  Vector<uint64_t> stale;
+  for (const uint64_t key : networks_.keys()) {
+    if (networks_.lookup_ptr(key)->lastUsed != extracts_) {
+      stale.append(key);
+    }
+  }
+  for (const uint64_t key : stale) {
+    networks_.remove(key);
   }
   return Status();
 }

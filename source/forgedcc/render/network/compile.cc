@@ -45,20 +45,13 @@ Result<NodeId> activeOutput(const coredcc::GraphDef &def, Vector<string> *notes)
   return chosen;
 }
 
-} // namespace
-
-Result<CompiledNetwork> compileNetwork(const coredcc::GraphDef &def)
+/* The whole compile of @p view: its checks, values and text. */
+Status compileView(const FlatGraph &view, CompiledNetwork *out)
 {
-  CompiledNetwork out;
-  Result<NodeId> root = activeOutput(def, &out.notes);
-  CDCC_TRY(root.status());
-  const NodeId roots[] = {*root};
-  Result<FlatGraph> view = coredcc::flattenGraph(def, roots);
-  CDCC_TRY(view.status());
-  if (view->errors.size() > 0) {
-    return refused(format("its network can't be evaluated: %s", view->errors[0].status.message()));
+  if (view.errors.size() > 0) {
+    return refused(format("its network can't be evaluated: %s", view.errors[0].status.message()));
   }
-  for (const FlatNode &n : view->nodes) {
+  for (const FlatNode &n : view.nodes) {
     if (n.unknownType) {
       return refused(format("%s is of a type that isn't loaded", describe(n).c_str()));
     }
@@ -67,18 +60,73 @@ Result<CompiledNetwork> compileNetwork(const coredcc::GraphDef &def)
     }
   }
   Layout layout;
-  CDCC_TRY(layOut(*view, &layout, &out));
-  Result<string> body = emitBody(*view, layout, &out.notes);
+  CDCC_TRY(layOut(view, &layout, out));
+  Result<string> body = emitBody(view, layout);
   CDCC_TRY(body.status());
-  out.source = format("// A shading network, compiled by forgedcc's compiler %d (render/network/compile.cc).\n"
-                      "import nodes;\n\n"
-                      "[shader(\"fragment\")]\n"
-                      "float4 mainFragment(VertexOut i) : SV_Target\n"
-                      "{\n"
-                      "    uint b = objects[i.slot].id.y;\n",
-                      kCompilerVersion) +
-               *body + "}\n";
-  return out;
+  out->source = format("// A shading network, compiled by forgedcc's compiler %d (render/network/compile.cc).\n"
+                       "import nodes;\n\n"
+                       "[shader(\"fragment\")]\n"
+                       "float4 mainFragment(VertexOut i) : SV_Target\n"
+                       "{\n"
+                       "    uint b = objects[i.slot].id.y;\n",
+                       kCompilerVersion) +
+                *body + "}\n";
+  return Status();
+}
+
+} // namespace
+
+NetworkUpdate updateNetwork(const coredcc::GraphDef &def, KeptNetwork *kept)
+{
+  if (kept->hasView && kept->view.current(def)) {
+    return NetworkUpdate::Kept;
+  }
+  Vector<string> rootNotes;
+  Result<NodeId> root = activeOutput(def, &rootNotes);
+  if (!root.ok()) {
+    kept->hasView = false;
+    kept->error = root.status();
+    kept->compiled = CompiledNetwork();
+    return NetworkUpdate::Compiled;
+  }
+  const NodeId roots[] = {*root};
+  Result<FlatGraph> view = coredcc::flattenGraph(def, roots);
+  if (!view.ok()) {
+    kept->hasView = false;
+    kept->error = view.status();
+    kept->compiled = CompiledNetwork();
+    return NetworkUpdate::Compiled;
+  }
+  CompiledNetwork out;
+  out.notes = rootNotes;
+  const coredcc::Hash128 hash = view->structureHash();
+  /* The same structure is the same program (flat.h): only the values, and the notes they give, are made again.
+   * A structure that failed is compiled again, which refuses it again. */
+  if (kept->hasView && kept->error.ok() && hash == kept->hash) {
+    Layout layout;
+    if (layOut(*view, &layout, &out).ok()) {
+      out.source = std::move(kept->compiled.source);
+      kept->compiled = std::move(out);
+      kept->view = std::move(*view);
+      return NetworkUpdate::Refilled;
+    }
+    out = CompiledNetwork();
+    out.notes = rootNotes;
+  }
+  kept->error = compileView(*view, &out);
+  kept->compiled = kept->error.ok() ? std::move(out) : CompiledNetwork();
+  kept->hasView = true;
+  kept->hash = hash;
+  kept->view = std::move(*view);
+  return NetworkUpdate::Compiled;
+}
+
+Result<CompiledNetwork> compileNetwork(const coredcc::GraphDef &def)
+{
+  KeptNetwork kept;
+  updateNetwork(def, &kept);
+  CDCC_TRY(kept.error);
+  return std::move(kept.compiled);
 }
 
 } // namespace forgedcc::render::network

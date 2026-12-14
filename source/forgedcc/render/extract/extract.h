@@ -13,6 +13,7 @@
  * - Camera and lights are left as they are: the caller sets them (C3 gives them blocks).
  */
 
+#include "forgedcc/render/network/compile.h"
 #include "forgedcc/render/world.h"
 
 #include "coredcc/api/context.h"
@@ -62,6 +63,11 @@ struct ExtractCounts {
   uint32_t cameras = 0;
   /** Faces left out of the meshes made this time. */
   uint32_t facesSkipped = 0;
+  /** Shading networks drawn this time: unchanged, refilled with new values, and compiled to new text
+   * (network::NetworkUpdate). */
+  uint32_t networksKept = 0;
+  uint32_t networksRefilled = 0;
+  uint32_t networksCompiled = 0;
   /** What was drawn other than as the document says, for a person to read: a material value out of its range. */
   litestl::util::Vector<litestl::util::string> warnings;
 };
@@ -95,6 +101,12 @@ public:
   /** The object that id @p id was given to; a null handle for none. */
   coredcc::BlockHandle objectOf(uint32_t id) const;
 
+  /** A shading network's last compile, and the extract that last drew it. */
+  struct KeptEntry {
+    network::KeptNetwork kept;
+    uint64_t lastUsed = 0;
+  };
+
 private:
   struct MeshEntry {
     GeometrySource *source = nullptr;
@@ -109,6 +121,9 @@ private:
   litestl::util::Map<uint64_t, uint32_t> ids_;
   litestl::util::Map<uint32_t, uint64_t> objects_;
   uint32_t nextId_ = 1;
+  /* By the network's handle; dropped when an extract doesn't draw it. */
+  litestl::util::Map<uint64_t, KeptEntry> networks_;
+  uint64_t extracts_ = 0;
 };
 
 } // namespace forgedcc::render::extract

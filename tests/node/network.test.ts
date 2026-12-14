@@ -71,11 +71,13 @@ test('render: a shading network made by a script; a value edit compiles nothing,
   s.displayPath = join(dir, 'network.png')
   using first = rendered(renderer()(host, s))
   assert.equal(first.programsCompiled, 1, 'the network compiled once')
+  assert.equal(first.networksCompiled, 1)
   assert.deepEqual([first.programsFailed, first.programsPending], [0, 0])
   const keep = process.env.FORGEDCC_RENDER_OUT
   if (keep) copyFileSync(s.displayPath, join(keep, 'render-network.png'))
   using same = rendered(renderer()(host, s))
   assert.equal(same.programsCompiled, 0)
+  assert.deepEqual([same.networksKept, same.networksRefilled, same.networksCompiled], [1, 0, 0], 'neither flattened nor compiled')
   assert.equal(compare(first, same).differing, 0)
   /* The noise draws more than the two stops' colors and their shading. */
   assert.ok(compare(first, first).colors > 200, `${compare(first, first).colors} colors`)
@@ -85,16 +87,19 @@ test('render: a shading network made by a script; a value edit compiles nothing,
   cdcc.set(ctx, `${at(ramp)}.params.stops[1].color`, [0.9, 0.3, 0.1])
   using valued = rendered(renderer()(host, s))
   assert.equal(valued.programsCompiled, 0, 'a value edit compiles nothing')
+  assert.deepEqual([valued.networksRefilled, valued.networksCompiled], [1, 0], 'and makes no text')
   assert.ok(compare(first, valued).differing > 1000, 'the value edit shows')
 
   /* Structure: a link from the noise to Roughness is a new program. */
   const link = cdcc.addGraphLink(ctx, net, noise, 'factor', principled, 'roughness')
   using linked = rendered(renderer()(host, s))
   assert.equal(linked.programsCompiled, 1, 'a structural edit compiles one program')
+  assert.equal(linked.networksCompiled, 1)
   assert.deepEqual([linked.programsFailed, linked.programsPending], [0, 0])
   t.diagnostic(
     `first render ${first.totalMs.toFixed(1)} ms (compile ${first.compileMs.toFixed(1)}); unchanged ` +
-      `${same.totalMs.toFixed(1)} ms; value edit ${valued.totalMs.toFixed(1)} ms; structural edit ` +
+      `${same.totalMs.toFixed(1)} ms (extract ${same.extractMs.toFixed(2)}); value edit ${valued.totalMs.toFixed(1)} ` +
+      `ms (extract ${valued.extractMs.toFixed(2)}); structural edit ` +
       `${linked.totalMs.toFixed(1)} ms (compile ${linked.compileMs.toFixed(1)}, renderer ` +
       `${linked.renderMs.toFixed(1)}); adapter ${first.adapter}`,
   )

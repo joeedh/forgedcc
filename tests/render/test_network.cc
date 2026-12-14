@@ -5,6 +5,8 @@
  * Cases:
  * - compile: no GPU. A material's network as the extractor gives it to the renderer: its program and values, a
  *   network shared by two materials compiled once, and each fallback with its warning.
+ * - kept: no GPU. A network kept between extracts (N7): unchanged or a node moved, it is neither flattened nor
+ *   compiled; a value gives new values for the same text; a link gives new text.
  * - equal: a material and its network (newNetwork) draw the same pixels, with emission at an EV100 other than 15.
  * - clamped: a network's out-of-range values draw as the fixed material's clamped ones.
  * - casts: a color into Metallic and a number into Base Color, through the root's interface, converted on the GPU.
@@ -338,6 +340,114 @@ void testCompile()
   CHECK(e.world.objects[1].material.shader == -1 && warned(e, "Material 'Blue': its network isn't a shading network"));
 }
 
+/* ---- kept between extracts (N7) ---- */
+
+bool sameFloats(const Vector<float> &a, const Vector<float> &b)
+{
+  bool same = a.size() == b.size();
+  for (int i = 0; same && i < int(a.size()); i++) {
+    same = a[i] == b[i];
+  }
+  return same;
+}
+
+/* Extracts @p h and checks what its one network cost: 'k'ept, 'r'efilled or 'c'ompiled. */
+bool extractedAs(Host &h, render::extract::Extractor &x, Extracted *e, char expected, int line)
+{
+  *e = Extracted();
+  if (!extractInto(h, x, e)) {
+    return false;
+  }
+  const render::extract::ExtractCounts &c = e->counts;
+  const char got = c.networksKept == 1 ? 'k' : c.networksRefilled == 1 ? 'r' : c.networksCompiled == 1 ? 'c' : '?';
+  const bool one = c.networksKept + c.networksRefilled + c.networksCompiled == 1;
+  check(one && got == expected, "the network was kept, refilled or compiled as expected", line);
+  if (!one || got != expected) {
+    printf("  expected '%c', got kept %u, refilled %u, compiled %u\n", expected, c.networksKept, c.networksRefilled,
+           c.networksCompiled);
+  }
+  return e->world.shaders.size() == 1;
+}
+#define EXTRACTED_AS(e, expected) extractedAs(h, x, &(e), (expected), __LINE__)
+
+void testKept()
+{
+  Host h;
+  if (!boxWith(h, "a", 0.0, "render.material.new(name='Red' baseColor=(1.0, 0.0, 0.0))", "Red")) {
+    return;
+  }
+  GraphDef *d = newNetwork(h, "Red");
+  if (d == nullptr) {
+    return;
+  }
+  const NodeId p = nodeOf(*d, renderkit::kShaderPrincipledNode);
+  render::extract::Extractor x;
+  Extracted e0, e;
+  if (!EXTRACTED_AS(e0, 'c')) {
+    return;
+  }
+  const litestl::util::string source = e0.world.shaders[0].source;
+
+  /* Nothing changed: neither flattened nor compiled, and the same text and values. */
+  if (EXTRACTED_AS(e, 'k')) {
+    CHECK(e.world.shaders[0].source == source && sameFloats(e.world.shaders[0].values, e0.world.shaders[0].values));
+  }
+  /* A value: flattened again to the same structure, so the same text with new values. */
+  checkOk(d->setLiteral(p, "baseColor", PropValue::ofVec3(0.0, 0.5, 0.0)), "a green base color");
+  if (EXTRACTED_AS(e, 'r')) {
+    CHECK(e.world.shaders[0].source == source);
+    CHECK(e.world.shaders[0].values[0] == 0.0f && e.world.shaders[0].values[1] == 0.5f);
+  }
+  /* A node moved isn't a change to the network's content: kept. */
+  checkOk(d->setPosition(p, 40.0, 10.0), "moving a node");
+  if (EXTRACTED_AS(e, 'k')) {
+    CHECK(e.world.shaders[0].source == source && e.world.shaders[0].values[1] == 0.5f);
+  }
+
+  /* A Value node into Roughness is structure; then its value is a value again. */
+  coredcc::Result<NodeId> v = d->addNode(renderkit::kShaderValueNode);
+  checkOk(v.status(), "a Value node");
+  checkOk(d->link({*v, "value"}, {p, "roughness"}).status(), "into Roughness");
+  if (EXTRACTED_AS(e, 'c')) {
+    CHECK(e.world.shaders[0].source != source);
+  }
+  const litestl::util::string linked = e.world.shaders[0].source;
+  const Vector<float> before = e.world.shaders[0].values;
+  checkOk(d->setParam(*v, "value", PropValue::ofFloat(0.125)), "the Value's value");
+  if (EXTRACTED_AS(e, 'r')) {
+    CHECK(e.world.shaders[0].source == linked && !sameFloats(e.world.shaders[0].values, before));
+    bool found = false;
+    for (float f : e.world.shaders[0].values) {
+      found = found || f == 0.125f;
+    }
+    CHECK(found);
+  }
+
+  /* A Noise into Base Color is structure; its Detail is a value. */
+  coredcc::Result<NodeId> noise = d->addNode(renderkit::kShaderNoiseNode);
+  checkOk(noise.status(), "a Noise node");
+  checkOk(d->link({*noise, "color"}, {p, "baseColor"}).status(), "into Base Color");
+  if (!EXTRACTED_AS(e, 'c')) {
+    return;
+  }
+  const litestl::util::string noisy = e.world.shaders[0].source;
+  checkOk(d->setLiteral(*noise, "detail", PropValue::ofFloat(4.0)), "Detail 4");
+  if (EXTRACTED_AS(e, 'r')) {
+    CHECK(e.counts.warnings.size() == 0 && e.world.shaders[0].source == noisy);
+  }
+
+  /* A network refused (no output) is compiled again each extract, and drawn once fixed. */
+  checkOk(d->removeNode(nodeOf(*d, renderkit::kShaderOutputNode)), "removing the output");
+  EXTRACTED_AS(e, 'c');
+  CHECK(e.world.objects[0].material.shader == -1 && warned(e, "no Material Output node"));
+  coredcc::Result<NodeId> out = d->addNode(renderkit::kShaderOutputNode);
+  checkOk(out.status(), "a new output");
+  checkOk(d->link({p, "bsdf"}, {*out, "surface"}).status(), "linked");
+  if (EXTRACTED_AS(e, 'c')) {
+    CHECK(e.world.shaders[0].source == noisy && e.world.objects[0].material.shader == 0);
+  }
+}
+
 /* ---- on the GPU ---- */
 
 void testEqual()
@@ -493,8 +603,8 @@ int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IONBF, 0);
   const char *which = argc > 1 ? argv[1] : "";
-  if (strcmp(which, "compile") == 0) {
-    testCompile();
+  if (strcmp(which, "compile") == 0 || strcmp(which, "kept") == 0) {
+    strcmp(which, "compile") == 0 ? testCompile() : testKept();
     printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
     return failures == 0 ? 0 : 1;
   }
@@ -531,7 +641,7 @@ int main(int argc, char **argv)
   else {
     const int nodeFailures = runNodeCase(which, hardware);
     if (nodeFailures < 0) {
-      printf("usage: forgedcc_network_tests compile | equal|clamped|casts|group|black|nodes_* warp|hardware\n");
+      printf("usage: forgedcc_network_tests compile|kept | equal|clamped|casts|group|black|nodes_* warp|hardware\n");
       return 1;
     }
     failures += nodeFailures;

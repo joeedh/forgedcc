@@ -404,6 +404,9 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   r.meshesBuilt = int32_t(ec.meshesBuilt);
   r.objectsSkipped = int32_t(ec.objectsSkipped);
   r.facesSkipped = int32_t(ec.facesSkipped);
+  r.networksKept = int32_t(ec.networksKept);
+  r.networksRefilled = int32_t(ec.networksRefilled);
+  r.networksCompiled = int32_t(ec.networksCompiled);
   r.lights = int32_t(ec.lights);
   r.cameras = int32_t(ec.cameras);
   if (sceneLights) {
@@ -526,6 +529,9 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, programsPending);
     BIND_STRUCT_MEMBER(st, programsFailed);
     BIND_STRUCT_MEMBER(st, programsCompiled);
+    BIND_STRUCT_MEMBER(st, networksKept);
+    BIND_STRUCT_MEMBER(st, networksRefilled);
+    BIND_STRUCT_MEMBER(st, networksCompiled);
     BIND_STRUCT_MEMBER(st, compileMs);
     BIND_STRUCT_MEMBER(st, meshesBuilt);
     BIND_STRUCT_MEMBER(st, objectsSkipped);

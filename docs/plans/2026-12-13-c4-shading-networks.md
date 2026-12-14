@@ -531,6 +531,38 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 **Checked:** `forgedcc_smoke` passes in Debug and MSVC RelWithDebInfo, on WARP and the RTX 5050; MSVC without
 warnings.
 
+### N7 (2026-12-14, on master)
+
+**Built**
+- `network::updateNetwork(def, KeptNetwork *)` (`render/network/compile.{h,cc}`): a network's last view, its
+  `structureHash` and its result, kept between frames. `compileNetwork` is a fresh `KeptNetwork` updated once.
+  - **Kept:** `FlatGraph::current(def)` holds: nothing is flattened or made; the text, values and notes are
+    last frame's.
+  - **Refilled:** flattened again to the same hash: `layOut` alone makes the values and their notes; the text is
+    kept.
+  - **Compiled:** a new hash, the first frame, or a network refused: the whole compile.
+- A note that depends on a value is made in `layOut`, so a refill makes it again: Noise's Detail moved there from
+  `emit.cc`, which makes no notes now.
+- The extractor keeps a `KeptEntry` per network handle and drops those an extract didn't draw. `ExtractCounts`
+  and `RenderResult` count `networksKept`, `networksRefilled` and `networksCompiled`.
+- Tests: `network_kept` (no GPU): unchanged and a node moved are kept; a Base Color, a Value node's value and a
+  Detail are refilled with the same text; a link compiles new text; a network without an output is refused and
+  drawn once it has one again. `forgedcc_smoke`'s network suite checks the counts: an unchanged frame keeps, a
+  value edit refills, a link compiles.
+
+**Where it differs from the plan**
+- Moving a node doesn't change the network's content version, so `current()` holds and the network is kept, not
+  refilled.
+- coredcc clamps a literal to its input's range when it is set, so Detail can't be set above 15 and its note is
+  unreachable from a Value input. It stays, made in `layOut`.
+- A refused network is compiled again each frame: with no output there is no view to ask `current()`. It costs
+  a walk of the nodes.
+
+**Checked:** S3 native-clang-debug passed (525 of 525); MSVC RelWithDebInfo without warnings, and
+`network_compile`, `network_kept` and `forgedcc_smoke` pass in that build on WARP and the RTX 5050. There the
+whole extract of the two-box scene takes 0.04 to 0.14 ms with its network kept, and 0.08 to 0.09 ms with it
+refilled.
+
 ## For forge-planner (coredcc)
 
 - **testapp's `reset()` sometimes finds a foreign handle left over** (2026-12-14). In forgedcc's CI at coredcc

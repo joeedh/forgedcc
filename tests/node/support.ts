@@ -55,6 +55,9 @@ export interface RenderResult extends Disposable {
   programsPending: number
   programsFailed: number
   compileMs: number
+  networksKept: number
+  networksRefilled: number
+  networksCompiled: number
   extractMs: number
   renderMs: number
   totalMs: number
