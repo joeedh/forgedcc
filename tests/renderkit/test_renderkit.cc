@@ -3,8 +3,8 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save, assign, duplicate, light, camera, network. Exits 0 on success, 1 on a
- * failure. */
+ * Cases: kit, material, discard, save, assign, duplicate, light, camera, network, nodes, newNetwork. Exits 0 on
+ * success, 1 on a failure. */
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
@@ -14,6 +14,7 @@
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
 #include "coredcc/graph/kind.h"
+#include "coredcc/graph/node_type.h"
 #include "coredcc/graph/provider.h"
 #include "coredcc/graph/socket_type.h"
 #include "coredcc/lib/block_list.h"
@@ -85,7 +86,11 @@ struct Bare {
   /* The kits, in order, then strict; the Context's root is the kit `bare`'s. */
   Context load()
   {
-    CDCC_CHECK(rt.kits().add(renderkit::kit()).ok(), "the kit render");
+    const Status added = rt.kits().add(renderkit::kit()).status();
+    if (!added.ok()) {
+      printf("the kit render: %s\n", added.message());
+    }
+    CDCC_CHECK(added.ok(), "the kit render");
     KitDef host("bare");
     host.dependency(renderkit::kKitId, 1).registerFn([this](Runtime &r) {
       CDCC_TRY(registerSceneCommands(r));
@@ -292,6 +297,115 @@ void testNetwork()
   CHECK(state == renderkit::NetworkState::Network && net && strcmp(b.lib.get(net)->name().c_str(), "Net") == 0);
 }
 
+/* Each shader node type is of the kind render.shader, with no kernel; an evaluated graph refuses them. */
+void testNodes()
+{
+  Bare b;
+  const char *types[] = {renderkit::kShaderOutputNode,     renderkit::kShaderPrincipledNode,
+                         renderkit::kShaderMixNode,        renderkit::kShaderMathNode,
+                         renderkit::kShaderVectorMathNode, renderkit::kShaderMixColorNode,
+                         renderkit::kShaderColorRampNode,  renderkit::kShaderGeometryNode,
+                         renderkit::kShaderNoiseNode,      renderkit::kShaderValueNode,
+                         renderkit::kShaderRgbNode};
+  for (const char *name : types) {
+    const NodeType *t = b.rt.ext<NodeTypeRegistry>().find(name);
+    CHECK(t != nullptr && strcmp(t->kind.c_str(), renderkit::kShaderKind) == 0 && !t->kernel);
+    if (t == nullptr) {
+      printf("missing: %s\n", name);
+    }
+  }
+  Result<BlockHandle> net = newGraph(b.lib, "Net", renderkit::kShaderKind);
+  Result<BlockHandle> driver = newGraph(b.lib, "Driver");
+  if (!checkOk(net.status(), "a network") || !checkOk(driver.status(), "an evaluated graph")) {
+    return;
+  }
+  CHECK(graphDefOf(b.lib, *net)->addNode(renderkit::kShaderPrincipledNode).ok());
+  CHECK(!graphDefOf(b.lib, *driver)->addNode(renderkit::kShaderPrincipledNode).ok());
+  /* A ramp's stops are a value: their count is capped at 32, not fixed by the program. */
+  const NodeType *ramp = b.rt.ext<NodeTypeRegistry>().find(renderkit::kShaderColorRampNode);
+  CHECK(ramp != nullptr && ramp->paramIndex("stops") >= 0 && ramp->paramIndex("interpolation") >= 0);
+}
+
+/* The output node of `def` with the lowest id whose `active` is `on`; 0 if none. */
+int64_t outputWith(const GraphDef &def, bool on)
+{
+  int64_t found = 0;
+  def.forEachNode([&](const GraphNode &n) {
+    const NodeValue *v = n.param("isActive");
+    if (strcmp(n.typeName().c_str(), renderkit::kShaderOutputNode) == 0 && (v != nullptr && v->value.asBool()) == on &&
+        (found == 0 || n.id().value < found))
+    {
+      found = n.id().value;
+    }
+  });
+  return found;
+}
+
+Status setActive(Bare &b, BlockHandle net, int64_t node)
+{
+  const CommandDef *def = b.rt.ext<CommandRegistry>().find(renderkit::kSetActiveOutputCommand);
+  PropertyBag in = def->newInputs();
+  CDCC_TRY(in.set("graph", coredcc::detail::pointerTo(b.lib, net)));
+  CDCC_TRY(in.set("node", PropValue::ofInt(node)));
+  return b.ex.run(b.ctx, *def, std::move(in)).status();
+}
+
+/* render.material.newNetwork: an Output and a Principled with the material's values, linked; one undo step takes
+ * the network and the pointer back. Then render.shader.setActiveOutput, undone. */
+void testNewNetwork()
+{
+  Bare b;
+  if (!checkOk(invoke(b.ctx, "render.material.new(name='Red' baseColor=(1.0, 0.0, 0.0) metallic=1.0)").status(),
+               "a material"))
+  {
+    return;
+  }
+  const BlockHandle m = b.only();
+  if (!checkOk(b.run(renderkit::kNewNetworkCommand, {{"material", m}}), "a new network")) {
+    return;
+  }
+  renderkit::NetworkState state = renderkit::NetworkState::None;
+  const BlockHandle net = renderkit::materialNetwork(b.lib, m, &state);
+  CHECK(net && state == renderkit::NetworkState::Network);
+  const GraphDef *def = net ? graphDefOf(b.lib, net) : nullptr;
+  if (def == nullptr) {
+    return;
+  }
+  CHECK(def->nodeCount() == 2 && def->linkCount() == 1);
+  CHECK(strcmp(b.lib.get(net)->name().c_str(), "Red Network") == 0);
+  const int64_t output = outputWith(*def, true);
+  CHECK(output != 0 && outputWith(*def, false) == 0);
+  const SocketTypeRegistry &types = b.rt.ext<SocketTypeRegistry>();
+  def->forEachNode([&](const GraphNode &n) {
+    if (strcmp(n.typeName().c_str(), renderkit::kShaderPrincipledNode) != 0) {
+      return;
+    }
+    const NodeValue *color = n.literal("baseColor", *types.find("color"));
+    const NodeValue *metallic = n.literal("metallic", *types.find("float"));
+    CHECK(color != nullptr && color->value.component(0) == 1.0 && color->value.component(1) == 0.0);
+    CHECK(metallic != nullptr && metallic->value.asFloat() == 1.0);
+    CHECK(!setActive(b, net, n.id().value).ok()); /* refused: Principled isn't an output */
+  });
+
+  checkOk(b.history.undo(b.ctx), "undoing the new network");
+  CHECK(!renderkit::materialNetwork(b.lib, m) && !b.named(kGraphDefType, "Red Network"));
+  checkOk(b.history.redo(b.ctx), "redoing it");
+  const BlockHandle again = renderkit::materialNetwork(b.lib, m);
+  CHECK(again && graphDefOf(b.lib, again)->nodeCount() == 2);
+
+  /* A second output, then made the active one, as one undoable step. */
+  GraphDef *d = graphDefOf(b.lib, again);
+  Result<NodeId> second = d->addNode(renderkit::kShaderOutputNode);
+  if (!checkOk(second.status(), "a second output")) {
+    return;
+  }
+  CHECK(outputWith(*d, true) == output);
+  checkOk(setActive(b, again, second->value), "making it active");
+  CHECK(outputWith(*d, true) == second->value && outputWith(*d, false) == output);
+  checkOk(b.history.undo(b.ctx), "undoing that");
+  CHECK(outputWith(*d, true) == output && outputWith(*d, false) == second->value);
+}
+
 /* Assigned to an object, changed, undone and redone; refused for a block that isn't an object or object data; a
  * deleted material reads as empty until the delete is undone. */
 void testAssign()
@@ -379,7 +493,7 @@ void testLight()
   CHECK(light2 && object2 && b.lib.get(light2)->id() == lightId && b.lib.get(object2)->id() == objectId);
   CHECK(near(b.number("scene.objects[0].data.intensity"), 100000.0));
 
-  /* From (0, -5, 0) toward the origin: −z is +y, so z is −y, x is +x and y, the up, is +z. */
+  /* From (0, -5, 0) toward the origin: âˆ’z is +y, so z is âˆ’y, x is +x and y, the up, is +z. */
   auto look = [&](const char *target) {
     const CommandDef *def = b.rt.ext<CommandRegistry>().find(renderkit::kLookAtCommand);
     PropertyBag in = def->newInputs();
@@ -521,8 +635,15 @@ int main(int argc, char **argv)
   else if (strcmp(which, "network") == 0) {
     testNetwork();
   }
+  else if (strcmp(which, "nodes") == 0) {
+    testNodes();
+  }
+  else if (strcmp(which, "newNetwork") == 0) {
+    testNewNetwork();
+  }
   else {
-    printf("usage: forgedcc_renderkit_tests kit|material|discard|save|assign|duplicate|light|camera|network\n");
+    printf("usage: forgedcc_renderkit_tests "
+           "kit|material|discard|save|assign|duplicate|light|camera|network|nodes|newNetwork\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

@@ -13,8 +13,15 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
 | C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | done (2026-12-03): steps 1–7 and the outcome; CI green from 6734329 to 1537b7d; boxes save and load since the UberTopo `367007d` pin (the smoke test checks it); pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
-| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G4 pinned; G5 built at coredcc `75edc97`, for N7) | the owner answered its questions (2026-12-13); N1 and N2 done (2026-12-13); N3 next |
+| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G5 built and pinned) | the owner answered its questions (2026-12-13); N1 to N3 done (2026-12-13); N4 next |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
+
+## coredcc `75edc97` (pinned 2026-12-13, with C4's N3)
+- coredcc master with step 6's G5 (`valueParam`, the structure key, `values()`, `current`). UberTopo and litestl
+  unchanged (`ed7bdea`, `319ba7d`); coredcc's own litestl gitlink is the same `319ba7d`.
+- Taken now so that N3's node types declare their value params themselves, not in a table of the compiler's.
+- Checked: S3 native-clang-debug, 2 jobs: 497 of 497, FP passed, coredcc clean; MSVC RelWithDebInfo builds
+  forgedcc.node and the kit tests without warnings.
 
 ## coredcc `aedc832` (pinned 2026-12-13, with UberTopo `ed7bdea`)
 - coredcc master with step 6's G1 to G4, for C4. UberTopo and litestl unchanged (`ed7bdea`, `319ba7d`).
@@ -197,7 +204,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `aedc832` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `ed7bdea`, `8f2ee35` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G4 (graph kinds, `color` and conversions, `flattenGraph`) |
+| coredcc | `75edc97` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `ed7bdea`, `8f2ee35` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values) |
 | UberTopo | `ed7bdea` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
 | litestl | `319ba7d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
@@ -338,7 +345,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     crosses (a color through a float interface arrives grey), and the key holds the chain. An input fed by the
     root def's `graph.input` has its own state with the interface's default: use it, or make it a material
     parameter.
-  - **G5, the structure key, values and `current`: coredcc `75edc97`, CI green on all six presets; not yet pinned**
+  - **G5, the structure key, values and `current`: coredcc `75edc97`, CI green on all six presets; in the pin since C4 N3**
     (forge-planner, 2026-12-13). All of A6 but G6 (put off). All in `graph/flat.h`; the host's loop in coredcc
     `docs/embedding.md`. For C4's N7:
     - `NodeTypeDef::valueParam(def)` is a param a program takes as a number; a plain `param` is structure. A

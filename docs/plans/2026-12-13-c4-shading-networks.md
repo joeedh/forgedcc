@@ -139,7 +139,7 @@ Checked in the code on 2026-12-13 (forgedcc `51abeaa`, coredcc `12446c6` for G1 
 runs in the extractor, which has no GPU: its result is text and numbers.
 
 - **Root: the active output** (the owner, 2026-12-13, after Blender, which draws the output selected last).
-  - An output's `active` param says which. `render.shader.setActiveOutput(network, node)` sets it on one output
+  - An output's `isActive` param (named `active` until N3, which coredcc reserves) says which. `render.shader.setActiveOutput(network, node)` sets it on one output
     and clears it on the others, as one undo step; milestone 4's editor calls it when an output is selected.
     The nodes aren't reordered.
   - `newNetwork`'s output is active. An output added later isn't, unless it is the network's only one.
@@ -391,4 +391,30 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 - The values buffer's generation is in the lists' signature, as the object buffer's is, not the bundle key:
   the effect is the same.
 - The 70-edit test counts sessions rather than measuring the process's memory.
+
+### N3 (2026-12-13, on master)
+
+**Built**
+- coredcc pinned at `75edc97` (G5), so the node types say which params are values: `valueParam` for Output's
+  `isActive`, the ramp's `stops`, Value's `value` and RGB's `color`; `param` for the enums and Mix Color's `clamp`.
+- `kits/renderkit/src/nodes.cc`: the eleven node types of §2, kind `render.shader`, no kernel. Socket names are
+  camelCase (`baseColor`, `emissionStrength`, `bsdf`, `surface`, `objectPosition`); the names are in
+  `renderkit.h` (`kShaderOutputNode` and the rest, `kClosureType`, `kMaxRampStops`).
+  - Math: Add, Subtract, Multiply, Divide, Power, Minimum, Maximum, Absolute, Floor, Fraction, Sine, Cosine.
+  - Vector Math: Add, Subtract, Multiply, Divide, Scale, Dot, Cross, Normalize, Length, Distance.
+  - Mix Color: Mix, Add, Multiply, Subtract, Screen, Overlay, Darken, Lighten. Color Ramp: Linear, Constant, Ease;
+    stops from 1 to 32 (`countRange`), black at 0 and white at 1 by default.
+  - Noise's Vector, unlinked, is to mean the Object Position (the compiler's job, N5).
+- `render.material.newNetwork(material)`, output `network`: `core.graph.new` of kind `render.shader` named
+  "<material> Network", then one `runGraphEdit` (Principled with the material's values, linked to an active
+  Output), then `setValueUndo` on `materials["<name>"].network`. All sub-commands: one undo takes all back.
+- `render.shader.setActiveOutput(graph, node)`: one graph edit that sets `isActive` on that output and clears it
+  on the others; refused for a node that isn't an Output.
+- Tests `renderkit_nodes` (every type registered with its kind and no kernel; an evaluated graph refuses a
+  Principled node) and `renderkit_newNetwork` (the network's two nodes, link, literals and name; undo and redo;
+  a second output made active and undone; Principled refused as an output).
+
+**Where it differs from the plan**
+- The Output's param is `isActive`, not `active`: coredcc reserves `active` in datapaths.
+- coredcc was pinned at G5 in N3, not N7, so there is no table of value params in the compiler.
 

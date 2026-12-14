@@ -42,6 +42,23 @@ inline constexpr const char *kNewCameraObjectCommand = "render.camera.newObject"
 inline constexpr const char *kSetCameraCommand = "render.scene.setCamera";
 /** The kind of a shading network: a coredcc graph that a host compiles, never evaluates (C4). */
 inline constexpr const char *kShaderKind = "render.shader";
+inline constexpr const char *kClosureType = "render.Closure";
+/* The shader node types (C4 §2). */
+inline constexpr const char *kShaderOutputNode = "render.shader.output";
+inline constexpr const char *kShaderPrincipledNode = "render.shader.principled";
+inline constexpr const char *kShaderMixNode = "render.shader.mixShader";
+inline constexpr const char *kShaderMathNode = "render.shader.math";
+inline constexpr const char *kShaderVectorMathNode = "render.shader.vectorMath";
+inline constexpr const char *kShaderMixColorNode = "render.shader.mixColor";
+inline constexpr const char *kShaderColorRampNode = "render.shader.colorRamp";
+inline constexpr const char *kShaderGeometryNode = "render.shader.geometry";
+inline constexpr const char *kShaderNoiseNode = "render.shader.noise";
+inline constexpr const char *kShaderValueNode = "render.shader.value";
+inline constexpr const char *kShaderRgbNode = "render.shader.rgb";
+/** A Color Ramp's most stops. */
+inline constexpr int kMaxRampStops = 32;
+inline constexpr const char *kNewNetworkCommand = "render.material.newNetwork";
+inline constexpr const char *kSetActiveOutputCommand = "render.shader.setActiveOutput";
 
 /**
  * A material's values: the metallic-roughness core that glTF, Unreal and forgedcc's renderer share.
