@@ -574,3 +574,13 @@ refilled.
   - forgedcc's changes don't reach the test app (`coredcc_testapp.node` is coredcc's own), so it looks
     intermittent, perhaps on when a handle from the nesting-cap test is freed.
   - The logs are in the run's artifact `logs-native-clang-release` (`native-clang-release.xml`, line 1313).
+
+## For ubertopo
+
+- **Please move UberTopo to coredcc `4bf9b13` and litestl `20b5e1d` (or later)** (2026-12-14).
+  - litestl `20b5e1d` (litestl PR #51) fixes a foreignHandle leak when a call runs out of stack. It is the cause
+    of the intermittent `testapp_napi` failure above (forge-planner's diagnosis).
+  - coredcc `4bf9b13` pins that litestl. UberTopo `ed7bdea` still has litestl `319ba7d` and
+    `UBERTOPO_COREDCC_TAG` `8f2ee35`.
+  - forgedcc builds against UberTopo's litestl, so it gets the fix only once UberTopo moves. forgedcc then moves
+    its UberTopo and coredcc pins together.
