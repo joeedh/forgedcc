@@ -198,6 +198,14 @@ Status RenderWorld::validate() const
     if (!s.ok()) {
       return invalid("object %u: %s", o.id, s.message());
     }
+    if (o.material.shader < -1 || o.material.shader >= int32_t(shaders.size())) {
+      return invalid("object %u's shader %d isn't in the world", o.id, int(o.material.shader));
+    }
+  }
+  for (int i = 0; i < int(shaders.size()); i++) {
+    if (shaders[i].values.size() % 4 != 0) {
+      return invalid("shader %d has %d values: they are whole float4s", i, int(shaders[i].values.size()));
+    }
   }
   Status s = camera.validate();
   if (!s.ok()) {

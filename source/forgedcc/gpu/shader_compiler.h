@@ -81,6 +81,12 @@ struct CompiledProgram {
   litestl::util::Vector<ShaderBinding> bindings;
 };
 
+/**
+ * A compiler's sessions: its main one, and one for generated programs (C4's shading networks), which is
+ * replaced now and then to return the memory of the modules loaded into it.
+ */
+enum class SessionKind { Main, Generated };
+
 class ShaderCompiler {
 public:
   ShaderCompiler();
@@ -93,22 +99,25 @@ public:
   /** Slang's build tag, e.g. "2026.23". */
   const char *buildTag() const;
 
-  /** Replaces the session: modules loaded so far are dropped. @p searchPaths serve `import`. */
+  /** Replaces the main session: modules loaded so far are dropped. @p searchPaths serve `import`. */
   coredcc::Status newSession(const litestl::util::Vector<litestl::util::string> &searchPaths);
   /**
    * Replaces the session with one that reads only from @p files, compiled into the binary
    * (gpu/embedded_files.h): `import x;` finds `x.slang` by name in whatever directory Slang asks.
-   * A name is looked up in the sets in order.
+   * A name is looked up in the sets in order. @p kind says which session is replaced.
    */
-  coredcc::Status newSession(const litestl::util::Vector<const EmbeddedFiles *> &files);
+  coredcc::Status newSession(const litestl::util::Vector<const EmbeddedFiles *> &files,
+                             SessionKind kind = SessionKind::Main);
 
   /**
    * Compiles the module @p moduleName, given as @p source, with the given entry points into one
-   * WGSL program. Warnings are appended to @p diagnostics when it isn't null.
+   * WGSL program, in the session @p kind (which must have been made). Warnings are appended to
+   * @p diagnostics when it isn't null. A module's name must be new to its session.
    */
   coredcc::Result<CompiledProgram> compileSource(const char *moduleName, const char *source,
                                                  const litestl::util::Vector<const char *> &entryPoints,
-                                                 litestl::util::string *diagnostics = nullptr);
+                                                 litestl::util::string *diagnostics = nullptr,
+                                                 SessionKind kind = SessionKind::Main);
   /** The same for a module found on the session's search paths (`<name>.slang`). */
   coredcc::Result<CompiledProgram> compileModule(const char *moduleName,
                                                  const litestl::util::Vector<const char *> &entryPoints,

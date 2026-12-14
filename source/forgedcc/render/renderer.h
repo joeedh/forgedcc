@@ -10,7 +10,8 @@
  * - the prepass, when one of its outputs is asked for: one sample, with its own reversed
  *   `depth32float`, into linear view depth (`r32float`), world normals (`rgba16float`) and object
  *   ids (`r32uint`, 0 the background);
- * - the main pass: the fixed material, a sun shadowed by 3×3 filtered taps of the map, point lights and
+ * - the main pass: the fixed material or a material's own program (C4: Slang from the world's shaders,
+ *   found by its text, programs.cc), a sun shadowed by 3×3 filtered taps of the map, point lights and
  *   the environment by the split sum (ibl.h's cubes and harmonics), into `rgba16float` radiance with
  *   reversed `depth32float`, 4 samples a pixel by default, resolved; then the background, the environment
  *   where nothing was drawn. The fragment shader runs once a pixel, at its centre;
@@ -90,6 +91,18 @@ struct FrameCounts {
   /** Material programs drawn with the fixed material instead: not made yet, or failed. */
   uint32_t programsPending = 0;
   uint32_t programsFailed = 0;
+  /** Material programs compiled from Slang this frame (C4 §6), and the time it took, with their pipelines. */
+  uint32_t programsCompiled = 0;
+  double compileMilliseconds = 0.0;
+};
+
+/** The renderer's material programs, for tests. */
+struct ProgramStats {
+  /** Programs kept, failed ones included. */
+  uint32_t live = 0;
+  /** Modules in the Slang session for generated programs, and the sessions made so far. */
+  uint32_t sessionModules = 0;
+  uint32_t sessions = 0;
 };
 
 struct FrameOutputs {
@@ -127,12 +140,7 @@ public:
   coredcc::Status render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
                          FrameOutputs *out);
 
-  /**
-   * A test hook (C2 step 8): material program @p id, whose main-pass fragment shader is the WGSL @p wgsl
-   * (entry point `mainFragment`, with the fixed material's bindings). Invalid WGSL makes a program that
-   * failed, which draws with the fixed material.
-   */
-  coredcc::Status addProgramForTest(uint32_t id, const char *wgsl);
+  ProgramStats programStats() const;
 
   /** The environment's cubes and harmonics, as the last frame made them. */
   const EnvironmentLighting &environment() const
@@ -182,6 +190,10 @@ private:
   uint32_t drawLists(WGPURenderPassEncoder pass, RenderCache &cache, PassKind kind, const ViewMatrices &cull,
                      FrameOutputs *out);
   WGPURenderBundle encodeBundle(RenderCache &cache, const RenderCache::DrawList &list, PassKind kind, int pipeline);
+  /* Material programs (programs.cc). */
+  /** Each of @p world's shaders' program, compiling those not seen before; releases those long unused. */
+  void resolvePrograms(const RenderWorld &world, uint32_t samples, litestl::util::Vector<uint32_t> *programs,
+                       FrameOutputs *out);
   /** The main pass's pipeline for @p program: its own when ready, else the fixed material's. */
   int mainPipelineFor(uint32_t program, bool msaa);
   /** Counts and reports the lists whose programs draw with the fixed material instead. */
@@ -196,14 +208,24 @@ private:
   gpu::ReadbackRing ring_;
   int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
   int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1;
-  /* Material programs: 0 is the fixed material's. One whose module failed has no pipelines and an error. */
+  /*
+   * Material programs, found by their source, from 1 (0 is the fixed material's). One that failed keeps its
+   * error and no module, so it isn't compiled again. A pipeline is made for a sample count when first drawn.
+   */
   struct Program {
     uint32_t id = 0;
+    uint64_t hash = 0;
+    litestl::util::string source;
+    WGPUShaderModule module = nullptr;
     int main = -1, mainMsaa = -1;
     litestl::util::string error;
+    uint64_t lastUsed = 0;
   };
+  void releaseProgram(Program &p);
   litestl::util::Vector<Program> programs_;
-  litestl::util::Vector<WGPUShaderModule> programModules_;
+  uint32_t nextProgram_ = 1;
+  uint64_t renders_ = 0;
+  uint32_t sessionModules_ = 0, sessions_ = 0, modulesMade_ = 0;
   /* Bumped whenever the view's bind groups are made again: bundles bind them. */
   uint64_t viewGeneration_ = 0;
   /* What the uniforms hold. */
@@ -222,7 +244,7 @@ private:
   WGPUTexture shadowMap_ = nullptr, noShadow_ = nullptr;
   WGPUTextureView shadowMapView_ = nullptr, noShadowView_ = nullptr;
   /* Group 0 for the camera's passes, and for the shadow pass; remade when the map or the cubes change. */
-  WGPUBindGroup viewGroup_ = nullptr, shadowViewGroup_ = nullptr, materialGroup_ = nullptr;
+  WGPUBindGroup viewGroup_ = nullptr, shadowViewGroup_ = nullptr;
   bool viewGroupsStale_ = true;
   Targets targets_;
 };

@@ -51,7 +51,16 @@ coredcc::Status compileForLayout(Device &device, ShaderCompiler &compiler, const
                                  const litestl::util::Vector<const char *> &entryPoints, const FixedLayout &layout,
                                  WGPUShaderModule *out);
 
-enum class PipelineState { Pending, Ready, Failed };
+/**
+ * The same for a module given as @p source, named @p module, compiled in @p compiler's session @p kind. Slang's
+ * and Tint's errors come back as the Status.
+ */
+coredcc::Status compileSourceForLayout(Device &device, ShaderCompiler &compiler, const char *module, const char *source,
+                                       const litestl::util::Vector<const char *> &entryPoints,
+                                       const FixedLayout &layout, SessionKind kind, WGPUShaderModule *out);
+
+/** Released: given back with PipelineSet::release; its index is never handed out again. */
+enum class PipelineState { Pending, Ready, Failed, Released };
 
 /** Pipelines made asynchronously, each with its state, released together. */
 class PipelineSet {
@@ -72,6 +81,11 @@ public:
   /** The pipeline when it's ready, else null. */
   WGPURenderPipeline render(int i) const;
   WGPUComputePipeline compute(int i) const;
+  /**
+   * Releases pipeline @p i, after waiting for it if it is pending. A render bundle that uses it keeps it
+   * alive; the index stays released, so a bundle keyed by it is never taken for another pipeline's.
+   */
+  void release(int i);
   /** Why it failed ("" unless it failed). */
   const litestl::util::string &error(int i) const;
 

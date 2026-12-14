@@ -13,7 +13,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | S4 | [What of sculptcore's `gpu/` interface to keep](plans/2026-12-01-s4-sculptcore-gpu.md) | §8 | — | done: the owner accepted it, 2026-12-01 |
 | C2 | [The offscreen PBR renderer on webgpu.h, with Dawn](plans/2026-12-01-c2-offscreen-pbr.md) | §8 | S2, S4 | done (Outcome in the plan), 2026-12-02: `forgedcc::render` draws a document under Node on WARP or the GPU |
 | C3 | [Neutral material, light and camera blocks](plans/2026-12-03-c3-neutral-blocks.md) | §4, §6 | A1 (on coredcc `2f98aab`) | done (2026-12-03): steps 1–7 and the outcome; CI green from 6734329 to 1537b7d; boxes save and load since the UberTopo `367007d` pin (the smoke test checks it); pressure-tested (v2); the owner answered §8 as recommended (2026-12-03); a kit of its own (see "For the next coredcc pin"); its names, descriptions and errors follow "Visual design" below; each Pointer property and command input decides from the start whether it may be empty (coredcc's optional-props plan, below) |
-| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G4 built and pinned; N7 waits on G5) | the owner answered its questions (2026-12-13); N1 done; N2 step 1 (exposure on the GPU) done (2026-12-13) |
+| C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G4 pinned; G5 built at coredcc `75edc97`, for N7) | the owner answered its questions (2026-12-13); N1 done; N2 step 1 (exposure on the GPU) done (2026-12-13) |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
 ## coredcc `aedc832` (pinned 2026-12-13, with UberTopo `ed7bdea`)
@@ -338,6 +338,22 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     crosses (a color through a float interface arrives grey), and the key holds the chain. An input fed by the
     root def's `graph.input` has its own state with the interface's default: use it, or make it a material
     parameter.
+  - **G5, the structure key, values and `current`: coredcc `75edc97`, CI green on all six presets; not yet pinned**
+    (forge-planner, 2026-12-13). All of A6 but G6 (put off). All in `graph/flat.h`; the host's loop in coredcc
+    `docs/embedding.md`. For C4's N7:
+    - `NodeTypeDef::valueParam(def)` is a param a program takes as a number; a plain `param` is structure. A
+      Pointer can't be a value param.
+    - `structureKey()` / `structureHash()` (128-bit): equal for networks that compile to the same program, on any
+      machine. Not in it: ids, paths, labels, positions, numeric values, which block a pointer names. An unlinked
+      `string` input's value is structure.
+    - `values()`: ValueParam, Input, RootInterface and Pointer entries, in the view's order; equal keys give lists
+      that match pairwise.
+    - `current(root)`: never true when a fresh flatten would differ, often false when it needn't be. Loop: not
+      current, flatten, compare the hash, recompile only if it differs, else refill from `values()`.
+      `flattenGraph` fails with InvalidArgument when the root node was deleted: draw the fallback.
+    - Add to our own hash: the compiler's version, and anything folded into code (luminance weights, constants).
+    - A changed image (a pointer's target) is heard on the ChangeBus, not through `current`.
+    - Cost on a 100,000-node chain (release): flatten 276 ms, hash 34 ms, values 21 ms, `current` 0.003 ms.
   - Left to forgedcc: the compiler's own version in the program hash; the vertex attributes a network reads;
     noticing an image block's change; checking that a material's pointer names a def of the shading kind (a
     Pointer's target is the struct `coredcc.GraphDef`, which can't say a kind).

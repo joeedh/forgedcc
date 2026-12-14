@@ -64,6 +64,6 @@ void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint3
 void storeShading(GpuView *g, const RenderShading &s, const double3 &origin);
 
 /** One object, relative to @p origin. */
-GpuObject makeGpuObject(const RenderObject &o, const double3 &origin);
+GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart = 0);
 
 } // namespace forgedcc::render

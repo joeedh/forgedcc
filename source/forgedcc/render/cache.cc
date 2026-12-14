@@ -54,6 +54,10 @@ RenderCache::~RenderCache()
     wgpuBindGroupRelease(objectGroup_);
   }
   destroyBuffer(objects_);
+  if (valuesGroup_ != nullptr) {
+    wgpuBindGroupRelease(valuesGroup_);
+  }
+  destroyBuffer(valuesBuffer_);
 }
 
 void RenderCache::destroy(MeshBuffers &m)
@@ -83,18 +87,78 @@ void RenderCache::write(WGPUBuffer buffer, uint64_t offset, const void *data, ui
   bytesUploaded_ += bytes;
 }
 
-Status RenderCache::sync(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
-                         SyncCounts *counts)
+Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
+                         const Layouts &layouts, SyncCounts *counts)
 {
   *counts = SyncCounts();
+  if (programs.size() != world.shaders.size()) {
+    return Status::error(StatusCode::InvalidArgument, "the cache needs a program for each of the world's shaders");
+  }
   Status s = syncMeshes(world, counts);
   if (s.ok()) {
-    s = syncObjects(world, origin, objectLayout, counts);
+    s = syncValues(world, layouts.values, counts);
   }
   if (s.ok()) {
-    syncLists(world);
+    s = syncObjects(world, origin, layouts.objects, counts);
+  }
+  if (s.ok()) {
+    syncLists(world, programs);
   }
   return s;
+}
+
+Status RenderCache::syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts)
+{
+  Vector<float> next;
+  valuesStart_.clear();
+  for (const RenderShader &sh : world.shaders) {
+    valuesStart_.append(uint32_t(next.size() / 4));
+    for (float v : sh.values) {
+      next.append(v);
+    }
+  }
+  const uint32_t float4s = uint32_t(next.size() / 4);
+  bool whole = false;
+  if (valuesBuffer_ == nullptr || valuesCapacity_ < float4s) {
+    uint32_t capacity = valuesCapacity_ < 1 ? 1 : valuesCapacity_;
+    while (capacity < float4s) {
+      capacity *= 2;
+    }
+    if (valuesGroup_ != nullptr) {
+      wgpuBindGroupRelease(valuesGroup_);
+      valuesGroup_ = nullptr;
+    }
+    destroyBuffer(valuesBuffer_);
+    valuesBuffer_ = makeBuffer("material values", WGPUBufferUsage_Storage, uint64_t(capacity) * 16);
+    valuesCapacity_ = capacity;
+    valuesGeneration_ = nextGeneration_++;
+    whole = true;
+    WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
+    e.binding = 0;
+    e.buffer = valuesBuffer_;
+    WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    d.label = {"material values", WGPU_STRLEN};
+    d.layout = layout;
+    d.entryCount = 1;
+    d.entries = &e;
+    valuesGroup_ = wgpuDeviceCreateBindGroup(device_.device(), &d);
+  }
+  /* One write, from the first float that changed to the last, whole float4s. */
+  int first = 0, last = int(next.size());
+  if (!whole) {
+    const int common = int(values_.size() < next.size() ? values_.size() : next.size());
+    while (first < common && memcmp(&values_[first], &next[first], 16) == 0) {
+      first += 4;
+    }
+    while (last > first && last <= common && memcmp(&values_[last - 4], &next[last - 4], 16) == 0) {
+      last -= 4;
+    }
+  }
+  if (last > first) {
+    write(valuesBuffer_, uint64_t(first) * 4, next.data() + first, uint64_t(last - first) * 4, counts);
+  }
+  values_ = static_cast<Vector<float> &&>(next);
+  return Status();
 }
 
 Status RenderCache::syncMeshes(const RenderWorld &world, SyncCounts *counts)
@@ -244,7 +308,8 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
   Vector<uint32_t> changed;
   for (const RenderObject &o : world.objects) {
     const uint32_t slot = *slots_.lookup_ptr(o.id);
-    const GpuObject g = makeGpuObject(o, origin);
+    const uint32_t start = o.material.shader >= 0 ? valuesStart_[o.material.shader] : 0;
+    const GpuObject g = makeGpuObject(o, origin, start);
     if (valid_[int(slot)] && memcmp(&g, &written_[int(slot)], sizeof(g)) == 0) {
       continue;
     }
@@ -272,7 +337,7 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
   return Status();
 }
 
-void RenderCache::syncLists(const RenderWorld &world)
+void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> programs)
 {
   Vector<DrawList> next;
   for (const RenderObject &o : world.objects) {
@@ -280,16 +345,17 @@ void RenderCache::syncLists(const RenderWorld &world)
     if (m == nullptr || m->indexCount == 0) {
       continue;
     }
+    const uint32_t program = o.material.shader >= 0 ? programs[size_t(o.material.shader)] : 0;
     DrawList *l = nullptr;
     for (DrawList &have : next) {
-      if (have.program == o.material.program) {
+      if (have.program == program) {
         l = &have;
       }
     }
     if (l == nullptr) {
       next.append(DrawList());
       l = &next.last();
-      l->program = o.material.program;
+      l->program = program;
     }
     l->items.append({*slots_.lookup_ptr(o.id), o.mesh});
     const Bounds3d b = worldBounds(world.findMesh(o.mesh)->bounds, o.world);
@@ -300,6 +366,7 @@ void RenderCache::syncLists(const RenderWorld &world)
     Hasher h;
     h.add(l.program);
     h.add(objectGeneration_);
+    h.add(valuesGeneration_);
     for (const DrawItem &item : l.items) {
       const MeshBuffers *m = mesh(item.mesh);
       h.add(item.slot);

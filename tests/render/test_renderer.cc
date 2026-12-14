@@ -2,8 +2,8 @@
  *
  *   forgedcc_render_tests <case> <warp|hardware>
  *
- * Cases: lut, main, prepass, shadow, and those of test_ibl.h, test_post.h and test_rules.h. Exits 0 on success, 1 on a
- * failure, and 77 when asked for hardware on a machine that has none. With FORGEDCC_TEST_OUT set to a
+ * Cases: lut, main, prepass, shadow, and those of test_ibl.h, test_post.h, test_rules.h and test_programs.h.
+ * Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine that has none. With FORGEDCC_TEST_OUT set to a
  * folder, the cases that make images write them there as PPMs. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -17,6 +17,7 @@
 #include "scene.h"
 #include "test_ibl.h"
 #include "test_post.h"
+#include "test_programs.h"
 #include "test_rules.h"
 
 #include <cmath>
@@ -500,9 +501,10 @@ int main(int argc, char **argv)
     else if (strcmp(which, "shadow") == 0) {
       testShadow(r);
     }
-    else if (!runIblCase(which, r) && !runPostCase(which, r) && !runRulesCase(which, r)) {
-      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s [warp|hardware]\n", kIblCases,
-             kPostCases, kRulesCases);
+    else if (!runIblCase(which, r) && !runPostCase(which, r) && !runRulesCase(which, r) &&
+             !runProgramCase(which, r)) {
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s [warp|hardware]\n", kIblCases,
+             kPostCases, kRulesCases, kProgramCases);
       return 1;
     }
   }

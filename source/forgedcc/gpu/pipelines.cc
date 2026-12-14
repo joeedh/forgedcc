@@ -250,6 +250,30 @@ Status compileForLayout(Device &device, ShaderCompiler &compiler, const char *mo
   return Status();
 }
 
+Status compileSourceForLayout(Device &device, ShaderCompiler &compiler, const char *module, const char *source,
+                              const Vector<const char *> &entryPoints, const FixedLayout &layout, SessionKind kind,
+                              WGPUShaderModule *out)
+{
+  string diagnostics;
+  Result<CompiledProgram> program = compiler.compileSource(module, source, entryPoints, &diagnostics, kind);
+  if (!program.ok()) {
+    return Status::error(program.status().code(), string(program.status().message()) + "\n" + diagnostics);
+  }
+  Status s = layout.check(program.value());
+  if (s.ok()) {
+    s = checkBindingsAgainstWgsl(program.value());
+  }
+  if (!s.ok()) {
+    return s;
+  }
+  Result<WGPUShaderModule> m = createModule(device, program.value().wgsl, nullptr, module);
+  if (!m.ok()) {
+    return m.status();
+  }
+  *out = m.value();
+  return Status();
+}
+
 namespace {
 
 void settle(void *slotState, WGPUCreatePipelineAsyncStatus status, WGPUStringView message, string *error)
@@ -318,6 +342,23 @@ WGPURenderPipeline PipelineSet::render(int i) const
 WGPUComputePipeline PipelineSet::compute(int i) const
 {
   return slots_[i]->state == PipelineState::Ready ? slots_[i]->compute : nullptr;
+}
+
+void PipelineSet::release(int i)
+{
+  Slot &s = *slots_[i];
+  if (s.state == PipelineState::Pending && !device_.wait(s.future, "a pipeline", 30.0).ok()) {
+    return; /* its callback may still come: leave it */
+  }
+  if (s.render) {
+    wgpuRenderPipelineRelease(s.render);
+    s.render = nullptr;
+  }
+  if (s.compute) {
+    wgpuComputePipelineRelease(s.compute);
+    s.compute = nullptr;
+  }
+  s.state = PipelineState::Released;
 }
 
 const string &PipelineSet::error(int i) const

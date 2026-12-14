@@ -122,7 +122,6 @@ Renderer::~Renderer()
   releaseTargets();
   release(viewGroup_, wgpuBindGroupRelease);
   release(shadowViewGroup_, wgpuBindGroupRelease);
-  release(materialGroup_, wgpuBindGroupRelease);
   release(shadowMapView_, wgpuTextureViewRelease);
   release(noShadowView_, wgpuTextureViewRelease);
   destroyTexture(shadowMap_);
@@ -137,8 +136,8 @@ Renderer::~Renderer()
   release(meshModule_, wgpuShaderModuleRelease);
   release(postModule_, wgpuShaderModuleRelease);
   release(iblModule_, wgpuShaderModuleRelease);
-  for (WGPUShaderModule &m : programModules_) {
-    release(m, wgpuShaderModuleRelease);
+  for (Program &p : programs_) {
+    releaseProgram(p);
   }
 }
 
@@ -147,6 +146,11 @@ Status Renderer::init()
   Status s = compiler_.init();
   if (s.ok()) {
     s = compiler_.newSession(Vector<const gpu::EmbeddedFiles *>({&embedded::render_shaders}));
+  }
+  if (s.ok()) {
+    s = compiler_.newSession(Vector<const gpu::EmbeddedFiles *>({&embedded::render_shaders}),
+                             gpu::SessionKind::Generated);
+    sessions_ = 1;
   }
   if (!s.ok()) {
     return s;
@@ -161,6 +165,7 @@ Status Renderer::init()
                         samplerEntry(0, 4, WGPUSamplerBindingType_Comparison),
                         textureEntry(0, 5, WGPUTextureViewDimension_Cube),
                         textureEntry(0, 6, WGPUTextureViewDimension_Cube),
+                        storageBufferEntry(1, 0, true),
                         storageBufferEntry(2, 0, true)},
                        "main");
   if (s.ok()) {
@@ -221,10 +226,7 @@ Status Renderer::init()
     return s;
   }
   makePipelines();
-
-  device_.pushErrorScopes();
-  materialGroup_ = makeGroup(device_, "fixed material", mainLayout_.group(1), {});
-  return device_.popErrorScopes("the renderer's bind groups");
+  return Status();
 }
 
 Status Renderer::makeViewGroups()
@@ -340,28 +342,6 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, uint32_t samples, const
   return pipelines_.addRender(desc);
 }
 
-Status Renderer::addProgramForTest(uint32_t id, const char *wgsl)
-{
-  for (const Program &p : programs_) {
-    if (p.id == id) {
-      return Status::error(StatusCode::AlreadyExists, "the renderer already has that program");
-    }
-  }
-  Program p;
-  p.id = id;
-  Result<WGPUShaderModule> m = gpu::createModule(device_, string(wgsl), nullptr, "test program");
-  if (!m.ok()) {
-    p.error = m.status().message();
-  }
-  else {
-    programModules_.append(m.value());
-    p.main = addMainPipeline(m.value(), 1, "test program");
-    p.mainMsaa = addMainPipeline(m.value(), 4, "test program, 4 samples");
-  }
-  programs_.append(p);
-  return Status();
-}
-
 void Renderer::makePipelines()
 {
   WGPUVertexAttribute attributes[2];
@@ -419,10 +399,6 @@ void Renderer::makePipelines()
 
   mainPipeline_ = addMainPipeline(meshModule_, 1, "main");
   mainMsaaPipeline_ = addMainPipeline(meshModule_, 4, "main, 4 samples");
-  Program fixed;
-  fixed.main = mainPipeline_;
-  fixed.mainMsaa = mainMsaaPipeline_;
-  programs_.append(fixed);
 
   WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
   color.format = kHdrFormat;
@@ -560,6 +536,10 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "%u samples a pixel: it must be 1 or 4", settings.samples);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  out->counts = FrameCounts();
+  out->problems.clear();
+  Vector<uint32_t> programs;
+  resolvePrograms(world, settings.samples, &programs, out);
   s = pipelinesReady(settings.pipelineWaitSeconds);
   if (s.ok()) {
     s = makeTargets(settings.width, settings.height, settings.samples);
@@ -579,12 +559,11 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     return s;
   }
 
-  out->counts = FrameCounts();
-  out->problems.clear();
   device_.pushErrorScopes();
   const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
   SyncCounts synced;
-  s = cache.sync(world, v.origin, mainLayout_.group(2), &synced);
+  s = cache.sync(world, v.origin, std::span<const uint32_t>(programs.data(), programs.size()),
+                 {mainLayout_.group(1), mainLayout_.group(2)}, &synced);
   if (!s.ok()) {
     device_.popErrorScopes("the frame").ignore();
     return s;

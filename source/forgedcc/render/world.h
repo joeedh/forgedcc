@@ -16,6 +16,7 @@
 #include "forgedcc/render/mat4.h"
 
 #include "coredcc/base/status.h"
+#include "litestl/util/string.h"
 #include "litestl/util/vector.h"
 
 #include <limits>
@@ -106,11 +107,11 @@ struct RenderMaterial {
   /** Linear radiance added to the result, before the world's exposure (RenderShading), which the GPU applies. */
   float3 emission{0.0f, 0.0f, 0.0f};
   /**
-   * The shader program that shades it in the main pass: 0 is the fixed material's. Another is one given to
-   * the renderer (in C2, only by a test hook). One the renderer doesn't have, or whose pipeline failed, draws
-   * as 0, and the frame reports it.
+   * The row of the world's `shaders` whose program shades it in the main pass; -1 for the fixed material's.
+   * The fixed fields above are still its values for the other passes and for a program that fails, which
+   * draws as the fixed material, with the frame saying so.
    */
-  uint32_t program = 0;
+  int32_t shader = -1;
 
   coredcc::Status validate() const;
 };
@@ -195,12 +196,28 @@ struct RenderShading {
   float3 luminance{0.2126f, 0.7152f, 0.0722f};
 };
 
+/**
+ * A material's own program (C4, docs/plans/2026-12-13-c4-shading-networks.md §6): Slang that imports
+ * `mesh_interface` and defines the main pass's `mainFragment`. The renderer finds programs by their text, so
+ * materials and documents with the same text share one.
+ */
+struct RenderShader {
+  litestl::util::string source;
+  /**
+   * What the program reads from the document's values buffer, from its object's `ObjectData.id.y`: whole
+   * `float4`s, so a multiple of 4 floats.
+   */
+  litestl::util::Vector<float> values;
+};
+
 struct RenderWorld {
   litestl::util::Vector<RenderMesh> meshes;
   litestl::util::Vector<RenderObject> objects;
   RenderCamera camera;
   RenderLights lights;
   RenderShading shading;
+  /** The materials' programs, each referred to by RenderMaterial::shader. */
+  litestl::util::Vector<RenderShader> shaders;
 
   const RenderMesh *findMesh(uint64_t id) const;
   /**

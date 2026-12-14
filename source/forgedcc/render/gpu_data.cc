@@ -80,7 +80,7 @@ void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint3
   }
 }
 
-GpuObject makeGpuObject(const RenderObject &o, const double3 &origin)
+GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart)
 {
   GpuObject g;
   memset(&g, 0, sizeof(g));
@@ -89,6 +89,7 @@ GpuObject makeGpuObject(const RenderObject &o, const double3 &origin)
   store3(g.baseColorMetallic, o.material.baseColor, o.material.metallic);
   store3(g.emissionRoughness, o.material.emission, o.material.roughness);
   g.id[0] = o.id;
+  g.id[1] = valuesStart;
   return g;
 }
 

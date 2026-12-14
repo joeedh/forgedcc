@@ -37,5 +37,5 @@ public struct ObjectData
     public float4x4 normalMatrix;      // the inverse transpose of model's 3×3
     public float4 baseColorMetallic;
     public float4 emissionRoughness;
-    public uint4 id;                   // x: the object's id
+    public uint4 id;                   // x: the object's id; y: its material's first float4 in materialValues
 };

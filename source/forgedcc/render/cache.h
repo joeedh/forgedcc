@@ -12,9 +12,12 @@
  *   GpuObject is kept on the CPU, and only slots whose bytes changed are written. The GPU's matrices are
  *   relative to the camera's origin, so moving the origin rewrites every slot, and turning the camera
  *   rewrites none. The buffer grows by doubling, as a new buffer with a new generation.
+ * - **Material values** (C4 §6): the world's shaders' values, one after another in a buffer of `float4`
+ *   (group 1); an object's `ObjectData.id.y` is where its material's start. Only the `float4`s that changed
+ *   are written. The buffer grows by doubling, from one `float4`, as a new buffer with a new generation.
  * - **Lists:** one per material program, its objects in the world's order, with the union of their world
  *   bounds. Its signature covers each item's slot, its mesh's buffers' generation and index count, and the
- *   object buffer's generation. When the signature changes, so does the version, and the list's bundles
+ *   object and values buffers' generations. When the signature changes, so does the version, and the list's bundles
  *   are re-encoded. A bundle therefore never draws from a buffer that was destroyed or replaced.
  */
 
@@ -23,6 +26,8 @@
 #include "forgedcc/render/world.h"
 
 #include "litestl/util/map.h"
+
+#include <span>
 
 namespace forgedcc::render {
 
@@ -80,12 +85,19 @@ public:
   RenderCache(const RenderCache &) = delete;
   RenderCache &operator=(const RenderCache &) = delete;
 
+  /** The bind group layouts of the groups a cache owns: the renderer's fixed layout's groups 1 and 2. */
+  struct Layouts {
+    WGPUBindGroupLayout values = nullptr;
+    WGPUBindGroupLayout objects = nullptr;
+  };
+
   /**
-   * Brings the copies up to @p world: meshes, the objects relative to @p origin, and the lists. The object
-   * buffer's bind group is made with @p objectLayout (group 2 of the renderer's fixed layout).
+   * Brings the copies up to @p world: meshes, the material values, the objects relative to @p origin, and the
+   * lists. @p programs has the program of each of the world's shaders (0 for the fixed material's), which
+   * keys the lists.
    */
-  coredcc::Status sync(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
-                       SyncCounts *counts);
+  coredcc::Status sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
+                       const Layouts &layouts, SyncCounts *counts);
 
   /** A mesh's buffers after sync(); null for an unknown id. */
   const MeshBuffers *mesh(uint64_t id) const;
@@ -93,6 +105,11 @@ public:
   litestl::util::Vector<DrawList> &lists()
   {
     return lists_;
+  }
+  /** Group 1: the material values. Replaced when the buffer grows. */
+  WGPUBindGroup valuesGroup() const
+  {
+    return valuesGroup_;
   }
   /** Group 2: the object buffer. Replaced when the buffer grows. */
   WGPUBindGroup objectGroup() const
@@ -114,7 +131,8 @@ private:
   coredcc::Status syncMeshes(const RenderWorld &world, SyncCounts *counts);
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                               SyncCounts *counts);
-  void syncLists(const RenderWorld &world);
+  coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);
+  void syncLists(const RenderWorld &world, std::span<const uint32_t> programs);
 
   gpu::Device &device_;
   litestl::util::Vector<MeshBuffers> meshes_;
@@ -131,6 +149,14 @@ private:
   WGPUBindGroup objectGroup_ = nullptr;
   uint32_t objectCapacity_ = 0;
   uint64_t objectGeneration_ = 0;
+
+  /* What the values buffer holds, and where each of the world's shaders starts in it, in float4s. */
+  litestl::util::Vector<float> values_;
+  litestl::util::Vector<uint32_t> valuesStart_;
+  WGPUBuffer valuesBuffer_ = nullptr;
+  WGPUBindGroup valuesGroup_ = nullptr;
+  uint32_t valuesCapacity_ = 0;
+  uint64_t valuesGeneration_ = 0;
 
   litestl::util::Vector<DrawList> lists_;
   uint64_t bytesUploaded_ = 0;

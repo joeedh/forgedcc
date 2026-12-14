@@ -365,3 +365,30 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
   sum), 992 bytes. `mesh.slang` multiplies emission by `view.shading.x`. Lights stay pre-exposed on the CPU.
 
 **Checked:** S3 480 of 480; MSVC without warnings; CI run 49175768511 green.
+
+### N2, step 2 (2026-12-13, on master)
+
+**Built**
+- `RenderWorld::shaders` (`RenderShader`: Slang source and whole `float4`s of values); `RenderMaterial::shader`
+  is a row, -1 for the fixed material. `RenderMaterial::program` and `addProgramForTest` (WGSL) are gone.
+- `shaders/mesh_interface.slang`: the bindings of groups 0 to 2, `VertexOut` (with the object-space position,
+  `local`), `transformVertex` and `shadeSurface` (the fixed material's shading and its 65000 clamp). It
+  re-exports `frame` and `lighting`, so a program needs only `import mesh_interface;`.
+- The values buffer is the `RenderCache`'s, group 1 (`materialValues`), from one `float4`, doubling; only the
+  `float4`s that changed are written. `ObjectData.id.y` is where the object's material starts.
+- `render/programs.cc`: programs by text (hash, then the whole text), compiled in `render()` in Slang's
+  `SessionKind::Generated` session (replaced after 64 modules), a pipeline only for the frame's sample count,
+  a failure kept by its text, released after 8 renders unused (`PipelineSet::release`, whose indices are never
+  reused). `FrameCounts::programsCompiled` and `compileMilliseconds`; `Renderer::programStats()` for tests.
+- Tests `render_programs_*` (WARP and hardware): `equal` (a hand-written program reading the fixed values from the
+  buffer draws the fixed material's bytes, exposure 1.7 and emission included; one value changed in the buffer
+  changes the image), `share` (two documents, one compile, their own values), `values` (an unchanged frame writes
+  0 bytes, an edit 16 and encodes nothing, growth re-encodes), `release` (kept for 7 renders unused, released
+  at the 8th, compiled again after), `sessions` (70 edits: 2 sessions, 8 programs live; about 3 s on WARP).
+  `rules_program` and `rules_membership` use a text that isn't Slang in place of the WGSL hook.
+
+**Where it differs from the plan**
+- The values buffer's generation is in the lists' signature, as the object buffer's is, not the bundle key:
+  the effect is the same.
+- The 70-edit test counts sessions rather than measuring the process's memory.
+

@@ -19,6 +19,12 @@ using litestl::util::Vector;
 struct ShaderCompiler::Impl {
   Slang::ComPtr<slang::IGlobalSession> global;
   Slang::ComPtr<slang::ISession> session;
+  Slang::ComPtr<slang::ISession> generated;
+
+  Slang::ComPtr<slang::ISession> &of(SessionKind kind)
+  {
+    return kind == SessionKind::Generated ? generated : session;
+  }
 };
 
 namespace {
@@ -351,7 +357,7 @@ Status ShaderCompiler::newSession(const Vector<string> &searchPaths)
   return Status();
 }
 
-Status ShaderCompiler::newSession(const Vector<const EmbeddedFiles *> &files)
+Status ShaderCompiler::newSession(const Vector<const EmbeddedFiles *> &files, SessionKind kind)
 {
   slang::TargetDesc target = {};
   target.format = SLANG_WGSL;
@@ -361,8 +367,9 @@ Status ShaderCompiler::newSession(const Vector<const EmbeddedFiles *> &files)
   desc.targets = &target;
   desc.targetCount = 1;
   desc.fileSystem = fs;
-  impl_->session = nullptr;
-  if (SLANG_FAILED(impl_->global->createSession(desc, impl_->session.writeRef()))) {
+  Slang::ComPtr<slang::ISession> &session = impl_->of(kind);
+  session = nullptr;
+  if (SLANG_FAILED(impl_->global->createSession(desc, session.writeRef()))) {
     return Status::error(StatusCode::Internal, "Slang made no session");
   }
   return Status();
@@ -458,10 +465,15 @@ Result<CompiledProgram> link(slang::ISession *session, slang::IModule *module, c
 } // namespace
 
 Result<CompiledProgram> ShaderCompiler::compileSource(const char *moduleName, const char *source,
-                                                      const Vector<const char *> &entryPoints, string *diagnostics)
+                                                      const Vector<const char *> &entryPoints, string *diagnostics,
+                                                      SessionKind kind)
 {
+  slang::ISession *session = impl_->of(kind);
+  if (session == nullptr) {
+    return Status::error(StatusCode::FailedPrecondition, "the shader compiler has no such session yet");
+  }
   Slang::ComPtr<slang::IBlob> diag;
-  slang::IModule *module = impl_->session->loadModuleFromSourceString(moduleName, moduleName, source, diag.writeRef());
+  slang::IModule *module = session->loadModuleFromSourceString(moduleName, moduleName, source, diag.writeRef());
   if (module == nullptr) {
     return Status::error(StatusCode::InvalidArgument,
                          string(moduleName) + ": loading failed\n" + blobText(diag).c_str());
@@ -469,7 +481,7 @@ Result<CompiledProgram> ShaderCompiler::compileSource(const char *moduleName, co
   if (diagnostics != nullptr && diag) {
     *diagnostics += blobText(diag);
   }
-  return link(impl_->session, module, moduleName, entryPoints, diagnostics);
+  return link(session, module, moduleName, entryPoints, diagnostics);
 }
 
 Result<CompiledProgram> ShaderCompiler::compileModule(const char *moduleName, const Vector<const char *> &entryPoints,

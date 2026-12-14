@@ -23,53 +23,6 @@ uint64_t bundleKey(uint64_t viewGeneration, int pipeline)
 
 /* ---- Programs and uniforms ---- */
 
-int Renderer::mainPipelineFor(uint32_t program, bool msaa)
-{
-  for (const Program &p : programs_) {
-    if (p.id == program && p.main >= 0) {
-      const int pipeline = msaa ? p.mainMsaa : p.main;
-      if (pipelines_.state(pipeline) == gpu::PipelineState::Ready) {
-        return pipeline;
-      }
-    }
-  }
-  return msaa ? mainMsaaPipeline_ : mainPipeline_;
-}
-
-void Renderer::checkPrograms(RenderCache &cache, FrameOutputs *out)
-{
-  for (const RenderCache::DrawList &l : cache.lists()) {
-    if (l.program == 0) {
-      continue;
-    }
-    const Program *p = nullptr;
-    for (const Program &have : programs_) {
-      p = have.id == l.program ? &have : p;
-    }
-    char buf[512];
-    if (p == nullptr) {
-      snprintf(buf, sizeof(buf), "Material program %u doesn't exist, so its objects are drawn with the fixed material.",
-               l.program);
-    }
-    else if (p->main < 0 || pipelines_.state(p->main) == gpu::PipelineState::Failed) {
-      snprintf(buf, sizeof(buf), "Material program %u failed, so its objects are drawn with the fixed material: %s",
-               l.program, p->main < 0 ? p->error.c_str() : pipelines_.error(p->main).c_str());
-    }
-    else if (pipelines_.state(p->main) == gpu::PipelineState::Pending) {
-      snprintf(buf, sizeof(buf),
-               "Material program %u isn't ready yet, so its objects are drawn with the fixed material.", l.program);
-      out->counts.programsPending++;
-      out->problems.append(string(buf));
-      continue;
-    }
-    else {
-      continue;
-    }
-    out->counts.programsFailed++;
-    out->problems.append(string(buf));
-  }
-}
-
 void Renderer::writeUniform(WGPUBuffer buffer, void *last, bool *valid, const void *data, size_t bytes,
                             FrameOutputs *out)
 {
@@ -104,7 +57,7 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
   WGPURenderBundleEncoder enc = wgpuDeviceCreateRenderBundleEncoder(device_.device(), &d);
   wgpuRenderBundleEncoderSetPipeline(enc, pipelines_.render(pipeline));
   wgpuRenderBundleEncoderSetBindGroup(enc, 0, kind == PassKind::Shadow ? shadowViewGroup_ : viewGroup_, 0, nullptr);
-  wgpuRenderBundleEncoderSetBindGroup(enc, 1, materialGroup_, 0, nullptr);
+  wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.valuesGroup(), 0, nullptr);
   wgpuRenderBundleEncoderSetBindGroup(enc, 2, cache.objectGroup(), 0, nullptr);
   for (const RenderCache::DrawItem &item : list.items) {
     const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
@@ -230,7 +183,9 @@ void Renderer::encodeMain(WGPUCommandEncoder enc, RenderCache &cache, const View
   /* The background, after the bundles (which leave the pass's state unset). */
   wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(msaa ? skyMsaaPipeline_ : skyPipeline_));
   wgpuRenderPassEncoderSetBindGroup(pass, 0, viewGroup_, 0, nullptr);
-  wgpuRenderPassEncoderSetBindGroup(pass, 1, materialGroup_, 0, nullptr);
+  if (cache.valuesGroup() != nullptr) {
+    wgpuRenderPassEncoderSetBindGroup(pass, 1, cache.valuesGroup(), 0, nullptr);
+  }
   if (cache.objectGroup() != nullptr) {
     wgpuRenderPassEncoderSetBindGroup(pass, 2, cache.objectGroup(), 0, nullptr);
   }

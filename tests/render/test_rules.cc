@@ -64,6 +64,15 @@ int objectIndex(const RenderWorld &w, uint32_t id)
   return -1;
 }
 
+/* A shader whose text isn't Slang: its program fails, and its objects draw with the fixed material. */
+int32_t failingShader(RenderWorld &w)
+{
+  RenderShader sh;
+  sh.source = "this isn't Slang";
+  w.shaders.append(sh);
+  return int32_t(w.shaders.size()) - 1;
+}
+
 bool idShown(const gpu::Readback &ids, uint32_t id)
 {
   for (size_t i = 0; i + 4 <= ids.data.size(); i += 4) {
@@ -212,9 +221,9 @@ void testMesh(Renderer &r)
 
 void testMembership(Renderer &r)
 {
-  /* Two lists: the metal box under a program the renderer doesn't have, drawn as the fixed material. */
+  /* Two lists: the metal box under a program that failed, drawn as the fixed material. */
   RenderWorld w = makeScene();
-  w.objects[objectIndex(w, 4)].material.program = 9;
+  w.objects[objectIndex(w, 4)].material.shader = failingShader(w);
   RenderCache cache(r.device());
   FrameOutputs first, added, removed;
   if (!draw(r, cache, w, settings(true), &first)) {
@@ -254,7 +263,7 @@ void testMembership(Renderer &r)
 void testGrow(Renderer &r)
 {
   RenderWorld w = makeScene();
-  w.objects[objectIndex(w, 4)].material.program = 9;
+  w.objects[objectIndex(w, 4)].material.shader = failingShader(w);
   RenderCache cache(r.device());
   FrameOutputs first, grown;
   if (!draw(r, cache, w, settings(), &first)) {
@@ -276,24 +285,28 @@ void testGrow(Renderer &r)
 
 void testProgram(Renderer &r)
 {
-  CHECK(r.addProgramForTest(7, "this isn't WGSL").ok());
-  CHECK(!r.addProgramForTest(7, "again").ok());
   RenderWorld w = makeScene();
-  w.objects[objectIndex(w, 2)].material.program = 7;
+  w.objects[objectIndex(w, 2)].material.shader = failingShader(w);
   RenderCache cache(r.device());
-  FrameOutputs out;
+  FrameOutputs out, again;
   if (!draw(r, cache, w, settings(), &out)) {
     return;
   }
   print("failed program", out.counts);
   CHECK(out.counts.programsFailed == 1 && out.counts.programsPending == 0 && out.problems.size() == 1);
+  CHECK(out.counts.programsCompiled == 1);
   if (out.problems.size() == 1) {
     printf("problem: \"%s\"\n", out.problems[0].c_str());
-    CHECK(strstr(out.problems[0].c_str(), "Material program 7 failed") != nullptr);
+    CHECK(strstr(out.problems[0].c_str(), "A material's program failed") != nullptr);
   }
-  /* Drawn with the fixed material, the rest unchanged: the image of the world with the box on program 0. */
+  /* The failure is kept by its text: the next frame doesn't compile it again. */
+  if (!draw(r, cache, w, settings(), &again)) {
+    return;
+  }
+  CHECK(again.counts.programsCompiled == 0 && again.counts.programsFailed == 1);
+  /* Drawn with the fixed material, the rest unchanged: the image of the world with the box on the fixed one. */
   RenderWorld fixed = w;
-  fixed.objects[objectIndex(fixed, 2)].material.program = 0;
+  fixed.objects[objectIndex(fixed, 2)].material.shader = -1;
   CHECK(asNew(r, fixed, settings(), out));
 }
 

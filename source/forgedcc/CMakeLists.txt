@@ -44,14 +44,15 @@ endif()
 
 # The renderer on the GPU (C2), with its shaders compiled into the binary.
 if(FORGEDCC_GPU)
-  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/passes.cc render/ibl.cc
+  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/passes.cc render/programs.cc render/ibl.cc
     render/output/files.cc render/output/png.cc)
   # stb_image_write (third_party/stb), vendored: its one translation unit has warnings off.
   target_include_directories(forgedcc_renderer PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
   set_source_files_properties(render/output/png.cc PROPERTIES COMPILE_OPTIONS "/W0;/WX-"
     COMPILE_DEFINITIONS "_CRT_SECURE_NO_WARNINGS")
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_shaders FILES render/shaders/brdf.slang
-    render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang render/shaders/post.slang
+    render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang
+    render/shaders/mesh_interface.slang render/shaders/post.slang
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang
     render/shaders/prefilter.slang)
   target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu)

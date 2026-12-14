@@ -1,45 +1,14 @@
 // The meshes' passes (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md): the vertex shader, and the
-// prepass's and the main pass's fragment shaders. Bindings by frequency: group 0 the view, group 1
-// the material (none for the fixed material), group 2 the objects.
-import frame;
-import lighting;
-
-[[vk::binding(0, 0)]] ConstantBuffer<ViewData> view;
-[[vk::binding(1, 0)]] Texture2D<float4> brdfLut;
-[[vk::binding(2, 0)]] SamplerState linearClamp;
-[[vk::binding(3, 0)]] DepthTexture2D shadowMap;
-[[vk::binding(4, 0)]] SamplerComparisonState shadowSampler;
-[[vk::binding(5, 0)]] TextureCube<float4> specularCube;    // GGX-prefiltered, a level per roughness
-[[vk::binding(6, 0)]] TextureCube<float4> environmentCube; // the environment itself, for the background
-[[vk::binding(0, 2)]] StructuredBuffer<ObjectData> objects;
-
-struct VertexIn
-{
-    float3 position : POSITION;
-    float3 normal : NORMAL;
-};
-
-struct VertexOut
-{
-    float4 clip : SV_Position;
-    float3 position : RELATIVE_POSITION;
-    float3 normal : NORMAL;
-    nointerpolation uint slot : SLOT;
-};
+// prepass's and the fixed material's fragment shaders. The bindings are mesh_interface.slang's.
+import mesh_interface;
 
 [shader("vertex")]
 VertexOut meshVertex(VertexIn i, uint instance : SV_InstanceID)
 {
-    ObjectData o = objects[instance];
-    float4 p = mul(o.model, float4(i.position, 1.0));
-    VertexOut r;
-    r.clip = mul(view.viewProj, p);
-    r.position = p.xyz;
-    r.normal = mul(o.normalMatrix, float4(i.normal, 0.0)).xyz;
-    r.slot = instance;
-    return r;
+    return transformVertex(i, instance);
 }
 
+// The fixed material: its values are the object's own.
 [shader("fragment")]
 float4 mainFragment(VertexOut i) : SV_Target
 {
@@ -51,9 +20,7 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = o.baseColorMetallic.a;
     s.roughness = o.emissionRoughness.a;
     s.emission = o.emissionRoughness.rgb * view.shading.x;
-    // Clamped below the half float's largest value (65504): a mirror-like metal's specular peak under a sun
-    // overflows it, and an infinity becomes NaN in the tone map (C3, the plan's §3.2).
-    return float4(min(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, specularCube, s), 65000.0), 1.0);
+    return shadeSurface(s);
 }
 
 // The background: one triangle over the image at depth 0 (the far plane, reversed), drawn after

@@ -73,7 +73,8 @@ const REQUIRED = ['host_litestl_werror', 'host_kits', 'napi_load', 'spike_napi',
   'render_lut', 'render_main', 'render_prepass', 'render_shadow', 'render_ibl_constant', 'render_ibl_image',
   'render_ibl_bright', 'render_msaa', 'render_aces', 'scene_match', 'scene_mirror', 'scene_dark', 'scene_camera_match', 'scene_camera_fallback', 'render_rules_unchanged',
   'render_rules_move', 'render_rules_camera', 'render_rules_mesh', 'render_rules_membership', 'render_rules_grow',
-  'render_rules_program', 'render_rules_destroy', 'environment_hdr', 'environment_sh', 'environment_fit', 'environment_prepare', 'test_dcc_build',
+  'render_rules_program', 'render_rules_destroy', 'render_programs_equal', 'render_programs_share',
+  'render_programs_values', 'render_programs_release', 'render_programs_sessions', 'environment_hdr', 'environment_sh', 'environment_fit', 'environment_prepare', 'test_dcc_build',
   'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
 
 const report = []
