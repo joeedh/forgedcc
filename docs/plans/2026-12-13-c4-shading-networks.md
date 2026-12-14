@@ -530,3 +530,15 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
 
 **Checked:** `forgedcc_smoke` passes in Debug and MSVC RelWithDebInfo, on WARP and the RTX 5050; MSVC without
 warnings.
+
+## For forge-planner (coredcc)
+
+- **testapp's `reset()` sometimes finds a foreign handle left over** (2026-12-14). In forgedcc's CI at coredcc
+  `75edc97`, `testapp_napi` failed in TA1's `beforeEach` before "reset() gives a fresh document":
+  `{foreignCountBetween: 1}` where 0 was expected. The test that ran just before it was "A1: a command that runs itself fails at the
+  nesting cap".
+  - It failed in all four runs of commit 95dc484 (run 49199565065, attempts 1 and 2, with and without coredcc's
+    own litestl). It passed on the commits before (49197151191) and after (49335111440), with the same pin.
+  - forgedcc's changes don't reach the test app (`coredcc_testapp.node` is coredcc's own), so it looks
+    intermittent, perhaps on when a handle from the nesting-cap test is freed.
+  - The logs are in the run's artifact `logs-native-clang-release` (`native-clang-release.xml`, line 1313).
