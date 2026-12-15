@@ -227,6 +227,10 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     parent or its data block, or it gets a bus notification; a Library epoch move no longer re-asks every object.
     A forgedcc type whose `read()` or `Spatial` answer depends on another block must notify or report through
     the Library. At that pin: run forgedcc's tests with `SceneSettings::auditLookups` on.
+  - **S2 landed in coredcc `f89289b`** (2026-12-14). Script-defined types set `BlockTypeInfo::askOnEpoch` and
+    are re-asked after any change. New `SceneSettings`: `patchLookups` (default on) and `auditLookups` (default
+    off; a patched lookup that differs from a full one is an Internal error). Adding, deleting and membership
+    changes still rebuild in full.
   - **S3:** evaluated places are stable. A deleted object leaves a vacant place (null handle, `member = false`,
     `EvalStatus::Vacant`) that may be reused; places are not in the scene's order; `changes.all` is set only after a
     compaction; `changes.places` may name a reused place. Readers to check (the plan's §4.3):
