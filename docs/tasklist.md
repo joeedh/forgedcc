@@ -246,6 +246,10 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     compaction; `changes.places` may name a reused place. Readers to check (the plan's §4.3):
     `kits/renderkit/src/blocks.cc:80`, `render/extract/extract.cc:165`, `lights.cc:49-61`, `camera.cc:76`, and
     `tests/render/test_extract.cc:154,226-228` (which assume places 0 and 1).
+  - **S3 is built but not merged** (2026-12-15): it waits for the owner's go-ahead in coredcc. Then
+    `test_extract.cc:154` and `:226` can't assume places 0 and 1, and the loop at `:400-415` must skip a vacant
+    place (null handle). Checked here: `extract.cc:202`, `lights.cc` and `blocks.cc`'s `evaluatedMember` test
+    `member` first, and `camera.cc` compares handles, so a vacant place is skipped.
 - **Kits (A1), coredcc `2f98aab`** (forge-planner, 2026-12-01; coredcc `docs/kits.md`, plan
   `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). In the pin since `b2b1d84` (2026-12-02); the host
   doesn't use kits yet. Nothing was needed to take the pin, since a host that isn't strict behaves as before.
