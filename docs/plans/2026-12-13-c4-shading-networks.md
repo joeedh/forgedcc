@@ -586,3 +586,4 @@ CI 49371611844: debug and MSVC green; native-clang-release failed only on coredc
     `UBERTOPO_COREDCC_TAG` `8f2ee35`.
   - forgedcc builds against UberTopo's litestl, so it gets the fix only once UberTopo moves. forgedcc then moves
     its UberTopo and coredcc pins together.
+  - **Done:** UberTopo `015b0b0` (ubertopo-1); forgedcc pinned it with coredcc `4bf9b13` on 2026-12-14.

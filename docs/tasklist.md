@@ -16,6 +16,15 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G5 built and pinned) | the owner answered its questions (2026-12-13); N1 to N5 done (2026-12-13), N6 and N7 (2026-12-14): C4 is built |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
+## UberTopo `015b0b0`, coredcc `4bf9b13`, litestl `20b5e1d` (pinned 2026-12-14)
+- litestl `20b5e1d` (PR #51): a foreignHandle call that runs out of stack leaves no handle. It fixes coredcc's
+  intermittent `testapp_napi` failure in forgedcc's CI (C4 plan, "For forge-planner").
+- Asked of ubertopo-1 (C4 plan, "For ubertopo"); UberTopo `015b0b0` moves only its litestl gitlink and
+  `UBERTOPO_COREDCC_TAG`, now `4bf9b13`, which coredcc's pin equals.
+- coredcc `75edc97` to `4bf9b13` (12 commits): relations S5, `DriverList::allLists` by type, the evaluator plan's S0
+  counters and benches, the litestl pin.
+- Checked: S3 native-clang-debug: 525 of 525, FP passed, coredcc clean. No forgedcc source changed.
+
 ## coredcc `75edc97` (pinned 2026-12-13, with C4's N3)
 - coredcc master with step 6's G5 (`valueParam`, the structure key, `values()`, `current`). UberTopo and litestl
   unchanged (`ed7bdea`, `319ba7d`); coredcc's own litestl gitlink is the same `319ba7d`.
@@ -204,12 +213,24 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `75edc97` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `ed7bdea`, `8f2ee35` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values) |
-| UberTopo | `ed7bdea` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
-| litestl | `319ba7d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
+| coredcc | `4bf9b13` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `015b0b0` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters |
+| UberTopo | `015b0b0` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
+| litestl | `20b5e1d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
+- **The evaluator's structural changes, S2 and S3** (coredcc-2 via forge-planner, 2026-12-14; coredcc
+  `docs/plans/2026-12-13-evaluator-structural-changes.md`). S0 and S1 change no behaviour (S0 is in the
+  `4bf9b13` pin). coredcc-2 will message when S2 and S3 reach coredcc master.
+  - **S2:** an object of a C++ type is asked again (`Transformable::read`, bounds) only when a change names it, its
+    parent or its data block, or it gets a bus notification; a Library epoch move no longer re-asks every object.
+    A forgedcc type whose `read()` or `Spatial` answer depends on another block must notify or report through
+    the Library. At that pin: run forgedcc's tests with `SceneSettings::auditLookups` on.
+  - **S3:** evaluated places are stable. A deleted object leaves a vacant place (null handle, `member = false`,
+    `EvalStatus::Vacant`) that may be reused; places are not in the scene's order; `changes.all` is set only after a
+    compaction; `changes.places` may name a reused place. Readers to check (the plan's §4.3):
+    `kits/renderkit/src/blocks.cc:80`, `render/extract/extract.cc:165`, `lights.cc:49-61`, `camera.cc:76`, and
+    `tests/render/test_extract.cc:154,226-228` (which assume places 0 and 1).
 - **Kits (A1), coredcc `2f98aab`** (forge-planner, 2026-12-01; coredcc `docs/kits.md`, plan
   `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). In the pin since `b2b1d84` (2026-12-02); the host
   doesn't use kits yet. Nothing was needed to take the pin, since a host that isn't strict behaves as before.
