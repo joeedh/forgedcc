@@ -583,6 +583,9 @@ CI 49371611844: debug and MSVC green; native-clang-release failed only on coredc
   - The case came with relations S5 (`95f836b`), in forgedcc's pin since `4bf9b13`, whose run passed. On a shared
     runner a growth bound on times this short may be too tight. The log is the run's artifact
     `logs-native-clang-release` (`native-clang-release.xml`, line 107).
+  - forge-planner (2026-12-15): routed to coredcc-2, who wrote the case. The bound is 64 × the 400 time + 2 ms
+    (39.74 ms), missed by 0.2 ms; both times are already the best of 8, so it can fail again on a slow runner and
+    a passing rerun doesn't show it fixed.
 
 ## For ubertopo
 
