@@ -577,6 +577,13 @@ CI 49371611844: debug and MSVC green; native-clang-release failed only on coredc
     intermittent, perhaps on when a handle from the nesting-cap test is freed.
   - The logs are in the run's artifact `logs-native-clang-release` (`native-clang-release.xml`, line 1313).
 
+- **`test_scene_growth` failed on a timing check** (2026-12-15). In forgedcc's CI at coredcc `6d29ef0`
+  (run 49487848038, native-clang-release; debug and MSVC passed), the case "a budget that drops as many deletions"
+  took 0.5897 ms at 400 and 39.93 ms at 6400, about 68 times for 16 times the objects.
+  - The case came with relations S5 (`95f836b`), in forgedcc's pin since `4bf9b13`, whose run passed. On a shared
+    runner a growth bound on times this short may be too tight. The log is the run's artifact
+    `logs-native-clang-release` (`native-clang-release.xml`, line 107).
+
 ## For ubertopo
 
 - **Please move UberTopo to coredcc `4bf9b13` and litestl `20b5e1d` (or later)** (2026-12-14).
