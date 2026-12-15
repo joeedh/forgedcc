@@ -9,6 +9,7 @@
 #include "coredcc/base/kit.h"
 #include "coredcc/bind/catalog.h"
 #include "coredcc/command/command.h"
+#include "coredcc/scene/scene_bvh.h"
 
 #include "ubertopo/dcc/complex_api.h"
 
@@ -50,6 +51,10 @@ void testKits()
   const Kit *render = kits.find("render");
   CHECK(render != nullptr && render->state() == KitState::Loaded);
   CHECK(kits.strict() && kits.unownedCount() == 0 && kits.validate().ok());
+#ifndef NDEBUG
+  /* Debug builds audit the scene's patched lookups (coredcc's evaluator plan, S2). */
+  CHECK(rt.ext<SceneSettings>().auditLookups);
+#endif
 
   /* Who owns what: the root struct is forgedcc's, the complex's commands UberTopo's, scenes coredcc's. */
   CHECK(ownedBy(kits.ownerOf<ApiRegistry>("forgedcc.Document"), "forgedcc"));

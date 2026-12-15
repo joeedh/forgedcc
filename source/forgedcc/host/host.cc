@@ -13,6 +13,7 @@
 #include "coredcc/scene/evaluated.h"
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/scene.h"
+#include "coredcc/scene/scene_bvh.h"
 #include "coredcc/tool/builtins.h"
 #include "coredcc/tool/manager.h"
 #include "coredcc/tool/settings.h"
@@ -125,6 +126,11 @@ Status registerHost(Runtime &rt, Root &root)
 /* Kits in dependency order, then strict: from here on a registration outside a kit is refused. */
 Context makeContext(Runtime &rt, Library &lib, Root &root)
 {
+#ifndef NDEBUG
+  /* Debug builds check each patched scene lookup against a full one, as coredcc's test documents do:
+   * a block whose answers change with nothing naming it fails with Internal. */
+  rt.ext<SceneSettings>().auditLookups = true;
+#endif
   ubertopo::topo::register_column_types(); /* process-wide, outside the Runtime's registries */
   CDCC_CHECK(rt.kits().add(dcc::ubertopo_kit()).ok(), "forgedcc: loading the kit ubertopo");
   CDCC_CHECK(rt.kits().add(renderkit::kit()).ok(), "forgedcc: loading the kit render");

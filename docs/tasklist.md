@@ -16,6 +16,16 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G5 built and pinned) | the owner answered its questions (2026-12-13); N1 to N5 done (2026-12-13), N6 and N7 (2026-12-14): C4 is built |
 | D1 | path.ux: model hook, drag signals, unit text | §12 | — | todo; not a design task ("Visual design" below) |
 
+## coredcc `6d29ef0` (pinned 2026-12-14, the evaluator's S2)
+- The owner asked for the pin and the audit (2026-12-14). UberTopo and litestl unchanged (`015b0b0`, `20b5e1d`);
+  coredcc's litestl gitlink is the same `20b5e1d`, and the pin contains UberTopo's `UBERTOPO_COREDCC_TAG`, `4bf9b13`.
+- S2: a C++ block type is asked for its bounds again only when a change names it (see "For the next coredcc pin").
+- forgedcc defines no `read()` or `Spatial` of its own; the only native bounds in its documents are UberTopo's
+  complex. Debug builds turn on `SceneSettings::auditLookups` in the host (`host.cc`'s `makeContext`) and in the
+  render kit's bare host, as coredcc's test documents do; `host_kits` checks it.
+- Checked: S3 native-clang-debug with the audit on: 526 of 526, FP passed, coredcc clean; MSVC RelWithDebInfo builds
+  forgedcc.node and the host, kit and extract tests without warnings. coredcc's CI on `6d29ef0` green (49482392183).
+
 ## UberTopo `015b0b0`, coredcc `4bf9b13`, litestl `20b5e1d` (pinned 2026-12-14)
 - litestl `20b5e1d` (PR #51): a foreignHandle call that runs out of stack leaves no handle. It fixes coredcc's
   intermittent `testapp_napi` failure in forgedcc's CI (C4 plan, "For forge-planner").
@@ -214,7 +224,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `4bf9b13` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `015b0b0` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters |
+| coredcc | `6d29ef0` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `015b0b0`, `4bf9b13` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters and S2 (lookups patched, `auditLookups`) |
 | UberTopo | `015b0b0` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
 | litestl | `20b5e1d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
@@ -227,7 +237,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     parent or its data block, or it gets a bus notification; a Library epoch move no longer re-asks every object.
     A forgedcc type whose `read()` or `Spatial` answer depends on another block must notify or report through
     the Library. At that pin: run forgedcc's tests with `SceneSettings::auditLookups` on.
-  - **S2 landed in coredcc `f89289b`** (2026-12-14). Script-defined types set `BlockTypeInfo::askOnEpoch` and
+  - **S2 landed in coredcc `f89289b`** (2026-12-14); pinned at `6d29ef0`, audit on in debug builds. Script-defined types set `BlockTypeInfo::askOnEpoch` and
     are re-asked after any change. New `SceneSettings`: `patchLookups` (default on) and `auditLookups` (default
     off; a patched lookup that differs from a full one is an Internal error). Adding, deleting and membership
     changes still rebuild in full.

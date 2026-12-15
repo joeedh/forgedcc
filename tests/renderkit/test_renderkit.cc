@@ -22,6 +22,7 @@
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/scene.h"
+#include "coredcc/scene/scene_bvh.h"
 
 #include <cmath>
 #include <cstdio>
@@ -86,6 +87,9 @@ struct Bare {
   /* The kits, in order, then strict; the Context's root is the kit `bare`'s. */
   Context load()
   {
+#ifndef NDEBUG
+    rt.ext<SceneSettings>().auditLookups = true; /* as forgedcc's host does in debug builds */
+#endif
     const Status added = rt.kits().add(renderkit::kit()).status();
     if (!added.ok()) {
       printf("the kit render: %s\n", added.message());
