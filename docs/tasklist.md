@@ -25,6 +25,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   render kit's bare host, as coredcc's test documents do; `host_kits` checks it.
 - Checked: S3 native-clang-debug with the audit on: 526 of 526, FP passed, coredcc clean; MSVC RelWithDebInfo builds
   forgedcc.node and the host, kit and extract tests without warnings. coredcc's CI on `6d29ef0` green (49482392183).
+  forgedcc's CI 49487848038 green on the second attempt; the first failed only coredcc's `test_scene_growth`, a
+  timing bound (C4 plan, "For forge-planner").
 
 ## UberTopo `015b0b0`, coredcc `4bf9b13`, litestl `20b5e1d` (pinned 2026-12-14)
 - litestl `20b5e1d` (PR #51): a foreignHandle call that runs out of stack leaves no handle. It fixes coredcc's
