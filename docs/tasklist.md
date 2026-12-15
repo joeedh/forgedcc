@@ -23,7 +23,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   `UBERTOPO_COREDCC_TAG`, now `4bf9b13`, which coredcc's pin equals.
 - coredcc `75edc97` to `4bf9b13` (12 commits): relations S5, `DriverList::allLists` by type, the evaluator plan's S0
   counters and benches, the litestl pin.
-- Checked: S3 native-clang-debug: 525 of 525, FP passed, coredcc clean. No forgedcc source changed.
+- Checked: S3 native-clang-debug: 525 of 525, FP passed, coredcc clean. No forgedcc source changed. CI 49460818515 green on all three
+  presets, `testapp_napi` included.
 
 ## coredcc `75edc97` (pinned 2026-12-13, with C4's N3)
 - coredcc master with step 6's G5 (`valueParam`, the structure key, `values()`, `current`). UberTopo and litestl
