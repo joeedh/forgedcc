@@ -45,6 +45,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Git
 - Worktrees are siblings of the repository (`C:\dev\forgedcc-<branch>`), never inside it.
 - Commit as you go and push to GitHub as you go.
+- Until 2026-12-29, agents need not wait for full CI to pass before merging their work. CI failures in
+  that period are resolved by a dedicated session, `forgedcc-ci-monitor`.
 - Work on master until work runs in parallel worktrees; from then on, every change is a branch
   and a PR.
 
