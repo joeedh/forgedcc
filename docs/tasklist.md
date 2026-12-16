@@ -16,6 +16,19 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G5 built and pinned) | the owner answered its questions (2026-12-13); N1 to N5 done (2026-12-13), N6 and N7 (2026-12-14): C4 is built |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; not a design task ("Visual design" below) |
 
+## coredcc `cfe8de1` (pinned 2026-12-16, the evaluator's S5)
+- S5 (`eb443be`): a patched step visits only the changed objects and their children; each object keeps its
+  children and its depth. `Scene::Changes::places` (JS `changedList`) is now parents first (depth order), not place
+  order: treat it as a set. forgedcc reads neither (searched outside `extern/`, 2026-12-16). S4 (the BVH's side list)
+  was skipped, so adding an object still rebuilds the BVH.
+- `02042d8`: nine more commands are `RerunSafe` (`core.element.applyDelta`, the graph removals, `core.block.detach`
+  and others), so a command without a redo slot may run them. It only allows what was refused; forgedcc names none.
+- The rest is docs, among them strategy §12's correction from D1 (`dcb96b6`). UberTopo and litestl unchanged
+  (`015b0b0`, `20b5e1d`), as is coredcc's litestl gitlink; the pin contains `UBERTOPO_COREDCC_TAG` (`4bf9b13`).
+- coredcc's CI on `cfe8de1` green on all seven jobs (49758375471).
+- Checked: S3 native-clang-debug: 528 of 528, FP passed, coredcc clean. MSVC RelWithDebInfo builds forgedcc.node
+  and the host, kit, extract and network tests without warnings. No forgedcc source changed.
+
 ## coredcc `e9735f2` (pinned 2026-12-15, the evaluator's S3)
 - S3 (`fdd16c8`): stable places. An object that leaves the scene leaves a vacant place (null handle,
   `member = false`, `EvalStatus::Vacant`); places aren't in the scene's order. Also `cd9c011`: `test_scene_growth`
@@ -241,7 +254,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `e9735f2` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `015b0b0`, `4bf9b13` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`) and S3 (stable places) |
+| coredcc | `cfe8de1` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `015b0b0`, `4bf9b13` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths) |
 | UberTopo | `015b0b0` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
 | litestl | `20b5e1d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
@@ -267,6 +280,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     `test_extract.cc:154` and `:226` can't assume places 0 and 1, and the loop at `:400-415` must skip a vacant
     place (null handle). Checked here: `extract.cc:202`, `lights.cc` and `blocks.cc`'s `evaluatedMember` test
     `member` first, and `camera.cc` compares handles, so a vacant place is skipped.
+  - **S5 pinned at `cfe8de1`** (forge-planner, 2026-12-16): `changes.places` in depth order. Nothing here reads it.
 - **Kits (A1), coredcc `2f98aab`** (forge-planner, 2026-12-01; coredcc `docs/kits.md`, plan
   `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). In the pin since `b2b1d84` (2026-12-02); the host
   doesn't use kits yet. Nothing was needed to take the pin, since a host that isn't strict behaves as before.
