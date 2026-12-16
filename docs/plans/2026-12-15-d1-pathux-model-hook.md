@@ -1,7 +1,8 @@
 # D1: a model hook, drag signals and unit text in path.ux
 
 - **Strategy:** §12 and §14, Track D step 1. The owner approved starting it on 2026-12-15.
-- **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Not implemented yet.
+- **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Steps 1 to 5 are done on
+  local branches, waiting for review ("Results" below). Nothing is pushed and no PR is open.
 - **Where the code goes:** path.ux, and its submodule path-controller. forgedcc gets this plan and a spike.
 - **Read at:** path.ux `18758e5a`, path-controller `801acab`, coredcc `02042d8`.
 
@@ -178,14 +179,20 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
 
 ## Steps
 1. **path-controller:** `path_model.ts`, the `DataAPI` overrides, exports. PR to `joeedh/path-controller`.
+   - Done: path-controller `7031179`, path.ux `4a2c0976` (the gitlink and the tests), both on `forgedcc/model-hook`.
+     The types aren't exported from the barrel yet.
 2. **path.ux, writes and drags:** runs to the model, no `DataPathSetOp`, `pathOwner`, `VectorPanel`, the modal fixes.
+   - Done: path.ux `84ffc2f0`.
 3. **path.ux, number text:** the two functions and their callers.
+   - Done: path.ux `e795e8d0`.
 4. **path.ux documentation:** a "Mounting a model" section in `documentation/controller.md`. PR to
    `joeedh/path.ux`; it names the path-controller PR, which merges first, and its gitlink moves to the merged commit
    after that.
+   - Written: path.ux `6d88855a`. The PRs are still to be opened.
 5. **Spike in forgedcc,** `spikes/d1-pathux/`: an adapter over a real `forgedcc.node`, driving path.ux's own
    widgets under Node (happy-dom). It records what one drag, one typed value and one Escape leave in coredcc's history, and times
    `describe`, `getValue` and `formatNumber`.
+   - Done: `adapter.ts`, `spike.ts`, and `run.mjs`, which bundles and runs them.
 
 ### Tests (path.ux, vitest)
 - **Mount:** resolve, get, set, describe, a missing path, a leading `/`, a name that only starts with the prefix
@@ -221,6 +228,62 @@ were not run together; step 5 does that.
   drag open. Errors are now converted, and the modal ends in a `finally`.
 - **Measured per call:** `get` 14 µs for a component and 24 µs for a vector, `meta` 12 µs, `formatUnit` 5 µs.
 - **Not settled:** the whole path from a widget to coredcc's history (step 5).
+
+## Results (2026-12-15)
+`spikes/d1-pathux` drives path.ux's own widgets at `6d88855a` against a real document. The addon was the native-msvc
+RelWithDebInfo build in forgedcc's main checkout, with that checkout's coredcc sources (`e9735f2`). happy-dom stands in
+for the browser, so layout and real pointer input weren't tested.
+
+### What an edit leaves in coredcc's history
+| Edit | Records |
+|---|---|
+| Drag location X in a vector panel | 1 |
+| The same drag, then Escape | 0, and the old value is back |
+| Press and release without moving | 0 |
+| Press an arrow | 1 |
+| Press an arrow and go on to drag | 1, and 0 with Escape |
+| Type "2 cm" into location Y, four keystrokes | 1, and the field shows "0.02 m" |
+| Type into location Y, then Escape | 1, whose value is the starting value |
+| Visit a field that shows 0.0123456 as "0.012 m" | 0, and the number keeps its digits |
+| Copy a component and paste it on an equal one | 0; the clipboard has "0.0123456 m" |
+| Drag a face weight (`ubertopo.complex.drag`) | 1, 0 with Escape, 0 without moving |
+| Undo during a face weight drag | 0, and the drag's end is harmless |
+| Drag a box's vertex (refused, `NonPlanarFace`) | 0, and the panel shows the document's value |
+| Pick an enum value, press an enum button, set or clear a flag, set a color | 1 each |
+| Open a color button's popup | 0 |
+
+path.ux's toolstack stayed empty throughout.
+
+### Cost, in microseconds per call
+| Call | Time |
+|---|---|
+| `describe`, not cached by the adapter | 8 |
+| `describe`, cached | 0.03 |
+| `getValue`, a vector and a component | 13 to 18, 7 to 12 |
+| `formatNumber` | 3.3 |
+| `parseNumber` | 9 |
+| `resolvePath` through the `DataAPI`, description cached | 0.7 |
+| `flushUpdate` of an idle slider | 19, with one cached `describe` and no other model call |
+| `flushUpdate` of an idle vector panel | 1280 under happy-dom, against 1260 on a struct path |
+
+### What it showed
+- **Escape after typing into a realtime field leaves a record that changes nothing.** The keystrokes were written
+  under one run, and Escape writes the old value under the same run. path.ux has no call that tells a model that a run
+  was cancelled, so the user has one undo that does nothing.
+- **A 32-bit value is written again when the same number is typed.** A face weight of 0.3 reads back as
+  0.30000001192092896, so the write isn't skipped and leaves a record. An adapter can compare in the property's own
+  precision.
+- **`undoId` is an id and not a count.** A cancelled gesture uses one up, so the spike counts records by undoing.
+
+### Where the code differs from the plan
+- **`PathModel` and `ModelPathInfo` aren't exported from `pathux`.** `tests/barrelSurface.test.ts` pins the barrel's
+  names in a fixture, which would have to be regenerated. They are imported from
+  `path-controller/controller/path_model` until that is decided.
+- **`DataAPI.setValue` has a fifth argument, `run`,** which is how a widget hands the model its run.
+- **`getValue` calls `describe` when the model returns undefined,** to tell a missing path from an undefined value.
+- **The release that ends an arrow press is heard on the window,** since the pointer may have left the slider by then.
+- **A host that assigned `beginInteractive` on its `DataAPI`,** without a mount, now hears vector components and arrow
+  presses too.
 
 ## Coordination
 - **pathux-uxmodel-designer** (2026-12-15) has nothing planned for these three. Its branch `owner-decisions` is
