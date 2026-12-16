@@ -19,7 +19,7 @@
   - *Authoring* one does need coredcc: parameters in a UI, undo, node graphs, user overrides, picking, overlays.
   - So UberTopo can own every procedural system and stay independent, if each system has a run part and an
     author part, in separate targets, and only the author part links coredcc.
-- **The graph evaluator lives in UberTopo** (decided). Two documents still say otherwise or leave it open (§3).
+- **The graph evaluator lives in UberTopo** (decided). UberTopo's DEC-025 still leaves it open (§3).
 - **Recommended with it:** coredcc's `GraphDef` is the graph that people edit, and a small bridge compiles it for
   UberTopo's evaluator.
   - coredcc can already edit, save and undo graphs that another program compiles. forgedcc's shading networks
@@ -58,7 +58,7 @@ The second and third rows are the reason to keep UberTopo independent.
 ## 3. UberTopo and the procedural systems
 
 ### What the documents say
-- **The strategy, §4:** procedural authoring is owned by "UberTopo, on coredcc's graph".
+- **The strategy, §4,** until coredcc `75e8436`: procedural authoring is owned by "UberTopo, on coredcc's graph".
 - **coredcc's architecture plan, §7:** `GraphDef` is serialized early "because ubertopo's procedural graphs need
   it".
 - **UberTopo's DEC-025 and OI-PC-5** (2026-12-05): where the evaluator lives is deferred, with litestl and
@@ -268,7 +268,7 @@ add another pin to move. Split the author side out when one of these happens:
 
 | # | What | Where | When |
 |---|---|---|---|
-| 1 | Record decision 2: close OI-PC-5 in UberTopo, and correct the strategy's §4 and §7. Decide the rest of §6 | UberTopo, coredcc | now |
+| 1 | Record decision 2: close OI-PC-5 in UberTopo (the strategy is corrected, coredcc `75e8436`). Decide the rest of §6 | UberTopo | now |
 | 2 | Write UberTopo's independence into its `CLAUDE.md`, with the rules in §3 | UberTopo | now |
 | 3 | The include scan, and a CI job that builds `dcc/` | UberTopo | now; small |
 | 4 | Operators as plain functions, with thin commands | UberTopo | with the first operator (Track B, step 4) |
@@ -311,9 +311,9 @@ generator graph, such as a road network, and not only a toy.
 ### For forge-planner
 Reviewed by forge-planner on 2026-12-16, at coredcc `363a85a`, by reading the code. Nothing here asks for a change to
 coredcc's code.
-1. **The strategy needs a correction,** since the owner decided where the evaluator lives. §4's table has procedural
-   authoring as "UberTopo, on coredcc's graph", and §7 step 5 says it "builds on coredcc's graph".
-   - Open: forge-planner will make it once the owner confirms the decision there.
+1. **The strategy needed a correction,** since the owner decided where the evaluator lives. §4's table had procedural
+   authoring as "UberTopo, on coredcc's graph", and §7 step 5 said it "builds on coredcc's graph".
+   - Done in coredcc `75e8436`, after the owner confirmed it there: §4, §7 step 5, and decision 10 in §16.
 2. **Is the bridge in §3 possible on `graph/` as it is?**
    - Yes, as far as reading shows: groups in a compiled kind, a script as a definition, a feedback pair, and stable
      node IDs. Its additions are in §3 and above.
