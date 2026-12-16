@@ -3,7 +3,9 @@
  * forgedcc::render's types, which are bound only with FORGEDCC_GPU and so are declared here.
  */
 import assert from 'node:assert/strict'
+import {appendFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
+import {beforeEach} from 'node:test'
 
 import {getBindingBackend} from '@litestl/typescript-runtime'
 
@@ -11,6 +13,16 @@ import * as cdcc from 'coredcc-script'
 import {Session, type Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
+
+/* Where each suite is, for run.mjs to print if it hangs. Written at once: node:test's own report of a case can
+ * stay unwritten while native code blocks the process. */
+const progress = (what: string) => {
+  const file = process.env.FORGEDCC_PROGRESS
+  if (file) appendFileSync(file, `${new Date().toISOString()} pid ${process.pid}: ${what}\n`)
+}
+progress('loading the addon')
+beforeEach((t) => progress(`case: ${'name' in t ? t.name : '?'}`))
+process.on('exit', () => progress('exiting'))
 
 export const addonPath = process.env.FORGEDCC_ADDON as string
 export const addon = createRequire(import.meta.url)(addonPath) as {kind: string; bindingKeys(): string[]}

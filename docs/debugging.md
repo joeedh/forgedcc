@@ -112,3 +112,20 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** an `@interpolate` error in a program's problem. Keep `VertexOut` inside entry
   points.
 
+
+### `forgedcc_smoke` times out at 300 s in CI, with nothing after "== suite" (open)
+- **Symptom:** CI run 49823850820 (`1d84feb`, 2026-12-16), native-msvc-release only: the test hit ctest's limit
+  and the log ends at `== suite`. It takes 24 to 36 s there otherwise, and the GPU tests beside it ran at their
+  usual speed, so it was stuck, not slow. The commit changed only docs and `spikes/`.
+- **Cause:** not known.
+  - 150 runs of the suite on the same pins (MSVC, 3 at a time on 4 cores, Windows 11) all finished.
+  - Every wait in `source/forgedcc/gpu` has a timeout, so it is below or outside our code: Dawn, WARP, Node, or
+    process exit (the process's renderer is never destroyed, so Dawn's device is live then).
+  - Node prints `network.test` before `smoke.test`, and neither was printed. So the network suite was stuck, or
+    the bundling just before it.
+- **Until it is found:** `tests/node/run.mjs` stops a stuck suite after 150 s (`FORGEDCC_SMOKE_LIMIT`), and a
+  stuck preparing step after 60 s. For the suite it prints the case each process was in, or "exiting", and writes
+  minidumps to `<out>/hang`, with the addon and its pdb.
+- **How to spot it next time:** "the suite is still running after 150 s" in the log. The dumps are in the run's
+  `logs-<preset>` artifact, under `<build>/tests/smoke/<config>/hang`: open them in Visual Studio and read the
+  threads' stacks.
