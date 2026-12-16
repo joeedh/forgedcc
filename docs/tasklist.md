@@ -289,6 +289,13 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     place (null handle). Checked here: `extract.cc:202`, `lights.cc` and `blocks.cc`'s `evaluatedMember` test
     `member` first, and `camera.cc` compares handles, so a vacant place is skipped.
   - **S5 pinned with `3253206`** (forge-planner, 2026-12-16): `changes.places` in depth order. Nothing here reads it.
+- **Re-runs discard after the exec, coredcc `6af67cd`** (forge-planner, 2026-12-16; CI green; not pinned). A command
+  without a `redo` slot is redone by running its exec again; the undone run's old sub-records are now discarded after
+  that exec, not before, and a discard's sticky error becomes a warning of the redo. RerunSafe's contract
+  (`command/command.h`) adds that discarding an undone run must not change the document. coredcc
+  `docs/plans/2026-12-02-rerun-determinism.md` §12, `docs/script-hosts.md`.
+  - Nothing to change here (checked 2026-12-16): every render kit command with a `discard` (camera, light, look_at,
+    material, network, slot) has a `redo` slot, so none is re-run, and forgedcc's scripts define no discard.
 - **Kits (A1), coredcc `2f98aab`** (forge-planner, 2026-12-01; coredcc `docs/kits.md`, plan
   `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). In the pin since `b2b1d84` (2026-12-02); the host
   doesn't use kits yet. Nothing was needed to take the pin, since a host that isn't strict behaves as before.
