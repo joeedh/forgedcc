@@ -16,7 +16,32 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G5 built and pinned) | the owner answered its questions (2026-12-13); N1 to N5 done (2026-12-13), N6 and N7 (2026-12-14): C4 is built |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with a path.ux fix still open: [path.ux#30](https://github.com/joeedh/path.ux/pull/30); not a design task ("Visual design" below) |
 
+## UberTopo `ad0a2a0`, coredcc `363a85a`, litestl `1bc7694` (pinned 2026-12-16)
+- Asked of ubertopo-1 ("For the next UberTopo pin"). UberTopo `ad0a2a0` moves its litestl gitlink to `1bc7694` and
+  `UBERTOPO_COREDCC_TAG` to `363a85a`, which coredcc's pin equals; coredcc's own litestl gitlink is `1bc7694` too.
+- coredcc `3253206` to `363a85a` (15 commits):
+  - `6af67cd`: a re-run keeps its old sub-commands until its exec is done ("For the next coredcc pin"; nothing to change
+    here). `42e8fae`: the evaluator plan's S6, a test that evaluations after a delete or reparent don't grow.
+  - `f7509bc` to `37a8248`: coredcc's own tests may link one shared library (`COREDCC_TEST_SHARED`), off when coredcc
+    is a subdirectory, so forgedcc's build stays static. `966ce8c`, `6a65373`: `Runtime::ext<T>()`'s tag and interface
+    descriptors are one per process (`litestl::util::typeKey<T>()`); forgedcc calls `ext<T>()` only through the API.
+- UberTopo `015b0b0` to `ad0a2a0` (6 commits): DEC-027 and its CLAUDE.md rules (the evaluator lives in UberTopo), the
+  `clang-cl-dbg` presets, and `UT_TESTS_SHARED`, off when UberTopo is a subdirectory. UberTopo's presets need CMake
+  3.27; forgedcc's own presets are used here. Its test executables compile litestl's `tests/no_dialogs.cc`.
+- litestl `20b5e1d` to `1bc7694` (PRs 52 and 53): statics that are one per process. Removed `task::detail::pool`,
+  `TypeKeyHolder`, `tl_in_pool_worker`, `tl_band_override`; forgedcc uses none of them.
+- Checked:
+  - S3 native-clang-debug, 2 jobs: 529 of 529, `testapp_napi` on its first pass; FP passed; coredcc clean. FP counts
+    180 litestl TUs (52 before), because every UberTopo test now compiles litestl's `tests/no_dialogs.cc`. The first
+    attempt stopped in the build when the machine ran out of memory (clang-cl "LLVM ERROR: out of memory").
+  - MSVC RelWithDebInfo builds forgedcc.node and the host, kit, extract and network tests with no warning from
+    forgedcc's files; only C4068 (pragma `STDC`) in litestl's `math/predicates/expansion.h`, as since `ed7bdea`.
+  - coredcc's CI on `363a85a` green on all seven jobs (49835663212). No forgedcc source changed.
+
 ## coredcc `3253206` (pinned 2026-12-16, the evaluator's S5 and `formatAs`)
+- **`testapp_napi` failed once at this pin, found later** (local S3, 2026-12-16): ta1's "a quit with an open document
+  and script commands is not a crash" got a null exit code. S3's retry with coredcc's own litestl passed, so the run
+  read as passed. Reported to forge-planner, 2026-12-16 ("Known failures elsewhere").
 - `3253206`, one commit past S5's `cfe8de1`: `formatValueAs(ctx, path, value)` (JS `formatAs`), text for a value
   that isn't written yet, in the scene's units. D1's adapter uses it for slider text (asked in the D1 plan, "For
   forge-planner"). coredcc's CI on `3253206` green on all seven jobs (49764484463).
@@ -233,6 +258,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
     them (checked 2026-12-16).
   - coredcc's own tests may link one shared library (`COREDCC_TEST_SHARED`), but that option is off when coredcc is
     a subdirectory, so builds through UberTopo and forgedcc stay static.
+  - Done in UberTopo `ad0a2a0` (ubertopo-1, 2026-12-16) and pinned: see "UberTopo `ad0a2a0`" above.
 - **For ubertopo-1 (2026-12-13): litestl to `319ba7d` or later.** The owner asked forgedcc to pin both latest masters
   (UberTopo `74c7864`, coredcc `8f2ee35`), but they need different litestl commits. coredcc master uses litestl's
   `io/record.h` and record values (its gitlink is `319ba7d`), while UberTopo master's gitlink is `e933bc5`. CI takes
@@ -273,9 +299,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `3253206` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` at `015b0b0`, `4bf9b13` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs` |
-| UberTopo | `015b0b0` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
-| litestl | `20b5e1d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
+| coredcc | `363a85a` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `ad0a2a0` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs` |
+| UberTopo | `ad0a2a0` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
+| litestl | `1bc7694` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
@@ -506,3 +532,13 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   coredcc is adding a crash report to its test support. A different failure: an abort (exit 3, stderr
   "allocation error of size …") is the loader fault above, fixed in coredcc `c78209c`. Meanwhile forgedcc runs it with `RUN_SERIAL` (root
   `CMakeLists.txt`). From coredcc `4283674` a crash prints its cause on stderr; send that stderr to forge-planner.
+- coredcc's `testapp_napi`, ta1's "a quit with an open document and script commands is not a crash": the app's exit
+  code was null instead of 0 (local S3, clang-cl Debug, coredcc `3253206`, litestl `20b5e1d`, 2026-12-16). Reported
+  to forge-planner: a hang at exit, older than the shared-library change. The harness (`apps/testapp/tests/harness.ts`,
+  `close()`) kills NW.js when it hasn't exited after `quit`, and a killed child exits with code null. From coredcc
+  `a9aea0f` it waits 15 s, prints "NW.js did not exit within 15 s of quit", writes `quit-timeout.txt` and keeps the
+  artifacts (under `apps/testapp/test-artifacts/`) without failing the test. On that line or that failure, send
+  forge-planner `quit-timeout.txt` and `app.log.stderr`. One of its hangs coincided with the machine running out of
+  memory (2026-12-16, 17:10 UTC). **S3 retries `testapp_napi` with coredcc's own litestl, and a pass there hides a first failure:**
+  read the line "without coredcc's own litestl: … fail" in every S3 log. The retry leaves that litestl initialized;
+  deinitialize it after (`git -C extern/coredcc submodule deinit extern/litestl`).
