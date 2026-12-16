@@ -1,8 +1,9 @@
 # D1: a model hook, drag signals and unit text in path.ux
 
 - **Strategy:** §12 and §14, Track D step 1. The owner approved starting it on 2026-12-15.
-- **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Steps 1 to 5 are done on
-  local branches, waiting for review ("Results" below). Nothing is pushed and no PR is open.
+- **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Steps 1 to 5 are done
+  ("Results" below). Open, not merged: [path-controller#4](https://github.com/joeedh/path-controller/pull/4), which merges first, then
+  [path.ux#29](https://github.com/joeedh/path.ux/pull/29).
 - **Where the code goes:** path.ux, and its submodule path-controller. forgedcc gets this plan and a spike.
 - **Read at:** path.ux `18758e5a`, path-controller `801acab`, coredcc `02042d8`.
 
@@ -180,7 +181,7 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
 ## Steps
 1. **path-controller:** `path_model.ts`, the `DataAPI` overrides, exports. PR to `joeedh/path-controller`.
    - Done: path-controller `7031179`, path.ux `4a2c0976` (the gitlink and the tests), both on `forgedcc/model-hook`.
-     The types aren't exported from the barrel yet.
+     The types are exported in path-controller `e6cc5b4` and path.ux `059eb970`.
 2. **path.ux, writes and drags:** runs to the model, no `DataPathSetOp`, `pathOwner`, `VectorPanel`, the modal fixes.
    - Done: path.ux `84ffc2f0`.
 3. **path.ux, number text:** the two functions and their callers.
@@ -188,7 +189,7 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
 4. **path.ux documentation:** a "Mounting a model" section in `documentation/controller.md`. PR to
    `joeedh/path.ux`; it names the path-controller PR, which merges first, and its gitlink moves to the merged commit
    after that.
-   - Written: path.ux `6d88855a`. The PRs are still to be opened.
+   - Written: path.ux `6d88855a`. The gitlink still has to move once the path-controller PR merges.
 5. **Spike in forgedcc,** `spikes/d1-pathux/`: an adapter over a real `forgedcc.node`, driving path.ux's own
    widgets under Node (happy-dom). It records what one drag, one typed value and one Escape leave in coredcc's history, and times
    `describe`, `getValue` and `formatNumber`.
@@ -276,9 +277,6 @@ path.ux's toolstack stayed empty throughout.
 - **`undoId` is an id and not a count.** A cancelled gesture uses one up, so the spike counts records by undoing.
 
 ### Where the code differs from the plan
-- **`PathModel` and `ModelPathInfo` aren't exported from `pathux`.** `tests/barrelSurface.test.ts` pins the barrel's
-  names in a fixture, which would have to be regenerated. They are imported from
-  `path-controller/controller/path_model` until that is decided.
 - **`DataAPI.setValue` has a fifth argument, `run`,** which is how a widget hands the model its run.
 - **`getValue` calls `describe` when the model returns undefined,** to tell a missing path from an undefined value.
 - **The release that ends an arrow press is heard on the window,** since the pointer may have left the slider by then.
