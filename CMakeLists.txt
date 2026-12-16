@@ -36,6 +36,7 @@ endif()
 
 # Here, not in a subproject: ctest reads the root's CTestTestfile.
 enable_testing()
+include(ForgedccTestPolicy)
 
 # Cache variables with FORCE: UberTopo (3.20) and litestl (3.15) run with CMP0126 OLD, so
 # their set(... CACHE ...) would drop a normal variable of ours on the first configure.
@@ -69,6 +70,9 @@ set(COREDCC_WERROR ON CACHE BOOL "" FORCE)
 unset(UBERTOPO_COREDCC_TAG CACHE)
 
 add_subdirectory(extern/UberTopo)
+# Tests compile only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake); UberTopo's tree holds coredcc's.
+forgedcc_apply_test_policy_to_tree(extern/UberTopo)
+forgedcc_apply_test_policy_to_tree(extern/coredcc)
 
 # Checks that the image is what the plan says it is.
 get_filename_component(_forgedcc_coredcc "${CMAKE_CURRENT_SOURCE_DIR}/extern/coredcc" ABSOLUTE)

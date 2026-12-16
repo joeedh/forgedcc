@@ -9,7 +9,8 @@
 //   run checks that the submodule's `git status` stays clean.
 // - Waits for 6 GB of free memory before building (other repositories build on this machine).
 // - Judges ctest's JUnit as coredcc's gate does: a test that didn't run is a failure, and the
-//   required tests must exist. Debug leaves out the label `long` (UberTopo's, too slow there).
+//   required tests must exist. Tests compile only in RelWithDebInfo (docs/plans/2026-12-16-tests-only-in-relwithdebinfo.md):
+//   the Debug preset builds and runs only DEBUG_TESTS (the write guard's death cases).
 // - The tests that use coredcc's own extern/litestl run first without it, and then, if they failed,
 //   again with it initialized at coredcc's gitlink. The report says which.
 import {spawnSync} from 'node:child_process'
@@ -65,6 +66,7 @@ const coredcc = path.join(root, 'extern', 'coredcc')
 /* Tests that used coredcc's own extern/litestl before coredcc d8eec30. If one fails, the run tries
  * it again with that litestl initialized, and the report says so. */
 const SECOND_LITESTL = ['host_litestl_werror', 'spike_napi', 'testapp_napi']
+const DEBUG_TESTS = ['test_dcc_guard']
 const REQUIRED = ['host_litestl_werror', 'host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 's2_wgsl', 's2_dawn', 's2_timing',
   'gpu_reflection', 'gpu_upload', 'gpu_mips', 'gpu_pipelines', 'gpu_ring',
   'render_world_mat4', 'render_world_bounds', 'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
@@ -171,8 +173,8 @@ const addon = path.join(buildDir, 'source', 'forgedcc', config, 'forgedcc.node')
 note(`forgedcc.node: ${existsSync(addon) ? `${(readFileSync(addon).length / 1024 ** 2).toFixed(1)} MB` : 'MISSING'}`)
 
 /* 1. Everything, with coredcc's own extern/litestl as the plan leaves it: uninitialized. */
-const exclude = config === 'Debug' ? ['-LE', 'long'] : []
-if (exclude.length) note('Debug: the label `long` is left out (UberTopo: test_daylit_road is near its limit in Debug)')
+const exclude = config === 'Debug' ? ['-R', `^(${DEBUG_TESTS.join('|')})$`] : []
+if (exclude.length) note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests compile only in RelWithDebInfo)`)
 const tests = ctest(path.join(out, `${preset}.xml`), exclude)
 const second = existsSync(path.join(coredcc, 'extern', 'litestl', 'CMakeLists.txt'))
 note(`coredcc's own extern/litestl: ${second ? 'initialized (a second checkout, not in the image)' : 'uninitialized'}`)
@@ -199,11 +201,10 @@ for (const [name, status] of tests) {
     tests.delete(name)
   } else if (status !== 'run') problems.push(`${name}: ${status === 'notrun' ? 'skipped, or could not run' : status}`)
 }
-const LONG = new Set(['test_dcc_random']) /* labelled long: left out in Debug */
 /* coredcc registers these only with COREDCC_WERROR. */
 if (/^COREDCC_WERROR:BOOL=ON$/m.test(readFileSync(path.join(buildDir, 'CMakeCache.txt'), 'utf8'))) REQUIRED.push('compile_fail_warning_probe', 'compile_ok_warning_probe', 'compile_fail_status_nodiscard', 'compile_ok_status_nodiscard')
 else note('COREDCC_WERROR is off: warning_probe and status_nodiscard are not registered')
-for (const name of REQUIRED) if (!tests.has(name) && !(exclude.length && LONG.has(name))) problems.push(`${name}: there is no such test`)
+for (const name of config === 'Debug' ? DEBUG_TESTS : REQUIRED) if (!tests.has(name)) problems.push(`${name}: there is no such test`)
 note(`tests: ${[...tests.values()].filter((s) => s === 'run').length} of ${tests.size} passed`)
 for (const [g, re] of Object.entries(groups)) {
   const names = [...tests.keys()].filter((n) => re.test(n))

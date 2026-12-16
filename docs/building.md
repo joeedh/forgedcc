@@ -22,13 +22,21 @@ Only Windows is built and tested so far. What the build is, and why: [S3](plans/
 `native-clang` (clang-cl) and `native-msvc`, Ninja Multi-Config, with `-debug` and `-release` (RelWithDebInfo)
 build and test presets. The build folder is `build/<configure preset>`.
 - Configure: `tools\devshell.cmd cmake --preset native-clang`
-- Build: `tools\devshell.cmd cmake --build build/native-clang --config Debug -j 4`. Keep `-j` modest: other
+- Build: `tools\devshell.cmd cmake --build build/native-clang --config RelWithDebInfo -j 4`. Keep `-j` modest: other
   repositories build on this machine.
+- **Tests compile only in RelWithDebInfo** (every preset; `cmake/ForgedccTestPolicy.cmake`; plan
+  `plans/2026-12-16-tests-only-in-relwithdebinfo.md`). `--config Debug` builds the libraries, `forgedcc.node` and
+  the exempt `test_dcc_guard` only. A test is built in Debug by naming it (`--config Debug --target <test>`).
+  `SceneSettings::auditLookups` is on in Debug builds of the host and is checked only by such a test.
+  - coredcc's and UberTopo's test and benchmark executables are left out of Debug by the root (a test executable
+    has a test of the same name; a `test_*` executable without one fails configure), until their own repositories
+    adopt the policy.
+  - The build folder's old Debug test output is not removed by this: delete `build/<preset>/**/Debug` once.
 - Only forgedcc.node: add `--target forgedcc_napi`. It is `build/native-clang/source/forgedcc/<config>/forgedcc.node`.
-- Test: `tools\devshell.cmd ctest --preset native-clang-debug`. One test: add `-R forgedcc_smoke`.
+- Test: `tools\devshell.cmd ctest --preset native-clang-release`. One test: add `-R forgedcc_smoke`. The
+  `-debug` test presets run only `test_dcc_guard`.
   - A `-R` pattern with `|` can't go through `devshell.cmd` (cmd.exe makes it a pipe). Run the `ctest.exe` beside
     the configured CMake directly, as `tools/s3.mjs` does.
-  - In Debug, leave out UberTopo's slow tests: `-LE long`.
 
 ## S3: the whole run
 `node tools/s3.mjs <preset> [--jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
@@ -49,7 +57,7 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
   OLD, which drops a parent's normal variable on the first configure.
 - Configuring stops if coredcc didn't come from `extern/coredcc`, or if `extern/coredcc` isn't at UberTopo's
   `UBERTOPO_COREDCC_TAG`. Move both together.
-- `LITESTL_WRITE_GUARD` is `AUTO`: on in Debug, off in RelWithDebInfo. `test_dcc_guard`'s death cases run in Debug.
+- `LITESTL_WRITE_GUARD` is `AUTO`: on in Debug, off in RelWithDebInfo. `test_dcc_guard`'s death cases run in Debug, the one test built there.
 - `COREDCC_WERROR` is on: coredcc's and forgedcc's targets build with `/W4 /WX`. coredcc marks litestl's include
   roots `SYSTEM` for its own targets (since coredcc `d8eec30`), although UberTopo's layout turns
   `COREDCC_LITESTL_SYSTEM` off.

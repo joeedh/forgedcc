@@ -3,7 +3,7 @@ find_program(FORGEDCC_NODE node REQUIRED)
 
 # forgedcc.node under plain Node, through coredcc's TS layer. Needs `npm ci` in tests/node,
 # or it exits 77 (not run), which tools/s3.mjs counts as a failure.
-add_test(NAME forgedcc_smoke
+forgedcc_add_test(NAME forgedcc_smoke
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
     --addon $<TARGET_FILE:forgedcc_napi>
     --out "${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>")
@@ -18,7 +18,7 @@ add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)
 coredcc_target_flags(forgedcc_host_tests)
 foreach(_case kits)
-  add_test(NAME host_${_case} COMMAND forgedcc_host_tests ${_case})
+  forgedcc_add_test(NAME host_${_case} COMMAND forgedcc_host_tests ${_case})
   set_tests_properties(host_${_case} PROPERTIES LABELS forgedcc TIMEOUT 60)
 endforeach()
 
@@ -27,13 +27,13 @@ add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc "${FORGEDCC_
 target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit)
 coredcc_target_flags(forgedcc_renderkit_tests)
 foreach(_case kit material discard save assign duplicate light camera network nodes newNetwork)
-  add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
+  forgedcc_add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
   set_tests_properties(renderkit_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
 endforeach()
 # Its sources include nothing of forgedcc or UberTopo; the planted directory proves the scan can fail.
-add_test(NAME renderkit_scan COMMAND "${CMAKE_COMMAND}" "-DDIR=${PROJECT_SOURCE_DIR}/kits/renderkit"
+forgedcc_add_test(NAME renderkit_scan COMMAND "${CMAKE_COMMAND}" "-DDIR=${PROJECT_SOURCE_DIR}/kits/renderkit"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/renderkit/scan_includes.cmake")
-add_test(NAME renderkit_scan_planted COMMAND "${CMAKE_COMMAND}" "-DDIR=${CMAKE_CURRENT_SOURCE_DIR}/renderkit/planted"
+forgedcc_add_test(NAME renderkit_scan_planted COMMAND "${CMAKE_COMMAND}" "-DDIR=${CMAKE_CURRENT_SOURCE_DIR}/renderkit/planted"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/renderkit/scan_includes.cmake")
 set_tests_properties(renderkit_scan renderkit_scan_planted PROPERTIES LABELS renderkit TIMEOUT 60)
 set_tests_properties(renderkit_scan_planted PROPERTIES WILL_FAIL TRUE)
@@ -43,7 +43,7 @@ add_executable(forgedcc_render_world_tests render/test_render_world.cc "${FORGED
 target_link_libraries(forgedcc_render_world_tests PRIVATE forgedcc_render)
 coredcc_target_flags(forgedcc_render_world_tests)
 foreach(_case mat4 bounds meshes validate view shadow frame)
-  add_test(NAME render_world_${_case} COMMAND forgedcc_render_world_tests ${_case})
+  forgedcc_add_test(NAME render_world_${_case} COMMAND forgedcc_render_world_tests ${_case})
   set_tests_properties(render_world_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
 
@@ -52,7 +52,7 @@ add_executable(forgedcc_extract_tests render/test_extract.cc "${FORGEDCC_NO_DIAL
 target_link_libraries(forgedcc_extract_tests PRIVATE forgedcc_host forgedcc_extract)
 coredcc_target_flags(forgedcc_extract_tests)
 foreach(_case mesh versions objects materials lights reading)
-  add_test(NAME render_extract_${_case} COMMAND forgedcc_extract_tests ${_case})
+  forgedcc_add_test(NAME render_extract_${_case} COMMAND forgedcc_extract_tests ${_case})
   set_tests_properties(render_extract_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
 
@@ -61,7 +61,7 @@ add_executable(forgedcc_environment_tests render/test_environment.cc "${FORGEDCC
 target_link_libraries(forgedcc_environment_tests PRIVATE forgedcc_render)
 coredcc_target_flags(forgedcc_environment_tests)
 foreach(_case hdr sh fit prepare)
-  add_test(NAME environment_${_case} COMMAND forgedcc_environment_tests ${_case})
+  forgedcc_add_test(NAME environment_${_case} COMMAND forgedcc_environment_tests ${_case})
   set_tests_properties(environment_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
 
@@ -75,8 +75,8 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_gpu_tests)
   forgedcc_gpu_runtime(forgedcc_gpu_tests)
   foreach(_case reflection upload mips pipelines ring)
-    add_test(NAME gpu_${_case} COMMAND forgedcc_gpu_tests ${_case} warp)
-    add_test(NAME gpu_${_case}_hw COMMAND forgedcc_gpu_tests ${_case} hardware)
+    forgedcc_add_test(NAME gpu_${_case} COMMAND forgedcc_gpu_tests ${_case} warp)
+    forgedcc_add_test(NAME gpu_${_case}_hw COMMAND forgedcc_gpu_tests ${_case} hardware)
     set_tests_properties(gpu_${_case} gpu_${_case}_hw PROPERTIES LABELS gpu TIMEOUT 120)
     set_tests_properties(gpu_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
@@ -95,8 +95,8 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback)
-    add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
-    add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
+    forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
+    forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
     set_tests_properties(scene_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
@@ -107,13 +107,13 @@ if(FORGEDCC_GPU)
   target_link_libraries(forgedcc_network_tests PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_network_tests)
   forgedcc_gpu_runtime(forgedcc_network_tests)
-  add_test(NAME network_compile COMMAND forgedcc_network_tests compile)
-  add_test(NAME network_kept COMMAND forgedcc_network_tests kept)
+  forgedcc_add_test(NAME network_compile COMMAND forgedcc_network_tests compile)
+  forgedcc_add_test(NAME network_kept COMMAND forgedcc_network_tests kept)
   set_tests_properties(network_compile network_kept PROPERTIES LABELS render TIMEOUT 60)
   foreach(_case equal clamped casts group black nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
     nodes_noise nodes_values nodes_mix)
-    add_test(NAME network_${_case} COMMAND forgedcc_network_tests ${_case} warp)
-    add_test(NAME network_${_case}_hw COMMAND forgedcc_network_tests ${_case} hardware)
+    forgedcc_add_test(NAME network_${_case} COMMAND forgedcc_network_tests ${_case} warp)
+    forgedcc_add_test(NAME network_${_case}_hw COMMAND forgedcc_network_tests ${_case} hardware)
     set_tests_properties(network_${_case} network_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
     set_tests_properties(network_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
@@ -125,9 +125,14 @@ if(FORGEDCC_GPU)
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
     programs_equal programs_share programs_values programs_release programs_sessions)
-    add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
-    add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
+    forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
+    forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
     set_tests_properties(render_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
 endif()
+
+# Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
+forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
+  forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
+  forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times)

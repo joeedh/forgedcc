@@ -44,9 +44,9 @@
       "output": {"outputOnFailure": true},
       "execution": {"noTestsAction": "error", "jobs": 4}
     },
-    {"name": "native-clang-debug", "inherits": "test-base", "configurePreset": "native-clang", "configuration": "Debug"},
+    {"name": "native-clang-debug", "inherits": "test-base", "configurePreset": "native-clang", "configuration": "Debug", "filter": {"include": {"name": "^test_dcc_guard$"}}},
     {"name": "native-clang-release", "inherits": "test-base", "configurePreset": "native-clang", "configuration": "RelWithDebInfo"},
-    {"name": "native-msvc-debug", "inherits": "test-base", "configurePreset": "native-msvc", "configuration": "Debug"},
+    {"name": "native-msvc-debug", "inherits": "test-base", "configurePreset": "native-msvc", "configuration": "Debug", "filter": {"include": {"name": "^test_dcc_guard$"}}},
     {"name": "native-msvc-release", "inherits": "test-base", "configurePreset": "native-msvc", "configuration": "RelWithDebInfo"}
   ]
 }
