@@ -222,6 +222,17 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
+- **For ubertopo-1 (2026-12-16): litestl to `1bc7694` or later, and coredcc to `363a85a`.** coredcc master
+  `363a85a` (CI green, 49835663212) needs litestl at or past `1bc7694` (litestl PRs 52 and 53); its own gitlink is
+  `1bc7694`. UberTopo master `015b0b0` has litestl `20b5e1d`, and forgedcc takes its one litestl from UberTopo's
+  gitlink, so forgedcc can't pin coredcc past `3253206` until UberTopo moves.
+  - Asked: move `source/litestl` to `1bc7694` or later. If UberTopo's dcc tests pass with coredcc `363a85a`, move
+    `UBERTOPO_COREDCC_TAG` to it too. forgedcc pins both once that's on origin.
+  - What litestl removed (forge-planner, 2026-12-16): `task::detail::pool` (now `detail::global_pool()`),
+    `TypeKeyHolder`, the variables `tl_in_pool_worker` and `tl_band_override` (now functions). forgedcc uses none of
+    them (checked 2026-12-16).
+  - coredcc's own tests may link one shared library (`COREDCC_TEST_SHARED`), but that option is off when coredcc is
+    a subdirectory, so builds through UberTopo and forgedcc stay static.
 - **For ubertopo-1 (2026-12-13): litestl to `319ba7d` or later.** The owner asked forgedcc to pin both latest masters
   (UberTopo `74c7864`, coredcc `8f2ee35`), but they need different litestl commits. coredcc master uses litestl's
   `io/record.h` and record values (its gitlink is `319ba7d`), while UberTopo master's gitlink is `e933bc5`. CI takes
