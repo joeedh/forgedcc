@@ -124,7 +124,9 @@ graphs of it and never evaluates them. forgedcc's `render.shader` is one.
         | the run side's op table            | coredcc in the process
 ```
 
-**The bridge translates each definition by itself,** through `GraphDef::forEachNode` and `forEachLink`. It doesn't
+**The bridge translates each definition by itself,** reading it through `GraphDef::topology()`. That gives one
+definition's nodes, sockets and working links as arrays, without expanding groups. It is cached, and rebuilt when the
+structure changes but not when a parameter does. `groupTarget(node)` gives a group's definition. The bridge doesn't
 use `flattenGraph`, which forgedcc's shader compiler does:
 - `flattenGraph` expands every group, but UberTopo's IR has groups, shares them between instances and builds
   element IDs from the instance path.
@@ -140,8 +142,16 @@ What this gives:
   should refuse `Ref` parameters.
 
 What it costs, or has to design:
-- **Feedback edges.** `GraphDef` refuses links that make a cycle. A feedback edge has to be a pair of nodes, one
-  that reads the state and one that writes it, which the bridge joins.
+- **Feedback edges.** `GraphDef::link` refuses to make a cycle. A feedback edge has to be a pair of nodes, one
+  that reads the state and one that writes it. A link from the first to the second joins them: it runs with the
+  data, so it is no cycle, and it survives copy and paste, where a node ID kept in a parameter would not.
+- **Invalid graphs.** coredcc leaves some checks to the evaluator, which never runs on a compiled kind. So the bridge
+  must reject:
+  - cycles, and a definition that contains itself, which `insertLink` and a file can both bring in;
+  - nodes of another kind, and nodes whose type isn't registered;
+  - links to sockets inside a group (`@<node>.<socket>`, `graph/interior.h`), which a program or a file can make.
+- **Broken links** stay in a definition and are ignored. `topology()` leaves them out and `diagnostics()` lists them,
+  so the bridge can report them.
 - **Script nodes.** A coredcc node type has fixed sockets and can't be removed, so a script can't be a node type
   of its own. A script can be a definition instead: the group interface is its signature, and its body is one node
   that holds the text. That fits the design, where a script and a group are interchangeable.
@@ -287,30 +297,35 @@ generator graph, such as a road network, and not only a toy.
 - The design says two group instances with equal inputs share a cache entry (§3.4), and also that every element's
   ID contains its instance path. Both can't be true of the same output. IDs could be relative inside a group and
   completed at its border.
-- A node's ID in a `GraphDef` is the natural source of the op-site ID. The plan should check that it stays the same
-  through undo, save, load and copying a group.
-- Dragging a parameter shouldn't translate the whole graph again on each tick. Parameters should be inputs of a run,
-  not part of the IR.
+- **The op-site ID** can be the path of group `NodeId`s from the root, then the node's own `NodeId`.
+  - These stay the same through undo, save, load and duplicating a definition. Pasted nodes get new ones.
+  - A `NodeId` is unique only within its definition, so the path is needed.
+  - The definition's `BlockId` must stay out of it: it changes when the definition is duplicated or appended to
+    another file.
+  - The ids are random, so two people who build the same graph by hand get different element IDs.
+- **The IR text** must be in a fixed order. `GraphDef::forEachLink` has none, and `linkAt` goes by link id.
+- **Dragging a parameter** shouldn't translate the whole graph again on each tick. Parameters should be inputs of a
+  run, not part of the IR. `structureVersion` doesn't move with a parameter, and `contentVersion` does, so the bridge
+  can tell the two kinds of edit apart.
 
 ### For forge-planner
-Sent on 2026-12-16 for review. Nothing here asks for a change to coredcc's code.
+Reviewed by forge-planner on 2026-12-16, at coredcc `363a85a`, by reading the code. Nothing here asks for a change to
+coredcc's code.
 1. **The strategy needs a correction,** since the owner decided where the evaluator lives. §4's table has procedural
-   authoring as "UberTopo, on coredcc's graph", and §7 step 5 says it "builds on coredcc's graph". The evaluator is
-   UberTopo's. That graphs are *edited* as `GraphDef` is still only recommended (decision 3).
-2. **Is the bridge in §3 possible on `graph/` as it is?** In particular:
-   - reading each definition through `forEachNode` and `forEachLink`, for a compiled kind with groups;
-   - a script as a definition whose interface is its signature, with a body of one node that has no links to
-     `graph.input`;
-   - a feedback edge as a pair of nodes;
-   - whether a `NodeId` stays the same through undo, save, load and copying a definition.
-3. **Is anything in §2 or §4 about coredcc wrong?** §4 recommends leaving coredcc as it is, and moving the kit
-   `render` into its repository once something outside forgedcc uses it.
+   authoring as "UberTopo, on coredcc's graph", and §7 step 5 says it "builds on coredcc's graph".
+   - Open: forge-planner will make it once the owner confirms the decision there.
+2. **Is the bridge in §3 possible on `graph/` as it is?**
+   - Yes, as far as reading shows: groups in a compiled kind, a script as a definition, a feedback pair, and stable
+     node IDs. Its additions are in §3 and above.
+   - Not checked: that `topology()` works for a compiled kind. The spike should.
+3. **Is anything in §2 or §4 about coredcc wrong?**
+   - No. It agrees with leaving coredcc as it is, and with when to move the kit `render`.
+   - For the build change in §4: coredcc master now needs litestl `1bc7694` or later, past the pin in this report.
 
 ## 8. What wasn't checked
 - Nothing was built. That the renderer links without UberTopo, and that forgedcc's root can add the three projects
   itself, are read from the CMake files.
-- The bridge is a design on paper. Reading definitions directly, scripts as definitions and feedback pairs follow
-  from coredcc's headers and haven't been tried.
+- The bridge is a design on paper. Two sessions read coredcc's code for it, and nobody has tried it.
 - UberTopo in Unreal is untested. coredcc's spike covered the Editor only, not a packaged build.
 - The scale figures come from UberTopo's research documents, not from measurements.
 
@@ -320,7 +335,7 @@ One test, 2026-12-16, by a fresh agent that had the draft and the code, and not 
 **Survived**
 - The kernel's independence, the untested adapter, the counts, and coredcc's limits and threading.
 - Splitting each procedural system into a run part and an author part.
-- `GraphDef` as a compiled kind: literals refused on payload sockets, cycles refused on links.
+- `GraphDef` as a compiled kind: literals refused on payload sockets, cycles refused by `link`.
 - A separate target for the network compiler, which includes no UberTopo header.
 
 **Broke, and what changed**
@@ -330,3 +345,5 @@ One test, 2026-12-16, by a fresh agent that had the draft and the code, and not 
   §1 now claims less, and the spike covers those cases.
 - **Scripts and input from the document** were missing. §3 now has both.
 - **The build order.** The draft moved the floating-point flags without saying that they must come first.
+- **After forge-planner's review:** the bridge reads `topology()`, not `forEachNode` and `forEachLink`, and has to
+  validate graphs itself.
