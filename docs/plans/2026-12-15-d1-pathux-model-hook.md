@@ -1,7 +1,7 @@
 # D1: a model hook, drag signals and unit text in path.ux
 
 - **Strategy:** §12 and §14, Track D step 1. The owner approved starting it on 2026-12-15.
-- **State:** draft, not pressure-tested.
+- **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Not implemented yet.
 - **Where the code goes:** path.ux, and its submodule path-controller. forgedcc gets this plan and a spike.
 - **Read at:** path.ux `18758e5a`, path-controller `801acab`, coredcc `02042d8`.
 
@@ -36,8 +36,9 @@ New file `controller/path_model.ts`; `DataAPI` gets thin overrides (`controller.
 ```ts
 /** What a model says of one path. */
 export interface ModelPathInfo {
+  /** May be kept and returned again, but widgets may call `setValue` on it. */
   prop: ToolProperty
-  /** The component, enum key or flag key that the path ends in. */
+  /** The path's last selector: a component as a number, an enum's or flag's key as a string. */
   subkey?: string | number
 }
 
@@ -47,12 +48,13 @@ export interface PathModel<CTX> {
   describe(ctx: CTX, path: string): ModelPathInfo | undefined
   getValue(ctx: CTX, path: string): unknown
   /** One undoable write. Writes with the same `run` are one user action. Copies `value`, which the widget
-   * keeps. Throws a DataPathError to refuse. */
+   * keeps. Clamps to its own range. Throws to refuse. */
   setValue(ctx: CTX, path: string, value: unknown, run?: string): void
   beginInteractive?(ctx: CTX, path: string): unknown
   endInteractive?(ctx: CTX, token: unknown, cancelled: boolean): void
-  /** `value`, which may not be written yet, as the text a user sees. Undefined: path.ux formats it. */
-  formatNumber?(ctx: CTX, path: string, value: number): string | undefined
+  /** `value`, which may not be written yet, as the text a user sees. `exact` keeps every digit, for the
+   * clipboard. Undefined: path.ux formats it. */
+  formatNumber?(ctx: CTX, path: string, value: number, opts?: {exact?: boolean}): string | undefined
   /** The number that typed text means. Undefined: path.ux parses it. NaN: it isn't one. */
   parseNumber?(ctx: CTX, path: string, text: string): number | undefined
 }
@@ -67,11 +69,18 @@ class DataAPI {
 
 - **The prefix** is one identifier. `mountModel` throws if it is mounted already or names a member of the root
   struct.
-- **`resolvePath`** builds the `ResolvePathResult` from `describe` and `getValue`, so a model never makes a
-  `DataPath` or a `DataStruct`. A thrown `DataPathError` becomes `lastResolveError`, as for other paths.
+- **`resolvePath`** builds the `ResolvePathResult` from `describe`, so a model never makes a `DataPath` or a
+  `DataStruct`. A thrown `DataPathError` becomes `lastResolveError`, as for other paths.
+  - `value` is read from the model only when something asks for it. If that read throws, it is undefined.
+  - A property without a `uiname` gets one from the path's last name, since path labels need it.
 - **`getValue`** goes straight to the model, without `describe`.
 - **`setValue`** goes to the model, then calls `notifyPathChange` with the full path.
+  - Anything the model throws comes out as a `DataPathError`, which widgets treat as a refusal. An error of another
+    kind (coredcc's `ScriptError`) is kept as its `cause`.
+  - `false` written to an enum key does nothing and doesn't reach the model. A row of enum buttons sends it for the
+    button that goes off, and coredcc refuses it.
 - **`getDescription` and `validPath`** work unchanged on top of those.
+- **A leading `/`** is stripped in all of these. The bare prefix is the model's path `""`.
 - **A `rootStruct` argument skips the mounts.** Mass-set filters pass an object as the context and a path relative
   to it.
 - **Selectors:** the model gets `location[0]` with a number, and `order[XYZ]` or `flags[KEY]` with a truth value.
@@ -79,23 +88,47 @@ class DataAPI {
 - **Mounting and unmounting** call `notifyPathChange()`, so watchers resolve again and widgets on a removed model
   disable.
 - **Changes made outside the widgets:** the host calls `api.notifyChange(prefix + "." + path)`, from coredcc's
-  `PathReader`. If a path's description changed, the host rebuilds the widget, as the spike did.
+  `PathReader`. If a path's description changed, or the scene's units did, the host rebuilds the widgets, as the
+  spike did.
+- **Mounted paths aren't polled,** unless a widget sets `pollDataPath` to true. The host notifies every change, and
+  polling would cost about 0.1 ms per slider per update (measured).
 
 ### 2. Undo belongs to the model
 - `setPathValue` and `setPathValueUndo` push no `DataPathSetOp` for a mounted path, whatever `useDataPathUndo`
   says. They call the model's `setValue` with the run id. The spike had to turn `useDataPathUndo` off on each widget.
-- **The run covers what has no drag signal:** typing into a realtime number field, the color picker, held arrow
-  keys. An adapter maps each new run to a `beginGesture` id and passes that to `set`.
+- **The run covers what has no drag signal:** typing into a realtime number field and the color picker. An adapter
+  maps each new run to a `beginGesture` id and passes that to `set`. A held arrow key stays one step per repeat, as it
+  is on path.ux's toolstack.
+- **Clicking back into a field while typing** continues the run. `headRunId` finds the last run in the toolstack
+  today, so for a mounted path it uses the last run written to that model. A run that outlives an undo is harmless:
+  coredcc folds a gesture only into the record at its history's head.
+- **A write that changes nothing is skipped,** compared component by component with the model's value. A press and
+  release on a vector slider would otherwise leave a record.
+- **A vector longer than the model's is cut to its length.** A color button writes four components to a three
+  component color, and coredcc refuses that.
+- **Opening a color button's popup writes nothing** on a mounted path. Today it writes the color back, with rounding
+  noise.
+- **`mass_set_path` is ignored** for a mounted path, and the widget's own value is written.
 - A refused write puts the model's value back into the widget (`refreshRefused`), as for read-only paths.
 - Joining the model's history with a toolstack's Ctrl+Z is the host's work (the facade in §12), not this plan's.
 
 ### 3. Drag signals
-- `DataAPI.beginInteractive` and `endInteractive` forward to the mounted model. The token remembers the model, so
-  a drag ends on the model it began on. After the end, `DataAPI` notifies the path, because a cancel changes values.
+- `beginPathInteractive` asks `ctx.api.modelOf` for the path first and calls that model's hooks. For any other path
+  it looks on `ctx.api`, as now. `DataAPI` itself gets no such methods, so a host that assigned them is unaffected.
+- The widget keeps the model, so a drag ends on the model it began on.
+- **After a cancelled end** the owner calls `refreshPathWatches`, which shows the model's value even if no change was
+  seen. Without it, a uniform slider dragged to 0 and cancelled left the panel at zero.
+- **If `beginInteractive` throws,** the drag goes on with ordinary writes, which share a run.
+- **The modal always ends.** A slider's `cancel` pops its modal and ends the drag in a `finally`.
+- **A press on a slider's arrow** begins the drag before the arrow's write, and the release ends it. Otherwise an
+  arrow press that becomes a drag is two records, and Escape keeps the first.
+- **A slider removed during a drag** closes its modal as well as ending the drag, when the model was told of the
+  drag. A `VectorPanel` rebuild removes its sliders, and the modal went on writing.
 - **`pathOwner`:** a new field on `UIBase`, `{widget, sub?}`, names the widget that writes for this one.
   `beginPathInteractive` uses the widget's own `datapath` if it has one, else it follows `pathOwner`.
-  - `VectorPanel` sets it on its sliders with `sub` `"[0]"`, `"[1]"` and so on, and on the uniform slider.
+  - `VectorPanel` sets it on its sliders with `sub` `"[0]"`, `"[1]"` and so on. The uniform slider gets `"[0]"`, for its text.
   - `SliderWithTextbox` sets it on its inner slider and text box with an empty `sub`.
+  - The lookup repeats until it finds a `datapath`, and joins the `sub`s: inner slider, `SliderWithTextbox`, panel.
   - The drag begins on the owner's path (`location`), since that is what the panel writes.
 - **Not the color picker.** Its drags are one record through the run. Escape there commits today, and changing that
   is a separate decision for path.ux.
@@ -103,13 +136,18 @@ class DataAPI {
 ### 4. Unit text
 - `pathNumberText` and `parsePathNumber`, in a new `scripts/core/base/ui_base_number_text.ts`, ask the model and
   fall back to `units`. The path they use is the widget's own, or its owner's path plus `sub`.
-- **Callers changed:** `NumSlider` (label, the text box it swaps in, paste), `SliderWithTextbox` (its text and what
-  is typed), `TextBox` (its text and what is typed), and the path label in `ui.ts`.
+- **Callers changed:** `NumSlider` (label, the text box it swaps in, copy, paste), `SliderWithTextbox` (its text and what
+  is typed), `TextBox` (its text and what is typed), and the path label in `ui.ts`, which
+  also formats a vector's component.
 - **What stays with path.ux:** integers shown in another radix, and `editAsBaseUnit`, which is ignored for
   text the model handles.
 - `units.isNumber` doesn't gate text that the model parses: the model decides what is a number.
-- **No rounding for such paths.** `writePlaces` returns undefined when the model has `formatNumber`. It would round
-  in path.ux's units, so 0.0125 m shown as "1.25 cm" would become 0.01 m.
+- **No rounding for such paths.** `writePlaces` returns undefined when the model formats the path's numbers. It would
+  round in path.ux's units, so 0.0125 m shown as "1.25 cm" would become 0.01 m.
+- **Text that wasn't edited isn't applied.** Leaving a field writes only if its text changed since the focus, and
+  Escape restores the starting number, not its text. Otherwise 0.0123456 m, shown as "1.235 cm", becomes 0.01235 m when
+  the field is only visited. This applies to text the model makes; other fields stay as they are.
+- **Copy** uses `formatNumber` with `exact`, so that pasting reads the same unit back.
 - **Labels are cached** on the widget by path, value and structure generation, because `_genLabel` runs on every
   update and redraw and the call crosses N-API.
 
@@ -122,27 +160,31 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
 | `getValue` | `get` |
 | `setValue` | `set(ctx, path, value, gesture)`, one `beginGesture` per run; `writeInteractive` during a drag |
 | `beginInteractive` | on a complex: `beginInteractive('ubertopo.complex.drag', {block})`; elsewhere a new gesture |
-| `endInteractive` | `commitInteractive` or `cancelInteractive`; for a gesture, nothing or `cancelGesture` |
-| `formatNumber` | `formatUnit(value, meta)` (see "For forge-planner") |
+| `endInteractive` | `commitInteractive`, or `cancelInteractive` if cancelled or nothing was written; for a gesture, nothing or `cancelGesture` |
+| `formatNumber` | `formatUnit(value, meta)`, with more precision for `exact` (see "For forge-planner") |
 | `parseNumber` | `parse(ctx, path, text)` |
 
+- **The complex's block** comes from `meta(path).canonical`, which starts with `@block(type, id)`.
+- **An undo during a complex drag** cancels the command, and later writes and the commit are refused. The adapter then
+  marks the drag dead, refuses its other writes and ignores its end.
+- **A refused tick is normal:** moving one vertex of a box is refused with `NonPlanarFace`.
+- **Kinds that `Container.prop` can't draw** (lists, bytes, pointers) come from `describe` as a read-only string.
+
 ## Not in this plan
-- **Mass set on a mounted path.** `resolveMassSetPaths` needs a `DataList`, so it reports an error, as it does for
-  any path that isn't one. Editing several objects at once needs its own design.
+- **Editing several objects at once** on a mounted path (`mass_set_path`). It needs its own design.
+- **Rich text, list boxes and the uxadapter** on a mounted path. They need a `DataList` or their own undo step.
 - **A path.ux submodule in forgedcc.** Nothing in forgedcc builds against path.ux until the window.
 - **Generated path types** for a mounted model. `KnownDataPath` accepts any string.
-- **Polling.** Widgets read their path on each update by default (`UIBase.dataPathPolling`), which is an N-API call
-  each. The spike measures it. An app can turn polling off today.
 
 ## Steps
 1. **path-controller:** `path_model.ts`, the `DataAPI` overrides, exports. PR to `joeedh/path-controller`.
-2. **path.ux, writes and drags:** runs to the model, no `DataPathSetOp`, `pathOwner`, `VectorPanel`.
+2. **path.ux, writes and drags:** runs to the model, no `DataPathSetOp`, `pathOwner`, `VectorPanel`, the modal fixes.
 3. **path.ux, number text:** the two functions and their callers.
 4. **path.ux documentation:** a "Mounting a model" section in `documentation/controller.md`. PR to
    `joeedh/path.ux`; it names the path-controller PR, which merges first, and its gitlink moves to the merged commit
    after that.
-5. **Spike in forgedcc,** `spikes/d1-pathux/`: an adapter over a real `forgedcc.node` and path.ux's `DataAPI` under
-   Node. It records what one drag, one typed value and one Escape leave in coredcc's history, and times
+5. **Spike in forgedcc,** `spikes/d1-pathux/`: an adapter over a real `forgedcc.node`, driving path.ux's own
+   widgets under Node (happy-dom). It records what one drag, one typed value and one Escape leave in coredcc's history, and times
    `describe`, `getValue` and `formatNumber`.
 
 ### Tests (path.ux, vitest)
@@ -154,20 +196,31 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
   cancelled after the start value is written. Unmounting during a drag ends it on the old model.
 - **Text:** "2 cm" typed into each kind of number widget, bad text, no rounding, one `formatNumber` call for
   repeated updates of an unchanged value.
+- **The pressure test's scenarios,** each as a test that fails without its change.
 - **Unchanged behavior:** the whole existing suite, with no test edited to pass.
 
-## Claims to test
-1. Every widget read and write of a path goes through `resolvePath`, `getValue`, `setValue` or `getDescription` of
-   `ctx.api`, or through `setPathValue` and `setPathValueUndo`.
-2. No widget that `Container.prop` can build uses `dpath`, `dstruct`, `obj` or `parent` of a resolve result in a way
-   that fails for a mounted path.
-3. All writes of a `VectorPanel` drag, the Escape write included, happen between begin and end.
-4. The run id changes exactly when a user action ends, also for the typed fields inside a `VectorPanel`.
-5. `pathOwner` can't name a stale widget after a rebuild.
-6. The callers in "Unit text" are all the places that turn a bound number into text or back.
-7. coredcc's `set` with a gesture, and `ubertopo.complex.drag`, accept what the adapter table sends them, whole
-   vectors included.
-8. A `DataAPI` without a mount behaves as before, also where a host assigned `beginInteractive` to it.
+## Pressure test (2026-12-15)
+A fresh agent got the plan and the code. It tried a rough version of the design in a copy of path.ux with a fake model
+(the existing suite passed on it, 3795 tests), and called a real `forgedcc.node` from Node. Widgets and real coredcc
+were not run together; step 5 does that.
+
+| Claim | Verdict | What changed |
+|---|---|---|
+| 1. Widgets use only the listed calls | survived for what `Container.prop` builds | rich text, list boxes and the uxadapter are out of scope |
+| 2. Resolve results work without a real struct | survived, with conditions | `uiname` is filled in; selector types are stated; the property may be mutated |
+| 3. A `VectorPanel` drag's writes are between begin and end | broke: an arrow press before a drag, a rebuild during one | begin at the press; a removed slider closes its modal |
+| 4. A run changes when an action ends | broke: clicking back into a field split it; it changes when the next action starts | the last run written to the model is kept |
+| 5. `pathOwner` can't be stale | survived | the lookup repeats and joins the `sub`s |
+| 6. The text callers are all listed | broke: copy, and component labels | both added |
+| 7. coredcc takes what the adapter sends | partly broke: clearing an enum key, four components for three, empty drags | `false` is dropped, vectors are cut, empty drags are cancelled |
+| 8. Nothing changes without a mount | survived; broke for a host with its own hooks beside a mount | `modelOf` is asked first, and `DataAPI` gets no hooks |
+| No rounding | broke: visiting a field rounded its value | text that wasn't edited isn't applied |
+| Polling can just be turned off | broke: describe and read calls remained | mounted paths aren't polled; `value` is read lazily |
+
+- **The most serious finding:** a model that throws anything but a `DataPathError` left the drag's modal up and the
+  drag open. Errors are now converted, and the modal ends in a `finally`.
+- **Measured per call:** `get` 14 µs for a component and 24 µs for a vector, `meta` 12 µs, `formatUnit` 5 µs.
+- **Not settled:** the whole path from a widget to coredcc's history (step 5).
 
 ## Coordination
 - **pathux-uxmodel-designer** (2026-12-15) has nothing planned for these three. Its branch `owner-decisions` is
