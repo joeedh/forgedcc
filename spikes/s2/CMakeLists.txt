@@ -12,7 +12,8 @@ coredcc_target_flags(s2_probe)
 forgedcc_gpu_runtime(s2_probe)
 # Step 1; steps 1 to 4 on WARP (and the GPU, where there is one); step 1 and the times, which
 # fail only on an error.
-add_test(NAME s2_wgsl COMMAND s2_probe wgsl)
-add_test(NAME s2_dawn COMMAND s2_probe dawn)
-add_test(NAME s2_timing COMMAND s2_probe timing)
+forgedcc_add_test(NAME s2_wgsl COMMAND s2_probe wgsl)
+forgedcc_add_test(NAME s2_dawn COMMAND s2_probe dawn)
+forgedcc_add_test(NAME s2_timing COMMAND s2_probe timing)
 set_tests_properties(s2_wgsl s2_dawn s2_timing PROPERTIES LABELS gpu)
+forgedcc_test_targets(s2_probe)
