@@ -180,16 +180,16 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
 
 ## Steps
 1. **path-controller:** `path_model.ts`, the `DataAPI` overrides, exports. PR to `joeedh/path-controller`.
-   - Done: path-controller `7031179`, path.ux `4a2c0976` (the gitlink and the tests), both on `forgedcc/model-hook`.
-     The types are exported in path-controller `e6cc5b4` and path.ux `059eb970`.
+   - Done: path-controller `b46e24a`, path.ux `5c0d803e` (the gitlink and the tests), both on `forgedcc/model-hook`.
+     The types are exported in path-controller `f54e0ba` and path.ux `59f6220f`.
 2. **path.ux, writes and drags:** runs to the model, no `DataPathSetOp`, `pathOwner`, `VectorPanel`, the modal fixes.
-   - Done: path.ux `84ffc2f0`.
+   - Done: path.ux `d6e01ec7`.
 3. **path.ux, number text:** the two functions and their callers.
-   - Done: path.ux `e795e8d0`.
+   - Done: path.ux `8da8bb28`.
 4. **path.ux documentation:** a "Mounting a model" section in `documentation/controller.md`. PR to
    `joeedh/path.ux`; it names the path-controller PR, which merges first, and its gitlink moves to the merged commit
    after that.
-   - Written: path.ux `6d88855a`. The gitlink still has to move once the path-controller PR merges.
+   - Written: path.ux `9a7aed3c`. The gitlink still has to move once the path-controller PR merges.
 5. **Spike in forgedcc,** `spikes/d1-pathux/`: an adapter over a real `forgedcc.node`, driving path.ux's own
    widgets under Node (happy-dom). It records what one drag, one typed value and one Escape leave in coredcc's history, and times
    `describe`, `getValue` and `formatNumber`.
@@ -231,7 +231,7 @@ were not run together; step 5 does that.
 - **Not settled:** the whole path from a widget to coredcc's history (step 5).
 
 ## Results (2026-12-15)
-`spikes/d1-pathux` drives path.ux's own widgets at `6d88855a` against a real document. The addon was the native-msvc
+`spikes/d1-pathux` drives path.ux's own widgets at `0b6900cf` against a real document. The addon was the native-msvc
 RelWithDebInfo build in forgedcc's main checkout, with that checkout's coredcc sources (`e9735f2`). happy-dom stands in
 for the browser, so layout and real pointer input weren't tested.
 
@@ -284,9 +284,9 @@ path.ux's toolstack stayed empty throughout.
   presses too.
 
 ## Coordination
-- **pathux-uxmodel-designer** (2026-12-15) has nothing planned for these three. Its branch `owner-decisions` is
-  changing `ui_textbox.ts`, `ui_base_datapath.ts`, `container_prop.ts` and `controller_abstract.ts`. D1 branches from
-  `origin/master` and rebases when that lands.
+- **pathux-uxmodel-designer** (2026-12-15) has nothing planned for these three. Its branch `owner-decisions`
+  landed on 2026-12-16, and both D1 branches are rebased onto it (path.ux `55b5496e`, path-controller `5a6a1a8`). The
+  undo counts in "Results" were the same afterwards; the times are from before the rebase.
 - No PR was open in path.ux or path-controller on 2026-12-15.
 
 ## For forge-planner
