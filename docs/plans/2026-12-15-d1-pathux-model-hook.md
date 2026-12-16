@@ -2,8 +2,8 @@
 
 - **Strategy:** §12 and §14, Track D step 1. The owner approved starting it on 2026-12-15.
 - **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Steps 1 to 5 are done
-  ("Results" below). [path-controller#4](https://github.com/joeedh/path-controller/pull/4) is merged (2026-12-16, `d22ba79`). Still open:
-  [path.ux#29](https://github.com/joeedh/path.ux/pull/29).
+  ("Results" below). [path-controller#4](https://github.com/joeedh/path-controller/pull/4) (`d22ba79`) and
+  [path.ux#29](https://github.com/joeedh/path.ux/pull/29) (`8d07f8bd`) are merged (2026-12-16).
 - **Where the code goes:** path.ux, and its submodule path-controller. forgedcc gets this plan and a spike.
 - **Read at:** path.ux `18758e5a`, path-controller `801acab`, coredcc `02042d8`.
 
@@ -180,16 +180,16 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
 
 ## Steps
 1. **path-controller:** `path_model.ts`, the `DataAPI` overrides, exports. PR to `joeedh/path-controller`.
-   - Done: path-controller `bdabd57`, path.ux `d79b1cc9` (the gitlink and the tests), the latter on `forgedcc/model-hook`.
-     The types are exported in path-controller `3e9167c` and path.ux `a84d6a27`.
+   - Done: path-controller `bdabd57`, path.ux `96585d69` (the gitlink and the tests).
+     The types are exported in path-controller `3e9167c` and path.ux `f8a3175a`.
 2. **path.ux, writes and drags:** runs to the model, no `DataPathSetOp`, `pathOwner`, `VectorPanel`, the modal fixes.
-   - Done: path.ux `98bbc539`.
+   - Done: path.ux `de0aa9f6`.
 3. **path.ux, number text:** the two functions and their callers.
-   - Done: path.ux `ae962759`.
+   - Done: path.ux `d40f4324`.
 4. **path.ux documentation:** a "Mounting a model" section in `documentation/controller.md`. PR to
    `joeedh/path.ux`; it names the path-controller PR, which merges first, and its gitlink moves to the merged commit
    after that.
-   - Written: path.ux `e2b81486`. The gitlink points at path-controller's merged `d22ba79`.
+   - Written: path.ux `28654484`. The gitlink points at path-controller's merged `d22ba79`.
 5. **Spike in forgedcc,** `spikes/d1-pathux/`: an adapter over a real `forgedcc.node`, driving path.ux's own
    widgets under Node (happy-dom). It records what one drag, one typed value and one Escape leave in coredcc's history, and times
    `describe`, `getValue` and `formatNumber`.
@@ -231,7 +231,7 @@ were not run together; step 5 does that.
 - **Not settled:** the whole path from a widget to coredcc's history (step 5).
 
 ## Results (2026-12-15)
-`spikes/d1-pathux` drives path.ux's own widgets at `6609cbb5` against a real document. The addon was the native-msvc
+`spikes/d1-pathux` drives path.ux's own widgets at `49113bdd` against a real document. The addon was the native-msvc
 RelWithDebInfo build in forgedcc's main checkout, with that checkout's coredcc sources (`e9735f2`). happy-dom stands in
 for the browser, so layout and real pointer input weren't tested.
 
