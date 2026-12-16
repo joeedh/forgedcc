@@ -13,6 +13,7 @@
 #include "coredcc/api/resolve.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
+#include "coredcc/lib/block_list.h"
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/scene.h"
@@ -144,15 +145,37 @@ void testVersions()
   CHECK(f.world.meshes[0].vertexCount() == 24 && f.world.meshes[0].validate().ok());
 }
 
+coredcc::BlockHandle objectNamed(const coredcc::Library &lib, const char *name)
+{
+  coredcc::BlockHandle found;
+  lib.forEach([&](coredcc::BlockHandle h, const coredcc::Datablock &d) {
+    if (d.type() == coredcc::TypeId::of(coredcc::kObjectType) && strcmp(d.name().c_str(), name) == 0) {
+      found = h;
+    }
+  });
+  return found;
+}
+
+/* An object's place among the scene's evaluated objects, or -1. Places aren't in the scene's order, and a vacant
+ * one has a null handle (coredcc's evaluator plan, S3). */
+int placeOf(const coredcc::Scene &scene, coredcc::BlockHandle object)
+{
+  for (int i = 0; i < int(scene.evaluatedObjects().size()); i++) {
+    if (object && scene.evaluatedObjects()[i] == object) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 void testObjects()
 {
   Fixture f;
   if (!checkOk(addBox(f.host, "a", 1.0), "adding a") || !f.extract()) {
     return;
   }
-  const coredcc::BlockHandle a = f.host.context().library() != nullptr
-                                     ? coredcc::activeScene(f.host.context())->evaluatedObjects()[0]
-                                     : coredcc::BlockHandle();
+  const coredcc::BlockHandle a = objectNamed(*f.host.context().library(), "a");
+  CHECK(a && placeOf(*coredcc::activeScene(f.host.context()), a) >= 0);
   CHECK(f.extractor.objectOf(1) == a && f.world.objects[0].source == a.computeHash());
   /* A second object: a new id, and the first keeps its own. */
   if (!checkOk(addBox(f.host, "b", 1.0), "adding b") || !f.extract()) {
@@ -179,6 +202,33 @@ void testObjects()
   CHECK(f.world.objects.size() == 2 && f.world.meshes.size() == 2 && f.counts.meshesBuilt == 1);
   CHECK(f.extractor.objectOf(1) == a && f.extractor.objectOf(3) == coredcc::BlockHandle());
   CHECK(f.world.validate().ok());
+
+  /* Deleted: its place is vacant (coredcc's evaluator plan, S3) and skipped; b keeps its id. A new object may take
+   * the place and gets a new id. */
+  coredcc::Context &ctx = f.host.context();
+  const coredcc::BlockId idA = ctx.library()->get(a)->id();
+  const coredcc::CommandDef *del = ctx.runtime().ext<coredcc::CommandRegistry>().find(coredcc::kDeleteObjectCommand);
+  coredcc::PropertyBag in = del->newInputs();
+  if (!checkOk(in.set("objects", coredcc::blockList(std::span<const coredcc::BlockId>(&idA, 1))), "the objects") ||
+      !checkOk(ctx.executor()->run(ctx, *del, std::move(in)).status(), "deleting a") || !f.extract()) {
+    return;
+  }
+  const coredcc::Scene &scene = *coredcc::activeScene(ctx);
+  int vacant = 0;
+  for (int i = 0; i < int(scene.evaluatedObjects().size()); i++) {
+    vacant += !scene.evaluatedObjects()[i] && !scene.results()[size_t(i)].member ? 1 : 0;
+  }
+  printf("after a delete: %d places, %d vacant\n", int(scene.evaluatedObjects().size()), vacant);
+  CHECK(f.world.objects.size() == 1 && f.world.objects[0].id == 2 && f.world.meshes.size() == 1);
+  if (!checkOk(addBox(f.host, "c", 1.0), "adding c") || !f.extract()) {
+    return;
+  }
+  bool b = false, c = false;
+  for (const RenderObject &o : f.world.objects) {
+    b = b || o.id == 2;
+    c = c || (o.id == 3 && f.extractor.objectOf(3) == objectNamed(*ctx.library(), "c"));
+  }
+  CHECK(f.world.objects.size() == 2 && b && c && f.world.validate().ok());
 }
 
 /* Runs `id` with pointer inputs, each a block or null. */
@@ -223,31 +273,45 @@ void testMaterials()
     return;
   }
   const coredcc::Scene *scene = coredcc::activeScene(ctx);
-  const coredcc::BlockHandle objA = scene->evaluatedObjects()[0];
-  const coredcc::BlockHandle dataA = scene->results()[0].data;
-  const coredcc::BlockHandle dataB = scene->results()[1].data;
-  auto drawn = [&](int i) { return f.world.objects[i].material; };
+  const coredcc::BlockHandle objA = objectNamed(lib, "a"), objB = objectNamed(lib, "b");
+  const int placeA = placeOf(*scene, objA), placeB = placeOf(*scene, objB);
+  CHECK(placeA >= 0 && placeB >= 0);
+  if (placeA < 0 || placeB < 0) {
+    return;
+  }
+  const coredcc::BlockHandle dataA = scene->results()[size_t(placeA)].data;
+  const coredcc::BlockHandle dataB = scene->results()[size_t(placeB)].data;
+  /* The drawn object whose source is `object`; the world's order isn't the scene's. */
+  auto drawn = [&](coredcc::BlockHandle object) {
+    for (const RenderObject &o : f.world.objects) {
+      if (o.source == object.computeHash()) {
+        return o.material;
+      }
+    }
+    check(false, "the object was drawn", __LINE__);
+    return RenderMaterial();
+  };
   /* Nothing assigned: C2's fixed material, which is the kit's default. */
-  CHECK(drawn(0).baseColor[0] == 0.8f && drawn(0).metallic == 0.0f && drawn(0).roughness == 0.5f);
+  CHECK(drawn(objA).baseColor[0] == 0.8f && drawn(objA).metallic == 0.0f && drawn(objA).roughness == 0.5f);
 
   /* A's mesh is red; B has nothing; A's own slot then wins with steel; emptied, A's mesh shows through. */
   checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", dataA}, {"material", red}}), "Red on a's mesh");
   if (!f.extract()) {
     return;
   }
-  CHECK(drawn(0).baseColor[0] == 1.0f && drawn(0).baseColor[1] == 0.0f && drawn(1).baseColor[0] == 0.8f);
+  CHECK(drawn(objA).baseColor[0] == 1.0f && drawn(objA).baseColor[1] == 0.0f && drawn(objB).baseColor[0] == 0.8f);
   checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", objA}, {"material", steel}}), "Steel on a");
   checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", dataB}, {"material", red}}), "Red on b's mesh");
   if (!f.extract()) {
     return;
   }
-  CHECK(drawn(0).metallic == 1.0f && std::fabs(drawn(0).roughness - 0.2f) < 1e-6f && drawn(1).baseColor[0] == 1.0f);
+  CHECK(drawn(objA).metallic == 1.0f && std::fabs(drawn(objA).roughness - 0.2f) < 1e-6f && drawn(objB).baseColor[0] == 1.0f);
   checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", objA}, {"material", coredcc::BlockHandle()}}),
           "emptying a's slot");
   if (!f.extract()) {
     return;
   }
-  CHECK(drawn(0).baseColor[0] == 1.0f && drawn(0).metallic == 0.0f);
+  CHECK(drawn(objA).baseColor[0] == 1.0f && drawn(objA).metallic == 0.0f);
 
   /* A value the datapath would never write, put in by hand: drawn as the default, and reported. */
   renderkit::Material *r = const_cast<renderkit::Material *>(renderkit::materialOf(lib, red));
@@ -259,7 +323,7 @@ void testMaterials()
   for (const litestl::util::string &w : f.counts.warnings) {
     printf("warning: %s\n", w.c_str());
   }
-  CHECK(drawn(0).roughness == 0.5f && drawn(0).metallic == 1.0f && f.counts.warnings.size() == 2);
+  CHECK(drawn(objA).roughness == 0.5f && drawn(objA).metallic == 1.0f && f.counts.warnings.size() == 2);
   CHECK(f.world.validate().ok());
   r->roughness = 0.5f;
   r->metallic = 0.0f;
@@ -272,26 +336,15 @@ void testMaterials()
     return;
   }
   /* The material keeps its nits; the world carries the exposure, which the GPU applies (C4 §6). */
-  const double exposed = double(drawn(0).emission[0]) * double(f.world.shading.exposure);
+  const double exposed = double(drawn(objA).emission[0]) * double(f.world.shading.exposure);
   printf("emission at EV100 15: %g\n", exposed);
   CHECK(std::fabs(exposed - 1.0) < 1e-5 && f.counts.warnings.size() == 0);
-  CHECK(drawn(0).emission[0] == float(1.2 * 32768.0));
+  CHECK(drawn(objA).emission[0] == float(1.2 * 32768.0));
 }
 
 } // namespace
 
 namespace {
-
-coredcc::BlockHandle objectNamed(const coredcc::Library &lib, const char *name)
-{
-  coredcc::BlockHandle found;
-  lib.forEach([&](coredcc::BlockHandle h, const coredcc::Datablock &d) {
-    if (d.type() == coredcc::TypeId::of(coredcc::kObjectType) && strcmp(d.name().c_str(), name) == 0) {
-      found = h;
-    }
-  });
-  return found;
-}
 
 bool invoked(Fixture &f, const char *text)
 {
@@ -398,6 +451,9 @@ void testReading()
   }
   const coredcc::Scene *scene = coredcc::activeScene(ctx);
   for (int i = 0; i < int(scene->evaluatedObjects().size()); i++) {
+    if (!scene->evaluatedObjects()[i]) {
+      continue; /* a vacant place */
+    }
     checkOk(runWith(ctx, renderkit::kAssignMaterialCommand, {{"target", scene->evaluatedObjects()[i]}, {"material", red}}),
             "assigning");
   }
