@@ -27,6 +27,9 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 - Checked: S3 native-clang-debug: 527 of 527, FP passed, coredcc clean; MSVC RelWithDebInfo builds forgedcc.node
   and the host, kit and extract tests without warnings, and the extract tests pass there. coredcc's CI on
   `e9735f2` green (49693443410).
+- forgedcc's CI 49697373972 on `63eccc7` (the pin and the object-delete test): green on all three presets, first
+  attempt. native-clang-release passed 545 of 545 (coredcc N-API 5 of 5), so `testapp_napi` and
+  `test_scene_growth`, which had failed there before, passed.
 
 ## coredcc `6d29ef0` (pinned 2026-12-14, the evaluator's S2)
 - The owner asked for the pin and the audit (2026-12-14). UberTopo and litestl unchanged (`015b0b0`, `20b5e1d`);
