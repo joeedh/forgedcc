@@ -1,6 +1,8 @@
 # Boundaries between litestl, coredcc, UberTopo and forgedcc
 
-- Date: 2026-12-16. Asked for by the owner. This is a report with recommendations. Nothing in it is decided.
+- Date: 2026-12-16. Asked for by the owner. This is a report with recommendations.
+- **Decided so far:** the graph evaluator lives in UberTopo (owner, 2026-12-16; §6, decision 2). The rest is
+  still a recommendation.
 - Read at: forgedcc `19c3e48`, UberTopo `015b0b0`, coredcc `3db6fda`, litestl `20b5e1d`.
 - Method: six agents surveyed the code and documents. The claims that the recommendations rest on were then
   checked in the source. Nothing was built for this report. §8 says what wasn't checked.
@@ -17,9 +19,9 @@
   - *Authoring* one does need coredcc: parameters in a UI, undo, node graphs, user overrides, picking, overlays.
   - So UberTopo can own every procedural system and stay independent, if each system has a run part and an
     author part, in separate targets, and only the author part links coredcc.
-- **The undecided question is where the graph evaluator lives, and it should be settled before that work
-  starts.** Two documents disagree (§3). Recommended: UberTopo gets its own evaluator, coredcc's `GraphDef` is
-  the graph that people edit, and a small bridge compiles one into the other.
+- **The graph evaluator lives in UberTopo** (decided). Two documents still say otherwise or leave it open (§3).
+- **Recommended with it:** coredcc's `GraphDef` is the graph that people edit, and a small bridge compiles it for
+  UberTopo's evaluator.
   - coredcc can already edit, save and undo graphs that another program compiles. forgedcc's shading networks
     use this. The rest of the bridge is unproven, so a spike comes first (§5, step 8).
 - **Four smaller faults need fixing.** None needs a new repository:
@@ -88,7 +90,8 @@ depend on it. The reasons are about how generators run, not where:
 | Node editing, groups, saving the graph | no | yes | coredcc `graph/` |
 | Undo, commands, picking, tools, overlays | no | yes | coredcc |
 
-### Where the evaluator could live
+### Where the evaluator lives
+The owner chose UberTopo on 2026-12-16. The comparison behind the recommendation:
 
 | | coredcc `graph/` | litestl | UberTopo |
 |---|---|---|---|
@@ -98,7 +101,7 @@ depend on it. The reasons are about how generators run, not where:
 | Cost of changing it | Disturbs an evaluator that drivers rely on | Every change is a litestl pin change for four repositories | Local |
 | Other users today | Scene drivers | None | — |
 
-**Recommended: UberTopo, in its own directory and target** (`source/ubertopo/proc/`, say), depending on litestl
+**UberTopo, in its own directory and target** (`source/ubertopo/proc/`, say), depending on litestl
 and `ident/` only. That is the rule OI-PC-5 already sets, so a later move to litestl stays cheap if a second
 user appears.
 
@@ -235,6 +238,15 @@ add another pin to move. Split the author side out when one of these happens:
 - **A rule for additions:** code goes into litestl when two repositories use it, or when it is a container, a
   number type or a platform wrapper. One user is a reason to keep it local, because each change there moves pins
   in four repositories.
+- **The constrained Delaunay triangulation stays in UberTopo** (`source/ubertopo/geom/cdt/`, about 890 lines). The
+  owner asked whether it should move to litestl or to a repository of its own. Recommended: neither, for now.
+  - litestl already has what is general in it, the exact predicates (`math/predicates`).
+  - UberTopo is its only user. It depends on UberTopo's coordinate types, polygon view and projected predicates
+    (`geom/coord.h` and `geom/predicates.h`, about 1,000 lines).
+  - It decides the exact triangles of every face, which is part of UberTopo's determinism contract.
+  - If a second user appears, move `triangulation.h` and `constrain.h` (about 610 lines, on plain 2D points) to
+    litestl behind a small traits parameter. `cdt.h`, which handles loops, holes and winding, stays.
+  - sculptcore is the likeliest second user. Its own `mesh/utils/delaunay.h` is unconstrained and tied to its mesh.
 - Rename `sculptcore::io` the next time sculptcore takes a new litestl.
 
 ### The kit `render`
@@ -246,7 +258,7 @@ add another pin to move. Split the author side out when one of these happens:
 
 | # | What | Where | When |
 |---|---|---|---|
-| 1 | Decide §6, and record it as a UberTopo decision. Correct the strategy's §4 ("on coredcc's graph") and OI-PC-5 | UberTopo, coredcc | now |
+| 1 | Record decision 2: close OI-PC-5 in UberTopo, and correct the strategy's §4 and §7. Decide the rest of §6 | UberTopo, coredcc | now |
 | 2 | Write UberTopo's independence into its `CLAUDE.md`, with the rules in §3 | UberTopo | now |
 | 3 | The include scan, and a CI job that builds `dcc/` | UberTopo | now; small |
 | 4 | Operators as plain functions, with thin commands | UberTopo | with the first operator (Track B, step 4) |
@@ -264,7 +276,9 @@ generator graph, such as a road network, and not only a toy.
 1. **Does running a generator have to work without coredcc?** Recommended: yes. Everything in §3 follows from it.
    If simulations and games will always load a coredcc document, then generators could use coredcc's properties
    directly and the op table isn't needed. The evaluator would still have to be separate, because of threads.
-2. **Does the evaluator live in UberTopo?** Recommended: yes, in its own target. This closes OI-PC-5.
+2. **Does the evaluator live in UberTopo?** Decided: yes (owner, 2026-12-16: "Having the evaluator in Ubertopo is a
+   good idea"). Its own target, depending on litestl and `ident/` only, is this report's reading. It answers
+   OI-PC-5.
 3. **Is coredcc's `GraphDef` the only graph that people edit?** Recommended: yes, as a compiled kind. The
    alternative is a second graph editor, format and undo in UberTopo.
 4. **Does UberTopo stay one repository?** Recommended: yes, until one of the events in §3 happens.
@@ -277,6 +291,20 @@ generator graph, such as a road network, and not only a toy.
   through undo, save, load and copying a group.
 - Dragging a parameter shouldn't translate the whole graph again on each tick. Parameters should be inputs of a run,
   not part of the IR.
+
+### For forge-planner
+Sent on 2026-12-16 for review. Nothing here asks for a change to coredcc's code.
+1. **The strategy needs a correction,** since the owner decided where the evaluator lives. §4's table has procedural
+   authoring as "UberTopo, on coredcc's graph", and §7 step 5 says it "builds on coredcc's graph". The evaluator is
+   UberTopo's. That graphs are *edited* as `GraphDef` is still only recommended (decision 3).
+2. **Is the bridge in §3 possible on `graph/` as it is?** In particular:
+   - reading each definition through `forEachNode` and `forEachLink`, for a compiled kind with groups;
+   - a script as a definition whose interface is its signature, with a body of one node that has no links to
+     `graph.input`;
+   - a feedback edge as a pair of nodes;
+   - whether a `NodeId` stays the same through undo, save, load and copying a definition.
+3. **Is anything in §2 or §4 about coredcc wrong?** §4 recommends leaving coredcc as it is, and moving the kit
+   `render` into its repository once something outside forgedcc uses it.
 
 ## 8. What wasn't checked
 - Nothing was built. That the renderer links without UberTopo, and that forgedcc's root can add the three projects
