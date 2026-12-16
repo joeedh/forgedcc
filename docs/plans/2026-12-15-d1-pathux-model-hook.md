@@ -3,7 +3,8 @@
 - **Strategy:** §12 and §14, Track D step 1. The owner approved starting it on 2026-12-15.
 - **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Steps 1 to 5 are done
   ("Results" below). [path-controller#4](https://github.com/joeedh/path-controller/pull/4) (`d22ba79`) and
-  [path.ux#29](https://github.com/joeedh/path.ux/pull/29) (`8d07f8bd`) are merged (2026-12-16).
+  [path.ux#29](https://github.com/joeedh/path.ux/pull/29) (`8d07f8bd`) are merged (2026-12-16). Numbers are in the
+  scene's units since coredcc `3253206` ("The scene's units" below), which also needs [path.ux#30](https://github.com/joeedh/path.ux/pull/30).
 - **Where the code goes:** path.ux, and its submodule path-controller. forgedcc gets this plan and a spike.
 - **Read at:** path.ux `18758e5a`, path-controller `801acab`, coredcc `02042d8`.
 
@@ -163,7 +164,7 @@ The adapter belongs to forgedcc's shell (milestone 4). The spike (step 5) has a 
 | `setValue` | `set(ctx, path, value, gesture)`, one `beginGesture` per run; `writeInteractive` during a drag |
 | `beginInteractive` | on a complex: `beginInteractive('ubertopo.complex.drag', {block})`; elsewhere a new gesture |
 | `endInteractive` | `commitInteractive`, or `cancelInteractive` if cancelled or nothing was written; for a gesture, nothing or `cancelGesture` |
-| `formatNumber` | `formatUnit(value, meta)`, with more precision for `exact` (see "For forge-planner") |
+| `formatNumber` | `formatAs(ctx, path, value)`; for `exact`, `formatUnit(value, meta)` with 15 places |
 | `parseNumber` | `parse(ctx, path, text)` |
 
 - **The complex's block** comes from `meta(path).canonical`, which starts with `@block(type, id)`.
@@ -276,6 +277,25 @@ path.ux's toolstack stayed empty throughout.
   precision.
 - **`undoId` is an id and not a count.** A cancelled gesture uses one up, so the spike counts records by undoing.
 
+### The scene's units (2026-12-16)
+The adapter's `formatNumber` now uses coredcc's `formatAs` (pinned at `3253206`). The spike sets the scene to centimeters
+while the property's own unit stays the meter. It ran on a native-msvc RelWithDebInfo addon at that pin and path.ux
+`197d0127` (path.ux#30's branch).
+
+| Edit with the scene in centimeters | Result |
+|---|---|
+| Change the unit | the text box shows "1.235 cm" and the slider "X: 1.235 cm" for 0.0123456 |
+| Drag a slider that writes only on release | it shows "X: 1.31 cm" before anything is written; 1 record |
+| Type "3" into location Y | 0.03 is stored; 1 record |
+| Copy a component and paste it on an equal one | 0 records, so the clipboard text kept every digit |
+
+- **The other edits leave the same records** as in the table above.
+- **path.ux needed a fix:** text boxes and path labels kept the old unit's text, since a watcher reports only changed
+  values. path.ux#30 fixes it, and without it the spike fails at the first row.
+- **The host must say when units change:** it watches `scene.units.lengthUnit` and calls `notifyChange()` with no path.
+- **Cost:** `formatNumber` took 9 to 10 µs, and 6.6 µs for `exact`, in a run where most other calls were about a third
+  to a half slower than in the table. path.ux caches the text, so an idle widget asks for none.
+
 ### Where the code differs from the plan
 - **`DataAPI.setValue` has a fifth argument, `run`,** which is how a widget hands the model its run.
 - **`getValue` calls `describe` when the model returns undefined,** to tell a missing path from an undefined value.
@@ -298,6 +318,6 @@ path.ux's toolstack stayed empty throughout.
   - A slider that writes only on release shows values the document doesn't have. Until there is a call for it, such a
     slider can show "2 cm" while `parse` reads a bare number as the scene's unit.
   - Proposed: `formatValueAs(ctx, path, value)`, the same as `formatValue` with the value given.
-  - **Built** (2026-12-16): coredcc `3253206`, in TypeScript `formatAs(ctx, path, value)`. forge-planner will say when its
-    CI has passed. Once forgedcc pins it, the adapter's `formatNumber` uses it instead of `formatUnit`. It has no
-    precision argument, so text with every digit (`exact`) still needs `formatUnit`.
+  - **Built** (2026-12-16): coredcc `3253206`, in TypeScript `formatAs(ctx, path, value)`. forgedcc
+    pins it, and the adapter's `formatNumber` uses it. It has no precision argument, so text with every digit (`exact`)
+    still uses `formatUnit`, whose text names its unit.

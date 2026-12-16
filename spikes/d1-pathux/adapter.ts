@@ -136,9 +136,9 @@ export class CoredccModel implements PathModel<never> {
   }
 
   formatNumber(_ctx: never, path: string, value: number, opts?: {exact?: boolean}): string {
-    const {meta} = this.look(path)
-    /* 15 places are the most coredcc writes. */
-    return cdcc.formatUnit(value, opts?.exact ? {...meta, precision: 15} : meta)
+    if (!opts?.exact) return cdcc.formatAs(this.ctx, path, value)
+    /* formatAs has no precision. 15 places are the most coredcc writes, and the text names its unit. */
+    return cdcc.formatUnit(value, {...this.look(path).meta, precision: 15})
   }
 
   parseNumber(_ctx: never, path: string, text: string): number {

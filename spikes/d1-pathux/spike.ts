@@ -41,6 +41,7 @@ const FLAGS = 'scene.objects[0].flags'
 const WEIGHT = 'complexes["b"].faces[2].weight'
 const VERTEX = 'complexes["b"].verts[0].co'
 const COLOR = 'materials["Red"].baseColor'
+const UNIT = 'scene.units.lengthUnit'
 
 const read = (path: string) => {
   const v = cdcc.get(ctx, path) as Any
@@ -89,14 +90,16 @@ const model = new CoredccModel(ctx)
 root.api.mountModel('doc', model)
 
 /** What a host does once per frame: coredcc's changes go to path.ux's watchers. */
-const watched = [LOCATION, MODE, FLAGS, WEIGHT, VERTEX, COLOR]
+const watched = [LOCATION, MODE, FLAGS, WEIGHT, VERTEX, COLOR, UNIT]
 const reader = new cdcc.PathReader(ctx, watched)
 reader.watch()
 function sync() {
   cdcc.flushChanges(ctx)
   for (const change of reader.takeChanges()) {
     if (change.metaChanged) model.forget()
-    root.api.notifyChange('doc.' + watched[change.index])
+    /* A unit changes the text of every number, so every widget hears of it. */
+    if (watched[change.index] === UNIT) root.api.notifyChange()
+    else root.api.notifyChange('doc.' + watched[change.index])
   }
 }
 
@@ -243,6 +246,41 @@ await edit('copy location X and paste it on Z', LOCATION, 0, () => {
   roller(panel.sliders[2]).clipboardPaste()
 })
 
+/* The scene shows centimeters, while the property's own unit stays the meter. */
+cdcc.set(ctx, UNIT, 'centimeter')
+await settle()
+panel.flushUpdate()
+await settle()
+print(`the scene in centimeters: the field shows ${JSON.stringify(boxOfY.text)}, the slider ${JSON.stringify(x._genLabel())}`)
+assert.match(boxOfY.text, / cm$/)
+assert.match(x._genLabel(), / cm$/)
+x.realtime = false
+await edit('drag location X, written on release', LOCATION, 1, async () => {
+  const before = read(LOCATION)
+  await drag(x, 100, [130, 160])
+  assert.deepEqual(read(LOCATION), before)
+  assert.notEqual(x.value, before[0])
+  print(`  shown before the write: ${JSON.stringify(x._genLabel())}`)
+  assert.ok(x._genLabel().endsWith(cdcc.formatAs(ctx, LOCATION + '[0]', x.value)))
+  assert.match(x._genLabel(), / cm$/)
+  release(160)
+})
+assert.ok(x._genLabel().endsWith(cdcc.format(ctx, LOCATION + '[0]')))
+x.realtime = true
+await edit('type "3" into location Y', LOCATION, 1, async () => {
+  await type(boxOfY, '3')
+  key(boxOfY.dom, keymap.Enter)
+})
+assert.equal(read(LOCATION)[1], 0.03)
+cdcc.set(ctx, LOCATION, [0.0123456, 0.0123456, 0.0123456])
+await settle()
+await edit('copy location X and paste it on Z, in centimeters', LOCATION, 0, () => {
+  x.clipboardCopy()
+  roller(panel.sliders[2]).clipboardPaste()
+})
+cdcc.set(ctx, UNIT, 'meter')
+await settle()
+
 const weight = await mount('numslider-x', WEIGHT)
 await edit('drag a face weight (interactive command)', WEIGHT, 1, async () => {
   await drag(roller(weight), 100, [130, 160])
@@ -333,6 +371,7 @@ time('describe location, cached', () => model.describe(none, LOCATION))
 time('getValue location', () => model.getValue(none, LOCATION))
 time('getValue location[0]', () => model.getValue(none, LOCATION + '[0]'))
 time('formatNumber', (i) => model.formatNumber(none, LOCATION + '[0]', i / 7))
+time('formatNumber, exact', (i) => model.formatNumber(none, LOCATION + '[0]', i / 7, {exact: true}))
 time('parseNumber "2 cm"', () => model.parseNumber(none, LOCATION + '[0]', '2 cm'))
 time('resolvePath through the DataAPI', () => root.api.resolvePath(root as never, 'doc.' + LOCATION))
 const plain = await mount('vector-panel-x', 'plain', '')
