@@ -66,4 +66,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-${{ matrix.preset }}
-          path: build/s3
+          # hang: the smoke test's minidumps when it got stuck (docs/debugging.md).
+          path: |
+            build/s3
+            build/*/tests/smoke/*/hang

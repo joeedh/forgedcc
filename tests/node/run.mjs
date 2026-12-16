@@ -9,12 +9,16 @@
 // 3. bundles the suite with esbuild, and runs it under node:test.
 // Exits 77 (a ctest skip) when the dev dependencies aren't installed (`npm ci` here). A skip or a
 // todo inside the suite fails the run.
-import {spawnSync} from 'node:child_process'
+// A step that hangs is stopped here, before ctest's own limit (300 s) would end it without a word. For the
+// suite, hang.mjs first prints the case it is in and writes a minidump of each process to <out>/hang.
+import {spawn, spawnSync} from 'node:child_process'
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
+
+import {reportHang} from './hang.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
@@ -40,8 +44,14 @@ const tools = {
   tsc: join(here, 'node_modules', 'typescript', 'bin', 'tsc'),
   esbuild: join(here, 'node_modules', 'esbuild-wasm', 'bin', 'esbuild'),
 }
-const run = (args, env = {}) =>
-  spawnSync(process.execPath, args, {stdio: 'inherit', env: {...process.env, ...env}}).status ?? 1
+/* Seconds: a preparing step takes a few, the suite up to 40 on CI. */
+const stepLimit = 60
+const suiteLimit = Number(process.env.FORGEDCC_SMOKE_LIMIT ?? 150)
+const run = (args) => {
+  const r = spawnSync(process.execPath, args, {stdio: 'inherit', timeout: stepLimit * 1000})
+  if (r.error) console.error(`${r.error.message}: ${args[0]} (limit ${stepLimit} s)`)
+  return r.status ?? 1
+}
 if (!existsSync(tools.tsc) || !existsSync(tools.esbuild)) {
   console.error(`skipped: missing dev dependencies; run "npm ci" in ${here}`)
   process.exit(77)
@@ -108,10 +118,25 @@ if (suites.some((s) => bundle(join(here, s), mjs(s)) !== 0)) {
   process.exit(1)
 }
 const tap = join(out, 'results.tap')
-const status = run(
+const progress = join(out, 'progress.txt')
+const hang = join(out, 'hang')
+rmSync(hang, {recursive: true, force: true})
+writeFileSync(progress, '')
+const suite = spawn(
+  process.execPath,
   ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=tap', `--test-reporter-destination=${tap}`, ...suites.map(mjs)],
-  {FORGEDCC_ADDON: addonPath}
+  {stdio: 'inherit', env: {...process.env, FORGEDCC_ADDON: addonPath, FORGEDCC_PROGRESS: progress}}
 )
+const watchdog = setTimeout(() => {
+  console.error(`the suite is still running after ${suiteLimit} s`)
+  reportHang(suite.pid, progress, hang, addonPath)
+  process.exit(1)
+}, suiteLimit * 1000)
+const status = await new Promise((done) => {
+  suite.on('error', (e) => (console.error(e.message), done(1)))
+  suite.on('exit', (code) => done(code ?? 1))
+})
+clearTimeout(watchdog)
 /* A todo is a skip that passes: both fail the run. */
 const summary = readFileSync(tap, 'utf8')
 for (const [kind, re] of [['skipped', /^# skipped (\d+)/m], ['todo', /^# todo (\d+)/m]]) {
