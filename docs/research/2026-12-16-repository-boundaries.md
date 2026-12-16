@@ -1,8 +1,8 @@
 # Boundaries between litestl, coredcc, UberTopo and forgedcc
 
 - Date: 2026-12-16. Asked for by the owner. This is a report with recommendations.
-- **Decided so far:** the graph evaluator lives in UberTopo (owner, 2026-12-16; §6, decision 2). The rest is
-  still a recommendation.
+- **Decided** (owner, 2026-12-16): the four questions in §6. The fixes and their order in §4 and §5 are still
+  recommendations.
 - Read at: forgedcc `19c3e48`, UberTopo `015b0b0`, coredcc `3db6fda`, litestl `20b5e1d`.
 - Method: six agents surveyed the code and documents. The claims that the recommendations rest on were then
   checked in the source. Nothing was built for this report. §8 says what wasn't checked.
@@ -20,8 +20,8 @@
   - So UberTopo can own every procedural system and stay independent, if each system has a run part and an
     author part, in separate targets, and only the author part links coredcc.
 - **The graph evaluator lives in UberTopo** (decided). UberTopo's DEC-025 still leaves it open (§3).
-- **Recommended with it:** coredcc's `GraphDef` is the graph that people edit, and a small bridge compiles it for
-  UberTopo's evaluator.
+- **coredcc's `GraphDef` is the graph that people edit** (decided). A small bridge compiles it for UberTopo's
+  evaluator.
   - coredcc can already edit, save and undo graphs that another program compiles. forgedcc's shading networks
     use this. The rest of the bridge is unproven, so a spike comes first (§5, step 8).
 - **Four smaller faults need fixing.** None needs a new repository:
@@ -188,8 +188,9 @@ What it costs, or has to design:
      other.
 
 ### One repository or two
-Keep it in one. A target and a scan enforce the boundary as well as a repository does, and a sixth repository would
-add another pin to move. Split the author side out when one of these happens:
+UberTopo stays one repository for now. The owner will look at it again after a few procedural generators are built.
+A target and a scan enforce the boundary as well as a repository does, and a sixth repository would add another pin
+to move. Reasons to split the author side out, for that review or sooner:
 - UberTopo's kernel gets a user who can't take the rest of the repository.
 - Pins that move only for `dcc/` start to delay kernel work. So far 17 of UberTopo's 293 commits since 2026-11-29
   touch `dcc/`.
@@ -268,7 +269,7 @@ add another pin to move. Split the author side out when one of these happens:
 
 | # | What | Where | When |
 |---|---|---|---|
-| 1 | Record decision 2: close OI-PC-5 in UberTopo (the strategy is corrected, coredcc `75e8436`). Decide the rest of §6 | UberTopo | now |
+| 1 | Record the decisions of §6, and close OI-PC-5 | UberTopo | now |
 | 2 | Write UberTopo's independence into its `CLAUDE.md`, with the rules in §3 | UberTopo | now |
 | 3 | The include scan, and a CI job that builds `dcc/` | UberTopo | now; small |
 | 4 | Operators as plain functions, with thin commands | UberTopo | with the first operator (Track B, step 4) |
@@ -281,17 +282,14 @@ add another pin to move. Split the author side out when one of these happens:
 Step 8 tests the main recommendation while it is cheap to change. The plan should try to break it with a real
 generator graph, such as a road network, and not only a toy.
 
-## 6. Decisions for the owner
+## 6. The owner's decisions (2026-12-16)
 
-1. **Does running a generator have to work without coredcc?** Recommended: yes. Everything in §3 follows from it.
-   If simulations and games will always load a coredcc document, then generators could use coredcc's properties
-   directly and the op table isn't needed. The evaluator would still have to be separate, because of threads.
-2. **Does the evaluator live in UberTopo?** Decided: yes (owner, 2026-12-16: "Having the evaluator in Ubertopo is a
-   good idea"). Its own target, depending on litestl and `ident/` only, is this report's reading. It answers
-   OI-PC-5.
-3. **Is coredcc's `GraphDef` the only graph that people edit?** Recommended: yes, as a compiled kind. The
-   alternative is a second graph editor, format and undo in UberTopo.
-4. **Does UberTopo stay one repository?** Recommended: yes, until one of the events in §3 happens.
+1. **Running a generator has to work without coredcc:** yes. Everything in §3 follows from it.
+2. **The evaluator lives in UberTopo:** yes ("Having the evaluator in Ubertopo is a good idea"). Its own target,
+   depending on litestl and `ident/` only, is this report's reading. It answers OI-PC-5.
+3. **coredcc's `GraphDef` is the only graph that people edit:** yes. This report recommended it as a compiled kind.
+4. **UberTopo stays one repository** for now: "we'll reevaluate that after a few procedural generators are
+   implemented".
 
 ## 7. For the evaluator's plan
 - The design says two group instances with equal inputs share a cache entry (§3.4), and also that every element's
@@ -321,6 +319,17 @@ coredcc's code.
 3. **Is anything in §2 or §4 about coredcc wrong?**
    - No. It agrees with leaving coredcc as it is, and with when to move the kit `render`.
    - For the build change in §4: coredcc master now needs litestl `1bc7694` or later, past the pin in this report.
+
+### For ubertopo
+1. **Record the owner's decisions** of §6 in `docs/decisions.md`, as a new entry beside DEC-025, and close OI-PC-5 in
+   `docs/design/procedural-core.md` (§2.1 and §6).
+2. **Review §3's rules for UberTopo.** Decision 1 settles the first two. The others are recommendations. Those that
+   hold belong in UberTopo's `CLAUDE.md`, which doesn't mention coredcc today.
+3. **Recommended, and yours to schedule:**
+   - a scan that nothing outside `dcc/` includes coredcc, and a CI job with `UBERTOPO_COREDCC=ON`;
+   - a guard in the root `CMakeLists.txt`, so that a parent project can supply coredcc as it can litestl;
+   - the bridge spike (§5, step 8) as the first step of the evaluator's plan. §3 and §7 list what it has to cover.
+4. **Say what is wrong** in what the report says about UberTopo.
 
 ## 8. What wasn't checked
 - Nothing was built. That the renderer links without UberTopo, and that forgedcc's root can add the three projects
