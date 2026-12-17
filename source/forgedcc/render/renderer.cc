@@ -3,6 +3,8 @@
 #include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/gpu_data.h"
+#include "forgedcc/render/pipeline/handles.h"
+#include "forgedcc/render/pipeline/plan.h"
 #include "forgedcc/render/view.h"
 
 #include <cstdio>
@@ -16,110 +18,23 @@ using coredcc::Status;
 using coredcc::StatusCode;
 using litestl::util::string;
 using litestl::util::Vector;
+using namespace pipeline;
 
 namespace {
 
 constexpr uint32_t kLutSize = 128;
-/* The shadow pass's bias, away from the sun (reversed depth, so negative): the 3×3 filter with
- * bilinear taps compares a point with the map up to 2 texels away, so a surface needs 2 texels of
- * its own slope, and some to spare. */
-constexpr int32_t kShadowDepthBias = -16;
-constexpr float kShadowSlopeBias = -3.0f;
 /* Up to five outputs are read back in one frame. */
 constexpr int kReadbackSlots = 5;
-
-template <typename T> void release(T &handle, void (*fn)(T))
-{
-  if (handle != nullptr) {
-    fn(handle);
-    handle = nullptr;
-  }
-}
-
-void destroyTexture(WGPUTexture &t)
-{
-  if (t != nullptr) {
-    wgpuTextureDestroy(t);
-    wgpuTextureRelease(t);
-    t = nullptr;
-  }
-}
-
-void destroyBuffer(WGPUBuffer &b)
-{
-  if (b != nullptr) {
-    wgpuBufferDestroy(b);
-    wgpuBufferRelease(b);
-    b = nullptr;
-  }
-}
-
-WGPUTexture makeTexture(gpu::Device &device, const char *label, uint32_t width, uint32_t height,
-                        WGPUTextureFormat format, WGPUTextureUsage usage, uint32_t samples = 1)
-{
-  WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
-  td.label = {label, WGPU_STRLEN};
-  td.size = {width, height, 1};
-  td.format = format;
-  td.usage = usage;
-  td.sampleCount = samples;
-  return wgpuDeviceCreateTexture(device.device(), &td);
-}
-
-WGPUBuffer makeUniform(gpu::Device &device, const char *label, uint64_t size)
-{
-  WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
-  bd.label = {label, WGPU_STRLEN};
-  bd.size = size;
-  bd.usage = WGPUBufferUsage(WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
-  return wgpuDeviceCreateBuffer(device.device(), &bd);
-}
-
-WGPUBindGroupEntry bufferEntry(uint32_t binding, WGPUBuffer buffer)
-{
-  WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
-  e.binding = binding;
-  e.buffer = buffer;
-  return e;
-}
-
-WGPUBindGroupEntry viewEntry(uint32_t binding, WGPUTextureView view)
-{
-  WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
-  e.binding = binding;
-  e.textureView = view;
-  return e;
-}
-
-WGPUBindGroupEntry samplerBinding(uint32_t binding, WGPUSampler sampler)
-{
-  WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
-  e.binding = binding;
-  e.sampler = sampler;
-  return e;
-}
-
-WGPUBindGroup makeGroup(gpu::Device &device, const char *label, WGPUBindGroupLayout layout,
-                        const Vector<WGPUBindGroupEntry> &entries)
-{
-  WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-  d.label = {label, WGPU_STRLEN};
-  d.layout = layout;
-  d.entryCount = entries.size();
-  d.entries = entries.size() > 0 ? entries.data() : nullptr;
-  return wgpuDeviceCreateBindGroup(device.device(), &d);
-}
 
 } // namespace
 
 Renderer::Renderer(gpu::Device &device)
-    : device_(device), pipelines_(device), ring_(device, kReadbackSlots), environment_(device)
+    : device_(device), pipelines_(device), ring_(device, kReadbackSlots), environment_(device), pool_(device)
 {
 }
 
 Renderer::~Renderer()
 {
-  releaseTargets();
   release(viewGroup_, wgpuBindGroupRelease);
   release(shadowViewGroup_, wgpuBindGroupRelease);
   release(shadowMapView_, wgpuTextureViewRelease);
@@ -127,12 +42,9 @@ Renderer::~Renderer()
   destroyTexture(shadowMap_);
   destroyTexture(noShadow_);
   release(shadowSampler_, wgpuSamplerRelease);
-  destroyBuffer(shadowViewBuffer_);
   release(lutView_, wgpuTextureViewRelease);
   destroyTexture(lut_);
   release(linearClamp_, wgpuSamplerRelease);
-  destroyBuffer(viewBuffer_);
-  destroyBuffer(postBuffer_);
   release(meshModule_, wgpuShaderModuleRelease);
   release(postModule_, wgpuShaderModuleRelease);
   release(iblModule_, wgpuShaderModuleRelease);
@@ -212,15 +124,32 @@ Status Renderer::init()
   sd.label = {"shadow comparison", WGPU_STRLEN};
   sd.compare = WGPUCompareFunction_GreaterEqual;
   shadowSampler_ = wgpuDeviceCreateSampler(device_.device(), &sd);
-  viewBuffer_ = makeUniform(device_, "view", sizeof(GpuView));
-  shadowViewBuffer_ = makeUniform(device_, "shadow view", sizeof(GpuView));
   noShadow_ = makeTexture(device_, "no shadow", 1, 1, kDepthFormat,
                           WGPUTextureUsage(WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment));
   noShadowView_ = wgpuTextureCreateView(noShadow_, nullptr);
-  postBuffer_ = makeUniform(device_, "post", sizeof(GpuPost));
-  s = device_.popErrorScopes("the renderer's sampler and buffers");
+  s = device_.popErrorScopes("the renderer's samplers");
+  if (s.ok()) {
+    s = view_.init(device_, "view", sizeof(GpuView));
+  }
+  if (s.ok()) {
+    s = sunView_.init(device_, "shadow view", sizeof(GpuView));
+  }
+  if (s.ok()) {
+    s = post_.init(device_, "post", sizeof(GpuPost));
+  }
   if (s.ok()) {
     s = makeLut();
+  }
+  if (s.ok()) {
+    passes_ = framePasses();
+    targets_ = frameTargets();
+    s = checkPasses(spanOf(passes_), spanOf(targets_));
+  }
+  if (s.ok()) {
+    OutputSet all;
+    all.depth = all.normal = all.id = true;
+    const Vector<const char *> outputs = outputNames(all);
+    usages_ = targetUsages(spanOf(passes_), spanOf(targets_), spanOf(outputs));
   }
   if (!s.ok()) {
     return s;
@@ -234,13 +163,15 @@ Status Renderer::makeViewGroups()
   release(viewGroup_, wgpuBindGroupRelease);
   release(shadowViewGroup_, wgpuBindGroupRelease);
   device_.pushErrorScopes();
+  /* Until the first picture: the environment's black stand-in cubes, and no shadow map. */
   const WGPUTextureView specular = environment_.specularView(), sky = environment_.environmentView();
+  const WGPUTextureView map = shadowMapView_ != nullptr ? shadowMapView_ : noShadowView_;
   viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
-                         {bufferEntry(0, viewBuffer_), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
-                          viewEntry(3, shadowMapView_), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
+                         {bufferEntry(0, view_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
+                          viewEntry(3, map), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
                           viewEntry(6, sky)});
   shadowViewGroup_ = makeGroup(device_, "shadow view", mainLayout_.group(0),
-                               {bufferEntry(0, shadowViewBuffer_), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
+                               {bufferEntry(0, sunView_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                                 viewEntry(3, noShadowView_), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
                                 viewEntry(6, sky)});
   Status s = device_.popErrorScopes("the view's bind groups");
@@ -300,220 +231,6 @@ Status Renderer::makeLut()
   return device_.popErrorScopes("the lookup table");
 }
 
-int Renderer::addMainPipeline(WGPUShaderModule fragment, uint32_t samples, const char *label)
-{
-  WGPUVertexAttribute attributes[2];
-  WGPUVertexBufferLayout buffers[2];
-  for (uint32_t i = 0; i < 2; i++) {
-    attributes[i] = WGPU_VERTEX_ATTRIBUTE_INIT;
-    attributes[i].format = WGPUVertexFormat_Float32x3;
-    attributes[i].offset = 0;
-    attributes[i].shaderLocation = i;
-    buffers[i] = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
-    buffers[i].stepMode = WGPUVertexStepMode_Vertex;
-    buffers[i].arrayStride = 12;
-    buffers[i].attributeCount = 1;
-    buffers[i].attributes = &attributes[i];
-  }
-  WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-  desc.label = {label, WGPU_STRLEN};
-  desc.layout = mainLayout_.pipelineLayout();
-  desc.vertex.module = meshModule_;
-  desc.vertex.entryPoint = {"meshVertex", WGPU_STRLEN};
-  desc.vertex.bufferCount = 2;
-  desc.vertex.buffers = buffers;
-  desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-  desc.primitive.frontFace = WGPUFrontFace_CCW;
-  desc.primitive.cullMode = WGPUCullMode_Back;
-  desc.multisample.count = samples;
-  WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
-  depth.format = kDepthFormat;
-  depth.depthWriteEnabled = WGPUOptionalBool_True;
-  depth.depthCompare = WGPUCompareFunction_Greater;
-  desc.depthStencil = &depth;
-  WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
-  color.format = kHdrFormat;
-  WGPUFragmentState frag = WGPU_FRAGMENT_STATE_INIT;
-  frag.module = fragment;
-  frag.entryPoint = {"mainFragment", WGPU_STRLEN};
-  frag.targetCount = 1;
-  frag.targets = &color;
-  desc.fragment = &frag;
-  return pipelines_.addRender(desc);
-}
-
-void Renderer::makePipelines()
-{
-  WGPUVertexAttribute attributes[2];
-  WGPUVertexBufferLayout buffers[2];
-  for (uint32_t i = 0; i < 2; i++) {
-    attributes[i] = WGPU_VERTEX_ATTRIBUTE_INIT;
-    attributes[i].format = WGPUVertexFormat_Float32x3;
-    attributes[i].offset = 0;
-    attributes[i].shaderLocation = i;
-    buffers[i] = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
-    buffers[i].stepMode = WGPUVertexStepMode_Vertex;
-    buffers[i].arrayStride = 12;
-    buffers[i].attributeCount = 1;
-    buffers[i].attributes = &attributes[i];
-  }
-  WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-  desc.label = {"prepass", WGPU_STRLEN};
-  desc.layout = mainLayout_.pipelineLayout();
-  desc.vertex.module = meshModule_;
-  desc.vertex.entryPoint = {"meshVertex", WGPU_STRLEN};
-  desc.vertex.bufferCount = 2;
-  desc.vertex.buffers = buffers;
-  desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-  desc.primitive.frontFace = WGPUFrontFace_CCW;
-  desc.primitive.cullMode = WGPUCullMode_Back;
-  WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
-  depth.format = kDepthFormat;
-  depth.depthWriteEnabled = WGPUOptionalBool_True;
-  depth.depthCompare = WGPUCompareFunction_Greater;
-  WGPUDepthStencilState shadowDepth = depth;
-  shadowDepth.depthBias = kShadowDepthBias;
-  shadowDepth.depthBiasSlopeScale = kShadowSlopeBias;
-  desc.label = {"shadow", WGPU_STRLEN};
-  desc.depthStencil = &shadowDepth;
-  desc.primitive.cullMode = WGPUCullMode_None; /* open meshes cast too */
-  desc.fragment = nullptr;
-  shadowPipeline_ = pipelines_.addRender(desc);
-
-  desc.label = {"prepass", WGPU_STRLEN};
-  desc.depthStencil = &depth;
-  desc.primitive.cullMode = WGPUCullMode_Back;
-
-  WGPUColorTargetState prepassTargets[3] = {WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT,
-                                            WGPU_COLOR_TARGET_STATE_INIT};
-  prepassTargets[0].format = kLinearDepthFormat;
-  prepassTargets[1].format = kHdrFormat;
-  prepassTargets[2].format = kIdFormat;
-  WGPUFragmentState frag = WGPU_FRAGMENT_STATE_INIT;
-  frag.module = meshModule_;
-  frag.entryPoint = {"prepassFragment", WGPU_STRLEN};
-  frag.targetCount = 3;
-  frag.targets = prepassTargets;
-  desc.fragment = &frag;
-  prepassPipeline_ = pipelines_.addRender(desc);
-
-  mainPipeline_ = addMainPipeline(meshModule_, 1, "main");
-  mainMsaaPipeline_ = addMainPipeline(meshModule_, 4, "main, 4 samples");
-
-  WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
-  color.format = kHdrFormat;
-  frag.targetCount = 1;
-  frag.targets = &color;
-
-  /* The background: no vertex buffers, and only where the depth is still the far plane's 0. */
-  WGPUDepthStencilState skyDepth = depth;
-  skyDepth.depthWriteEnabled = WGPUOptionalBool_False;
-  skyDepth.depthCompare = WGPUCompareFunction_GreaterEqual;
-  desc.label = {"sky", WGPU_STRLEN};
-  desc.vertex.entryPoint = {"skyVertex", WGPU_STRLEN};
-  desc.vertex.bufferCount = 0;
-  desc.vertex.buffers = nullptr;
-  desc.primitive.cullMode = WGPUCullMode_None;
-  desc.depthStencil = &skyDepth;
-  frag.entryPoint = {"skyFragment", WGPU_STRLEN};
-  skyPipeline_ = pipelines_.addRender(desc);
-  desc.label = {"sky, 4 samples", WGPU_STRLEN};
-  desc.multisample.count = 4;
-  skyMsaaPipeline_ = pipelines_.addRender(desc);
-
-  WGPURenderPipelineDescriptor post = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-  post.label = {"post", WGPU_STRLEN};
-  post.layout = postLayout_.pipelineLayout();
-  post.vertex.module = postModule_;
-  post.vertex.entryPoint = {"fullscreenVertex", WGPU_STRLEN};
-  WGPUColorTargetState targets[2] = {WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT};
-  targets[0].format = kHdrFormat;
-  targets[1].format = kDisplayFormat;
-  WGPUFragmentState postFrag = WGPU_FRAGMENT_STATE_INIT;
-  postFrag.module = postModule_;
-  postFrag.entryPoint = {"toneMapFragment", WGPU_STRLEN};
-  postFrag.targetCount = 2;
-  postFrag.targets = targets;
-  post.fragment = &postFrag;
-  postPipeline_ = pipelines_.addRender(post);
-}
-
-Status Renderer::pipelinesReady(double seconds)
-{
-  Status s = pipelines_.waitAll(seconds);
-  if (!s.ok()) {
-    return s;
-  }
-  for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
-                postPipeline_}) {
-    if (pipelines_.state(i) != gpu::PipelineState::Ready) {
-      return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
-    }
-  }
-  return Status();
-}
-
-void Renderer::releaseTargets()
-{
-  Targets &t = targets_;
-  release(t.post, wgpuBindGroupRelease);
-  release(t.hdrView, wgpuTextureViewRelease);
-  release(t.depthView, wgpuTextureViewRelease);
-  release(t.toneMappedView, wgpuTextureViewRelease);
-  release(t.displayView, wgpuTextureViewRelease);
-  release(t.prepassDepthView, wgpuTextureViewRelease);
-  release(t.linearDepthView, wgpuTextureViewRelease);
-  release(t.normalView, wgpuTextureViewRelease);
-  release(t.idView, wgpuTextureViewRelease);
-  release(t.msaaColorView, wgpuTextureViewRelease);
-  release(t.msaaDepthView, wgpuTextureViewRelease);
-  for (WGPUTexture *texture : {&t.hdr, &t.depth, &t.toneMapped, &t.display, &t.prepassDepth, &t.linearDepth,
-                               &t.normal, &t.id, &t.msaaColor, &t.msaaDepth}) {
-    destroyTexture(*texture);
-  }
-  t.width = t.height = t.samples = 0;
-}
-
-Status Renderer::makeTargets(uint32_t width, uint32_t height, uint32_t samples)
-{
-  if (targets_.width == width && targets_.height == height && targets_.samples == samples) {
-    return Status();
-  }
-  releaseTargets();
-  device_.pushErrorScopes();
-  Targets &t = targets_;
-  const WGPUTextureUsage attach = WGPUTextureUsage_RenderAttachment;
-  const WGPUTextureUsage output = WGPUTextureUsage(attach | WGPUTextureUsage_CopySrc);
-  t.hdr = makeTexture(device_, "radiance", width, height, kHdrFormat,
-                      WGPUTextureUsage(attach | WGPUTextureUsage_TextureBinding));
-  t.depth = makeTexture(device_, "depth", width, height, kDepthFormat, attach);
-  t.toneMapped = makeTexture(device_, "tone mapped", width, height, kHdrFormat, output);
-  t.display = makeTexture(device_, "display", width, height, kDisplayFormat, output);
-  t.prepassDepth = makeTexture(device_, "prepass depth", width, height, kDepthFormat, attach);
-  t.linearDepth = makeTexture(device_, "linear depth", width, height, kLinearDepthFormat, output);
-  t.normal = makeTexture(device_, "normals", width, height, kHdrFormat, output);
-  t.id = makeTexture(device_, "ids", width, height, kIdFormat, output);
-  t.hdrView = wgpuTextureCreateView(t.hdr, nullptr);
-  t.depthView = wgpuTextureCreateView(t.depth, nullptr);
-  t.toneMappedView = wgpuTextureCreateView(t.toneMapped, nullptr);
-  t.displayView = wgpuTextureCreateView(t.display, nullptr);
-  t.prepassDepthView = wgpuTextureCreateView(t.prepassDepth, nullptr);
-  t.linearDepthView = wgpuTextureCreateView(t.linearDepth, nullptr);
-  t.normalView = wgpuTextureCreateView(t.normal, nullptr);
-  t.idView = wgpuTextureCreateView(t.id, nullptr);
-  if (samples > 1) {
-    t.msaaColor = makeTexture(device_, "radiance, 4 samples", width, height, kHdrFormat, attach, samples);
-    t.msaaDepth = makeTexture(device_, "depth, 4 samples", width, height, kDepthFormat, attach, samples);
-    t.msaaColorView = wgpuTextureCreateView(t.msaaColor, nullptr);
-    t.msaaDepthView = wgpuTextureCreateView(t.msaaDepth, nullptr);
-  }
-  t.post = makeGroup(device_, "post", postLayout_.group(0), {viewEntry(0, t.hdrView), bufferEntry(1, postBuffer_)});
-  t.width = width;
-  t.height = height;
-  t.samples = samples;
-  return device_.popErrorScopes("the frame's targets");
-}
-
 Status Renderer::render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings, FrameOutputs *out)
 {
   Status s = world.validate();
@@ -536,19 +253,23 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "%u samples a pixel: it must be 1 or 4", settings.samples);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  const bool picture = settings.picture;
   out->counts = FrameCounts();
   out->problems.clear();
+  out->passes.clear();
   Vector<uint32_t> programs;
-  resolvePrograms(world, settings.samples, &programs, out);
-  s = pipelinesReady(settings.pipelineWaitSeconds);
-  if (s.ok()) {
-    s = makeTargets(settings.width, settings.height, settings.samples);
+  programIds(world, picture, &programs);
+  if (picture) {
+    requestPrograms(world, settings.samples, out);
   }
-  if (s.ok()) {
+  agePrograms();
+  s = pipelinesReady(settings.pipelineWaitSeconds);
+  /* Without the picture, group 0 keeps what it has: the stand-ins until the first picture. */
+  bool environmentChanged = false;
+  if (s.ok() && picture) {
     s = makeShadowMap(settings.shadowMapSize);
   }
-  bool environmentChanged = false;
-  if (s.ok()) {
+  if (s.ok() && picture) {
     s = environment_.update(world.lights.environment, settings.environmentSize, settings.specularSize,
                             &environmentChanged);
   }
@@ -572,33 +293,55 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->counts.meshesUploaded = synced.meshesUploaded;
   out->counts.bytesUploaded = synced.bytesUploaded;
   out->counts.lists = uint32_t(cache.lists().size());
-  checkPrograms(cache, out);
+  if (picture) {
+    checkPrograms(cache, settings.samples, out);
+  }
 
-  out->shadow = fitShadow(world, v, settings.shadowMapSize);
-  GpuView view = makeGpuView(v, world.lights, out->shadow, settings.shadowMapSize);
+  /* The view's bytes don't depend on the picture: the sun's fit is worked out either way. */
+  const ShadowView shadow = fitShadow(world, v, settings.shadowMapSize);
+  GpuView view = makeGpuView(v, world.lights, shadow, settings.shadowMapSize);
   storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
                    environment_.specularLevels());
   storeShading(&view, world.shading, v.origin);
-  writeUniform(viewBuffer_, &lastView_, &lastViewValid_, &view, sizeof(view), out);
-  ViewMatrices fromSun = v;
-  if (out->shadow.valid) {
-    fromSun.viewProjection = out->shadow.viewProjection;
-    const GpuView sunView = makeGpuView(fromSun, world.lights);
-    writeUniform(shadowViewBuffer_, &lastSunView_, &lastSunViewValid_, &sunView, sizeof(sunView), out);
+  out->counts.bytesUploaded += view_.write(device_, &view);
+
+  FrameInfo info;
+  info.picture = picture;
+  info.sunShadow = picture && shadow.valid;
+  info.samples = settings.samples;
+  const Vector<const char *> outputs = outputNames(settings.outputs);
+  Result<FramePlan> planned = planFrame(spanOf(passes_), spanOf(targets_), info, spanOf(outputs));
+  if (planned.ok()) {
+    s = pool_.assign(*planned, spanOf(targets_), spanOf(usages_), settings.width, settings.height, settings.samples);
   }
-  const GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};
-  writeUniform(postBuffer_, &lastPost_, &lastPostValid_, &post, sizeof(post), out);
+  else {
+    s = planned.status();
+  }
+  if (!s.ok()) {
+    device_.popErrorScopes("the frame").ignore();
+    return s;
+  }
+  const FramePlan &plan = *planned;
+  out->shadow = info.sunShadow ? shadow : ShadowView();
+  ViewMatrices fromSun = v;
+  if (info.sunShadow) {
+    fromSun.viewProjection = shadow.viewProjection;
+    const GpuView sunView = makeGpuView(fromSun, world.lights);
+    out->counts.bytesUploaded += sunView_.write(device_, &sunView);
+  }
+  if (picture) {
+    const GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};
+    out->counts.bytesUploaded += post_.write(device_, &post);
+  }
 
   WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
-  const OutputSet &want = settings.outputs;
-  if (out->shadow.valid) {
-    encodeShadow(enc, cache, fromSun, out);
+  FrameContext context{*this, cache, v, fromSun, out, plan, spanOf(targets_), pool_, settings.samples};
+  for (int pos = 0; pos < int(plan.passes.size()); pos++) {
+    const PassDesc &p = passes_[plan.passes[pos]];
+    context.position = pos;
+    p.encode(context, enc);
+    out->passes.append(p.name);
   }
-  if (want.depth || want.normal || want.id) {
-    encodePrepass(enc, cache, v, out);
-  }
-  encodeMain(enc, cache, v, out);
-  encodePost(enc);
   out->ids.clear();
   for (const RenderObject &o : world.objects) {
     const RenderCache::MeshBuffers *m = cache.mesh(o.mesh);
@@ -609,16 +352,17 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
 
   /* The copies asked for, each into a ring slot. */
   struct Copy {
-    WGPUTexture texture;
+    const char *target;
     gpu::Readback *into;
     bool asked;
     int ticket;
   };
-  Copy copies[] = {{targets_.toneMapped, &out->toneMapped, want.toneMapped, -1},
-                   {targets_.display, &out->display, want.display, -1},
-                   {targets_.linearDepth, &out->depth, want.depth, -1},
-                   {targets_.normal, &out->normal, want.normal, -1},
-                   {targets_.id, &out->id, want.id, -1}};
+  const OutputSet &want = settings.outputs;
+  Copy copies[] = {{"tone_mapped", &out->toneMapped, want.toneMapped, -1},
+                   {"display", &out->display, want.display, -1},
+                   {"depth", &out->depth, want.depth, -1},
+                   {"normal", &out->normal, want.normal, -1},
+                   {"id", &out->id, want.id, -1}};
   Status copied;
   for (Copy &c : copies) {
     *c.into = gpu::Readback();
@@ -626,7 +370,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
       continue;
     }
     gpu::TextureRegion region;
-    region.texture = c.texture;
+    region.texture = pool_.texture(targetIndex(spanOf(targets_), c.target));
     Result<int> ticket = ring_.copy(enc, region);
     if (ticket.ok()) {
       c.ticket = ticket.value();

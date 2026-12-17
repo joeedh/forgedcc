@@ -1,0 +1,108 @@
+#pragma once
+
+/** \file
+ * forgedcc::render's settings (host/render_api.h): what a script can ask for, and their check.
+ */
+
+#include "coredcc/base/status.h"
+
+#include "litestl/binding/binding.h"
+#include "litestl/math/vector.h"
+#include "litestl/util/string.h"
+
+namespace forgedcc {
+
+namespace render {
+struct FrameSettings;
+}
+
+/** How to render. Made with `construct('forgedcc::RenderSettings')`; every member has a default. */
+struct RenderSettings {
+  int32_t width = 512;
+  int32_t height = 512;
+  /**
+   * Draw the picture. False skips the main pass, the material programs and the environment: for ids, depth or
+   * normals alone, which are then the same as with the picture. A picture file can't be asked for then, and
+   * colorAt gives -1.
+   */
+  bool picture = true;
+
+  /** Place the camera so the whole scene fills the image (render/view.h, frameAll), from the front, right and
+   * above; the eye, target and up below are then ignored. */
+  bool frameAll = true;
+  litestl::math::double3 eye{6.0, -8.0, 5.0};
+  litestl::math::double3 target{0.0, 0.0, 0.0};
+  litestl::math::double3 up{0.0, 0.0, 1.0};
+  bool orthographic = false;
+  /** Vertical, in radians. */
+  double fovY = 0.8;
+  /** For an orthographic camera, the view's height in world units; frameAll sets it. */
+  double orthoHeight = 10.0;
+  /** frameAll sets both. */
+  double nearClip = 0.1;
+  double farClip = 1000.0;
+
+  /** The direction the sunlight travels. */
+  litestl::math::double3 sunDirection{-0.4, 0.3, -1.0};
+  litestl::math::double3 sunColor{1.0, 1.0, 1.0};
+  double sunIntensity = 3.0;
+  bool sunShadowed = true;
+  /** The environment's radiance in every direction, unless an image is given. */
+  litestl::math::double3 environmentColor{0.05, 0.05, 0.05};
+  /** A Radiance `.hdr` file, equirectangular with +z at the top; "" for the constant color. */
+  litestl::util::string environmentPath;
+  double environmentIntensity = 1.0;
+
+  /** Multiplies the picture after it is lit, in the settings' relative light units (as in C2). */
+  double exposure = 1.0;
+  /**
+   * The exposure, as EV100, for photometric values from the document: an emissive material's nits (C3). 15 is a
+   * sunny day. They are multiplied by `1 / (1.2 · 2^ev100)` before they reach the GPU.
+   */
+  double ev100 = 15.0;
+  /**
+   * Whose lights: "auto" (the scene's when it has a visible light of the kit `render`, else these settings'),
+   * "scene" or "settings". The scene's are photometric and pre-exposed by `ev100`, and `exposure` isn't used.
+   */
+  litestl::util::string lightsFrom = "auto";
+  /**
+   * Whose camera: "auto" (the scene's when it has one, else these settings'), "scene" (an error without one) or
+   * "settings". The scene's camera's EV100 then replaces `ev100`. lookFrom sets "settings".
+   */
+  litestl::util::string cameraFrom = "auto";
+  /** "aces" or "reinhard". */
+  litestl::util::string toneMap = "aces";
+  /** 1 or 4. */
+  int32_t samples = 4;
+
+  /** Outputs: each is made when its path is given or it's asked for here (to read from the result). */
+  litestl::util::string displayPath;
+  litestl::util::string depthPath;
+  litestl::util::string normalPath;
+  /** Raw little-endian uint32, rows from the top. */
+  litestl::util::string idPath;
+  /** The ids as a PNG for people: the low 24 bits as RGB. */
+  litestl::util::string idPngPath;
+  bool depth = false;
+  bool ids = false;
+
+  /** Looks from (@p ex, @p ey, @p ez) at (@p tx, @p ty, @p tz), with z up; turns frameAll off and uses these
+   * settings' camera over the scene's. */
+  void lookFrom(double ex, double ey, double ez, double tx, double ty, double tz)
+  {
+    eye = litestl::math::double3(ex, ey, ez);
+    target = litestl::math::double3(tx, ty, tz);
+    frameAll = false;
+    cameraFrom = "settings";
+  }
+
+  static const litestl::binding::types::Struct<RenderSettings> *defineBindings();
+};
+
+/**
+ * Checks @p s, and gives the renderer's frame settings from it. An error says what is wrong and what to do. The
+ * lights, the camera and the exposure are filled in later, from the document.
+ */
+coredcc::Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs);
+
+} // namespace forgedcc
