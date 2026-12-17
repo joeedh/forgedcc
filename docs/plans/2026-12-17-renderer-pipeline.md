@@ -1,10 +1,10 @@
 # The renderer's pipeline: effects, lights and accumulated frames
 
-- **State:** draft 1, 2026-12-17. A high-level design for the owner to review. The pressure test is pending (last
-  section). After the owner approves it, a separate implementation plan is written and pressure-tested. Nothing here
-  is built.
-- **Short on time?** Read "The recommendation", the CAD section's table and proposals, and "Open questions". The rest
-  is the reasoning behind them.
+- **State:** draft 2, 2026-12-17: pressure-tested, with the results folded in (last section). It waits for the owner's
+  review. This is a high-level design. After the owner approves it, a separate implementation plan is written and
+  pressure-tested. Nothing here is built.
+- **Short on time?** Read "The recommendation", "What a CAD agent asks of a render" and "Open questions for the owner".
+  The rest is the reasoning behind them.
 - **Strategy:** coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §8 ("Framebuffer effects", "Shadows
   and accumulated frames"), §10 (agents), §11 (kits).
 - **Builds on:** [C2](2026-12-01-c2-offscreen-pbr.md), [C3](2026-12-03-c3-neutral-blocks.md),
@@ -20,19 +20,20 @@ The owner, 2026-12-17:
 - later, a voxel radiance field.
 
 The design is judged by two goals: basic PBR work (lighting and shading a product, a prop or a room), and the renders
-a CAD agent needs to judge its own modelling. Anything below marked **Proposal** is not something the owner asked for.
-The renderer's six are numbered under "What a CAD agent asks of a render", and open question 4 asks which to take.
+a CAD agent needs to judge its own modelling. Anything marked **Proposal** is not something the owner asked for. The ten
+proposals are numbered in one list, and open question 4 asks which to take.
 
 ## The recommendation
 - **An ordered list of passes, not a render graph.** Each pass declares what it reads and writes by name. The order is
-  written by hand, and a pass runs only when something asks for what it makes.
+  written by hand. A pass runs when it is switched on and something needs what it makes.
 - **Ambient occlusion feeds the main pass.** It runs at half resolution after the prepass. Each shaded fragment
   upsamples it using its own depth, which also solves the mismatch between a 1-sample prepass and a 4-sample main
   pass.
-- **Area lights are shaded with a formula, not with random samples.** Only their shadows need accumulation, so one
-  frame is already a complete picture with hard shadows.
-- **Accumulation happens inside one render call.** A script asks for N samples and gets the mean of N frames of linear
-  radiance. Sample 0 is exactly the ordinary single frame, and ids, depth and normals always come from it.
+- **Area lights are shaded with a formula, not with random samples.** One frame is a complete picture with hard shadows.
+- **Accumulation makes the shadows soft.** A script asks for N samples in one call and gets their average, in linear
+  radiance. Ids, depth and normals always come from the first sample, which is an ordinary frame.
+- **For CAD, outlines carry the most.** Cavity alone shows nothing of a pocket or a step seen straight on, which the
+  pressure test measured. Outlines need a face id (**Proposal 2**), and I recommend taking that proposal.
 - **Everything is off by default.** Today's pictures stay the same byte for byte, except scenes whose point lights now
   cast shadows. Two presets switch on useful combinations.
 
@@ -40,16 +41,16 @@ The renderer's six are numbered under "What a CAD agent asks of a render", and o
 
 | | Pass | Runs when | Size | Writes |
 |---|---|---|---|---|
-| 1 | Sun shadow (exists) | the sun casts | 2048² | depth map |
-| 2 | Point and area shadows | such a light casts | 6 × 512² a light | cube depth maps |
-| 3 | Prepass (exists) | an output or a later pass needs it | full, 1 sample | depth, normals, ids |
+| 1 | Sun shadow (exists) | the sun casts, and the picture is asked for | 2048² | depth map |
+| 2 | Point and area shadows | such a light casts, and the picture is asked for | 6 × 512² a light | cube depth maps |
+| 3 | Prepass (exists) | a data output or a later pass needs it | full, 1 sample | depth, normals, ids |
 | 4 | Ambient occlusion, then denoise | AO is on | half | AO with its depth |
-| 5 | Cavity | cavity is on | full | one factor a pixel |
-| 6 | Main pass and background (exists) | always | full, 1 or 4 samples | radiance, resolved |
-| 7 | Scattering: light, then blur | a visible material scatters | full | added to the radiance |
-| 8 | Average | N > 1 | full | running sum |
-| 9 | Tone map, with cavity (exists, without cavity) | always | full | tone-mapped floats, display |
-| 10 | Sharpen | sharpening is on | full | display |
+| 5 | Cavity and outlines | either is on | full | one factor a pixel |
+| 6 | Main pass and background (exists) | the picture is asked for | full, 1 or 4 samples | radiance, resolved |
+| 7 | Scattering: light, then blur | scattering is on and a visible material scatters | full | changes the radiance |
+| 8 | Average | N > 1 | full | running sums |
+| 9 | Tone map, with pass 5's factor (exists, without it) | the picture is asked for | full | tone-mapped floats, display |
+| 10 | Sharpen | sharpening is on | full | changes the display |
 
 - Passes 1 to 8 repeat for each sample. Passes 9 and 10 run once, after the last.
 - A shadow map is drawn again only if its light has a size. A light without one is drawn in sample 0 and kept.
@@ -58,26 +59,28 @@ The renderer's six are numbered under "What a CAD agent asks of a render", and o
 - **The frame** is the sun's shadow map, the prepass, the main pass with the background, then post
   (`render/renderer.cc:594-602`). Post is one pass that reads the resolved radiance.
 - **Every target is allocated whatever is asked for** (`renderer.cc:477-514`): 92 bytes a pixel with 4 samples. That
-  is 92 MiB at 1024² and 1.4 GiB at 4096². The 1-sample depth target is made even when MSAA leaves it unused.
+  is 92 MiB at 1024² and 1.4 GiB at 4096².
+- **The picture can't be left out.** `checkSettings` (`host/render_api.cc:268`) always asks for the display image.
 - **The device asks for one raised limit,** the 2D texture size (`gpu/device.cc:220-223`). The others are WebGPU's
-  defaults. I read them back from this Dawn build, on WARP and on the RTX 5050, with the same answers:
+  defaults, read back from this Dawn build on WARP and on the RTX 5050:
 
   | Limit | Device | Used today | With this plan |
   |---|---|---|---|
-  | Sampled textures a stage | 16 | 4 | 7 |
+  | Sampled textures a stage | 16 (both adapters offer 48) | 4 | 7 |
   | Samplers a stage | 16 | 2 | 2 |
   | Bind groups | 4 | 3 | 3 |
   | Texture array layers | 256 | 1 | 96 |
   | Uniform binding | 65,536 bytes | 992 | under 4 KB |
-  | Color bytes a sample | 32 | 16 (prepass) | 20, with face ids (**Proposal 2**) |
+  | Color bytes a sample | 32 | 16 (prepass) | 32, when accumulating lights with a size |
 
-  The 9 textures left over are what C4b's material images have to share.
-- **What Slang and Dawn accept,** checked the same way on both adapters: `DepthTextureCubeArray` and
-  `DepthTexture2DArray` with comparison samplers, `DepthTexture2DMS`, and `rgba32float` as a 1-sample render target.
-  `r32uint` and `rgba32float` can't be multisampled. Slang refuses `SV_PrimitiveID` for WGSL.
+  - **The renderer should ask for more sampled textures.** C4b's image textures share what is left. A network that
+    mixes two materials of five maps each needs ten, and only nine of the 16 would remain.
+- **What Slang and Dawn accept,** checked on both adapters: `DepthTextureCubeArray` and `DepthTexture2DArray` with
+  comparison samplers, `DepthTexture2DMS`, and `rgba32float` as a 1-sample render target. `r32uint` and `rgba32float`
+  can't be multisampled. Slang refuses `SV_PrimitiveID` for WGSL.
 - **Geometry is flat-shaded.** The complex's source gives each face its own vertices and one normal
-  (`render/extract/complex_source.cc`). It doesn't follow curved surfaces, so round shapes look faceted until
-  UberTopo's render tessellation (B3). The plan must work on faceted models first.
+  (`render/extract/complex_source.cc`). Round shapes look faceted until UberTopo's render tessellation (B3). The plan
+  must work on faceted models first.
 - **There are no texture coordinates or image textures** (C4b), and no transparency.
 
 ## The pipeline
@@ -97,15 +100,22 @@ declarations are the same ones a graph would need, so moving to a graph later ke
 
 ### What a pass is
 - **A name,** such as `ao`, and its place in the list.
-- **The named targets it reads and writes,** with each one's format and scale (full or half).
+- **Whether it is on,** decided from the settings and the scene.
+- **The named targets it uses,** with each one's format and scale. Each use is one of four kinds: it needs the target,
+  it reads it if it is there, it makes it, or it changes it.
 - **Once or per sample.**
 - **Its settings,** a small uniform block that is written only when its bytes change.
 - **Its code:** a Slang entry point for a full-screen or compute pass, or a function that draws the cache's lists.
 
 Rules:
-- A pass runs if an output that was asked for, or a later pass that runs, reads something it writes.
-- **Depth, normal and id have one writer, the prepass.** A second writer is refused when the list is made. That is
-  what keeps the data outputs exact, whatever effects are on.
+- **A pass runs if it is on, and an output that was asked for or a later pass that runs uses what it makes or changes.**
+  - The main pass reads AO and the shadow cubes if they are there. When they aren't, a 1×1 stand-in is bound, so an
+    effect that is off costs no pass.
+  - The picture is an output like any other. A call that asks only for ids runs only the prepass.
+- **Work before the passes follows the same rule.** Today every material program is compiled and the environment is
+  prepared before any pass. A call without the picture skips both.
+- **Depth, normal and id have one writer, the prepass.** A second writer is refused when the list is made. That keeps
+  the data outputs exact, whatever effects are on.
 - The frame's result lists the passes that ran.
 
 ### Targets
@@ -113,9 +123,14 @@ Rules:
   texture. Textures stay between frames and go after 8 renders without use, as material programs do
   (`render/programs.cc`).
 - Only what the frame needs is allocated. A picture with no data outputs saves 20 of the 92 bytes a pixel.
-- **Textures that the main pass samples are not pooled.** Render bundles hold group 0, so replacing one of these
-  textures re-encodes every bundle. They are the shadow cubes and the AO result. They grow and don't shrink, so an
-  agent that alternates between a picture and a thumbnail re-encodes nothing.
+- **With everything on,** by adding up the formats: about 181 bytes a pixel in one frame with 4 samples, and about 225
+  when accumulating. That is about 3.5 GiB at 4096², so the largest pictures can't use everything at once on an 8 GB
+  card that is also doing other work. A call that asks for too much fails with a message, as today.
+- **Textures that the main pass samples are not pooled.** Render bundles hold group 0, so replacing one re-encodes
+  every bundle. They are the shadow cubes and the AO result.
+  - The AO texture and the number of cubes grow and don't shrink.
+  - A cube's face size always matches the request exactly. A larger face would give different pixels than a fresh
+    process does. Changing the size therefore re-encodes the bundles.
 
 ### Who can add a pass
 - The built-in passes use the same description as any other.
@@ -123,52 +138,59 @@ Rules:
   (`host/host.cc:146`). It registers only a description, because kits load before the GPU device exists. The renderer
   makes pipelines on first use.
 - A kit's pass goes at one of three points: after the prepass (surface data), after the main pass (linear radiance,
-  before averaging), or after the tone map (the picture).
+  before averaging), or over the finished picture, after cavity and sharpening.
 - Registration from kits opens last, when a first outside pass needs it. A script can't supply a pass.
 
 ### How a script configures it
 - `forgedcc::RenderSettings` gains a small group for each effect: `ao`, `cavity`, `sharpen`, `scatter`. Each has `on`
   and a few numbers. `accumulate` is the sample count, 1 by default. The existing `samples` stays MSAA.
+- A pass that a kit registers is chosen by its name in a list, because the settings can't have a group for it.
 - `settings.usePreset(name)` fills in fields that the script can then read and change. A preset hides nothing.
-- Settings belong to the call, as today. Saving them in a document is open question 5.
+- Settings belong to the call, as today. They aren't saved in the document until the window needs that.
 
 | | Default | `studio` (product shot) | `inspect` (CAD) |
 |---|---|---|---|
 | Ambient occlusion | off | on | on |
+| Outlines (**Proposal 2**) | off | off | on |
 | Cavity | off | off | on |
-| Sharpening | off | light | medium |
+| Sharpening | off | light | off |
 | Samples accumulated | 1 | 64 | 1 |
-| MSAA | 4 | 1 | 4 |
-| Tone map | ACES | ACES | plain (**Proposal**) |
-| Lights | scene, else settings | scene, else settings | fixed to the camera (**Proposal**) |
-| Outlines, readable ids (**Proposals**) | off | off | on |
+| Tone map | ACES | ACES | plain (**Proposal 5**) |
+| Lights | scene, else settings | scene, else settings | inspection lights (**Proposal 5**) |
+| Readable ids (**Proposal 1**) | off | off | on |
+
+- **Outlines and cavity answer different questions.** An outline says where an edge is. Cavity says which way it turns:
+  light for an outside edge, dark for an inside one.
+- **Sharpening stays out of `inspect`,** since outlines already draw every edge. A script can turn it on.
 
 ## The renderer's rules
 
 | Rule | With this plan |
 |---|---|
-| An unchanged frame writes 0 bytes and encodes no bundle | Holds, including a repeated call with N samples ("Accumulation"). The frame is still drawn and read back, as it is now. |
-| One moved object writes 176 bytes | Holds. If it casts a shadow, the fitted range of a light's map can change too, which writes that light's matrices. The sun's fit already does this (2,096 bytes in C2's one-box case). |
+| An unchanged frame writes 0 bytes and encodes no bundle | Holds, including a repeated call with N samples. The frame is still drawn and read back, as it is now. |
+| One moved object writes 176 bytes | Holds. If it casts a shadow, the fitted range of a light's map can change too, which writes that light's matrices. The sun's fit already does this. |
 | A bundle per list and pass | Holds, with two new pass kinds: cube shadows and scattering. The six faces of a cube share one bundle. |
 | One WGSL source through Slang and Dawn | Holds. No optional WebGPU feature is needed. |
-| WARP as well as hardware | Same code and same settings. The cost on WARP isn't known yet ("Cost"). |
+| WARP as well as hardware | Same code and same settings. Many shadowed lights are slow on WARP ("Cost"). |
 | Compared with `reference.cc` | Each effect has a case that can be computed in C++ ("Testing"). |
 
 **How one bundle serves six faces, and one view serves N samples.** A bundle fixes the uniform buffer it reads. All
 the views a call needs (each cube face, each sample) go into one buffer, written before the first pass and only where
 its bytes changed. Before each pass the encoder copies that pass's record into the buffer the bundles read. The copy
-happens on the GPU and uploads nothing.
+happens on the GPU and uploads nothing. The pressure test ran this on both adapters, with exact results.
 
 ## The prepass
-- **When:** for a data output, as now, and for AO, cavity, scattering or outlines. It runs before the main pass.
+- **When:** for a data output, as now, and for AO, cavity, outlines or scattering. It runs before the main pass.
 - **Samples:** one, always. `r32uint` can't be multisampled, and a mean of ids or depths means nothing.
 - **Meeting a 4-sample main pass:**
   - The main fragment shader runs once a pixel for each surface in it, and it knows its own depth. It takes the four
-    nearest AO texels and weights each by how well the depth stored there matches its own. At a silhouette, the near
-    and the far surface therefore each get their own occlusion before MSAA blends them.
+    nearest AO texels and weights each by how well the depth stored there matches its own surface. At a silhouette,
+    the near and the far surface each get their own occlusion before MSAA blends them.
   - If no texel matches, it uses the one nearest in depth.
-  - Scattering has its own multisampled targets ("Subsurface scattering"). Cavity works on the 1-sample data, so its
-    lines are slightly jagged in a single frame, and smooth when accumulated.
+  - **Limit:** things 1 to 5 pixels wide, such as a thin rod, can show a dashed line of wrong AO, because a half-size
+    texture misses them in places. Solid shapes showed no halo.
+  - Scattering has its own multisampled targets ("Subsurface scattering"). Cavity and outlines work on the 1-sample
+    data, so their lines are slightly jagged in a single frame, and smooth when accumulated.
 
 ## Effects
 
@@ -176,8 +198,8 @@ happens on the GPU and uploads nothing.
 |---|---|---|---|
 | Ambient occlusion | environment light only | inside the main pass | sun, point and area light; emission |
 | Scattering | diffuse light of scattering materials | after resolve, before averaging | specular; other objects |
-| Cavity | tone-mapped color | after the tone map, before the sRGB encode | the background |
-| Sharpening | the encoded picture | last | the tone-mapped floats |
+| Cavity, outlines | tone-mapped color | after the tone map, before the sRGB encode | the background |
+| Sharpening | the encoded picture | after everything but a kit's overlay | the tone-mapped floats |
 
 None of them can change the id, depth or normal outputs.
 
@@ -190,7 +212,10 @@ None of them can change the id, depth or normal outputs.
 - **No separate upsampling pass.** The main pass does it, as described above. The half-size texture holds the AO and
   its depth (`rg32float`).
 - **What it multiplies:** the diffuse part of `environmentLight` (`shaders/lighting.slang`) directly, and its specular
-  part through the usual estimate from AO, roughness and view angle. A scene with no environment light shows no AO.
+  part through the usual estimate from AO, roughness and view angle.
+- **It is nearly invisible with today's default lights.** The default environment is 0.05 against a sun of 3.0, and AO
+  then changed no pixel by more than 4 of 255. `studio` and `inspect` need real environment light. If AO is on and the
+  environment is too weak to show it, the result carries a warning.
 - **Radius:** a world length. Zero means automatic, a fixed fraction of the scene's size, and the result reports the
   value used. An agent comparing two renders should fix it, because adding an object changes the automatic one.
 - **Limit:** it sees only what is on screen, so something just outside the picture occludes nothing.
@@ -200,6 +225,8 @@ None of them can change the id, depth or normal outputs.
   comes from the positions. A jump in depth between two surfaces isn't treated as an edge.
 - **After the tone map,** because its job is legibility: it then has the same strength in bright and dark pictures.
   Before it, ACES would flatten the effect in highlights.
+- **Limit:** it sees only a change of normal. From straight above, the floor of a pocket and the surface around it have
+  the same normal, so cavity shows nothing there. Outlines and AO do.
 - Settings: separate strengths for ridges and valleys, and a width in pixels that scales with the picture's height.
 
 ### Sharpening
@@ -216,6 +243,8 @@ None of them can change the id, depth or normal outputs.
   pass stores its depth in these frames. Both targets are resolved.
 - **Pass 2, blur.** A disc of taps around each pixel, sized by the distance and the depth. Taps on another object's id
   are rejected, so light doesn't leak between parts. The result is added to the radiance.
+- **The main pass leaves that light out.** When scattering is on, the main pass omits the share of diffuse light that
+  pass 2 will add. Otherwise it would count twice. When scattering is off, it keeps that share.
 - **Why draw twice** instead of giving the main pass more outputs: every pipeline in a pass must have the same
   targets, so extra outputs would need a second pipeline and bundle for every material in the frame. Drawing twice
   costs only the objects that scatter.
@@ -228,12 +257,18 @@ None of them can change the id, depth or normal outputs.
   material's Subsurface is linked or above 0. The first raise above 0 therefore costs a compile. Later value edits
   don't.
 - **Not covered:** light through thin parts such as ears or leaves, and light from behind the visible surface.
+- **This is the largest item here, and the one that helps the two goals least** (open question 3).
 
 ### One change to every material program
 Shadows and AO should be worked out once a fragment, not once for each Principled node. Today only the sun is
 (`sunAt`, `shaders/mesh_interface.slang`). The interface becomes one struct, "the light reaching this point": the sun,
 each light, and AO. The network compiler passes it to every lobe. This changes the generated text once, so
 `kCompilerVersion` goes up.
+- **Pictures don't change.** The pressure test made this change in a copy of the renderer, with every effect off. All
+  five outputs were byte-identical in 8 cases on both adapters.
+- **Frames got slower on WARP:** 11 to 27% at 512², with everything off. So programs are compiled in two versions: a
+  plain one for frames with no AO, no local shadows and no sized lights, and a full one. Both are cached, so
+  switching costs one compile.
 
 ## Lights
 
@@ -244,27 +279,50 @@ each light, and AO. The network compiler passes it to every lobe. This changes t
   - It takes one binding, and 96 of the 256 layers for 16 lights.
 - **Size:** 512² a face, adjustable from 128 to 2048. `depth32float` costs 6 MiB a light at 512², so 16 lights cost 96
   MiB (384 MiB at 1024²). Only as many cubes are made as lights cast.
-- **Bias:** along the surface normal, by the width of a map texel at that distance, plus a small slope bias. The sun's
-  fixed numbers don't carry over, since a cube's texels grow with distance.
-- **Filter:** nine taps, as the sun has.
+- **Bias:** along the surface normal, by one to two map texels at that distance, plus a small slope bias. In a 6 m room
+  this left no visible acne, and thin table legs kept their shadows. Millimetre parts are untested, so the near plane
+  and the bias must scale with the scene.
+- **Filter:** nine taps, as the sun has, in a single frame. One tap a sample when accumulating, since the samples do
+  the smoothing.
+- **Each cube face draws only the lists it can see.** Drawing costs more than filling the maps ("Cost").
 - `castShadows` starts to mean something for point lights. It is true by default and has been ignored
   (`kits/renderkit/src/light.cc:64`), so **existing scenes with point lights will look different.**
+- **An object can be left out of shadows.** Otherwise a light inside a lampshade or a bulb goes dark. Nothing says so
+  today. It belongs in an attachment of the `render` kit, as the material slot does.
 
 ### Area lights
 - **Shapes:** rectangle and disc, shining from one side along the object's −z, as the sun does. A point light gains a
   radius, which makes it a sphere. The limit stays 16 for points and areas together.
-- **Shading in one frame:** linearly transformed cosines (Heitz and others, 2016). The formula gives the exact diffuse
-  light of a polygon and a close fit for GGX highlights, with no noise.
-  - Discs and spheres are drawn as polygons with many sides. How many is for the implementation plan, since it shows
-    in mirror-like reflections.
+- **Shading:** linearly transformed cosines (Heitz and others, 2016). The formula gives the exact diffuse light of a
+  polygon and a close fit for GGX highlights, with no noise.
+  - Discs and spheres are drawn as polygons of the same area. How many sides is for the implementation plan, since it
+    shows in mirror-like reflections.
   - It needs a small lookup table. A tool in this repository makes it for our own BRDF and checks it by numerical
     integration. It is one texture, stored in the source.
   - A light with no size keeps today's cheaper formula and gives today's result.
-- **Shadows in one frame:** hard, from the light's centre.
-- **With accumulation:** each sample draws the cube from another point of the light, so the mean is a soft shadow of
-  the right width. The formula for the light doesn't change between samples, so fully lit surfaces and highlights stay
-  free of noise. Multiplying the two is an approximation. EEVEE does the same, as far as I know; I couldn't check that
-  here.
+- **Shadows in one frame:** hard, from the light's centre. Where the surface faces away from the centre but still sees
+  part of the light, the formula's light is kept without a shadow. Draft 1 made all four sides of a cube under a panel
+  black. With this rule they match the true value, unless something else blocks the light.
+- **Shadows with accumulation:** each sample draws the cube from another point of the light. The formula's light can't
+  simply be multiplied by the share of points that are visible. That counts the hidden part of the light twice, and
+  made the sides of a cube under a panel 75% too dark.
+  - **The answer is a ratio** (Heitz, Hill and McGuire, 2018, as I recall it). Beside the formula's light, each sample
+    adds up the light from its own random point twice: once with the shadow and once without. The picture uses the
+    formula's light times shadowed over unshadowed. Surfaces that see the whole light stay free of noise.
+  - I measured the candidates on a glossy floor with a post in front of a softbox, at 64 samples. The table is the
+    error where the reflection is blocked; the fully lit highlight is 0.10.
+
+    | Roughness | Formula × visible share (draft 1) | Formula − blocked light | Ratio |
+    |---|---|---|---|
+    | 0.10 | 0.059 | 0.072 | 0.0005 |
+    | 0.15 | 0.058 | 0.044 | 0.0005 |
+    | 0.30 | 0.046 | 0.006 | 0.0005 |
+    | 0.50 | 0.015 | 0.002 | 0.0008 |
+
+    At the edge of a sharp reflection the ratio still has visible noise (0.02 at roughness 0.10).
+  - **It costs three more targets in the main pass and their sums,** only when accumulating a scene whose lights have
+    a size. Those frames use their own pipelines. Subtracting the blocked light needs no target and is as good for
+    diffuse light, so it is the fallback if the cost is too high, and what the scattering pass can use.
 
 ### The light block and its units
 The task list already asks for `intensity`, one number with three meanings, to be split. The design does that:
@@ -285,91 +343,134 @@ The task list already asks for `intensity`, one number with three meanings, to b
 
 ## Accumulation
 - **What a script does:** `settings.accumulate = 64`. One call draws 64 samples and returns one picture.
-- **What is averaged:** linear radiance, after resolve and scattering, before the tone map. Averaging after it would
-  darken bright edges and change soft shadows. The cavity factor is averaged with it, in the unused fourth channel.
-- **How:** a running sum in `rgba32float`, read from one texture and written to another, since blending into that
-  format is an optional feature. The sum is divided by N in the tone map. A half-float sum would lose small steps
-  after a few hundred samples. The two textures cost 32 bytes a pixel.
+- **What is averaged:** linear radiance, after scattering and before the tone map. Averaging after it would darken
+  bright edges and change soft shadows. The factor from cavity and outlines is averaged with it, in the unused fourth
+  channel.
+- **How:** running sums in `rgba32float`, read from one texture and written to another, since blending into that
+  format is an optional feature. A half-float sum would lose small steps after a few hundred samples. The radiance
+  costs 32 bytes a pixel, and lights with a size add 96.
 - **What each sample changes:**
-  - the picture's position, by less than a pixel, which anti-aliases everything including cavity lines;
+  - the picture's position, by less than a pixel, which anti-aliases everything including lines;
   - the shadow origin of each light with a size;
   - the directions AO looks in, and the rotation of the scattering taps.
+- **It replaces MSAA.** With N > 1 the main pass takes one sample a pixel, whatever `samples` says. Above a few
+  samples the movement alone anti-aliases better than 4× MSAA, and the extra targets stay small.
 - **Sample 0 changes nothing:** it uses the pixel's centre and the light's centre. So `accumulate = 1` is the ordinary
-  frame, with no averaging pass. Ids, depth and normals are read from sample 0 and are identical for any N.
+  frame, with no averaging pass. Ids, depth and normals are copied out in sample 0, before the next sample overwrites
+  them, and are identical for any N.
 - **Determinism:** the offsets come from fixed low-discrepancy sequences, indexed by the sample's number and the
   light's place in the list. There is no clock and no stored random state. The same document and settings give the
-  same bytes on the same machine and adapter, which the rules tests already check for single frames. Two adapters
-  differ slightly, as now.
-- **When the count resets:** it never has to within one call, because the document can't change during it.
-  - A window that refines a still view needs the average kept between frames. The reset test already exists: if a
-    frame would write any bytes or encode any bundle beyond its sample's own data, or change the environment or the
-    size, start again. That average would belong to the document, not to the shared renderer. It isn't built until the
-    window is.
-- **With MSAA:** the two are independent. From about 16 samples the movement alone anti-aliases better than 4× MSAA,
-  so `studio` uses one MSAA sample.
+  same bytes on the same machine and adapter, checked across three processes for single frames. Two adapters differ
+  slightly, as now.
+- **The average lives inside one call at first.** The strategy's §8 describes an average kept between frames, with a
+  count that resets on a change. Within a call nothing can change, so no reset is needed.
+  - The window will need the average kept between frames. The reset test already exists: if a frame would write any
+    bytes or encode any bundle beyond its sample's own data, or change the environment or the size, start again. That
+    average would belong to the document, not to the shared renderer. Open question 5 asks whether it can wait.
 - **Submission:** one submit a sample, so that a long accumulation isn't one long GPU job, which Windows can stop.
 - **No early stopping at first.** Stopping on a time limit would break determinism. Stopping on measured noise needs
   readbacks, and would be worth adding only if measurements show much waste.
 
 ## Cost
-Today's frame, with the prepass, MSAA and one shadowed sun, read back with the picture and the ids. These are one run
-each of the existing `forgedcc_render_times`, 100 boxes, an unchanged frame, 2026-12-17 (`renderMs`). C2's record has
-whole calls at 1024² of 31 ms on WARP and 7.7 ms on the GPU, so this run was slower.
+**Today's frame,** with the prepass, MSAA and one shadowed sun, read back with the picture and the ids: 16 ms on WARP at
+512², 37 ms at 1024², and 18 ms on the RTX 5050 at 1024². These are one run each of `forgedcc_render_times` with 100
+boxes. C2's record is faster (31 ms and 7.7 ms at 1024²), and under load the 512² frame took 20 to 38 ms.
 
-| | WARP, 512² | WARP, 1024² | RTX 5050, 1024² |
-|---|---|---|---|
-| One frame | 16 ms | 37 ms | 18 ms |
-| 64 samples, estimated at 64 frames | under 1.1 s | under 2.4 s | under 1.2 s |
+**Measured on WARP by the pressure test,** on 3 cores, with prototypes of the new passes:
+- AO with its blur and upsampling adds 6.6 ms at 512² and 23 ms at 1024².
+- A frame like `inspect` with one shadow cube took 35 ms at 512².
+- Shadowed point lights, 101 boxes, 1 sample a pixel, no culling for each face, nine taps:
 
-- The 64-sample row is an estimate. It overstates, because only the last sample is read back, and it leaves out the
-  new passes.
-- **AO, estimated:** about 12 texture reads a full-size pixel, counting its blur and the upsampling. The sun's filter
-  already does 9 filtered comparisons a shaded pixel within the times above, so AO should cost about the same.
-- **Cube shadows, estimated:** a light at 512² fills 1.6 million texels, against 4.2 million for the sun's map.
-  Sixteen lights are six times the sun's map and up to 96 passes a sample. This is the likeliest cost to hurt on WARP,
-  most of all with accumulation.
-- **The implementation plan measures AO and one cube on WARP first,** before anything is built on them. If `inspect`
-  at 512² takes more than about 50 ms on WARP after the first frame, its settings come down.
+  | Picture | Lights | One frame | Of that, drawing the maps | The main pass |
+  |---|---|---|---|---|
+  | 512² | 1 | 21 ms | 6 ms | 11 ms |
+  | 512² | 16 | 372 ms | 191 ms | 133 ms |
+  | 1024² | 1 | 50 ms | 7 ms | 36 ms |
+  | 1024² | 16 | 618 ms | 127 ms | 478 ms |
+
+What follows from it:
+- **One light is cheap. Sixteen lights are not.** 64 samples with one shadowed light take about 3 s at 1024². With 16
+  lights that all have a size they would take about 40 s, and 24 s at 512². The RTX 5050 takes about 4 ms
+  a sample in that case.
+- **Draws cost more than map size.** 1024² faces cost about the same as 512² ones. So culling for each face comes
+  first.
+- **The nine taps for each light cost most at 1024².** Hence one tap when accumulating.
+- **A light without a size keeps its map** between samples, so in most scenes only a few maps are drawn again.
+- **The result warns** when lights with a size times samples is large, and says what to lower. It doesn't change the
+  settings by itself.
+- **The target for `inspect`:** at most 50 ms at 512² on WARP after the first frame. The implementation plan fixes how
+  that is measured (cores, load, median of several runs), since one run varies by a factor of two.
 
 ## What a CAD agent asks of a render
-An agent has no window. It looks at PNGs of perhaps 512 to 1024 pixels and reads numbers from the result.
+An agent has no window. It looks at PNGs of perhaps 512 to 1024 pixels and reads numbers from the result. The pressure
+test drew a 200 mm part at 512 pixels with prototypes of AO, cavity and outlines. The last column says what it showed.
 
 | Question | Answered by | State |
 |---|---|---|
-| Is this edge filleted or sharp? | cavity: a sharp edge is one thin line, a fillet a soft band or several faint lines | this plan |
-| Where do parts meet, and is there a step? | AO, cavity and outlines | this plan; outlines a **Proposal** |
+| Where are the edges, steps and pockets? | outlines, from any angle; AO adds depth | outlines drew every step and pocket, down to 0.1 mm; cavity alone missed all of them from above. **Proposal 2** |
+| Does this edge turn out or in? | cavity | this plan |
+| Is this edge filleted or sharp? | a view close to the edge, then cavity | a 5 mm fillet shows as several soft lines on the whole part. A 1 mm fillet is 2 to 3 pixels and doesn't. **Proposal 4** gives the close view |
 | Which part is this? | `idAt` and `objectOf` | exists |
 | The same, from a picture | an id image in distinct colors, with a legend in the result | **Proposal 1** |
 | Which face is this? | a face id output, naming the face by its datapath | **Proposal 2** |
-| How deep is this pocket? | an orthographic view down the axis: the difference of two `depthAt` reads | exists |
+| Where in the model is this pixel? | a position for a pixel | **Proposal 1** |
+| How deep is this pocket? | the difference of two depths, looking down the axis | works only if the script also sets `up`: `lookFrom` straight down makes the camera invalid. **Proposal 4** fixes it |
+| What does it look like from the front, top and right? | named views | **Proposal 4** |
+| What is behind this? | hiding or isolating objects for one render | **Proposal 4** |
+| Is a face missing or inside out? | back faces in a warning color | **Proposal 6**; today both look like a hole |
 | Did my edit change only what I meant? | a comparison of two results | **Proposal 3** |
-| Do parts overlap or leave a gap? | a cut view shows it; UberTopo should answer it exactly | **Proposal 4** |
+| Do parts overlap or leave a gap? | a cut view shows it; UberTopo should answer it exactly | **Proposal 7** |
 | Does the color I set look like that color? | the plain tone map | **Proposal 5** |
 
-**Proposals:**
-1. **Readable data pictures.** The id PNG stores ids as raw RGB, so ids 1, 2 and 3 are all almost black.
-   `render-box-ids-warp_…` in `c:/dev/artifacts` looks entirely black. Give each id a distinct color from a fixed
-   palette, with the legend in the result. Add a grey depth PNG with its range. Let scripts read normals as they read
-   depth.
+Pictures, in `c:/dev/artifacts`, each ending in `_forgedcc_forgedcc-1_2026-12-17.png`: `cad-plain-ao-cavity-outline-all`,
+`cad-sharp-and-1mm-fillet-zoom`, `cad-top-view-cavity-and-outline`. They were judged by eye, not by a vision model test.
+
+### Proposals
+1. **Readable data.** Object ids are stored as raw RGB in the PNG, so ids 1, 2 and 3 are all almost black. Give each id
+   a distinct color from a fixed palette, with the legend in the result. Add a grey depth PNG with its range. Let
+   scripts read normals, and the position in the model, at a pixel. Report the camera that was used, since a script
+   can't know what automatic framing chose.
 2. **Face ids and outlines.** A fourth prepass output, from a face number stored with each vertex, which works because
-   each face has its own vertices. Outlines are then one full-screen pass that draws a line where the face, the object
-   or the depth changes. They show tangent edges, which cavity can't.
+   each face has its own vertices. Outlines then draw a line where the face, the object or the depth changes.
+   - On a curved surface made of flat facets, every facet would get a line, and a small fillet becomes a dark bar.
+     Lines between faces that meet at a shallow angle are therefore drawn faintly or left out, by a setting. CAD
+     drawings treat tangent edges the same way.
 3. **Comparing two renders.** A function that takes two results and returns the changed pixels, their bounds, the
-   objects they belong to, and a picture of the difference. It compares ids, depth and normals, which are exact.
-   Shaded pixels can change far from an edit, because the sun's map is refitted. The camera must be fixed, not framed.
-4. **A cut view.** The camera's near plane cuts the model, and one pass fills the cut solids in their id colors.
-   Counting how many solids contain each cut point shows where two overlap. No material program changes.
-5. **The plain tone map and camera-fixed lights.** ACES shifts colors, so a chosen red doesn't come back as that red.
-   Plain means exposure, a clip and sRGB. Lights that follow the camera make every view readable without lighting the
-   scene.
-6. **Spot lights,** for goal 1 rather than CAD. They reuse a point light's cube and add two angles.
+   objects they belong to, and a picture of the difference. The camera must be fixed, not framed.
+   - Ids are compared exactly. Depth and normals need a tolerance: a face that is only triangulated another way
+     changed the depth in 83 to 88% of its pixels, by up to 3 parts in a million.
+   - Shaded pixels can change far from an edit, because the sun's map is refitted. So they are reported apart.
+4. **Views.** Front, top, right and the rest by name, with the right `up`. Framing on a chosen object. Several views on
+   one sheet from one call. Hiding or isolating objects for one render, without editing the document.
+5. **The plain tone map and inspection lights.** ACES shifts colors, so a chosen red doesn't come back as that red.
+   Plain means exposure, a clip and sRGB. The inspection lights replace the document's for that call: an even
+   environment, and a directional light that follows the camera and casts no shadow.
+   - The environment has to be strong, or AO doesn't show. Environment 0.5 with a light of 1.5 let AO change a pixel by
+     up to 24 of 255. The implementation plan starts there and raises it until a pocket reads clearly.
+6. **Back faces in a warning color.** They are culled today, so a missing face and an inside-out one look the same.
+7. **A cut view,** as a small plan of its own. It must count how many solids contain each cut point and fill where the
+   count isn't zero. The count also shows where two overlap. The simpler way, filling where a back face is nearest, left
+   a lid resting on a box with no fill at all.
+   - The near plane cuts only straight across the view. A free cut plane, for the usual three-quarter section, needs
+     either a test in every material program or a projection whose near plane is tilted. That plan decides.
+8. **Spot lights,** for basic PBR work. They reuse a point light's cube and add two angles.
+9. **Shadows from the environment,** through accumulation: each sample aims the sun's shadow map at another part of the
+   sky. A product lit by an HDR picture otherwise has only AO to ground it.
+10. **An HDR picture file and a transparent background.** C2 planned the HDR file and it was never written.
 
-**For basic PBR work,** this plan covers lighting, contact, soft shadows and skin-like materials. The largest gaps
-left are image textures with UVs and normal maps (C4b), and glass. Neither is a framebuffer effect, and for most
-product shots C4b matters more than scattering does.
+## What this gives basic PBR work
+- **Covered:** contact, shadows from every kind of light, soft shadows, and skin-like materials.
+- **Still missing after this plan,** roughly by how much each matters:
+  - image textures with UVs and normal maps (C4b);
+  - smooth curved surfaces, which wait for UberTopo's render tessellation (B3);
+  - light that bounces between surfaces, which is the largest gap for a room, and what the voxel field is for;
+  - shadows from the environment (**Proposal 9**);
+  - glass.
+- For most product shots C4b and B3 matter more than scattering does.
 
-## Later: the voxel radiance field
-Not designed here. What must stay possible:
+## Later work this must leave room for
+
+### The voxel radiance field
 - **Environment light comes from one function,** so a field can replace its source without touching materials or
   networks.
 - **Passes may be compute,** and may own resources that last between frames and belong to a document. The renderer is
@@ -377,26 +478,40 @@ Not designed here. What must stay possible:
 - **Bindings:** at least two sampled textures stay free after C4b.
 - **AO's radius can shrink,** so that occlusion isn't counted twice.
 
+### Custom overlays
+The owner wants an API for overlays later, such as strain maps or the state of a finite element analysis (strategy §8,
+"Custom overlays"). Its plan comes later. An overlay may be drawn over the picture or shade the object itself, and a
+script can combine overlays with a render or draw one alone.
+- **One alone:** the main pass, its programs and the tone map run only when the picture is asked for, so they can be
+  skipped. An overlay's pass must also be able to start from a cleared target.
+- **Over a picture:** an overlay goes last, after cavity and sharpening, which would change its colors. It skips the
+  tone map, so that its colors match their legend. With accumulation it runs once, using sample 0's depth.
+- **Hidden by the model:** it needs the prepass's depth buffer, which is thrown away today (`render/passes.cc:148`). The
+  list keeps it as a named target.
+- **Shading the object itself** needs a program in place of the object's own, and a value for each vertex. Neither is
+  reserved now. Adding them later recompiles programs once and changes no saved file.
+
 ## Testing
 Every effect runs on WARP and on hardware, against a case that C++ can compute:
 
 | Part | Case |
 |---|---|
-| Pipeline | every existing test unchanged; pictures byte for byte the same with all effects off |
-| AO | a right-angled corner against rays cast in C++; an open plane gives 1; direct light unchanged |
-| Point shadows | the sun's test: points deep in light and deep in shadow, across every cube face |
-| Area lights | numerical integration over the light, for several roughnesses |
-| Accumulation | N samples equal the mean in C++ of those N frames drawn one at a time; sample 0 equals the single frame |
+| Pipeline | every existing test unchanged; pictures byte for byte the same with all effects off; only the passes needed run |
+| AO | a right-angled corner against rays cast in C++; an open plane gives 1; direct light unchanged; thin rods |
+| Point shadows | the sun's test: points deep in light and deep in shadow, across every cube face; a part in millimetres |
+| Area lights | numerical integration over the light, for several roughnesses, with and without something in the way |
+| Accumulation | the average equals the one computed in C++ from each sample's targets; sample 0 equals the single frame |
 | Scattering | an evenly lit plane stays as it was; a lit edge falls off as the profile says |
-| Cavity, sharpening | no change on flat areas; the right sign on a convex and a concave edge; no overshoot |
+| Cavity, outlines, sharpening | no change on flat areas; the right sign on a convex and a concave edge; no overshoot |
 | Data outputs | ids, depth and normals byte for byte the same with everything on |
 
 ## Rough order
 1. **The pass list and the pool.** Today's passes move onto them, with the same pictures. Everything else depends on
    this, except 2.
-2. **Readable data pictures** (Proposal 1). Independent and small.
+2. **Readable data and views** (Proposals 1, 4 and 6). Independent and small, and they help an agent the most for
+   their cost.
 3. **AO, cavity and sharpening,** with the new lighting struct, so programs change once. Outlines, the plain tone map
-   and the camera lights go here if approved.
+   and the inspection lights go here if approved. Comparing renders (Proposal 3) can follow.
 4. **Point light shadows.** After 3, which makes the lighting struct.
 5. **Accumulation,** first with sub-pixel movement and AO. Needs 1.
 6. **The light block, area lights and their soft shadows.** Needs 4 and 5.
@@ -412,13 +527,14 @@ Every effect runs on WARP and on hardware, against a case that C++ can compute:
   supplies it.
 - **For the strategy's §8:**
   - "encodes nothing" means no render bundle is encoded; an unchanged frame is still drawn and read back;
-  - point lights already have `castShadows`, on by default and ignored.
+  - point lights already have `castShadows`, on by default and ignored;
+  - the average is kept only within a call until the window, if the owner agrees (open question 5).
 
 ## For ubertopo
 - **If face ids are approved:** B3's render tessellation supplies the same attribute, and a way from that number to
   the face's persistent id.
-- **Proposal:** a query for the clearance or overlap between two solids. A picture can suggest a gap. Only the kernel
-  can say how big it is.
+- **Proposal:** a query for the clearance or overlap between two solids, and for wall thickness. A picture can suggest
+  a gap. Only the kernel can say how big it is.
 
 ## Open questions for the owner
 1. **Should the default picture stay as it is,** with effects only through settings and presets? Recommended: yes.
@@ -427,41 +543,55 @@ Every effect runs on WARP and on hardware, against a case that C++ can compute:
    how much it lights the scene. In nits, a bigger panel is a brighter lamp, as with a real screen.
 3. **Should scattering wait until after C4b's image textures?** Recommended: yes. Skin, wax and marble need color maps
    to look right, and C4b helps every material. The other effects don't wait.
-4. **Which proposals go in?** Recommended: 1, 2, 3 and 5 with the CAD effects, 6 with area lights, and 4 afterwards as
-   a small plan of its own.
-5. **Should render settings be saved in the document?** Recommended: not yet. They stay with the call until the window
-   needs them.
-
-## Claims to falsify
-Marked **checked** where I tested it, **read** where I read it in the code, and **unchecked** where it rests on
-general knowledge of graphics or WebGPU.
-1. Copying a record into a uniform buffer between passes lets one bundle draw six cube faces, with each pass seeing
-   its own record, on WARP and hardware. (unchecked)
-2. A repeated call with N samples writes 0 bytes, since all its views were written before. (unchecked)
-3. One bind group layout with 7 sampled textures serves every program, and leaves C4b enough. (limits checked; C4b's
-   need unchecked)
-4. The main fragment shader can upsample AO with its own depth well enough that silhouettes show no halo, with 4
-   samples and with 1. (unchecked)
-5. `SV_Position` in the fragment shader is the pixel's centre under MSAA, so it finds the right AO texel. (unchecked)
-6. The scattering pass, drawing with the main pass's vertex shader, gets exactly equal depths. Slang 2026.23 writes no
-   `@invariant`, even for a `precise` position. (the second part checked)
-7. An area light's formula times the mean shadow from random origins looks right, including for a light that is partly
-   hidden. (unchecked)
-8. Linearly transformed cosines can be fitted to this renderer's GGX closely enough to test, and a polygon stands in
-   for a disc or sphere. (unchecked)
-9. 512² a cube face is enough for a room-sized scene, and a normal bias avoids both acne and detached shadows.
-   (unchecked)
-10. AO costs about what the sun's filter does on WARP, and `inspect` stays under 50 ms at 512². (estimate)
-11. 64 samples at 1024² take a few seconds at most on WARP with one area light. (estimate)
-12. Drawing with all effects off is byte for byte today's picture, even though every material program's text changes.
-    (unchecked; the likeliest to break)
-13. WARP gives the same bytes on every run on one machine. (the rules tests check it for single frames)
-14. Cavity on 1-sample normals can be read by a vision model at 512 pixels, and tells a fillet from a sharp edge on
-    faceted geometry. (unchecked; UberTopo has no fillet operator to try it with yet)
-15. Adding inputs to the Principled node leaves saved networks valid without coredcc's upgrade hook. (read)
-16. The near plane can serve as a section plane, and back faces give a correct cap on closed solids. (unchecked)
-17. The ordered list is enough: no effect here, nor the voxel field, needs a pass at two places or a computed order.
-    (unchecked)
+4. **Which proposals go in?** Recommended: 1 to 6, with 2 the most important, since cavity alone doesn't show steps or
+   pockets from above. Then 8 and 10 with area lights, 7 as a small plan of its own, and 9 after accumulation works.
+5. **Is it enough that accumulation lives inside one call until there is a window?** Recommended: yes. A script gets its
+   N samples either way. Keeping the average between calls helps only something that shows a picture while it refines.
 
 ## Pressure test
-Pending.
+By a fresh agent (Opus), 2026-12-17, on draft 1 (`346430d`), against the two goals. It wrote prototypes against Dawn, on
+WARP and the RTX 5050, and a copy of the real renderer with changed shaders. Its effects are its own reading of the plan,
+so costs and pictures show what is likely, not what the final code will do.
+
+### The claims
+
+| # | Claim | Result |
+|---|---|---|
+| 1 | A copied uniform record lets one bundle draw six cube faces | survived: 12 passes, exact on both adapters |
+| 2 | A repeated call with N samples writes 0 bytes | not tested; follows from 1 and how uniforms are written |
+| 3 | One layout with 7 sampled textures serves every program | survived; but 16 is tight for C4b, so ask for more |
+| 4 | The main pass can upsample AO without halos | survived for solid shapes; **broke** for things 1 to 5 pixels wide |
+| 5 | The fragment's position is the pixel's centre under MSAA | survived: 203,000 pixels |
+| 6 | The scattering pass gets exactly equal depths | survived: no sample missed, both adapters |
+| 7 | The formula's light times the mean shadow looks right | **broke:** up to 75% too dark, and wrong highlights |
+| 8 | The formula can be fitted to our GGX closely enough | **not tested** |
+| 9 | 512² a face is enough for a room, with a normal bias | survived for a 6 m room; millimetre parts not tested |
+| 10 | AO is affordable, and `inspect` stays under 50 ms at 512² on WARP | survived, narrowly (35 ms with one cube) |
+| 11 | 64 samples at 1024² take a few seconds on WARP | survived for one light; **broke** for many |
+| 12 | Pictures stay byte-identical with all effects off | survived; but WARP frames got 11 to 27% slower |
+| 13 | WARP gives the same bytes on every run | survived, across three processes |
+| 14 | Cavity tells a fillet from a sharp edge at 512 pixels | **half broke:** 5 mm yes, 1 mm no |
+| 15 | New Principled inputs leave saved networks valid | survived, by reading |
+| 16 | The near plane and back faces give a correct cut | **broke** for parts that touch |
+| 17 | The ordered list is enough | the order survived; the rule for when a pass runs **broke** |
+
+### What changed in the plan
+- **Area light shadows** use a ratio instead of a product (7). I compared three ways on highlights myself, because the
+  tester had a fix for diffuse light only, and that fix turned out to be wrong for glossy surfaces.
+- **The rule for running a pass** has an on/off test, optional inputs, and passes that change a target. As drafted, AO
+  would always have run (17).
+- **`inspect`** defines its lights, since AO was invisible with the defaults. Outlines became its main cue, and
+  sharpening left it.
+- **The cost section** has measured times for many lights. Draft 1 counted only the maps' texels, and left out the
+  draws and the taps.
+- **The CAD table** says what was seen, and gained five questions and Proposals 4 and 6.
+- **The cut** counts solids, and says what it can't do.
+- **Also fixed:** scattering counted light twice; comparing renders needs tolerances; cube face sizes can't be reused;
+  programs have a plain version; accumulation replaces MSAA; the gaps for basic PBR work are listed in full.
+
+### Still unproven, for the implementation plan to test first
+- The formula's fit to our GGX (8), and how many sides a disc needs.
+- The ratio with the real formula. My test used the exact integral in its place, for highlights alone.
+- Whether one tap a sample and culling for each face bring 16 lights to an acceptable time on WARP.
+- Shadow bias on millimetre parts, and AO on thin ones.
+- Whether a vision model reads `inspect` pictures as a person does.
