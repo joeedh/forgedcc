@@ -447,9 +447,9 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     const size_t n = out.normal.data.size() / 8;
     r.normalPixels.resize(int(n * 3));
     for (size_t i = 0; i < n * 3; i++) {
-      uint16_t h;
-      memcpy(&h, &out.normal.data[int((i / 3) * 8 + (i % 3) * 2)], 2);
-      r.normalPixels[int(i)] = render::output::halfToFloat(h);
+      uint16_t half;
+      memcpy(&half, &out.normal.data[int((i / 3) * 8 + (i % 3) * 2)], 2);
+      r.normalPixels[int(i)] = render::output::halfToFloat(half);
     }
   }
   if (fs.picture) {

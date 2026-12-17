@@ -515,6 +515,51 @@ What differs from the text above:
   adds its settings there. `docs/index.md` gets it under "Guides".
 - `CLAUDE.md`, "Layout": the line on `host/render_api.h`, which splits into `host/render/`.
 
+### Outcome (2026-12-17)
+Built on branch `renderer-2a`, in three commits: the code with its tests, the guide, and this outcome.
+- **What was built:** every row of the table above, as specified.
+  - `render/output/readable.h` holds `idColor` and `depthGrey`. They are pure functions in `forgedcc_render`, so their
+    tests need no GPU. `output/files.h` writes them as PNGs.
+  - `RenderSettings::useCameraOf` returns a `Status`: it fails, and changes nothing, for a result whose render failed.
+  - The exact frame is kept in fields that are not bound (`hasExactCamera`, `exactCamera`, `exactEye`, `exactTarget`,
+    `exactUp`; in the result, `cameraWorld` and `hasCamera`).
+- **The frame is untouched.** The renderer's code didn't change, and the new outputs reuse the existing id, depth and
+  normal targets. Because of that, no times were taken.
+- **Pictures:** `forgedcc_render_dump` gives all 58 files byte for byte the same as stage 1's, on WARP and on the RTX
+  5050. They also match the hashes in `tests/data/render_dump/`.
+- **Tests:**
+  - `output_id_colors`: the plan's two numbers hold. Ids 1 to 64 are at least 27 apart, ids 1 to 4,096 give 4,096
+    colors, and id 1 is `#1253f3`.
+  - `output_depth_png`: a 256-step ramp gives the grey levels 255 to 0, one step each, and the background is
+    transparent black.
+  - `scene_position` and `scene_camera_again`, on both adapters.
+  - The Node case "render: readable data, and the same camera again".
+- **Differences from the plan:**
+  - **`scene_position` renders 256 pixels square, not a size the plan named.** At 64 pixels the 1 m box failed by a
+    little: 1.04e-5 of the distance against 1e-5. The cause is D3D12's vertex snapping to 1/256 of a pixel. It moves the
+    depth by that fraction of the depth's slope across a pixel, and a small image has a steep slope per pixel. At 256
+    pixels the largest error is 3.9e-6 on WARP and 5.1e-6 on the RTX 5050 at 1 m, and 6e-7 at 1 km.
+  - **The depth PNG has grey and alpha, and its background is transparent.** Without alpha, the background would look
+    the same as the farthest depth. `writePng` now takes 2 channels.
+  - **The ends of `legend()` are fixed here.** It lists the objects whose id appears in the id pixels, in the id
+    table's order, as `#rrggbb id object`. It is empty when ids weren't made.
+  - **`hit` reads the ids, else the depth, else the normals.**
+  - **`cameraTarget` clamps to the near clip** when the scene's centre is behind the camera.
+- **`useCameraOf` with only eye, target and up** (without the exact frame), on the framed box scene of
+  `scene_camera_again`, happened to give the same pixels too. The exact frame stays in, because the plan's reason
+  still holds: the matrix can differ in its last bits.
+- **Full suite:** `node tools/s3.mjs native-clang-release --jobs 2` passed, 576 of 576, with no retry with coredcc's own
+  litestl, which stayed uninitialized. It passed both before and after the rename below.
+- **MSVC** (`native-msvc`, RelWithDebInfo):
+  - It found one warning that clang hadn't: in `document.cc`, a `uint16_t h` that hid the parameter `Host &h` (C4457).
+    It was renamed.
+  - After that, `forgedcc.node` and the output, scene and render tests, the dump and the times build with no
+    `warning C` from forgedcc's files. The only warnings are litestl's C4068, on `#pragma STDC` in
+    `predicates/expansion.h`.
+  - The new tests pass in that build too.
+- **Docs:** the new guide `docs/rendering.md`, listed in `docs/index.md` under "Guides", and the `host/render_api.h`
+  line of `CLAUDE.md`'s "Layout".
+
 ## Stage 2b: views
 
 ### Settings and functions
