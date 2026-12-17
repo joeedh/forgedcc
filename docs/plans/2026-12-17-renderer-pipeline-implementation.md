@@ -8,8 +8,7 @@
   "Pressure test".
 
 ## Differences from the approved design
-The first two change how something is built. The coordinator is asking the owner about them. The plan is written as if
-both are accepted.
+The first two change how something is built. **The owner approved both on 2026-12-17.**
 
 ### 1. Only the highlight uses the ratio
 - **The design says:** the formula's light times shadowed over unshadowed, for all the light of sized lights.
