@@ -394,10 +394,16 @@ boxes. C2's record is faster (31 ms and 7.7 ms at 1024²), and under load the 51
   | 1024² | 1 | 50 ms | 7 ms | 36 ms |
   | 1024² | 16 | 618 ms | 127 ms | 478 ms |
 
+**Corrected on 2026-12-17** by the [implementation plan](2026-12-17-renderer-pipeline-implementation.md), experiment 3,
+on the same scene and 3 cores. All of these were measured while other sessions loaded the machine:
+- Groups of 16 nearby casters bring the maps of 16 lights from about 250 ms to about 63 ms.
+- One frame with 16 point lights then takes about 0.2 s at 512² and 0.6 s at 1024², by adding up its passes.
+- 64 samples with 16 sized lights take about 12 to 19 s at 512² and 33 to 40 s at 1024², by the same sum.
+- The area light formula costs more than the maps or the taps.
+
 What follows from it:
-- **One light is cheap. Sixteen lights are not.** 64 samples with one shadowed light take about 3 s at 1024². With 16
-  lights that all have a size they would take about 40 s, and 24 s at 512². The RTX 5050 takes about 4 ms
-  a sample in that case.
+- **One light is cheap. Sixteen lights are not.** 64 samples with one shadowed light take about 3 s at 1024². The
+  corrected figures above say what 16 lights take. The RTX 5050 takes about 4 ms a sample in that case.
 - **Draws cost more than map size.** 1024² faces cost about the same as 512² ones. So culling for each face comes
   first.
 - **The nine taps for each light cost most at 1024².** Hence one tap when accumulating.
