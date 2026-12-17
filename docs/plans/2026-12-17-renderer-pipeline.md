@@ -1,8 +1,8 @@
 # The renderer's pipeline: effects, lights and accumulated frames
 
-- **State:** draft 2, 2026-12-17: pressure-tested, with the results folded in (last section). The owner has answered
-  four of its five questions; question 1 and the approval of the whole are open. This is a high-level design. After the
-  owner approves it, a separate implementation plan is written and pressure-tested. Nothing here is built.
+- **State:** approved by the owner, 2026-12-17, after a pressure test (last section). This is the high-level design. A
+  separate implementation plan comes next, with a pressure test of its own, and then the building. Nothing here is
+  built yet.
 - **Short on time?** Read "The recommendation", "What a CAD agent asks of a render" and "Questions for the owner". The
   rest is the reasoning behind them.
 - **Strategy:** coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §8 ("Framebuffer effects", "Shadows
@@ -555,11 +555,10 @@ Every effect runs on WARP and on hardware, against a case that C++ can compute:
   a gap. Only the kernel can say how big it is.
 
 ## Questions for the owner
-1. **Should the default picture stay as it is,** with effects only through settings and presets? Recommended: yes.
-   Scripts and tests keep their pictures, and an agent asks for `inspect` by name. **Open.**
+All answered on 2026-12-17:
 
-Answered on 2026-12-17:
-
+1. **Should the default picture stay as it is,** with effects only through settings and presets? Yes. Scripts and tests
+   keep their pictures, and an agent asks for `inspect` by name.
 2. **An area light's brightness: candela or nits?** The user chooses, and candela is the default.
 3. **Should scattering wait until after C4b's image textures?** Yes.
 4. **Which proposals go in?** All ten.
