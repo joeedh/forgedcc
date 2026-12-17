@@ -82,10 +82,12 @@
   - UberTopo's tests: 143 PDBs, 3.9 GB.
   - forgedcc's: 10 PDBs, 0.5 GB (about 94 MB each; `forgedcc.pdb` 96 MB).
   - The 5.3 GB of RelWithDebInfo PDBs in "Why" was measured when RelWithDebInfo had built fewer tests.
-- **What would shrink it** (coredcc's and UberTopo's builds, so theirs to decide):
-  - The tests linking one shared library (coredcc `docs/plans/2026-12-16-tests-on-a-shared-library.md`,
-    UberTopo's `UT_TESTS_SHARED`); today both are off when the project is a subdirectory, as here.
-  - Less debug info for test executables (for example line tables only).
+- **What shrinks it:** the tests linking one shared library, which the owner had coredcc and UberTopo build for
+  forgedcc (their plans `2026-12-16-tests-on-a-shared-library`). Both are off by default in a subdirectory.
+  - forgedcc turns on `COREDCC_TEST_SHARED` (PR 11). The same two runs from empty: **11.7 GB** (RelWithDebInfo
+    9.7 GB, Debug 1.9 GB); PDBs 6.7 GB, executables 0.8 GB. The RelWithDebInfo suite took 26.5 min, not 43.5.
+  - `UT_TESTS_SHARED` waits for UberTopo: its manifest's `file(GENERATE)` fails under Ninja Multi-Config
+    (`docs/tasklist.md`, "For the next UberTopo pin"). UberTopo's 3.9 GB of test PDBs is what's left of the saving.
 
 ## Claims to falsify
 - C1: `EXCLUDE_FROM_ALL` with a `$<CONFIG:...>` expression works per config in Ninja Multi-Config (CMake 4.3).
