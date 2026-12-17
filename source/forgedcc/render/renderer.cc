@@ -362,7 +362,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->ids.clear();
   for (const RenderObject &o : world.objects) {
     const RenderCache::MeshBuffers *m = cache.mesh(o.mesh);
-    if (m != nullptr && m->indexCount > 0) {
+    if (m != nullptr && m->indexCount > 0 && o.visible) {
       out->ids.append({o.id, o.source});
     }
   }

@@ -83,7 +83,15 @@ Mat4d normalMatrix(const Mat4d &m)
 Mat4d lookAt(const double3 &eye, const double3 &target, const double3 &up)
 {
   const double3 forward = normalized(target - eye);
-  const double3 right = normalized(forward.cross(up));
+  /* Up along the view (the kit's render.lookAt's rule): +y instead, or +z when up is itself ±y. */
+  const double3 unitUp = normalized(up);
+  const double3 across = forward.cross(unitUp);
+  double3 useUp = up;
+  if (!(sqrt(across.dot(across)) >= 1e-6)) {
+    const bool alongY = fabs(unitUp[0]) < 1e-6 && fabs(unitUp[2]) < 1e-6;
+    useUp = alongY ? double3(0.0, 0.0, 1.0) : double3(0.0, 1.0, 0.0);
+  }
+  const double3 right = normalized(forward.cross(useUp));
   const double3 cameraUp = right.cross(forward);
   Mat4d r;
   for (int i = 0; i < 3; i++) {
@@ -147,6 +155,79 @@ void frameAll(RenderCamera *camera, const Bounds3d &bounds, uint32_t width, uint
   const double3 eye(centre[0] + dir[0] * distance, centre[1] + dir[1] * distance, centre[2] + dir[2] * distance);
   const bool vertical = fabs(dir[2]) > 0.999;
   camera->world = lookAt(eye, centre, vertical ? double3(0.0, 1.0, 0.0) : double3(0.0, 0.0, 1.0));
+  const double nearest = distance - radius;
+  camera->nearClip = nearest > distance * 1e-3 ? nearest * 0.5 : distance * 1e-3;
+  camera->farClip = (distance + radius) * 1.5;
+}
+
+bool namedView(const char *name, NamedView *view)
+{
+  static const char *const names[] = {"front", "back", "left", "right", "top", "bottom", "iso"};
+  for (int i = 0; i < 7; i++) {
+    if (strcmp(name, names[i]) == 0) {
+      *view = NamedView(i);
+      return true;
+    }
+  }
+  return false;
+}
+
+void namedViewAxes(NamedView view, double3 *from, double3 *up)
+{
+  const double3 z(0.0, 0.0, 1.0);
+  switch (view) {
+    case NamedView::Front: *from = double3(0.0, -1.0, 0.0), *up = z; break;
+    case NamedView::Back: *from = double3(0.0, 1.0, 0.0), *up = z; break;
+    case NamedView::Left: *from = double3(-1.0, 0.0, 0.0), *up = z; break;
+    case NamedView::Right: *from = double3(1.0, 0.0, 0.0), *up = z; break;
+    case NamedView::Top: *from = z, *up = double3(0.0, 1.0, 0.0); break;
+    case NamedView::Bottom: *from = double3(0.0, 0.0, -1.0), *up = double3(0.0, -1.0, 0.0); break;
+    case NamedView::Iso: *from = normalized(double3(1.0, -1.0, 1.0)), *up = z; break;
+  }
+}
+
+void frameNamedView(RenderCamera *camera, const Bounds3d &bounds, uint32_t width, uint32_t height, NamedView view)
+{
+  double3 lo(-1.0, -1.0, -1.0), hi(1.0, 1.0, 1.0);
+  if (!bounds.empty()) {
+    lo = bounds.min;
+    hi = bounds.max;
+  }
+  double3 from, up;
+  namedViewAxes(view, &from, &up);
+  const Mat4d axes = lookAt(double3(0.0, 0.0, 0.0), double3(-from[0], -from[1], -from[2]), up);
+  const double3 right = column(axes, 0), cameraUp = column(axes, 1);
+  /* The eight corners on the picture's two axes. */
+  double r0 = 1e300, r1 = -1e300, u0 = 1e300, u1 = -1e300;
+  for (int i = 0; i < 8; i++) {
+    const double3 c((i & 1) ? hi[0] : lo[0], (i & 2) ? hi[1] : lo[1], (i & 4) ? hi[2] : lo[2]);
+    r0 = fmin(r0, c.dot(right)), r1 = fmax(r1, c.dot(right));
+    u0 = fmin(u0, c.dot(cameraUp)), u1 = fmax(u1, c.dot(cameraUp));
+  }
+  /* The clip planes come from the sphere, as frameAll's do. */
+  double3 centre, half;
+  for (int i = 0; i < 3; i++) {
+    centre[i] = (lo[i] + hi[i]) * 0.5;
+    half[i] = (hi[i] - lo[i]) * 0.5;
+  }
+  const double scale = sqrt(centre.dot(centre));
+  double radius = sqrt(half.dot(half));
+  radius = (radius > 1e-6 * (1.0 + scale) ? radius : 1e-3 * (1.0 + scale)) * 1.05;
+  const double aspect = double(width) / double(height);
+  const double extent = fmax(u1 - u0, (r1 - r0) / aspect);
+  camera->projection = Projection::Orthographic;
+  camera->orthoHeight = (extent > 1e-9 * radius ? extent : 2.0 * radius) * 1.05;
+  /* The sphere's centre moved across the view to the middle of the corners' extents. */
+  const double dr = (r0 + r1) * 0.5 - centre.dot(right), du = (u0 + u1) * 0.5 - centre.dot(cameraUp);
+  const double distance = 2.0 * radius;
+  double3 eye;
+  for (int i = 0; i < 3; i++) {
+    eye[i] = centre[i] + right[i] * dr + cameraUp[i] * du + from[i] * distance;
+  }
+  camera->world = axes;
+  for (int i = 0; i < 3; i++) {
+    camera->world.at(i, 3) = eye[i];
+  }
   const double nearest = distance - radius;
   camera->nearClip = nearest > distance * 1e-3 ? nearest * 0.5 : distance * 1e-3;
   camera->farClip = (distance + radius) * 1.5;

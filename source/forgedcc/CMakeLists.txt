@@ -66,7 +66,8 @@ endif()
 # forgedcc::gpuProbe in the image (S2 step 6): the spike library, and the GPU DLLs beside the addon.
 if(FORGEDCC_GPU)
   # forgedcc::render (C2 step 9): the process's renderer and each document's render state.
-  target_sources(forgedcc_host PRIVATE host/render/settings.cc host/render/result.cc host/render/document.cc)
+  target_sources(forgedcc_host PRIVATE host/render/settings.cc host/render/result.cc host/render/document.cc
+    host/render/views.cc host/render/sheet.cc)
   target_link_libraries(forgedcc_host PUBLIC forgedcc_s2 forgedcc_renderer forgedcc_extract)
   target_compile_definitions(forgedcc_host PRIVATE FORGEDCC_GPU=1)
   forgedcc_gpu_runtime(forgedcc_napi)

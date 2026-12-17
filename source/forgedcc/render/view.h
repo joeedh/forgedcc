@@ -56,4 +56,24 @@ constexpr double kFrameFrom[3] = {1.0, -1.4, 0.9};
  */
 void frameAll(RenderCamera *camera, const Bounds3d &bounds, uint32_t width, uint32_t height, const double3 &from);
 
+/** The named views of stage 2b of the renderer's pipeline: orthographic, along the axes (z up, the front towards −y),
+ * and one from the front, right and above. */
+enum class NamedView : int32_t { Front, Back, Left, Right, Top, Bottom, Iso };
+
+/** The view named @p name ("front", "back", "left", "right", "top", "bottom", "iso"); false for another name. */
+bool namedView(const char *name, NamedView *view);
+
+/**
+ * The direction @p view looks from (unit, towards the camera) and its up. `top` has +y up in the picture and `bottom`
+ * −y, so +x is to the right in both.
+ */
+void namedViewAxes(NamedView view, double3 *from, double3 *up);
+
+/**
+ * Places @p camera, orthographic, for @p view so that the eight corners of @p bounds, on the picture's two axes, fill
+ * it: the larger side takes 1/1.05 of the picture, the margin frameAll leaves. The clip planes come from the sphere
+ * around the bounds, as frameAll's do. Empty bounds are taken as the cube from −1 to 1.
+ */
+void frameNamedView(RenderCamera *camera, const Bounds3d &bounds, uint32_t width, uint32_t height, NamedView view);
+
 } // namespace forgedcc::render

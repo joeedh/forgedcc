@@ -95,19 +95,44 @@ double3 RenderResult::normalAt(int32_t x, int32_t y) const
   return double3(n[0], n[1], n[2]);
 }
 
+string RenderResult::tileAt(int32_t x, int32_t y) const
+{
+  for (const Tile &t : tiles) {
+    if (x >= t.x && y >= t.y && x < t.x + t.width && y < t.y + t.height) {
+      return t.view;
+    }
+  }
+  return string();
+}
+
 double3 RenderResult::positionAt(int32_t x, int32_t y) const
 {
   const double depth = depthAt(x, y);
-  if (depth <= 0.0 || !hasCamera) {
-    return double3(0.0, 0.0, 0.0);
-  }
-  /* The depth is the distance along the view direction, from the camera's plane (render/shaders/mesh.slang). */
   render::RenderCamera c;
+  uint32_t w = uint32_t(width), h = uint32_t(height);
+  double px = x + 0.5, py = y + 0.5;
+  bool camera = hasCamera;
   c.projection = orthographic ? render::Projection::Orthographic : render::Projection::Perspective;
   c.world = render::Mat4d::fromColumns(cameraWorld);
   c.fovY = fovY;
   c.orthoHeight = orthoHeight;
-  const render::Ray ray = render::pixelRay(c, uint32_t(width), uint32_t(height), x + 0.5, y + 0.5);
+  /* In a sheet, the tile's own camera, over the tile's pixels. */
+  for (const Tile &t : tiles) {
+    if (x >= t.x && y >= t.y && x < t.x + t.width && y < t.y + t.height) {
+      c.projection = t.orthographic ? render::Projection::Orthographic : render::Projection::Perspective;
+      c.world = render::Mat4d::fromColumns(t.cameraWorld);
+      c.fovY = t.fovY;
+      c.orthoHeight = t.orthoHeight;
+      w = uint32_t(t.width), h = uint32_t(t.height);
+      px -= t.x, py -= t.y;
+      camera = true;
+    }
+  }
+  if (depth <= 0.0 || !camera) {
+    return double3(0.0, 0.0, 0.0);
+  }
+  /* The depth is the distance along the view direction, from the camera's plane (render/shaders/mesh.slang). */
+  const render::Ray ray = render::pixelRay(c, w, h, px, py);
   const double3 forward = c.world.direction(double3(0.0, 0.0, -1.0));
   const double along = ray.direction[0] * forward[0] + ray.direction[1] * forward[1] + ray.direction[2] * forward[2];
   const double t = depth / along;
@@ -168,6 +193,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, nearClip);
     BIND_STRUCT_MEMBER(st, farClip);
     BIND_STRUCT_MEMBER(st, ev100);
+    BIND_STRUCT_MEMBER(st, backFacePixels);
     BIND_STRUCT_MEMBER(st, depthPngNear);
     BIND_STRUCT_MEMBER(st, depthPngFar);
     BIND_STRUCT_MEMBER(st, startMs);
@@ -188,6 +214,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_METHOD(st, normalAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, positionAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, hit, MARGS("x", "y"));
+    BIND_STRUCT_METHOD(st, tileAt, MARGS("x", "y"));
   }
   return st;
 }

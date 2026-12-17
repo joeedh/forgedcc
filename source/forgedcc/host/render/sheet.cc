@@ -1,0 +1,163 @@
+/* forgedcc::renderSheet (host/render_api.h): several named views as tiles of one picture. Each tile is a render of
+ * its own, composed here, so a sheet drawn again encodes no bundle but writes the objects and the view once a tile. */
+#include "forgedcc/host/render/frame.h"
+
+#include "forgedcc/render/view.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstring>
+
+namespace forgedcc {
+
+using coredcc::Status;
+using coredcc::StatusCode;
+using litestl::util::string;
+using litestl::util::Vector;
+
+namespace {
+
+/* "front, top" as its names, trimmed. */
+Vector<string> splitViews(const string &views)
+{
+  Vector<string> names;
+  string cur;
+  const char *t = views.c_str();
+  for (size_t i = 0;; i++) {
+    const char ch = t[i];
+    if (ch == ',' || ch == 0) {
+      if (cur.size() > 0) {
+        names.append(cur);
+      }
+      cur = string();
+      if (ch == 0) {
+        break;
+      }
+    }
+    else if (ch != ' ' && ch != '\t') {
+      char one[2] = {ch, 0};
+      cur = cur + one;
+    }
+  }
+  return names;
+}
+
+/* @p tile's rows into @p sheet at tile position (@p col, @p row); the sheet is made on the first tile. */
+void place(const gpu::Readback &tile, int col, int row, int cols, int rows, gpu::Readback *sheet)
+{
+  if (tile.data.size() == 0) {
+    return;
+  }
+  if (sheet->data.size() == 0) {
+    sheet->width = tile.width * uint32_t(cols);
+    sheet->height = tile.height * uint32_t(rows);
+    sheet->bytesPerTexel = tile.bytesPerTexel;
+    sheet->data.resize(int(size_t(sheet->width) * sheet->height * sheet->bytesPerTexel));
+    memset(sheet->data.data(), 0, sheet->data.size());
+  }
+  const size_t rowBytes = size_t(tile.width) * tile.bytesPerTexel;
+  for (uint32_t y = 0; y < tile.height; y++) {
+    const size_t to = (size_t(row) * tile.height + y) * sheet->width * sheet->bytesPerTexel + size_t(col) * rowBytes;
+    memcpy(&sheet->data[int(to)], &tile.data[int(y * rowBytes)], rowBytes);
+  }
+}
+
+} // namespace
+
+RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &views)
+{
+  RenderResult sheet;
+  const Vector<string> names = splitViews(views);
+  render::NamedView unused;
+  for (const string &n : names) {
+    if (!render::namedView(n.c_str(), &unused)) {
+      sheet.status = Status::error(StatusCode::InvalidArgument,
+                                   (string("The sheet's view \"") + n +
+                                    "\" isn't one: give front, back, left, right, top, bottom or iso, with commas.")
+                                       .c_str());
+      return sheet;
+    }
+  }
+  if (names.size() == 0) {
+    sheet.status = Status::error(StatusCode::InvalidArgument,
+                                 "A sheet needs at least one view, as \"front, top, right, iso\".");
+    return sheet;
+  }
+  const int n = int(names.size());
+  const int cols = n <= 3 ? n : int(std::ceil(std::sqrt(double(n))));
+  const int rows = (n + cols - 1) / cols;
+  render::FrameOutputs all;
+  for (int i = 0; i < n; i++) {
+    RenderSettings one = settings;
+    one.view = names[i];
+    one.frameAll = true;
+    one.displayPath = one.depthPath = one.normalPath = one.idPath = one.idPngPath = one.idColorsPath =
+        one.depthPngPath = string();
+    RenderResult r;
+    render::FrameOutputs out;
+    if (!renderFrame(h, one, &r, &out)) {
+      sheet.status = r.status;
+      sheet.adapter = r.adapter;
+      return sheet;
+    }
+    const int col = i % cols, row = i / cols;
+    for (auto [from, to] : {std::pair{&out.display, &all.display}, std::pair{&out.depth, &all.depth},
+                            std::pair{&out.normal, &all.normal}, std::pair{&out.id, &all.id},
+                            std::pair{&out.backMask, &all.backMask}})
+    {
+      place(*from, col, row, cols, rows, to);
+    }
+    RenderResult::Tile t;
+    t.view = names[i];
+    t.x = col * settings.width;
+    t.y = row * settings.height;
+    t.width = settings.width;
+    t.height = settings.height;
+    for (int k = 0; k < 16; k++) {
+      t.cameraWorld[k] = r.cameraWorld[k];
+    }
+    t.orthographic = r.orthographic;
+    t.fovY = r.fovY;
+    t.orthoHeight = r.orthoHeight;
+    if (i == 0) {
+      sheet = r;
+      sheet.tiles.clear();
+    }
+    else {
+      /* The counts and times of all the tiles. */
+      sheet.objectsWritten += r.objectsWritten;
+      sheet.meshesUploaded += r.meshesUploaded;
+      sheet.bytesUploaded += r.bytesUploaded;
+      sheet.bundlesEncoded += r.bundlesEncoded;
+      sheet.listsCulled += r.listsCulled;
+      sheet.programsCompiled += r.programsCompiled;
+      sheet.meshesBuilt += r.meshesBuilt;
+      sheet.startMs += r.startMs;
+      sheet.extractMs += r.extractMs;
+      sheet.renderMs += r.renderMs;
+      sheet.totalMs += r.totalMs;
+      sheet.compileMs += r.compileMs;
+      for (const string &w : r.warningList) {
+        sheet.warningList.append(w);
+      }
+    }
+    sheet.tiles.append(t);
+  }
+  /* A sheet has several cameras: the result's own stay at their defaults. */
+  RenderResult blank;
+  sheet.cameraEye = blank.cameraEye;
+  sheet.cameraTarget = blank.cameraTarget;
+  sheet.cameraUp = blank.cameraUp;
+  sheet.orthographic = blank.orthographic;
+  sheet.fovY = blank.fovY;
+  sheet.orthoHeight = blank.orthoHeight;
+  sheet.nearClip = blank.nearClip;
+  sheet.farClip = blank.farClip;
+  sheet.hasCamera = false;
+  sheet.width = settings.width * cols;
+  sheet.height = settings.height * rows;
+  finishRender(settings, all, &sheet);
+  return sheet;
+}
+
+} // namespace forgedcc

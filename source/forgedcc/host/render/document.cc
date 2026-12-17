@@ -1,6 +1,7 @@
 /* forgedcc::render (host/render_api.h): the process's renderer, each document's render state, the render, and the
  * binding of the function. */
 #include "forgedcc/host/render_api.h"
+#include "forgedcc/host/render/frame.h"
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -11,6 +12,7 @@
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/extract/lights.h"
 #include "forgedcc/render/output/files.h"
+#include "forgedcc/render/output/readable.h"
 #include "forgedcc/render/renderer.h"
 #include "forgedcc/render/view.h"
 
@@ -36,15 +38,6 @@ using coredcc::Status;
 using coredcc::StatusCode;
 using litestl::util::string;
 using litestl::util::Vector;
-
-/* A document's: render_api.h. */
-struct RenderState {
-  render::extract::Extractor extractor;
-  render::RenderWorld world;
-  render::RenderCache *cache = nullptr;
-  /* The environment image the world holds, by path. */
-  string environmentPath;
-};
 
 namespace {
 
@@ -126,76 +119,21 @@ Status loadEnvironment(RenderState &st, const string &path, render::Environment 
   return Status();
 }
 
-/* The camera from the settings: framed, or looking from `eye` at `target`. */
-void settingsCamera(render::RenderWorld &w, const RenderSettings &s)
-{
-  render::RenderCamera &c = w.camera;
-  c.projection = s.orthographic ? render::Projection::Orthographic : render::Projection::Perspective;
-  c.fovY = s.fovY;
-  c.orthoHeight = s.orthoHeight;
-  c.nearClip = s.nearClip;
-  c.farClip = s.farClip;
-  if (s.frameAll) {
-    const double *from = render::kFrameFrom;
-    render::frameAll(&c, w.bounds(), uint32_t(s.width), uint32_t(s.height), render::double3(from[0], from[1], from[2]));
-  }
-  else if (s.hasExactCamera && s.eye == s.exactEye && s.target == s.exactTarget && s.up == s.exactUp) {
-    c.world = render::Mat4d::fromColumns(s.exactCamera);
-  }
-  else {
-    c.world = render::lookAt(s.eye, s.target, s.up);
-  }
-}
-
-/* The camera @p w was drawn with, into @p r (RenderResult, "The camera that was used"). */
-void describeCamera(const render::RenderWorld &w, double ev100, RenderResult *r)
-{
-  const render::RenderCamera &c = w.camera;
-  const render::Mat4d &m = c.world;
-  const render::double3 eye(m.at(0, 3), m.at(1, 3), m.at(2, 3));
-  const render::double3 forward = m.direction(render::double3(0.0, 0.0, -1.0));
-  render::double3 centre(0.0, 0.0, 0.0);
-  const render::Bounds3d b = w.bounds();
-  if (!b.empty()) {
-    for (int i = 0; i < 3; i++) {
-      centre[i] = (b.min[i] + b.max[i]) * 0.5;
-    }
-  }
-  double along = 0.0;
-  for (int i = 0; i < 3; i++) {
-    along += (centre[i] - eye[i]) * forward[i];
-  }
-  along = std::fmax(along, c.nearClip); /* a centre behind the camera still gives a target in front */
-  r->cameraEye = eye;
-  r->cameraTarget = render::double3(eye[0] + forward[0] * along, eye[1] + forward[1] * along,
-                                    eye[2] + forward[2] * along);
-  r->cameraUp = render::double3(m.at(0, 1), m.at(1, 1), m.at(2, 1));
-  r->orthographic = c.projection == render::Projection::Orthographic;
-  r->fovY = c.fovY;
-  r->orthoHeight = c.orthoHeight;
-  r->nearClip = c.nearClip;
-  r->farClip = c.farClip;
-  r->ev100 = ev100;
-  for (int i = 0; i < 16; i++) {
-    r->cameraWorld[i] = m.m[i];
-  }
-  r->hasCamera = true;
-}
-
 /*
  * The camera from @p sceneCamera and the lights from @p scene when they are given (C3), else from the settings. A
  * scene environment's image that can't be read is reported and drawn as its color; a settings one fails the
  * render, since it is the caller's argument.
  */
-Status setView(RenderState &st, const RenderSettings &s, const render::RenderCamera *sceneCamera,
-               const render::extract::SceneLights *scene, Vector<string> *warnings)
+Status setView(coredcc::Context &ctx, RenderState &st, const RenderSettings &s,
+               const render::RenderCamera *sceneCamera, const render::extract::SceneLights *scene,
+               Vector<string> *warnings)
 {
   render::RenderWorld &w = st.world;
   if (sceneCamera != nullptr) {
     w.camera = *sceneCamera;
   }
   else {
-    settingsCamera(w, s);
+    CDCC_TRY(placeCamera(ctx, st, s));
   }
   if (scene != nullptr) {
     /* The environment's image stays in the world until its path changes. */
@@ -251,16 +189,6 @@ void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string>
   warnings->append(string(text));
 }
 
-string objectText(coredcc::Context &ctx, coredcc::BlockHandle h)
-{
-  const coredcc::Library &lib = *ctx.library();
-  if (!lib.get(h)) {
-    return string();
-  }
-  const coredcc::PropValue pointer = coredcc::detail::pointerTo(lib, h);
-  return string(coredcc::formatRef(ctx.runtime(), *pointer.tryPointer()).c_str());
-}
-
 Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out, RenderResult *r)
 {
   namespace o = render::output;
@@ -300,20 +228,21 @@ void destroyRenderState(RenderState *state)
   }
 }
 
-RenderResult renderDocument(Host &h, const RenderSettings &settings)
+bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, render::FrameOutputs *frame)
 {
   const auto start = std::chrono::steady_clock::now();
-  RenderResult r;
+  RenderResult &r = *result;
+  render::FrameOutputs &out = *frame;
   render::FrameSettings fs;
   r.status = toFrameSettings(settings, &fs);
   if (!r.status.ok()) {
-    return r;
+    return false;
   }
   ProcessRenderer *p = processRenderer();
   r.adapter = p->adapter;
   if (!p->started.ok()) {
     r.status = p->started;
-    return r;
+    return false;
   }
   r.startMs = millisecondsSince(start);
   const auto extracted = std::chrono::steady_clock::now();
@@ -336,9 +265,10 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
                              (string("cameraFrom is \"scene\", but ") + why.c_str() +
                               ". Set one with render.scene.setCamera, or use \"auto\".")
                                  .c_str());
-    return r;
+    return false;
   }
-  const bool sceneCamera = sc.found && settings.cameraFrom != string("settings");
+  /* A named view frames the scene with the settings' camera. */
+  const bool sceneCamera = sc.found && settings.cameraFrom != string("settings") && settings.view.size() == 0;
   r.cameraFrom = sceneCamera ? "scene" : "settings";
   if (settings.cameraFrom == string("auto") && sc.unusable.size() > 0) {
     string text = sc.unusable + ", so the render's own camera was used.";
@@ -358,6 +288,9 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   if (r.status.ok()) {
     r.status = st->extractor.extract(ctx, &st->world, &ec, eo);
   }
+  if (r.status.ok()) {
+    r.status = applyVisibility(ctx, *st, settings);
+  }
   for (const string &w : ec.warnings) {
     r.warningList.append(w);
   }
@@ -375,15 +308,14 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     }
   }
   if (r.status.ok()) {
-    r.status = setView(*st, settings, sceneCamera ? &sc.camera : nullptr, sceneLights ? &sl : nullptr, &r.warningList);
+    r.status = setView(ctx, *st, settings, sceneCamera ? &sc.camera : nullptr, sceneLights ? &sl : nullptr, &r.warningList);
   }
   r.extractMs = millisecondsSince(extracted);
   if (!r.status.ok()) {
-    return r;
+    return false;
   }
 
   const auto drawn = std::chrono::steady_clock::now();
-  render::FrameOutputs out;
   r.status = p->renderer->render(*st->cache, st->world, fs, &out);
   r.renderMs = millisecondsSince(drawn);
   for (const string &problem : out.problems) {
@@ -395,14 +327,10 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   }
   p->logSeen = int(log.size());
   if (!r.status.ok()) {
-    return r;
+    return false;
   }
 
-  const auto written = std::chrono::steady_clock::now();
   describeCamera(st->world, ev100, &r);
-  r.status = writeFiles(settings, out, &r);
-  r.writeMs = millisecondsSince(written);
-
   r.width = settings.width;
   r.height = settings.height;
   const render::FrameCounts &c = out.counts;
@@ -435,11 +363,22 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     r.idList.append(int32_t(e.id));
     r.objectList.append(objectText(ctx, st->extractor.objectOf(e.id)));
   }
-  if (fs.outputs.id) {
+  r.totalMs = millisecondsSince(start);
+  return true;
+}
+
+void finishRender(const RenderSettings &settings, const render::FrameOutputs &out, RenderResult *result)
+{
+  RenderResult &r = *result;
+  const auto written = std::chrono::steady_clock::now();
+  r.status = writeFiles(settings, out, &r);
+  r.writeMs += millisecondsSince(written);
+  r.totalMs += millisecondsSince(written);
+  if (out.id.data.size() > 0) {
     r.idPixels.resize(int(out.id.data.size() / 4));
     memcpy(r.idPixels.data(), out.id.data.data(), out.id.data.size());
   }
-  if (fs.outputs.depth) {
+  if (out.depth.data.size() > 0) {
     r.depthPixels.resize(int(out.depth.data.size() / 4));
     memcpy(r.depthPixels.data(), out.depth.data.data(), out.depth.data.size());
   }
@@ -452,11 +391,23 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
       r.normalPixels[int(i)] = render::output::halfToFloat(half);
     }
   }
-  if (fs.picture) {
+  if (out.display.data.size() > 0) {
     r.displayPixels.resize(int(out.display.data.size() / 4));
     memcpy(r.displayPixels.data(), out.display.data.data(), out.display.data.size());
   }
-  r.totalMs = millisecondsSince(start);
+  if (out.backMask.data.size() > 0) {
+    r.backFacePixels = double(render::output::backFacesDrawn(out.backMask.data.data(), out.backMask.width,
+                                                             out.backMask.height));
+  }
+}
+
+RenderResult renderDocument(Host &h, const RenderSettings &settings)
+{
+  RenderResult r;
+  render::FrameOutputs out;
+  if (renderFrame(h, settings, &r, &out)) {
+    finishRender(settings, out, &r);
+  }
   return r;
 }
 
@@ -465,6 +416,7 @@ void addRenderBindings(litestl::binding::BindingManager *mgr)
   mgr->add(litestl::binding::Bind<RenderSettings>());
   mgr->add(litestl::binding::Bind<RenderResult>());
   BIND_FUNCTION(mgr, "forgedcc::render", forgedcc::renderDocument, MARGS("h", "settings"));
+  BIND_FUNCTION(mgr, "forgedcc::renderSheet", forgedcc::renderSheet, MARGS("h", "settings", "views"));
 }
 
 } // namespace forgedcc
