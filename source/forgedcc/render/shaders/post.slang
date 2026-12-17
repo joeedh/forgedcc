@@ -51,8 +51,7 @@ struct PostOut
     float4 display : SV_Target1;
 };
 
-[shader("fragment")]
-PostOut toneMapFragment(float4 position : SV_Position)
+PostOut toneMap(float4 position)
 {
     float3 radiance = hdr.Load(int3(int2(position.xy), 0)).rgb;
     float3 exposed = radiance * post.settings.x;
@@ -60,5 +59,53 @@ PostOut toneMapFragment(float4 position : SV_Position)
     PostOut o;
     o.toneMapped = float4(mapped, 1.0);
     o.display = float4(encodeSrgb(mapped), 1.0);
+    return o;
+}
+
+[shader("fragment")]
+PostOut toneMapFragment(float4 position : SV_Position)
+{
+    return toneMap(position);
+}
+
+// The same with back faces marked (stage 2b): pure magenta, which the tone map doesn't touch, where the back-face
+// mask is set in a whole 2×2 square around the pixel. A single pixel or a line one pixel wide is a crack between
+// front faces (at a T-junction, say), not a back face (experiment B1). render/output/readable.h counts the same.
+[[vk::binding(2, 0)]] Texture2D<uint> backMask;
+
+bool maskAt(int2 p, int2 size)
+{
+    return all(p >= 0) && all(p < size) && backMask.Load(int3(p, 0)) != 0;
+}
+
+bool inMarkedSquare(int2 p)
+{
+    uint w, h;
+    backMask.GetDimensions(w, h);
+    const int2 size = int2(int(w), int(h));
+    for (int dy = -1; dy <= 0; dy++)
+    {
+        for (int dx = -1; dx <= 0; dx++)
+        {
+            const int2 c = p + int2(dx, dy);
+            if (maskAt(c, size) && maskAt(c + int2(1, 0), size) && maskAt(c + int2(0, 1), size) &&
+                maskAt(c + int2(1, 1), size))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+[shader("fragment")]
+PostOut toneMapMarkedFragment(float4 position : SV_Position)
+{
+    PostOut o = toneMap(position);
+    if (inMarkedSquare(int2(position.xy)))
+    {
+        o.toneMapped = float4(1.0, 0.0, 1.0, 1.0);
+        o.display = float4(1.0, 0.0, 1.0, 1.0);
+    }
     return o;
 }

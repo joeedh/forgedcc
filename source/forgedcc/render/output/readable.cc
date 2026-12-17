@@ -99,4 +99,31 @@ DepthGrey depthGrey(const float *depth, size_t count)
   return g;
 }
 
+bool backFaceDrawn(const uint8_t *mask, uint32_t width, uint32_t height, uint32_t x, uint32_t y)
+{
+  auto at = [&](int64_t i, int64_t j) {
+    return i >= 0 && j >= 0 && i < int64_t(width) && j < int64_t(height) && mask[size_t(j) * width + size_t(i)] != 0;
+  };
+  for (int64_t dy = -1; dy <= 0; dy++) {
+    for (int64_t dx = -1; dx <= 0; dx++) {
+      const int64_t i = int64_t(x) + dx, j = int64_t(y) + dy;
+      if (at(i, j) && at(i + 1, j) && at(i, j + 1) && at(i + 1, j + 1)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+uint64_t backFacesDrawn(const uint8_t *mask, uint32_t width, uint32_t height)
+{
+  uint64_t n = 0;
+  for (uint32_t y = 0; y < height; y++) {
+    for (uint32_t x = 0; x < width; x++) {
+      n += mask[size_t(y) * width + x] != 0 && backFaceDrawn(mask, width, height, x, y) ? 1 : 0;
+    }
+  }
+  return n;
+}
+
 } // namespace forgedcc::render::output

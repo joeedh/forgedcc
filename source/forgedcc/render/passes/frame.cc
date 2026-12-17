@@ -34,6 +34,11 @@ bool oneSample(const FrameInfo &i)
   return i.samples <= 1;
 }
 
+bool backFaces(const FrameInfo &i)
+{
+  return i.backFaces;
+}
+
 } // namespace
 
 Vector<TargetDesc> Renderer::frameTargets()
@@ -44,6 +49,7 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"depth", kLinearDepthFormat});
   t.append({"normal", kHdrFormat});
   t.append({"id", kIdFormat});
+  t.append({"back_mask", kMaskFormat});
   t.append({"radiance", kHdrFormat});
   t.append({"color_msaa", kHdrFormat, 1, true});
   t.append({"depth_msaa", kDepthFormat, 1, true});
@@ -74,6 +80,15 @@ Vector<PassDesc> Renderer::framePasses()
   prepass.bundles = true;
   p.append(prepass);
 
+  /* Stage 2b: where a back face is nearer than every front face. The prepass's depth is its attachment. */
+  PassDesc back;
+  back.name = "back_faces";
+  back.uses = {{"prepass_depth", UseKind::Needs, nullptr, true}, {"back_mask", UseKind::Makes}};
+  back.on = backFaces;
+  back.encode = encodeBackFaces;
+  back.bundles = true;
+  p.append(back);
+
   PassDesc main;
   main.name = "main";
   main.uses = {{"sun_map", UseKind::Reads},
@@ -88,7 +103,10 @@ Vector<PassDesc> Renderer::framePasses()
 
   PassDesc toneMap;
   toneMap.name = "tone_map";
-  toneMap.uses = {{"radiance", UseKind::Needs}, {"tone_mapped", UseKind::Makes}, {"display", UseKind::Makes}};
+  toneMap.uses = {{"radiance", UseKind::Needs},
+                  {"back_mask", UseKind::Needs, backFaces},
+                  {"tone_mapped", UseKind::Makes},
+                  {"display", UseKind::Makes}};
   toneMap.on = picture;
   toneMap.encode = encodeToneMap;
   p.append(toneMap);
@@ -99,7 +117,8 @@ Vector<const char *> Renderer::outputNames(const OutputSet &o)
 {
   Vector<const char *> names;
   const std::pair<bool, const char *> all[] = {
-      {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"}};
+      {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"},
+      {o.backMask, "back_mask"}};
   for (const auto &[asked, name] : all) {
     if (asked) {
       names.append(name);

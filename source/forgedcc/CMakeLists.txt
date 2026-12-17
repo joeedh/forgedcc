@@ -48,7 +48,7 @@ if(FORGEDCC_GPU)
   add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/programs.cc render/ibl.cc
     render/pipeline/plan.cc render/pipeline/targets.cc render/pipeline/records.cc render/pipeline/pipelines.cc
     render/passes/frame.cc render/passes/lists.cc render/passes/shadow.cc render/passes/prepass.cc
-    render/passes/main.cc render/passes/tone_map.cc
+    render/passes/main.cc render/passes/tone_map.cc render/passes/back_faces.cc
     render/output/files.cc render/output/png.cc)
   # stb_image_write (third_party/stb), vendored: its one translation unit has warnings off.
   target_include_directories(forgedcc_renderer PRIVATE "${PROJECT_SOURCE_DIR}/third_party")

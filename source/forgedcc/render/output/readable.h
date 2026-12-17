@@ -39,4 +39,15 @@ struct DepthGrey {
 /** @p count depths as grey. One depth alone, or all the same, is white. */
 DepthGrey depthGrey(const float *depth, size_t count);
 
+/**
+ * Whether the back-face mark at (@p x, @p y) is drawn: the mask @p mask (@p width × @p height, rows from the top,
+ * nonzero where a back face is nearest) is set in some whole 2×2 square that holds the pixel. A single pixel or a line
+ * one pixel wide is a crack between front faces, such as a T-junction leaves, not a back face (experiment B1 of the
+ * renderer's pipeline). The tone map (shaders/post.slang) paints the same pixels.
+ */
+bool backFaceDrawn(const uint8_t *mask, uint32_t width, uint32_t height, uint32_t x, uint32_t y);
+
+/** The pixels backFaceDrawn draws. */
+uint64_t backFacesDrawn(const uint8_t *mask, uint32_t width, uint32_t height);
+
 } // namespace forgedcc::render::output

@@ -32,8 +32,8 @@
 namespace forgedcc::render {
 
 /** The passes a list is drawn in, each with a render bundle of its own. */
-enum class PassKind : int32_t { Shadow, Prepass, Main, MainMsaa };
-constexpr int kPassKinds = 4;
+enum class PassKind : int32_t { Shadow, Prepass, Main, MainMsaa, BackFaces };
+constexpr int kPassKinds = 5;
 
 /** What one sync() wrote. */
 struct SyncCounts {

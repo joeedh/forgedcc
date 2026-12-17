@@ -115,6 +115,25 @@ void Renderer::makePipelines()
   desc.fragment = &frag;
   prepassPipeline_ = pipelines_.addRender(desc);
 
+  /* Back faces (stage 2b): front faces culled, tested against the prepass's depth without writing it, and pushed
+   * away from the camera by the tuned bias so that the edges of closed solids stay unmarked (experiment B1). */
+  WGPUDepthStencilState backDepth = depth;
+  backDepth.depthWriteEnabled = WGPUOptionalBool_False;
+  backDepth.depthBias = tuning.backFaceDepthBias;
+  backDepth.depthBiasSlopeScale = tuning.backFaceSlopeBias;
+  WGPUColorTargetState mask = WGPU_COLOR_TARGET_STATE_INIT;
+  mask.format = kMaskFormat;
+  desc.label = {"back faces", WGPU_STRLEN};
+  desc.depthStencil = &backDepth;
+  desc.primitive.cullMode = WGPUCullMode_Front;
+  frag.entryPoint = {"backFaceFragment", WGPU_STRLEN};
+  frag.targetCount = 1;
+  frag.targets = &mask;
+  backFacePipeline_ = pipelines_.addRender(desc);
+  desc.depthStencil = &depth;
+  desc.primitive.cullMode = WGPUCullMode_Back;
+  frag.entryPoint = {"prepassFragment", WGPU_STRLEN};
+
   mainPipeline_ = addMainPipeline(meshModule_, 1, "main");
   mainMsaaPipeline_ = addMainPipeline(meshModule_, 4, "main, 4 samples");
 
@@ -154,6 +173,12 @@ void Renderer::makePipelines()
   postFrag.targets = targets;
   post.fragment = &postFrag;
   postPipeline_ = pipelines_.addRender(post);
+  post.label = {"post, marked", WGPU_STRLEN};
+  post.layout = postMarkedLayout_.pipelineLayout();
+  post.vertex.module = postMarkedModule_;
+  postFrag.module = postMarkedModule_;
+  postFrag.entryPoint = {"toneMapMarkedFragment", WGPU_STRLEN};
+  postMarkedPipeline_ = pipelines_.addRender(post);
 }
 
 Status Renderer::pipelinesReady(double seconds)
@@ -163,7 +188,7 @@ Status Renderer::pipelinesReady(double seconds)
     return s;
   }
   for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
-                postPipeline_}) {
+                postPipeline_, backFacePipeline_, postMarkedPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }
