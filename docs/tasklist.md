@@ -272,6 +272,15 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
+- **For ubertopo-1 (2026-12-16): `UT_TESTS_SHARED` under a multi-config generator.** The owner wants forgedcc's
+  tests on the shared test libraries. With `UT_TESTS_SHARED` on, forgedcc's configure (Ninja Multi-Config) fails
+  at generate in `source/ubertopo/tests/CMakeLists.txt:403`: `file(GENERATE OUTPUT
+  ${CMAKE_BINARY_DIR}/ut_shared_manifest.json ...)` holds `$<TARGET_OBJECTS:...>`, which differs per config, so
+  CMake reports "Evaluation file to be written multiple times with different content". UberTopo's presets use
+  single-config Ninja, so they don't see it.
+  - Asked: one manifest per config (for example `ut_shared_manifest_$<CONFIG>.json`), and `check_shared_symbols`
+    given the running config's file (`$<CONFIG>` in the test command works with ctest -C).
+  - Until then forgedcc sets only `COREDCC_TEST_SHARED`.
 - **For ubertopo-1 (2026-12-16): litestl to `1bc7694` or later, and coredcc to `363a85a`.** coredcc master
   `363a85a` (CI green, 49835663212) needs litestl at or past `1bc7694` (litestl PRs 52 and 53); its own gitlink is
   `1bc7694`. UberTopo master `015b0b0` has litestl `20b5e1d`, and forgedcc takes its one litestl from UberTopo's
