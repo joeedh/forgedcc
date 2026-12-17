@@ -1,0 +1,16 @@
+#pragma once
+
+/* The frame as a list of passes on the GPU (stage 1 of docs/plans/2026-12-17-renderer-pipeline-implementation.md),
+ * run by forgedcc_render_tests: outputs kept apart, a frame without the picture, and the target pool. */
+
+#include "forgedcc/render/renderer.h"
+
+namespace rtest {
+
+/** The cases, for the usage line. */
+constexpr const char *kFrameCases = "outputs_kept|picture_off|pool";
+
+/** Runs case @p which; false if it isn't one of these. */
+bool runFrameCase(const char *which, forgedcc::render::Renderer &r);
+
+} // namespace rtest
