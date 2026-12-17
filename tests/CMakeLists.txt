@@ -23,7 +23,7 @@ foreach(_case kits)
 endforeach()
 
 # The kit `render` (C3 step 2) in a bare coredcc Runtime: no forgedcc host, no UberTopo.
-add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc "${FORGEDCC_NO_DIALOGS}")
+add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc render/lights_v1.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit)
 coredcc_target_flags(forgedcc_renderkit_tests)
 foreach(_case kit material discard save assign duplicate light camera network nodes newNetwork)
@@ -122,6 +122,15 @@ if(FORGEDCC_GPU)
   target_link_libraries(forgedcc_render_times PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_render_times)
   forgedcc_gpu_runtime(forgedcc_render_times)
+  # The pictures each renderer stage keeps (docs/plans/2026-12-17-renderer-pipeline-implementation.md). Run by
+  # hand before and after a change; docs/building.md says how.
+  add_executable(forgedcc_render_dump render/dump.cc render/lights_v1.cc render/harness.cc render/scene.cc
+    render/reference.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_render_dump PRIVATE forgedcc_host forgedcc_renderer)
+  target_compile_definitions(forgedcc_render_dump PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
+  coredcc_target_flags(forgedcc_render_dump)
+  forgedcc_gpu_runtime(forgedcc_render_dump)
+
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
     programs_equal programs_share programs_values programs_release programs_sessions)
@@ -135,4 +144,4 @@ endif()
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
-  forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times)
+  forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump)

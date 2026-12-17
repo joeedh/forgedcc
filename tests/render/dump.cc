@@ -1,0 +1,360 @@
+/* The pictures each renderer stage must keep (docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Rules for
+ * every stage"): the outputs of fixed scenes, written as files, to compare before and after a change.
+ *
+ *   forgedcc_render_dump write <dir> [warp|hardware]
+ *   forgedcc_render_dump compare <before> <after>
+ *   forgedcc_render_dump save-scene <file>
+ *
+ * `write` draws, at 512² with every output:
+ * - 8 render worlds: the render tests' scene (scene.h) with the sun shadowed or not, 4 samples or 1, and the fixed
+ *   material or a material program that mixes two surfaces across each object. Files `world<k>_<output>.bin`, the
+ *   readback's bytes, and `world<k>_display.png` to look at; k's bits are shadowed (1), one sample (2) and the
+ *   program (4).
+ * - two documents through forgedcc::render, as its output files: `scene_*`, tests/data/scene_lights_v1.coredcc
+ *   (UberTopo boxes under the kit `render`'s lights, seen by its camera), and `network_*`, two boxes, one shaded by
+ *   a shading network, under the settings' lights.
+ * `compare` says which files of <before> differ from <after>'s, or are missing there, and exits 1 if any do.
+ * `save-scene` wrote tests/data/scene_lights_v1.coredcc, once, before the light block changed (stage 6a): three
+ * UberTopo boxes, the lights of lights_v1.h, and a camera at (5, -7, 4) looking at (0, 0, 0.5). */
+#include "harness.h"
+#include "lights_v1.h"
+#include "scene.h"
+
+#include "forgedcc/gpu/loader.h"
+#include "forgedcc/host/host.h"
+#include "forgedcc/host/render_api.h"
+#include "forgedcc/render/output/files.h"
+
+#include "renderkit/renderkit.h"
+
+#include "coredcc/api/library_io.h"
+#include "coredcc/command/executor.h"
+#include "coredcc/graph/def.h"
+#include "coredcc/graph/provider.h"
+#include "coredcc/props/value.h"
+#include "coredcc/scene/commands.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+using namespace forgedcc;
+using namespace forgedcc::render;
+using coredcc::Status;
+using rtest::checkOk;
+
+namespace fs = std::filesystem;
+
+namespace {
+
+/* The fixed material's values, mixed across each object with a metal of roughness 0.3. */
+const char *kMixProgram = R"(import mesh_interface;
+
+[shader("fragment")]
+float4 mainFragment(VertexOut i) : SV_Target
+{
+    uint at = objects[i.slot].id.y;
+    float4 a = materialValues[at];
+    float4 b = materialValues[at + 1];
+    Surface s;
+    s.position = i.position;
+    s.normal = normalize(i.normal);
+    s.baseColor = a.rgb;
+    s.metallic = a.a;
+    s.roughness = b.a;
+    s.emission = b.rgb * view.shading.x;
+    float l = sunAt(i.position);
+    Surface t = s;
+    t.metallic = 1.0;
+    t.roughness = 0.3;
+    float m = saturate(i.local.x * 0.5 + 0.5);
+    float3 radiance = m * radianceOf(s, l) + (1.0 - m) * radianceOf(t, l);
+    return finishRadiance(radiance);
+}
+)";
+
+bool writeFile(const fs::path &path, const void *data, size_t bytes)
+{
+  FILE *f = fopen(path.string().c_str(), "wb");
+  const bool ok = f != nullptr && fwrite(data, 1, bytes, f) == bytes;
+  if (f != nullptr) {
+    fclose(f);
+  }
+  if (!ok) {
+    printf("FAILED: writing %s\n", path.string().c_str());
+  }
+  return ok;
+}
+
+bool readFile(const fs::path &path, std::vector<uint8_t> *out)
+{
+  FILE *f = fopen(path.string().c_str(), "rb");
+  if (f == nullptr) {
+    return false;
+  }
+  fseek(f, 0, SEEK_END);
+  out->resize(size_t(ftell(f)));
+  fseek(f, 0, SEEK_SET);
+  const bool ok = fread(out->data(), 1, out->size(), f) == out->size();
+  fclose(f);
+  return ok;
+}
+
+bool writeWorlds(const fs::path &dir, bool hardware)
+{
+  gpu::Device dev;
+  const Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
+  if (!checkOk(s, "the device")) {
+    return false;
+  }
+  printf("worlds on %s\n", dev.adapter().toString().c_str());
+  bool ok = true;
+  {
+    Renderer r(dev);
+    if (!checkOk(r.init(), "the renderer")) {
+      return false;
+    }
+    for (int k = 0; k < 8; k++) {
+      RenderWorld w = rtest::makeScene();
+      w.lights.sun.shadowed = (k & 1) != 0;
+      FrameSettings fs;
+      fs.width = fs.height = 512;
+      fs.samples = (k & 2) ? 1 : 4;
+      fs.outputs.depth = fs.outputs.normal = fs.outputs.id = true;
+      if (k & 4) {
+        for (int o = 0; o < int(w.objects.size()); o++) {
+          RenderMaterial &m = w.objects[o].material;
+          RenderShader sh;
+          sh.source = kMixProgram;
+          for (float v : {m.baseColor[0], m.baseColor[1], m.baseColor[2], m.metallic, m.emission[0], m.emission[1],
+                          m.emission[2], m.roughness})
+          {
+            sh.values.append(v);
+          }
+          w.shaders.append(sh);
+          m.shader = o;
+        }
+      }
+      RenderCache cache(dev);
+      FrameOutputs out;
+      if (!checkOk(r.render(cache, w, fs, &out), "rendering a world")) {
+        return false;
+      }
+      for (const auto &p : out.problems) {
+        printf("world %d: %s\n", k, p.c_str());
+        ok = false;
+      }
+      const std::pair<const char *, const gpu::Readback *> outputs[] = {
+          {"tone_mapped", &out.toneMapped}, {"display", &out.display}, {"depth", &out.depth},
+          {"normal", &out.normal},          {"id", &out.id}};
+      for (const auto &[name, b] : outputs) {
+        char file[64];
+        snprintf(file, sizeof(file), "world%d_%s.bin", k, name);
+        ok = writeFile(dir / file, b->data.data(), size_t(b->data.size())) && ok;
+      }
+      char png[64];
+      snprintf(png, sizeof(png), "world%d_display.png", k);
+      ok = checkOk(output::writeDisplay((dir / png).string().c_str(), out.display), png) && ok;
+    }
+  }
+  return checkOk(dev.takeErrors(), "uncaptured errors") && ok;
+}
+
+void setPaths(RenderSettings *s, const fs::path &dir, const char *prefix)
+{
+  const std::string p = (dir / prefix).string();
+  s->displayPath = (p + "_display.png").c_str();
+  s->depthPath = (p + "_depth.pfm").c_str();
+  s->normalPath = (p + "_normal.pfm").c_str();
+  s->idPath = (p + "_id.bin").c_str();
+  s->idPngPath = (p + "_id.png").c_str();
+}
+
+bool renderInto(Host &h, RenderSettings s, const fs::path &dir, const char *prefix)
+{
+  setPaths(&s, dir, prefix);
+  RenderResult r = renderDocument(h, s);
+  for (int i = 0; i < r.warningCount(); i++) {
+    printf("%s: warning: %s\n", prefix, r.warning(i).c_str());
+  }
+  if (!checkOk(r.status, prefix)) {
+    return false;
+  }
+  printf("%s on %s: lights from %s, camera from %s, %d objects drawn\n", prefix, r.adapter.c_str(),
+         r.lightsFrom.c_str(), r.cameraFrom.c_str(), r.objectsDrawn);
+  return true;
+}
+
+coredcc::BlockHandle named(Host &h, const char *type, const char *name)
+{
+  coredcc::BlockHandle found;
+  h.context().library()->forEach([&](coredcc::BlockHandle b, const coredcc::Datablock &d) {
+    if (!found && d.type() == coredcc::TypeId::of(type) && strcmp(d.name().c_str(), name) == 0) {
+      found = b;
+    }
+  });
+  return found;
+}
+
+bool runWith(Host &h, const char *id, std::initializer_list<std::pair<const char *, coredcc::BlockHandle>> pointers)
+{
+  coredcc::Context &ctx = h.context();
+  const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(id);
+  coredcc::PropertyBag in = def->newInputs();
+  for (const auto &[name, b] : pointers) {
+    if (!checkOk(in.set(name, coredcc::detail::pointerTo(*ctx.library(), b)), name)) {
+      return false;
+    }
+  }
+  return checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), id);
+}
+
+bool sceneDocument(const fs::path &dir)
+{
+  const fs::path file = fs::path(FORGEDCC_TEST_DATA) / "scene_lights_v1.coredcc";
+  std::vector<uint8_t> bytes;
+  if (!readFile(file, &bytes)) {
+    printf("FAILED: reading %s\n", file.string().c_str());
+    return false;
+  }
+  Host *h = newEmptyDocument();
+  const bool loaded =
+      checkOk(coredcc::loadLibrary(h->context(), std::span<const uint8_t>(bytes.data(), bytes.size())).status(),
+              "loading scene_lights_v1") &&
+      checkOk(useFirstScene(*h), "its scene");
+  RenderSettings s;
+  s.width = 480;
+  s.height = 320;
+  const bool ok = loaded && renderInto(*h, s, dir, "scene");
+  litestl::alloc::Delete(h);
+  return ok;
+}
+
+bool networkDocument(const fs::path &dir)
+{
+  Host h;
+  if (!checkOk(addBoxAt(h, "plain", 1.0, -1.2, 0.0, 0.0), "a box") ||
+      !checkOk(addBoxAt(h, "shaded", 1.0, 0.4, 0.0, 0.0), "a box") ||
+      !checkOk(coredcc::invoke(h.context(), "render.material.new(name='M' baseColor=(0.2, 0.5, 0.9) roughness=0.4)")
+                   .status(),
+               "a material") ||
+      !runWith(h, renderkit::kAssignMaterialCommand,
+               {{"target", named(h, coredcc::kObjectType, "shaded")},
+                {"material", named(h, renderkit::kMaterialType, "M")}}) ||
+      !runWith(h, renderkit::kNewNetworkCommand, {{"material", named(h, renderkit::kMaterialType, "M")}}))
+  {
+    return false;
+  }
+  coredcc::GraphDef *d = coredcc::graphDefOf(
+      *h.context().library(),
+      renderkit::materialNetwork(*h.context().library(), named(h, renderkit::kMaterialType, "M")));
+  coredcc::NodeId p;
+  d->forEachNode([&](const coredcc::GraphNode &n) {
+    p = p.isNull() && strcmp(n.typeName().c_str(), renderkit::kShaderPrincipledNode) == 0 ? n.id() : p;
+  });
+  if (!checkOk(d->setLiteral(p, "metallic", coredcc::PropValue::ofFloat(0.7)), "metallic") ||
+      !checkOk(d->setLiteral(p, "roughness", coredcc::PropValue::ofFloat(0.25)), "roughness"))
+  {
+    return false;
+  }
+  RenderSettings s;
+  s.width = 400;
+  s.height = 300;
+  return renderInto(h, s, dir, "network");
+}
+
+bool saveScene(const char *path)
+{
+  Host h;
+  coredcc::Context &ctx = h.context();
+  if (!checkOk(addBoxAt(h, "floor", 8.0, -4.0, -4.0, -8.0), "the floor") ||
+      !checkOk(addBoxAt(h, "a", 1.0, -1.5, -0.5, 0.0), "box a") ||
+      !checkOk(addBoxAt(h, "b", 0.8, 0.6, 0.2, 0.0), "box b") || !checkOk(lights_v1::addLights(ctx), "the lights") ||
+      !checkOk(coredcc::invoke(ctx, "render.camera.newObject(name='Cam' location=(5.0, -7.0, 4.0))").status(),
+               "the camera"))
+  {
+    return false;
+  }
+  const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(renderkit::kLookAtCommand);
+  coredcc::PropertyBag in = def->newInputs();
+  if (!checkOk(in.set("object", coredcc::detail::pointerTo(*ctx.library(), named(h, coredcc::kObjectType, "Cam"))),
+               "the camera's object") ||
+      !checkOk(in.set("target", coredcc::PropValue::ofVec3(0.0, 0.0, 0.5)), "its target") ||
+      !checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), "looking at the boxes"))
+  {
+    return false;
+  }
+  return checkOk(lights_v1::save(ctx, path,
+                                 "scene_lights_v1.coredcc: written by forgedcc_render_dump save-scene on 2026-12-17, "
+                                 "before stage 6a. UberTopo boxes 'floor' (8, corner (-4, -4, -8)), 'a' (1, corner "
+                                 "(-1.5, -0.5, 0)) and 'b' (0.8, corner (0.6, 0.2, 0)); camera 'Cam' at (5, -7, 4) "
+                                 "looking at (0, 0, 0.5), EV100 15. Lights: Sun at (3, -4, 6) looking at the origin, "
+                                 "Bulb at (1.5, -2, 2.5), Lamp at (-2, 1, 2), Sky and Studio at the origin."),
+                 "saving");
+}
+
+int compare(const fs::path &before, const fs::path &after)
+{
+  int same = 0, differ = 0;
+  for (const auto &e : fs::directory_iterator(before)) {
+    if (!e.is_regular_file()) {
+      continue;
+    }
+    std::vector<uint8_t> a, b;
+    const fs::path other = after / e.path().filename();
+    if (!readFile(e.path(), &a) || !readFile(other, &b)) {
+      printf("missing: %s\n", other.string().c_str());
+      differ++;
+      continue;
+    }
+    size_t bytes = a.size() == b.size() ? 0 : std::max(a.size(), b.size());
+    for (size_t i = 0; i < std::min(a.size(), b.size()); i++) {
+      bytes += a[i] != b[i] ? 1 : 0;
+    }
+    if (bytes != 0) {
+      printf("differs: %s (%zu bytes of %zu)\n", e.path().filename().string().c_str(), bytes, a.size());
+      differ++;
+    }
+    else {
+      same++;
+    }
+  }
+  printf("%d files the same, %d differ or are missing\n", same, differ);
+  return differ == 0 && same > 0 ? 0 : 1;
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+  setvbuf(stdout, nullptr, _IONBF, 0);
+  const char *mode = argc > 1 ? argv[1] : "";
+  if (strcmp(mode, "compare") == 0 && argc > 3) {
+    return compare(argv[2], argv[3]);
+  }
+  if (strcmp(mode, "save-scene") == 0 && argc > 2) {
+    return saveScene(argv[2]) ? 0 : 1;
+  }
+  if (strcmp(mode, "write") != 0 || argc < 3) {
+    printf("usage: forgedcc_render_dump write <dir> [warp|hardware]\n"
+           "       forgedcc_render_dump compare <before> <after>\n"
+           "       forgedcc_render_dump save-scene <file>\n");
+    return 1;
+  }
+  const fs::path dir = argv[2];
+  const bool hardware = argc > 3 && strcmp(argv[3], "hardware") == 0;
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+#ifdef _WIN32
+  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
+#endif
+  if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
+    return 1;
+  }
+  const bool ok = writeWorlds(dir, hardware) && sceneDocument(dir) && networkDocument(dir);
+  printf(ok && rtest::failures == 0 ? "written\n" : "FAILED\n");
+  return ok && rtest::failures == 0 ? 0 : 1;
+}
