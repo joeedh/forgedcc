@@ -21,6 +21,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [C2: the offscreen PBR renderer](plans/2026-12-01-c2-offscreen-pbr.md): a render world, an extractor and a renderer on webgpu.h; PBR with a shadowed sun and IBL; depth, normal and id outputs; `forgedcc::render` from scripts.
 - [C4: shading networks](plans/2026-12-13-c4-shading-networks.md): coredcc graphs of kind `render.shader` in the kit `render`, compiled to Slang by forgedcc; values without recompiling.
 - [The renderer's pipeline](plans/2026-12-17-renderer-pipeline.md): the approved high-level design: a configurable list of passes, AO, cavity, sharpening, scattering, point and area light shadows, accumulated frames.
+- [Building the renderer's pipeline](plans/2026-12-17-renderer-pipeline-implementation.md): the implementation plan for that design: experiments with numbers, the stages as pull requests, GPU layouts, settings, tests.
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.
 - [Tests only in RelWithDebInfo](plans/2026-12-16-tests-only-in-relwithdebinfo.md): the build policy that keeps the build folder small; Debug builds no tests but `test_dcc_guard`.
 
