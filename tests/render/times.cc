@@ -1,12 +1,15 @@
 /* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
  *
- *   forgedcc_render_times <boxes> [warp|hardware] [size]
+ *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
  * on the grid once), so moving one box inside its cell changes nothing else. Three frames, each `size` square
  * (1024 by default), with the picture and the ids read back but no files written:
- *   1. cold;  2. nothing changed;  3. after moving one box, through the datapath (an undoable edit). */
+ *   1. cold;  2. nothing changed;  3. after moving one box, through the datapath (an undoable edit).
+ * `--repeat N` then draws the unchanged frame N more times and prints the best and the median of its render and
+ * total times. `--cores N` runs the process on the first N cores, so that other work on the machine disturbs it
+ * less (docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Rules for every stage"). */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -14,6 +17,7 @@
 #include "coredcc/command/set_property.h"
 #include "coredcc/props/value.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -23,7 +27,15 @@
 #ifdef _WIN32
 #  include <crtdbg.h>
 #  include <stdlib.h>
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
 #endif
+#include <vector>
 
 using namespace forgedcc;
 
@@ -37,18 +49,43 @@ void print(const char *what, const RenderResult &r)
          r.bundlesEncoded, r.bytesUploaded);
 }
 
+double median(std::vector<double> v)
+{
+  std::sort(v.begin(), v.end());
+  const size_t n = v.size();
+  return n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-  if (argc < 2 || atoi(argv[1]) < 1) {
-    printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size]\n");
+  /* The options first, then the positional arguments. */
+  int cores = 0, repeat = 0;
+  const char *positional[3] = {nullptr, nullptr, nullptr};
+  int count = 0;
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--cores") == 0 && i + 1 < argc) {
+      cores = atoi(argv[++i]);
+    }
+    else if (strcmp(argv[i], "--repeat") == 0 && i + 1 < argc) {
+      repeat = atoi(argv[++i]);
+    }
+    else if (count < 3) {
+      positional[count++] = argv[i];
+    }
+  }
+  if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0) {
+    printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N]\n");
     return 1;
   }
-  const int boxes = atoi(argv[1]);
-  const int size = argc > 3 ? atoi(argv[3]) : 1024;
+  const int boxes = atoi(positional[0]);
+  const int size = positional[2] ? atoi(positional[2]) : 1024;
 #ifdef _WIN32
-  _putenv_s("FORGEDCC_ADAPTER", argc > 2 ? argv[2] : "warp");
+  _putenv_s("FORGEDCC_ADAPTER", positional[1] ? positional[1] : "warp");
+  if (cores > 0) {
+    SetProcessAffinityMask(GetCurrentProcess(), (DWORD_PTR(1) << cores) - 1);
+  }
 #endif
 
   const auto start = std::chrono::steady_clock::now();
@@ -90,6 +127,21 @@ int main(int argc, char **argv)
   print("cold", cold);
   RenderResult same = renderDocument(host, settings);
   print("unchanged", same);
+  if (repeat > 0) {
+    std::vector<double> render, total;
+    for (int i = 0; i < repeat; i++) {
+      RenderResult again = renderDocument(host, settings);
+      if (!again.status.ok()) {
+        printf("render: %s\n", again.status.toString().c_str());
+        return 1;
+      }
+      render.push_back(again.renderMs);
+      total.push_back(again.totalMs);
+    }
+    printf("unchanged, %d times: render best %.2f median %.2f ms; total best %.2f median %.2f ms\n", repeat,
+           *std::min_element(render.begin(), render.end()), median(render),
+           *std::min_element(total.begin(), total.end()), median(total));
+  }
 
   /* The middle box, moved by 0.05 inside its cell. */
   const int moved = boxes / 2;

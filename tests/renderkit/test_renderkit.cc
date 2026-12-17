@@ -4,7 +4,13 @@
  *   forgedcc_renderkit_tests <case>
  *
  * Cases: kit, material, discard, save, assign, duplicate, light, camera, network, nodes, newNetwork. Exits 0 on
- * success, 1 on a failure. */
+ * success, 1 on a failure.
+ *
+ *   forgedcc_renderkit_tests write_v1 <file>
+ *
+ * wrote tests/data/renderkit_lights_v1.coredcc, once, before the light block changed (stage 6a of
+ * docs/plans/2026-12-17-renderer-pipeline-implementation.md): the lights of tests/render/lights_v1.h alone. */
+#include "../render/lights_v1.h"
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
@@ -612,7 +618,38 @@ void testCamera()
 int main(int argc, char **argv)
 {
   const char *which = argc > 1 ? argv[1] : "";
-  if (strcmp(which, "kit") == 0) {
+  if (strcmp(which, "write_v1") == 0 && argc > 2) {
+    {
+      Bare b;
+      if (!checkOk(lights_v1::addLights(b.ctx), "the lights") ||
+          !checkOk(lights_v1::save(b.ctx, argv[2],
+                                   "renderkit_lights_v1.coredcc: written by forgedcc_renderkit_tests write_v1 on "
+                                   "2026-12-17, before stage 6a, in a bare Runtime with only the kit `render`. Lights: "
+                                   "Sun at (3, -4, 6) looking at the origin, Bulb at (1.5, -2, 2.5), Lamp at (-2, 1, "
+                                   "2), Sky and Studio at the origin."),
+                   "saving"))
+      {
+        return 1;
+      }
+    }
+    /* Read back in another bare Runtime: no issue, no placeholder. */
+    FILE *f = fopen(argv[2], "rb");
+    litestl::util::Vector<uint8_t> bytes;
+    for (int c = f ? fgetc(f) : EOF; c != EOF; c = fgetc(f)) {
+      bytes.append(uint8_t(c));
+    }
+    if (f) {
+      fclose(f);
+    }
+    Bare b(false);
+    Result<LoadReport> loaded = loadLibrary(b.ctx, std::span<const uint8_t>(bytes.data(), size_t(bytes.size())));
+    if (checkOk(loaded.status(), "loading it again")) {
+      printf("read back: %lld records, %lld issues, %lld placeholders\n", (long long)loaded->records,
+             (long long)loaded->issues.total, (long long)loaded->missingType);
+      CHECK(loaded->issues.total == 0 && loaded->missingType == 0 && loaded->records > 0);
+    }
+  }
+  else if (strcmp(which, "kit") == 0) {
     testKit();
   }
   else if (strcmp(which, "material") == 0) {
