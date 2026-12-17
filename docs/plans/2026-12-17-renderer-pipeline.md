@@ -1,8 +1,8 @@
 # The renderer's pipeline: effects, lights and accumulated frames
 
 - **State:** draft 2, 2026-12-17: pressure-tested, with the results folded in (last section). The owner has answered
-  four of its five questions; question 1 and the approval of the whole are open. This is a high-level design. After the owner approves it, a separate implementation plan is written and
-  pressure-tested. Nothing here is built.
+  four of its five questions; question 1 and the approval of the whole are open. This is a high-level design. After the
+  owner approves it, a separate implementation plan is written and pressure-tested. Nothing here is built.
 - **Short on time?** Read "The recommendation", "What a CAD agent asks of a render" and "Questions for the owner". The
   rest is the reasoning behind them.
 - **Strategy:** coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §8 ("Framebuffer effects", "Shadows
@@ -456,9 +456,9 @@ The owner took all ten on 2026-12-17.
    - The environment has to be strong, or AO doesn't show. Environment 0.5 with a light of 1.5 let AO change a pixel by
      up to 24 of 255. The implementation plan starts there and raises it until a pocket reads clearly.
 6. **Back faces in a warning color.** They are culled today, so a missing face and an inside-out one look the same.
-7. **A cut view,** with a small plan of its own, because its method is still open. It must count how many solids contain each cut point and fill where the
-   count isn't zero. The count also shows where two overlap. The simpler way, filling where a back face is nearest, left
-   a lid resting on a box with no fill at all.
+7. **A cut view,** with a small plan of its own, because its method is still open. It must count how many solids contain
+   each cut point and fill where the count isn't zero. The count also shows where two overlap. The simpler way, filling
+   where a back face is nearest, left a lid resting on a box with no fill at all.
    - The near plane cuts only straight across the view. A free cut plane, for the usual three-quarter section, needs
      either a test in every material program or a projection whose near plane is tilted. That plan decides.
 8. **Spot lights,** for basic PBR work. They reuse a point light's cube and add two angles.
@@ -533,17 +533,24 @@ Every effect runs on WARP and on hardware, against a case that C++ can compute:
 ## For forge-planner
 - **Nothing is needed for lights.** At the pin, `props/units.h` already has Length, Angle, Illuminance,
   LuminousIntensity and Luminance, which cover every member above.
-- **Face ids (the owner took Proposal 2):** a standard attribute name for "the face a vertex belongs to" in the render-geometry
-  capability. One float per vertex holds a face number exactly up to 2^24. Until then forgedcc's own complex source
-  supplies it.
+- **Face ids (the owner took Proposal 2):** a standard attribute name in the render-geometry capability for "the face a
+  vertex belongs to".
+  - **forge-planner's proposal,** 2026-12-17, until the owner confirms it: a role named `face`, one float per vertex,
+    whole numbers from 0, exact up to 2^24, and −1 for "no face". The prepass writes the number plus 1, so 0 is the
+    background or no face.
+  - A block answers it only if its faces don't share vertices. Otherwise there are no face ids for it, and outlines use
+    only the object and the depth.
+  - The number is good only for the geometry version it came with. So the render result must look up each face's
+    datapath when it is made, and comparing two renders goes by those names, not by the numbers.
+  - Until the role exists, forgedcc asks for `face` as a name of the block's own, with the same shape.
 - **For the strategy's §8:**
   - "encodes nothing" means no render bundle is encoded; an unchanged frame is still drawn and read back;
   - point lights already have `castShadows`, on by default and ignored;
   - the average is kept only within a call until the window (owner, 2026-12-17).
 
 ## For ubertopo
-- **Face ids (the owner took Proposal 2):** B3's render tessellation supplies the same attribute, and a way from that number to
-  the face's persistent id.
+- **Face ids (the owner took Proposal 2):** B3's render tessellation supplies the same attribute, with no vertex shared
+  between two faces, and a way from that number to the face's persistent id.
 - **Proposal:** a query for the clearance or overlap between two solids, and for wall thickness. A picture can suggest
   a gap. Only the kernel can say how big it is.
 
