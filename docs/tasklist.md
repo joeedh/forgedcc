@@ -16,6 +16,31 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G5 built and pinned) | the owner answered its questions (2026-12-13); N1 to N5 done (2026-12-13), N6 and N7 (2026-12-14): C4 is built |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with a path.ux fix still open: [path.ux#30](https://github.com/joeedh/path.ux/pull/30); not a design task ("Visual design" below) |
 
+## UberTopo `4bada63`, coredcc `a1b0e39`, litestl `1091b54` (pinned 2026-12-16, the masters)
+- The owner asked for every pin at its repository's master, from a clean build, without waiting on their CI.
+  UberTopo `4bada63` (ubertopo-1, 2026-12-16) moves `UBERTOPO_COREDCC_TAG` to `a1b0e39`, which coredcc's pin
+  equals; it changes nothing else.
+- coredcc `363a85a` to `a1b0e39` (34 commits):
+  - `a9aea0f`, `ee9b5b4`: a hang of the test app at exit is recorded (`quit-timeout.txt`, the machine's free memory)
+    and its artifacts kept under `apps/testapp/test-artifacts/` ("Known failures elsewhere").
+  - `34e9cfe` to `97bc0b4`: snapshot undo S2 to S4 (block snapshots, a history budget, script commands that undo by
+    snapshot).
+  - `d9dc009` to `874096f`: attachments on the datapath and unit families for light ("For the next coredcc pin").
+  - `dac5067`, `f0c0bfa`, `861d600`: the graph validity plan's T1 and T2 (`graphCycles`).
+- UberTopo `ad0a2a0` to `4bada63` (5 commits): the tag, test changes only (`long` gates for the long UV and daylit tests,
+  `%zu` in `test_uv_pins`) and the litestl bump.
+- litestl `1bc7694` to `1091b54`: two test fixes for gcc sanitizer jobs; no library change.
+- CI when pinned: coredcc's `861d600` green (49958914485), `a1b0e39` adds docs only. UberTopo's sanitizer jobs
+  (gcc-asan, gcc-ubsan, gcc-tsan) have failed since before `ad0a2a0`; `0aeb62c`'s run (49970135470) was running.
+- Checked:
+  - S3 native-clang-debug from an empty `build/` (all builds deleted, `build/deps` kept), 3 jobs, at UberTopo
+    `0aeb62c`: build 13.9 min, run 23.5 min; 538 of 538, with no first-pass failure hidden by the second-litestl
+    retry; write guard on; FP passed; coredcc clean; coredcc's own litestl uninitialized. `4bada63` then: configure
+    passes its tag check and ninja has no work.
+  - Size after that run: `build/native-clang` 17.4 GB (PDBs 11.6 GB in 425 files, objects 2.7 GB, executables
+    2.0 GB, libraries 0.8 GB), `build/deps` 0.6 GB. Before it was deleted, `build/native-msvc` was 34 GB.
+  - Not run: the MSVC RelWithDebInfo warning check (no forgedcc source changed).
+
 ## UberTopo `ad0a2a0`, coredcc `363a85a`, litestl `1bc7694` (pinned 2026-12-16)
 - Asked of ubertopo-1 ("For the next UberTopo pin"). UberTopo `ad0a2a0` moves its litestl gitlink to `1bc7694` and
   `UBERTOPO_COREDCC_TAG` to `363a85a`, which coredcc's pin equals; coredcc's own litestl gitlink is `1bc7694` too.
@@ -299,9 +324,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `363a85a` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `ad0a2a0` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs` |
-| UberTopo | `ad0a2a0` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
-| litestl | `1bc7694` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink too |
+| coredcc | `a1b0e39` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `4bada63` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles` |
+| UberTopo | `4bada63` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
+| litestl | `1091b54` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is `1bc7694`, which it contains |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
@@ -333,8 +358,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   `docs/plans/2026-12-02-rerun-determinism.md` §12, `docs/script-hosts.md`.
   - Nothing to change here (checked 2026-12-16): every render kit command with a `discard` (camera, light, look_at,
     material, network, slot) has a `redo` slot, so none is re-run, and forgedcc's scripts define no discard.
-- **Attachments on the datapath and light units, coredcc `d9dc009` and `874096f`** (forge-planner, 2026-12-16; not
-  pinned: the pin waits for UberTopo's `UBERTOPO_COREDCC_TAG` to move past `363a85a`). coredcc
+- **Attachments on the datapath and light units, coredcc `d9dc009` and `874096f`** (forge-planner, 2026-12-16;
+  pinned with `a1b0e39`). coredcc
   `docs/plans/2026-12-16-attachments-on-the-datapath.md`, `docs/embedding.md` ("Attachments on the datapath").
   C3's §9 asked for both. Nothing has to change to build against them. Work for C3, to schedule:
   - **Owner form of `writeRef`:** `kits/renderkit/src/slot.cc:224` and `material.cc:269` call
