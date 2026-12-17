@@ -1,4 +1,5 @@
-/* forgedcc::render (render_api.h): the process's renderer, each document's render state, and the binding. */
+/* forgedcc::render (host/render_api.h): the process's renderer, each document's render state, the render, and the
+ * binding of the function. */
 #include "forgedcc/host/render_api.h"
 
 #include "forgedcc/gpu/device.h"
@@ -35,7 +36,6 @@ using coredcc::Status;
 using coredcc::StatusCode;
 using litestl::util::string;
 using litestl::util::Vector;
-namespace lbt = litestl::binding::types;
 
 /* A document's: render_api.h. */
 struct RenderState {
@@ -241,38 +241,6 @@ Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out)
   return Status();
 }
 
-Status checkSettings(const RenderSettings &s, render::FrameSettings *fs)
-{
-  if (s.width < 1 || s.height < 1 || s.width > 16384 || s.height > 16384) {
-    return Status::error(StatusCode::InvalidArgument, "the image's width and height must be from 1 to 16384");
-  }
-  if (s.toneMap == string("aces")) {
-    fs->toneMap = render::ToneMap::Aces;
-  }
-  else if (s.toneMap == string("reinhard")) {
-    fs->toneMap = render::ToneMap::Reinhard;
-  }
-  else {
-    return Status::error(StatusCode::InvalidArgument, "the tone map must be \"aces\" or \"reinhard\"");
-  }
-  if (!(s.cameraFrom == string("auto") || s.cameraFrom == string("scene") || s.cameraFrom == string("settings"))) {
-    return Status::error(StatusCode::InvalidArgument, "cameraFrom must be \"auto\", \"scene\" or \"settings\"");
-  }
-  if (!(s.lightsFrom == string("auto") || s.lightsFrom == string("scene") || s.lightsFrom == string("settings"))) {
-    return Status::error(StatusCode::InvalidArgument, "lightsFrom must be \"auto\", \"scene\" or \"settings\"");
-  }
-  fs->width = uint32_t(s.width);
-  fs->height = uint32_t(s.height);
-  fs->exposure = float(s.exposure);
-  fs->samples = uint32_t(s.samples);
-  fs->outputs.display = true;
-  fs->outputs.toneMapped = false;
-  fs->outputs.depth = s.depth || s.depthPath.size() > 0;
-  fs->outputs.normal = s.normalPath.size() > 0;
-  fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0;
-  return Status();
-}
-
 } // namespace
 
 void destroyRenderState(RenderState *state)
@@ -290,7 +258,7 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   const auto start = std::chrono::steady_clock::now();
   RenderResult r;
   render::FrameSettings fs;
-  r.status = checkSettings(settings, &fs);
+  r.status = toFrameSettings(settings, &fs);
   if (!r.status.ok()) {
     return r;
   }
@@ -409,8 +377,11 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   r.networksCompiled = int32_t(ec.networksCompiled);
   r.lights = int32_t(ec.lights);
   r.cameras = int32_t(ec.cameras);
-  if (sceneLights) {
+  if (sceneLights && fs.picture) {
     checkExposure(out, ev100, &r.warningList);
+  }
+  for (const char *pass : out.passes) {
+    r.passList.append(string(pass));
   }
   for (const render::IdEntry &e : out.ids) {
     r.idList.append(int32_t(e.id));
@@ -424,136 +395,12 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     r.depthPixels.resize(int(out.depth.data.size() / 4));
     memcpy(r.depthPixels.data(), out.depth.data.data(), out.depth.data.size());
   }
-  r.displayPixels.resize(int(out.display.data.size() / 4));
-  memcpy(r.displayPixels.data(), out.display.data.data(), out.display.data.size());
+  if (fs.picture) {
+    r.displayPixels.resize(int(out.display.data.size() / 4));
+    memcpy(r.displayPixels.data(), out.display.data.data(), out.display.data.size());
+  }
   r.totalMs = millisecondsSince(start);
   return r;
-}
-
-int32_t RenderResult::idAt(int32_t x, int32_t y) const
-{
-  if (x < 0 || y < 0 || x >= width || y >= height || idPixels.size() != size_t(width) * height) {
-    return -1;
-  }
-  return int32_t(idPixels[y * width + x]);
-}
-
-double RenderResult::colorAt(int32_t x, int32_t y) const
-{
-  if (x < 0 || y < 0 || x >= width || y >= height || displayPixels.size() != size_t(width) * height) {
-    return -1.0;
-  }
-  return double(displayPixels[y * width + x]);
-}
-
-double RenderResult::depthAt(int32_t x, int32_t y) const
-{
-  if (x < 0 || y < 0 || x >= width || y >= height || depthPixels.size() != size_t(width) * height) {
-    return -1.0;
-  }
-  return depthPixels[y * width + x];
-}
-
-string RenderResult::objectOf(int32_t id) const
-{
-  for (int i = 0; i < int(idList.size()); i++) {
-    if (idList[i] == id) {
-      return objectList[i];
-    }
-  }
-  return string();
-}
-
-const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
-{
-  static lbt::Struct<RenderSettings> *st = nullptr;
-  if (!st) {
-    litestl::alloc::PermanentGuard guard;
-    st = new lbt::Struct<RenderSettings>("forgedcc::RenderSettings", sizeof(RenderSettings));
-    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
-    BIND_STRUCT_COPY_CONSTRUCTOR(st);
-    BIND_STRUCT_MEMBER(st, width);
-    BIND_STRUCT_MEMBER(st, height);
-    BIND_STRUCT_MEMBER(st, frameAll);
-    BIND_STRUCT_MEMBER(st, eye);
-    BIND_STRUCT_MEMBER(st, target);
-    BIND_STRUCT_MEMBER(st, up);
-    BIND_STRUCT_MEMBER(st, orthographic);
-    BIND_STRUCT_MEMBER(st, fovY);
-    BIND_STRUCT_MEMBER(st, orthoHeight);
-    BIND_STRUCT_MEMBER(st, nearClip);
-    BIND_STRUCT_MEMBER(st, farClip);
-    BIND_STRUCT_MEMBER(st, sunDirection);
-    BIND_STRUCT_MEMBER(st, sunColor);
-    BIND_STRUCT_MEMBER(st, sunIntensity);
-    BIND_STRUCT_MEMBER(st, sunShadowed);
-    BIND_STRUCT_MEMBER(st, environmentColor);
-    BIND_STRUCT_MEMBER(st, environmentPath);
-    BIND_STRUCT_MEMBER(st, environmentIntensity);
-    BIND_STRUCT_MEMBER(st, exposure);
-    BIND_STRUCT_MEMBER(st, ev100);
-    BIND_STRUCT_MEMBER(st, lightsFrom);
-    BIND_STRUCT_MEMBER(st, cameraFrom);
-    BIND_STRUCT_MEMBER(st, toneMap);
-    BIND_STRUCT_MEMBER(st, samples);
-    BIND_STRUCT_MEMBER(st, displayPath);
-    BIND_STRUCT_MEMBER(st, depthPath);
-    BIND_STRUCT_MEMBER(st, normalPath);
-    BIND_STRUCT_MEMBER(st, idPath);
-    BIND_STRUCT_MEMBER(st, idPngPath);
-    BIND_STRUCT_MEMBER(st, depth);
-    BIND_STRUCT_MEMBER(st, ids);
-    BIND_STRUCT_METHOD(st, lookFrom, MARGS("ex", "ey", "ez", "tx", "ty", "tz"));
-  }
-  return st;
-}
-
-const lbt::Struct<RenderResult> *RenderResult::defineBindings()
-{
-  static lbt::Struct<RenderResult> *st = nullptr;
-  if (!st) {
-    litestl::alloc::PermanentGuard guard;
-    st = new lbt::Struct<RenderResult>("forgedcc::RenderResult", sizeof(RenderResult));
-    BIND_STRUCT_COPY_CONSTRUCTOR(st);
-    BIND_STRUCT_MEMBER(st, status);
-    BIND_STRUCT_MEMBER(st, adapter);
-    BIND_STRUCT_MEMBER(st, width);
-    BIND_STRUCT_MEMBER(st, height);
-    BIND_STRUCT_MEMBER(st, objectsDrawn);
-    BIND_STRUCT_MEMBER(st, objectsWritten);
-    BIND_STRUCT_MEMBER(st, meshesUploaded);
-    BIND_STRUCT_MEMBER(st, bytesUploaded);
-    BIND_STRUCT_MEMBER(st, lists);
-    BIND_STRUCT_MEMBER(st, listsCulled);
-    BIND_STRUCT_MEMBER(st, bundlesEncoded);
-    BIND_STRUCT_MEMBER(st, programsPending);
-    BIND_STRUCT_MEMBER(st, programsFailed);
-    BIND_STRUCT_MEMBER(st, programsCompiled);
-    BIND_STRUCT_MEMBER(st, networksKept);
-    BIND_STRUCT_MEMBER(st, networksRefilled);
-    BIND_STRUCT_MEMBER(st, networksCompiled);
-    BIND_STRUCT_MEMBER(st, compileMs);
-    BIND_STRUCT_MEMBER(st, meshesBuilt);
-    BIND_STRUCT_MEMBER(st, objectsSkipped);
-    BIND_STRUCT_MEMBER(st, facesSkipped);
-    BIND_STRUCT_MEMBER(st, lights);
-    BIND_STRUCT_MEMBER(st, cameras);
-    BIND_STRUCT_MEMBER(st, lightsFrom);
-    BIND_STRUCT_MEMBER(st, cameraFrom);
-    BIND_STRUCT_MEMBER(st, startMs);
-    BIND_STRUCT_MEMBER(st, extractMs);
-    BIND_STRUCT_MEMBER(st, renderMs);
-    BIND_STRUCT_MEMBER(st, writeMs);
-    BIND_STRUCT_MEMBER(st, totalMs);
-    BIND_STRUCT_METHOD(st, ids, MARGS());
-    BIND_STRUCT_METHOD(st, warningCount, MARGS());
-    BIND_STRUCT_METHOD(st, warning, MARGS("i"));
-    BIND_STRUCT_METHOD(st, idAt, MARGS("x", "y"));
-    BIND_STRUCT_METHOD(st, depthAt, MARGS("x", "y"));
-    BIND_STRUCT_METHOD(st, colorAt, MARGS("x", "y"));
-    BIND_STRUCT_METHOD(st, objectOf, MARGS("id"));
-  }
-  return st;
 }
 
 void addRenderBindings(litestl::binding::BindingManager *mgr)

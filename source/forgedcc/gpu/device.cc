@@ -219,6 +219,10 @@ Status Device::init(AdapterChoice choice)
   }
   WGPULimits required = WGPU_LIMITS_INIT;
   required.maxTextureDimension2D = adapterLimits.maxTextureDimension2D;
+  /* Room for the renderer's later targets and lights in one stage (renderer pipeline plan, stage 1). */
+  required.maxSampledTexturesPerShaderStage = adapterLimits.maxSampledTexturesPerShaderStage < 48
+                                                  ? adapterLimits.maxSampledTexturesPerShaderStage
+                                                  : 48;
   WGPUDeviceDescriptor dd = WGPU_DEVICE_DESCRIPTOR_INIT;
   dd.requiredLimits = &required;
   dd.uncapturedErrorCallbackInfo.callback = [](WGPUDevice const *, WGPUErrorType type, WGPUStringView message,

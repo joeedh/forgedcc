@@ -121,6 +121,8 @@ EnvironmentLighting::~EnvironmentLighting()
   ::forgedcc::render::release(prefilterModule_, wgpuShaderModuleRelease);
   ::forgedcc::render::release(equirectSampler_, wgpuSamplerRelease);
   ::forgedcc::render::release(cubeSampler_, wgpuSamplerRelease);
+  ::forgedcc::render::release(blackView_, wgpuTextureViewRelease);
+  destroyTexture(black_);
 }
 
 void EnvironmentLighting::release()
@@ -131,6 +133,7 @@ void EnvironmentLighting::release()
   destroyTexture(specular_);
   specularLevels_ = 0;
   key_ = 0;
+  built_ = false;
 }
 
 Status EnvironmentLighting::init(gpu::ShaderCompiler &compiler)
@@ -187,7 +190,17 @@ Status EnvironmentLighting::init(gpu::ShaderCompiler &compiler)
   sd.addressModeU = WGPUAddressMode_ClampToEdge;
   sd.mipmapFilter = WGPUMipmapFilterMode_Linear;
   cubeSampler_ = wgpuDeviceCreateSampler(device_.device(), &sd);
-  return device_.popErrorScopes("the environment's samplers");
+  /* New textures read as zero: black. */
+  WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
+  td.label = {"black cube", WGPU_STRLEN};
+  td.size = {1, 1, 6};
+  td.format = kFormat;
+  td.usage = WGPUTextureUsage_TextureBinding;
+  black_ = wgpuDeviceCreateTexture(device_.device(), &td);
+  WGPUTextureViewDescriptor vd = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+  vd.dimension = WGPUTextureViewDimension_Cube;
+  blackView_ = wgpuTextureCreateView(black_, &vd);
+  return device_.popErrorScopes("the environment's samplers and black cube");
 }
 
 Status EnvironmentLighting::update(const Environment &e, uint32_t environmentSize, uint32_t specularSize,
@@ -219,6 +232,7 @@ Status EnvironmentLighting::update(const Environment &e, uint32_t environmentSiz
   }
   key_ = key;
   sh_ = prepared.sh;
+  built_ = true;
   builds_++;
   *changed = true;
   return Status();

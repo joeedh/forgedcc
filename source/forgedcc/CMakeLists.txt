@@ -45,7 +45,10 @@ endif()
 
 # The renderer on the GPU (C2), with its shaders compiled into the binary.
 if(FORGEDCC_GPU)
-  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/passes.cc render/programs.cc render/ibl.cc
+  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/programs.cc render/ibl.cc
+    render/pipeline/plan.cc render/pipeline/targets.cc render/pipeline/records.cc render/pipeline/pipelines.cc
+    render/passes/frame.cc render/passes/lists.cc render/passes/shadow.cc render/passes/prepass.cc
+    render/passes/main.cc render/passes/tone_map.cc
     render/output/files.cc render/output/png.cc)
   # stb_image_write (third_party/stb), vendored: its one translation unit has warnings off.
   target_include_directories(forgedcc_renderer PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
@@ -63,7 +66,7 @@ endif()
 # forgedcc::gpuProbe in the image (S2 step 6): the spike library, and the GPU DLLs beside the addon.
 if(FORGEDCC_GPU)
   # forgedcc::render (C2 step 9): the process's renderer and each document's render state.
-  target_sources(forgedcc_host PRIVATE host/render_api.cc)
+  target_sources(forgedcc_host PRIVATE host/render/settings.cc host/render/result.cc host/render/document.cc)
   target_link_libraries(forgedcc_host PUBLIC forgedcc_s2 forgedcc_renderer forgedcc_extract)
   target_compile_definitions(forgedcc_host PRIVATE FORGEDCC_GPU=1)
   forgedcc_gpu_runtime(forgedcc_napi)

@@ -1,0 +1,98 @@
+/* forgedcc::render's settings (host/render/settings.h): their check and their binding. */
+#include "forgedcc/host/render/settings.h"
+
+#include "forgedcc/render/renderer.h"
+
+#include "litestl/util/alloc.h"
+
+namespace forgedcc {
+
+using coredcc::Status;
+using coredcc::StatusCode;
+using litestl::util::string;
+namespace lbt = litestl::binding::types;
+
+Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
+{
+  if (!s.picture && s.displayPath.size() > 0) {
+    return Status::error(StatusCode::InvalidArgument,
+                         "A picture file was asked for, but `picture` is false. Leave out displayPath, or set "
+                         "picture to true.");
+  }
+  if (s.width < 1 || s.height < 1 || s.width > 16384 || s.height > 16384) {
+    return Status::error(StatusCode::InvalidArgument, "the image's width and height must be from 1 to 16384");
+  }
+  if (s.toneMap == string("aces")) {
+    fs->toneMap = render::ToneMap::Aces;
+  }
+  else if (s.toneMap == string("reinhard")) {
+    fs->toneMap = render::ToneMap::Reinhard;
+  }
+  else {
+    return Status::error(StatusCode::InvalidArgument, "the tone map must be \"aces\" or \"reinhard\"");
+  }
+  if (!(s.cameraFrom == string("auto") || s.cameraFrom == string("scene") || s.cameraFrom == string("settings"))) {
+    return Status::error(StatusCode::InvalidArgument, "cameraFrom must be \"auto\", \"scene\" or \"settings\"");
+  }
+  if (!(s.lightsFrom == string("auto") || s.lightsFrom == string("scene") || s.lightsFrom == string("settings"))) {
+    return Status::error(StatusCode::InvalidArgument, "lightsFrom must be \"auto\", \"scene\" or \"settings\"");
+  }
+  fs->width = uint32_t(s.width);
+  fs->height = uint32_t(s.height);
+  fs->exposure = float(s.exposure);
+  fs->samples = uint32_t(s.samples);
+  fs->picture = s.picture;
+  fs->outputs.display = s.picture;
+  fs->outputs.toneMapped = false;
+  fs->outputs.depth = s.depth || s.depthPath.size() > 0;
+  fs->outputs.normal = s.normalPath.size() > 0;
+  fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0;
+  return Status();
+}
+
+const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
+{
+  static lbt::Struct<RenderSettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderSettings>("forgedcc::RenderSettings", sizeof(RenderSettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, width);
+    BIND_STRUCT_MEMBER(st, height);
+    BIND_STRUCT_MEMBER(st, picture);
+    BIND_STRUCT_MEMBER(st, frameAll);
+    BIND_STRUCT_MEMBER(st, eye);
+    BIND_STRUCT_MEMBER(st, target);
+    BIND_STRUCT_MEMBER(st, up);
+    BIND_STRUCT_MEMBER(st, orthographic);
+    BIND_STRUCT_MEMBER(st, fovY);
+    BIND_STRUCT_MEMBER(st, orthoHeight);
+    BIND_STRUCT_MEMBER(st, nearClip);
+    BIND_STRUCT_MEMBER(st, farClip);
+    BIND_STRUCT_MEMBER(st, sunDirection);
+    BIND_STRUCT_MEMBER(st, sunColor);
+    BIND_STRUCT_MEMBER(st, sunIntensity);
+    BIND_STRUCT_MEMBER(st, sunShadowed);
+    BIND_STRUCT_MEMBER(st, environmentColor);
+    BIND_STRUCT_MEMBER(st, environmentPath);
+    BIND_STRUCT_MEMBER(st, environmentIntensity);
+    BIND_STRUCT_MEMBER(st, exposure);
+    BIND_STRUCT_MEMBER(st, ev100);
+    BIND_STRUCT_MEMBER(st, lightsFrom);
+    BIND_STRUCT_MEMBER(st, cameraFrom);
+    BIND_STRUCT_MEMBER(st, toneMap);
+    BIND_STRUCT_MEMBER(st, samples);
+    BIND_STRUCT_MEMBER(st, displayPath);
+    BIND_STRUCT_MEMBER(st, depthPath);
+    BIND_STRUCT_MEMBER(st, normalPath);
+    BIND_STRUCT_MEMBER(st, idPath);
+    BIND_STRUCT_MEMBER(st, idPngPath);
+    BIND_STRUCT_MEMBER(st, depth);
+    BIND_STRUCT_MEMBER(st, ids);
+    BIND_STRUCT_METHOD(st, lookFrom, MARGS("ex", "ey", "ez", "tx", "ty", "tz"));
+  }
+  return st;
+}
+
+} // namespace forgedcc

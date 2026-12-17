@@ -122,6 +122,15 @@ if(FORGEDCC_GPU)
   target_link_libraries(forgedcc_render_times PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_render_times)
   forgedcc_gpu_runtime(forgedcc_render_times)
+  # The plan of a frame and the pool's sharing (renderer pipeline, stage 1): the renderer's pass list, no device.
+  add_executable(forgedcc_pipeline_tests render/test_pipeline.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_pipeline_tests PRIVATE forgedcc_renderer)
+  coredcc_target_flags(forgedcc_pipeline_tests)
+  foreach(_case plan combinations lives)
+    forgedcc_add_test(NAME pipeline_${_case} COMMAND forgedcc_pipeline_tests ${_case})
+    set_tests_properties(pipeline_${_case} PROPERTIES LABELS render TIMEOUT 60)
+  endforeach()
+
   # The pictures each renderer stage keeps (docs/plans/2026-12-17-renderer-pipeline-implementation.md). Run by
   # hand before and after a change; docs/building.md says how.
   add_executable(forgedcc_render_dump render/dump.cc render/lights_v1.cc render/harness.cc render/scene.cc
@@ -144,4 +153,5 @@ endif()
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
-  forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump)
+  forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
+  forgedcc_pipeline_tests)

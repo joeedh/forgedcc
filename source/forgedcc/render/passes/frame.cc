@@ -1,0 +1,111 @@
+/* The frame's passes and targets, in order (renderer.h; stage 1 of
+ * docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
+#include "forgedcc/render/formats.h"
+#include "forgedcc/render/renderer.h"
+
+namespace forgedcc::render {
+
+using litestl::util::Vector;
+using pipeline::FrameInfo;
+using pipeline::PassDesc;
+using pipeline::PassUse;
+using pipeline::TargetDesc;
+using pipeline::UseKind;
+
+namespace {
+
+bool picture(const FrameInfo &i)
+{
+  return i.picture;
+}
+
+bool sunShadow(const FrameInfo &i)
+{
+  return i.picture && i.sunShadow;
+}
+
+bool multisampled(const FrameInfo &i)
+{
+  return i.samples > 1;
+}
+
+bool oneSample(const FrameInfo &i)
+{
+  return i.samples <= 1;
+}
+
+} // namespace
+
+Vector<TargetDesc> Renderer::frameTargets()
+{
+  Vector<TargetDesc> t;
+  t.append({"sun_map", kDepthFormat, 1, false, false});
+  t.append({"prepass_depth", kDepthFormat});
+  t.append({"depth", kLinearDepthFormat});
+  t.append({"normal", kHdrFormat});
+  t.append({"id", kIdFormat});
+  t.append({"radiance", kHdrFormat});
+  t.append({"color_msaa", kHdrFormat, 1, true});
+  t.append({"depth_msaa", kDepthFormat, 1, true});
+  t.append({"depth_main", kDepthFormat});
+  t.append({"tone_mapped", kHdrFormat});
+  t.append({"display", kDisplayFormat});
+  return t;
+}
+
+Vector<PassDesc> Renderer::framePasses()
+{
+  Vector<PassDesc> p;
+  PassDesc shadow;
+  shadow.name = "sun_shadow";
+  shadow.uses = {{"sun_map", UseKind::Makes}};
+  shadow.on = sunShadow;
+  shadow.encode = encodeShadow;
+  shadow.bundles = true;
+  p.append(shadow);
+
+  PassDesc prepass;
+  prepass.name = "prepass";
+  prepass.uses = {{"prepass_depth", UseKind::Makes},
+                  {"depth", UseKind::Makes},
+                  {"normal", UseKind::Makes},
+                  {"id", UseKind::Makes}};
+  prepass.encode = encodePrepass;
+  prepass.bundles = true;
+  p.append(prepass);
+
+  PassDesc main;
+  main.name = "main";
+  main.uses = {{"sun_map", UseKind::Reads},
+               {"radiance", UseKind::Makes},
+               {"color_msaa", UseKind::Makes, multisampled},
+               {"depth_msaa", UseKind::Makes, multisampled},
+               {"depth_main", UseKind::Makes, oneSample}};
+  main.on = picture;
+  main.encode = encodeMain;
+  main.bundles = true;
+  p.append(main);
+
+  PassDesc toneMap;
+  toneMap.name = "tone_map";
+  toneMap.uses = {{"radiance", UseKind::Needs}, {"tone_mapped", UseKind::Makes}, {"display", UseKind::Makes}};
+  toneMap.on = picture;
+  toneMap.encode = encodeToneMap;
+  p.append(toneMap);
+  return p;
+}
+
+Vector<const char *> Renderer::outputNames(const OutputSet &o)
+{
+  Vector<const char *> names;
+  const std::pair<bool, const char *> all[] = {
+      {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"}};
+  for (const auto &[asked, name] : all) {
+    if (asked) {
+      names.append(name);
+    }
+  }
+  return names;
+}
+
+} // namespace forgedcc::render

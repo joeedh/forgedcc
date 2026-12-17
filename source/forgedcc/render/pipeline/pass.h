@@ -1,0 +1,119 @@
+#pragma once
+
+/** \file
+ * A pass's description (docs/plans/2026-12-17-renderer-pipeline-implementation.md, stage 1): which targets it
+ * uses and how, when it is on, and how it is encoded. The frame is a list of these; plan.h picks the ones that
+ * run, and targets.h gives them textures.
+ *
+ * Names are strings, because kits will one day describe passes in the same way (the design's item 10).
+ */
+
+#include "coredcc/base/status.h"
+
+#include "litestl/util/vector.h"
+
+#include <webgpu/webgpu.h>
+
+#include <cstdint>
+#include <span>
+
+namespace forgedcc::render {
+
+class Renderer;
+class RenderCache;
+struct FrameOutputs;
+struct ViewMatrices;
+
+namespace pipeline {
+
+class TargetPool;
+struct FramePlan;
+
+/** What a frame's plan depends on, from the settings and the scene. Each later stage adds its switches. */
+struct FrameInfo {
+  /** The picture is drawn: the main pass, the material programs and the environment. */
+  bool picture = true;
+  /** The sun's map is drawn: a picture, with the sun shadowed and something in view to receive it. */
+  bool sunShadow = false;
+  /** The main pass's samples a pixel: 1 or 4. */
+  uint32_t samples = 4;
+};
+
+enum class PassRate { Once, PerSample };
+
+/* Needs: can't run without it. Reads: uses it when it is there. Makes: first writer. Changes: reads and writes. */
+enum class UseKind { Needs, Reads, Makes, Changes };
+
+struct TargetDesc {
+  const char *name;          /* "radiance", "ao" */
+  WGPUTextureFormat format;
+  int divisor = 1;           /* 2: half the picture's size, rounded up */
+  bool multisampled = false; /* has the frame's samples, else 1 */
+  bool pooled = true;        /* false: the renderer keeps it, and group 0 binds it */
+};
+
+struct PassUse {
+  const char *target;
+  UseKind kind;
+  bool (*when)(const FrameInfo &) = nullptr; /* null: always */
+};
+
+/** What an encode gets: the renderer, the cache, the views, and the frame's targets by name. */
+struct FrameContext {
+  Renderer &renderer;
+  RenderCache &cache;
+  const ViewMatrices &camera;
+  const ViewMatrices &sun;
+  FrameOutputs *out;
+  const FramePlan &plan;
+  std::span<const TargetDesc> targets;
+  TargetPool &pool;
+  uint32_t samples = 1;
+  /** The running pass's position in the plan. */
+  int position = 0;
+
+  /** The texture view of the pooled target named @p name; null when this frame doesn't have it. */
+  WGPUTextureView view(const char *name) const;
+  /** Store when a later pass or an output uses @p name, else discard it at the end of this pass. */
+  WGPUStoreOp store(const char *name) const;
+};
+
+struct PassDesc {
+  const char *name;
+  PassRate rate = PassRate::Once;
+  litestl::util::Vector<PassUse> uses;
+  bool (*on)(const FrameInfo &) = nullptr; /* from the settings and the scene; null: always */
+  void (*encode)(FrameContext &, WGPUCommandEncoder) = nullptr;
+  /** Draws the cache's lists through render bundles, which hold group 0: so it may not read a pooled target. */
+  bool bundles = false;
+};
+
+struct FramePlan {
+  litestl::util::Vector<int> passes; /* that run, in order */
+  struct Life {
+    int target, first, last; /* positions in `passes`; an output's last is passes.size() */
+    /** Read but made by no pass that runs: a 1×1 texture of its format stands in. */
+    bool standIn = false;
+  };
+  litestl::util::Vector<Life> targets; /* that exist, with their first and last pass */
+
+  /** The life of target @p target, or null. */
+  const Life *life(int target) const
+  {
+    for (const Life &l : targets) {
+      if (l.target == target) {
+        return &l;
+      }
+    }
+    return nullptr;
+  }
+};
+
+/** A Vector as a span, for the functions here that take spans. */
+template <typename T> std::span<const T> spanOf(const litestl::util::Vector<T> &v)
+{
+  return std::span<const T>(v.data(), v.size());
+}
+
+} // namespace pipeline
+} // namespace forgedcc::render

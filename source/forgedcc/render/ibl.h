@@ -41,7 +41,8 @@ public:
 
   /**
    * Compiles `equirect.slang` and `prefilter.slang` in @p compiler's current session (which serves the
-   * renderer's shaders), and makes the layouts and samplers.
+   * renderer's shaders), and makes the layouts, the samplers, and a black 1×1 cube that the views give until the
+   * first update(), so that group 0 can be made before any picture.
    */
   coredcc::Status init(gpu::ShaderCompiler &compiler);
 
@@ -51,10 +52,10 @@ public:
    */
   coredcc::Status update(const Environment &e, uint32_t environmentSize, uint32_t specularSize, bool *changed);
 
-  /** Whether update() has succeeded at least once. */
+  /** Whether update() has made the cubes (and the last update didn't fail). */
   bool ready() const
   {
-    return specularView_ != nullptr;
+    return built_;
   }
   WGPUTexture environmentCube() const
   {
@@ -64,14 +65,14 @@ public:
   {
     return specular_;
   }
-  /** Cube views of the two, every level. */
+  /** Cube views of the two, every level; the black stand-in before the first update(). */
   WGPUTextureView environmentView() const
   {
-    return environmentView_;
+    return built_ ? environmentView_ : blackView_;
   }
   WGPUTextureView specularView() const
   {
-    return specularView_;
+    return built_ ? specularView_ : blackView_;
   }
   uint32_t specularLevels() const
   {
@@ -102,6 +103,9 @@ private:
   uint64_t key_ = 0;
   WGPUTexture environment_ = nullptr, specular_ = nullptr;
   WGPUTextureView environmentView_ = nullptr, specularView_ = nullptr;
+  bool built_ = false;
+  WGPUTexture black_ = nullptr;
+  WGPUTextureView blackView_ = nullptr;
   uint32_t specularLevels_ = 0;
   IrradianceSh sh_;
   uint32_t builds_ = 0;
