@@ -1,10 +1,11 @@
 # Building the renderer's pipeline
 
-- **State:** draft 1, 2026-12-17, not pressure-tested. Nothing here is built.
+- **State:** draft 2, 2026-12-17, with the results of a pressure test folded in (last section). Nothing here is built.
 - **Builds:** the approved design, [The renderer's pipeline](2026-12-17-renderer-pipeline.md) ("the design"), stages 1
   to 7 of its "Rough order". The cut view (8) and scattering (9) get plans of their own.
-- **Read at:** forgedcc `3da3559`, coredcc `a1b0e39`, Dawn `0f88ff9`, Slang 2026.23.
-- **Short on time?** Read "Differences from the approved design", "The stages at a glance" and "Claims to falsify".
+- **Read at:** forgedcc `3da3559`, coredcc `a1b0e39` (the role `face` at `c5b229e`), Dawn `0f88ff9`, Slang 2026.23.
+- **Short on time?** Read "Differences from the approved design", "Before building", "The stages at a glance" and
+  "Pressure test".
 
 ## Differences from the approved design
 The first two change how something is built. The coordinator is asking the owner about them. The plan is written as if
@@ -108,7 +109,13 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
 - Worst single points, 0.3 to 0.5 at 64 samples, are at the shadow edge of a sharp reflection. More samples help
   slowly there.
 - In full shadow the mixed way leaves 0.002 of the light at 64 samples, 0.010 at 16 and 0.05 at 4.
-- **Not tested:** several lights summed into the same three targets.
+- **Several lights in the same three targets:** the plan's pressure test simulated one blocked and one open light on the
+  CPU. Sharing the ratio cost about 0.01 of rms error against one ratio a light. The extra bias at single points was at
+  most about 0.08 at 16 samples and 0.06 at 64. That was in doubles, with a constant Fresnel term, the formula taken as
+  exact, and two lights.
+- **The Fresnel factor of the diffuse light** (added after the pressure test, 233 random rectangles, Python): the formula
+  takes it once, for the mean direction of the light. The diffuse light is then off by at most 0.3% for NoV above 0.8,
+  1.8% from 0.4 to 0.8, and 7% below 0.4, with medians under 0.05%. Taking it from NoV alone is off by up to 75%.
 
 ### 3. Many shadowed lights on WARP
 - **Method:** the pressure test's prototype with 101 boxes on a floor, one sample a pixel, 512² cube faces, 3 cores,
@@ -123,7 +130,8 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
   | 16 | 1024² | 142 to 823 | 62 to 563 | 43 to 190 |
 
   - The maps don't depend on the picture's size. The spread of the last two rows is the load.
-  - Draws fell from 9,696 to 5,312 with groups of 16, and to 2,187 with each object alone.
+  - Draws fell from 9,696 to 4,432 with groups of 16, and to 2,187 with each object alone. Draft 1 said 5,312, because
+    the program counted 16 for every group, and the last one holds 5. The times aren't affected.
   - With 1,025 boxes and 16 lights: 711 ms, 179 ms with groups of 16, and 214 ms with each object alone.
 - **The main pass,** milliseconds, 16 lights:
 
@@ -140,23 +148,35 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
   - One frame with 16 point lights: about 0.2 s at 512² and 0.6 s at 1024².
   - 64 samples with 16 sized lights: about 12 to 19 s at 512² and 33 to 40 s at 1024².
   - The formula is now the largest cost, ahead of the taps and the maps.
+  - **Averaging isn't in these numbers.** The passes that add each sample to the running sums weren't part of the
+    prototype (B10 in "Before building").
 - **RTX 5050:** each of these passes took under 10 ms.
 
 ### 4. Shadow bias, the near plane and small parts
 - **Method:** a cube map simulated on the CPU, with each texel stored as a float, against rays cast at the same
   points. 9,000 points a case. A point counts as deep when every ray within 3 texels agrees. Then pictures on WARP and
   the RTX 5050.
+- **What it leaves open** (corrected after the pressure test):
+  - **The numbers come from the CPU alone.** They have no rasterizer and no rasterizer bias, as planned for stage 4b.
+  - **The GPU pictures had more bias than the plan.** Their cube pipeline also set a depth bias of −16 and a slope bias
+    of −1.5, left over from the sun's. They show that the fit works. They don't test the bias rule.
+  - **Grazing light was skipped.** Points where the light arrives less than 1.1° above the surface (NoL up to 0.02)
+    weren't counted.
+  - B7 in "Before building" repeats it with the planned pipeline and with grazing light.
 - **Cases:** a 20 mm part with a 0.3 mm rib and a 0.5 mm step, lit from 50 mm, 0.3 m and 2 m; the same part in
   millimetres; a 6 m room in metres and in millimetres; that room with the light 2 cm under the ceiling; the part on a
   table in that room.
 - **One rule served all of them:** move the point along its normal by 1.5 texels, and compare with half a texel of
-  relative depth bias. No deep point was wrong, with 1 or 9 taps, at 512². Without the normal offset up to 24% of them
-  were.
+  relative depth bias. No deep point was wrong on the CPU, with 1 or 9 taps, at 512². Without the normal offset up to 24%
+  of them were.
 - **Metres and millimetres gave the same numbers,** because every term is a share of the distance to the light.
 - **A fixed relative bias is wrong.** 0.0005 was harmless in a room, and let light through a part that was 2 m away.
 - **The near plane** was 1e-4 of the farthest caster's distance.
+- **In 32-bit floats** (the pressure test's simulation): no wrong point up to k = 1,000 at 512² and 1024² when positions
+  are exact. With positions off by 4 units in the last place, surfaces lit at 85° from their normal went wrong in 0.6%
+  (512²) and 2.8% (1024²) of the points at that limit.
 - **Small parts run out of texels,** see difference 2. Picture, plain on the left and fitted on the right, with the light
-  at 60 mm, 0.3 m and 2 m:
+  at 60 mm, 0.3 m and 2 m (with the extra bias named above):
   `c:/dev/artifacts/small-part-shadow-map-plain-and-fitted_forgedcc_forgedcc-1_2026-12-17.png`.
 
 ### 5. The cost of programs with everything off: open
@@ -164,11 +184,34 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
   slower frames on WARP at 512² with all of it switched off. Which way of making a plain version avoids that?
 - **What is known:** nothing beyond the design's number.
 - **What to measure,** when the owner allows building again. Stage 3a's table decides from it.
-  - The four texts, with the same scene and the same picture: today's, one version with run-time switches, one with a
-    specialization constant (`[vk::constant_id]`, which should become a WGSL `override`), and one where the switch is
-    known at compile time.
-  - The design's 8 cases at 512², 3 cores, the best and the median of 25 frames, with the four programs run in turns, at
+  - Five texts, with the same scene and the same picture: today's; one version with run-time switches; one with a
+    specialization constant (`[vk::constant_id]`, which should become a WGSL `override`); one where the switch is known
+    at compile time; and one module with two entry points, plain and full.
+  - The design's 8 cases at 512², 3 cores, the best and the median of 25 frames, with the programs run in turns, at
     least 4 rounds. The pictures must be byte-identical.
+
+## Before building
+**Stage 1 waits for none of these.** Neither do 2a and 6a. Each row runs before the stage it blocks, so they are in the
+order of the stages. All need a compiler, and all but B4 need the GPU.
+
+| | Experiment | Blocks | What it decides |
+|---|---|---|---|
+| B1 | Back faces marked on closed solids with thin wedges and T-junctions (claim 25) | the marking in 2b, not the rest | The depth bias of that pass. If no bias leaves closed solids unmarked, marks must cover at least 2×2 pixels to be drawn. |
+| B2 | Experiment 5, with the fifth text (claims 13, 14) | 3a | The row of 3a's table |
+| B3 | Ids, depths and normals from the prepass with faces, byte for byte against the plain one, on both adapters (claim 26) | 3b | Whether the two share one vertex shader |
+| B4 | The paths of 10,000 faces, timed (claim 21) | `faceAt` in 3b | Whether a result looks up all its faces at once or each when asked |
+| B5 | One pipeline with a bind group made from an equal layout (claim 4) | 4a | One object bind group or two |
+| B6 | The sun's map from today's shader and from `cast.slang`, byte for byte, on both adapters (claim 1) | 4a | Which vertex shader the casters use |
+| B7 | Experiment 4 again on the GPU: no rasterizer bias, points compared with rays, and light down to 1° above the surface (claims 8, 9) | 4b | The bias rule, and whether the cube's pipeline needs a slope bias of its own |
+| B8 | 64 samples at 4096² on both adapters (claim 28) | 5 | How many samples go into one submit, and how often to wait |
+| B9 | One sized light whose points lie on both sides of d = 1.5 r (claim 6) | 6c | Whether each sample has its own fit, or the light has one |
+| B10 | Two panels, one blocked, with four half-float targets, and a light almost touching a surface. Also the time of the averaging passes (claims 7, 11, 12) | 6c | Whether lights share the three highlight targets; the limits on a sample's light |
+
+- **B1 to B7 are small programs** on the library as it is. B2 is the one whose compile ran out of memory. B3, B5 and B6
+  fit into one program.
+- **B8 to B10 need the code of the stage before them.** They are the first step of their stage.
+- **Frame times (claim 27) aren't an experiment.** Every pull request measures them.
+- **If an answer is no,** the stage's text says what is built instead.
 
 ## The stages at a glance
 Each row is one pull request. It leaves every test passing and is useful alone. Sizes are guesses in changed lines,
@@ -176,11 +219,11 @@ tests included.
 
 | | Stage | Gives | Needs | Size |
 |---|---|---|---|---|
-| 1 | Pass list and target pool | less memory; a call without the picture; the base for the rest | — | 1,500 |
+| 1 | Pass list and target pool | less memory; a call without the picture; the base for the rest | — | 1,700 |
 | 2a | Readable data | id colors and legend, depth PNG, normals and positions by pixel, the camera used | 1 | 1,100 |
 | 2b | Views | named views, framing on an object, hiding, a sheet of views, back faces marked | 2a | 1,300 |
 | 3a | One lighting struct, program versions, AO | ambient occlusion | 1, experiment 5 | 1,500 |
-| 3b | Face ids, outlines, cavity, sharpening, plain tone map, presets | `inspect` | 2b, 3a | 1,700 |
+| 3b | Face ids, outlines, cavity, sharpening, plain tone map, presets | `inspect` | 2b, 3a, the pin of coredcc's `face` role | 1,700 |
 | 3c | Comparing two renders | what an edit changed | 3b | 600 |
 | 4a | Groups of casters | faster shadows; the sun moves onto them | 1 | 900 |
 | 4b | Point light shadows | shadows indoors | 3a, 4a | 1,300 |
@@ -198,8 +241,10 @@ tests included.
 ## Rules for every stage
 - **Pictures:** with the new settings at their defaults, `display`, `toneMapped`, `depth`, `normal` and `id` are byte for
   byte what the previous stage drew, on WARP and on hardware. The one exception is 4b, for documents with point lights.
-  - The check: a program like the pressure test's `dump12` draws 8 cases and writes their five outputs. It runs before
-    and after on one machine, and the files are compared. It becomes `forgedcc_render_dump` in stage 1.
+  - The check is `forgedcc_render_dump`, which stage 1 adds before it changes anything. It draws 8 render worlds and
+    writes their five outputs, as the design's pressure test did. It also draws two documents through
+    `forgedcc::render`, so that the host and the extractor are covered: one with scene lights and a scene camera, one
+    with a shading network. It runs before and after on one machine, and the files are compared.
 - **Counts:** an unchanged frame writes 0 bytes and encodes no bundle. `tests/render/test_rules.cc` keeps every number
   it checks today.
 - **Times:** `forgedcc_render_times` gains `--cores 3 --repeat 15` and prints the best and the median. A change is
@@ -209,6 +254,9 @@ tests included.
   automatic radius, or a length in scene units."
 - **Scripts:** existing fields keep their names, meaning and defaults. New ones are plain members, so a script that
   doesn't know them sees today's behaviour.
+- **Docs:** every pull request updates the C5 row of `docs/tasklist.md`, and adds an "Outcome" to its stage here with the
+  measured times and errors. A bug that took effort goes into `docs/debugging.md`. What else a stage updates stands under
+  its "Docs".
 
 ## How the code is divided
 `renderer.cc` is 26 KB and would pass 35 KB in stage 3. New code goes into these folders from stage 1 on. Files that
@@ -238,7 +286,11 @@ struct TargetDesc {
   bool multisampled = false;     /* has the frame's samples, else 1 */
   bool pooled = true;            /* false: the main pass binds it */
 };
-struct PassUse { const char *target; UseKind kind; };
+struct PassUse {
+  const char *target;
+  UseKind kind;
+  bool (*when)(const FrameInfo &) = nullptr;           /* null: always */
+};
 
 struct PassDesc {
   const char *name;
@@ -257,12 +309,19 @@ coredcc::Result<FramePlan> planFrame(std::span<const PassDesc>, std::span<const 
                                      std::span<const char *const> outputs);
 ```
 
-- `planFrame` touches no GPU, so it is tested without one. It walks the list backwards:
+- `planFrame` touches no GPU, so it is tested without one. It first drops the uses whose `when` is false, then walks the
+  list backwards:
   - A pass runs if it is on and it makes or changes a target that an output or a later running pass uses.
-  - A running pass that needs a target which nothing makes is an error that names both.
+  - A running pass that needs a target which nothing makes is an error that names both. So are two passes that make one
+    target in the same frame.
   - `Reads` of a target that nobody makes binds the target's 1×1 stand-in.
-- `checkPasses` runs at startup. It refuses two makers of one target, a use before the target is made, and any change
-  to `depth`, `normal`, `id` or (stage 3b) `face` after the prepass.
+- **Every target that a running pass makes exists,** also one that nobody reads, since the pass draws into it. If no
+  other pass and no output uses it, its contents are discarded at the end of the pass.
+- `checkPasses` runs at startup, on what doesn't depend on the frame. It refuses two makers of a target when neither has
+  a `when`, a use before the target is made, and any change to `depth`, `normal`, `id` or (stage 3b) `face` after the
+  prepass.
+- **Two writers in a row use two names.** In stage 3b the tone map makes `display_soft` when the picture is sharpened,
+  and `sharpen` makes `display` from it. Otherwise the tone map makes `display`.
 - `FrameContext` gives an `encode` the renderer, the cache, the view, the pool's views by target name, and the output
   counts.
 - **This description is also the one that kits will fill in** (the design's item 10). Names are strings for that reason.
@@ -273,19 +332,23 @@ coredcc::Result<FramePlan> planFrame(std::span<const PassDesc>, std::span<const 
 |---|---|
 | `sun_shadow` | makes `sun_map` (not pooled) |
 | `prepass` | makes `prepass_depth`, `depth`, `normal`, `id` |
-| `main` | reads `sun_map`; makes `radiance` |
+| `main` | reads `sun_map`; makes `radiance`; with 4 samples also `color_msaa` and `depth_msaa`, with 1 `depth_main` |
 | `tone_map` | needs `radiance`; makes `tone_mapped`, `display` |
 
-- The main pass's multisampled color and depth are its own targets, with a life of one pass.
-- `prepass_depth` is stored only when a later pass uses it. Nothing does yet.
+- `prepass_depth` is discarded until a later pass uses it. Stage 2b's does.
 
 ### The pool
 - A texture is found by format, size, sample count and usage. Two targets share one when their lives don't overlap.
-- A texture not used in 8 renders is destroyed, as material programs are.
+- **An output lives to the end of the frame:** its `last` is `passes.size()`, one past the last pass. The copies for
+  readback are recorded there (`renderer.cc:610-637`). Otherwise `normal` and `tone_mapped`, which have the same format
+  and usage, could share a texture, and the normals file would hold the picture.
+- A texture not used in 8 renders is destroyed, as material programs are. The pool counts every render.
+- **A limit on what is kept:** textures that the current frame doesn't use may hold 256 MiB together. Above that, the
+  least recently used go first, before new ones are made. So two documents of ordinary sizes don't make textures on every
+  call, and a change from one 4096² size to another doesn't hold both.
 - Bind groups made from pooled textures are kept with them and go with them.
-- A change of size no longer destroys the old size's textures at once, so two documents with different sizes don't make
-  textures on every call.
-- **Memory:** the default frame drops from 92 to 72 bytes a pixel, because the prepass's targets aren't made.
+- **Memory:** the default frame drops from 92 to 68 bytes a pixel. The prepass's targets take 20, and the main pass's
+  1-sample depth, which a frame with 4 samples doesn't use, takes 4.
 
 ### Settings and results
 | Field | Where | Default | Meaning |
@@ -297,19 +360,61 @@ coredcc::Result<FramePlan> planFrame(std::span<const PassDesc>, std::span<const 
 - `colorAt` returns −1 without a picture, as it does outside the image.
 - `checkExposure` is skipped without a picture.
 
+### A call without the picture
+The cache is still synced and the prepass's bundles still bind group 0, so three things have to exist.
+- **Group 0 always has every entry.** `EnvironmentLighting` makes two 1×1 black cubes in `init()` and returns them until
+  the first `update()`. `ready()` tests a flag instead of the view. The sun's map uses the existing 1×1 `noShadow_` until
+  a frame with a picture makes the real one. That first picture then makes group 0 again, and encodes the prepass's
+  bundles once more.
+- **The lists keep their keys.** They are keyed by program, so a call without a picture must give every shader the id that
+  a picture would. `resolvePrograms` becomes two functions:
+  - `programIds` finds or adds an entry for each of the world's shaders and returns its id. It compiles nothing.
+  - `requestPrograms` compiles the missing ones, and makes the pipeline for the sample count. Only a picture calls it. An
+    entry without a module or an error is one that hasn't been compiled yet.
+- **Calls without a picture don't age compiled programs.** An entry notes the last render that had its shader, and the
+  last picture that did. A compiled one goes when it was in neither the last 8 renders nor the last 8 pictures. One that
+  was never compiled goes after 8 renders, so that edits to a network don't pile up texts.
+- **The view's bytes don't change with `picture`.** The sun's fit is still worked out, though its map isn't drawn, and
+  the environment's part comes from what the last `update()` left. `FrameOutputs::shadow` is reported as not valid.
+
 ### Also in this stage
 - The device asks for the adapter's `maxSampledTexturesPerShaderStage`, at most 48.
-- **A saved document with lights, written by today's build,** goes into `tests/data/`, with its values in a text beside
-  it, for stage 6a. It has to be made before the block changes: a sun of 50,000 lux, a point of 140 cd, an environment of
-  3,000 nits, one light that doesn't cast, and one with an image path.
+- **Two saved documents with lights, written by today's build,** go into `tests/data/`, with their values in a text
+  beside them, for stage 6a. They have to be made before the block changes.
+  - One has only blocks of the kit `render`, because `renderkit_light_v1` loads it in a bare Runtime and expects no
+    issue. A block whose type isn't registered is reported as one (coredcc `lib/io/fill.cc`, `LibraryFiller::why`). It
+    holds a sun of 50,000 lux, a point of 140 cd, an environment of 3,000 nits, one light that doesn't cast, and one with
+    an image path.
+  - The other has the same lights over two boxes and a floor from UberTopo, for `scene_lights_v1`.
+
+### Order of work
+1. `forgedcc_render_dump` and the two documents, on today's renderer. Run the dump, and keep its files.
+2. The plan of a frame and its tests, without using it.
+3. The pool and the passes, with the dump compared.
+4. `picture`, `passes()` and the raised limit.
 
 ### Tests
 - `pipeline_plan` (no GPU): each output alone and all together run the expected passes; an unused pass is skipped; a
   missing maker, a second maker and a late writer of `id` are refused with their names in the text.
-- `pipeline_lives` (no GPU): targets share a texture only when their lives don't overlap.
-- `render_picture_off`: ids equal the ones drawn with the picture, and no program is compiled.
-- `render_pool`: alternating two sizes 20 times makes each texture once; a size not used for 8 renders is gone.
+- `pipeline_combinations` (no GPU): every combination of the switches in `FrameInfo` and of the outputs gives a plan
+  without an error. Each later stage adds its switches, so a conflict between two conditions fails here and not in a
+  script.
+- `pipeline_lives` (no GPU): targets share a texture only when their lives don't overlap, and an output never shares one
+  with a later target.
+- `render_outputs_kept`: with all five outputs asked for, each equals the one from a call that asks for it alone.
+- `render_picture_off`: the first call of a process, without a picture, works; ids equal the ones drawn with the picture;
+  no program is compiled; 20 such calls release no program; switching `picture` back and forth encodes no bundle after
+  the first picture.
+- `render_pool`: alternating two sizes 20 times makes each texture once; a size not used for 8 renders is gone; the limit
+  of 256 MiB holds across a change between two large sizes.
 - `forgedcc_render_dump` before and after, as in "Rules for every stage".
+
+### Docs
+- `CLAUDE.md`, "Layout": the line on `source/forgedcc/render/` (`passes.cc` goes; `pipeline/` and `passes/` come), the one
+  on `host/render_api.h`, and a line for `tests/data/`.
+- `docs/building.md`: how to run `forgedcc_render_dump` and compare its files, and the new options of
+  `forgedcc_render_times`.
+- The comments at the top of `renderer.h` and `render_api.h`, which describe the frame.
 
 ### Risks
 - Bundles hold bind group 0, so nothing in it may come from the pool. `pooled = false` says so, and `checkPasses` refuses
@@ -330,22 +435,39 @@ coredcc::Result<FramePlan> planFrame(std::span<const PassDesc>, std::span<const 
 | `result.positionAt(x, y)` | | The world position; needs `depth` |
 | `result.hit(x, y)` | | Whether something is there, since a position has no spare value |
 | `result.cameraEye`, `cameraTarget`, `cameraUp`, `orthographic`, `fovY`, `orthoHeight`, `nearClip`, `farClip` | | The camera that was used |
-| `settings.useCameraOf(result)` | | Copies it, so that a second render has the same view |
+| `result.ev100` | | The exposure that was used: the scene camera's, else the settings' |
+| `settings.useCameraOf(result)` | | Copies the camera and its EV100, so that a second render has the same view |
 
 - **`idPngPath` keeps its raw ids.** A script may be decoding it. Its description points to `idColorsPath`.
-- **The color of an id** depends only on the id: hue = fraction(id × 0.618034), with steps of lightness and saturation
-  taken from the id. The background is black. Ids 1 to 4,096 all differ, and ids 1 to 64 differ from each other by at
-  least 24 in some channel.
+- **The color of an id** depends only on the id. The background is black. With b = (id / 64) mod 64 and whole divisions:
+  - hue = fraction(id × 0.618034);
+  - lightness = {0.41, 0.51, 0.60, 0.71}[id mod 4] ± 0.012 × (b mod 8): plus for 0.41,
+    minus for the other three;
+  - saturation = {0.90, 0.79, 0.52}[(id / 4) mod 3] − 0.02 × (b / 8);
+  - then HSL to RGB, rounded to 8 bits.
+  - Ids 1 to 64 differ from each other by at least 27 in some channel, and ids 1 to 4,096 all differ. The pressure test
+    found the table, because obvious ones fail. I computed both numbers again, with the wrap at 4,096 that it lacked.
 - **`positionAt`** uses the camera in doubles: the point on the pixel's ray whose distance along the view is the depth.
 - `cameraTarget` is the point on the view axis at the depth of the scene's centre.
+- **`useCameraOf` also keeps the exact camera matrix,** in a member that scripts don't see, beside the eye, target and up
+  it came from. The renderer uses it while those three are unchanged. Working the matrix out again from them can differ
+  in its last bits, and then so can pixels.
+  - It sets `cameraFrom` to "settings" and `frameAll` to false. The scene camera's EV100 wouldn't be read then, which is
+    why `ev100` is copied.
 
 ### Tests
 - `output_id_colors` (no GPU): the two promises above.
 - `output_depth_png` (no GPU): white and black are the reported depths, and the steps between are even.
 - `scene_position`: for 200 pixels on a box 1 m away and on one 1 km away, `positionAt` is on the box's face within 1e-5
   of the distance.
-- `scene_camera_again`: a framed render, then one with `useCameraOf`, are byte-identical.
+- `scene_camera_again`: a framed render, then one with `useCameraOf`, are byte-identical. The same with a scene camera
+  of EV100 9, and the scene's lights.
 - Node: each field and function from a script, and `legend()` against `objectOf`.
+
+### Docs
+- A new guide, `docs/rendering.md`: what a script can ask of `forgedcc::render` and read from its result. Each later stage
+  adds its settings there. `docs/index.md` gets it under "Guides".
+- `CLAUDE.md`, "Layout": the line on `host/render_api.h`, which splits into `host/render/`.
 
 ## Stage 2b: views
 
@@ -355,41 +477,67 @@ coredcc::Result<FramePlan> planFrame(std::span<const PassDesc>, std::span<const 
 | `settings.view` | "" | `front`, `back`, `left`, `right`, `top`, `bottom` or `iso`: an orthographic view that frames the scene. "" uses the other camera fields. |
 | `settings.frameOn` | "" | An object to frame instead of the whole scene, as pointer text |
 | `settings.hide(object)`, `settings.isolate(object)`, `settings.showAll()` | | Leave objects out of this render, or draw only the chosen ones |
-| `settings.backFaces` | "hidden" | "marked" draws back faces in magenta |
+| `settings.backFaces` | "hidden" | "marked" draws back faces in magenta, where no front face is nearer |
 | `forgedcc::renderSheet(host, settings, views)` | | Several views in one picture, `views` as "front, top, right, iso" |
 
 - **Directions:** z is up and the front is towards −y, which `kFrameFrom` already assumes. `top` has +y up in the picture
   and `bottom` has −y up, so +x is to the right in both.
 - `view` uses the settings' camera over the scene's. Together with `lookFrom` it is an error.
+- **Framing a named view** fits what the camera sees, not a sphere: the eight corners of the bounds, projected onto the
+  picture's two axes. The larger side then takes 1/1.05 of the picture, which leaves the 5% that `frameAll` leaves. The
+  clip planes come from the sphere, as today. `frameAll` itself doesn't change, so existing pictures don't.
+  - `frameOn` with `view` empty frames the object's bounds as `frameAll` frames the scene's.
 - **Hiding:** `RenderObject` gains `visible`. A hidden object keeps its slot and its mesh, so showing it again uploads
   nothing. It leaves the lists, the id table, the framing and the shadows.
   - The lists it was in are encoded again. No other bundle is.
   - A name that isn't an object in the scene is an error that names it.
 - **A sheet** draws each view as a tile of the picture. The result's pixels cover the sheet, and `idAt`, `depthAt`,
-  `positionAt` and the rest find the tile first. `result.tileAt(x, y)` names the view.
-- **Back faces:** a pass kind `Back` in the main pass draws the lists again after the front faces, with front faces
-  culled, in flat magenta, with the same depth test. It has a pipeline for 1 and for 4 samples. Material programs don't
-  change.
-  - Ids, depth and normals stay as they are. `result.backFacePixels` counts the marked pixels.
-- **The `lookFrom` fix:** `render::lookAt` takes +y as up when the direction is nearly parallel to `up` (their unit
-  vectors' product is over 0.999), as `frameAll` and the kit's `render.lookAt` do. If `up` is itself ±y, it takes +z.
+  `positionAt` and the rest find the tile first, and use its camera. `result.tileAt(x, y)` names the view.
+  - A sheet has several cameras, so `cameraEye` and the other camera fields stay at their defaults. `useCameraOf` and
+    (stage 3c) `compareRenders` refuse one: "This result is a sheet of 4 views. Render one view to use its camera."
+- **Back faces** get a pass of their own, after the prepass:
+  - `back_faces` needs `prepass_depth` and makes `back_mask` (`r8uint`). It draws the lists with front faces culled and
+    writes 1 where a back face is nearer than the prepass's depth, which it doesn't write. A small depth bias pushes back
+    faces away, so that the thin edge of a closed solid isn't marked (B1).
+  - The tone map reads `back_mask` and writes pure magenta into the display there. So the tone map can't shift the color.
+  - `back_mask` is read back as an output, and `result.backFacePixels` is the count of its ones.
+  - Ids, depth, normals, the material programs and the main pass stay as they are. The marks have one sample a pixel, so
+    their edges are jagged.
+  - Draft 1 drew them in the main pass, which needed two pipelines, sent magenta through the tone map and had nothing to
+    count.
+- **The `lookFrom` fix:** `render::lookAt` takes +y as up when `up` is parallel to the direction: when the length of their
+  unit vectors' cross product is under 1e-6, which is the kit's `render.lookAt`'s rule. If `up` is itself ±y, it takes +z.
+  `frameAll`'s wider limit of 0.999 stays in `frameAll`. Here it would turn pictures of scripts that look down at an angle
+  of up to 2.6° today.
 
 ### Effect on the rules
-- `kPassKinds` grows from 4 to 6. With the defaults, nothing is encoded for the new kinds.
+- `kPassKinds` grows from 4 to 5, and the readback ring from 5 slots to 6. With the defaults, nothing is encoded for the
+  new kind.
+- **A sheet can't keep the 0-byte rule.** Object matrices are relative to the camera, and each tile has another one. A
+  repeated sheet writes the objects and the view once a tile. It encodes no bundle.
 
 ### Tests
-- `world_lookat` (no GPU): straight down, straight up, and along `up` for the three axes give finite, rigid frames.
-- `scene_views`: an L-shaped solid from each of the 7 views, against ids ray-cast in C++. It fills the picture within 2
-  pixels of the margin.
+- `world_lookat` (no GPU): straight down, straight up, and along `up` for the three axes give finite, rigid frames. A
+  direction 1° from `up` gives the same matrix as today, bit for bit.
+- `scene_views`: an L-shaped solid, its sides along the axes, from each of the 7 views, against ids ray-cast in C++. In
+  the six straight views its outline fills the picture within 2 pixels of the 5% margin.
 - `scene_hide`: the picture equals one of a document without the object; the next frame with it shown uploads no mesh.
-- `scene_back_faces`: a box with one face missing and one with a face turned over show magenta where C++ rays say so. A
-  closed box gives the same bytes as with "hidden".
-- `scene_sheet`: each tile equals its view drawn alone.
+- `scene_back_faces`: a box with one face missing and one with a face turned over show magenta where C++ rays say so, and
+  the count agrees. A closed box, a wedge of 1° and a solid with T-junctions give the same bytes as with "hidden".
+- `scene_sheet`: each tile equals its view drawn alone; drawn twice, the sheet encodes no bundle; `useCameraOf` refuses it.
+
+### Docs
+- `docs/rendering.md`: views, sheets, hiding, back faces.
+- `CLAUDE.md`, "Layout": `host/render/` gains `views` and `sheet`.
 
 ## Stage 3a: one lighting struct, program versions, AO
 
 ### What every material program calls
 The generated text changes once, here, and then holds until after stage 7. `kCompilerVersion` becomes 3.
+- **The network compiler writes `litAt` and nothing else.** `programs.cc` appends a *tail* that holds the entry points,
+  before it compiles. A program is still found by the generated text alone. So a new entry point, such as 6c's with four
+  targets, changes the tail and no network's text.
+- The hand-written programs of `test_programs.cc` then define `litAt` too, not `mainFragment`.
 
 ```slang
 public struct Reaching { public float sun; public float ao; public float lights[kMaxPointLights]; };
@@ -399,13 +547,16 @@ Lit litAt<let version : int>(VertexOut i)            // generated: evaluates the
 {                                                    //   Reaching r = reachingAt<version>(i);
     ...                                              //   sum.add(weight, litBy<version>(surface, r)); for each lobe
 }
-[shader("fragment")] float4 mainFragment(VertexOut i) : SV_Target { return oneTarget(litAt<kMain>(i)); }
+// the tail, from programs.cc:
+[shader("fragment")] float4 mainFragment(VertexOut i) : SV_Target { return oneTarget(litAt<kFull>(i)); }
 ```
 
 - `reachingAt` works out the sun, each local light and AO once a fragment. It uses the mesh's own normal, not a lobe's.
-- `formula`, `shadowed` and `unshadowed` stay zero until stage 6c. That stage adds an entry point with four targets and
-  changes nothing else in the generated text.
+- `formula`, `shadowed` and `unshadowed` stay zero until stage 6c, whose tail has an entry point with four targets.
 - The fixed material in `mesh.slang` uses the same functions.
+- **`version` is a type parameter only in the third row of the table below.** A specialization constant isn't known when
+  Slang compiles, so it can't be one. In the first two rows the line reads `Lit litAt(VertexOut i, int version)`, and the
+  tail passes the uniform or the constant. The bodies test `version == kFull` in all rows, so nothing else differs.
 
 ### Program versions, whichever way experiment 5 goes
 A frame needs the **full** version when AO is on, a local light casts, or a light has a size. Otherwise the **plain** one
@@ -425,7 +576,7 @@ The first row that holds is built. "Slower" is the median against today's text, 
 | The compile-time text is at most 3% slower | Two entry points in one module, `plainFragment` and `mainFragment`, which call `litAt` with two values. If Slang doesn't remove the code, two modules, from two texts of a small import. |
 | None of them is | Stop. The struct itself costs. Look at the array in `Reaching` first, and report before building on. |
 
-- **Two entry points in one module have not been tried.** They are a fifth text to measure before that row is chosen.
+- **Two entry points in one module have not been tried.** They are the fifth text of experiment 5.
 - A version is compiled when a frame first needs it. Switching AO on therefore costs at most one compile a material, and
   later switches cost none. The bundle key holds the pipeline, so a switch also encodes each main list once.
 - The rest of this stage, and every later one, uses only `pipelineFor` and `litAt`, so they don't depend on the row.
@@ -439,9 +590,13 @@ The first row that holds is built. "Slower" is the median against today's text, 
 - **In the main pass:** the four nearest texels, weighted by how well their depth matches the fragment's. If none does,
   the nearest in depth. The result multiplies the environment's diffuse part, and its highlight through Lagarde's
   estimate.
-- **Bindings:** group 0 gains `ao` (7). It isn't pooled. It grows and doesn't shrink, and the shader gets the used size.
-  A new texture re-encodes the prepass and main bundles once, through `viewGeneration_`.
-- **`GpuView`** gains `ao[4]`: radius, strength, on, and the turn for the sample (stage 5). It becomes 1,008 bytes.
+- **Bindings:** group 0 gains `ao` (7). It isn't pooled. It grows and doesn't shrink. A new texture re-encodes the prepass
+  and main bundles once, through `viewGeneration_`.
+- **`GpuView`** gains two fields and becomes 1,024 bytes:
+  - `ao[4]`: radius, strength, on, and the turn for the sample (stage 5);
+  - `aoSize[4]`: the width and height in use, and one over the texture's.
+- **The automatic radius follows the scene's bounds.** With AO on and `ao.radius` 0, moving an object can therefore write
+  the view too, as it can today through the sun's fit. Two renders that will be compared should set the radius.
 
 | Setting or result | Default | Meaning |
 |---|---|---|
@@ -467,25 +622,41 @@ The first row that holds is built. "Slower" is the median against today's text, 
 - The tolerances for AO are proposals. The first measured errors may move them, and the PR says so if they do.
 - **Time:** AO adds at most 8 ms at 512² and 28 ms at 1024² on WARP. The prototype took 6.6 and 23 ms.
 
+### Docs
+- `docs/rendering.md`: AO, its radius, and the warning.
+- `CLAUDE.md`, "Layout": `pipelines` in `render/pipeline/`, `ao` in `render/passes/`, and what the network compiler writes
+  (`litAt`; the entry points come from `programs.cc`).
+- The comments of `network/compile.h` and `world.h` (`RenderShader`), which say that a text defines `mainFragment`.
+
 ## Stage 3b: faces, lines, and the two presets
 
 ### Face ids
-- **The attribute** is named `face`: one float a vertex, whole numbers from 0, −1 for no face, the same on a triangle's
-  three vertices. Asking for it splits no vertices.
-  - It is asked for as a name of the block's own, with componentCount 1 and fill −1, until coredcc has the role. **Nothing
-    here waits for that pin.** Today it comes from forgedcc's own source for the complex, not through the capability.
-- `RenderMesh` gains `faces`, empty or one a vertex. `complex_source.cc` fills it with the face's row, since every face
-  already has its own vertices. A row over 2^24 gives −1, with a warning.
+- **The attribute** is coredcc's role `face` (`GeometryRole::Face`, coredcc `c5b229e`): one float a vertex, a whole number
+  from 0 to 16,777,215 (`kGeometryMaxFace`), or −1 for no face, which is also its fill. The number plus 1 is still exact
+  as a float. Asking for it splits no vertices.
+  - **This stage needs that pin.** It comes in a pull request of its own before this one.
+- `RenderMesh` gains `faces`, empty or one a vertex, with the role's values. `complex_source.cc` fills it with the face's
+  row, since every face already has its own vertices. A row above `kGeometryMaxFace` gives −1, with a warning.
+  - That source writes a `RenderMesh` directly, not through coredcc's `GeometryBuffers`, which would refuse other values.
+    So the source keeps to the range itself.
+  - Nobody checks that a triangle's three vertices have the same number, `GeometryBuffers` neither. The source must get it
+    right, and `extract_faces` tests it.
 - A mesh without `faces` is drawn with −1 everywhere.
 - **The prepass with faces** is a pass kind of its own, `PrepassFaces`, with a third vertex buffer and a fourth target,
   `face` (`r32uint`, the number plus 1, 0 for none). That is 20 of the 32 color bytes a sample.
   - It runs instead of `Prepass` when outlines are on or faces are asked for. The ordinary prepass is unchanged.
+  - **Its depths must be the same bytes** (B3). It has an entry point of its own, because of the third buffer,
+    and WGSL doesn't promise that two shaders with the same sums give the same last bits. If they differ, both prepasses
+    use the entry point with faces, and the plain one binds a buffer of one −1 with a stride of 0. Data outputs then may
+    change once in their last bits, and the PR says so.
   - A mesh's face buffer is uploaded in the first frame that needs it, and is kept.
 - **From number to name:** coredcc offers no method for it, so the geometry source does:
   `GeometrySource::facePath(lib, block, number)`. For a complex it is the block's path and `.faces["<key>"]`, with the key
   from UberTopo's `.id` column through `id_key`.
   - The result looks up every face seen in the picture when it is made, because a number is good only for that version of
-    the geometry.
+    the geometry. If that is too slow (B4), the result keeps the block's version with the numbers, and
+    `faceAt` looks one up when asked. After an edit it then answers with an error: "The shape of 'Part' changed since this
+    render. Render again."
 - `settings.faces` (false), `settings.faceColorsPath`, `result.faceAt(x, y)` (the path, "" for none).
 
 ### Outlines, cavity, sharpening
@@ -496,8 +667,8 @@ The first row that holds is built. "Slower" is the median against today's text, 
   - Between two faces that meet at less than `outline.smoothAngle`, the line fades, and is gone at half that angle.
 - **Cavity:** the change of normal across `width` pixels, with the sign from the positions. No effect across a jump in
   depth.
-- **`sharpen`** makes the final display image from the encoded picture, 5 taps, limited to the range of those taps. When
-  it is off, the tone map makes that image, as today.
+- **`sharpen`** needs `display_soft` and makes `display` from it, with 5 taps, limited to the range of those taps. The tone
+  map makes `display_soft` when sharpening is on, and `display` when it is off, as today.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -529,12 +700,21 @@ The first row that holds is built. "Slower" is the median against today's text, 
 - `lines_smooth`: a cylinder of 64 facets has lines only at its rims and its silhouette.
 - `lines_cavity`: 1 on flat areas, above 1 on a convex edge, below 1 on a concave one.
 - `lines_sharpen`: no pixel leaves the range of its neighbours; a flat picture is unchanged.
+- `extract_faces` (no GPU): for a box, an L-shaped solid and a solid with a face removed, the three vertices of every
+  triangle have one number, it is in the role's range, and it is the row of the face that the triangle lies on.
 - `scene_faces`: `faceAt` on each side of a box gives a path that resolves, and the six are different. After an edit that
   removes a face, the others keep their paths.
 - `post_plain`: a red whose radiance is (0.8, 0.05, 0.05) comes back within 1 of 255.
 - `scene_preset`: `inspect` sets exactly its fields; ids, depth and normals equal those without it.
 - **Time:** `inspect` takes at most 50 ms at 512² on WARP, the median of 15 frames after the first, 3 cores, for the
   design's part and for 100 boxes.
+
+### Docs
+- `docs/rendering.md`: faces, outlines, cavity, sharpening and the two presets, with a picture's worth of advice on which
+  to use when.
+- `docs/color.md`: the plain tone map.
+- `CLAUDE.md`, "Layout": `lines` and `sharpen` in `render/passes/`, and the face numbers in `render/extract/`.
+- The comment at the top of `complex_source.cc`: what it writes into `faces`.
 
 ## Stage 3c: comparing two renders
 `forgedcc::compareRenders(before, after)` takes two results and returns a `RenderDifference`.
@@ -550,13 +730,27 @@ The first row that holds is built. "Slower" is the median against today's text, 
 - Ids and faces are compared by name, not by number. Depth has a relative tolerance of 1e-5, against the 3e-6 that another
   triangulation gave. Normals have 1e-3.
 - Two cameras that differ are an error: "The two renders have different cameras. Set the second with useCameraOf(first)."
+- Sheets are refused, as in stage 2b.
 - It works on the CPU, on what the results hold, and names what is missing: "The first render has no depth. Set
   `depth = true`."
 - **Tests:** one box moved among ten gives its bounds and only its name; the same document drawn twice is `same`; a face
   triangulated another way is `same`.
+- **Docs:** `docs/rendering.md` gains "Comparing two renders"; `CLAUDE.md`'s line on `host/render/` gains `compare`.
 
 ## Stage 4a: groups of casters
 Every later shadow stands on this stage, so its rules are exact.
+
+### Before the sun moves onto the groups
+Two small experiments run first, on WARP and on hardware (B5 and B6 in "Before building"):
+- **A bind group made from an equal layout is accepted.** "Equal" includes which stages see each entry, so `castLayout_`
+  uses `kVertexFragment` for the objects, as the main layout does (`gpu/layouts.h`). If Dawn refuses, the cache makes a
+  second bind group.
+- **The sun's map drawn with `cast.slang` is byte for byte today's.** WGSL doesn't promise that for two shaders, even
+  with the same sums. If it differs, the casters are drawn with today's vertex shader, `meshVertex`, through
+  `castLayout_`:
+  - The shader is then the same, so the positions are too. The map's matrix is the first field of `GpuView`, so the 64
+    bytes go to the start of a buffer of that size, and the rest stays unused.
+  - It also needs the normals' buffer bound. Everything else in this stage holds.
 
 ### What changes
 - **Lists stay as they are** for the prepass and the main pass: one a material program, with today's bundles and counts.
@@ -566,8 +760,9 @@ Every later shadow stands on this stage, so its rules are exact.
 
 ```cpp
 enum class CastKind : int32_t { Sun, Cube };          /* two pipelines, so two bundles */
+struct CastItem { uint32_t id; uint32_t slot; uint64_t mesh; };     /* id: RenderObject::id */
 struct CastGroup {
-  litestl::util::Vector<DrawItem> items;              /* at most 16 */
+  litestl::util::Vector<CastItem> items;              /* at most 16 */
   Bounds3d bounds;                                    /* world, worked out on every sync */
   uint64_t version = 0;
   uint64_t signature = 0;                             /* each item's slot, its mesh's generation and index count, and
@@ -582,8 +777,8 @@ struct CastGroup {
 - Group 0 no longer holds the camera's view, the cubes or a stand-in for the sun's map, and the material values aren't
   bound. So **a new environment, a new AO texture or grown material values no longer touch a shadow bundle.** Today each
   of them encodes the shadow bundles again.
-- The cache makes its object bind group with the main layout's group 2. Dawn must accept it in `castLayout_`'s group 1,
-  because the two bind group layouts are equal. If it doesn't, the cache makes a second bind group.
+- The cache makes its object bind group with the main layout's group 2, and the shadow pass binds it as `castLayout_`'s
+  group 1.
 
 ### Who is in a group
 A caster is a visible object with triangles that isn't left out of shadows (stage 4b).
@@ -593,8 +788,16 @@ A caster is a visible object with triangles that isn't left out of shadows (stag
      a floor would stretch its group over the whole scene.
   2. The others are sorted by the Morton code of their bounds' centre, 10 bits an axis over the casters' bounds, ties by
      id, and cut into runs of 16.
-- **Between frames a group keeps its members.** Nothing is sorted when objects only move.
-- **A new caster** joins the group with room whose bounds grow least in surface, or starts one.
+- **Between frames a group keeps its members, by id.** A slot can pass to another object within one frame, so it doesn't
+  say who is in a group. Nothing is sorted when objects only move, and a group's items keep their order when the world's
+  objects are reordered.
+- **A new caster** joins the group with room whose bounds grow least in surface, if the longest side of the joined bounds
+  is at most half that of all casters' bounds. Otherwise it starts a group.
+  - So a floor added later gets a group of its own, and nothing joins it. An object far from the rest doesn't stretch
+    their group either.
+  - Simulated with boxes and a floor added one by one, in 7 scenes: fewer draws than without the limit in 6, and in 5
+    than with a rule for large casters alone, which the pressure test suggested. It encoded at most 1.07 bundles an
+    object. A floor added to a small group otherwise stayed there.
 - **When members change,** and only then, a fresh grouping is worked out beside the current one. It takes over if the
   current one has more than twice as many groups plus one, or more than twice the summed surface of the groups' bounds.
   - A group that comes out with the same signature as an old one keeps that one's bundles.
@@ -604,19 +807,32 @@ A caster is a visible object with triangles that isn't left out of shadows (stag
 |---|---|---|
 | Nothing changed | 0 | 0 |
 | An object moved, any distance | 0 | 0 |
-| A mesh edited in place | 0 | 0 |
+| The camera turned or moved | 0 | 0 |
+| A mesh edited in place, with the same number of indices | 0 | 0 |
+| A mesh edited in place, with another number of indices | the lists that draw it | the groups that draw it |
 | A mesh with new buffers | the lists that draw it | the groups that draw it |
+| A mesh becomes empty, or stops being empty | as an object removed, or added | as an object removed, or added |
+| An object given another mesh | its list | its group |
+| Objects reordered, as reparenting can do | the lists whose order changed | 0 |
 | The object buffer grew | all | all |
 | The material values' buffer grew | all | 0 (today: all) |
 | The environment, the AO texture or the cubes were made again | all | 0 (today, for the environment: all) |
+| `shadowMapSize` changed | all | 0 (today: all) |
+| Samples switched between 1 and 4 | main: all, the first time for each; prepass: 0 | 0 |
 | An object added | its list | 1; or, if a fresh grouping takes over, every group with a new signature |
 | An object removed or hidden | its list | 1, or 0 if its group is gone; or as above |
+| One object removed and another added in one frame | the lists whose signature changed: none, if slot, mesh and place in the list are the same | the groups whose signature changed |
 | An object left out of shadows, or put back | 0 | as removed, or as added |
 | An object given another program | its old and its new list | 0 (today: both) |
+| A program that was pending becomes ready | main: its list; prepass: 0 | 0 |
+| A program is used again after its release | its list, because it gets a new id | 0 (today: its list) |
 
-- "All" means the bundles that the frame draws. A list or group out of view is encoded when it is next drawn.
-- **The bytes stay small:** a moved object writes 176 bytes. If the fit of the sun's map changes, its matrix is written
-  too, now 64 bytes instead of 992.
+- "All" means the bundles that the frame draws. A list or group out of view is encoded when it is next drawn. So a moved
+  object or camera can bring one into view that was never encoded.
+- **A pending program doesn't change lists.** A list is keyed by the program's id, also while the fixed material stands in
+  (`programs.cc`, `resolvePrograms`). Only the pipeline in its main bundle's key changes.
+- **The bytes stay small:** a moved object writes 176 bytes. If the fit of the sun's map changes, the view is written too,
+  since it holds the same matrix for the lookup, and the map's own 64 bytes. That is 992 + 64, against 992 + 992 today.
 - `bundlesEncoded` counts shadow bundles, as today. In a scene with a shadowed sun, the first frame encodes one a group
   instead of one a list. No test checks that number now: the scene of `test_rules.cc` has no shadowed sun.
 - New counts: `castGroups`, `castersDrawn` (objects times the maps that drew them), `shadowMaps`.
@@ -624,9 +840,9 @@ A caster is a visible object with triangles that isn't left out of shadows (stag
   change.
 
 ### What it does to the sun's map
-- **The map holds the same bytes.** It keeps the largest depth at each texel, which doesn't depend on the order of the
-  draws. A group is left out only when its bounds are wholly outside one side of the map's box. The sun keeps a pipeline of
-  its own with today's depth bias, so the depths are the same.
+- **The map holds the same bytes,** if B6 finds it so. It keeps the largest depth at each texel, which doesn't depend
+  on the order of the draws. A group is left out only when its bounds are wholly outside one side of the map's box. The sun
+  keeps a pipeline of its own with today's depth bias.
 - **The sun's fit doesn't change,** except that objects left out of shadows no longer extend its depth.
 - **It is culled more finely than now.** Today the map draws whole lists. That should help in large scenes of which the
   view shows a part. In a small scene with everything in view there are more bundles and the same draws, so it may be a
@@ -635,22 +851,34 @@ A caster is a visible object with triangles that isn't left out of shadows (stag
 ### Uniform records
 Cube faces (4b) and samples (5) need many records that one bundle reads in turn.
 - `UniformRecords` holds a CPU copy, a GPU buffer of all records, and the small buffer that the bundles read.
-- `set(i, bytes)` writes record i only when its bytes changed. `copyTo(encoder, i)` copies it on the GPU before a pass.
+- `set(i, bytes)` writes record i only when its bytes changed. `copyTo(encoder, i)` copies it on the GPU before a pass. The
+  copy is always recorded, also when nothing changed, because the small buffer holds whatever the last pass left there.
 - The sun's map is its first user, with one record.
 
 ### Tests
 - `cast_groups` (no GPU; the grouping is a plain function): 1,000 random boxes and a floor; every caster in exactly one
-  group, none over 16, the floor alone; the same input gives the same groups; after 500 random moves, additions and
-  removals the two limits still hold.
+  group, none over 16, the floor alone; the same input gives the same groups.
+  - After each of 500 random moves, additions and removals: every caster is in exactly one group, none is over 16, and
+    each group's bounds hold its members. After an addition or a removal, the limits on the number of groups and on their
+    surface hold too. After a move they needn't, since moves never regroup.
+  - A floor added last to 100 boxes is alone. One object replaced by another in the same slot joins by its own place.
 - `rules_cast`: every row of the table above, with a shadowed sun, 40 objects and two programs. A count that is too low
-  fails as well.
+  fails as well. The table comes from reading `cache.cc`, so this test decides.
 - In `rules_cast`, each frame is also compared with one from a new cache, whose groups differ. They must be byte-identical.
 - `forgedcc_render_dump` covers the sun. `test_renderer.cc`'s `shadow` case stays as it is.
 - **Time:** the default frame within 3%, with 100 and with 1,000 boxes.
 
 ### Limits
 - A single object is never split. A part made of one large mesh is drawn whole into every face it touches.
-- Experiment 3 had its boxes in compact blocks already. A Morton order is a little looser.
+- Experiment 3 had its boxes in compact blocks already. Counted by the pressure test, Morton order draws 3% more with 101
+  objects and 9% more with 1,025. Times weren't measured.
+- **Moves loosen the groups.** 1,024 boxes moved by up to 5 units drew twice what a fresh grouping would. They regroup
+  when a caster is added or removed.
+
+### Docs
+- `CLAUDE.md`, "Layout": `render/lights/cast_groups` and `render/pipeline/records`; the words on `cache.h`, which no longer
+  holds the shadow's bundles in its lists.
+- The comment at the top of `cache.h`, which states what makes a bundle stale: add the groups' rules.
 
 ## Stage 4b: point light shadows
 
@@ -671,12 +899,18 @@ Cube faces (4b) and samples (5) need many records that one bundle reads in turn.
 - Bound in group 0 as `localShadows` (8), with a stand-in of one 1×1 cube. The comparison sampler is the sun's.
 - The pass `local_shadows` draws 6 faces a light. Before each face it copies that face's 64-byte record, and then it
   executes the bundles of the groups in view. A face without groups is only cleared.
-- The pipeline culls no triangles, as the sun's, and has no depth bias.
+- The pipeline culls no triangles, as the sun's, and has no depth bias. B7 tests that on the GPU first. If
+  surfaces shadow themselves, the pipeline gets a slope bias, and the pictures of experiment 4, made with −1.5, are the
+  starting point.
+- **Two documents with different `pointShadowSize` make the cubes again** on every switch between them, and encode the
+  prepass's and main pass's bundles with them. Two documents with different environments do the same today.
 
 ### The fitted cube
 For a light at p, and casters whose bounds have centre c and half diagonal r, with d = |c − p|:
 
 - **If d > 1.5 r:** Z = (c − p) / d, X and Y across it, and k = 0.98 · √(d² − r²) / r, at most 1,000.
+  - X = the cross product of a helper and Z, made unit, and Y = Z × X. The helper is the world's z, or its x when Z is
+    within 26° of vertical, as in `shadow.cc`'s `lightFrame`. Without that, a light straight above has no X.
 - **Otherwise:** X, Y, Z are the world's axes and k = 1.
 - **The matrix** M has the rows k·X, k·Y, Z. The cube is drawn from M · (x − p) and looked up with the same.
   - M is linear, so points on one ray from the light stay on one ray, in the same order. The cube answers the same
@@ -703,20 +937,24 @@ Stage 6c draws a sized light's cube from another point p_s in each sample. The f
 - **The texel grid turns from sample to sample.** That should help: errors at edges then average out instead of repeating.
 - **Nothing is encoded.** The matrices are only in records. A repeated call has the same p_s, so it writes 0 bytes.
 - **When the casters' bounds change,** every record of every casting light is written again: 6 × 64 bytes a light and
-  sample, and the view's records. For one sized light and 64 samples that is 24 KB, and 64 views of 2,544 bytes.
-- **Not tested.** Experiment 4 had a light that stood still. This is claim 6, and `soft_fit` in 6c tests it.
+  sample, and the view's records. For one sized light and 64 samples that is 24 KB, and 64 views of 2,560 bytes.
+- **Not tested.** Experiment 4 had a light that stood still. This is claim 6. B9 tries it, and `soft_fit` in 6c tests it.
+  - If B9 fails, the light gets one fit for all samples. Z and k come from its centre and from a sphere of casters made
+    larger by half the light's size. Only the origin and near then change from sample to sample.
 
 ### The GPU's records
 ```cpp
 struct GpuLight {            /* 128 bytes, 16 of them */
   float position[4];         /* relative to the camera's origin; w: 0 point, 1 rectangle, 2 disc, 3 sphere */
   float radiance[4];         /* w: its cube, or -1 */
-  float right[4], up[4];     /* half the light's width and height; w: the spot's cosines (6b) */
+  float right[4];            /* half the light's width; a spot: its direction. w: the cosine of its inner cone */
+  float up[4];               /* half the light's height; a sphere, also a spot's: x its radius. w: of the outer cone */
   float toShadow[3][4];      /* M's rows; w: near, 2 / (N k), 1 / (N k) */
   float shadowOrigin[4];     /* p or p_s, relative to the camera's origin */
 };
 ```
-- `GpuView` becomes 2,544 bytes: 1,008 − 512 + 2,048. The struct is laid out whole now, so 6b and 6c don't change it.
+- A light that isn't a spot has −1 and −2 as its cosines, so the cone never cuts it.
+- `GpuView` becomes 2,560 bytes: 1,024 − 512 + 2,048. The struct is laid out whole now, so 6b and 6c don't change it.
 - **The rules:** a moved object writes 176 bytes when the casters' bounds stay the same. Otherwise the sun's matrix, the
   view, and 6 × 64 bytes a casting light can be written too. A turned camera writes `sizeof(GpuView)`, as the test says.
 
@@ -732,7 +970,9 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 | `cube_fit` (no GPU) | every caster's corner falls in the +Z face when fitted; k and near for a light far away, near and inside |
 | `cube_faces` | a light amid boxes: points deep in light and in shadow against rays in C++, at least 30 on each of the 6 faces and some on the seams, none wrong |
 | `cube_small` | the 20 mm part lit from 50 mm, 0.3 m and 2 m, in metres and in millimetres, none wrong, and the 0.3 mm rib's shadow is there |
-| `cube_far` | the same part with the light 100 m away, where k is at its limit |
+| `cube_far` | the same part with the light 100 m away, where k is at its limit: none wrong. Texels are then 0.39 mm, so the rib's shadow isn't expected |
+| `cube_graze` | light from 1° to 10° above a floor and along a box's side: deep points against rays, with 512² and 2048² faces |
+| `cube_above` | a light straight above and straight below a part |
 | `cube_room` | the 6 m room, with the light in the middle and 2 cm under the ceiling |
 | `rules_lights` | the events of 4a's table with two casting lights; a moved light encodes nothing |
 | `scene_shadows_off` | `castShadows` off, and an object left out, against rays |
@@ -741,15 +981,26 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 - **Time:** one light adds at most 14 ms at 512² on WARP. 16 lights take at most 250 ms a frame at 512². Experiment 3
   gives about 11 ms (4 for the map, 7 or a little more for the taps) and 200 ms, under load.
 
+### Docs
+- `docs/rendering.md`: which lights cast, `pointShadowSize`, the warning, and that older scenes with point lights change.
+- `CLAUDE.md`, "Layout": `render/lights/cube_shadow`, and `render.ObjectShadows` in the line on `kits/renderkit/`.
+- `docs/tasklist.md`: the note that forgedcc draws only the sun's shadows, if it is still there.
+
 ## Stage 5: accumulated frames
 
 ### The frame
 - `settings.accumulate` is 1 to 4,096, by default 1. `result.samples` says how many were drawn.
 - For each sample: copy the sample's view record, run the per-sample passes, then `average`. One submit a sample.
-- **All records are written before the first submit.** The view's `UniformRecords` has one of 2,544 bytes a sample, so 64
+- **All records are written before the first submit.** The view's `UniformRecords` has one of 2,560 bytes a sample, so 64
   samples hold 160 KB.
-- `average` makes the running sum in `rgba32float`, with two textures that take turns, and a pair of `r32float` for
-  `factor` when lines are on. The tone map then reads the sum over N.
+- **Record 0 is always copied into the small view buffer,** also with N = 1 and unchanged bytes. After an accumulated call
+  that buffer holds the last sample's view.
+- `average` makes the running sum in `rgba32float`, with two textures that take turns. `average_lines` does the same for
+  `factor` in `r32float`, when lines are on. The tone map then reads the sums over N.
+- **How long targets live:** `TargetDesc` gains `carries`, for a target that keeps its content from sample to sample. It
+  lives from the first per-sample pass to the last, or to the pass that reads it after them. A target made once before
+  the samples and read in them lives to the last sample too. Data outputs are copied at the end of sample 0, so theirs
+  ends with the last per-sample pass.
 - With N = 1 the pass doesn't exist, and the frame is today's, byte for byte.
 - **N > 1 draws the main pass with 1 sample a pixel,** whatever `samples` says. The descriptions of both settings say so.
 - Data outputs are copied in sample 0 and are the same for any N. When AO or lines are on, the prepass runs in every
@@ -758,8 +1009,10 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 ### What moves
 - **The picture:** the projection shifts by (R2(i) − ½) pixels, where R2 is a low-discrepancy sequence in two dimensions.
   Sample 0 doesn't move.
+  - The sun's map is fitted once, to the camera without the shift. Otherwise every sample would refit it.
 - **AO:** the pattern's turn follows the sample's number.
 - **Lights without a size keep their maps** from sample 0.
+- **`back_faces` runs in sample 0 only,** like the copies of the data outputs.
 - The sequences live in `lights/samples`, depend only on the sample and the light's place in the list, and are tested
   without a GPU.
 
@@ -769,13 +1022,17 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 
 ### Tests
 - `average_exact`: 7 samples, each also drawn alone with its shift, averaged in C++. The sums agree within 1e-5, relative.
-- `average_one`: N = 1 is byte-identical to a render without the setting.
+- `average_one`: N = 1 is byte-identical to a render without the setting, also right after a call with N = 16.
 - `average_rules`: a repeated call with N = 16 writes 0 bytes and encodes nothing. One moved object writes 176 bytes.
 - `average_data`: ids, depth and normals equal those for N = 1.
 - `average_edge`: a slanted black and white edge at N = 64 is within 0.03 of its true coverage.
 - `average_again`: two processes give the same bytes.
 - **Time:** 64 samples with one shadowed point light at 512² take at most 1.5 s on WARP. *Provisional:* a sum of the parts
-  in experiment 3.
+  in experiment 3, which doesn't include the averaging.
+
+### Docs
+- `docs/rendering.md`: `accumulate`, what it replaces, and how long it takes.
+- `CLAUDE.md`, "Layout": `average` in `render/passes/` and `render/lights/samples`.
 
 ## Stage 6a: the light block's units
 
@@ -803,15 +1060,26 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 - `lights["Sun"].intensity` keeps working, for reading and writing. It becomes a member without storage that reads and
   writes the member for the light's kind. It is `Private`, so the catalog and the window don't show it.
 - Its accessor has a `save` that keeps all three stored values, so undo is exact even if the kind changed in between.
+- **Watchers of one name must hear a write to the other.** A write by path tells the change bus only the member that was
+  named (coredcc `api/resolve_write.cc`). So `kind`, `intensity` and the three new members get an update function that
+  posts a change of the whole block. coredcc calls it after a write, an undo and a redo.
 - `render.light.newObject` keeps its inputs. `RenderSettings.sunIntensity` and `environmentIntensity` are relative units
   for lights from the settings, and don't change.
 
 ### Tests
 - `renderkit_light_v1`: the document saved in stage 1 loads with the right value in the right member for each of its
   lights, nothing in `unread`, and no issue in the report. Saved again and loaded, it is the same.
-- `renderkit_light_alias`: read, write and undo through `intensity`, for each kind, and after a change of kind.
-- `scene_lights_v1`: that document draws the same bytes as lights made by today's commands with the same values.
+- `renderkit_light_alias`: read, write and undo through `intensity`, for each kind, and after a change of kind. A watcher
+  on either name fires for a write to the other, and for its undo.
+- `scene_lights_v1`: stage 1's document with geometry draws the same bytes as lights made by commands with the same
+  values.
 - The existing tests that use `intensity` by path stay as they are, as the proof for scripts. New tests use the new names.
+  `test_renderkit.cc:487` reads the C++ member, which goes, so that line changes.
+
+### Docs
+- `docs/tasklist.md`: the open item that asks to split `render.Light.intensity` is done.
+- `docs/rendering.md`: the units of each kind, and that `intensity` still works.
+- `docs/plans/2026-12-03-c3-neutral-blocks.md`: one line at the block's description that points here.
 
 ## Stage 6b: area, sphere and spot lights
 
@@ -839,6 +1107,9 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 - **Bound** in group 0 as `areaTable` (9), read with the existing sampler.
 - **In the shader:** build the lobe's matrix from the four parameters, transform the polygon's corners, clip at the
   horizon, sum over the edges. The strength is F0 · A + B from `brdfLut`.
+- **Diffuse light** is the formula's form factor times baseColor · (1 − metallic) · (1 − F), as in `directLight`. F is
+  taken once, at the half vector between the view and the mean direction of the light, which is the sum over the clipped
+  polygon's edges before its z is taken. Experiment 2 has its error.
 - **Sides:** a rectangle has 4. A disc has 8 at roughness 0.3 and above, 16 from 0.1 to 0.3, and 24 below. Diffuse uses 8.
 - **A sphere** is the disc of its outline seen from the point: centred r² / d towards the point from the sphere's centre,
   with the radius r · √(1 − r² / d²). A point inside the sphere is moved to its surface.
@@ -855,7 +1126,8 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 - `area_table` (no GPU): the committed table equals a fresh fit within 1e-3 at 100 points, and its errors are at most 10%
   above those of experiment 1.
 - `area_light`: a rectangle, a disc and a sphere, 5 roughnesses, 3 angles, against numerical integration in C++. Diffuse
-  within 1%. Highlights within experiment 1's worst error for that roughness, plus 0.02.
+  within 2% for NoV of 0.4 and above, and 7% below. Highlights within experiment 1's worst error for that roughness, plus
+  0.02.
 - `area_small`: a panel of 1 mm in candela matches a point light within 1%, straight ahead.
 - `area_units`: the same panel in candela and in nits differs by at most 1 of 255. Switching, and undoing, gives the same
   stored bytes.
@@ -865,6 +1137,11 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 - **Time:** 16 rectangles with shadows in one frame at 512² on WARP take at most 400 ms. Experiment 3 gives about 180 ms
   with 1 tap, and 9 taps add about 100.
 
+### Docs
+- `docs/building.md`: when and how to run `tools/fit_ltc`.
+- `docs/rendering.md`: area and spot lights, candela or nits.
+- `CLAUDE.md`, "Layout": `render/data/`, `render/lights/area_table`, and `tools/fit_ltc` in the line on `tools/`.
+
 ## Stage 6c: soft shadows of sized lights
 
 ### The passes
@@ -872,8 +1149,11 @@ struct GpuLight {            /* 128 bytes, 16 of them */
   `rgba16float` targets: `radiance`, `formula`, `shadowed`, `unshadowed`. That is exactly 32 color bytes a sample.
 - It has its own pipelines and its own pass kind, `MainSeparate`, so switching between one frame and an accumulated one
   doesn't throw bundles away.
-- `average` sums all four. The tone map's input is radiance / N + formula / N · shadowed / unshadowed, for each color
-  channel. Where `unshadowed` is 0, the last factor is the share of visible samples, kept in `shadowed`'s fourth channel.
+- **Two passes sum them.** Four `rgba32float` sums are 64 color bytes a sample, and WebGPU allows 32. `average` also takes
+  `formula`, and a new pass, `average_ratio`, takes `shadowed` and `unshadowed`. Each then writes 32. Their time is
+  measured in B10.
+- The tone map's input is radiance / N + formula / N · shadowed / unshadowed, for each color channel. Where `unshadowed` is
+  0, the last factor is the share of visible samples, kept in `shadowed`'s fourth channel.
 
 ### What each sample adds, for a light and its point p_s
 - v, from 0 to 1, is the visibility from the cube drawn at p_s, with one tap. D and S are the diffuse light and the
@@ -881,10 +1161,23 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 - Into `radiance`: the formula's diffuse light − D · (1 − v). This can be negative in one sample, so it isn't clamped
   there. The average is clamped at 0 once.
 - Into `formula`: the formula's highlight. Into `shadowed`: S · v. Into `unshadowed`: S.
-- p_s comes from a sequence over the light's surface. Sample 0 uses the light's centre.
-- **All lights share the three targets.** The factor is then a ratio of sums over all lights. It hasn't been measured with
-  more than one. If it fails, the fallback is the formula minus the blocked light for highlights of roughness 0.3 and
-  above, where the design's own table found that accurate, and the ratio below.
+- **Where p_s lies:** spread evenly over the light's surface by a sequence, the same point for the whole picture. Sample 0
+  uses the light's centre.
+  - A rectangle: a point of its plane. A disc: the same two numbers, mapped by area.
+  - A sphere: a point of its whole surface, with the area 4π r² and the cosine at that point, so a point on the far side
+    adds nothing. About half the samples count at each surface. Its centre, in sample 0, counts as a disc of π r² that
+    faces the surface.
+- **Two limits, so that half floats hold.** D and S grow as 1 / d² close to p_s:
+  - d² is at least A / N, the area of the light that one sample stands for. D is then at most N / π times the light's
+    radiance. A surface closer to the light than that gets a slightly too light shadow, less so with more samples.
+  - S is cut at 65,000 before it is multiplied by v, so `shadowed` is never above `unshadowed`.
+  - *Provisional* until B10.
+- **All lights share the three targets.** The factor is then a ratio of sums over all lights. The pressure test's
+  simulation found that good enough (experiment 2), and B10 tries it on the GPU. If it fails there, the fallback
+  is the formula minus the blocked light for highlights of roughness 0.3 and above, and the ratio below. In the
+  simulation that had about twice the ratio's error: 0.085 against 0.046 at 64 samples.
+- **Sharp highlights stay noisy at the edge of a shadow,** with any ratio. At roughness 0.05 and 64 samples the worst error
+  was 0.38 of the light.
 - **The sun's angle:** each sample aims the sun's map at another point of its disc. Its shading stays that of the centre,
   which is why the angle stops at 10°.
 
@@ -902,7 +1195,10 @@ struct GpuLight {            /* 128 bytes, 16 of them */
   `soft_panel`'s error of integration. This is the test of claim 6.
 - `soft_many`: one blocked and one open panel over a glossy floor, against integration. This is the test of claim 7.
 - `soft_rules`: a repeated call writes 0 bytes and encodes nothing.
-- **Time:** 64 samples with 16 panels at 512² take at most 20 s on WARP. Experiment 3 gives 12 to 19 s, under load.
+- `soft_near`: a panel 1 cm above a floor, against integration, with no dark or black pixel around it.
+- **Time:** 64 samples with 16 panels at 512² take at most 20 s on WARP. Experiment 3 gives 12 to 19 s, under load and
+  without the averaging.
+- **Docs:** `docs/rendering.md` gains soft shadows, with the cost for each light and sample.
 
 ## Stage 6d: the HDR file and a transparent background
 - `settings.hdrPath` writes the linear radiance before exposure and tone map, as Radiance `.hdr`, with the `stb` that is
@@ -913,6 +1209,8 @@ struct GpuLight {            /* 128 bytes, 16 of them */
   - The `.hdr` format has no alpha, so both together give a warning.
 - **Tests:** a written file read back by `readHdrFile` is within the format's 1% of the radiance; a slanted edge's alpha is
   its coverage, within 1/4 with MSAA and 0.03 at N = 64; the opaque picture is unchanged.
+- **Docs:** `docs/color.md` gains the `.hdr` output and straight alpha; `docs/rendering.md` the two settings; `CLAUDE.md`
+  the words on `third_party/stb/`, which says "for PNG output only".
 
 ## Stage 7: shadows from the environment
 *Provisional as a whole.*
@@ -926,61 +1224,129 @@ struct GpuLight {            /* 128 bytes, 16 of them */
   light is limited to 10 times the mean. The result says when that limit took away over 1% of the light.
 - **Tests:** a block on a plane under an even sky against rays in C++, within 0.05 at N = 256; a sky with one bright spot
   matches a sun from there within 5%; a repeated call writes 0 bytes.
+- **Docs:** `docs/rendering.md` gains `environmentShadows`. `docs/tasklist.md` marks C5's stages as done, with the cut
+  view and scattering as what is left.
 
 ## What these stages leave ready
 - **For the cut view:** `visible`, the pass list, the back faces' pass kind and named views. The clip is left to its plan.
-- **For scattering:** `litAt`, which can give the diffuse light apart from the rest; more entry points in a material's
-  module; `prepass_depth`, kept when a pass uses it; and `id` for telling objects apart.
-- **For passes from kits:** `PassDesc` with names, and the checks at startup. Not the registration.
+- **For scattering:** `litAt`, which can give the diffuse light apart from the rest; the tail, which can add entry points;
+  `prepass_depth`, kept when a pass uses it; and `id` for telling objects apart.
+- **For passes from kits:** `PassDesc` with names, and the checks at startup. Not the registration, and not the field that
+  says which of the design's three places a pass goes to. Both come together.
 - **For overlays:** a call without the picture skips the main pass and the programs; `prepass_depth`; a pass can clear and
   own its target.
 - **For the voxel field:** environment light stays in one function. Group 0 uses 8 sampled textures after stage 7, of the
   48 that both adapters offer.
 
 ## For forge-planner
-- Nothing is needed for any stage. `face` is a name of the block's own until the role is pinned.
+- Nothing is needed for any stage. The role `face` is on coredcc's master (`c5b229e`), and 3b uses it once it is pinned.
 
 ## For ubertopo
 - Nothing is needed. `facePath` uses `id_key` and the `.id` column, which are there at the pin.
 
 ## Claims to falsify
-**Untested** means that it rests on reasoning only. "By reading" means that I read the code and ran nothing.
+As they stand after the pressure test, whose section says what each verdict rests on. **Open** means that only an
+experiment can tell, and names its row in "Before building".
 
 1. Drawing the casters in other groups and another order gives the same depth map, and leaving out a group whose bounds
-   are outside the map changes no texel. So the sun's pictures stay byte-identical (4a). **Untested.**
+   are outside the map changes no texel. With `cast.slang` in place of today's shader, the bytes still stay the same (4a).
+   **The last part is open:** B6.
 2. Correctness never needs a fresh grouping, and an object that only moves never causes one (4a).
-3. Every row of "What each event encodes" is right, also when two events fall in one frame (4a). **Untested.**
-4. Dawn takes a bind group made with an equal layout from another pipeline layout (4a). **Untested.**
-5. Groups of 16 in Morton order are nearly as good as the compact blocks of experiment 3 (4a). **Untested.**
+3. Every row of "What each event encodes" is right, also when two events fall in one frame (4a). Rewritten after the
+   pressure test. `rules_cast` decides.
+4. Dawn takes a bind group made with an equal layout from another pipeline layout, if both show each entry to the same
+   stages (4a). **Open:** B5.
+5. Groups of 16 in Morton order are nearly as good as the compact blocks of experiment 3 (4a). Counted, not timed.
 6. The fitted cube works when the light's origin moves with each sample: each sample is right by itself, also across the
-   limit of 1.5 r, and nothing but records is written (4b, 6c). **Untested.**
-7. One set of three highlight targets is enough for several lights at once (6c). **Untested.**
-8. The fit holds up to k = 1,000 in floats: the relative positions, M, and the cube's depth. Measured up to k of about 80.
-9. 1.5 texels along the normal and half a texel of depth are enough with the GPU's own rasterizer, on both adapters, for
-   cube faces, seams and grazing light. Measured on the CPU, and judged by eye in six pictures on each adapter.
+   limit of 1.5 r, and nothing but records is written (4b, 6c). **Open:** B9.
+7. One set of three highlight targets is enough for several lights at once (6c). It held in a simulation. **Open on the
+   GPU:** B10.
+8. The fit holds up to k = 1,000 in floats: the relative positions, M, and the cube's depth. It held in a simulation, but
+   for a few grazing points.
+9. 1.5 texels along the normal and half a texel of depth are enough, with the GPU's own rasterizer and no rasterizer bias,
+   on both adapters, for cube faces, seams and grazing light. **Open:** B7. The CPU simulation found it enough
+   away from grazing light. The GPU pictures had an extra bias, so they don't show it.
 10. A receiver outside the fitted +Z face is never wrongly lit, because no caster stands between it and the light (4b).
-11. The mixed way for soft shadows is as good on the GPU, with half-float targets, as in doubles (6c). **Untested.**
-12. Negative light in a half-float target and in its sum causes no trouble (6c). **Untested.**
-13. One of the first three rows in 3a's table applies. **Open** until experiment 5.
+11. The mixed way for soft shadows is as good on the GPU, with half-float targets and the two limits, as in doubles (6c).
+    **Open:** B10.
+12. Negative light in a half-float target and in its sum causes no trouble (6c). **Open:** B10.
+13. One of the first three rows in 3a's table applies. **Open:** B2.
 14. Slang removes the code behind a compile-time `version`, and a module can hold several fragment entry points without
-    slowing any of them (3a). **Untested.**
-15. The generated text changes only in 3a. 6c adds an entry point and touches nothing else in it.
+    slowing any of them (3a). **Open:** B2.
+15. The generated text changes only in 3a, because the entry points are in the tail that `programs.cc` appends.
 16. Eight sampled textures in group 0 leave enough for C4b on both adapters.
 17. `bag()` leaves a version 1 `intensity` in `unread` with its value, and dropping it there loses nothing (6a). By
     reading.
-18. A `Private` member without storage can be read and written by path, is undone, and stays out of saved files (6a). By
-    reading.
+18. A `Private` member without storage can be read and written by path, is undone, and stays out of saved files (6a). Its
+    update function reaches watchers of the other members. By reading.
 19. An accessor's `save` makes the conversion between candela and nits undo to the same bytes (6b). By reading.
 20. An older build keeps a light of a newer payload version as a placeholder and saves it unchanged (6a, 6b). By reading.
-21. Looking up the paths of 10,000 faces takes at most 20 ms (3b). **Untested.**
-22. The pool never hands out a texture that a kept bundle still draws from (1).
+21. Looking up the paths of 10,000 faces takes at most 20 ms (3b). **Open:** B4.
+22. The pool never hands out a texture that a kept bundle still draws from, nor one that still waits for its readback (1).
 23. `planFrame`'s backward walk gives the right passes for every set of outputs and switches, including for a pass that
     only changes a target (1).
-24. Hiding an object uploads nothing, now or when it is shown again (2b).
-25. The back-face pass changes no pixel of a closed solid, with 1 and with 4 samples (2b). **Untested.**
-26. The prepass with faces gives the same ids, depths and normals as the one without (3b).
-27. No stage slows the default frame on WARP by more than 3%. **Untested.**
-28. One submit a sample, with a wait every 8th, stays clear of Windows' limit on GPU jobs, also at 4096² (5). **Untested.**
+24. Hiding an object uploads nothing, now or when it is shown again (2b). Hidden objects stay in `world.objects`.
+25. The back-face pass marks no pixel of a closed solid, also at thin wedges and T-junctions (2b). **Open:** B1.
+26. The prepass with faces gives the same ids, depths and normals as the one without (3b). **Open:** B3.
+27. No stage slows the default frame on WARP by more than 3%. Measured in every pull request.
+28. One submit a sample, with a wait every 8th, stays clear of Windows' limit on GPU jobs, also at 4096² (5). **Open:**
+    B8.
 
 ## Pressure test
-Not done yet.
+2026-12-17, by a fresh agent, against draft 1 and the code at the pins. It compiled nothing and drew nothing: it read the
+code and ran simulations in Python. I then checked each finding against the code. B1 to B10 are the
+rows of "Before building".
+
+### What survived
+- **By reading or reasoning:** the pass list's walk (23), the pool and bundles (22), the cube's receivers outside the fit
+  (10), reading old light blocks (17), the hidden `intensity` (18), undo of the unit conversion (19), placeholders (20),
+  hiding (24), the sampled textures (16), and correctness without regrouping (2).
+  - It left half of 20 open, whether an older build saves such a light unchanged. `lib/io/save.cc` writes a placeholder's
+    payload and version back as they were read.
+- **By simulation:** sharing the highlight targets between two lights (7), which it expected to break; floats up to
+  k = 1,000 (8); and the draw counts in Morton order (5).
+- **Both differences from the design:** the sums of the highlight-only ratio and of the fitted cube.
+
+### What broke, and what changed
+
+| | What was wrong in draft 1 | Now |
+|---|---|---|
+| 1 | An output could share its texture with a later target before it was copied | An output lives to the end of the frame |
+| 1 | `picture = false` left group 0 without cubes, changed the lists' keys, and aged programs | "A call without the picture" |
+| 1 | A pass couldn't say that it uses a target only in some frames, and two passes couldn't write `display` | `when` on each use; `display_soft` |
+| 1 | 72 bytes a pixel, no limit on kept textures, one saved document for two tests that need different ones | 68, 256 MiB, two documents |
+| 1 | The dump left out the host and the extractor | Two documents more |
+| 2a | `useCameraOf` forgot the exposure; the id colors weren't defined, and obvious tables fail | Both fixed |
+| 2b | The `lookAt` fix changed working scripts; the margin test couldn't pass; a sheet's behaviour was open; back faces had no count and went through the tone map | All four rewritten; back faces get a mask pass |
+| 3a | No field for AO's used size; a specialization constant can't be a type parameter (15: 6c would have changed the generated text) | `aoSize`; two forms of `litAt`; entry points in a tail |
+| 4a | Claim 3: one wrong row, seven missing ones, and too few bytes for a changed fit; groups knew slots, not objects; no rule for when a caster starts a group | Table, `CastItem` and rule rewritten |
+| 4a, 3b | Byte-equal pictures rested on two shaders giving the same last bits | B3 and B6, each with a way out |
+| 4b | Claim 9 cited pictures drawn with a bias that the plan doesn't have; a light straight above had no axes; the spot's direction had no place | Experiment 4's text corrected; rerun as B7; both defined |
+| 5 | A single frame after an accumulated one would have used the last sample's view | Record 0 is always copied |
+| 6b, 6c | No Fresnel term for diffuse light, no sampling of spheres, one averaging pass with twice the color bytes allowed | All three defined |
+
+### Where I chose another way than the report
+- **A pending program that becomes ready** encodes one main bundle, not two lists. The list is keyed by the program's id
+  from the start (`programs.cc:94`).
+- **New casters:** one rule, a limit on the joined bounds, in place of a flag for large casters. It also covers a small
+  object far away, which the report left open, and came out better in 5 of 7 simulated scenes.
+- **If `cast.slang` gives other bytes,** the casters use today's shader through the new layout. The report's ways out were
+  `@invariant`, keeping the sun's old path, or a one-time change in pictures.
+- **Back faces:** the report asked how they are counted and kept from the tone map. A mask after the prepass answers both,
+  and needs no second pipeline for 4 samples.
+- **The entry points:** the report showed that 6c would change the generated text a second time. The tail avoids that, so
+  claim 15 stands after all.
+- **The view's environment fields** needn't be copied from the last view when the environment is skipped.
+  `EnvironmentLighting` keeps the values of its last `update()`.
+
+### What I found while checking
+- **The 5,312 draws of experiment 3 were miscounted.** The report couldn't reproduce them. The program counted 16 for a
+  group of 5, and the right number is 4,432.
+- **`useCameraOf` wouldn't have given the same bytes,** because the camera's matrix was worked out again from eye, target
+  and up. The settings now keep the matrix.
+- **Averaging lines as well** would have passed the 32 color bytes, so `factor` has a pass of its own.
+
+### What still needs an experiment
+- The ten rows of "Before building". They cover claims 1, 4, 6 to 9, 11 to 14, 21, 25, 26 and 28.
+- Claim 3 is settled by `rules_cast`, and claim 27 by each pull request's times.
+- **Stage 1 needs none of them.**
