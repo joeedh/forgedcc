@@ -17,7 +17,8 @@ uint32_t bytesPerTexel(WGPUTextureFormat format)
     case WGPUTextureFormat_RGBA32Float: return 16;
     case WGPUTextureFormat_RG16Float: return 4;
     case WGPUTextureFormat_R16Float: return 2;
-    case WGPUTextureFormat_R8Unorm: return 1;
+    case WGPUTextureFormat_R8Unorm:
+    case WGPUTextureFormat_R8Uint: return 1;
     default: return 4; /* rgba8, r32, depth32 */
   }
 }

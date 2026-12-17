@@ -24,7 +24,15 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
     colors[i].storeOp = c.store(names[i]);
     colors[i].clearValue = {0.0, 0.0, 0.0, 1.0};
   }
-  WGPUBindGroup group = c.pool.group(pipeline::targetIndex(c.targets, "radiance"), kPostGroup,
+  /* With back faces marked, the mask is bound too. That group is made each frame, as it holds two pooled textures. */
+  WGPUTextureView mask = c.view("back_mask");
+  WGPUBindGroup marked = nullptr;
+  if (mask != nullptr) {
+    marked = pipeline::makeGroup(r.device_, "post, marked", r.postMarkedLayout_.group(0),
+                                 {pipeline::viewEntry(0, c.view("radiance")), pipeline::bufferEntry(1, r.post_.buffer()),
+                                  pipeline::viewEntry(2, mask)});
+  }
+  WGPUBindGroup group = marked != nullptr ? marked : c.pool.group(pipeline::targetIndex(c.targets, "radiance"), kPostGroup,
                                      [&r](WGPUTextureView radiance) {
                                        return pipeline::makeGroup(r.device_, "post", r.postLayout_.group(0),
                                                                   {pipeline::viewEntry(0, radiance),
@@ -35,11 +43,14 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   rp.colorAttachmentCount = 2;
   rp.colorAttachments = colors;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(r.postPipeline_));
+  wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(marked != nullptr ? r.postMarkedPipeline_ : r.postPipeline_));
   wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
   wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);
+  if (marked != nullptr) {
+    wgpuBindGroupRelease(marked);
+  }
 }
 
 } // namespace forgedcc::render

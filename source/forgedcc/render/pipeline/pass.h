@@ -37,6 +37,8 @@ struct FrameInfo {
   bool sunShadow = false;
   /** The main pass's samples a pixel: 1 or 4. */
   uint32_t samples = 4;
+  /** Back faces are marked: the pass `back_faces` runs, and the tone map paints its mask (stage 2b). */
+  bool backFaces = false;
 };
 
 enum class PassRate { Once, PerSample };
@@ -56,6 +58,8 @@ struct PassUse {
   const char *target;
   UseKind kind;
   bool (*when)(const FrameInfo &) = nullptr; /* null: always */
+  /** The pass's depth attachment, read only: not bound in a group, so a pass that draws bundles may use it. */
+  bool attachment = false;
 };
 
 /** What an encode gets: the renderer, the cache, the views, and the frame's targets by name. */

@@ -24,7 +24,7 @@ namespace {
 
 constexpr uint32_t kLutSize = 128;
 /* Up to five outputs are read back in one frame. */
-constexpr int kReadbackSlots = 5;
+constexpr int kReadbackSlots = 6;
 
 } // namespace
 
@@ -47,6 +47,7 @@ Renderer::~Renderer()
   release(linearClamp_, wgpuSamplerRelease);
   release(meshModule_, wgpuShaderModuleRelease);
   release(postModule_, wgpuShaderModuleRelease);
+  release(postMarkedModule_, wgpuShaderModuleRelease);
   release(iblModule_, wgpuShaderModuleRelease);
   for (Program &p : programs_) {
     releaseProgram(p);
@@ -88,6 +89,15 @@ Status Renderer::init()
                          "post");
   }
   if (s.ok()) {
+    s = postMarkedLayout_.init(device_,
+                               {textureEntry(0, 0, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat,
+                                             WGPUShaderStage_Fragment),
+                                uniformEntry(0, 1, WGPUShaderStage_Fragment, sizeof(GpuPost)),
+                                textureEntry(0, 2, WGPUTextureViewDimension_2D, WGPUTextureSampleType_Uint,
+                                             WGPUShaderStage_Fragment)},
+                               "post, marked");
+  }
+  if (s.ok()) {
     s = lutLayout_.init(device_,
                         {storageTextureEntry(0, 0, kHdrFormat, WGPUStorageTextureAccess_WriteOnly,
                                              WGPUTextureViewDimension_2D)},
@@ -95,12 +105,18 @@ Status Renderer::init()
   }
   if (s.ok()) {
     s = compileForLayout(device_, compiler_, "mesh",
-                         {"meshVertex", "prepassFragment", "mainFragment", "skyVertex", "skyFragment"}, mainLayout_,
+                         {"meshVertex", "prepassFragment", "mainFragment", "skyVertex", "skyFragment",
+                          "backFaceFragment"},
+                         mainLayout_,
                          &meshModule_);
   }
   if (s.ok()) {
     s = compileForLayout(device_, compiler_, "post", {"fullscreenVertex", "toneMapFragment"}, postLayout_,
                          &postModule_);
+  }
+  if (s.ok()) {
+    s = compileForLayout(device_, compiler_, "post", {"fullscreenVertex", "toneMapMarkedFragment"},
+                         postMarkedLayout_, &postMarkedModule_);
   }
   if (s.ok()) {
     s = compileForLayout(device_, compiler_, "ibl", {"brdfLutCompute"}, lutLayout_, &iblModule_);
@@ -147,7 +163,7 @@ Status Renderer::init()
   }
   if (s.ok()) {
     OutputSet all;
-    all.depth = all.normal = all.id = true;
+    all.depth = all.normal = all.id = all.backMask = true;
     const Vector<const char *> outputs = outputNames(all);
     usages_ = targetUsages(spanOf(passes_), spanOf(targets_), spanOf(outputs));
   }
@@ -309,6 +325,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   info.picture = picture;
   info.sunShadow = picture && shadow.valid;
   info.samples = settings.samples;
+  info.backFaces = settings.backFaces;
   const Vector<const char *> outputs = outputNames(settings.outputs);
   Result<FramePlan> planned = planFrame(spanOf(passes_), spanOf(targets_), info, spanOf(outputs));
   if (planned.ok()) {
@@ -362,7 +379,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
                    {"display", &out->display, want.display, -1},
                    {"depth", &out->depth, want.depth, -1},
                    {"normal", &out->normal, want.normal, -1},
-                   {"id", &out->id, want.id, -1}};
+                   {"id", &out->id, want.id, -1},
+                   {"back_mask", &out->backMask, want.backMask, -1}};
   Status copied;
   for (Copy &c : copies) {
     *c.into = gpu::Readback();

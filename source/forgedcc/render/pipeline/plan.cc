@@ -202,7 +202,7 @@ Status checkPasses(std::span<const PassDesc> passes, std::span<const TargetDesc>
           return fail(StatusCode::Internal, "The pass '%s' uses '%s' before '%s' makes it.", passes[i].name, name,
                       passes[firstMaker].name);
         }
-        if (passes[i].bundles && targets[t].pooled) {
+        if (passes[i].bundles && targets[t].pooled && !u.attachment) {
           return fail(StatusCode::Internal,
                       "The pass '%s' draws through bundles and reads '%s', which the pool keeps. Bundles hold group 0, "
                       "so it has to be a target the renderer keeps (pooled = false).",

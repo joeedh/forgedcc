@@ -57,6 +57,8 @@ struct OutputSet {
   bool depth = false;
   bool normal = false;
   bool id = false;
+  /** `r8uint`: 1 where a back face is the nearest surface; needs FrameSettings::backFaces. */
+  bool backMask = false;
 };
 
 struct FrameSettings {
@@ -79,7 +81,20 @@ struct FrameSettings {
    * can still be asked for, `display` and `toneMapped` can't.
    */
   bool picture = true;
+  /**
+   * Mark back faces: the pass `back_faces` finds where a back face is nearer than every front face, and the tone
+   * map paints those pixels pure magenta in the display (stage 2b of the renderer's pipeline). Ids, depth, normals
+   * and the main pass are as without it.
+   */
+  bool backFaces = false;
   OutputSet outputs;
+};
+
+/** Values fixed when a renderer is made, which tests and experiments may change before init(). */
+struct RendererTuning {
+  /** The back-face pass's depth bias, away from the camera (reversed depth, so negative), and its slope part. */
+  int32_t backFaceDepthBias = -4;
+  float backFaceSlopeBias = -1.0f;
 };
 
 /** One row of the id table: an id in the id output, and the object it belongs to. */
@@ -129,6 +144,8 @@ struct FrameOutputs {
   gpu::Readback normal;
   /** `r32uint`: each pixel's object id; 0 where nothing is drawn. */
   gpu::Readback id;
+  /** `r8uint`: the back-face mask, when asked for. */
+  gpu::Readback backMask;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
@@ -150,6 +167,8 @@ public:
 
   /** Compiles the shaders, starts making the pipelines and computes the lookup table. */
   coredcc::Status init();
+  /** Read by init(): set it before. */
+  RendererTuning tuning;
 
   /** Draws @p world, with @p cache holding its GPU copies, and reads the outputs back. */
   coredcc::Status render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
@@ -165,7 +184,8 @@ public:
   /** The frame's passes and targets, in order (passes/frame.cc). No GPU is needed for them. */
   static litestl::util::Vector<pipeline::PassDesc> framePasses();
   static litestl::util::Vector<pipeline::TargetDesc> frameTargets();
-  /** The targets an OutputSet can read back, by name: "tone_mapped", "display", "depth", "normal", "id". */
+  /** The targets an OutputSet can read back, by name: "tone_mapped", "display", "depth", "normal", "id",
+   * "back_mask". */
   static litestl::util::Vector<const char *> outputNames(const OutputSet &outputs);
 
   /** The environment's cubes and harmonics, as the last frame made them. */
@@ -198,6 +218,7 @@ private:
   static void encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeBackFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   /** Executes the bundles of the lists in view of @p cull, encoding the stale ones; returns their objects. */
   uint32_t drawLists(WGPURenderPassEncoder pass, RenderCache &cache, PassKind kind, const ViewMatrices &cull,
                      FrameOutputs *out);
@@ -219,11 +240,11 @@ private:
 
   gpu::Device &device_;
   gpu::ShaderCompiler compiler_;
-  gpu::FixedLayout mainLayout_, postLayout_, lutLayout_;
+  gpu::FixedLayout mainLayout_, postLayout_, postMarkedLayout_, lutLayout_;
   gpu::PipelineSet pipelines_;
   gpu::ReadbackRing ring_;
   int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
-  int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1;
+  int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1, backFacePipeline_ = -1, postMarkedPipeline_ = -1;
   /*
    * Material programs, found by their source, from 1 (0 is the fixed material's). One not compiled yet has no
    * module and no error; one that failed keeps its error and no module, so it isn't compiled again. A pipeline is
@@ -248,7 +269,7 @@ private:
   uint64_t viewGeneration_ = 0;
   pipeline::UniformRecord view_, sunView_, post_;
   EnvironmentLighting environment_;
-  WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, iblModule_ = nullptr;
+  WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, postMarkedModule_ = nullptr, iblModule_ = nullptr;
   WGPUTexture lut_ = nullptr;
   WGPUTextureView lutView_ = nullptr;
   WGPUSampler linearClamp_ = nullptr, shadowSampler_ = nullptr;

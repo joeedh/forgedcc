@@ -19,7 +19,8 @@ uint64_t bundleKey(uint64_t viewGeneration, int pipeline)
 WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::DrawList &list, PassKind kind,
                                         int pipeline)
 {
-  static const char *const kLabels[kPassKinds] = {"shadow list", "prepass list", "main list", "main list, 4 samples"};
+  static const char *const kLabels[kPassKinds] = {"shadow list", "prepass list", "main list", "main list, 4 samples",
+                                                  "back-face list"};
   const WGPUTextureFormat prepassFormats[3] = {kLinearDepthFormat, kHdrFormat, kIdFormat};
   WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
   d.label = {kLabels[int(kind)], WGPU_STRLEN};
@@ -28,6 +29,11 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
   if (kind == PassKind::Prepass) {
     d.colorFormatCount = 3;
     d.colorFormats = prepassFormats;
+  }
+  else if (kind == PassKind::BackFaces) {
+    d.colorFormatCount = 1;
+    d.colorFormats = &kMaskFormat;
+    d.depthReadOnly = true;
   }
   else if (kind != PassKind::Shadow) {
     d.colorFormatCount = 1;
@@ -68,6 +74,7 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
     switch (kind) {
       case PassKind::Shadow: pipeline = shadowPipeline_; break;
       case PassKind::Prepass: pipeline = prepassPipeline_; break;
+      case PassKind::BackFaces: pipeline = backFacePipeline_; break;
       default: pipeline = mainPipelineFor(l.program, kind == PassKind::MainMsaa); break;
     }
     const uint64_t key = bundleKey(viewGeneration_, pipeline);

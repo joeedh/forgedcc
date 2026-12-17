@@ -68,3 +68,11 @@ PrepassOut prepassFragment(VertexOut i)
     r.id = objects[i.slot].id.x;
     return r;
 }
+
+// The back-face mask (stage 2b of the renderer's pipeline): drawn with front faces culled, where a back face is
+// nearer than the prepass's depth.
+[shader("fragment")]
+uint backFaceFragment(VertexOut i) : SV_Target
+{
+    return 1;
+}
