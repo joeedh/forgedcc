@@ -549,7 +549,11 @@ Built on branch `renderer-2a`, in three commits: the code with its tests, the gu
   `scene_camera_again`, happened to give the same pixels too. The exact frame stays in, because the plan's reason
   still holds: the matrix can differ in its last bits.
 - **Full suite:** `node tools/s3.mjs native-clang-release --jobs 2` passed, 576 of 576, with no retry with coredcc's own
-  litestl, which stayed uninitialized. It passed both before and after the rename below.
+  litestl, which stayed uninitialized. That run was before the rename below, and a third run, after it, was the same.
+  - The second run printed the retry line. It was for coredcc's NW.js `testapp_napi`: its cases "A1: a command that
+    runs itself fails at the nesting cap" and "reset()" failed. That test isn't forgedcc's code, and it passed on the
+    retry and in the run after.
+  - The retry had initialized coredcc's `extern/litestl`, so it was deinitialized again before the third run.
 - **MSVC** (`native-msvc`, RelWithDebInfo):
   - It found one warning that clang hadn't: in `document.cc`, a `uint16_t h` that hid the parameter `Host &h` (C4457).
     It was renamed.
