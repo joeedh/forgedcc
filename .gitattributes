@@ -1,0 +1,3 @@
+# Saved documents are binary; hash lists keep LF so that sha256sum -c reads them.
+*.coredcc binary
+tests/data/render_dump/**/sha256.txt text eol=lf
