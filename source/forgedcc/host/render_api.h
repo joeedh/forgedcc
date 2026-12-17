@@ -34,6 +34,15 @@ struct RenderState;
 /** Renders @p h's scene with @p settings. Scripts call it `forgedcc::render`; in C++ that name is the namespace. */
 RenderResult renderDocument(Host &h, const RenderSettings &settings);
 
+/**
+ * Renders @p h's scene once for each view in @p views ("front, top, right, iso": RenderSettings::view's names), each
+ * a tile of @p settings' width and height: one row for up to 3 views, else a grid of ⌈√n⌉ columns. The result's
+ * pixels cover the sheet, and its pixel functions use the camera of the tile they fall in; tileAt names it. The
+ * camera fields stay at their defaults, and useCameraOf refuses the result. @p settings' files are written for the
+ * whole sheet.
+ */
+RenderResult renderSheet(Host &h, const RenderSettings &settings, const litestl::util::string &views);
+
 /** Drops a document's render state (its GPU resources too); null is fine. */
 void destroyRenderState(RenderState *state);
 

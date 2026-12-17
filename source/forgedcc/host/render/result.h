@@ -61,6 +61,9 @@ struct RenderResult {
   double farClip = 0.0;
   /** The exposure that was used: the scene camera's EV100, else the settings'. */
   double ev100 = 0.0;
+  /** With RenderSettings::backFaces "marked": the pixels drawn magenta, where a back face is nearer than every front
+   * face. */
+  double backFacePixels = 0.0;
   /** The depths of white and black in the depth PNG (RenderSettings::depthPngPath), in scene units; 0 without it. */
   double depthPngNear = 0.0;
   double depthPngFar = 0.0;
@@ -88,6 +91,15 @@ struct RenderResult {
   /* Not for scripts: the camera's exact frame (column by column), for useCameraOf, and whether there is one. */
   double cameraWorld[16] = {};
   bool hasCamera = false;
+  /* Not for scripts: a sheet's tiles (forgedcc::renderSheet), each a view with its own camera, in the sheet's pixels. */
+  struct Tile {
+    litestl::util::string view;
+    int32_t x = 0, y = 0, width = 0, height = 0;
+    double cameraWorld[16] = {};
+    bool orthographic = true;
+    double fovY = 0.0, orthoHeight = 0.0;
+  };
+  litestl::util::Vector<Tile> tiles;
 
   /** The id table's ids, in the order drawn; objectOf names each one's object. */
   litestl::util::Vector<int32_t> ids() const
@@ -132,6 +144,9 @@ struct RenderResult {
   /** Whether something is drawn at the pixel, from the ids, else the depth, else the normals; false when none of
    * them was made. */
   bool hit(int32_t x, int32_t y) const;
+  /** The view of the sheet's tile at (@p x, @p y), as "top"; "" outside the tiles, or for a result that isn't a sheet.
+   */
+  litestl::util::string tileAt(int32_t x, int32_t y) const;
 
   static const litestl::binding::types::Struct<RenderResult> *defineBindings();
 };

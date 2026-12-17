@@ -125,6 +125,11 @@ struct RenderObject {
   RenderMaterial material;
   /** The object it came from, opaque to the renderer: the id table reports it. */
   uint64_t source = 0;
+  /**
+   * False leaves the object out of the frame: the lists, the id table, the framing (bounds()) and the shadows. It
+   * keeps its slot and its mesh, so showing it again uploads nothing (stage 2b of the renderer's pipeline).
+   */
+  bool visible = true;
 };
 
 enum class Projection : int32_t { Perspective, Orthographic };
@@ -225,7 +230,7 @@ struct RenderWorld {
    * and that each object's mesh exists and its matrix is finite.
    */
   coredcc::Status validate() const;
-  /** The union of the objects' world bounds; empty when there are none. */
+  /** The union of the visible objects' world bounds; empty when there are none. */
   Bounds3d bounds() const;
 };
 

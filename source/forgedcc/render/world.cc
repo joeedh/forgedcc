@@ -219,7 +219,7 @@ Bounds3d RenderWorld::bounds() const
   Bounds3d all;
   for (const RenderObject &o : objects) {
     const RenderMesh *m = findMesh(o.mesh);
-    if (m == nullptr) {
+    if (m == nullptr || !o.visible) {
       continue;
     }
     const Bounds3d b = worldBounds(m->bounds, o.world);

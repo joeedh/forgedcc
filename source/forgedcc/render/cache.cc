@@ -342,7 +342,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
   Vector<DrawList> next;
   for (const RenderObject &o : world.objects) {
     const MeshBuffers *m = mesh(o.mesh);
-    if (m == nullptr || m->indexCount == 0) {
+    if (m == nullptr || m->indexCount == 0 || !o.visible) {
       continue;
     }
     const uint32_t program = o.material.shader >= 0 ? programs[size_t(o.material.shader)] : 0;

@@ -2,8 +2,11 @@
 #include "forgedcc/host/render/settings.h"
 
 #include "forgedcc/render/renderer.h"
+#include "forgedcc/render/view.h"
 
 #include "litestl/util/alloc.h"
+
+#include <cstdio>
 
 namespace forgedcc {
 
@@ -37,6 +40,26 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   if (!(s.lightsFrom == string("auto") || s.lightsFrom == string("scene") || s.lightsFrom == string("settings"))) {
     return Status::error(StatusCode::InvalidArgument, "lightsFrom must be \"auto\", \"scene\" or \"settings\"");
   }
+  render::NamedView view;
+  if (s.view.size() > 0 && !render::namedView(s.view.c_str(), &view)) {
+    return Status::error(StatusCode::InvalidArgument,
+                         (string("view is \"") + s.view +
+                          "\": it must be front, back, left, right, top, bottom or iso, or \"\" for none.")
+                             .c_str());
+  }
+  if (s.view.size() > 0 && !s.frameAll) {
+    return Status::error(StatusCode::InvalidArgument,
+                         "A view frames the scene with a camera of its own, but frameAll is false (lookFrom and "
+                         "useCameraOf turn it off). Leave view empty, or set frameAll to true.");
+  }
+  if (s.view.size() > 0 && s.cameraFrom == string("scene")) {
+    return Status::error(StatusCode::InvalidArgument,
+                         "A view frames the scene with a camera of its own, but cameraFrom is \"scene\". Leave view "
+                         "empty, or set cameraFrom to \"auto\".");
+  }
+  if (!(s.backFaces == string("hidden") || s.backFaces == string("marked"))) {
+    return Status::error(StatusCode::InvalidArgument, "backFaces must be \"hidden\" or \"marked\".");
+  }
   fs->width = uint32_t(s.width);
   fs->height = uint32_t(s.height);
   fs->exposure = float(s.exposure);
@@ -46,12 +69,20 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->outputs.toneMapped = false;
   fs->outputs.depth = s.depth || s.depthPath.size() > 0 || s.depthPngPath.size() > 0;
   fs->outputs.normal = s.normals || s.normalPath.size() > 0;
+  fs->backFaces = s.backFaces == string("marked");
+  fs->outputs.backMask = fs->backFaces;
   fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0;
   return Status();
 }
 
 Status RenderSettings::useCameraOf(const RenderResult &r)
 {
+  if (r.tiles.size() > 0) {
+    char text[128];
+    snprintf(text, sizeof(text), "This result is a sheet of %d views. Render one view to use its camera.",
+             int(r.tiles.size()));
+    return Status::error(StatusCode::FailedPrecondition, text);
+  }
   if (!r.hasCamera) {
     return Status::error(StatusCode::FailedPrecondition,
                          "That result has no camera, because its render failed. Use the result of one that worked.");
@@ -88,6 +119,9 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, width);
     BIND_STRUCT_MEMBER(st, height);
     BIND_STRUCT_MEMBER(st, picture);
+    BIND_STRUCT_MEMBER(st, view);
+    BIND_STRUCT_MEMBER(st, frameOn);
+    BIND_STRUCT_MEMBER(st, backFaces);
     BIND_STRUCT_MEMBER(st, frameAll);
     BIND_STRUCT_MEMBER(st, eye);
     BIND_STRUCT_MEMBER(st, target);
@@ -122,6 +156,9 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, normals);
     BIND_STRUCT_METHOD(st, lookFrom, MARGS("ex", "ey", "ez", "tx", "ty", "tz"));
     BIND_STRUCT_METHOD(st, useCameraOf, MARGS("r"));
+    BIND_STRUCT_METHOD(st, hide, MARGS("object"));
+    BIND_STRUCT_METHOD(st, isolate, MARGS("object"));
+    BIND_STRUCT_METHOD(st, showAll, MARGS());
   }
   return st;
 }

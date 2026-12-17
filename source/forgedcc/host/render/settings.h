@@ -29,6 +29,18 @@ struct RenderSettings {
    */
   bool picture = true;
 
+  /**
+   * An orthographic view that frames the scene (or `frameOn`'s object): "front", "back", "left", "right", "top",
+   * "bottom" or "iso"; "" uses the other camera fields. z is up and the front faces −y. It uses these settings'
+   * camera over the scene's, and can't be used with lookFrom or useCameraOf (which turn frameAll off).
+   */
+  litestl::util::string view;
+  /** An object to frame instead of the whole scene, as pointer text (coredcc::sceneObjects's); "" for the scene. */
+  litestl::util::string frameOn;
+  /** "hidden", or "marked": back faces nearer than every front face are drawn pure magenta (result.backFacePixels).
+   */
+  litestl::util::string backFaces = "hidden";
+
   /** Place the camera so the whole scene fills the image (render/view.h, frameAll), from the front, right and
    * above; the eye, target and up below are then ignored. */
   bool frameAll = true;
@@ -112,6 +124,25 @@ struct RenderSettings {
    * false. An error when @p r has no camera (its render failed).
    */
   coredcc::Status useCameraOf(const RenderResult &r);
+
+  /** Leaves @p object (pointer text) out of this render: the picture, the ids, the framing and the shadows. */
+  void hide(const litestl::util::string &object)
+  {
+    hidden.append(object);
+  }
+  /** Draws only the objects isolated so far, @p object among them. */
+  void isolate(const litestl::util::string &object)
+  {
+    isolated.append(object);
+  }
+  /** Undoes hide and isolate. */
+  void showAll()
+  {
+    hidden.clear();
+    isolated.clear();
+  }
+  /* Not for scripts: what hide and isolate gathered. */
+  litestl::util::Vector<litestl::util::string> hidden, isolated;
 
   /* Not for scripts: the exact camera frame useCameraOf copied, used while eye, target and up are still the ones it
    * set (render/view.h, lookAt, can differ from it in its last bits). Column by column. */
