@@ -10,6 +10,8 @@
  *   D3D12 (WARP, RTX 5050) it is white without the main pass's clamp too, so this checks the result, not the clamp.
  * - camera_match, camera_fallback: the scene's camera (C3 step 5); see each.
  * - dark: a point light alone at the daylight exposure gives an almost black picture, and a warning saying so.
+ * - picture_off: `picture` false with ids runs the prepass alone: no colors, the ids of a render with the picture, and
+ *   no exposure warning under the scene's lights; a picture file without the picture is refused.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -315,6 +317,48 @@ void testCameraFallback()
         strstr(r.status.message(), "own camera") == nullptr);
 }
 
+void testPictureOff()
+{
+  Host h;
+  if (!checkOk(addBoxAt(h, "box", 1.0, 0.0, 0.0, 0.0), "a box") ||
+      !run(h, "render.light.newObject(name='Bulb' kind='point' location=(2.0, -2.0, 2.0))"))
+  {
+    return;
+  }
+  RenderSettings s = framed(64, 48);
+  s.picture = false;
+  s.ids = true;
+  RenderResult off = renderDocument(h, s);
+  printWarnings(off);
+  if (!checkOk(off.status, "without the picture")) {
+    return;
+  }
+  s.picture = true;
+  RenderResult on = renderDocument(h, s);
+  if (!checkOk(on.status, "with the picture")) {
+    return;
+  }
+  std::string passes;
+  for (const litestl::util::string &p : off.passes()) {
+    passes += std::string(passes.empty() ? "" : " ") + p.c_str();
+  }
+  printf("without the picture: %s; colorAt %g; with it, %d passes\n", passes.c_str(), off.colorAt(32, 24),
+         int(on.passes().size()));
+  CHECK(passes == "prepass" && off.colorAt(32, 24) == -1.0 && on.colorAt(32, 24) >= 0.0);
+  CHECK(off.warningCount() == 0 && hasWarning(on, "almost black"));
+  bool sameIds = off.idPixels.size() == on.idPixels.size() && off.idPixels.size() > 0;
+  for (int i = 0; sameIds && i < int(off.idPixels.size()); i++) {
+    sameIds = off.idPixels[i] == on.idPixels[i];
+  }
+  CHECK(sameIds && off.idAt(32, 24) > 0);
+  s.picture = false;
+  s.displayPath = "never.png";
+  RenderResult refused = renderDocument(h, s);
+  printf("a picture file without the picture: %s\n", refused.status.toString().c_str());
+  CHECK(refused.status.code() == coredcc::StatusCode::InvalidArgument &&
+        strstr(refused.status.message(), "A picture file was asked for, but `picture` is false.") != nullptr);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -351,8 +395,11 @@ int main(int argc, char **argv)
   else if (strcmp(which, "dark") == 0) {
     testDark();
   }
+  else if (strcmp(which, "picture_off") == 0) {
+    testPictureOff();
+  }
   else {
-    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback warp|hardware\n");
+    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
