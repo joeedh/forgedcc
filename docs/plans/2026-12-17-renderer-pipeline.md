@@ -1,10 +1,10 @@
 # The renderer's pipeline: effects, lights and accumulated frames
 
-- **State:** draft 2, 2026-12-17: pressure-tested, with the results folded in (last section). It waits for the owner's
-  review. This is a high-level design. After the owner approves it, a separate implementation plan is written and
+- **State:** draft 2, 2026-12-17: pressure-tested, with the results folded in (last section). The owner has answered
+  four of its five questions; question 1 and the approval of the whole are open. This is a high-level design. After the owner approves it, a separate implementation plan is written and
   pressure-tested. Nothing here is built.
-- **Short on time?** Read "The recommendation", "What a CAD agent asks of a render" and "Open questions for the owner".
-  The rest is the reasoning behind them.
+- **Short on time?** Read "The recommendation", "What a CAD agent asks of a render" and "Questions for the owner". The
+  rest is the reasoning behind them.
 - **Strategy:** coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §8 ("Framebuffer effects", "Shadows
   and accumulated frames"), §10 (agents), §11 (kits).
 - **Builds on:** [C2](2026-12-01-c2-offscreen-pbr.md), [C3](2026-12-03-c3-neutral-blocks.md),
@@ -20,8 +20,8 @@ The owner, 2026-12-17:
 - later, a voxel radiance field.
 
 The design is judged by two goals: basic PBR work (lighting and shading a product, a prop or a room), and the renders
-a CAD agent needs to judge its own modelling. Anything marked **Proposal** is not something the owner asked for. The ten
-proposals are numbered in one list, and open question 4 asks which to take.
+a CAD agent needs to judge its own modelling. Anything marked **Proposal** was not in the owner's request. The ten
+proposals are numbered in one list, and the owner took all of them on 2026-12-17.
 
 ## The recommendation
 - **An ordered list of passes, not a render graph.** Each pass declares what it reads and writes by name. The order is
@@ -33,7 +33,7 @@ proposals are numbered in one list, and open question 4 asks which to take.
 - **Accumulation makes the shadows soft.** A script asks for N samples in one call and gets their average, in linear
   radiance. Ids, depth and normals always come from the first sample, which is an ordinary frame.
 - **For CAD, outlines carry the most.** Cavity alone shows nothing of a pocket or a step seen straight on, which the
-  pressure test measured. Outlines need a face id (**Proposal 2**), and I recommend taking that proposal.
+  pressure test measured. Outlines need a face id (**Proposal 2**).
 - **Everything is off by default.** Today's pictures stay the same byte for byte, except scenes whose point lights now
   cast shadows. Two presets switch on useful combinations.
 
@@ -257,7 +257,8 @@ None of them can change the id, depth or normal outputs.
   material's Subsurface is linked or above 0. The first raise above 0 therefore costs a compile. Later value edits
   don't.
 - **Not covered:** light through thin parts such as ears or leaves, and light from behind the visible surface.
-- **This is the largest item here, and the one that helps the two goals least** (open question 3).
+- **It waits until C4b's image textures are done** (owner, 2026-12-17). It is the largest item here and the one that
+  helps the two goals least.
 
 ### One change to every material program
 Shadows and AO should be worked out once a fragment, not once for each Principled node. Today only the sun is
@@ -331,12 +332,17 @@ The task list already asks for `intensity`, one number with three meanings, to b
 |---|---|---|
 | Sun | illuminance, lux | angle across the sky, 0 by default |
 | Point | luminous intensity, candela | radius, a length, 0 by default |
-| Area (new) | luminous intensity, candela, straight ahead | shape, width and height, lengths |
+| Area (new) | luminous intensity, candela, straight ahead; or luminance, cd/m² | shape, width and height, lengths |
 | Environment | luminance, cd/m² | none |
 
-- **Why candela for an area light:** making the light bigger then softens its shadows without changing how brightly it
-  lights the scene from a distance. It also keeps three brightness members, each with a unit coredcc has. The
-  alternative is nits (open question 2).
+- **An area light's brightness is in candela or in nits, as the user chooses** (owner, 2026-12-17). Candela is the
+  default.
+  - In candela, making the light bigger softens its shadows without changing how brightly it lights the scene from a
+    distance. In nits, a bigger panel is a brighter lamp, as with a real screen.
+  - The light gets a setting that says which of two members is used: the candela one that point lights have, or the
+    cd/m² one that the environment has. So there are still three brightness members, each with one fixed unit, as the
+    task list asks. Candela are nits times the light's area in m².
+  - Changing the setting converts the value, so the picture stays the same.
 - The sun's angle goes slightly beyond the request. It costs one number, and it gives outdoor scenes soft shadows
   through the same accumulation.
 - **Saved files:** an old `intensity` is read into the member for its kind.
@@ -366,7 +372,7 @@ The task list already asks for `intensity`, one number with three meanings, to b
   count that resets on a change. Within a call nothing can change, so no reset is needed.
   - The window will need the average kept between frames. The reset test already exists: if a frame would write any
     bytes or encode any bundle beyond its sample's own data, or change the environment or the size, start again. That
-    average would belong to the document, not to the shared renderer. Open question 5 asks whether it can wait.
+    average would belong to the document, not to the shared renderer. The owner agreed that it waits for the window.
 - **Submission:** one submit a sample, so that a long accumulation isn't one long GPU job, which Windows can stop.
 - **No early stopping at first.** Stopping on a time limit would break determinism. Stopping on measured noise needs
   readbacks, and would be worth adding only if measurements show much waste.
@@ -426,6 +432,8 @@ Pictures, in `c:/dev/artifacts`, each ending in `_forgedcc_forgedcc-1_2026-12-17
 `cad-sharp-and-1mm-fillet-zoom`, `cad-top-view-cavity-and-outline`. They were judged by eye, not by a vision model test.
 
 ### Proposals
+The owner took all ten on 2026-12-17.
+
 1. **Readable data.** Object ids are stored as raw RGB in the PNG, so ids 1, 2 and 3 are all almost black. Give each id
    a distinct color from a fixed palette, with the legend in the result. Add a grey depth PNG with its range. Let
    scripts read normals, and the position in the model, at a pixel. Report the camera that was used, since a script
@@ -448,7 +456,7 @@ Pictures, in `c:/dev/artifacts`, each ending in `_forgedcc_forgedcc-1_2026-12-17
    - The environment has to be strong, or AO doesn't show. Environment 0.5 with a light of 1.5 let AO change a pixel by
      up to 24 of 255. The implementation plan starts there and raises it until a pocket reads clearly.
 6. **Back faces in a warning color.** They are culled today, so a missing face and an inside-out one look the same.
-7. **A cut view,** as a small plan of its own. It must count how many solids contain each cut point and fill where the
+7. **A cut view,** with a small plan of its own, because its method is still open. It must count how many solids contain each cut point and fill where the
    count isn't zero. The count also shows where two overlap. The simpler way, filling where a back face is nearest, left
    a lid resting on a box with no fill at all.
    - The near plane cuts only straight across the view. A free cut plane, for the usual three-quarter section, needs
@@ -459,12 +467,12 @@ Pictures, in `c:/dev/artifacts`, each ending in `_forgedcc_forgedcc-1_2026-12-17
 10. **An HDR picture file and a transparent background.** C2 planned the HDR file and it was never written.
 
 ## What this gives basic PBR work
-- **Covered:** contact, shadows from every kind of light, soft shadows, and skin-like materials.
-- **Still missing after this plan,** roughly by how much each matters:
+- **Covered:** contact, shadows from every kind of light including the environment, soft shadows, spot lights, and
+  skin-like materials.
+- **Still missing after this plan,** most important first:
   - image textures with UVs and normal maps (C4b);
   - smooth curved surfaces, which wait for UberTopo's render tessellation (B3);
   - light that bounces between surfaces, which is the largest gap for a room, and what the voxel field is for;
-  - shadows from the environment (**Proposal 9**);
   - glass.
 - For most product shots C4b and B3 matter more than scattering does.
 
@@ -510,43 +518,45 @@ Every effect runs on WARP and on hardware, against a case that C++ can compute:
    this, except 2.
 2. **Readable data and views** (Proposals 1, 4 and 6). Independent and small, and they help an agent the most for
    their cost.
-3. **AO, cavity and sharpening,** with the new lighting struct, so programs change once. Outlines, the plain tone map
-   and the inspection lights go here if approved. Comparing renders (Proposal 3) can follow.
+3. **AO, cavity and sharpening,** with the new lighting struct, so programs change once. With them: face ids and
+   outlines (2), the plain tone map and inspection lights (5), and comparing two renders (3).
 4. **Point light shadows.** After 3, which makes the lighting struct.
 5. **Accumulation,** first with sub-pixel movement and AO. Needs 1.
-6. **The light block, area lights and their soft shadows.** Needs 4 and 5.
-7. **Scattering.** Needs 1 and 3. It is last because it touches the most: materials, nodes, the compiler and two
-   passes.
-8. **Passes from kits,** when a kit needs one.
+6. **The light block, area lights and their soft shadows.** Needs 4 and 5. With them: spot lights (8), and the HDR file
+   and transparent background (10).
+7. **Shadows from the environment** (9). Needs 5.
+8. **The cut view** (7), after its own plan. Needs 2.
+9. **Scattering.** Needs 1 and 3, and C4b's image textures, which are a plan of their own. It touches the most:
+   materials, nodes, the compiler and two passes.
+10. **Passes from kits,** when a kit needs one.
 
 ## For forge-planner
 - **Nothing is needed for lights.** At the pin, `props/units.h` already has Length, Angle, Illuminance,
   LuminousIntensity and Luminance, which cover every member above.
-- **If face ids are approved:** a standard attribute name for "the face a vertex belongs to" in the render-geometry
+- **Face ids (the owner took Proposal 2):** a standard attribute name for "the face a vertex belongs to" in the render-geometry
   capability. One float per vertex holds a face number exactly up to 2^24. Until then forgedcc's own complex source
   supplies it.
 - **For the strategy's §8:**
   - "encodes nothing" means no render bundle is encoded; an unchanged frame is still drawn and read back;
   - point lights already have `castShadows`, on by default and ignored;
-  - the average is kept only within a call until the window, if the owner agrees (open question 5).
+  - the average is kept only within a call until the window (owner, 2026-12-17).
 
 ## For ubertopo
-- **If face ids are approved:** B3's render tessellation supplies the same attribute, and a way from that number to
+- **Face ids (the owner took Proposal 2):** B3's render tessellation supplies the same attribute, and a way from that number to
   the face's persistent id.
 - **Proposal:** a query for the clearance or overlap between two solids, and for wall thickness. A picture can suggest
   a gap. Only the kernel can say how big it is.
 
-## Open questions for the owner
+## Questions for the owner
 1. **Should the default picture stay as it is,** with effects only through settings and presets? Recommended: yes.
-   Scripts and tests keep their pictures, and an agent asks for `inspect` by name.
-2. **An area light's brightness: candela or nits?** Recommended: candela, so changing a light's size doesn't change
-   how much it lights the scene. In nits, a bigger panel is a brighter lamp, as with a real screen.
-3. **Should scattering wait until after C4b's image textures?** Recommended: yes. Skin, wax and marble need color maps
-   to look right, and C4b helps every material. The other effects don't wait.
-4. **Which proposals go in?** Recommended: 1 to 6, with 2 the most important, since cavity alone doesn't show steps or
-   pockets from above. Then 8 and 10 with area lights, 7 as a small plan of its own, and 9 after accumulation works.
-5. **Is it enough that accumulation lives inside one call until there is a window?** Recommended: yes. A script gets its
-   N samples either way. Keeping the average between calls helps only something that shows a picture while it refines.
+   Scripts and tests keep their pictures, and an agent asks for `inspect` by name. **Open.**
+
+Answered on 2026-12-17:
+
+2. **An area light's brightness: candela or nits?** The user chooses, and candela is the default.
+3. **Should scattering wait until after C4b's image textures?** Yes.
+4. **Which proposals go in?** All ten.
+5. **Is it enough that accumulation lives inside one call until there is a window?** Yes.
 
 ## Pressure test
 By a fresh agent (Opus), 2026-12-17, on draft 1 (`346430d`), against the two goals. It wrote prototypes against Dawn, on
