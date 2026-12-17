@@ -69,6 +69,24 @@
   `ctest -N -C RelWithDebInfo`: 547 tests, as before. `-C Debug -R ^test_dcc_guard$`: 1.
 - Not measured: the size saving (needs a full rebuild; the existing 25 GB folder is another session's).
 
+## Measured size (forgedcc-1, 2026-12-16, at UberTopo `4bada63`, coredcc `a1b0e39`, litestl `1091b54`)
+- Each from an empty `build/native-clang` (`build/deps`, 0.6 GB, kept), `s3.mjs` with 3 jobs.
+- **Before this policy** (tests in Debug, `native-clang-debug` only): 17.4 GB. PDBs 11.6 GB (425 files), objects
+  2.7 GB, executables 2.0 GB, libraries 0.8 GB.
+- **With it:** `native-clang-release` (558 of 558, 43.5 min), then `native-clang-debug` (`test_dcc_guard`, 1.4 min):
+  - RelWithDebInfo 15.4 GB, Debug 1.9 GB: **17.4 GB in all, no saving.**
+  - PDBs 11.8 GB (432 files), objects 2.5 GB, executables 1.5 GB, libraries 1.2 GB.
+- **Why:** a RelWithDebInfo test PDB is nearly as large as a Debug one (425 files, 27 MB on average). Every test
+  executable links coredcc and litestl statically, so each PDB holds their whole debug info:
+  - coredcc's tests: 266 PDBs, 6.7 GB.
+  - UberTopo's tests: 143 PDBs, 3.9 GB.
+  - forgedcc's: 10 PDBs, 0.5 GB (about 94 MB each; `forgedcc.pdb` 96 MB).
+  - The 5.3 GB of RelWithDebInfo PDBs in "Why" was measured when RelWithDebInfo had built fewer tests.
+- **What would shrink it** (coredcc's and UberTopo's builds, so theirs to decide):
+  - The tests linking one shared library (coredcc `docs/plans/2026-12-16-tests-on-a-shared-library.md`,
+    UberTopo's `UT_TESTS_SHARED`); today both are off when the project is a subdirectory, as here.
+  - Less debug info for test executables (for example line tables only).
+
 ## Claims to falsify
 - C1: `EXCLUDE_FROM_ALL` with a `$<CONFIG:...>` expression works per config in Ninja Multi-Config (CMake 4.3).
 - C2: `CONFIGURATIONS RelWithDebInfo` makes `ctest -C Debug` skip the test, and `-C RelWithDebInfo` list is
