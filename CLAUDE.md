@@ -64,19 +64,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   into the binary). `tests/gpu/`: its tests, each on WARP and on the hardware adapter (`ctest -L gpu`).
 - `source/forgedcc/render/`: the renderer (C2). `world.h` is the render world, `view.h` the camera's matrices, `shadow.h` the sun's shadow view,
   `environment.h` and `ibl.h` image-based lighting (CPU and GPU halves),
-  `renderer.h` the GPU frame (its passes in `passes.cc`, material programs from Slang text in `programs.cc`), `cache.h` the GPU copies with the draw lists, bundles and material values, `shaders/` its Slang (compiled into the binary; `mesh_interface.slang` is what every material program imports, `nodes.slang` the shader nodes' code), `network/` the shading network compiler (a network as Slang text and values; the extractor runs it), `testing/` the test meshes.
-  `tests/render/` (`ctest -L render`): the world's tests need no GPU; the renderer's run on WARP and hardware,
-  against `reference.cc`, the shading again in C++.
+  `renderer.h` the GPU frame, a list of passes (`pipeline/`: a pass's description, the plan of a frame, the target pool, uniform records, the pipelines; `passes/`: one file a pass, and the list in `frame.cc`), material programs from Slang text in `programs.cc`, `cache.h` the GPU copies with the draw lists, bundles and material values, `shaders/` its Slang (compiled into the binary; `mesh_interface.slang` is what every material program imports, `nodes.slang` the shader nodes' code), `network/` the shading network compiler (a network as Slang text and values; the extractor runs it), `testing/` the test meshes.
+  `tests/render/` (`ctest -L render`): the world's tests and `test_pipeline.cc` (the plan) need no GPU; the renderer's run on WARP and hardware,
+  against `reference.cc`, the shading again in C++. `dump.cc`, `forgedcc_render_dump`, writes fixed scenes' outputs to compare before and after a change.
   `render/extract/`: the extractor (a document's scene as a render world, the complex's geometry source, and the
   kit `render`'s lights and camera in `lights.h` and `camera.h`); `tests/render/test_scene.cc`: the scene's lights through `forgedcc::render`;
   `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
-- `source/forgedcc/host/render_api.h`: `forgedcc::render` for scripts, the process's renderer and each document's
-  render state. `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
+- `source/forgedcc/host/render_api.h`: `forgedcc::render` for scripts; `host/render/`: its settings, its result, and
+  the render itself with the process's renderer and each document's render state (`document.cc`). `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
 - `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
   another host can load them. Its own include root; `tests/renderkit/` runs it in a bare coredcc Runtime and scans
   its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
   in `host.cc` and is strict: a registration outside a kit is refused.
 - `third_party/stb/`: `stb_image_write.h`, vendored, for PNG output only.
+- `tests/data/`: saved documents with a text of their values (lights written before the light block changes), and
+  `render_dump/`, the dump's pictures and hashes from the renderer before its pipeline.
 - `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, and `network.test.ts` a shading network made by script (`support.ts` is what the suites share).
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`.
 

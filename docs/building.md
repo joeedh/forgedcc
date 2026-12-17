@@ -62,6 +62,21 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
   roots `SYSTEM` for its own targets (since coredcc `d8eec30`), although UberTopo's layout turns
   `COREDCC_LITESTL_SYSTEM` off.
 
+## Renderer: pictures and times
+Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a change to the renderer
+(`plans/2026-12-17-renderer-pipeline-implementation.md`, "Rules for every stage").
+- **`forgedcc_render_dump write <dir> [warp|hardware]`** writes the outputs of 8 render worlds and of two documents
+  drawn through `forgedcc::render` (58 files). Run it on the commit before the change and on the change, on both
+  adapters, then `forgedcc_render_dump compare <before> <after>`: it names every file that differs and exits 1.
+  Two runs on one machine give identical files.
+  - `tests/data/render_dump/<adapter>/` keeps the display pictures and `sha256.txt`, the hashes of all 58 files, from
+    the renderer before its pipeline (2026-12-17, this machine). `sha256sum -c` in a dump folder checks against it.
+- **`forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N]`** times forgedcc::render on a grid
+  of boxes. `--repeat` draws the unchanged frame N more times and prints the best and the median; `--cores` keeps the
+  process on the first N cores. The rule: `100 warp 512 --cores 3 --repeat 15`, the old and new programs in turns,
+  at least 4 rounds, with the machine's load written beside them. Copy the old program and its DLLs out of the build
+  folder first.
+
 ## Build cache
 Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with named-pipe support on the `PATH`.
 - `node tools/cache.mjs setup`, `stats`, `zero` and `stop`. **Never run `sccache` by hand:** a server started
