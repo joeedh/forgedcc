@@ -420,6 +420,53 @@ The cache is still synced and the prepass's bundles still bind group 0, so three
 - Bundles hold bind group 0, so nothing in it may come from the pool. `pooled = false` says so, and `checkPasses` refuses
   a pooled target that a drawing pass binds through group 0.
 
+### Outcome (2026-12-17)
+Built on branch `renderer-build`, in four commits, in the order of work above.
+- **Pictures:** `forgedcc_render_dump` gives all 58 files byte for byte the same before and after, on WARP and on the
+  RTX 5050. Two runs on one adapter are identical, so the check is exact.
+- **Times** (`forgedcc_render_times 100 <adapter> 512 --cores 3 --repeat 15`, the old and new programs in turns):
+  | Adapter | Rounds | Machine load | Before, median of the medians | After |
+  |---|---|---|---|---|
+  | WARP | 5 | 12–34% | 20.1 ms (render), 21.0 ms (total) | 19.4 ms, 20.3 ms |
+  | RTX 5050 | 4 at `--repeat 40` | | 2.34 ms, 3.33 ms | 2.31 ms, 3.37 ms |
+  WARP is about 3% faster, from the tone-mapped image that is no longer stored. The RTX 5050 is the same within its
+  noise (a first run of 15 frames showed 9% slower; 40 frames in swapped order showed no difference).
+- **Memory:** the default frame takes 68 bytes a pixel in 5 textures (`pipeline_lives`). Alternating 256² and 320²
+  makes 10 textures once; 8 frames at 384² destroy them; after 2048² then 2000², 499 MiB are live and 240 MiB of
+  them unused (`render_pool`).
+- **Without the picture:** the first frame runs the prepass alone, compiles nothing, and gives the ids, depths and
+  normals of the picture byte for byte. The first picture after it encodes 6 bundles (the prepass's again, for the
+  new group 0); switching back and forth afterwards encodes none and writes 0 bytes (`render_picture_off`).
+- **Tests:** `pipeline_plan`, `pipeline_combinations` (160 plans, 96 refused: an output of the picture without it),
+  `pipeline_lives`, and `render_outputs_kept`, `render_picture_off`, `render_pool` on both adapters. Also
+  `scene_picture_off`, not in the list above: the same through `forgedcc::render`, with `colorAt` −1, no exposure
+  warning, and the refused picture file. Every test that existed passes unchanged, `test_rules.cc` included.
+- **Full suite:** `node tools/s3.mjs native-clang-release --jobs 2` passed, 570 of 570, with no retry with coredcc's own
+  litestl, which stayed uninitialized. **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node` and the host,
+  renderkit, extract, network, render, pipeline and scene tests, the dump and the times build with no `warning C` from
+  forgedcc's files (the only ones are litestl's C4068 on `#pragma STDC` in `predicates/expansion.h`).
+- **Saved documents** (`tests/data/`): `renderkit_lights_v1.coredcc`, written by `forgedcc_renderkit_tests write_v1`
+  in a bare Runtime, which reads it back with no issue and no placeholder; `scene_lights_v1.coredcc`, written by
+  `forgedcc_render_dump save-scene`, which also draws it as its first document. The light that doesn't cast is a
+  point light (`Lamp`), and the one with an image path is a second environment (`Studio`), which today's extractor
+  leaves out with a warning.
+
+What differs from the text above:
+- `PassDesc` has `bool bundles`: `checkPasses` has to know which passes draw through bundles to refuse a pooled
+  target there (the "Risks" item).
+- `FramePlan::Life` has `standIn`. `FrameContext` has the pass's `position`, `view(name)` and `store(name)` (store
+  when a later pass or an output uses the target, else discard), and the pool is not const: bind groups are kept in it.
+- **A target's texture usage is the same in every frame** (`targetUsages`): attachment, binding if any pass reads it,
+  copy source if it can be an output. Otherwise `normal` would need a new texture whenever the normals were asked for.
+- `sun_map` is not pooled and the main pass only `Reads` it. Without the shadow pass the plan marks it a stand-in, and
+  the renderer binds what it binds today: the real map once a picture has made it, the 1×1 `noShadow_` before.
+- **Files not in the table:** `pipeline/handles.h` (releasing handles, making textures and bind groups, which
+  `renderer.cc` had to itself), `passes/lists.cc` (bundles, shared by the drawing passes) and `passes/frame.cc` (the
+  list of passes and targets). `host/render/` has `settings.h` and `result.h`, which `render_api.h` includes.
+- The error for a picture file without the picture says what to do: "… Leave out displayPath, or set picture to
+  true." At the renderer, asking for `display` without the picture fails in the plan ("The output 'display' is made
+  by no pass that runs in this frame.").
+
 ## Stage 2a: readable data
 
 ### Settings and results
