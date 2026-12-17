@@ -535,14 +535,15 @@ Every effect runs on WARP and on hardware, against a case that C++ can compute:
   LuminousIntensity and Luminance, which cover every member above.
 - **Face ids (the owner took Proposal 2):** a standard attribute name in the render-geometry capability for "the face a
   vertex belongs to".
-  - **forge-planner's proposal,** 2026-12-17, until the owner confirms it: a role named `face`, one float per vertex,
-    whole numbers from 0, exact up to 2^24, and −1 for "no face". The prepass writes the number plus 1, so 0 is the
+  - **forge-planner's proposal,** 2026-12-17, which coredcc's session reports the owner confirmed: a role named
+    `face`, one float per vertex, the same on a triangle's three vertices, whole numbers from 0, exact up to 2^24,
+    and −1 for "no face". Asking for it splits no vertices. The prepass writes the number plus 1, so 0 is the
     background or no face.
   - A block answers it only if its faces don't share vertices. Otherwise there are no face ids for it, and outlines use
     only the object and the depth.
   - The number is good only for the geometry version it came with. So the render result must look up each face's
     datapath when it is made, and comparing two renders goes by those names, not by the numbers.
-  - Until the role exists, forgedcc asks for `face` as a name of the block's own, with the same shape.
+  - Until the role exists, forgedcc asks for `face` as a name of the block's own, with the same shape (one component, fill −1).
 - **For the strategy's §8:**
   - "encodes nothing" means no render bundle is encoded; an unchanged frame is still drawn and read back;
   - point lights already have `castShadows`, on by default and ignored;
