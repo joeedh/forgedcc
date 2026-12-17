@@ -7,6 +7,7 @@
  * - World normals: a three-channel PFM (`PF`), from the `rgba16float` target; 0 for the background.
  * - Ids: a raw file of little-endian `uint32`, row by row from the top, 0 for the background; and a PNG for people to
  *   look at, the low 24 bits as RGB (red the lowest) with alpha 255.
+ * - For people and agents to read (output/readable.h): the ids in colors of their own, and the depth as grey.
  * PFM rows go from the bottom, as the format says; the others from the top.
  */
 
@@ -15,7 +16,7 @@
 
 namespace forgedcc::render::output {
 
-/** @p channels is 1, 3 or 4; rows of `width * channels` bytes from the top. */
+/** @p channels is 1 (grey), 2 (grey and alpha), 3 or 4; rows of `width * channels` bytes from the top. */
 coredcc::Status writePng(const char *path, uint32_t width, uint32_t height, int channels, const uint8_t *pixels);
 
 /** An `rgba8unorm` readback as an opaque PNG. */
@@ -26,6 +27,12 @@ coredcc::Status writeDepth(const char *path, const gpu::Readback &depth);
 coredcc::Status writeNormals(const char *path, const gpu::Readback &normals);
 /** An `r32uint` readback: the raw file at @p rawPath and the viewing PNG at @p pngPath; either may be empty. */
 coredcc::Status writeIds(const char *rawPath, const char *pngPath, const gpu::Readback &ids);
+
+/** An `r32uint` readback as an opaque PNG, each id in its color (readable.h, idColor). */
+coredcc::Status writeIdColors(const char *path, const gpu::Readback &ids);
+/** An `r32float` readback as a grey PNG with alpha (readable.h, depthGrey); @p nearDepth and @p farDepth get the
+ * depths of white and black. */
+coredcc::Status writeDepthPng(const char *path, const gpu::Readback &depth, float *nearDepth, float *farDepth);
 
 /** A half float's value. */
 float halfToFloat(uint16_t h);

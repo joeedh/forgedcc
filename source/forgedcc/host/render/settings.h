@@ -4,6 +4,8 @@
  * forgedcc::render's settings (host/render_api.h): what a script can ask for, and their check.
  */
 
+#include "forgedcc/host/render/result.h"
+
 #include "coredcc/base/status.h"
 
 #include "litestl/binding/binding.h"
@@ -81,10 +83,18 @@ struct RenderSettings {
   litestl::util::string normalPath;
   /** Raw little-endian uint32, rows from the top. */
   litestl::util::string idPath;
-  /** The ids as a PNG for people: the low 24 bits as RGB. */
+  /** The raw ids as a PNG, the low 24 bits as RGB: dark and hard to tell apart. For people, idColorsPath is better.
+   */
   litestl::util::string idPngPath;
+  /** The ids as a PNG, each in a color of its own (result.idColor, result.legend); the background is black. */
+  litestl::util::string idColorsPath;
+  /** The depth as a grey PNG: near light, far dark, the background transparent. result.depthPngNear and
+   * depthPngFar are the depths of white and black. */
+  litestl::util::string depthPngPath;
   bool depth = false;
   bool ids = false;
+  /** Keep the world normals, for result.normalAt. */
+  bool normals = false;
 
   /** Looks from (@p ex, @p ey, @p ez) at (@p tx, @p ty, @p tz), with z up; turns frameAll off and uses these
    * settings' camera over the scene's. */
@@ -95,6 +105,19 @@ struct RenderSettings {
     frameAll = false;
     cameraFrom = "settings";
   }
+
+  /**
+   * Takes the camera @p r was rendered with, and its EV100, so that the next render has the same view: the eye,
+   * target, up, projection, field of view, height and clip planes. Sets cameraFrom to "settings" and frameAll to
+   * false. An error when @p r has no camera (its render failed).
+   */
+  coredcc::Status useCameraOf(const RenderResult &r);
+
+  /* Not for scripts: the exact camera frame useCameraOf copied, used while eye, target and up are still the ones it
+   * set (render/view.h, lookAt, can differ from it in its last bits). Column by column. */
+  bool hasExactCamera = false;
+  double exactCamera[16] = {};
+  litestl::math::double3 exactEye, exactTarget, exactUp;
 
   static const litestl::binding::types::Struct<RenderSettings> *defineBindings();
 };

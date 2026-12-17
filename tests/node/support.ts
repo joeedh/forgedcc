@@ -45,15 +45,34 @@ export const ok = (st: {ok(): boolean; message(): string} & Disposable) => {
 export const shaders = process.env.FORGEDCC_S2_SHADERS
 export const gpu = shaders ? false : 'FORGEDCC_GPU is off'
 
+/** litestl's double3 as bound: its values are in `vec`. */
+export interface Double3 extends Disposable {
+  vec: number[]
+}
+/** @p v's values as an array, @p v disposed. */
+export const values = (v: Double3) => {
+  try {
+    return Array.from(v.vec)
+  } finally {
+    v[Symbol.dispose]()
+  }
+}
 export interface RenderSettings extends Disposable {
   width: number
   height: number
   ids: boolean
   depth: boolean
+  normals: boolean
+  frameAll: boolean
+  cameraFrom: string
+  ev100: number
   displayPath: string
   idPath: string
   idPngPath: string
+  idColorsPath: string
+  depthPngPath: string
   lookFrom(ex: number, ey: number, ez: number, tx: number, ty: number, tz: number): void
+  useCameraOf(r: RenderResult): {ok(): boolean; message(): string} & Disposable
 }
 export interface RenderResult extends Disposable {
   status: {ok(): boolean; message(): string}
@@ -84,6 +103,22 @@ export interface RenderResult extends Disposable {
   lights: number
   cameras: number
   objectOf(id: number): string
+  idColor(id: number): string
+  legend(): ArrayLike<string>
+  normalAt(x: number, y: number): Double3
+  positionAt(x: number, y: number): Double3
+  hit(x: number, y: number): boolean
+  cameraEye: Double3
+  cameraTarget: Double3
+  cameraUp: Double3
+  orthographic: boolean
+  fovY: number
+  orthoHeight: number
+  nearClip: number
+  farClip: number
+  ev100: number
+  depthPngNear: number
+  depthPngFar: number
   warningCount(): number
   warning(i: number): string
 }

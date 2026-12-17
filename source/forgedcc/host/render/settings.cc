@@ -44,9 +44,36 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->picture = s.picture;
   fs->outputs.display = s.picture;
   fs->outputs.toneMapped = false;
-  fs->outputs.depth = s.depth || s.depthPath.size() > 0;
-  fs->outputs.normal = s.normalPath.size() > 0;
-  fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0;
+  fs->outputs.depth = s.depth || s.depthPath.size() > 0 || s.depthPngPath.size() > 0;
+  fs->outputs.normal = s.normals || s.normalPath.size() > 0;
+  fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0;
+  return Status();
+}
+
+Status RenderSettings::useCameraOf(const RenderResult &r)
+{
+  if (!r.hasCamera) {
+    return Status::error(StatusCode::FailedPrecondition,
+                         "That result has no camera, because its render failed. Use the result of one that worked.");
+  }
+  eye = r.cameraEye;
+  target = r.cameraTarget;
+  up = r.cameraUp;
+  orthographic = r.orthographic;
+  fovY = r.fovY;
+  orthoHeight = r.orthoHeight;
+  nearClip = r.nearClip;
+  farClip = r.farClip;
+  ev100 = r.ev100;
+  cameraFrom = "settings";
+  frameAll = false;
+  hasExactCamera = true;
+  for (int i = 0; i < 16; i++) {
+    exactCamera[i] = r.cameraWorld[i];
+  }
+  exactEye = eye;
+  exactTarget = target;
+  exactUp = up;
   return Status();
 }
 
@@ -88,9 +115,13 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, normalPath);
     BIND_STRUCT_MEMBER(st, idPath);
     BIND_STRUCT_MEMBER(st, idPngPath);
+    BIND_STRUCT_MEMBER(st, idColorsPath);
+    BIND_STRUCT_MEMBER(st, depthPngPath);
     BIND_STRUCT_MEMBER(st, depth);
     BIND_STRUCT_MEMBER(st, ids);
+    BIND_STRUCT_MEMBER(st, normals);
     BIND_STRUCT_METHOD(st, lookFrom, MARGS("ex", "ey", "ez", "tx", "ty", "tz"));
+    BIND_STRUCT_METHOD(st, useCameraOf, MARGS("r"));
   }
   return st;
 }

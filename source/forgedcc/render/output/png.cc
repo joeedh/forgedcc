@@ -11,8 +11,8 @@ namespace forgedcc::render::output {
 
 coredcc::Status writePng(const char *path, uint32_t width, uint32_t height, int channels, const uint8_t *pixels)
 {
-  if (width == 0 || height == 0 || (channels != 1 && channels != 3 && channels != 4)) {
-    return coredcc::Status::error(coredcc::StatusCode::InvalidArgument, "a PNG needs a size and 1, 3 or 4 channels");
+  if (width == 0 || height == 0 || (channels < 1 || channels > 4)) {
+    return coredcc::Status::error(coredcc::StatusCode::InvalidArgument, "a PNG needs a size and 1 to 4 channels");
   }
   if (stbi_write_png(path, int(width), int(height), channels, pixels, int(width) * channels) == 0) {
     return coredcc::Status::error(coredcc::StatusCode::Internal,
