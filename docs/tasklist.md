@@ -333,6 +333,26 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
   `docs/plans/2026-12-02-rerun-determinism.md` §12, `docs/script-hosts.md`.
   - Nothing to change here (checked 2026-12-16): every render kit command with a `discard` (camera, light, look_at,
     material, network, slot) has a `redo` slot, so none is re-run, and forgedcc's scripts define no discard.
+- **Attachments on the datapath and light units, coredcc `d9dc009` and `874096f`** (forge-planner, 2026-12-16; not
+  pinned: the pin waits for UberTopo's `UBERTOPO_COREDCC_TAG` to move past `363a85a`). coredcc
+  `docs/plans/2026-12-16-attachments-on-the-datapath.md`, `docs/embedding.md` ("Attachments on the datapath").
+  C3's §9 asked for both. Nothing has to change to build against them. Work for C3, to schedule:
+  - **Owner form of `writeRef`:** `kits/renderkit/src/slot.cc:224` and `material.cc:269` call
+    `Library::writeRef(cell, target)` without the owner. Written by path, each write rebuilds the relations index
+    and costs the scene evaluator a full lookup. The block is `self.owner` there; pass it.
+  - **Register attachment types before layouts and commands.** A path through `attachments` resolves statically
+    only once its type is registered; before that the static check answers "can't tell", so a layout warns and a
+    `fromContext` input can't go through it.
+  - **Units for light** (`props/units.h`): Exposure (EV) for `render.Camera.exposure`, Luminance (cd/m²) for
+    `render.Material.emissionStrength`. `render.Light.intensity` is one float in three units by kind: split it
+    into three members rather than give it a `dynamic` unit (no unit in the saved schema, and a `fromContext`
+    input on it is refused when the families differ). A unit on a payload field's def goes into the saved schema.
+  - **`render.Material` has no `attachments`** unless the kit calls `addAttachments(ApiStruct &, Runtime &)` on it.
+  - **`SlotProvider` has no `assign`,** so snapshot commands refuse a block that holds a slot (true before this
+    change too).
+  - At the pin: scenes gain the setting `illuminanceUnit` ("lx"). No forgedcc test compares a saved scene's bytes
+    or counts its fields (checked 2026-12-16). A StableRef naming no item now says `resolve: no item "<key>" in
+    '<collection>'`; nothing here matches the old text.
 - **Kits (A1), coredcc `2f98aab`** (forge-planner, 2026-12-01; coredcc `docs/kits.md`, plan
   `docs/plans/2026-12-01-a1-kits.md`, "For forgedcc's session"). In the pin since `b2b1d84` (2026-12-02); the host
   doesn't use kits yet. Nothing was needed to take the pin, since a host that isn't strict behaves as before.
