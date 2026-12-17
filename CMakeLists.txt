@@ -62,11 +62,11 @@ set(UBERTOPO_COREDCC ON CACHE BOOL "" FORCE)
 set(UBERTOPO_COREDCC_TESTS ON CACHE BOOL "" FORCE)
 set(UT_LITESTL_TESTS OFF CACHE BOOL "" FORCE)
 set(COREDCC_NAPI ON CACHE BOOL "" FORCE)
-# coredcc's tests link one DLL, not the static libraries, so each test's PDB doesn't hold the libraries'
-# debug info again (coredcc plan 2026-12-16-tests-on-a-shared-library). Off by default in a subdirectory;
-# the DLL is EXCLUDE_FROM_ALL, so it builds only where tests do (RelWithDebInfo). UT_TESTS_SHARED waits
-# for UberTopo to support multi-config generators (docs/tasklist.md, "For the next UberTopo pin").
+# coredcc's and UberTopo's tests link one DLL each, not the static libraries, so each test's PDB doesn't
+# hold the libraries' debug info again (their plans 2026-12-16-tests-on-a-shared-library). Off by default
+# in a subdirectory; the DLLs are EXCLUDE_FROM_ALL, so they build only where tests do (RelWithDebInfo).
 set(COREDCC_TEST_SHARED ON CACHE BOOL "" FORCE)
+set(UT_TESTS_SHARED ON CACHE BOOL "" FORCE)
 # coredcc's /W4 /WX on its targets (and forgedcc's): coredcc marks litestl's include roots SYSTEM
 # for its own targets, so UberTopo's COREDCC_LITESTL_SYSTEM=OFF no longer costs it /WX.
 set(COREDCC_WERROR ON CACHE BOOL "" FORCE)

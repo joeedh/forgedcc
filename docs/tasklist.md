@@ -16,6 +16,19 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C4 | [Shading networks](plans/2026-12-13-c4-shading-networks.md) | §8 | A6 (G1 to G5 built and pinned) | the owner answered its questions (2026-12-13); N1 to N5 done (2026-12-13), N6 and N7 (2026-12-14): C4 is built |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with a path.ux fix still open: [path.ux#30](https://github.com/joeedh/path.ux/pull/30); not a design task ("Visual design" below) |
 
+## UberTopo `5180129` (pinned 2026-12-17, `UT_TESTS_SHARED`)
+- UberTopo `4bada63` to `5180129` (1 commit): one shared-library manifest per config
+  (`ut_shared_manifest_$<CONFIG>.json` in UberTopo's tests build folder), asked in "For the next UberTopo pin".
+  coredcc (`a1b0e39`) and litestl (`1091b54`) unchanged.
+- forgedcc turns on `UT_TESTS_SHARED` beside `COREDCC_TEST_SHARED`.
+- Checked, from an empty `build/native-clang`, 3 jobs:
+  - S3 native-clang-release: 559 of 559 (UberTopo's `check_shared_symbols` and `test_shared_sentinel` among them),
+    no first-pass failure hidden by the retry, FP passed, coredcc clean; 14.7 min. native-clang-debug:
+    `test_dcc_guard`, death cases ran.
+  - Size after both: **9.2 GB** (RelWithDebInfo 7.3 GB, Debug 1.9 GB); PDBs 4.6 GB, executables 0.5 GB. With
+    coredcc's library alone it was 11.7 GB, with neither 17.4 GB.
+  - Not run: native-msvc.
+
 ## UberTopo `4bada63`, coredcc `a1b0e39`, litestl `1091b54` (pinned 2026-12-16, the masters)
 - The owner asked for every pin at its repository's master, from a clean build, without waiting on their CI.
   UberTopo `4bada63` (ubertopo-1, 2026-12-16) moves `UBERTOPO_COREDCC_TAG` to `a1b0e39`, which coredcc's pin
@@ -280,7 +293,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   single-config Ninja, so they don't see it.
   - Asked: one manifest per config (for example `ut_shared_manifest_$<CONFIG>.json`), and `check_shared_symbols`
     given the running config's file (`$<CONFIG>` in the test command works with ctest -C).
-  - Until then forgedcc sets only `COREDCC_TEST_SHARED`.
+  - Done in UberTopo `5180129` (ubertopo-1, 2026-12-17) and pinned: see "UberTopo `5180129`" below.
 - **For ubertopo-1 (2026-12-16): litestl to `1bc7694` or later, and coredcc to `363a85a`.** coredcc master
   `363a85a` (CI green, 49835663212) needs litestl at or past `1bc7694` (litestl PRs 52 and 53); its own gitlink is
   `1bc7694`. UberTopo master `015b0b0` has litestl `20b5e1d`, and forgedcc takes its one litestl from UberTopo's
@@ -333,8 +346,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `a1b0e39` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `4bada63` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles` |
-| UberTopo | `4bada63` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
+| coredcc | `a1b0e39` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `5180129` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles` |
+| UberTopo | `5180129` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
 | litestl | `1091b54` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is `1bc7694`, which it contains |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 

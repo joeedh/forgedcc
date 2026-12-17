@@ -86,8 +86,8 @@
   forgedcc (their plans `2026-12-16-tests-on-a-shared-library`). Both are off by default in a subdirectory.
   - forgedcc turns on `COREDCC_TEST_SHARED` (PR 11). The same two runs from empty: **11.7 GB** (RelWithDebInfo
     9.7 GB, Debug 1.9 GB); PDBs 6.7 GB, executables 0.8 GB. The RelWithDebInfo suite took 26.5 min, not 43.5.
-  - `UT_TESTS_SHARED` waits for UberTopo: its manifest's `file(GENERATE)` fails under Ninja Multi-Config
-    (`docs/tasklist.md`, "For the next UberTopo pin"). UberTopo's 3.9 GB of test PDBs is what's left of the saving.
+  - `UT_TESTS_SHARED` too, from the UberTopo `5180129` pin (it failed under Ninja Multi-Config before): **9.2 GB**
+    (RelWithDebInfo 7.3 GB, Debug 1.9 GB); PDBs 4.6 GB, executables 0.5 GB. The RelWithDebInfo suite took 14.7 min.
 
 ## Claims to falsify
 - C1: `EXCLUDE_FROM_ALL` with a `$<CONFIG:...>` expression works per config in Ninja Multi-Config (CMake 4.3).
