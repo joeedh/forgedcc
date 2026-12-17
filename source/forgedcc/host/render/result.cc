@@ -1,11 +1,19 @@
 /* What forgedcc::render gives back (host/render/result.h): reading its pixels, and its binding. */
 #include "forgedcc/host/render/result.h"
 
+#include "forgedcc/render/output/readable.h"
+#include "forgedcc/render/view.h"
+
 #include "litestl/util/alloc.h"
+
+#include <cstdio>
+#include <cstring>
 
 namespace forgedcc {
 
+using litestl::math::double3;
 using litestl::util::string;
+using litestl::util::Vector;
 namespace lbt = litestl::binding::types;
 
 int32_t RenderResult::idAt(int32_t x, int32_t y) const
@@ -42,6 +50,83 @@ string RenderResult::objectOf(int32_t id) const
   return string();
 }
 
+string RenderResult::idColor(int32_t id) const
+{
+  char text[8];
+  snprintf(text, sizeof(text), "#%06x", id > 0 ? render::output::idColor(uint32_t(id)) : 0u);
+  return string(text);
+}
+
+Vector<string> RenderResult::legend() const
+{
+  Vector<string> lines;
+  if (idPixels.size() != size_t(width) * height || idPixels.size() == 0) {
+    return lines;
+  }
+  int32_t largest = 0;
+  for (int32_t id : idList) {
+    largest = id > largest ? id : largest;
+  }
+  Vector<uint8_t> seen;
+  seen.resize(largest + 1);
+  memset(seen.data(), 0, seen.size());
+  for (uint32_t id : idPixels) {
+    if (id <= uint32_t(largest)) {
+      seen[int(id)] = 1;
+    }
+  }
+  for (int i = 0; i < int(idList.size()); i++) {
+    const int32_t id = idList[i];
+    if (id > 0 && seen[id]) {
+      char head[32];
+      snprintf(head, sizeof(head), " %d ", int(id));
+      lines.append(idColor(id) + head + objectList[i]);
+    }
+  }
+  return lines;
+}
+
+double3 RenderResult::normalAt(int32_t x, int32_t y) const
+{
+  if (x < 0 || y < 0 || x >= width || y >= height || normalPixels.size() != size_t(width) * height * 3) {
+    return double3(0.0, 0.0, 0.0);
+  }
+  const float *n = normalPixels.data() + (size_t(y) * width + x) * 3;
+  return double3(n[0], n[1], n[2]);
+}
+
+double3 RenderResult::positionAt(int32_t x, int32_t y) const
+{
+  const double depth = depthAt(x, y);
+  if (depth <= 0.0 || !hasCamera) {
+    return double3(0.0, 0.0, 0.0);
+  }
+  /* The depth is the distance along the view direction, from the camera's plane (render/shaders/mesh.slang). */
+  render::RenderCamera c;
+  c.projection = orthographic ? render::Projection::Orthographic : render::Projection::Perspective;
+  c.world = render::Mat4d::fromColumns(cameraWorld);
+  c.fovY = fovY;
+  c.orthoHeight = orthoHeight;
+  const render::Ray ray = render::pixelRay(c, uint32_t(width), uint32_t(height), x + 0.5, y + 0.5);
+  const double3 forward = c.world.direction(double3(0.0, 0.0, -1.0));
+  const double along = ray.direction[0] * forward[0] + ray.direction[1] * forward[1] + ray.direction[2] * forward[2];
+  const double t = depth / along;
+  return double3(ray.origin[0] + ray.direction[0] * t, ray.origin[1] + ray.direction[1] * t,
+                 ray.origin[2] + ray.direction[2] * t);
+}
+
+bool RenderResult::hit(int32_t x, int32_t y) const
+{
+  if (idAt(x, y) >= 0) {
+    return idAt(x, y) > 0;
+  }
+  if (depthAt(x, y) >= 0.0) {
+    return depthAt(x, y) > 0.0;
+  }
+  const double3 n = normalAt(x, y);
+  return n[0] != 0.0 || n[1] != 0.0 || n[2] != 0.0;
+}
+
 const lbt::Struct<RenderResult> *RenderResult::defineBindings()
 {
   static lbt::Struct<RenderResult> *st = nullptr;
@@ -74,6 +159,17 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, cameras);
     BIND_STRUCT_MEMBER(st, lightsFrom);
     BIND_STRUCT_MEMBER(st, cameraFrom);
+    BIND_STRUCT_MEMBER(st, cameraEye);
+    BIND_STRUCT_MEMBER(st, cameraTarget);
+    BIND_STRUCT_MEMBER(st, cameraUp);
+    BIND_STRUCT_MEMBER(st, orthographic);
+    BIND_STRUCT_MEMBER(st, fovY);
+    BIND_STRUCT_MEMBER(st, orthoHeight);
+    BIND_STRUCT_MEMBER(st, nearClip);
+    BIND_STRUCT_MEMBER(st, farClip);
+    BIND_STRUCT_MEMBER(st, ev100);
+    BIND_STRUCT_MEMBER(st, depthPngNear);
+    BIND_STRUCT_MEMBER(st, depthPngFar);
     BIND_STRUCT_MEMBER(st, startMs);
     BIND_STRUCT_MEMBER(st, extractMs);
     BIND_STRUCT_MEMBER(st, renderMs);
@@ -87,6 +183,11 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_METHOD(st, depthAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, colorAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, objectOf, MARGS("id"));
+    BIND_STRUCT_METHOD(st, idColor, MARGS("id"));
+    BIND_STRUCT_METHOD(st, legend, MARGS());
+    BIND_STRUCT_METHOD(st, normalAt, MARGS("x", "y"));
+    BIND_STRUCT_METHOD(st, positionAt, MARGS("x", "y"));
+    BIND_STRUCT_METHOD(st, hit, MARGS("x", "y"));
   }
   return st;
 }

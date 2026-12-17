@@ -7,6 +7,7 @@
 #include "coredcc/base/status.h"
 
 #include "litestl/binding/binding.h"
+#include "litestl/math/vector.h"
 #include "litestl/util/string.h"
 #include "litestl/util/vector.h"
 
@@ -47,6 +48,23 @@ struct RenderResult {
   /** Whose camera was used: "scene" or "settings". */
   litestl::util::string cameraFrom;
 
+  /* The camera that was used (from the scene or the settings). cameraTarget is the point on the view axis at the
+   * depth of the scene's centre; cameraUp is the camera's own up. RenderSettings::useCameraOf takes them all. */
+  litestl::math::double3 cameraEye;
+  litestl::math::double3 cameraTarget;
+  litestl::math::double3 cameraUp;
+  bool orthographic = false;
+  /** Vertical, in radians. */
+  double fovY = 0.0;
+  double orthoHeight = 0.0;
+  double nearClip = 0.0;
+  double farClip = 0.0;
+  /** The exposure that was used: the scene camera's EV100, else the settings'. */
+  double ev100 = 0.0;
+  /** The depths of white and black in the depth PNG (RenderSettings::depthPngPath), in scene units; 0 without it. */
+  double depthPngNear = 0.0;
+  double depthPngFar = 0.0;
+
   /* In milliseconds: starting the renderer (the GPU DLLs, the device and its pipelines; 0 after the first render),
    * the extractor (with the scene's evaluation), the renderer (with readback), writing the files, and all of it. */
   double startMs = 0.0;
@@ -65,6 +83,11 @@ struct RenderResult {
   litestl::util::Vector<float> depthPixels;
   /** The picture: RGBA, 8 bits each, sRGB, rows from the top. */
   litestl::util::Vector<uint32_t> displayPixels;
+  /** World normals, three floats a pixel, when RenderSettings::normals asked for them. */
+  litestl::util::Vector<float> normalPixels;
+  /* Not for scripts: the camera's exact frame (column by column), for useCameraOf, and whether there is one. */
+  double cameraWorld[16] = {};
+  bool hasCamera = false;
 
   /** The id table's ids, in the order drawn; objectOf names each one's object. */
   litestl::util::Vector<int32_t> ids() const
@@ -94,6 +117,21 @@ struct RenderResult {
   double colorAt(int32_t x, int32_t y) const;
   /** The object of id @p id as pointer text; "" for an id not in the table. */
   litestl::util::string objectOf(int32_t id) const;
+  /** The color of id @p id in the id colors PNG (RenderSettings::idColorsPath), as "#rrggbb"; it depends only on
+   * the id, and the background (0) is "#000000". */
+  litestl::util::string idColor(int32_t id) const;
+  /** One line for each object in the picture, in the id table's order: its color, its id and its object, as
+   * "#1253f3 1 <object>". Empty when ids weren't made. */
+  litestl::util::Vector<litestl::util::string> legend() const;
+  /** The world normal at pixel (@p x, @p y), unit length; zero for the background, outside the image, or when
+   * normals weren't kept (RenderSettings::normals). */
+  litestl::math::double3 normalAt(int32_t x, int32_t y) const;
+  /** The world position at the pixel's centre, from the depth and the camera, in doubles; zero for the background
+   * (see hit), outside the image, or when depth wasn't made (RenderSettings::depth). */
+  litestl::math::double3 positionAt(int32_t x, int32_t y) const;
+  /** Whether something is drawn at the pixel, from the ids, else the depth, else the normals; false when none of
+   * them was made. */
+  bool hit(int32_t x, int32_t y) const;
 
   static const litestl::binding::types::Struct<RenderResult> *defineBindings();
 };

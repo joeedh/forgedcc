@@ -1,4 +1,5 @@
 #include "forgedcc/render/output/files.h"
+#include "forgedcc/render/output/readable.h"
 
 #include <cstdio>
 #include <cstring>
@@ -147,6 +148,30 @@ Status writeIds(const char *rawPath, const char *pngPath, const gpu::Readback &i
     return writePng(pngPath, ids.width, ids.height, 4, rgba.data());
   }
   return Status();
+}
+
+Status writeIdColors(const char *path, const gpu::Readback &ids)
+{
+  CDCC_TRY(checkFormat(ids, 4, "id"));
+  const size_t n = size_t(ids.width) * ids.height;
+  Vector<uint32_t> values;
+  values.resize(int(n));
+  memcpy(values.data(), ids.data.data(), n * 4);
+  const Vector<uint8_t> rgba = idColorPixels(values.data(), n);
+  return writePng(path, ids.width, ids.height, 4, rgba.data());
+}
+
+Status writeDepthPng(const char *path, const gpu::Readback &depth, float *nearDepth, float *farDepth)
+{
+  CDCC_TRY(checkFormat(depth, 4, "depth"));
+  const size_t n = size_t(depth.width) * depth.height;
+  Vector<float> values;
+  values.resize(int(n));
+  memcpy(values.data(), depth.data.data(), n * 4);
+  const DepthGrey g = depthGrey(values.data(), n);
+  *nearDepth = g.nearDepth;
+  *farDepth = g.farDepth;
+  return writePng(path, depth.width, depth.height, 2, g.pixels.data());
 }
 
 } // namespace forgedcc::render::output

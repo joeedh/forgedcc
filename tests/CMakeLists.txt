@@ -56,6 +56,15 @@ foreach(_case mesh versions objects materials lights reading)
   set_tests_properties(render_extract_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
 
+# The readable outputs (renderer pipeline, stage 2a): id colors and the depth as grey. No GPU.
+add_executable(forgedcc_output_tests render/test_output.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_output_tests PRIVATE forgedcc_render)
+coredcc_target_flags(forgedcc_output_tests)
+foreach(_case id_colors depth_png)
+  forgedcc_add_test(NAME output_${_case} COMMAND forgedcc_output_tests ${_case})
+  set_tests_properties(output_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()
+
 # Image-based lighting's CPU half (C2 step 6): the .hdr reader, the harmonics, fitting and half floats.
 add_executable(forgedcc_environment_tests render/test_environment.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_environment_tests PRIVATE forgedcc_render)
@@ -94,7 +103,7 @@ if(FORGEDCC_GPU)
   target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
-  foreach(_case match mirror dark camera_match camera_fallback picture_off)
+  foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
@@ -155,4 +164,4 @@ endif()
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
-  forgedcc_pipeline_tests)
+  forgedcc_pipeline_tests forgedcc_output_tests)

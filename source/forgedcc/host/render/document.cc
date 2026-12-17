@@ -139,9 +139,47 @@ void settingsCamera(render::RenderWorld &w, const RenderSettings &s)
     const double *from = render::kFrameFrom;
     render::frameAll(&c, w.bounds(), uint32_t(s.width), uint32_t(s.height), render::double3(from[0], from[1], from[2]));
   }
+  else if (s.hasExactCamera && s.eye == s.exactEye && s.target == s.exactTarget && s.up == s.exactUp) {
+    c.world = render::Mat4d::fromColumns(s.exactCamera);
+  }
   else {
     c.world = render::lookAt(s.eye, s.target, s.up);
   }
+}
+
+/* The camera @p w was drawn with, into @p r (RenderResult, "The camera that was used"). */
+void describeCamera(const render::RenderWorld &w, double ev100, RenderResult *r)
+{
+  const render::RenderCamera &c = w.camera;
+  const render::Mat4d &m = c.world;
+  const render::double3 eye(m.at(0, 3), m.at(1, 3), m.at(2, 3));
+  const render::double3 forward = m.direction(render::double3(0.0, 0.0, -1.0));
+  render::double3 centre(0.0, 0.0, 0.0);
+  const render::Bounds3d b = w.bounds();
+  if (!b.empty()) {
+    for (int i = 0; i < 3; i++) {
+      centre[i] = (b.min[i] + b.max[i]) * 0.5;
+    }
+  }
+  double along = 0.0;
+  for (int i = 0; i < 3; i++) {
+    along += (centre[i] - eye[i]) * forward[i];
+  }
+  along = std::fmax(along, c.nearClip); /* a centre behind the camera still gives a target in front */
+  r->cameraEye = eye;
+  r->cameraTarget = render::double3(eye[0] + forward[0] * along, eye[1] + forward[1] * along,
+                                    eye[2] + forward[2] * along);
+  r->cameraUp = render::double3(m.at(0, 1), m.at(1, 1), m.at(2, 1));
+  r->orthographic = c.projection == render::Projection::Orthographic;
+  r->fovY = c.fovY;
+  r->orthoHeight = c.orthoHeight;
+  r->nearClip = c.nearClip;
+  r->farClip = c.farClip;
+  r->ev100 = ev100;
+  for (int i = 0; i < 16; i++) {
+    r->cameraWorld[i] = m.m[i];
+  }
+  r->hasCamera = true;
 }
 
 /*
@@ -223,7 +261,7 @@ string objectText(coredcc::Context &ctx, coredcc::BlockHandle h)
   return string(coredcc::formatRef(ctx.runtime(), *pointer.tryPointer()).c_str());
 }
 
-Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out)
+Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out, RenderResult *r)
 {
   namespace o = render::output;
   if (s.displayPath.size() > 0) {
@@ -237,6 +275,15 @@ Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out)
   }
   if (s.idPath.size() > 0 || s.idPngPath.size() > 0) {
     CDCC_TRY(o::writeIds(s.idPath.c_str(), s.idPngPath.c_str(), out.id));
+  }
+  if (s.idColorsPath.size() > 0) {
+    CDCC_TRY(o::writeIdColors(s.idColorsPath.c_str(), out.id));
+  }
+  if (s.depthPngPath.size() > 0) {
+    float nearDepth = 0.0f, farDepth = 0.0f;
+    CDCC_TRY(o::writeDepthPng(s.depthPngPath.c_str(), out.depth, &nearDepth, &farDepth));
+    r->depthPngNear = nearDepth;
+    r->depthPngFar = farDepth;
   }
   return Status();
 }
@@ -352,7 +399,8 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   }
 
   const auto written = std::chrono::steady_clock::now();
-  r.status = writeFiles(settings, out);
+  describeCamera(st->world, ev100, &r);
+  r.status = writeFiles(settings, out, &r);
   r.writeMs = millisecondsSince(written);
 
   r.width = settings.width;
@@ -394,6 +442,15 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   if (fs.outputs.depth) {
     r.depthPixels.resize(int(out.depth.data.size() / 4));
     memcpy(r.depthPixels.data(), out.depth.data.data(), out.depth.data.size());
+  }
+  if (settings.normals) {
+    const size_t n = out.normal.data.size() / 8;
+    r.normalPixels.resize(int(n * 3));
+    for (size_t i = 0; i < n * 3; i++) {
+      uint16_t h;
+      memcpy(&h, &out.normal.data[int((i / 3) * 8 + (i % 3) * 2)], 2);
+      r.normalPixels[int(i)] = render::output::halfToFloat(h);
+    }
   }
   if (fs.picture) {
     r.displayPixels.resize(int(out.display.data.size() / 4));

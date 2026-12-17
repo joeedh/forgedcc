@@ -14,7 +14,7 @@ import {Session, type Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
 
-import {addon, gpu, ok, open, renderer, rendered, settings, shaders} from './support.ts'
+import {addon, gpu, hostOf, ok, open, renderer, rendered, settings, shaders, values} from './support.ts'
 
 test('one image: coredcc and forgedcc bindings in one addon', () => {
   assert.equal(addon.kind, 'napi')
@@ -258,4 +258,70 @@ test("render: the kit's blocks and boxes saved and loaded draw the same", {skip:
   assert.ok(reddish > 20, `the red box is drawn red: ${reddish} reddish pixels`)
   const sky = before.colorAt(1, 1)
   assert.ok(((sky >>> 16) & 0xff) > 60 && ((sky >>> 16) & 0xff) > (sky & 0xff), `a blue sky, not black: ${sky.toString(16)}`)
+})
+
+/* Renderer pipeline, stage 2a (docs/rendering.md): what a script can read. The id colors and their legend, the
+ * depth as a grey PNG, normals and positions by pixel, and the camera that was used, taken for a second render. */
+test('render: readable data, and the same camera again', {skip: gpu}, () => {
+  using session = open()
+  const host = hostOf(session.ctx)
+  ok(fd.addBoxAt(host, 'a', 1, 0, 0, 0))
+  ok(fd.addBoxAt(host, 'b', 1, 2, 0, 0))
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-readable-'))
+  using s = settings(128, 96)
+  s.depth = true
+  s.normals = true
+  s.idColorsPath = join(dir, 'ids.png')
+  s.depthPngPath = join(dir, 'depth.png')
+  using r = rendered(renderer()(host, s))
+
+  /* The legend: each object in the picture, as its color, its id and its object. */
+  const ids = Array.from(r.ids())
+  assert.deepEqual(ids, [1, 2])
+  assert.deepEqual(Array.from(r.legend()), ids.map((id) => `${r.idColor(id)} ${id} ${r.objectOf(id)}`))
+  assert.equal(r.idColor(0), '#000000')
+  assert.equal(r.idColor(1), '#1253f3')
+  for (const path of [s.idColorsPath, s.depthPngPath]) {
+    assert.deepEqual(Array.from(readFileSync(path).subarray(1, 4)), [0x50, 0x4e, 0x47], path)
+  }
+
+  /* A pixel of box a, and the background. */
+  let at: [number, number] | undefined
+  for (let i = 0; i < r.width * r.height && !at; i++) {
+    if (r.idAt(i % r.width, Math.floor(i / r.width)) === 1) at = [i % r.width, Math.floor(i / r.width)]
+  }
+  assert.ok(at, 'box a is in the picture')
+  const [x, y] = at
+  assert.ok(r.hit(x, y) && !r.hit(0, 0))
+  assert.ok(r.depthPngNear > 0 && r.depthPngNear <= r.depthAt(x, y) && r.depthAt(x, y) <= r.depthPngFar)
+  {
+    const [n, p, none] = [r.normalAt(x, y), r.positionAt(x, y), r.positionAt(0, 0)].map((v) => values(v))
+    assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-3, `a unit normal: ${n}`)
+    assert.ok(p.every((v) => v > -1e-3 && v < 1 + 1e-3), `on box a: ${p}`)
+    assert.deepEqual(none, [0, 0, 0])
+  }
+
+  /* The camera that was used, taken by a second render: the same pixels. */
+  {
+    const [eye, up] = [r.cameraEye, r.cameraUp].map((v) => values(v))
+    assert.equal(eye.length, 3)
+    assert.ok(Math.abs(Math.hypot(...up) - 1) < 1e-9, `a unit up: ${up}`)
+  }
+  assert.ok(!r.orthographic && r.fovY === 0.8 && r.nearClip > 0 && r.farClip > r.nearClip && r.ev100 === 15)
+  using again = settings(128, 96)
+  ok(again.useCameraOf(r))
+  assert.ok(!again.frameAll && again.cameraFrom === 'settings')
+  using r2 = rendered(renderer()(host, again))
+  let differing = 0
+  for (let i = 0; i < r.width * r.height; i++) {
+    const [px, py] = [i % r.width, Math.floor(i / r.width)]
+    if (r.colorAt(px, py) !== r2.colorAt(px, py) || r.idAt(px, py) !== r2.idAt(px, py)) differing++
+  }
+  assert.equal(differing, 0, 'pixels that differ with the same camera')
+  const keep = process.env.FORGEDCC_RENDER_OUT
+  if (keep) {
+    copyFileSync(s.idColorsPath, join(keep, 'render-id-colors.png'))
+    copyFileSync(s.depthPngPath, join(keep, 'render-depth.png'))
+  }
+  rmSync(dir, {recursive: true, force: true})
 })

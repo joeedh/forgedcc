@@ -12,6 +12,10 @@
  * - dark: a point light alone at the daylight exposure gives an almost black picture, and a warning saying so.
  * - picture_off: `picture` false with ids runs the prepass alone: no colors, the ids of a render with the picture, and
  *   no exposure warning under the scene's lights; a picture file without the picture is refused.
+ * - position: for 200 pixels on a box 1 m away and on one 1 km away, positionAt is on the box's face within 1e-5 of
+ *   the distance; the background has no hit and a zero position (renderer pipeline, stage 2a).
+ * - camera_again: a framed render, then one with useCameraOf, are byte-identical; the same with a scene camera of
+ *   EV100 9 and the scene's light (stage 2a).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -359,6 +363,140 @@ void testPictureOff()
         strstr(refused.status.message(), "A picture file was asked for, but `picture` is false.") != nullptr);
 }
 
+/* A box from the origin to @p size, seen from @p eye: 200 of its pixels, and the background's. */
+void checkPositions(const char *what, double size, const double eye[3], const double target[3], double fovY,
+                    double farClip)
+{
+  Host h;
+  if (!checkOk(addBoxAt(h, "box", size, 0.0, 0.0, 0.0), "a box")) {
+    return;
+  }
+  /* 256 pixels: D3D12 snaps vertices to 1/256 of a pixel, which moves the depth by that much of its slope across
+   * a pixel. At 64 pixels that alone is 1e-5 of the distance on the near box. */
+  const int n = 256;
+  RenderSettings s = framed(n, n);
+  s.picture = false;
+  s.ids = true;
+  s.depth = true;
+  s.fovY = fovY;
+  s.farClip = farClip;
+  s.lookFrom(eye[0], eye[1], eye[2], target[0], target[1], target[2]);
+  RenderResult r = renderDocument(h, s);
+  printWarnings(r);
+  if (!checkOk(r.status, what)) {
+    return;
+  }
+  int hits = 0, background = 0;
+  for (int i = 0; i < n * n; i++) {
+    const int x = i % n, y = i / n;
+    const litestl::math::double3 p = r.positionAt(x, y);
+    hits += r.hit(x, y) ? 1 : 0;
+    background += !r.hit(x, y) && p[0] == 0.0 && p[1] == 0.0 && p[2] == 0.0 && r.idAt(x, y) == 0 ? 1 : 0;
+  }
+  CHECK(hits >= 200 && background > 0 && hits + background == n * n);
+  const int step = std::max(1, hits / 200);
+  int checked = 0, seen = 0;
+  double worst = 0.0;
+  for (int i = 0; i < n * n && checked < 200; i++) {
+    const int x = i % n, y = i / n;
+    if (!r.hit(x, y) || seen++ % step != 0) {
+      continue;
+    }
+    /* The face y = 0, within the box's square there. */
+    const litestl::math::double3 p = r.positionAt(x, y);
+    const double distance = std::sqrt((p[0] - eye[0]) * (p[0] - eye[0]) + (p[1] - eye[1]) * (p[1] - eye[1]) +
+                                      (p[2] - eye[2]) * (p[2] - eye[2]));
+    const double off = std::fabs(p[1]) / distance;
+    const double slack = 1e-5 * distance;
+    worst = std::max(worst, off);
+    CHECK(off <= 1e-5 && p[0] >= -slack && p[0] <= size + slack && p[2] >= -slack && p[2] <= size + slack);
+    checked++;
+  }
+  printf("%s: %d pixels hit, %d checked; the farthest off the face, %.3g of the distance; %d background\n", what,
+         hits, checked, worst, background);
+  CHECK(checked == 200);
+}
+
+void testPosition()
+{
+  const double nearEye[3] = {0.2, -1.0, 0.9}, nearTarget[3] = {0.5, 0.0, 0.5};
+  checkPositions("a box 1 m away", 1.0, nearEye, nearTarget, 1.2, 1000.0);
+  const double farEye[3] = {150.0, -1000.0, 260.0}, farTarget[3] = {200.0, 0.0, 200.0};
+  checkPositions("a box 1 km away", 400.0, farEye, farTarget, 0.8, 5000.0);
+}
+
+/* Whether @p a and @p b have the same pixels, byte for byte, in every output they have. */
+bool samePixels(const RenderResult &a, const RenderResult &b)
+{
+  auto same = [](const auto &x, const auto &y) {
+    return x.size() == y.size() && (x.size() == 0 || memcmp(x.data(), y.data(), x.size() * sizeof(x[0])) == 0);
+  };
+  return same(a.displayPixels, b.displayPixels) && same(a.idPixels, b.idPixels) &&
+         same(a.depthPixels, b.depthPixels) && same(a.normalPixels, b.normalPixels) && a.displayPixels.size() > 0;
+}
+
+void testCameraAgain()
+{
+  {
+    Host h;
+    if (!checkOk(addBoxAt(h, "box", 1.0, 0.0, 0.0, 0.0), "a box") ||
+        !checkOk(addBoxAt(h, "far", 0.5, 3.0, 1.0, 0.2), "a second box"))
+    {
+      return;
+    }
+    RenderSettings s = framed(96, 64);
+    s.ids = s.depth = s.normals = true;
+    RenderResult a = renderDocument(h, s);
+    RenderSettings again = framed(96, 64);
+    again.ids = again.depth = again.normals = true;
+    if (!checkOk(a.status, "framed") || !checkOk(again.useCameraOf(a), "useCameraOf")) {
+      return;
+    }
+    RenderResult b = renderDocument(h, again);
+    /* The same eye, target and up without the exact frame: only printed, as lookAt may or may not match. */
+    again.hasExactCamera = false;
+    RenderResult c = renderDocument(h, again);
+    if (!checkOk(b.status, "with useCameraOf") || !checkOk(c.status, "from eye, target and up")) {
+      return;
+    }
+    printf("framed, then with its camera: %s; from its eye, target and up alone: %s, colors %d of 255 apart\n",
+           samePixels(a, b) ? "the same" : "different", samePixels(a, c) ? "the same" : "different",
+           largestDifference(a, c));
+    CHECK(samePixels(a, b));
+    CHECK(strcmp(b.cameraFrom.c_str(), "settings") == 0 && !again.frameAll);
+  }
+  Host h;
+  if (!checkOk(addBoxAt(h, "box", 1.0, 0.0, 0.0, 0.0), "a box") ||
+      !run(h, "render.light.newObject(name='Bulb' kind='point' location=(2.0, -2.0, 2.0))") ||
+      !run(h, "render.camera.newObject(name='Cam' location=(4.0, -5.0, 3.0))") || !lookAt(h, "Cam", 0.5, 0.5, 0.5))
+  {
+    return;
+  }
+  checkOk(coredcc::setValueUndo(h.context(), "cameras[\"Cam\"].exposure", coredcc::PropValue::ofFloat(9.0)),
+          "EV100 9");
+  RenderSettings s = framed(96, 64);
+  s.ids = true;
+  RenderResult a = renderDocument(h, s);
+  printWarnings(a);
+  RenderSettings again = framed(96, 64);
+  again.ids = true;
+  if (!checkOk(a.status, "from the scene's camera") || !checkOk(again.useCameraOf(a), "useCameraOf")) {
+    return;
+  }
+  RenderResult b = renderDocument(h, again);
+  if (!checkOk(b.status, "with useCameraOf")) {
+    return;
+  }
+  printf("the scene's camera at EV100 %g, then its copy at EV100 %g (camera from the %s, lights from the %s): %s\n",
+         a.ev100, b.ev100, b.cameraFrom.c_str(), b.lightsFrom.c_str(), samePixels(a, b) ? "the same" : "different");
+  CHECK(strcmp(a.cameraFrom.c_str(), "scene") == 0 && strcmp(b.cameraFrom.c_str(), "settings") == 0);
+  CHECK(strcmp(b.lightsFrom.c_str(), "scene") == 0 && a.ev100 == 9.0 && b.ev100 == 9.0);
+  CHECK(samePixels(a, b) && channel(a.colorAt(48, 32), 0) > 20);
+  RenderResult failed;
+  failed.status = Status::error(coredcc::StatusCode::Internal, "a failed render");
+  CHECK(again.useCameraOf(failed).code() == coredcc::StatusCode::FailedPrecondition);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -398,8 +536,15 @@ int main(int argc, char **argv)
   else if (strcmp(which, "picture_off") == 0) {
     testPictureOff();
   }
+  else if (strcmp(which, "position") == 0) {
+    testPosition();
+  }
+  else if (strcmp(which, "camera_again") == 0) {
+    testCameraAgain();
+  }
   else {
-    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off warp|hardware\n");
+    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again "
+           "warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
