@@ -17,6 +17,25 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C5 | [The renderer's pipeline](plans/2026-12-17-renderer-pipeline.md): passes, effects, lights, accumulated frames | §8 | C2 to C4; scattering waits for C4b | the owner approved the high-level design (2026-12-17); the [implementation plan](plans/2026-12-17-renderer-pipeline-implementation.md) is at draft 2, pressure-tested (2026-12-17), with ten experiments left ("Before building"). **Stage 1 built** (2026-12-17, branch `renderer-build`): the frame as a planned list of passes, the target pool (68 instead of 92 bytes a pixel), `picture` and `passes()`; pictures byte for byte the same, WARP about 3% faster; its outcome is in the plan. The owner approved the plan's two main differences from the design (2026-12-17): the ratio for highlights only, and point light shadow cubes fitted to the casters. **Stage 2a built** (2026-12-17, branch `renderer-2a`): id colors and their legend, the depth as a grey PNG, normals and positions by pixel, the camera used and `useCameraOf`; the frame untouched, its pictures byte for byte the same; the guide [`rendering.md`](rendering.md); its outcome is in the plan. **Stage 2b built** (2026-12-17, branch `renderer-2b`): named views and `frameOn`, hiding, sheets (`renderSheet`), back faces marked by a pass of their own, and `lookAt`'s fix. B1 found that no depth bias clears T-junction cracks, so marks are drawn only in whole 2×2 squares, the plan's own fallback; default pictures byte for byte the same; its outcome is in the plan. **Stage 3a built** (2026-12-18, branch `renderer-3a`): B2 chose a specialization constant for the plain and full versions (+1% at most, against +42% for run-time switches); every program defines `litAt` on one lighting struct, and pipelines are found by `ProgramKey`; ambient occlusion (`ao.on`, `ao.radius`, `ao.strength`), GTAO at half size; pictures with AO off byte for byte the same; its outcome is in the plan |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with a path.ux fix still open: [path.ux#30](https://github.com/joeedh/path.ux/pull/30); not a design task ("Visual design" below) |
 
+## coredcc `994f78e`, UberTopo `665da5a` (pinned 2026-12-18, the masters, for `face`)
+- coredcc `a1b0e39` to `994f78e` (27 commits), for renderer stage 3b:
+  - `c5b229e`: the render-geometry role `face` (`GeometryRole::Face`): one float per vertex, whole numbers from 0, fill
+    −1, at most 16,777,215 (`kGeometryMaxFace`). `GeometryBuffers` refuses other values; it doesn't check that a
+    triangle's three vertices agree, so forgedcc's source must.
+  - `fda73b4`: `ElementsDelta` and `ObjectChanges` pin the blocks their undo needs.
+  - `2eb7664`: `core.customProperty.edit` changes a definition in place.
+  - `0d8acf1` to `994f78e`: script commands that fold (`folds`, `lastCommand().folded`).
+  - `4e591cc`: the script suites are bundled by the native esbuild.
+  - The rest are docs.
+- UberTopo `5180129` to `665da5a` (2 commits, docs only): `host-requests.md`, what forgedcc has asked UberTopo for.
+  Its `UBERTOPO_COREDCC_TAG` is still `a1b0e39`, which `994f78e` contains. litestl (`1091b54`) unchanged.
+- CI when pinned: coredcc's `994f78e` and UberTopo's `665da5a` green.
+- Checked, on the existing `build/native-clang`, 2 jobs:
+  - S3 native-clang-release: 601 of 601 on the first run, no first-pass failure hidden by the retry, FP passed,
+    coredcc's own litestl uninitialized and its submodule clean; build 15.0 min, 26.4 min in all.
+  - native-msvc RelWithDebInfo: `forgedcc_napi` and the host, renderkit, extract and network tests build; the only
+    `warning C` is litestl's C4068 in `math/predicates/expansion.h`.
+
 ## UberTopo `5180129` (pinned 2026-12-17, `UT_TESTS_SHARED`)
 - UberTopo `4bada63` to `5180129` (1 commit): one shared-library manifest per config
   (`ut_shared_manifest_$<CONFIG>.json` in UberTopo's tests build folder), asked in "For the next UberTopo pin".
@@ -347,8 +366,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `a1b0e39` | master | equals UberTopo's `UBERTOPO_COREDCC_TAG` at `5180129` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles` |
-| UberTopo | `5180129` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
+| coredcc | `994f78e` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (`a1b0e39`) at `665da5a` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold |
+| UberTopo | `665da5a` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load |
 | litestl | `1091b54` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is `1bc7694`, which it contains |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
