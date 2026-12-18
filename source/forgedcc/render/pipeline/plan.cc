@@ -187,8 +187,9 @@ Status checkPasses(std::span<const PassDesc> passes, std::span<const TargetDesc>
         if (strcmp(u.target, name) != 0) {
           continue;
         }
-        if (writes(u.kind) && isPrepassTarget(name) && strcmp(passes[i].name, "prepass") != 0) {
-          return fail(StatusCode::Internal, "The pass '%s' writes '%s', which only the prepass may.", passes[i].name,
+        const bool aPrepass = strcmp(passes[i].name, "prepass") == 0 || strcmp(passes[i].name, "prepass_faces") == 0;
+        if (writes(u.kind) && isPrepassTarget(name) && !aPrepass) {
+          return fail(StatusCode::Internal, "The pass '%s' writes '%s', which only a prepass may.", passes[i].name,
                       name);
         }
         if (makes(u.kind)) {

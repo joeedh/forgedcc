@@ -41,6 +41,8 @@ struct FrameInfo {
   bool backFaces = false;
   /** AO is on: the passes `ao` and `ao_blur` run, and the main pass reads it (stage 3a). */
   bool ao = false;
+  /** Face numbers are drawn: `prepass_faces` runs instead of `prepass` and makes `face` too (stage 3b). */
+  bool faces = false;
 };
 
 enum class PassRate { Once, PerSample };

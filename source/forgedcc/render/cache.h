@@ -32,8 +32,8 @@
 namespace forgedcc::render {
 
 /** The passes a list is drawn in, each with a render bundle of its own. */
-enum class PassKind : int32_t { Shadow, Prepass, Main, MainMsaa, BackFaces };
-constexpr int kPassKinds = 5;
+enum class PassKind : int32_t { Shadow, Prepass, Main, MainMsaa, BackFaces, PrepassFaces };
+constexpr int kPassKinds = 6;
 
 /** What one sync() wrote. */
 struct SyncCounts {
@@ -53,6 +53,10 @@ public:
     WGPUBuffer positions = nullptr;
     WGPUBuffer normals = nullptr;
     WGPUBuffer indices = nullptr;
+    /** The face numbers, a float a vertex, -1 for a mesh without them: made in the first frame that needs them
+     * (stage 3b), written again when the mesh's version moved, and kept. */
+    WGPUBuffer faces = nullptr;
+    uint64_t facesVersion = 0;
     uint32_t indexCount = 0;
     uint32_t vertexCapacity = 0;
     uint32_t indexCapacity = 0;
@@ -97,7 +101,7 @@ public:
    * keys the lists.
    */
   coredcc::Status sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
-                       const Layouts &layouts, SyncCounts *counts);
+                       const Layouts &layouts, SyncCounts *counts, bool faces = false);
 
   /** A mesh's buffers after sync(); null for an unknown id. */
   const MeshBuffers *mesh(uint64_t id) const;
@@ -129,6 +133,8 @@ private:
   WGPUBuffer makeBuffer(const char *label, WGPUBufferUsage usage, uint64_t bytes);
   void write(WGPUBuffer buffer, uint64_t offset, const void *data, uint64_t bytes, SyncCounts *counts);
   coredcc::Status syncMeshes(const RenderWorld &world, SyncCounts *counts);
+  /* The face buffers of meshes whose numbers aren't on the GPU yet for their version. */
+  void syncFaces(const RenderWorld &world, SyncCounts *counts);
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                               SyncCounts *counts);
   coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);

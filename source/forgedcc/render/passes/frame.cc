@@ -44,6 +44,16 @@ bool ao(const FrameInfo &i)
   return i.picture && i.ao;
 }
 
+bool faces(const FrameInfo &i)
+{
+  return i.faces;
+}
+
+bool noFaces(const FrameInfo &i)
+{
+  return !i.faces;
+}
+
 } // namespace
 
 Vector<TargetDesc> Renderer::frameTargets()
@@ -54,6 +64,7 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"depth", kLinearDepthFormat});
   t.append({"normal", kHdrFormat});
   t.append({"id", kIdFormat});
+  t.append({"face", kFaceFormat});
   t.append({"back_mask", kMaskFormat});
   t.append({"ao_raw", kAoFormat, 2});
   t.append({"ao", kAoFormat, 2, false, false});
@@ -79,13 +90,25 @@ Vector<PassDesc> Renderer::framePasses()
 
   PassDesc prepass;
   prepass.name = "prepass";
-  prepass.uses = {{"prepass_depth", UseKind::Makes},
-                  {"depth", UseKind::Makes},
-                  {"normal", UseKind::Makes},
-                  {"id", UseKind::Makes}};
+  prepass.uses = {{"prepass_depth", UseKind::Makes, noFaces},
+                  {"depth", UseKind::Makes, noFaces},
+                  {"normal", UseKind::Makes, noFaces},
+                  {"id", UseKind::Makes, noFaces}};
+  prepass.on = noFaces;
   prepass.encode = encodePrepass;
   prepass.bundles = true;
   p.append(prepass);
+
+  /* Stage 3b: the same, with each pixel's face number too. Its own vertex shader reads a third buffer. */
+  PassDesc prepassFaces = prepass;
+  prepassFaces.name = "prepass_faces";
+  for (PassUse &u : prepassFaces.uses) {
+    u.when = faces;
+  }
+  prepassFaces.uses.append({"face", UseKind::Makes, faces});
+  prepassFaces.on = faces;
+  prepassFaces.encode = encodePrepassFaces;
+  p.append(prepassFaces);
 
   /* Stage 2b: where a back face is nearer than every front face. The prepass's depth is its attachment. */
   PassDesc back;
@@ -141,7 +164,7 @@ Vector<const char *> Renderer::outputNames(const OutputSet &o)
   Vector<const char *> names;
   const std::pair<bool, const char *> all[] = {
       {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"},
-      {o.backMask, "back_mask"}, {o.ao, "ao"}};
+      {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}};
   for (const auto &[asked, name] : all) {
     if (asked) {
       names.append(name);

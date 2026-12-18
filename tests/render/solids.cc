@@ -53,6 +53,7 @@ RenderMesh meshOf(uint64_t id, const std::vector<Polygon> &polys, V3 centre, int
       for (double c : {n.x / len, n.y / len, n.z / len}) {
         m.normals.append(float(c));
       }
+      m.faces.append(float(f));
     }
     for (uint32_t i = 1; i + 1 < p.size(); i++) {
       for (uint32_t k : {base, base + i, base + i + 1}) {

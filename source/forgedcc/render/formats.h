@@ -14,6 +14,8 @@ constexpr WGPUTextureFormat kDepthFormat = WGPUTextureFormat_Depth32Float;
 constexpr WGPUTextureFormat kDisplayFormat = WGPUTextureFormat_RGBA8Unorm;
 constexpr WGPUTextureFormat kLinearDepthFormat = WGPUTextureFormat_R32Float;
 constexpr WGPUTextureFormat kIdFormat = WGPUTextureFormat_R32Uint;
+/* The face number plus 1, 0 for none (stage 3b). */
+constexpr WGPUTextureFormat kFaceFormat = WGPUTextureFormat_R32Uint;
 /** The back-face mask (renderer pipeline, stage 2b): 1 where a back face is the nearest surface. */
 constexpr WGPUTextureFormat kMaskFormat = WGPUTextureFormat_R8Uint;
 /** AO and the linear depth it belongs to, at half size (stage 3a). */

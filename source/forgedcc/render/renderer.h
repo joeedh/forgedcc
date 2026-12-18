@@ -68,6 +68,8 @@ struct OutputSet {
   bool backMask = false;
   /** `rg32float` at half size (rounded up): AO in red, the linear depth it belongs to in green; needs ao.on. */
   bool ao = false;
+  /** `r32uint`: each pixel's face number plus 1, 0 for none or the background (stage 3b). */
+  bool face = false;
 };
 
 /** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
@@ -183,6 +185,8 @@ struct FrameOutputs {
   gpu::Readback backMask;
   /** `rg32float`: AO and its depth at half size, when asked for. */
   gpu::Readback ao;
+  /** `r32uint`: the face number plus 1, when asked for. */
+  gpu::Readback face;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
@@ -257,6 +261,8 @@ private:
   /* The passes (passes/). */
   static void encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodePrepassFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeAnyPrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool faces);
   static void encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeBackFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
@@ -300,6 +306,7 @@ private:
   gpu::ReadbackRing ring_;
   int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
   int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1, backFacePipeline_ = -1, postMarkedPipeline_ = -1;
+  int prepassFacesPipeline_ = -1;
   int aoPipeline_ = -1, aoBlurPipeline_ = -1;
   /*
    * Material programs, found by their source, from 1 (0 is the fixed material's). One not compiled yet has no

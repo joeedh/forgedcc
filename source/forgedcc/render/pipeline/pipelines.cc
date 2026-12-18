@@ -170,6 +170,33 @@ void Renderer::makePipelines()
   desc.fragment = &frag;
   prepassPipeline_ = pipelines_.addRender(desc);
 
+  /* The prepass with faces (stage 3b): a third buffer, a float a vertex, and a fourth target. */
+  WGPUVertexAttribute faceAttribute = WGPU_VERTEX_ATTRIBUTE_INIT;
+  faceAttribute.format = WGPUVertexFormat_Float32;
+  faceAttribute.shaderLocation = 2;
+  WGPUVertexBufferLayout withFaces[3] = {buffers[0], buffers[1], WGPU_VERTEX_BUFFER_LAYOUT_INIT};
+  withFaces[2].stepMode = WGPUVertexStepMode_Vertex;
+  withFaces[2].arrayStride = 4;
+  withFaces[2].attributeCount = 1;
+  withFaces[2].attributes = &faceAttribute;
+  WGPUColorTargetState facesTargets[4] = {prepassTargets[0], prepassTargets[1], prepassTargets[2],
+                                          WGPU_COLOR_TARGET_STATE_INIT};
+  facesTargets[3].format = kFaceFormat;
+  desc.label = {"prepass with faces", WGPU_STRLEN};
+  desc.vertex.entryPoint = {"meshFaceVertex", WGPU_STRLEN};
+  desc.vertex.bufferCount = 3;
+  desc.vertex.buffers = withFaces;
+  frag.entryPoint = {"prepassFacesFragment", WGPU_STRLEN};
+  frag.targetCount = 4;
+  frag.targets = facesTargets;
+  prepassFacesPipeline_ = pipelines_.addRender(desc);
+  desc.vertex.entryPoint = {"meshVertex", WGPU_STRLEN};
+  desc.vertex.bufferCount = 2;
+  desc.vertex.buffers = buffers;
+  frag.entryPoint = {"prepassFragment", WGPU_STRLEN};
+  frag.targetCount = 3;
+  frag.targets = prepassTargets;
+
   /* Back faces (stage 2b): front faces culled, tested against the prepass's depth without writing it, and pushed
    * away from the camera by the tuned bias so that the edges of closed solids stay unmarked (experiment B1). */
   WGPUDepthStencilState backDepth = depth;
@@ -260,7 +287,7 @@ Status Renderer::pipelinesReady(double seconds)
   if (!s.ok()) {
     return s;
   }
-  for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
+  for (int i : {shadowPipeline_, prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
                 postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
