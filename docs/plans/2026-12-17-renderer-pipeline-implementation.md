@@ -879,7 +879,14 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
     state B2 also saw, and the budget came from the prototype's 6.6 and 23 ms, measured in the fast one. In
     proportion, AO adds 21–25% to the frame; it was not measured in the fast state.
   - The default frame plans the two AO passes away and runs today's main pass with the plain version.
-- **Checks:** TODO_CHECKS
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`): 595 of 595 passed at the first run, with no retry;
+  coredcc's own `extern/litestl` stayed uninitialized, and coredcc's submodule was clean afterwards.
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, the render, network, pipeline, scene, view, GPU and host
+  tests, the dump and the times build with no `warning C` from forgedcc's files. The only warnings are litestl's C4068
+  (`math/predicates/expansion.h`). `render_ao_*`, `network_versions` and `pipeline_*` pass in that build too.
+- **Docs:** `docs/rendering.md` ("Ambient occlusion", `ao.*`, `aoRadius`), `CLAUDE.md`'s "Layout", the C5 row of
+  `docs/tasklist.md`, `docs/index.md`, two entries in `docs/debugging.md`, and the comments of `network/compile.h` and
+  `world.h`.
 
 ## Stage 3b: faces, lines, and the two presets
 
