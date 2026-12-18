@@ -74,6 +74,8 @@ export interface RenderSettings extends Disposable {
   view: string
   frameOn: string
   backFaces: string
+  environmentIntensity: number
+  ao: {on: boolean; radius: number; strength: number}
   hide(object: string): void
   isolate(object: string): void
   showAll(): void
@@ -126,6 +128,7 @@ export interface RenderResult extends Disposable {
   depthPngNear: number
   depthPngFar: number
   backFacePixels: number
+  aoRadius: number
   tileAt(x: number, y: number): string
   warningCount(): number
   warning(i: number): string
