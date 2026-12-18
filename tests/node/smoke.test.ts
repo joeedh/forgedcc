@@ -14,7 +14,7 @@ import {Session, type Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
 
-import {addon, gpu, hostOf, ok, open, renderer, rendered, settings, shaders, values} from './support.ts'
+import {addon, gpu, hostOf, ok, open, renderer, rendered, settings, shaders, sheetRenderer, values} from './support.ts'
 
 test('one image: coredcc and forgedcc bindings in one addon', () => {
   assert.equal(addon.kind, 'napi')
@@ -324,4 +324,41 @@ test('render: readable data, and the same camera again', {skip: gpu}, () => {
     copyFileSync(s.depthPngPath, join(keep, 'render-depth.png'))
   }
   rmSync(dir, {recursive: true, force: true})
+})
+
+test('render: a named view, hiding, back faces and a sheet', {skip: gpu}, () => {
+  using session = open()
+  const host = hostOf(session.ctx)
+  ok(fd.addBoxAt(host, 'a', 1, 0, 0, 0))
+  ok(fd.addBoxAt(host, 'b', 1, 2, 0, 0))
+  using s = settings(96, 64)
+  s.view = 'top'
+  using top = rendered(renderer()(host, s))
+  assert.ok(top.orthographic)
+  assert.deepEqual(Array.from(top.ids()), [1, 2])
+  /* From the top, +x is to the right: box a on the left. */
+  const row = Math.floor(top.height / 2)
+  assert.ok(top.idAt(Math.floor(top.width * 0.3), row) === 1 && top.idAt(Math.floor(top.width * 0.7), row) === 2)
+
+  s.hide(top.objectOf(2))
+  using hidden = rendered(renderer()(host, s))
+  assert.deepEqual(Array.from(hidden.ids()), [1])
+  s.showAll()
+  s.frameOn = top.objectOf(2)
+  s.backFaces = 'marked'
+  using framed = rendered(renderer()(host, s))
+  assert.equal(framed.idAt(Math.floor(framed.width / 2), row), 2)
+  assert.equal(framed.backFacePixels, 0)
+
+  s.frameOn = ''
+  using sheet = rendered(sheetRenderer()(host, s, 'front, top'))
+  assert.ok(sheet.width === 2 * 96 && sheet.height === 64)
+  assert.ok(sheet.tileAt(10, 10) === 'front' && sheet.tileAt(96 + 10, 10) === 'top')
+  using again = settings(96, 64)
+  using refused = again.useCameraOf(sheet)
+  assert.equal(refused.message(), 'This result is a sheet of 2 views. Render one view to use its camera.')
+
+  s.view = 'side'
+  using wrong = renderer()(host, s)
+  assert.ok(!wrong.status.ok() && /front, back, left, right, top, bottom or iso/.test(wrong.status.message()))
 })
