@@ -16,12 +16,15 @@
  *   the distance; the background has no hit and a zero position (renderer pipeline, stage 2a).
  * - camera_again: a framed render, then one with useCameraOf, are byte-identical; the same with a scene camera of
  *   EV100 9 and the scene's light (stage 2a).
+ * - faces: test_scene_faces.cc (stage 3b).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/extract/extract.h"
+
+#include "scene_cases.h"
 
 #include "renderkit/renderkit.h"
 
@@ -499,6 +502,17 @@ void testCameraAgain()
 
 } // namespace
 
+bool sceneTests::checkOk(const Status &s, const char *what)
+{
+  return ::checkOk(s, what);
+}
+
+bool sceneTests::check(bool ok, const char *what)
+{
+  ::check(ok, what, 0);
+  return ok;
+}
+
 int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IONBF, 0);
@@ -542,8 +556,11 @@ int main(int argc, char **argv)
   else if (strcmp(which, "camera_again") == 0) {
     testCameraAgain();
   }
+  else if (strcmp(which, "faces") == 0) {
+    sceneTests::testFaces();
+  }
   else {
-    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again "
+    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces "
            "warp|hardware\n");
     return 1;
   }

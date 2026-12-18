@@ -90,6 +90,16 @@ struct RenderResult {
   litestl::util::Vector<uint32_t> displayPixels;
   /** World normals, three floats a pixel, when RenderSettings::normals asked for them. */
   litestl::util::Vector<float> normalPixels;
+  /* Not for scripts: each pixel's face number plus 1 (0 for none), and the path of every (id, face) seen, by
+   * faceKey(), sorted by key. The paths are looked up when the result is made: a number names a face only in the
+   * version of the geometry it was drawn from. */
+  litestl::util::Vector<uint32_t> facePixels;
+  litestl::util::Vector<uint64_t> faceKeys;
+  litestl::util::Vector<litestl::util::string> facePathList;
+  static uint64_t faceKey(uint32_t id, uint32_t facePlusOne)
+  {
+    return (uint64_t(id) << 32) | facePlusOne;
+  }
   /* Not for scripts: the camera's exact frame (column by column), for useCameraOf, and whether there is one. */
   double cameraWorld[16] = {};
   bool hasCamera = false;
@@ -149,6 +159,9 @@ struct RenderResult {
   /** The view of the sheet's tile at (@p x, @p y), as "top"; "" outside the tiles, or for a result that isn't a sheet.
    */
   litestl::util::string tileAt(int32_t x, int32_t y) const;
+  /** The face at pixel (@p x, @p y) as pointer text, as `<data>.faces["<id>"] : ubertopo.Face`; "" for the
+   * background, an object without faces, outside the image, or without RenderSettings::faces. */
+  litestl::util::string faceAt(int32_t x, int32_t y) const;
 
   static const litestl::binding::types::Struct<RenderResult> *defineBindings();
 };

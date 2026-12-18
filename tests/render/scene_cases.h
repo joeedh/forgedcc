@@ -1,0 +1,18 @@
+#pragma once
+
+/* What forgedcc_scene_tests' files share: test_scene.cc has main and the checks; the stage 3b cases are in
+ * test_scene_faces.cc. */
+
+#include "coredcc/base/status.h"
+
+namespace sceneTests {
+
+/** Counts a failure when @p s isn't ok, printing @p what; returns s.ok(). */
+bool checkOk(const coredcc::Status &s, const char *what);
+/** Counts a failure when @p ok is false, printing @p what; returns @p ok. */
+bool check(bool ok, const char *what);
+
+/** scene_faces (test_scene_faces.cc). */
+void testFaces();
+
+} // namespace sceneTests

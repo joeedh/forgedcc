@@ -6,6 +6,7 @@
 
 #include "litestl/util/alloc.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -22,6 +23,22 @@ int32_t RenderResult::idAt(int32_t x, int32_t y) const
     return -1;
   }
   return int32_t(idPixels[y * width + x]);
+}
+
+litestl::util::string RenderResult::faceAt(int32_t x, int32_t y) const
+{
+  const size_t n = size_t(width) * height;
+  if (x < 0 || y < 0 || x >= width || y >= height || facePixels.size() != n || idPixels.size() != n) {
+    return litestl::util::string();
+  }
+  const uint32_t face = facePixels[y * width + x];
+  if (face == 0) {
+    return litestl::util::string();
+  }
+  const uint64_t key = faceKey(idPixels[y * width + x], face);
+  const uint64_t *first = faceKeys.data(), *last = first + faceKeys.size();
+  const uint64_t *at = std::lower_bound(first, last, key);
+  return at != last && *at == key ? facePathList[int(at - first)] : litestl::util::string();
 }
 
 double RenderResult::colorAt(int32_t x, int32_t y) const
@@ -216,6 +233,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_METHOD(st, positionAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, hit, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, tileAt, MARGS("x", "y"));
+    BIND_STRUCT_METHOD(st, faceAt, MARGS("x", "y"));
   }
   return st;
 }

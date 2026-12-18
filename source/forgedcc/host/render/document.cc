@@ -25,12 +25,14 @@
 #include "litestl/binding/manager.h"
 #include "litestl/util/alloc.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 namespace forgedcc {
 
@@ -189,6 +191,52 @@ void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string>
   warnings->append(string(text));
 }
 
+/* Every (id, face) in the picture, with its face's pointer text, into @p r's table, merged with what is there
+ * (a sheet's earlier tiles). Done when the result is made, while the numbers still name those faces. */
+void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extractor, const render::FrameOutputs &out,
+               RenderResult *r)
+{
+  if (out.face.data.size() == 0 || out.id.data.size() != out.face.data.size()) {
+    return;
+  }
+  std::vector<uint64_t> keys;
+  const size_t n = out.face.data.size() / 4;
+  uint64_t last = ~0ull;
+  for (size_t i = 0; i < n; i++) {
+    uint32_t id, face;
+    memcpy(&id, out.id.data.data() + i * 4, 4);
+    memcpy(&face, out.face.data.data() + i * 4, 4);
+    const uint64_t key = RenderResult::faceKey(id, face);
+    if (face != 0 && key != last) {
+      keys.push_back(key);
+      last = key;
+    }
+  }
+  for (int i = 0; i < int(r->faceKeys.size()); i++) {
+    keys.push_back(r->faceKeys[i]);
+  }
+  std::sort(keys.begin(), keys.end());
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  const coredcc::Library &lib = *ctx.library();
+  litestl::util::Vector<litestl::util::string> paths;
+  for (uint64_t key : keys) {
+    const uint64_t *first = r->faceKeys.data(), *last = first + r->faceKeys.size();
+    const uint64_t *had = std::lower_bound(first, last, key);
+    if (had != last && *had == key) {
+      paths.append(r->facePathList[int(had - first)]);
+      continue;
+    }
+    const coredcc::BlockHandle data = extractor.dataOf(uint32_t(key >> 32));
+    const coredcc::StableRef ref = extractor.faceRef(lib, data, uint32_t(key) - 1);
+    paths.append(string(ref.isNull() ? "" : coredcc::formatRef(ctx.runtime(), ref).c_str()));
+  }
+  r->faceKeys.clear();
+  for (uint64_t key : keys) {
+    r->faceKeys.append(key);
+  }
+  r->facePathList = static_cast<litestl::util::Vector<litestl::util::string> &&>(paths);
+}
+
 Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out, RenderResult *r)
 {
   namespace o = render::output;
@@ -206,6 +254,9 @@ Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out, Rend
   }
   if (s.idColorsPath.size() > 0) {
     CDCC_TRY(o::writeIdColors(s.idColorsPath.c_str(), out.id));
+  }
+  if (s.faceColorsPath.size() > 0) {
+    CDCC_TRY(o::writeFaceColors(s.faceColorsPath.c_str(), out.id, out.face));
   }
   if (s.depthPngPath.size() > 0) {
     float nearDepth = 0.0f, farDepth = 0.0f;
@@ -364,6 +415,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     r.idList.append(int32_t(e.id));
     r.objectList.append(objectText(ctx, st->extractor.objectOf(e.id)));
   }
+  nameFaces(ctx, st->extractor, out, &r);
   r.totalMs = millisecondsSince(start);
   return true;
 }
@@ -378,6 +430,10 @@ void finishRender(const RenderSettings &settings, const render::FrameOutputs &ou
   if (out.id.data.size() > 0) {
     r.idPixels.resize(int(out.id.data.size() / 4));
     memcpy(r.idPixels.data(), out.id.data.data(), out.id.data.size());
+  }
+  if (out.face.data.size() > 0) {
+    r.facePixels.resize(int(out.face.data.size() / 4));
+    memcpy(r.facePixels.data(), out.face.data.data(), out.face.data.size());
   }
   if (out.depth.data.size() > 0) {
     r.depthPixels.resize(int(out.depth.data.size() / 4));

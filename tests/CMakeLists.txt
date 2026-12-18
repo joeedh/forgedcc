@@ -99,11 +99,11 @@ if(FORGEDCC_GPU)
 
   # C2 step 10: forgedcc::render's times for a number of boxes. Run by hand; not a test.
   # The scene's lights through forgedcc::render (C3 step 4), on WARP and on the hardware adapter.
-  add_executable(forgedcc_scene_tests render/test_scene.cc "${FORGEDCC_NO_DIALOGS}")
+  add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_faces.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
-  foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again)
+  foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
