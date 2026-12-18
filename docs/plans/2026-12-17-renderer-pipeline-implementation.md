@@ -178,7 +178,7 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
   at 60 mm, 0.3 m and 2 m (with the extra bias named above):
   `c:/dev/artifacts/small-part-shadow-map-plain-and-fitted_forgedcc_forgedcc-1_2026-12-17.png`.
 
-### 5. The cost of programs with everything off: open
+### 5. The cost of programs with everything off: B2
 - **The question:** every material program gets code for AO, local shadows and area lights. The design measured 11 to 27%
   slower frames on WARP at 512² with all of it switched off. Which way of making a plain version avoids that?
 - **What is known:** nothing beyond the design's number.
@@ -188,6 +188,36 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
     at compile time; and one module with two entry points, plain and full.
   - The design's 8 cases at 512², 3 cores, the best and the median of 25 frames, with the programs run in turns, at
     least 4 rounds. The pictures must be byte-identical.
+- **Result (B2, 2026-12-18): the specialization constant costs nothing measurable; run-time switches cost 9 to 42%.**
+  - **Method:** a throwaway branch (`b2-experiment`, not merged) gave the renderer the full version's data and bindings:
+    per-light `right`, `up` and `shadow`, an `effects` field, and stand-ins for the AO texture, the point lights' cube
+    array and the area lights' table (bindings 7 to 9).
+    - The full code is the pressure test's: AO read from 4 texels, 9 cube taps a casting light, and a table read a
+      light with a size.
+    - Each text is a copy of the shaders, linked into a program of its own in place of the embedded ones. A sixth text,
+      compile-time *on*, shows what the code costs when it runs.
+    - 5 rounds, the 6 programs in turns, 25 frames a case, WARP on 3 cores. The CPU load was 6% to 66%, from other
+      sessions.
+  - **Slower than today's text, worst of the 8 cases:**
+
+    | Text | Median over rounds of the best frame | Median of the per-round ratios |
+    |---|---|---|
+    | Run-time switches | +41% | +42% (+9% to +42% by case) |
+    | Specialization constant | +2.5% | +1.1% |
+    | Compile-time constant | +3.7% | +3.8% |
+    | Two entry points in one module | +3.1% | +3.9% |
+    | Compile-time on (the code running) | +43% | +43% |
+
+    - The machine switched for stretches of a run into a mode where frames took half as long. The per-round ratios
+      leave out the runs in that mode.
+    - The compile-time and two-entry-point texts become the same code as today's (below). Their 3–4% is the noise of
+      these measurements, so the three ways of making a plain version are equal.
+  - **The pictures** of all five texts are byte for byte today's, in all 8 cases. That holds also with the code
+    compiled in and switched off at run time.
+  - **What Slang writes:**
+    - `[vk::constant_id(0)] const bool kFull` becomes `@id(0) override kFull_0 : bool = false;` in the WGSL.
+    - A generic `litAt<let V : int>` is specialized for each value. The plain entry point's functions contain none of
+      the full code, and the second entry point is emitted beside it.
 
 ## Before building
 **Stage 1 waits for none of these.** Neither do 2a and 6a. Each row runs before the stage it blocks, so they are in the
@@ -196,7 +226,7 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 | | Experiment | Blocks | What it decides |
 |---|---|---|---|
 | B1 | Back faces marked on closed solids with thin wedges and T-junctions (claim 25) | the marking in 2b, not the rest | The depth bias of that pass. If no bias leaves closed solids unmarked, marks must cover at least 2×2 pixels to be drawn. **Done (2026-12-17):** no bias clears T-junctions, so marks are drawn in 2×2 squares only, with a bias of −4 and a slope of −1. See stage 2b's outcome. |
-| B2 | Experiment 5, with the fifth text (claims 13, 14) | 3a | The row of 3a's table |
+| B2 | Experiment 5, with the fifth text (claims 13, 14) | 3a | The row of 3a's table. **Done (2026-12-18): the second row,** a specialization constant. See experiment 5. |
 | B3 | Ids, depths and normals from the prepass with faces, byte for byte against the plain one, on both adapters (claim 26) | 3b | Whether the two share one vertex shader |
 | B4 | The paths of 10,000 faces, timed (claim 21) | `faceAt` in 3b | Whether a result looks up all its faces at once or each when asked |
 | B5 | One pipeline with a bind group made from an equal layout (claim 4) | 4a | One object bind group or two |
@@ -1434,9 +1464,10 @@ experiment can tell, and names its row in "Before building".
 11. The mixed way for soft shadows is as good on the GPU, with half-float targets and the two limits, as in doubles (6c).
     **Open:** B10.
 12. Negative light in a half-float target and in its sum causes no trouble (6c). **Open:** B10.
-13. One of the first three rows in 3a's table applies. **Open:** B2.
+13. One of the first three rows in 3a's table applies. **Held (B2):** the second, a specialization constant, at +1% to
+    +2.5% in the worst case.
 14. Slang removes the code behind a compile-time `version`, and a module can hold several fragment entry points without
-    slowing any of them (3a). **Open:** B2.
+    slowing any of them (3a). **Held (B2):** the plain entry point's WGSL holds none of the full code.
 15. The generated text changes only in 3a, because the entry points are in the tail that `programs.cc` appends.
 16. Eight sampled textures in group 0 leave enough for C4b on both adapters.
 17. `bag()` leaves a version 1 `intensity` in `unread` with its value, and dropping it there loses nothing (6a). By
