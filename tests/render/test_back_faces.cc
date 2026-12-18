@@ -9,11 +9,13 @@
 #include "solids.h"
 
 #include "forgedcc/render/cache.h"
+#include "forgedcc/render/output/files.h"
 #include "forgedcc/render/output/readable.h"
 #include "forgedcc/render/view.h"
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -144,6 +146,25 @@ void testBackFaces(Renderer &r)
            m == &open ? "open box" : "a face turned over", (unsigned long long)marked, kViews,
            (unsigned long long)drawn, (unsigned long long)counted, wrong, compared, magentaWrong);
     CHECK(marked > 1000 && wrong == 0 && magentaWrong == 0 && drawn == counted);
+  }
+
+  /* For people to look at: FORGEDCC_RENDER_OUT names a directory to write the open box to, marked. */
+  if (const char *keep = getenv("FORGEDCC_RENDER_OUT")) {
+    RenderWorld w;
+    w.meshes.append(open);
+    RenderObject obj;
+    obj.id = 1;
+    obj.mesh = open.id;
+    w.objects.append(obj);
+    frameAll(&w.camera, w.bounds(), 384, 288, double3(0.6, -1.0, 0.8));
+    FrameSettings fs;
+    fs.width = 384;
+    fs.height = 288;
+    fs.backFaces = true;
+    FrameOutputs out;
+    if (checkOk(r.render(cache, w, fs, &out), "the open box to look at")) {
+      checkOk(output::writeDisplay((std::string(keep) + "/render-back-faces.png").c_str(), out.display), "its PNG");
+    }
   }
 
   /* Closed solids: no mark drawn, so the same bytes as with back faces hidden. */

@@ -276,6 +276,14 @@ void testSheet()
          differ, positions, again.bundlesEncoded, refused.toString().c_str());
   CHECK(differ == 0 && positions == 0 && again.status.ok() && again.bundlesEncoded == 0);
   CHECK(strstr(refused.message(), "This result is a sheet of 4 views. Render one view to use its camera.") != nullptr);
+  /* For people to look at: FORGEDCC_RENDER_OUT names a directory to write a larger sheet to. */
+  if (const char *keep = getenv("FORGEDCC_RENDER_OUT")) {
+    RenderSettings big;
+    big.width = 384;
+    big.height = 288;
+    big.displayPath = (std::string(keep) + "/render-sheet.png").c_str();
+    checkOk(renderSheet(h, big, "front, top, right, iso").status, "the sheet to look at");
+  }
   CHECK(sheet.tileAt(-1, 0).size() == 0 && renderSheet(h, s, "front, sideways").status.code() ==
                                                 coredcc::StatusCode::InvalidArgument);
 }
