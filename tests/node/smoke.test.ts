@@ -358,6 +358,20 @@ test('render: a named view, hiding, back faces and a sheet', {skip: gpu}, () => 
   using refused = again.useCameraOf(sheet)
   assert.equal(refused.message(), 'This result is a sheet of 2 views. Render one view to use its camera.')
 
+  /* Ambient occlusion from a script: the radius it used, and no warning with a brighter sky. */
+  s.view = 'front'
+  s.environmentIntensity = 2
+  s.ao.on = true
+  s.ao.strength = 0.5
+  assert.ok(s.ao.on && s.ao.strength === 0.5 && s.ao.radius === 0)
+  using occluded = rendered(renderer()(host, s))
+  assert.ok(occluded.aoRadius > 0)
+  for (let i = 0; i < occluded.warningCount(); i++) assert.ok(!/Ambient occlusion/.test(occluded.warning(i)))
+  s.ao.strength = 2
+  using strong = renderer()(host, s)
+  assert.ok(!strong.status.ok() && /from 0 to 1/.test(strong.status.message()))
+  s.ao.on = false
+
   s.view = 'side'
   using wrong = renderer()(host, s)
   assert.ok(!wrong.status.ok() && /front, back, left, right, top, bottom or iso/.test(wrong.status.message()))
