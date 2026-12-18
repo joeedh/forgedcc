@@ -172,6 +172,26 @@ BlockHandle Extractor::objectOf(uint32_t id) const
   return h;
 }
 
+BlockHandle Extractor::dataOf(uint32_t id) const
+{
+  const uint64_t *key = data_.lookup_ptr(id);
+  BlockHandle h;
+  if (key != nullptr) {
+    h.index = uint32_t(*key);
+    h.generation = uint32_t(*key >> 32);
+  }
+  return h;
+}
+
+coredcc::StableRef Extractor::faceRef(const Library &lib, BlockHandle data, uint32_t number) const
+{
+  const MeshEntry *entry = meshes_.lookup_ptr(data.computeHash());
+  if (entry == nullptr || entry->source == nullptr || !lib.get(data)) {
+    return coredcc::StableRef();
+  }
+  return entry->source->faceRef(lib, data, number);
+}
+
 Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCounts *counts,
                           const ExtractOptions &options)
 {
@@ -242,16 +262,25 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       mesh->positions.clear();
       mesh->normals.clear();
       mesh->indices.clear();
+      mesh->faces.clear();
       mesh->changedVertices.clear();
       mesh->changedIndices.clear();
-      uint32_t skipped = 0;
-      CDCC_TRY(source->build(lib, e.data, mesh, &skipped));
+      GeometrySource::BuildCounts built;
+      CDCC_TRY(source->build(lib, e.data, mesh, &built));
       mesh->computeBounds();
       mesh->version = ++entry->version;
       entry->source = source;
       entry->sourceVersion = version;
       counts->meshesBuilt++;
-      counts->facesSkipped += skipped;
+      counts->facesSkipped += built.skipped;
+      counts->facesUnnumbered += built.unnumbered;
+      if (built.unnumbered > 0) {
+        char text[192];
+        snprintf(text, sizeof(text),
+                 "%u faces of one object's data are past face number %.0f and have none: faceAt says \"\" there.",
+                 built.unnumbered, double(kMaxFaceNumber));
+        counts->warnings.append(litestl::util::string(text));
+      }
     }
     used.insert(meshId, 0);
 
@@ -266,6 +295,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       ids_.insert(objectKey, id);
       objects_.insert(id, objectKey);
     }
+    data_.add_overwrite(id, meshId);
     RenderObject o;
     o.id = id;
     o.mesh = meshId;
