@@ -159,5 +159,5 @@ and beside objects. Light from the sun, from point lights and from emission is n
   hidden behind another object or outside the picture doesn't count, and the picture's outermost pixels are less
   exact. Objects thinner than about 3 pixels occlude less than they should.
 - **Cost.** The first picture with AO on makes one more version of each material's program, and later switches make
-  none. It also runs the prepass. On WARP it adds about TODO_AO ms to a 512² frame of 100 boxes.
+  none. It also runs the prepass. On WARP it adds about a fifth to a frame of 100 boxes: 9.6 ms at 512², 34 ms at 1024² (2026-12-18).
 
