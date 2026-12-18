@@ -217,6 +217,9 @@ void testPool(Renderer &r)
 
 bool runFrameCase(const char *which, Renderer &r)
 {
+  if (runBackFaceCase(which, r)) {
+    return true;
+  }
   struct Case {
     const char *name;
     void (*run)(Renderer &);

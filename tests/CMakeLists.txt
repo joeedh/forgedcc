@@ -42,7 +42,7 @@ set_tests_properties(renderkit_scan_planted PROPERTIES WILL_FAIL TRUE)
 add_executable(forgedcc_render_world_tests render/test_render_world.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_render_world_tests PRIVATE forgedcc_render)
 coredcc_target_flags(forgedcc_render_world_tests)
-foreach(_case mat4 bounds meshes validate view shadow frame)
+foreach(_case mat4 bounds meshes validate view shadow frame lookat)
   forgedcc_add_test(NAME render_world_${_case} COMMAND forgedcc_render_world_tests ${_case})
   set_tests_properties(render_world_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
@@ -91,8 +91,8 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_programs.cc render/test_frame.cc render/harness.cc render/scene.cc
-    render/reference.cc "${FORGEDCC_NO_DIALOGS}")
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/solids.cc render/harness.cc
+    render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_render_tests)
   forgedcc_gpu_runtime(forgedcc_render_tests)
@@ -106,6 +106,18 @@ if(FORGEDCC_GPU)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
+    set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
+    set_tests_properties(scene_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
+  endforeach()
+
+  # Views, hiding and sheets through forgedcc::render (renderer pipeline, stage 2b), on WARP and the hardware adapter.
+  add_executable(forgedcc_view_tests render/test_views.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_view_tests PRIVATE forgedcc_host)
+  coredcc_target_flags(forgedcc_view_tests)
+  forgedcc_gpu_runtime(forgedcc_view_tests)
+  foreach(_case views hide sheet)
+    forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_view_tests ${_case} warp)
+    forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_view_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
     set_tests_properties(scene_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
@@ -132,7 +144,7 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_render_times)
   forgedcc_gpu_runtime(forgedcc_render_times)
   # Experiment B1 (renderer pipeline, stage 2b): the back-face pass's depth bias. Run by hand; not a test.
-  add_executable(forgedcc_experiment_b1 render/experiment_b1.cc "${FORGEDCC_NO_DIALOGS}")
+  add_executable(forgedcc_experiment_b1 render/experiment_b1.cc render/solids.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_experiment_b1 PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_experiment_b1)
   forgedcc_gpu_runtime(forgedcc_experiment_b1)
@@ -157,7 +169,7 @@ if(FORGEDCC_GPU)
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
     programs_equal programs_share programs_values programs_release programs_sessions
-    outputs_kept picture_off pool)
+    outputs_kept picture_off pool back_faces)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
@@ -169,4 +181,4 @@ endif()
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
-  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1)
+  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_view_tests)
