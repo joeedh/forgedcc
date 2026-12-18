@@ -66,14 +66,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `environment.h` and `ibl.h` image-based lighting (CPU and GPU halves),
   `renderer.h` the GPU frame, a list of passes (`pipeline/`: a pass's description, the plan of a frame, the target pool, uniform records, the pipelines; `passes/`: one file a pass, and the list in `frame.cc`), material programs from Slang text in `programs.cc`, `cache.h` the GPU copies with the draw lists, bundles and material values, `shaders/` its Slang (compiled into the binary; `mesh_interface.slang` is what every material program imports, `nodes.slang` the shader nodes' code), `network/` the shading network compiler (a network as Slang text and values; the extractor runs it), `testing/` the test meshes.
   `tests/render/` (`ctest -L render`): the world's tests and `test_pipeline.cc` (the plan) need no GPU; the renderer's run on WARP and hardware,
-  against `reference.cc`, the shading again in C++. `dump.cc`, `forgedcc_render_dump`, writes fixed scenes' outputs to compare before and after a change.
+  against `reference.cc`, the shading again in C++. `test_back_faces.cc` checks the back-face pass against rays on
+  `solids.h`'s meshes, which `experiment_b1.cc` (B1, run by hand) also draws. `dump.cc`, `forgedcc_render_dump`, writes fixed scenes' outputs to compare before and after a change.
   `render/extract/`: the extractor (a document's scene as a render world, the complex's geometry source, and the
   kit `render`'s lights and camera in `lights.h` and `camera.h`); `tests/render/test_scene.cc`: the scene's lights through `forgedcc::render`;
   `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
-- `source/forgedcc/host/render_api.h`: `forgedcc::render` for scripts (`docs/rendering.md`), which includes
-  `host/render/`: `settings.h` (with `useCameraOf`), `result.h` (pixels, ids and their colors, positions, the camera
-  used), and `document.cc`, the render itself with the process's renderer and each document's render state.
-  `render/output/readable.h`: id colors and the depth as grey, without a GPU (`tests/render/test_output.cc`). `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
+- `source/forgedcc/host/render_api.h`: `forgedcc::render` and `forgedcc::renderSheet` for scripts (`docs/rendering.md`), which includes
+  `host/render/`: `settings.h` (with `useCameraOf`, `hide`, `isolate`), `result.h` (pixels, ids and their colors, positions, the camera
+  used, a sheet's tiles), `document.cc`, the render itself with the process's renderer and each document's render state,
+  `views.cc` (named views, framing, `frameOn`, hiding) and `sheet.cc` (several views in one picture); `frame.h` is what
+  the three share. `tests/render/test_views.cc`: views, hiding and sheets through `forgedcc::render`.
+  `render/output/readable.h`: id colors, the depth as grey and the back faces' 2×2 rule, without a GPU (`tests/render/test_output.cc`). `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
 - `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
   another host can load them. Its own include root; `tests/renderkit/` runs it in a bare coredcc Runtime and scans
   its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
