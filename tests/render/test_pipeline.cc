@@ -7,7 +7,7 @@
  *   maker, a second maker, a late writer of `id`, a use before the maker and a bundle pass reading a pooled target
  *   are refused, with their names in the text.
  * - combinations: every combination of FrameInfo's switches and the outputs gives a plan, except an output of the
- *   picture without the picture, which is refused.
+ *   picture without the picture, or the back-face mask without back faces, which are refused.
  * - lives: textures are shared only between targets whose lives don't overlap, an output never shares one with a
  *   later target, a second frame makes nothing, and the default frame takes 68 bytes a pixel.
  * Exits 0 on success, 1 on a failure. */
@@ -191,23 +191,24 @@ void testPlan()
 void testCombinations()
 {
   const Frame f;
-  const char *const names[5] = {"tone_mapped", "display", "depth", "normal", "id"};
+  const char *const names[6] = {"tone_mapped", "display", "depth", "normal", "id", "back_mask"};
   int plans = 0, refused = 0;
-  for (int bits = 0; bits < 8; bits++) {
+  for (int bits = 0; bits < 16; bits++) {
     FrameInfo info;
     info.picture = (bits & 1) != 0;
     info.sunShadow = (bits & 2) != 0;
     info.samples = (bits & 4) ? 4 : 1;
-    for (int set = 0; set < 32; set++) {
+    info.backFaces = (bits & 8) != 0;
+    for (int set = 0; set < 64; set++) {
       Vector<const char *> outputs;
-      for (int i = 0; i < 5; i++) {
+      for (int i = 0; i < 6; i++) {
         if (set & (1 << i)) {
           outputs.append(names[i]);
         }
       }
       coredcc::Result<FramePlan> p = planFrame(spanOf(f.passes), spanOf(f.targets), info, spanOf(outputs));
-      const bool wantsPicture = (set & 3) != 0, wantsPrepass = (set & 28) != 0;
-      if (wantsPicture && !info.picture) {
+      const bool wantsPicture = (set & 3) != 0, wantsPrepass = (set & 28) != 0, wantsMask = (set & 32) != 0;
+      if ((wantsPicture && !info.picture) || (wantsMask && !info.backFaces)) {
         CHECK(!p.ok());
         refused++;
         continue;
@@ -219,19 +220,27 @@ void testCombinations()
       }
       plans++;
       const std::string r = ran(f, *p);
+      /* The back faces are drawn for the mask, or for the picture to mark them. */
+      const bool backFaces = info.backFaces && (wantsMask || wantsPicture);
       std::string expect;
       auto add = [&](bool on, const char *name) {
         expect += on ? (expect.empty() ? "" : " ") + std::string(name) : std::string();
       };
       add(wantsPicture && info.sunShadow, "sun_shadow");
-      add(wantsPrepass, "prepass");
+      add(wantsPrepass || backFaces, "prepass");
+      add(backFaces, "back_faces");
       add(wantsPicture, "main");
       add(wantsPicture, "tone_map");
       CHECK(r == expect);
+      if (r != expect) {
+        printf("  bits %d, outputs %d: ran \"%s\", expected \"%s\"\n", bits, set, r.c_str(), expect.c_str());
+      }
     }
   }
   printf("%d plans, %d refused\n", plans, refused);
-  CHECK(plans == 4 * 32 + 4 * 8 && refused == 4 * 24);
+  /* Without back faces, as before stage 2b: 160 plans of the first 32 output sets, and the mask refused. With them,
+   * 4 * 64 + 4 * 16 plans. */
+  CHECK(plans == 160 + 320 && refused == 16 * 64 - 480);
 }
 
 /* The pooled lives of @p p and their keys, at @p size² with @p samples. */
@@ -239,7 +248,7 @@ void keysOf(const Frame &f, const FramePlan &p, uint32_t size, uint32_t samples,
             Vector<TextureKey> *keys)
 {
   Vector<const char *> all;
-  for (const char *n : {"tone_mapped", "display", "depth", "normal", "id"}) {
+  for (const char *n : {"tone_mapped", "display", "depth", "normal", "id", "back_mask"}) {
     all.append(n);
   }
   const Vector<WGPUTextureUsage> usages = targetUsages(spanOf(f.passes), spanOf(f.targets), spanOf(all));
@@ -261,15 +270,16 @@ void keysOf(const Frame &f, const FramePlan &p, uint32_t size, uint32_t samples,
 void testLives()
 {
   const Frame f;
-  const char *const names[5] = {"tone_mapped", "display", "depth", "normal", "id"};
+  const char *const names[6] = {"tone_mapped", "display", "depth", "normal", "id", "back_mask"};
   int shared = 0;
-  for (int bits = 0; bits < 4; bits++) {
+  for (int bits = 0; bits < 8; bits++) {
     FrameInfo info;
     info.sunShadow = (bits & 1) != 0;
     info.samples = (bits & 2) ? 4 : 1;
-    for (int set = 1; set < 32; set++) {
+    info.backFaces = (bits & 4) != 0;
+    for (int set = 1; set < (info.backFaces ? 64 : 32); set++) {
       Vector<const char *> outputs;
-      for (int i = 0; i < 5; i++) {
+      for (int i = 0; i < 6; i++) {
         if (set & (1 << i)) {
           outputs.append(names[i]);
         }
