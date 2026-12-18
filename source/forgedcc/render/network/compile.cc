@@ -65,8 +65,7 @@ Status compileView(const FlatGraph &view, CompiledNetwork *out)
   CDCC_TRY(body.status());
   out->source = format("// A shading network, compiled by forgedcc's compiler %d (render/network/compile.cc).\n"
                        "import nodes;\n\n"
-                       "[shader(\"fragment\")]\n"
-                       "float4 mainFragment(VertexOut i) : SV_Target\n"
+                       "Lit litAt(FragmentIn i, int version)\n"
                        "{\n"
                        "    uint b = objects[i.slot].id.y;\n",
                        kCompilerVersion) +

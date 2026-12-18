@@ -53,11 +53,12 @@ coredcc::Status compileForLayout(Device &device, ShaderCompiler &compiler, const
 
 /**
  * The same for a module given as @p source, named @p module, compiled in @p compiler's session @p kind. Slang's
- * and Tint's errors come back as the Status.
+ * and Tint's errors come back as the Status. When @p wgsl isn't null, the WGSL is copied there.
  */
 coredcc::Status compileSourceForLayout(Device &device, ShaderCompiler &compiler, const char *module, const char *source,
                                        const litestl::util::Vector<const char *> &entryPoints,
-                                       const FixedLayout &layout, SessionKind kind, WGPUShaderModule *out);
+                                       const FixedLayout &layout, SessionKind kind, WGPUShaderModule *out,
+                                       litestl::util::string *wgsl = nullptr);
 
 /** Released: given back with PipelineSet::release; its index is never handed out again. */
 enum class PipelineState { Pending, Ready, Failed, Released };

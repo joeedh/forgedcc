@@ -28,7 +28,13 @@ public struct ViewData
     public PointLightData points[kMaxPointLights];
     public float4 origin;        // xyz: the camera's origin in the world, which positions here are relative to
     public float4 shading;       // x: the materials' exposure; yzw: the luminance weights over their sum
+    public float4 ao;            // x: the radius in scene units; y: the strength; z: 1 when on; w: the sample's turn
+    public float4 aoSize;        // xy: the AO texture's width and height in use; zw: one over the texture's
 };
+
+// AO's texels (half size) whose linear depth differs from the point's by more than this fraction are left out, by the
+// blur and by the main pass's upsampling (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
+public static const float kAoDepthTolerance = 0.02;
 
 // Group 2, binding 0: one per object, indexed by the instance index (firstInstance is the slot).
 public struct ObjectData

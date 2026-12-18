@@ -6,7 +6,7 @@
  * renderer compiles the text (render/programs.cc).
  *
  * The program draws the network's active output. It imports `nodes` (render/shaders/nodes.slang), defines
- * `mainFragment`, and reads its numbers from the document's values buffer at its object's
+ * `Lit litAt(FragmentIn i, int version)` and nothing else (no entry point: render/programs.cc appends those), and reads its numbers from the document's values buffer at its object's
  * `ObjectData.id.y`: unlinked inputs, value params the code reads, and defaults of the root's interface.
  * Code params are written into the text as constants.
  *
@@ -24,12 +24,12 @@
 namespace forgedcc::render::network {
 
 /** Written into every program's text, so a new compiler gives new text, and so a new program. */
-inline constexpr int kCompilerVersion = 2;
+inline constexpr int kCompilerVersion = 3;
 /** The most Principled nodes one output may draw (§4). */
 inline constexpr int kMaxLobes = 8;
 
 struct CompiledNetwork {
-  /** A module that imports `nodes` and defines `mainFragment`. */
+  /** A module that imports `nodes` and defines `litAt`. */
   litestl::util::string source;
   /** What it reads from its object's first float4 on: whole float4s. */
   litestl::util::Vector<float> values;

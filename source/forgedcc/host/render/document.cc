@@ -345,6 +345,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   r.programsFailed = int32_t(c.programsFailed);
   r.programsCompiled = int32_t(c.programsCompiled);
   r.compileMs = c.compileMilliseconds;
+  r.aoRadius = double(out.aoRadius);
   r.meshesBuilt = int32_t(ec.meshesBuilt);
   r.objectsSkipped = int32_t(ec.objectsSkipped);
   r.facesSkipped = int32_t(ec.facesSkipped);
@@ -413,6 +414,7 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
 
 void addRenderBindings(litestl::binding::BindingManager *mgr)
 {
+  mgr->add(litestl::binding::Bind<RenderAoSettings>());
   mgr->add(litestl::binding::Bind<RenderSettings>());
   mgr->add(litestl::binding::Bind<RenderResult>());
   BIND_FUNCTION(mgr, "forgedcc::render", forgedcc::renderDocument, MARGS("h", "settings"));

@@ -32,8 +32,11 @@ struct GpuView {
   GpuPointLight points[kMaxPointLights];
   float origin[4];
   float shading[4];
+  /** Radius, strength, 1 when on, and the sample's turn; the texture's size in use, and one over its whole size. */
+  float ao[4];
+  float aoSize[4];
 };
-static_assert(sizeof(GpuView) == 992, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 1024, "GpuView must match ViewData in frame.slang");
 
 struct GpuObject {
   float model[16];

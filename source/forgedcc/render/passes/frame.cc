@@ -39,6 +39,11 @@ bool backFaces(const FrameInfo &i)
   return i.backFaces;
 }
 
+bool ao(const FrameInfo &i)
+{
+  return i.picture && i.ao;
+}
+
 } // namespace
 
 Vector<TargetDesc> Renderer::frameTargets()
@@ -50,6 +55,8 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"normal", kHdrFormat});
   t.append({"id", kIdFormat});
   t.append({"back_mask", kMaskFormat});
+  t.append({"ao_raw", kAoFormat, 2});
+  t.append({"ao", kAoFormat, 2, false, false});
   t.append({"radiance", kHdrFormat});
   t.append({"color_msaa", kHdrFormat, 1, true});
   t.append({"depth_msaa", kDepthFormat, 1, true});
@@ -89,9 +96,25 @@ Vector<PassDesc> Renderer::framePasses()
   back.bundles = true;
   p.append(back);
 
+  /* Stage 3a: AO at half size, then blurred into the renderer's own texture, which group 0 binds. */
+  PassDesc aoPass;
+  aoPass.name = "ao";
+  aoPass.uses = {{"depth", UseKind::Needs}, {"normal", UseKind::Needs}, {"ao_raw", UseKind::Makes}};
+  aoPass.on = ao;
+  aoPass.encode = encodeAo;
+  p.append(aoPass);
+
+  PassDesc aoBlur;
+  aoBlur.name = "ao_blur";
+  aoBlur.uses = {{"ao_raw", UseKind::Needs}, {"ao", UseKind::Makes}};
+  aoBlur.on = ao;
+  aoBlur.encode = encodeAoBlur;
+  p.append(aoBlur);
+
   PassDesc main;
   main.name = "main";
   main.uses = {{"sun_map", UseKind::Reads},
+               {"ao", UseKind::Reads},
                {"radiance", UseKind::Makes},
                {"color_msaa", UseKind::Makes, multisampled},
                {"depth_msaa", UseKind::Makes, multisampled},
@@ -118,7 +141,7 @@ Vector<const char *> Renderer::outputNames(const OutputSet &o)
   Vector<const char *> names;
   const std::pair<bool, const char *> all[] = {
       {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"},
-      {o.backMask, "back_mask"}};
+      {o.backMask, "back_mask"}, {o.ao, "ao"}};
   for (const auto &[asked, name] : all) {
     if (asked) {
       names.append(name);

@@ -226,7 +226,7 @@ void testCompile()
     printf("%s", sh.source.c_str());
     CHECK(sh.values.size() % 4 == 0 && sh.values.size() >= 12);
     CHECK(sh.values[0] == 1.0f && sh.values[1] == 0.0f && sh.values[2] == 0.0f && sh.values[4] == 0.25f);
-    CHECK(strstr(sh.source.c_str(), "principled(i.position") && strstr(sh.source.c_str(), "shadeSurface(s"));
+    CHECK(strstr(sh.source.c_str(), "principled(i.position") && strstr(sh.source.c_str(), "litBy(s"));
     CHECK(e.world.validate().ok());
   }
 
@@ -256,7 +256,7 @@ void testCompile()
     return;
   }
   CHECK(e.counts.warnings.size() == 0 && e.world.shaders.size() == 1 &&
-        strstr(e.world.shaders[0].source.c_str(), "return float4(0.0, 0.0, 0.0, 1.0)"));
+        strstr(e.world.shaders[0].source.c_str(), "return noLight();"));
   checkOk(d->removeNode(*second), "removing the second output");
 
   /* A chain of 20 Mix Shaders, each mixing the last with P or Q in turn: two lobes, not 2^20. */
@@ -282,7 +282,7 @@ void testCompile()
   CHECK(e.world.shaders.size() == 1 && e.counts.warnings.size() == 0);
   if (e.world.shaders.size() == 1) {
     int lobes = 0;
-    for (const char *t = e.world.shaders[0].source.c_str(); (t = strstr(t, "radianceOf(")) != nullptr; t++) {
+    for (const char *t = e.world.shaders[0].source.c_str(); (t = strstr(t, "litBy(")) != nullptr; t++) {
       lobes++;
     }
     printf("20 mixes of two Principled nodes: %d lobes, %d bytes of source\n", lobes,
@@ -597,6 +597,56 @@ void testBlack()
   CHECK(r.warningCount() == 0);
 }
 
+/* Stage 3a's program versions: a network of two surfaces mixed and a fixed material, drawn with the plain version
+ * (AO off) and the full one (AO on at strength 0, so that it changes nothing), give the same bytes. A version is
+ * made once: result.programsCompiled counts it the first time only. */
+void testVersions()
+{
+  Host h;
+  if (!boxWith(h, "box", 0.0, "render.material.new(name='M' baseColor=(0.9, 0.3, 0.1) roughness=0.35)", "M") ||
+      !boxWith(h, "box2", 2.0, "render.material.new(name='F' baseColor=(0.2, 0.5, 0.9) metallic=1.0)", "F"))
+  {
+    return;
+  }
+  GraphDef *d = newNetwork(h, "M");
+  if (d == nullptr) {
+    return;
+  }
+  coredcc::Result<NodeId> q = d->addNode(renderkit::kShaderPrincipledNode);
+  coredcc::Result<NodeId> m = d->addNode(renderkit::kShaderMixNode);
+  if (!checkOk(q.status(), "a second principled") || !checkOk(m.status(), "a mix")) {
+    return;
+  }
+  checkOk(d->setLiteral(*q, "metallic", PropValue::ofFloat(1.0)), "the second's metallic");
+  checkOk(d->link({nodeOf(*d, renderkit::kShaderPrincipledNode), "bsdf"}, {*m, "a"}).status(), "a");
+  checkOk(d->link({*q, "bsdf"}, {*m, "b"}).status(), "b");
+  checkOk(d->link({*m, "shader"}, {nodeOf(*d, renderkit::kShaderOutputNode), "surface"}).status(), "the mix out");
+  RenderSettings s = framed(96, 96);
+  s.ao.strength = 0.0;
+  RenderResult first;
+  int differ = 0;
+  for (int k = 0; k < 4; k++) {
+    s.ao.on = k % 2 == 1;
+    RenderResult r = renderDocument(h, s);
+    if (!checkOk(r.status, s.ao.on ? "AO on" : "AO off")) {
+      return;
+    }
+    printf("AO %s: %d programs compiled, %d failed\n", s.ao.on ? "on" : "off", r.programsCompiled, r.programsFailed);
+    CHECK(r.programsFailed == 0 && r.programsCompiled == (k < 2 ? 1 : 0));
+    if (k == 0) {
+      first = r;
+    }
+    else {
+      differ += r.displayPixels.size() != first.displayPixels.size() ||
+                        memcmp(r.displayPixels.data(), first.displayPixels.data(), first.displayPixels.size() * 4) != 0
+                    ? 1
+                    : 0;
+    }
+  }
+  printf("%d of 3 frames differ from the first\n", differ);
+  CHECK(differ == 0);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -638,10 +688,13 @@ int main(int argc, char **argv)
   else if (strcmp(which, "black") == 0) {
     testBlack();
   }
+  else if (strcmp(which, "versions") == 0) {
+    testVersions();
+  }
   else {
     const int nodeFailures = runNodeCase(which, hardware);
     if (nodeFailures < 0) {
-      printf("usage: forgedcc_network_tests compile|kept | equal|clamped|casts|group|black|nodes_* warp|hardware\n");
+      printf("usage: forgedcc_network_tests compile|kept | equal|clamped|casts|group|black|versions|nodes_* warp|hardware\n");
       return 1;
     }
     failures += nodeFailures;

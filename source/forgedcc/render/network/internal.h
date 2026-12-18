@@ -51,7 +51,7 @@ struct Layout {
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */
 Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
-/** The body of `mainFragment`, after `b` (the material's first float4) is declared. */
+/** The body of `litAt`, after `b` (the material's first float4) is declared. */
 Result<string> emitBody(const FlatGraph &view, const Layout &layout);
 
 } // namespace forgedcc::render::network::detail

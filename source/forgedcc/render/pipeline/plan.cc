@@ -241,6 +241,14 @@ Vector<WGPUTextureUsage> targetUsages(std::span<const PassDesc> passes, std::spa
     }
     usages.append(u);
   }
+  for (size_t a = 0; a < targets.size(); a++) {
+    for (size_t b = 0; b < targets.size(); b++) {
+      const TargetDesc &x = targets[a], &y = targets[b];
+      if (x.pooled && y.pooled && x.format == y.format && x.multisampled == y.multisampled) {
+        usages[int(a)] = WGPUTextureUsage(usages[int(a)] | usages[int(b)]);
+      }
+    }
+  }
   return usages;
 }
 

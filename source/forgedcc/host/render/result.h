@@ -64,6 +64,8 @@ struct RenderResult {
   /** With RenderSettings::backFaces "marked": the pixels drawn magenta, where a back face is nearer than every front
    * face. */
   double backFacePixels = 0.0;
+  /** With RenderSettings::ao on: the AO radius used, in scene units (the automatic one when ao.radius is 0); else 0. */
+  double aoRadius = 0.0;
   /** The depths of white and black in the depth PNG (RenderSettings::depthPngPath), in scene units; 0 without it. */
   double depthPngNear = 0.0;
   double depthPngFar = 0.0;

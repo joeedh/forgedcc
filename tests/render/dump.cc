@@ -53,8 +53,7 @@ namespace {
 /* The fixed material's values, mixed across each object with a metal of roughness 0.3. */
 const char *kMixProgram = R"(import mesh_interface;
 
-[shader("fragment")]
-float4 mainFragment(VertexOut i) : SV_Target
+Lit litAt(FragmentIn i, int version)
 {
     uint at = objects[i.slot].id.y;
     float4 a = materialValues[at];
@@ -66,13 +65,14 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = a.a;
     s.roughness = b.a;
     s.emission = b.rgb * view.shading.x;
-    float l = sunAt(i.position);
+    Reaching r = reachingAt(i, version);
     Surface t = s;
     t.metallic = 1.0;
     t.roughness = 0.3;
     float m = saturate(i.local.x * 0.5 + 0.5);
-    float3 radiance = m * radianceOf(s, l) + (1.0 - m) * radianceOf(t, l);
-    return finishRadiance(radiance);
+    Lit l = noLight();
+    l.color = m * litBy(s, r, version).color + (1.0 - m) * litBy(t, r, version).color;
+    return l;
 }
 )";
 

@@ -91,7 +91,7 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/solids.cc render/harness.cc
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/solids.cc render/harness.cc
     render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_render_tests)
@@ -131,7 +131,7 @@ if(FORGEDCC_GPU)
   forgedcc_add_test(NAME network_compile COMMAND forgedcc_network_tests compile)
   forgedcc_add_test(NAME network_kept COMMAND forgedcc_network_tests kept)
   set_tests_properties(network_compile network_kept PROPERTIES LABELS render TIMEOUT 60)
-  foreach(_case equal clamped casts group black nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
+  foreach(_case equal clamped casts group black versions nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
     nodes_noise nodes_values nodes_mix)
     forgedcc_add_test(NAME network_${_case} COMMAND forgedcc_network_tests ${_case} warp)
     forgedcc_add_test(NAME network_${_case}_hw COMMAND forgedcc_network_tests ${_case} hardware)
@@ -169,7 +169,7 @@ if(FORGEDCC_GPU)
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
     programs_equal programs_share programs_values programs_release programs_sessions
-    outputs_kept picture_off pool back_faces)
+    outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)

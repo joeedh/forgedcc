@@ -252,7 +252,7 @@ Status compileForLayout(Device &device, ShaderCompiler &compiler, const char *mo
 
 Status compileSourceForLayout(Device &device, ShaderCompiler &compiler, const char *module, const char *source,
                               const Vector<const char *> &entryPoints, const FixedLayout &layout, SessionKind kind,
-                              WGPUShaderModule *out)
+                              WGPUShaderModule *out, string *wgsl)
 {
   string diagnostics;
   Result<CompiledProgram> program = compiler.compileSource(module, source, entryPoints, &diagnostics, kind);
@@ -271,6 +271,9 @@ Status compileSourceForLayout(Device &device, ShaderCompiler &compiler, const ch
     return m.status();
   }
   *out = m.value();
+  if (wgsl != nullptr) {
+    *wgsl = program.value().wgsl;
+  }
   return Status();
 }
 

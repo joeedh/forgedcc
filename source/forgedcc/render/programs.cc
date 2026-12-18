@@ -1,10 +1,13 @@
 /* The renderer's material programs (C4, docs/plans/2026-12-13-c4-shading-networks.md §6): Slang source from the
- * world's shaders, found by its text, compiled the first time a picture draws it, and released when unused. */
+ * world's shaders, found by its text, compiled the first time a picture draws it, and released when unused. A text
+ * defines `litAt`; the entry points are appended here (stage 3a of
+ * docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
 #include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/render/renderer.h"
 
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 
 FORGEDCC_EMBEDDED_FILES(render_shaders)
 
@@ -22,6 +25,20 @@ constexpr uint32_t kModulesPerSession = 64;
  * as many pictures either, so that calls without the picture don't release what pictures use. */
 constexpr uint64_t kUnusedRenders = 8;
 
+/* What every program's text gets before it is compiled: its entry points, which call its litAt. */
+const char *const kTail = "\n// The entry points, appended by the renderer (render/programs.cc).\n"
+                          "[shader(\"fragment\")]\n"
+                          "float4 mainFragment(VertexOut i) : SV_Target\n"
+                          "{\n"
+                          "    FragmentIn f;\n"
+                          "    f.clip = i.clip;\n"
+                          "    f.position = i.position;\n"
+                          "    f.normal = i.normal;\n"
+                          "    f.local = i.local;\n"
+                          "    f.slot = i.slot;\n"
+                          "    return oneTarget(litAt(f, kProgramVersion));\n"
+                          "}\n";
+
 uint64_t hashText(const string &text)
 {
   uint64_t h = 0xcbf29ce484222325ull;
@@ -35,10 +52,10 @@ uint64_t hashText(const string &text)
 
 void Renderer::releaseProgram(Program &p)
 {
-  for (int *pipeline : {&p.main, &p.mainMsaa}) {
-    if (*pipeline >= 0) {
-      pipelines_.release(*pipeline);
-      *pipeline = -1;
+  for (int i = int(keyed_.size()) - 1; i >= 0; i--) {
+    if (keyed_[i].key.program == p.id) {
+      pipelines_.release(keyed_[i].pipeline);
+      keyed_.remove_at(i);
     }
   }
   if (p.module != nullptr) {
@@ -76,7 +93,7 @@ void Renderer::programIds(const RenderWorld &world, bool picture, Vector<uint32_
   }
 }
 
-void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, FrameOutputs *out)
+void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, ProgramVersion version, FrameOutputs *out)
 {
   const auto start = std::chrono::steady_clock::now();
   for (const RenderShader &shader : world.shaders) {
@@ -90,6 +107,7 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Frame
     if (p == nullptr) {
       continue; /* programIds added every one */
     }
+    bool counted = false;
     if (!p->compiled) {
       if (sessionModules_ >= kModulesPerSession) {
         Status s = compiler_.newSession(Vector<const gpu::EmbeddedFiles *>({&embedded::render_shaders}),
@@ -102,19 +120,33 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Frame
       char name[32];
       snprintf(name, sizeof(name), "material_%u", modulesMade_++);
       sessionModules_++;
-      Status s = gpu::compileSourceForLayout(device_, compiler_, name, shader.source.c_str(), {"mainFragment"},
-                                             mainLayout_, gpu::SessionKind::Generated, &p->module);
+      const string text = shader.source + kTail;
+      string wgsl;
+      Status s = gpu::compileSourceForLayout(device_, compiler_, name, text.c_str(), {"mainFragment"}, mainLayout_,
+                                             gpu::SessionKind::Generated, &p->module, &wgsl);
       if (!s.ok()) {
         p->error = s.message();
       }
+      /* Slang writes the version as `@id(0) override`, and leaves it out when the code doesn't read it. */
+      p->versioned = strstr(wgsl.c_str(), "@id(0)") != nullptr;
       p->compiled = true;
       out->counts.programsCompiled++;
+      counted = true;
     }
-    /* Only the sample count this frame draws with; the other when a frame needs it. */
-    int &pipeline = samples > 1 ? p->mainMsaa : p->main;
-    if (p->module != nullptr && pipeline < 0) {
-      pipeline = addMainPipeline(p->module, samples, samples > 1 ? "material program, 4 samples" : "material program");
+    if (p->module == nullptr) {
+      continue;
     }
+    /* Only the version and sample count this frame draws with; the others when a frame needs them. A version not
+     * drawn before counts as one made. */
+    const ProgramKey key = keyFor({p->id, version, samples, 1});
+    bool seen = false;
+    for (const KeyedPipeline &k : keyed_) {
+      seen = seen || (k.key.program == key.program && k.key.version == key.version);
+    }
+    if (!seen && !counted) {
+      out->counts.programsCompiled++;
+    }
+    pipelineFor(key);
   }
   out->counts.compileMilliseconds =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -144,15 +176,12 @@ ProgramStats Renderer::programStats() const
 
 int Renderer::mainPipelineFor(uint32_t program, bool msaa)
 {
-  for (const Program &p : programs_) {
-    if (p.id == program) {
-      const int pipeline = msaa ? p.mainMsaa : p.main;
-      if (pipeline >= 0 && pipelines_.state(pipeline) == gpu::PipelineState::Ready) {
-        return pipeline;
-      }
-    }
+  const uint32_t samples = msaa ? 4 : 1;
+  const int own = program == 0 ? -1 : findPipeline({program, version_, samples, 1});
+  if (own >= 0 && pipelines_.state(own) == gpu::PipelineState::Ready) {
+    return own;
   }
-  return msaa ? mainMsaaPipeline_ : mainPipeline_;
+  return findPipeline({0, version_, samples, 1});
 }
 
 void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs *out)
@@ -165,7 +194,7 @@ void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs 
     for (const Program &have : programs_) {
       p = have.id == l.program ? &have : p;
     }
-    const int pipeline = p == nullptr ? -1 : (samples > 1 ? p->mainMsaa : p->main);
+    const int pipeline = p == nullptr ? -1 : findPipeline({p->id, version_, samples, 1});
     string problem;
     if (p == nullptr || p->module == nullptr) {
       problem = string("A material's program failed, so its objects are drawn with the fixed material: ") +
