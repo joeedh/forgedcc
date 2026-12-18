@@ -71,6 +71,12 @@ export interface RenderSettings extends Disposable {
   idPngPath: string
   idColorsPath: string
   depthPngPath: string
+  view: string
+  frameOn: string
+  backFaces: string
+  hide(object: string): void
+  isolate(object: string): void
+  showAll(): void
   lookFrom(ex: number, ey: number, ez: number, tx: number, ty: number, tz: number): void
   useCameraOf(r: RenderResult): {ok(): boolean; message(): string} & Disposable
 }
@@ -119,10 +125,14 @@ export interface RenderResult extends Disposable {
   ev100: number
   depthPngNear: number
   depthPngFar: number
+  backFacePixels: number
+  tileAt(x: number, y: number): string
   warningCount(): number
   warning(i: number): string
 }
 export const renderer = () => (fd as unknown as {render: (h: Host, s: RenderSettings) => RenderResult}).render
+export const sheetRenderer = () =>
+  (fd as unknown as {renderSheet: (h: Host, s: RenderSettings, views: string) => RenderResult}).renderSheet
 export const settings = (width: number, height: number) => {
   const s = getBindingBackend().construct('forgedcc::RenderSettings') as RenderSettings
   s.width = width
