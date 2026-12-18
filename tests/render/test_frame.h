@@ -8,9 +8,12 @@
 namespace rtest {
 
 /** The cases, for the usage line. */
-constexpr const char *kFrameCases = "outputs_kept|picture_off|pool";
+constexpr const char *kFrameCases = "outputs_kept|picture_off|pool|back_faces";
 
 /** Runs case @p which; false if it isn't one of these. */
 bool runFrameCase(const char *which, forgedcc::render::Renderer &r);
+
+/** The back faces marked (test_back_faces.cc, stage 2b); false if @p which isn't "back_faces". */
+bool runBackFaceCase(const char *which, forgedcc::render::Renderer &r);
 
 } // namespace rtest

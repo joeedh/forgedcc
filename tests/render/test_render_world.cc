@@ -528,10 +528,56 @@ void caseFrame()
   CHECK(c.validate().ok() && fabs(c.world.point(double3(0, 0, 0))[1]) < 1e-12);
 }
 
+/* lookAt with up along the view (stage 2b): +y, or +z when up is +-y. A frame is finite and rigid; a direction 1 degree
+ * from up gives today's matrix, bit for bit. */
+void caseLookAt()
+{
+  auto rigid = [](const Mat4d &m) {
+    double3 c[3];
+    for (int k = 0; k < 3; k++) {
+      c[k] = double3(m.at(0, k), m.at(1, k), m.at(2, k));
+    }
+    bool ok = m.finite();
+    for (int a = 0; a < 3; a++) {
+      for (int b = 0; b < 3; b++) {
+        ok = ok && fabs(c[a].dot(c[b]) - (a == b ? 1.0 : 0.0)) < 1e-12;
+      }
+    }
+    return ok && c[0].cross(c[1]).dot(c[2]) > 0.999999;
+  };
+  const double3 o(0.0, 0.0, 0.0);
+  const double3 cases[][2] = {{double3(0, 0, -1), double3(0, 0, 1)}, {double3(0, 0, 1), double3(0, 0, 1)},
+                              {double3(1, 0, 0), double3(1, 0, 0)},  {double3(0, 1, 0), double3(0, 1, 0)},
+                              {double3(0, -1, 0), double3(0, 1, 0)}, {double3(0, 0, 5), double3(0, 0, -2)}};
+  for (const auto &c : cases) {
+    const Mat4d m = lookAt(o, c[0], c[1]);
+    CHECK(rigid(m));
+    /* It still looks along the direction. */
+    CHECK(fabs(-m.at(0, 2) * c[0][0] - m.at(1, 2) * c[0][1] - m.at(2, 2) * c[0][2] - sqrt(c[0].dot(c[0]))) < 1e-12);
+  }
+  /* Up along y takes +z; up along z (or x) takes +y. */
+  CHECK(lookAt(o, double3(0, 1, 0), double3(0, 1, 0)).at(2, 1) > 0.999);
+  CHECK(lookAt(o, double3(0, 0, -1), double3(0, 0, 1)).at(1, 1) > 0.999);
+  /* 1 degree from up: today's formula. */
+  const double a = 3.14159265358979323846 / 180.0;
+  const double3 eye(0.3, -0.2, 0.7), target = eye + double3(sin(a), 0.0, cos(a)), up(0.0, 0.0, 1.0);
+  const Mat4d m = lookAt(eye, target, up);
+  double3 forward = target - eye;
+  forward = forward / sqrt(forward.dot(forward));
+  double3 right = forward.cross(up);
+  right = right / sqrt(right.dot(right));
+  const double3 camUp = right.cross(forward);
+  bool same = true;
+  for (int i = 0; i < 3; i++) {
+    same = same && m.at(i, 0) == right[i] && m.at(i, 1) == camUp[i] && m.at(i, 2) == -forward[i] && m.at(i, 3) == eye[i];
+  }
+  CHECK(same);
+}
+
 int main(int argc, char **argv)
 {
   if (argc != 2) {
-    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view|shadow|frame>\n");
+    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view|shadow|frame|lookat>\n");
     return 1;
   }
   const char *name = argv[1];
@@ -555,6 +601,9 @@ int main(int argc, char **argv)
   }
   else if (strcmp(name, "frame") == 0) {
     caseFrame();
+  }
+  else if (strcmp(name, "lookat") == 0) {
+    caseLookAt();
   }
   else {
     printf("no case \"%s\"\n", name);
