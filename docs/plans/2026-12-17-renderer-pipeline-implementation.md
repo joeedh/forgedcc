@@ -879,6 +879,22 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
     state B2 also saw, and the budget came from the prototype's 6.6 and 23 ms, measured in the fast one. In
     proportion, AO adds 21–25% to the frame; it was not measured in the fast state.
   - The default frame plans the two AO passes away and runs today's main pass with the plain version.
+  - **The owner accepted AO's cost as it is (2026-12-18),** on condition that it is timed on the hardware adapter
+    before stage 3b. It was, below.
+  - **On the RTX 5050** (`forgedcc_render_times 100 hardware <size> --cores 3 --repeat 40`), 6 rounds at each size,
+    the same three programs in turns. The unchanged frame's render medians:
+
+    | Size | Master | 3a, AO off | 3a, AO on | AO's share of the frame |
+    |---|---|---|---|---|
+    | 512² | 2.53 ms | 2.48 ms (−2.2%) | 2.66 ms (+0.13 ms, +4.9%) | about 5% |
+    | 1024² | 7.57 ms | 7.51 ms (−0.8%) | 7.72 ms (+0.15 ms, +2.0%) | about 2% |
+
+    - The load: CPU 5% to 43% at 1024², 9.0 to 12.3 GB free. At 512², rounds 4 and 5 ran while another program took
+      the CPU to 85–94% and the free memory to 5.9 GB. Their frames were up to twice as slow. The three quiet rounds
+      alone (1, 3 and 6, CPU 8–34%) give 2.46, 2.41 and 2.49 ms: AO adds about 0.1 ms.
+    - So on the GPU, AO costs a few percent of a frame, far under the prototype's WARP figures. The CPU's share of a
+      hardware frame (submitting, reading back) hides most of it. Only WARP's cost exceeds the budget, and the owner
+      accepted that. Nothing here needs speeding up before 3b.
 - **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`): 595 of 595 passed at the first run, with no retry;
   coredcc's own `extern/litestl` stayed uninitialized, and coredcc's submodule was clean afterwards.
 - **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, the render, network, pipeline, scene, view, GPU and host
