@@ -1,6 +1,6 @@
 /* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
  *
- *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N]
+ *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -9,7 +9,8 @@
  *   1. cold;  2. nothing changed;  3. after moving one box, through the datapath (an undoable edit).
  * `--repeat N` then draws the unchanged frame N more times and prints the best and the median of its render and
  * total times. `--cores N` runs the process on the first N cores, so that other work on the machine disturbs it
- * less (docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Rules for every stage"). */
+ * less (docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Rules for every stage"). `--back-faces` draws
+ * with back faces marked (stage 2b). */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -62,6 +63,7 @@ int main(int argc, char **argv)
 {
   /* The options first, then the positional arguments. */
   int cores = 0, repeat = 0;
+  bool backFaces = false;
   const char *positional[3] = {nullptr, nullptr, nullptr};
   int count = 0;
   for (int i = 1; i < argc; i++) {
@@ -71,12 +73,15 @@ int main(int argc, char **argv)
     else if (strcmp(argv[i], "--repeat") == 0 && i + 1 < argc) {
       repeat = atoi(argv[++i]);
     }
+    else if (strcmp(argv[i], "--back-faces") == 0) {
+      backFaces = true;
+    }
     else if (count < 3) {
       positional[count++] = argv[i];
     }
   }
   if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0) {
-    printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N]\n");
+    printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces]\n");
     return 1;
   }
   const int boxes = atoi(positional[0]);
@@ -113,6 +118,7 @@ int main(int argc, char **argv)
   RenderSettings settings;
   settings.width = settings.height = size;
   settings.ids = true;
+  settings.backFaces = backFaces ? "marked" : "hidden";
   settings.lookFrom(eye[0], eye[1], eye[2], (grid.min[0] + grid.max[0]) * 0.5, (grid.min[1] + grid.max[1]) * 0.5,
                     (grid.min[2] + grid.max[2]) * 0.5);
   settings.nearClip = camera.nearClip;
