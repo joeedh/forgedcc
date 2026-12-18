@@ -34,6 +34,46 @@ struct RenderAoSettings {
   static const litestl::binding::types::Struct<RenderAoSettings> *defineBindings();
 };
 
+/**
+ * Outlines, RenderSettings::outline (stage 3b): dark lines where the object or the face changes, or where a surface
+ * passes in front of another. They draw face numbers, so outlines on an object without faces fall only at its
+ * silhouette and where it meets other objects.
+ */
+struct RenderOutlineSettings {
+  bool on = false;
+  /** From 0 (no line) to 1 (black). */
+  double strength = 0.85;
+  /** In pixels at a picture height of 512, scaled with the height: from 0.25 to 8. */
+  double width = 1.0;
+  /** In radians, from 0 to π/2 (0.35 is 20°): between faces that meet at less, the line fades, and is gone at half
+   * of it, so the facets of a curved surface don't get lines. */
+  double smoothAngle = 0.35;
+
+  static const litestl::binding::types::Struct<RenderOutlineSettings> *defineBindings();
+};
+
+/** Cavity, RenderSettings::cavity (stage 3b): convex edges lightened, concave ones darkened. */
+struct RenderCavitySettings {
+  bool on = false;
+  /** From 0 to 1: how much convex edges are lightened. */
+  double ridge = 0.5;
+  /** From 0 to 1: how much concave edges are darkened. */
+  double valley = 0.7;
+  /** In pixels at a picture height of 512, scaled with the height: from 0.25 to 8. */
+  double width = 1.0;
+
+  static const litestl::binding::types::Struct<RenderCavitySettings> *defineBindings();
+};
+
+/** Sharpening of the picture, RenderSettings::sharpen (stage 3b): never past the range of a pixel's neighbours. */
+struct RenderSharpenSettings {
+  bool on = false;
+  /** From 0 to 1. */
+  double strength = 0.5;
+
+  static const litestl::binding::types::Struct<RenderSharpenSettings> *defineBindings();
+};
+
 /** How to render. Made with `construct('forgedcc::RenderSettings')`; every member has a default. */
 struct RenderSettings {
   int32_t width = 512;
@@ -58,6 +98,10 @@ struct RenderSettings {
   litestl::util::string backFaces = "hidden";
   /** Ambient occlusion: `ao.on`, `ao.radius`, `ao.strength`. */
   RenderAoSettings ao;
+  /** Outlines, cavity and sharpening (stage 3b). usePreset("inspect") and usePreset("studio") set them together. */
+  RenderOutlineSettings outline;
+  RenderCavitySettings cavity;
+  RenderSharpenSettings sharpen;
 
   /** Place the camera so the whole scene fills the image (render/view.h, frameAll), from the front, right and
    * above; the eye, target and up below are then ignored. */
@@ -94,7 +138,9 @@ struct RenderSettings {
   double ev100 = 15.0;
   /**
    * Whose lights: "auto" (the scene's when it has a visible light of the kit `render`, else these settings'),
-   * "scene" or "settings". The scene's are photometric and pre-exposed by `ev100`, and `exposure` isn't used.
+   * "scene", "settings" or "inspection". The scene's are photometric and pre-exposed by `ev100`, and `exposure` isn't
+   * used. "inspection" is for looking at shapes: an even white environment and a light from the camera, without
+   * shadows, in relative units like the settings' (so `exposure` applies).
    */
   litestl::util::string lightsFrom = "auto";
   /**
@@ -102,7 +148,7 @@ struct RenderSettings {
    * "settings". The scene's camera's EV100 then replaces `ev100`. lookFrom sets "settings".
    */
   litestl::util::string cameraFrom = "auto";
-  /** "aces" or "reinhard". */
+  /** "aces", "reinhard", or "plain": the exposed color clipped to 1, so a color comes back as it was given. */
   litestl::util::string toneMap = "aces";
   /** 1 or 4. */
   int32_t samples = 4;
@@ -157,6 +203,15 @@ struct RenderSettings {
   {
     isolated.append(object);
   }
+  /**
+   * Sets several fields at once, and nothing else:
+   * - "inspect", for looking at a part's shape: ao, outline, cavity, faces and ids on, toneMap "plain" and
+   *   lightsFrom "inspection". Give idColorsPath or faceColorsPath yourself for their pictures.
+   * - "studio", for a picture to show: ao on, and light sharpening (sharpen.on, strength 0.3).
+   * Any other name is an error.
+   */
+  coredcc::Status usePreset(const litestl::util::string &name);
+
   /** Undoes hide and isolate. */
   void showAll()
   {

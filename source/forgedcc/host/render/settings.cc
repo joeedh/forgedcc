@@ -31,14 +31,20 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   else if (s.toneMap == string("reinhard")) {
     fs->toneMap = render::ToneMap::Reinhard;
   }
+  else if (s.toneMap == string("plain")) {
+    fs->toneMap = render::ToneMap::Plain;
+  }
   else {
-    return Status::error(StatusCode::InvalidArgument, "the tone map must be \"aces\" or \"reinhard\"");
+    return Status::error(StatusCode::InvalidArgument, "the tone map must be \"aces\", \"reinhard\" or \"plain\"");
   }
   if (!(s.cameraFrom == string("auto") || s.cameraFrom == string("scene") || s.cameraFrom == string("settings"))) {
     return Status::error(StatusCode::InvalidArgument, "cameraFrom must be \"auto\", \"scene\" or \"settings\"");
   }
-  if (!(s.lightsFrom == string("auto") || s.lightsFrom == string("scene") || s.lightsFrom == string("settings"))) {
-    return Status::error(StatusCode::InvalidArgument, "lightsFrom must be \"auto\", \"scene\" or \"settings\"");
+  if (!(s.lightsFrom == string("auto") || s.lightsFrom == string("scene") || s.lightsFrom == string("settings") ||
+        s.lightsFrom == string("inspection")))
+  {
+    return Status::error(StatusCode::InvalidArgument,
+                         "lightsFrom must be \"auto\", \"scene\", \"settings\" or \"inspection\"");
   }
   render::NamedView view;
   if (s.view.size() > 0 && !render::namedView(s.view.c_str(), &view)) {
@@ -73,11 +79,39 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->ao.on = s.ao.on;
   fs->ao.radius = float(s.ao.radius);
   fs->ao.strength = float(s.ao.strength);
+  /* Their ranges are checked by the renderer, whose messages name these fields (render/passes/lines.cc). */
+  fs->outline.on = s.outline.on;
+  fs->outline.strength = float(s.outline.strength);
+  fs->outline.width = float(s.outline.width);
+  fs->outline.smoothAngle = float(s.outline.smoothAngle);
+  fs->cavity.on = s.cavity.on;
+  fs->cavity.ridge = float(s.cavity.ridge);
+  fs->cavity.valley = float(s.cavity.valley);
+  fs->cavity.width = float(s.cavity.width);
+  fs->sharpen.on = s.sharpen.on;
+  fs->sharpen.strength = float(s.sharpen.strength);
   fs->outputs.backMask = fs->backFaces;
   fs->outputs.face = s.faces || s.faceColorsPath.size() > 0;
   fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0 ||
                    fs->outputs.face;
   return Status();
+}
+
+Status RenderSettings::usePreset(const string &name)
+{
+  if (name == string("inspect")) {
+    ao.on = outline.on = cavity.on = faces = ids = true;
+    toneMap = "plain";
+    lightsFrom = "inspection";
+    return Status();
+  }
+  if (name == string("studio")) {
+    ao.on = sharpen.on = true;
+    sharpen.strength = 0.3;
+    return Status();
+  }
+  return Status::error(StatusCode::InvalidArgument,
+                       (string("There is no preset \"") + name + "\": use \"inspect\" or \"studio\".").c_str());
 }
 
 Status RenderSettings::useCameraOf(const RenderResult &r)
@@ -128,6 +162,52 @@ const lbt::Struct<RenderAoSettings> *RenderAoSettings::defineBindings()
   return st;
 }
 
+const lbt::Struct<RenderOutlineSettings> *RenderOutlineSettings::defineBindings()
+{
+  static lbt::Struct<RenderOutlineSettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderOutlineSettings>("forgedcc::RenderOutlineSettings", sizeof(RenderOutlineSettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, on);
+    BIND_STRUCT_MEMBER(st, strength);
+    BIND_STRUCT_MEMBER(st, width);
+    BIND_STRUCT_MEMBER(st, smoothAngle);
+  }
+  return st;
+}
+
+const lbt::Struct<RenderCavitySettings> *RenderCavitySettings::defineBindings()
+{
+  static lbt::Struct<RenderCavitySettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderCavitySettings>("forgedcc::RenderCavitySettings", sizeof(RenderCavitySettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, on);
+    BIND_STRUCT_MEMBER(st, ridge);
+    BIND_STRUCT_MEMBER(st, valley);
+    BIND_STRUCT_MEMBER(st, width);
+  }
+  return st;
+}
+
+const lbt::Struct<RenderSharpenSettings> *RenderSharpenSettings::defineBindings()
+{
+  static lbt::Struct<RenderSharpenSettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderSharpenSettings>("forgedcc::RenderSharpenSettings", sizeof(RenderSharpenSettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, on);
+    BIND_STRUCT_MEMBER(st, strength);
+  }
+  return st;
+}
+
 const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
 {
   static lbt::Struct<RenderSettings> *st = nullptr;
@@ -143,6 +223,9 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, frameOn);
     BIND_STRUCT_MEMBER(st, backFaces);
     BIND_STRUCT_MEMBER(st, ao);
+    BIND_STRUCT_MEMBER(st, outline);
+    BIND_STRUCT_MEMBER(st, cavity);
+    BIND_STRUCT_MEMBER(st, sharpen);
     BIND_STRUCT_MEMBER(st, frameAll);
     BIND_STRUCT_MEMBER(st, eye);
     BIND_STRUCT_MEMBER(st, target);
@@ -182,6 +265,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_METHOD(st, hide, MARGS("object"));
     BIND_STRUCT_METHOD(st, isolate, MARGS("object"));
     BIND_STRUCT_METHOD(st, showAll, MARGS());
+    BIND_STRUCT_METHOD(st, usePreset, MARGS("name"));
   }
   return st;
 }

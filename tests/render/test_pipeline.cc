@@ -253,6 +253,26 @@ void testCombinations()
   Vector<const char *> face;
   face.append("face");
   CHECK(!planFrame(spanOf(f.passes), spanOf(f.targets), info, spanOf(face)).ok());
+
+  /* Lines and sharpening: `lines` before the tone map, which makes `display_soft` for `sharpen` instead of `display`. */
+  for (int bits = 0; bits < 8; bits++) {
+    FrameInfo l;
+    l.lines = (bits & 1) != 0;
+    l.sharpen = (bits & 2) != 0;
+    l.faces = (bits & 4) != 0;
+    const char *prepass = l.faces ? "prepass_faces" : "prepass";
+    const std::string picture = ran(f, l, {"display"}), ids = ran(f, l, {"id"});
+    std::string expect = l.lines ? std::string(prepass) + " main lines tone_map" : std::string("main tone_map");
+    expect += l.sharpen ? " sharpen" : "";
+    printf("lines %d, sharpen %d, faces %d: %s; ids alone: %s\n", int(l.lines), int(l.sharpen), int(l.faces),
+           picture.c_str(), ids.c_str());
+    CHECK(picture == expect && ids == prepass);
+    Vector<const char *> factor;
+    factor.append("factor");
+    coredcc::Result<FramePlan> fp = planFrame(spanOf(f.passes), spanOf(f.targets), l, spanOf(factor));
+    CHECK(fp.ok() == l.lines);
+    CHECK(!fp.ok() || ran(f, *fp) == std::string(prepass) + " lines");
+  }
 }
 
 /* The pooled lives of @p p and their keys, at @p size² with @p samples. */

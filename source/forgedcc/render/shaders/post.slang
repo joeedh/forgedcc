@@ -3,7 +3,7 @@
 
 struct PostData
 {
-    float4 settings; // x: exposure; y: the tone map (0 Reinhard, 1 ACES)
+    float4 settings; // x: exposure; y: the tone map (0 Reinhard, 1 ACES, 2 plain: clipped)
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> hdr;
@@ -55,7 +55,7 @@ PostOut toneMap(float4 position)
 {
     float3 radiance = hdr.Load(int3(int2(position.xy), 0)).rgb;
     float3 exposed = radiance * post.settings.x;
-    float3 mapped = post.settings.y == 1.0 ? aces(exposed) : reinhard(exposed);
+    float3 mapped = post.settings.y == 1.0 ? aces(exposed) : post.settings.y == 2.0 ? saturate(exposed) : reinhard(exposed);
     PostOut o;
     o.toneMapped = float4(mapped, 1.0);
     o.display = float4(encodeSrgb(mapped), 1.0);
@@ -102,6 +102,26 @@ bool inMarkedSquare(int2 p)
 PostOut toneMapMarkedFragment(float4 position : SV_Position)
 {
     PostOut o = toneMap(position);
+    if (inMarkedSquare(int2(position.xy)))
+    {
+        o.toneMapped = float4(1.0, 0.0, 1.0, 1.0);
+        o.display = float4(1.0, 0.0, 1.0, 1.0);
+    }
+    return o;
+}
+
+// The same with lines (stage 3b): the tone-mapped color times the pass `lines`' factor, clipped, then encoded; and the
+// back faces marked as above. Without back faces marked, a 1×1 zero mask is bound. The background's factor is 1.
+[[vk::binding(3, 0)]] Texture2D<float> factorTexture;
+
+[shader("fragment")]
+PostOut toneMapLinesFragment(float4 position : SV_Position)
+{
+    PostOut o = toneMap(position);
+    const float factor = factorTexture.Load(int3(int2(position.xy), 0));
+    const float3 mapped = saturate(o.toneMapped.rgb * factor);
+    o.toneMapped = float4(mapped, 1.0);
+    o.display = float4(encodeSrgb(mapped), 1.0);
     if (inMarkedSquare(int2(position.xy)))
     {
         o.toneMapped = float4(1.0, 0.0, 1.0, 1.0);

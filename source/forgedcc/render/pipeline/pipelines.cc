@@ -279,6 +279,7 @@ void Renderer::makePipelines()
   postFrag.module = aoBlurModule_;
   postFrag.entryPoint = {"aoBlurFragment", WGPU_STRLEN};
   aoBlurPipeline_ = pipelines_.addRender(post);
+  addLinesPipelines();
 }
 
 Status Renderer::pipelinesReady(double seconds)
@@ -288,7 +289,8 @@ Status Renderer::pipelinesReady(double seconds)
     return s;
   }
   for (int i : {shadowPipeline_, prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
-                postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_}) {
+                postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_, linesPipeline_,
+                postLinesPipeline_, sharpenPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }

@@ -54,8 +54,9 @@
 
 namespace forgedcc::render {
 
-/** ACES is Stephen Hill's fit of the RRT and ODT (with its sRGB matrices); Reinhard is x / (1 + x) per channel. */
-enum class ToneMap : int32_t { Reinhard, Aces };
+/** ACES is Stephen Hill's fit of the RRT and ODT (with its sRGB matrices); Reinhard is x / (1 + x) per channel;
+ * Plain is the exposed radiance clipped to 1 (stage 3b), so a color comes back as given. */
+enum class ToneMap : int32_t { Reinhard, Aces, Plain };
 
 /** Which outputs a frame reads back. */
 struct OutputSet {
@@ -70,6 +71,8 @@ struct OutputSet {
   bool ao = false;
   /** `r32uint`: each pixel's face number plus 1, 0 for none or the background (stage 3b). */
   bool face = false;
+  /** `r16float`: what the pass `lines` multiplies the picture by (stage 3b); needs outline.on or cavity.on. */
+  bool factor = false;
 };
 
 /** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
@@ -79,6 +82,34 @@ struct AoSettings {
   float radius = 0.0f;
   /** From 0 (none) to 1. */
   float strength = 1.0f;
+};
+
+/** Outlines (stage 3b): lines where the object, the face or the depth changes; passes/lines.cc says how. */
+struct OutlineSettings {
+  bool on = false;
+  /** From 0 to 1: 1 is black. */
+  float strength = 0.85f;
+  /** In pixels at a picture height of 512, scaled with the height; from 0.25 to 8. */
+  float width = 1.0f;
+  /** In radians, from 0 to π/2: between faces that meet at less, the line fades, and is gone at half of it. */
+  float smoothAngle = 0.35f;
+};
+
+/** Cavity (stage 3b): convex edges lightened and concave ones darkened, from the change of normal. */
+struct CavitySettings {
+  bool on = false;
+  /** From 0 to 1: how much convex and concave edges are lightened and darkened. */
+  float ridge = 0.5f;
+  float valley = 0.7f;
+  /** In pixels at a picture height of 512, scaled with the height; from 0.25 to 8. */
+  float width = 1.0f;
+};
+
+/** Sharpening of the display picture (stage 3b): 5 taps, kept within the range of those taps. */
+struct SharpenSettings {
+  bool on = false;
+  /** From 0 to 1. */
+  float strength = 0.5f;
 };
 
 struct FrameSettings {
@@ -109,6 +140,10 @@ struct FrameSettings {
   bool backFaces = false;
   /** AO darkens the environment's light (never the sun's, a point light's or emission). */
   AoSettings ao;
+  /** Stage 3b: outlines draw face numbers, so `prepass_faces` runs in the prepass's place. */
+  OutlineSettings outline;
+  CavitySettings cavity;
+  SharpenSettings sharpen;
   OutputSet outputs;
 };
 
@@ -187,6 +222,8 @@ struct FrameOutputs {
   gpu::Readback ao;
   /** `r32uint`: the face number plus 1, when asked for. */
   gpu::Readback face;
+  /** `r16float`: the lines' factor, when asked for. */
+  gpu::Readback factor;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
@@ -268,6 +305,14 @@ private:
   static void encodeBackFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeAo(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeAoBlur(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeLines(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeSharpen(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  /* Lines and sharpening (passes/lines.cc): their layouts, modules and stand-ins; their pipelines; their settings'
+   * check; their uniform. */
+  coredcc::Status initLines();
+  void addLinesPipelines();
+  static coredcc::Status checkLines(const FrameSettings &settings);
+  static GpuLines makeGpuLines(const FrameSettings &settings);
   /* AO (passes/ao.cc): its texture, grown to hold half of @p width by @p height; its view's fields; the warning. */
   coredcc::Status makeAoTexture(uint32_t width, uint32_t height);
   float aoRadius(const RenderWorld &world, const AoSettings &ao) const;
@@ -308,6 +353,13 @@ private:
   int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1, backFacePipeline_ = -1, postMarkedPipeline_ = -1;
   int prepassFacesPipeline_ = -1;
   int aoPipeline_ = -1, aoBlurPipeline_ = -1;
+  int linesPipeline_ = -1, postLinesPipeline_ = -1, sharpenPipeline_ = -1;
+  gpu::FixedLayout linesLayout_, postLinesLayout_, sharpenLayout_;
+  WGPUShaderModule linesModule_ = nullptr, postLinesModule_ = nullptr, sharpenModule_ = nullptr;
+  pipeline::UniformRecord lines_;
+  /* 1×1 stand-ins: no back faces marked, for the tone map with lines; no face numbers, for lines without them. */
+  WGPUTexture noMask_ = nullptr, noFace_ = nullptr;
+  WGPUTextureView noMaskView_ = nullptr, noFaceView_ = nullptr;
   /*
    * Material programs, found by their source, from 1 (0 is the fixed material's). One not compiled yet has no
    * module and no error; one that failed keeps its error and no module, so it isn't compiled again. `versioned`:

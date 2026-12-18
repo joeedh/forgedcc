@@ -25,7 +25,7 @@ namespace {
 
 constexpr uint32_t kLutSize = 128;
 /* Up to seven outputs are read back in one frame. */
-constexpr int kReadbackSlots = 8;
+constexpr int kReadbackSlots = 9;
 
 } // namespace
 
@@ -56,6 +56,13 @@ Renderer::~Renderer()
   release(postModule_, wgpuShaderModuleRelease);
   release(postMarkedModule_, wgpuShaderModuleRelease);
   release(iblModule_, wgpuShaderModuleRelease);
+  release(linesModule_, wgpuShaderModuleRelease);
+  release(postLinesModule_, wgpuShaderModuleRelease);
+  release(sharpenModule_, wgpuShaderModuleRelease);
+  release(noMaskView_, wgpuTextureViewRelease);
+  release(noFaceView_, wgpuTextureViewRelease);
+  destroyTexture(noMask_);
+  destroyTexture(noFace_);
   for (Program &p : programs_) {
     releaseProgram(p);
   }
@@ -153,6 +160,9 @@ Status Renderer::init()
                          &aoBlurModule_);
   }
   if (s.ok()) {
+    s = initLines();
+  }
+  if (s.ok()) {
     s = environment_.init(compiler_);
   }
   if (!s.ok()) {
@@ -197,7 +207,7 @@ Status Renderer::init()
   }
   if (s.ok()) {
     OutputSet all;
-    all.depth = all.normal = all.id = all.backMask = all.face = true;
+    all.depth = all.normal = all.id = all.backMask = all.face = all.factor = true;
     const Vector<const char *> outputs = outputNames(all);
     usages_ = targetUsages(spanOf(passes_), spanOf(targets_), spanOf(outputs));
   }
@@ -316,10 +326,16 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "ao.strength is %g: it must be from 0 to 1", double(settings.ao.strength));
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  s = checkLines(settings);
+  if (!s.ok()) {
+    return s;
+  }
   const bool picture = settings.picture;
   const bool ao = picture && settings.ao.on;
-  /* Face numbers: the prepass with faces, and the meshes' face buffers. */
-  const bool faces = settings.outputs.face;
+  /* Stage 3b: lines and sharpening are part of the picture. Outlines draw face numbers. */
+  const bool lines = picture && (settings.outline.on || settings.cavity.on);
+  const bool sharpen = picture && settings.sharpen.on;
+  const bool faces = settings.outputs.face || (picture && settings.outline.on);
   out->counts = FrameCounts();
   out->problems.clear();
   out->passes.clear();
@@ -396,6 +412,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   info.backFaces = settings.backFaces;
   info.ao = ao;
   info.faces = faces;
+  info.lines = lines;
+  info.sharpen = sharpen;
   const Vector<const char *> outputs = outputNames(settings.outputs);
   Result<FramePlan> planned = planFrame(spanOf(passes_), spanOf(targets_), info, spanOf(outputs));
   if (planned.ok()) {
@@ -419,6 +437,10 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   if (picture) {
     const GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};
     out->counts.bytesUploaded += post_.write(device_, &post);
+  }
+  if (lines || sharpen) {
+    const GpuLines l = makeGpuLines(settings);
+    out->counts.bytesUploaded += lines_.write(device_, &l);
   }
 
   WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
@@ -452,7 +474,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
                    {"id", &out->id, want.id, -1},
                    {"back_mask", &out->backMask, want.backMask, -1},
                    {"ao", &out->ao, want.ao, -1},
-                   {"face", &out->face, want.face, -1}};
+                   {"face", &out->face, want.face, -1},
+                   {"factor", &out->factor, want.factor, -1}};
   Status copied;
   for (Copy &c : copies) {
     *c.into = gpu::Readback();
