@@ -65,6 +65,8 @@ void RenderCache::destroy(MeshBuffers &m)
   destroyBuffer(m.positions);
   destroyBuffer(m.normals);
   destroyBuffer(m.indices);
+  destroyBuffer(m.faces);
+  m.facesVersion = 0;
   m.vertexCapacity = m.indexCapacity = 0;
 }
 
@@ -88,13 +90,16 @@ void RenderCache::write(WGPUBuffer buffer, uint64_t offset, const void *data, ui
 }
 
 Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
-                         const Layouts &layouts, SyncCounts *counts)
+                         const Layouts &layouts, SyncCounts *counts, bool faces)
 {
   *counts = SyncCounts();
   if (programs.size() != world.shaders.size()) {
     return Status::error(StatusCode::InvalidArgument, "the cache needs a program for each of the world's shaders");
   }
   Status s = syncMeshes(world, counts);
+  if (s.ok() && faces) {
+    syncFaces(world, counts);
+  }
   if (s.ok()) {
     s = syncValues(world, layouts.values, counts);
   }
@@ -229,6 +234,35 @@ Status RenderCache::syncMeshes(const RenderWorld &world, SyncCounts *counts)
     }
   }
   return Status();
+}
+
+void RenderCache::syncFaces(const RenderWorld &world, SyncCounts *counts)
+{
+  Vector<float> none;
+  for (const RenderMesh &m : world.meshes) {
+    const int *at = meshIndex_.lookup_ptr(m.id);
+    if (at == nullptr) {
+      continue;
+    }
+    MeshBuffers &b = meshes_[*at];
+    if (b.positions == nullptr || (b.faces != nullptr && b.facesVersion == m.version)) {
+      continue;
+    }
+    if (b.faces == nullptr) {
+      b.faces = makeBuffer("mesh faces", WGPUBufferUsage_Vertex, uint64_t(b.vertexCapacity) * 4);
+    }
+    const uint32_t vertices = m.vertexCount();
+    const float *data = m.faces.data();
+    if (m.faces.size() != vertices) {
+      none.resize(vertices);
+      for (float &f : none) {
+        f = -1.0f;
+      }
+      data = none.data();
+    }
+    write(b.faces, 0, data, uint64_t(vertices) * 4, counts);
+    b.facesVersion = m.version;
+  }
 }
 
 Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,

@@ -19,6 +19,12 @@ constexpr const char *kAoCases = "ao_plane|ao_corner|ao_direct|ao_rod|ao_setting
 /** Runs AO's case @p which; false if it isn't one. */
 bool runAoCase(const char *which, forgedcc::render::Renderer &r);
 
+/** Face numbers' cases (test_faces.cc, stage 3b). */
+constexpr const char *kFaceCases = "faces_prepass";
+
+/** Runs a face case @p which; false if it isn't one. */
+bool runFaceCase(const char *which, forgedcc::render::Renderer &r);
+
 /** The back faces marked (test_back_faces.cc, stage 2b); false if @p which isn't "back_faces". */
 bool runBackFaceCase(const char *which, forgedcc::render::Renderer &r);
 

@@ -1,15 +1,17 @@
-/* The pass `prepass`: linear depth, world normals and ids, one sample (renderer.h). */
+/* The passes `prepass` and `prepass_faces`: linear depth, world normals, ids and, in the second, face numbers; one
+ * sample (renderer.h). */
 #include "forgedcc/render/renderer.h"
 
 namespace forgedcc::render {
 
-void Renderer::encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc)
+void Renderer::encodeAnyPrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool faces)
 {
-  WGPURenderPassColorAttachment colors[3] = {WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
-                                             WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
-                                             WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
-  const char *const names[3] = {"depth", "normal", "id"};
-  for (int i = 0; i < 3; i++) {
+  WGPURenderPassColorAttachment colors[4] = {
+      WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT, WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
+      WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT, WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
+  const char *const names[4] = {"depth", "normal", "id", "face"};
+  const int count = faces ? 4 : 3;
+  for (int i = 0; i < count; i++) {
     colors[i].view = c.view(names[i]);
     colors[i].loadOp = WGPULoadOp_Clear;
     colors[i].storeOp = c.store(names[i]);
@@ -21,14 +23,24 @@ void Renderer::encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   depth.depthStoreOp = c.store("prepass_depth");
   depth.depthClearValue = 0.0f;
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-  rp.label = {"prepass", WGPU_STRLEN};
-  rp.colorAttachmentCount = 3;
+  rp.label = {faces ? "prepass with faces" : "prepass", WGPU_STRLEN};
+  rp.colorAttachmentCount = size_t(count);
   rp.colorAttachments = colors;
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  c.renderer.drawLists(pass, c.cache, PassKind::Prepass, c.camera, c.out);
+  c.renderer.drawLists(pass, c.cache, faces ? PassKind::PrepassFaces : PassKind::Prepass, c.camera, c.out);
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);
+}
+
+void Renderer::encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc)
+{
+  encodeAnyPrepass(c, enc, false);
+}
+
+void Renderer::encodePrepassFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc)
+{
+  encodeAnyPrepass(c, enc, true);
 }
 
 } // namespace forgedcc::render

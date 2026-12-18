@@ -25,7 +25,7 @@ namespace {
 
 constexpr uint32_t kLutSize = 128;
 /* Up to seven outputs are read back in one frame. */
-constexpr int kReadbackSlots = 7;
+constexpr int kReadbackSlots = 8;
 
 } // namespace
 
@@ -130,7 +130,7 @@ Status Renderer::init()
   if (s.ok()) {
     s = compileForLayout(device_, compiler_, "mesh",
                          {"meshVertex", "prepassFragment", "mainFragment", "skyVertex", "skyFragment",
-                          "backFaceFragment"},
+                          "backFaceFragment", "meshFaceVertex", "prepassFacesFragment"},
                          mainLayout_,
                          &meshModule_);
   }
@@ -197,7 +197,7 @@ Status Renderer::init()
   }
   if (s.ok()) {
     OutputSet all;
-    all.depth = all.normal = all.id = all.backMask = true;
+    all.depth = all.normal = all.id = all.backMask = all.face = true;
     const Vector<const char *> outputs = outputNames(all);
     usages_ = targetUsages(spanOf(passes_), spanOf(targets_), spanOf(outputs));
   }
@@ -318,6 +318,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   }
   const bool picture = settings.picture;
   const bool ao = picture && settings.ao.on;
+  /* Face numbers: the prepass with faces, and the meshes' face buffers. */
+  const bool faces = settings.outputs.face;
   out->counts = FrameCounts();
   out->problems.clear();
   out->passes.clear();
@@ -358,7 +360,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
   SyncCounts synced;
   s = cache.sync(world, v.origin, std::span<const uint32_t>(programs.data(), programs.size()),
-                 {mainLayout_.group(1), mainLayout_.group(2)}, &synced);
+                 {mainLayout_.group(1), mainLayout_.group(2)}, &synced, faces);
   if (!s.ok()) {
     device_.popErrorScopes("the frame").ignore();
     return s;
@@ -393,6 +395,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   info.samples = settings.samples;
   info.backFaces = settings.backFaces;
   info.ao = ao;
+  info.faces = faces;
   const Vector<const char *> outputs = outputNames(settings.outputs);
   Result<FramePlan> planned = planFrame(spanOf(passes_), spanOf(targets_), info, spanOf(outputs));
   if (planned.ok()) {
@@ -448,7 +451,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
                    {"normal", &out->normal, want.normal, -1},
                    {"id", &out->id, want.id, -1},
                    {"back_mask", &out->backMask, want.backMask, -1},
-                   {"ao", &out->ao, want.ao, -1}};
+                   {"ao", &out->ao, want.ao, -1},
+                   {"face", &out->face, want.face, -1}};
   Status copied;
   for (Copy &c : copies) {
     *c.into = gpu::Readback();

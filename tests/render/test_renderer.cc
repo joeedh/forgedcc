@@ -503,9 +503,10 @@ int main(int argc, char **argv)
       testShadow(r);
     }
     else if (!runIblCase(which, r) && !runPostCase(which, r) && !runRulesCase(which, r) &&
-             !runProgramCase(which, r) && !runFrameCase(which, r) && !runAoCase(which, r)) {
-      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s [warp|hardware]\n", kIblCases,
-             kPostCases, kRulesCases, kProgramCases, kFrameCases, kAoCases);
+             !runProgramCase(which, r) && !runFrameCase(which, r) && !runAoCase(which, r) &&
+             !runFaceCase(which, r)) {
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s|%s [warp|hardware]\n", kIblCases,
+             kPostCases, kRulesCases, kProgramCases, kFrameCases, kAoCases, kFaceCases);
       return 1;
     }
   }

@@ -19,15 +19,15 @@ uint64_t bundleKey(uint64_t viewGeneration, int pipeline)
 WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::DrawList &list, PassKind kind,
                                         int pipeline)
 {
-  static const char *const kLabels[kPassKinds] = {"shadow list", "prepass list", "main list", "main list, 4 samples",
-                                                  "back-face list"};
-  const WGPUTextureFormat prepassFormats[3] = {kLinearDepthFormat, kHdrFormat, kIdFormat};
+  static const char *const kLabels[kPassKinds] = {"shadow list",          "prepass list",   "main list",
+                                                  "main list, 4 samples", "back-face list", "prepass list with faces"};
+  const WGPUTextureFormat prepassFormats[4] = {kLinearDepthFormat, kHdrFormat, kIdFormat, kFaceFormat};
   WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
   d.label = {kLabels[int(kind)], WGPU_STRLEN};
   d.depthStencilFormat = kDepthFormat;
   d.sampleCount = kind == PassKind::MainMsaa ? 4 : 1;
-  if (kind == PassKind::Prepass) {
-    d.colorFormatCount = 3;
+  if (kind == PassKind::Prepass || kind == PassKind::PrepassFaces) {
+    d.colorFormatCount = kind == PassKind::Prepass ? 3 : 4;
     d.colorFormats = prepassFormats;
   }
   else if (kind == PassKind::BackFaces) {
@@ -48,6 +48,9 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
     const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
     wgpuRenderBundleEncoderSetVertexBuffer(enc, 0, m->positions, 0, WGPU_WHOLE_SIZE);
     wgpuRenderBundleEncoderSetVertexBuffer(enc, 1, m->normals, 0, WGPU_WHOLE_SIZE);
+    if (kind == PassKind::PrepassFaces) {
+      wgpuRenderBundleEncoderSetVertexBuffer(enc, 2, m->faces, 0, WGPU_WHOLE_SIZE);
+    }
     wgpuRenderBundleEncoderSetIndexBuffer(enc, m->indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
     wgpuRenderBundleEncoderDrawIndexed(enc, m->indexCount, 1, 0, 0, item.slot);
   }
@@ -74,6 +77,7 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
     switch (kind) {
       case PassKind::Shadow: pipeline = shadowPipeline_; break;
       case PassKind::Prepass: pipeline = prepassPipeline_; break;
+      case PassKind::PrepassFaces: pipeline = prepassFacesPipeline_; break;
       case PassKind::BackFaces: pipeline = backFacePipeline_; break;
       default: pipeline = mainPipelineFor(l.program, kind == PassKind::MainMsaa); break;
     }

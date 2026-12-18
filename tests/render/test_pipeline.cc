@@ -241,6 +241,18 @@ void testCombinations()
   /* Without back faces, as before stage 2b: 160 plans of the first 32 output sets, and the mask refused. With them,
    * 4 * 64 + 4 * 16 plans. */
   CHECK(plans == 160 + 320 && refused == 16 * 64 - 480);
+
+  /* Stage 3b: with faces, `prepass_faces` runs in the prepass's place, and only it makes `face`. */
+  FrameInfo info;
+  info.faces = true;
+  const std::string faceOnly = ran(f, info, {"face"}), idOnly = ran(f, info, {"id"});
+  const std::string withPicture = ran(f, info, {"display", "face"});
+  printf("with faces: %s; %s; %s\n", faceOnly.c_str(), idOnly.c_str(), withPicture.c_str());
+  CHECK(faceOnly == "prepass_faces" && idOnly == "prepass_faces" && withPicture == "prepass_faces main tone_map");
+  info.faces = false;
+  Vector<const char *> face;
+  face.append("face");
+  CHECK(!planFrame(spanOf(f.passes), spanOf(f.targets), info, spanOf(face)).ok());
 }
 
 /* The pooled lives of @p p and their keys, at @p size² with @p samples. */

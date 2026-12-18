@@ -81,6 +81,61 @@ PrepassOut prepassFragment(VertexOut i)
     return r;
 }
 
+// The prepass with faces (stage 3b): the vertex's face number, -1 for none, rides along unchanged. The vertex shader
+// is meshVertex's, through the same transformVertex.
+struct VertexFaceIn
+{
+    float3 position : POSITION;
+    float3 normal : NORMAL;
+    float face : FACE;
+};
+
+struct VertexFaceOut
+{
+    float4 clip : SV_Position;
+    float3 position : RELATIVE_POSITION;
+    float3 normal : NORMAL;
+    float3 local : LOCAL_POSITION;
+    nointerpolation uint slot : SLOT;
+    nointerpolation float face : FACE;
+};
+
+[shader("vertex")]
+VertexFaceOut meshFaceVertex(VertexFaceIn i, uint instance : SV_InstanceID)
+{
+    VertexIn v;
+    v.position = i.position;
+    v.normal = i.normal;
+    VertexOut o = transformVertex(v, instance);
+    VertexFaceOut r;
+    r.clip = o.clip;
+    r.position = o.position;
+    r.normal = o.normal;
+    r.local = o.local;
+    r.slot = o.slot;
+    r.face = i.face;
+    return r;
+}
+
+struct PrepassFacesOut
+{
+    float depth : SV_Target0;
+    float4 normal : SV_Target1;
+    uint id : SV_Target2;
+    uint face : SV_Target3; // the face number plus 1; 0 for none
+};
+
+[shader("fragment")]
+PrepassFacesOut prepassFacesFragment(VertexFaceOut i)
+{
+    PrepassFacesOut r;
+    r.depth = dot(i.position, view.forward.xyz);
+    r.normal = float4(normalize(i.normal), 0.0);
+    r.id = objects[i.slot].id.x;
+    r.face = i.face >= 0.0 ? uint(i.face) + 1 : 0;
+    return r;
+}
+
 // The back-face mask (stage 2b of the renderer's pipeline): drawn with front faces culled, where a back face is
 // nearer than the prepass's depth.
 [shader("fragment")]

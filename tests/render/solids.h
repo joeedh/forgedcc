@@ -15,7 +15,8 @@ struct V3 {
 };
 using Polygon = std::vector<V3>;
 
-/** Flat-shaded triangles of convex @p polys, each turned to face away from @p centre; face @p flip faces in. */
+/** Flat-shaded triangles of convex @p polys, each turned to face away from @p centre; face @p flip faces in. Each
+ * polygon's vertices have its index as their face number. */
 forgedcc::render::RenderMesh meshOf(uint64_t id, const std::vector<Polygon> &polys, V3 centre, int flip = -1);
 
 /** A box from −h to h, with the top (+z) cut into n × n and each side into s strips: T-junctions where they meet.
