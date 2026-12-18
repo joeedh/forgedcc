@@ -834,8 +834,12 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
     makes Slang write invalid WGSL ("'@interpolate' can only be used with '@location'", the C4 N4 problem in
     `docs/debugging.md`). `FragmentIn` has the same fields and no semantics; the tail copies one from the other. The
     line is `Lit litAt(FragmentIn i, int version)`, as the second row says.
-  - A program whose WGSL has no `@id(0)` (a hand-written one that ignores the version) is *unversioned*: every key
-    maps to its plain pipeline, and no second version is compiled.
+  - A program whose WGSL has no `@id(0) override kProgramVersion_0` is *unversioned*: every key maps to its plain
+    pipeline, and no second version is compiled. The override is matched by name (review of PR #17), not by `@id(0)`
+    alone. In practice Slang writes it even when `litAt` ignores the version, since the tail passes it.
+  - **Id 0 is the version's.** A program's own specialization constant at id 0 fails to compile ("'@id' values must be
+    unique") and its objects get the fixed material, with the problem in the frame. Constants at other ids keep their
+    values with either version.
   - `reachingAt`, `litBy`, `noLight`, `addLit` and `oneTarget` are in `mesh_interface.slang`. The network compiler
     writes `return litBy(s, r, version);` for one lobe of weight 1 and sums with `addLit` otherwise.
   - The main pipelines are `KeyedPipeline`s found by `ProgramKey` (`pipelineFor`, `pipeline/pipelines.cc`); the fixed
@@ -864,7 +868,14 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
     on the screen are compared (within 1.2 of the corner along the floor). The worst lie at the far end of that.
   - `ao_direct`: the sun, a point light and emission are byte for byte the same with AO on and no environment; the
     warning is given with AO on and nothing is said with it off.
-  - `ao_rod`: a rod 3 pixels wide, the largest error 0.0179, the mean 0.0001 (recorded).
+  - `ao_rod`: a rod 3 pixels wide, the largest error 0.0179, the mean 0.0001. **Checked since the review of PR #17**:
+    within 0.022, since no occlusion at all would be 0.0255 off; and the occlusion drawn, summed over the texels, is
+    1.05 (WARP) and 1.01 (RTX 5050) times the rays', checked from 0.5 to 1.5.
+  - `ao_settings` (since the review): `ao.radius` and `ao.strength` are checked with AO off too, as a script's mistake
+    either way. AO off with a strength of 2, a radius of NaN or of −1 is refused; AO off with a radius of 3 and a
+    strength of 0.5 draws the default settings' bytes.
+  - `programs_own_constant` (since the review): a program's own constant at id 0 fails and says why; at id 1, drawn
+    with AO on (the full version, strength 0), it keeps its value and the picture is the fixed material's.
   - `network_versions`: a mixed network and a fixed metal box with AO strength 0, switched off, on, off, on: versions
     compiled 1, 1, 0, 0, and the four pictures byte for byte the same.
   - `forgedcc_smoke` sets `ao.on` and `ao.strength` from a script, reads `aoRadius`, and checks the refusal of a

@@ -169,7 +169,8 @@ if(FORGEDCC_GPU)
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
     programs_equal programs_share programs_values programs_release programs_sessions
-    outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod)
+    programs_own_constant
+    outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod ao_settings)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)

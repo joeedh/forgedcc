@@ -5,8 +5,9 @@
  *   than 3 texels from any edge, where the radius around the point is on the screen.
  * - ao_direct: the sun (shadowed), a point light and emission draw the same bytes with AO on as off, with no
  *   environment; the frame warns that AO can't show.
- * - ao_rod: a rod 3 pixels wide on a floor, against the rays: the largest error is printed, not checked (the design's
- *   known limit).
+ * - ao_rod: a rod 3 pixels wide on a floor, against the rays, within 0.022 (thin parts are the design's known
+ *   limit); the occlusion drawn, summed, is 0.5 to 1.5 times the rays'.
+ * - ao_settings: a bad ao.radius or ao.strength is refused with AO off too; good ones with AO off draw today's bytes.
  * With FORGEDCC_RENDER_OUT set, ao_corner writes the test scene with AO off and on, to look at. */
 #include "test_frame.h"
 
@@ -23,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -39,6 +41,11 @@ constexpr uint32_t kAoW = (kW + 1) / 2, kAoH = (kH + 1) / 2;
 constexpr double kPi = 3.14159265358979323846;
 /* The automatic radius's share of the drawn objects' diagonal. */
 constexpr double kAoRadiusShare = 0.05;
+/* ao_rod's bounds. The largest error measured on both adapters was 0.0179, while no occlusion at all would give
+ * 0.0255, so the bound stays under that. The share of the rays' occlusion drawn was 1.05 on WARP and 1.01 on the
+ * RTX 5050. */
+constexpr double kRodTolerance = 0.022;
+constexpr double kRodShareMin = 0.5, kRodShareMax = 1.5;
 /* ao_plane's texels this near the picture's edge are recorded, not checked. */
 constexpr uint32_t kEdge = 8;
 
@@ -162,6 +169,10 @@ bool awayFromEdges(const std::vector<char> &floor, uint32_t x, uint32_t y, int m
 
 struct Errors {
   double worst = 0.0, sum = 0.0, worstHard = 0.0;
+  /* The darkest texel compared, as drawn and as cast. */
+  double darkestGot = 1.0, darkestExpected = 1.0;
+  /* The occlusion (1 - AO) summed over the texels compared, as drawn and as cast. */
+  double occludedGot = 0.0, occludedExpected = 0.0;
   int count = 0;
 };
 
@@ -189,6 +200,10 @@ Errors compareFloor(Renderer &r, RenderCache &cache, RenderWorld &w, const std::
       e.worst = std::max(e.worst, d);
       e.worstHard = std::max(e.worstHard, std::fabs(got - hard));
       e.sum += d;
+      e.darkestGot = std::min(e.darkestGot, got);
+      e.darkestExpected = std::min(e.darkestExpected, expected);
+      e.occludedGot += 1.0 - got;
+      e.occludedExpected += 1.0 - expected;
       e.count++;
     }
   }
@@ -316,9 +331,49 @@ void testRod(Renderer &r)
   const std::vector<Box> rod = {{double3(-a, -a, 0), double3(a, a, h)}};
   FrameOutputs out;
   const Errors e = compareFloor(r, cache, w, rod, 0.5, double3(0, -5, 3), double3(0, 0, 0.5), 4.0, &out);
-  printf("rod 3 pixels wide: %d texels compared; the largest error %.4f, the mean %.4f (recorded, not checked)\n",
-         e.count, e.worst, e.count ? e.sum / e.count : 0.0);
-  CHECK(e.count > 500 && std::isfinite(e.worst));
+  const double share = e.occludedExpected > 0.0 ? e.occludedGot / e.occludedExpected : 0.0;
+  printf("rod 3 pixels wide: %d texels compared; the largest error %.4f, the mean %.4f; the darkest %.4f, cast %.4f; "
+         "%.2f of the cast occlusion drawn\n",
+         e.count, e.worst, e.count ? e.sum / e.count : 0.0, e.darkestGot, e.darkestExpected, share);
+  CHECK(e.count > 500 && e.worst <= kRodTolerance);
+  /* It occludes, and about as much as the rays: none would leave the share 0. */
+  CHECK(share >= kRodShareMin && share <= kRodShareMax);
+}
+
+void testSettings(Renderer &r)
+{
+  RenderCache cache(r.device());
+  const RenderWorld w = makeScene();
+  FrameSettings fs;
+  fs.width = kW;
+  fs.height = kH;
+  FrameOutputs plain, set, refused;
+  if (!checkOk(r.render(cache, w, fs, &plain), "default settings")) {
+    return;
+  }
+  /* Off, with values of its own: the same picture. */
+  fs.ao.radius = 3.0f;
+  fs.ao.strength = 0.5f;
+  if (!checkOk(r.render(cache, w, fs, &set), "AO off with a radius and strength")) {
+    return;
+  }
+  const bool same = plain.display.data.size() == set.display.data.size() &&
+                    memcmp(plain.display.data.data(), set.display.data.data(), plain.display.data.size()) == 0;
+  printf("AO off with a radius of 3 and a strength of 0.5: %s bytes\n", same ? "the same" : "other");
+  CHECK(same && set.aoRadius == 0.0f);
+  /* Off, with bad values: refused all the same. */
+  fs.ao.strength = 2.0f;
+  const coredcc::Status strong = r.render(cache, w, fs, &refused);
+  fs.ao.strength = 1.0f;
+  fs.ao.radius = std::numeric_limits<float>::quiet_NaN();
+  const coredcc::Status nan = r.render(cache, w, fs, &refused);
+  fs.ao.radius = -1.0f;
+  const coredcc::Status negative = r.render(cache, w, fs, &refused);
+  printf("AO off, strength 2: %s\nAO off, radius NaN: %s\nAO off, radius -1: %s\n", strong.message(),
+         nan.message(), negative.message());
+  CHECK(!strong.ok() && strstr(strong.message(), "ao.strength") != nullptr);
+  CHECK(!nan.ok() && strstr(nan.message(), "ao.radius") != nullptr);
+  CHECK(!negative.ok() && strstr(negative.message(), "ao.radius") != nullptr);
 }
 
 } // namespace
@@ -336,6 +391,9 @@ bool runAoCase(const char *which, Renderer &r)
   }
   else if (strcmp(which, "ao_rod") == 0) {
     testRod(r);
+  }
+  else if (strcmp(which, "ao_settings") == 0) {
+    testSettings(r);
   }
   else {
     return false;

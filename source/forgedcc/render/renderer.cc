@@ -304,6 +304,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "%u samples a pixel: it must be 1 or 4", settings.samples);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  /* AO's values are checked with AO off too: a NaN or out-of-range value is the script's mistake either way. */
   if (!(settings.ao.radius >= 0.0f && settings.ao.radius < 1e30f)) {
     char buf[128];
     snprintf(buf, sizeof(buf), "ao.radius is %g: give a distance in scene units, or 0 for 5%% of the scene's size",
