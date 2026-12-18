@@ -14,7 +14,7 @@ constexpr const char *kFrameCases = "outputs_kept|picture_off|pool|back_faces";
 bool runFrameCase(const char *which, forgedcc::render::Renderer &r);
 
 /** AO's cases (test_ao.cc, stage 3a). */
-constexpr const char *kAoCases = "ao_plane|ao_corner|ao_direct|ao_rod";
+constexpr const char *kAoCases = "ao_plane|ao_corner|ao_direct|ao_rod|ao_settings";
 
 /** Runs AO's case @p which; false if it isn't one. */
 bool runAoCase(const char *which, forgedcc::render::Renderer &r);

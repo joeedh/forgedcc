@@ -150,6 +150,8 @@ and beside objects. Light from the sun, from point lights and from emission is n
   of the drawn objects' bounds; `result.aoRadius` says what that came to. Moving an object can change that radius, so
   set it when two renders will be compared.
 - **`ao.strength`** goes from 0 (no darkening) to 1. Other values are refused.
+- **Both are checked with AO off too.** A radius that is negative or not a number, or a strength outside 0 to 1, is
+  refused whether or not `ao.on` is set. Valid values with AO off change nothing in the picture.
 - **The warning** "Ambient occlusion is on, but the environment light is too weak to show it. Raise the environment's
   brightness." comes when the environment's mean light is under a tenth of the brightest direct light's. The
   default settings' environment (0.05) is that weak against their sun (3): raise `environmentIntensity` or

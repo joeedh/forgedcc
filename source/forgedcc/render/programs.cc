@@ -25,6 +25,9 @@ constexpr uint32_t kModulesPerSession = 64;
  * as many pictures either, so that calls without the picture don't release what pictures use. */
 constexpr uint64_t kUnusedRenders = 8;
 
+/* The program version's specialization constant (mesh_interface.slang) as Slang writes it in WGSL. */
+const char *const kVersionOverride = "@id(0) override kProgramVersion_0";
+
 /* What every program's text gets before it is compiled: its entry points, which call its litAt. */
 const char *const kTail = "\n// The entry points, appended by the renderer (render/programs.cc).\n"
                           "[shader(\"fragment\")]\n"
@@ -127,8 +130,9 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
       if (!s.ok()) {
         p->error = s.message();
       }
-      /* Slang writes the version as `@id(0) override`, and leaves it out when the code doesn't read it. */
-      p->versioned = strstr(wgsl.c_str(), "@id(0)") != nullptr;
+      /* Slang writes the version as `@id(0) override kProgramVersion_0`, and leaves it out when the code doesn't read
+       * it. Matched by name, so that a program's own constant with id 0 isn't taken for it. */
+      p->versioned = strstr(wgsl.c_str(), kVersionOverride) != nullptr;
       p->compiled = true;
       out->counts.programsCompiled++;
       counted = true;

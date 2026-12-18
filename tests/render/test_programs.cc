@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 using namespace forgedcc;
 using namespace forgedcc::render;
@@ -42,6 +43,25 @@ Lit litAt(FragmentIn i, int version)
     return litBy(s, reachingAt(i, version), version);
 }
 )";
+}
+
+/* The fixed program, ignoring the version, with a specialization constant of its own at @p id: anything but its
+ * default 0 draws black. */
+litestl::util::string ownConstantProgram(int id)
+{
+  const std::string fixed = fixedProgram(1).c_str();
+  const std::string from = "    return litBy(s, reachingAt(i, version), version);";
+  const size_t at = fixed.find(from);
+  const std::string import = "import mesh_interface;\n";
+  const size_t after = fixed.find(import) + import.size();
+  const std::string text = fixed.substr(0, after) + "[vk::constant_id(" + std::to_string(id) +
+                           ")] const int kOwnConstant = 0;\n" +
+                           fixed.substr(after, at - after) +
+                           "    Lit l = litBy(s, reachingAt(i, kPlain), kPlain);\n"
+                           "    l.color *= kOwnConstant == 0 ? 1.0 : 0.0;\n"
+                           "    return l;" +
+                           fixed.substr(at + from.size());
+  return litestl::util::string(text.c_str());
 }
 
 FrameSettings settings()
@@ -244,6 +264,47 @@ void testSessions(Renderer &r)
   CHECK(s.sessions == 2 && s.sessionModules <= 64 && s.live <= 8);
 }
 
+void testOwnConstant(Renderer &r)
+{
+  /* Id 0 is the version's: a program's own constant there fails to compile, and says why. */
+  {
+    RenderWorld w = makeScene();
+    useProgram(w, 2, ownConstantProgram(0));
+    RenderCache c(r.device());
+    FrameOutputs out;
+    if (!draw(r, c, w, &out)) {
+      return;
+    }
+    bool said = false;
+    for (const litestl::util::string &p : out.problems) {
+      said = said || strstr(p.c_str(), "'@id' values must be unique") != nullptr;
+    }
+    printf("own constant at id 0: %u failed, %s\n", out.counts.programsFailed, said ? "said why" : "not said why");
+    CHECK(out.counts.programsFailed == 1 && said);
+  }
+  /* At id 1, drawn with the full version, it keeps its value: only the version's constant is set. */
+  RenderWorld fixed = makeScene(), w = makeScene();
+  useProgram(w, 2, ownConstantProgram(1));
+  RenderCache a(r.device()), b(r.device());
+  FrameSettings full = settings();
+  full.ao.on = true;
+  full.ao.strength = 0.0f;
+  FrameOutputs viaFixed, plain, viaFull;
+  if (!draw(r, a, fixed, &viaFixed) || !draw(r, b, w, &plain) ||
+      !checkOk(r.render(b, w, full, &viaFull), "rendering with AO on")) {
+    return;
+  }
+  for (const litestl::util::string &p : viaFull.problems) {
+    printf("problem: %s\n", p.c_str());
+  }
+  const int againstFixed = maxDiff(viaFixed.display, plain.display);
+  const int againstPlain = maxDiff(plain.display, viaFull.display);
+  printf("own constant at id 1: largest difference from the fixed material %d, with AO on (strength 0) %d; %u failed\n",
+         againstFixed, againstPlain, plain.counts.programsFailed + viaFull.counts.programsFailed);
+  CHECK(plain.counts.programsFailed == 0 && viaFull.counts.programsFailed == 0);
+  CHECK(againstFixed == 0 && againstPlain == 0);
+}
+
 } // namespace
 
 bool runProgramCase(const char *which, Renderer &r)
@@ -256,7 +317,8 @@ bool runProgramCase(const char *which, Renderer &r)
                                 {"programs_share", testShare},
                                 {"programs_values", testValues},
                                 {"programs_release", testRelease},
-                                {"programs_sessions", testSessions}};
+                                {"programs_sessions", testSessions},
+                                {"programs_own_constant", testOwnConstant}};
   for (const Case &c : kCases) {
     if (strcmp(which, c.name) == 0) {
       c.run(r);
