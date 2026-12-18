@@ -56,6 +56,9 @@ struct Range {
 };
 
 /** Triangles with a normal per vertex. */
+/** The largest face number, coredcc's kGeometryMaxFace: one more is still exact as a float. */
+inline constexpr float kMaxFaceNumber = 16777215.0f;
+
 struct RenderMesh {
   /** Nonzero, unique in the world. */
   uint64_t id = 0;
@@ -67,6 +70,11 @@ struct RenderMesh {
   litestl::util::Vector<float> normals;
   /** Three per triangle. */
   litestl::util::Vector<uint32_t> indices;
+  /**
+   * Empty, or one per vertex: the number of the face the vertex belongs to, a whole number from 0 to
+   * kMaxFaceNumber, or -1 for none (coredcc's GeometryRole::Face). A triangle's three vertices have one number.
+   */
+  litestl::util::Vector<float> faces;
   /** Of `positions`, in the mesh's frame: computeBounds() sets it. */
   Bounds3f bounds;
   /** What changed since the last version, in vertices and in indices. Both empty means all of it. */

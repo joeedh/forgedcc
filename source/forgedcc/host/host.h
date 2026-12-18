@@ -11,6 +11,7 @@
 
 #include "litestl/binding/binding.h"
 #include "litestl/util/string.h"
+#include "litestl/util/vector.h"
 
 namespace litestl::binding {
 struct BindingManager;
@@ -71,6 +72,15 @@ coredcc::Status addBox(Host &h, const litestl::util::string &name, double size);
  * is placed at the origin, so the box's corner is there in the world.
  */
 coredcc::Status addBoxAt(Host &h, const litestl::util::string &name, double size, double x, double y, double z);
+/**
+ * The same for any solid: vertex i at (@p xyz[3i], [3i+1], [3i+2]), tile-local, and @p loops of vertex indices,
+ * one face each, counter-clockwise from outside, each @p sizes[f] long. The complex's frame origin is at (@p x,
+ * @p y, @p z). Its ids derive from @p name, so two solids of one name and shape have the same ids. For tests and
+ * spikes, like addBox: a face that UberTopo's Builder refuses makes it fail.
+ */
+coredcc::Status addSolid(Host &h, const litestl::util::string &name, const litestl::util::Vector<double> &xyz,
+                         const litestl::util::Vector<uint32_t> &loops, const litestl::util::Vector<uint32_t> &sizes,
+                         double x, double y, double z);
 
 /** coredcc's bindings and forgedcc's, built on first use. */
 litestl::binding::BindingManager *manager();

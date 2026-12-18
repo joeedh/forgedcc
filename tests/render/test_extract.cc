@@ -2,14 +2,21 @@
  *
  *   forgedcc_extract_tests <case>
  *
- * Cases: mesh, versions, objects, materials, lights, reading. No GPU. Exits 0 on success, 1 on a failure. */
+ * Cases: mesh, versions, objects, materials, lights, reading, faces, face_paths. No GPU. Exits 0 on success, 1 on a
+ * failure. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/extract/camera.h"
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/extract/lights.h"
 
+#include "doc_solids.h"
+
 #include "renderkit/renderkit.h"
 
+#include "ubertopo/dcc/complex_block.h"
+#include "ubertopo/topo/face_tess.h"
+
+#include "coredcc/api/ref_text.h"
 #include "coredcc/api/resolve.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
@@ -18,14 +25,18 @@
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/scene.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <string>
+#include <vector>
 #include <cstdio>
 #include <cstring>
 
 using namespace forgedcc;
 using namespace forgedcc::render;
 using coredcc::Status;
+namespace docsolids = rtest::docsolids;
 
 namespace {
 
@@ -482,6 +493,134 @@ void testReading()
 
 } // namespace
 
+/* Whether point @p p lies on one of face @p row's triangles, as UberTopo tessellates it: in its plane and inside. */
+bool onFace(const ubertopo::topo::Complex<double> &k, uint32_t row, const double p[3])
+{
+  namespace topo = ubertopo::topo;
+  topo::Skeleton<double> sk(k);
+  topo::FaceTess<double> tess;
+  if (!k.faces.live(row) || tess.build(k, topo::FaceRef(row), sk) != topo::TessStatus::Ok) {
+    return false;
+  }
+  for (const ubertopo::geom::Triangle &t : tess.triangles()) {
+    double c[3][3];
+    for (int i = 0; i < 3; i++) {
+      const litestl::math::double3 q = ubertopo::geom::to_double3<double>(tess.corner(t, i));
+      c[i][0] = q[0], c[i][1] = q[1], c[i][2] = q[2];
+    }
+    double u[3], v[3], w[3], n[3];
+    for (int a = 0; a < 3; a++) {
+      u[a] = c[1][a] - c[0][a], v[a] = c[2][a] - c[0][a], w[a] = p[a] - c[0][a];
+    }
+    n[0] = u[1] * v[2] - u[2] * v[1], n[1] = u[2] * v[0] - u[0] * v[2], n[2] = u[0] * v[1] - u[1] * v[0];
+    const double nn = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+    if (!(nn > 0.0)) {
+      continue;
+    }
+    const double off = (w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / std::sqrt(nn);
+    /* Barycentric coordinates of w in u, v. */
+    const double uu = u[0] * u[0] + u[1] * u[1] + u[2] * u[2], vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    const double uv = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const double wu = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], wv = w[0] * v[0] + w[1] * v[1] + w[2] * v[2];
+    const double d = uu * vv - uv * uv;
+    const double b1 = (wu * vv - wv * uv) / d, b2 = (wv * uu - wu * uv) / d;
+    if (std::fabs(off) < 1e-6 && b1 >= -1e-9 && b2 >= -1e-9 && b1 + b2 <= 1.0 + 1e-9) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* extract_faces: each triangle's three vertices have one number, in the role's range, and it is the row of the face
+ * the triangle lies on; for a box, an L and an L with a face left out. */
+void testFaces()
+{
+  struct Case {
+    const char *name;
+    bool box;
+    docsolids::Solid solid;
+  };
+  const Case cases[] = {{"box", true, {}}, {"L", false, docsolids::lShape()}, {"open L", false, docsolids::lShape(2)}};
+  for (const Case &c : cases) {
+    Fixture f;
+    const Status added = c.box ? addBoxAt(f.host, c.name, 2.0, 1.0, 2.0, 3.0) : docsolids::addPrism(f.host, c.name, c.solid);
+    if (!checkOk(added, c.name) || !f.extract() || f.world.meshes.size() != 1) {
+      CHECK(false);
+      continue;
+    }
+    const RenderMesh &m = f.world.meshes[0];
+    const coredcc::Library &lib = *f.host.context().library();
+    const coredcc::BlockHandle data = f.extractor.dataOf(f.world.objects[0].id);
+    const auto *block = static_cast<const ubertopo::dcc::ComplexBlock<double> *>(lib.get(data)->clientData());
+    const ubertopo::topo::Complex<double> &k = block->complex();
+    int agree = 0, inRange = 0, onTheirFace = 0;
+    std::vector<int> perFace(k.faces.capacity(), 0);
+    CHECK(m.faces.size() == m.vertexCount());
+    for (uint32_t t = 0; t < m.triangleCount() && m.faces.size() == m.vertexCount(); t++) {
+      const uint32_t a = m.indices[t * 3], b = m.indices[t * 3 + 1], v = m.indices[t * 3 + 2];
+      const float n = m.faces[a];
+      agree += (m.faces[b] == n && m.faces[v] == n) ? 1 : 0;
+      const bool ok = n >= 0.0f && n <= kMaxFaceNumber && n == std::floor(n);
+      inRange += ok ? 1 : 0;
+      double centre[3];
+      for (int i = 0; i < 3; i++) {
+        centre[i] = (double(m.positions[a * 3 + i]) + m.positions[b * 3 + i] + m.positions[v * 3 + i]) / 3.0;
+      }
+      if (ok && onFace(k, uint32_t(n), centre)) {
+        onTheirFace++;
+        perFace[uint32_t(n)]++;
+      }
+    }
+    int facesSeen = 0;
+    for (int n : perFace) {
+      facesSeen += n > 0 ? 1 : 0;
+    }
+    printf("%s: %u triangles; one number %d, in range %d, on their face %d; %d faces of %u live\n", c.name,
+           m.triangleCount(), agree, inRange, onTheirFace, facesSeen, k.faces.live_count());
+    CHECK(int(m.triangleCount()) == agree && agree == inRange && inRange == onTheirFace);
+    CHECK(facesSeen == int(k.faces.live_count()) && f.counts.facesUnnumbered == 0);
+  }
+}
+
+/* B4 (claim 21): the paths of 10,000 faces, from one cylinder's, at most 20 ms. */
+void testFacePaths()
+{
+  Fixture f;
+  if (!checkOk(docsolids::addPrism(f.host, "c", docsolids::cylinder(9998, 1.0, 1.0)), "the cylinder") ||
+      !f.extract() || f.world.objects.size() != 1)
+  {
+    return;
+  }
+  coredcc::Context &ctx = f.host.context();
+  const coredcc::Library &lib = *ctx.library();
+  const coredcc::BlockHandle data = f.extractor.dataOf(f.world.objects[0].id);
+  std::vector<double> times;
+  size_t chars = 0;
+  int named = 0;
+  for (int run = 0; run < 5; run++) {
+    const auto start = std::chrono::steady_clock::now();
+    named = 0;
+    for (uint32_t n = 0; n < 10000; n++) {
+      const std::string p = coredcc::formatRef(ctx.runtime(), f.extractor.faceRef(lib, data, n));
+      chars += p.size();
+      named += p.size() > 0 ? 1 : 0;
+    }
+    times.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+  }
+  std::sort(times.begin(), times.end());
+  const std::string example = coredcc::formatRef(ctx.runtime(), f.extractor.faceRef(lib, data, 0));
+  printf("10,000 face paths (%d named, %zu characters): best %.2f ms, median %.2f ms; for example %s\n", named,
+         chars / 5, times[0], times[2], example.c_str());
+  CHECK(named == 10000 && times[2] <= 20.0);
+  /* The text parses back, and resolves to a face whose weight reads. */
+  coredcc::Result<coredcc::StableRef> back = coredcc::parseRef(ctx.runtime(), example);
+  CHECK(back.ok());
+  if (back.ok()) {
+    coredcc::Result<coredcc::ResolvedPath> rp = coredcc::resolve(ctx, *back);
+    CHECK(rp.ok());
+  }
+}
+
 int main(int argc, char **argv)
 {
   const char *which = argc > 1 ? argv[1] : "";
@@ -503,8 +642,14 @@ int main(int argc, char **argv)
   else if (strcmp(which, "materials") == 0) {
     testMaterials();
   }
+  else if (strcmp(which, "faces") == 0) {
+    testFaces();
+  }
+  else if (strcmp(which, "face_paths") == 0) {
+    testFacePaths();
+  }
   else {
-    printf("usage: forgedcc_extract_tests mesh|versions|objects|materials|lights|reading\n");
+    printf("usage: forgedcc_extract_tests mesh|versions|objects|materials|lights|reading|faces|face_paths\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

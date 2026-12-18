@@ -1,9 +1,13 @@
 /* The complex's geometry source (extract.h, newComplexSource): T(f) of every live face, flat shaded. Temporary,
- * until the render-geometry capability (A3, then UberTopo's render tessellation, B3). */
+ * until the render-geometry capability (A3, then UberTopo's render tessellation, B3).
+ * `faces` holds each vertex's face row, which the face's own vertices share, so a triangle's three agree; a row
+ * past kMaxFaceNumber gets -1, counted as unnumbered. faceRef turns a row back into a pointer to `.faces["<id_key>"]`. */
 #include "forgedcc/render/extract/extract.h"
 
 #include "coredcc/lib/library.h"
+#include "coredcc/scene/commands.h"
 
+#include "ubertopo/dcc/complex_api.h"
 #include "ubertopo/dcc/complex_block.h"
 #include "ubertopo/topo/face_tess.h"
 
@@ -43,15 +47,15 @@ public:
     return blockOf(lib, block)->complex().version();
   }
 
-  Status build(const Library &lib, BlockHandle block, RenderMesh *mesh, uint32_t *skipped) override
+  Status build(const Library &lib, BlockHandle block, RenderMesh *mesh, BuildCounts *counts) override
   {
     const topo::Complex<double> &k = blockOf(lib, block)->complex();
     topo::Skeleton<double> sk(k);
     topo::FaceTess<double> tess;
-    *skipped = 0;
+    *counts = BuildCounts();
     k.faces.for_each_live([&](uint32_t f) {
       if (tess.build(k, topo::FaceRef(f), sk) != topo::TessStatus::Ok || tess.triangles().empty()) {
-        (*skipped)++;
+        counts->skipped++;
         return;
       }
       /* The face's normal: the sum of its triangles' cross products, which are wound with its front. */
@@ -68,9 +72,11 @@ public:
       }
       const double len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
       if (!(len > 0.0) || !std::isfinite(len)) {
-        (*skipped)++;
+        counts->skipped++;
         return;
       }
+      const bool numbered = double(f) <= double(kMaxFaceNumber);
+      counts->unnumbered += numbered ? 0 : 1;
       /* The face's own vertices: every point its triangles use, in the order of points(). */
       const uint32_t first = mesh->vertexCount();
       const auto &pts = tess.points().pts;
@@ -80,6 +86,7 @@ public:
           mesh->positions.append(float(p[c]));
           mesh->normals.append(float(n[c] / len));
         }
+        mesh->faces.append(numbered ? float(f) : -1.0f);
       }
       for (const geom::Triangle &t : tess.triangles()) {
         for (int i = 0; i < 3; i++) {
@@ -88,6 +95,23 @@ public:
       }
     });
     return Status();
+  }
+
+  coredcc::StableRef faceRef(const Library &lib, BlockHandle block, uint32_t number) const override
+  {
+    const dcc::ComplexBlock<double> *b = blockOf(lib, block);
+    if (b == nullptr || !b->complex().faces.live(number)) {
+      return coredcc::StableRef();
+    }
+    const coredcc::PropValue pointer = coredcc::detail::pointerTo(lib, block);
+    if (pointer.tryPointer() == nullptr) {
+      return coredcc::StableRef();
+    }
+    coredcc::StableRef r = *pointer.tryPointer();
+    r.key.append(coredcc::KeySegment::member("faces"));
+    r.key.append(coredcc::KeySegment::stringKey(dcc::id_key(b->complex().face_id(topo::FaceRef(number)))));
+    r.type = coredcc::StructId::of(dcc::kFaceStruct);
+    return r;
   }
 };
 
