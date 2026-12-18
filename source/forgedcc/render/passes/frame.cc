@@ -54,6 +54,21 @@ bool noFaces(const FrameInfo &i)
   return !i.faces;
 }
 
+bool lines(const FrameInfo &i)
+{
+  return i.picture && i.lines;
+}
+
+bool sharpen(const FrameInfo &i)
+{
+  return i.picture && i.sharpen;
+}
+
+bool noSharpen(const FrameInfo &i)
+{
+  return !sharpen(i);
+}
+
 } // namespace
 
 Vector<TargetDesc> Renderer::frameTargets()
@@ -72,7 +87,9 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"color_msaa", kHdrFormat, 1, true});
   t.append({"depth_msaa", kDepthFormat, 1, true});
   t.append({"depth_main", kDepthFormat});
+  t.append({"factor", kFactorFormat});
   t.append({"tone_mapped", kHdrFormat});
+  t.append({"display_soft", kDisplayFormat});
   t.append({"display", kDisplayFormat});
   return t;
 }
@@ -147,15 +164,37 @@ Vector<PassDesc> Renderer::framePasses()
   main.bundles = true;
   p.append(main);
 
+  /* Stage 3b: outlines and cavity as a factor the tone map multiplies by (passes/lines.cc). */
+  PassDesc linesPass;
+  linesPass.name = "lines";
+  linesPass.uses = {{"depth", UseKind::Needs},
+                    {"normal", UseKind::Needs},
+                    {"id", UseKind::Needs},
+                    {"face", UseKind::Reads},
+                    {"factor", UseKind::Makes}};
+  linesPass.on = lines;
+  linesPass.encode = encodeLines;
+  p.append(linesPass);
+
   PassDesc toneMap;
   toneMap.name = "tone_map";
   toneMap.uses = {{"radiance", UseKind::Needs},
                   {"back_mask", UseKind::Needs, backFaces},
+                  {"factor", UseKind::Needs, lines},
                   {"tone_mapped", UseKind::Makes},
-                  {"display", UseKind::Makes}};
+                  {"display_soft", UseKind::Makes, sharpen},
+                  {"display", UseKind::Makes, noSharpen}};
   toneMap.on = picture;
   toneMap.encode = encodeToneMap;
   p.append(toneMap);
+
+  /* Stage 3b: the display picture sharpened, from the tone map's. */
+  PassDesc sharpenPass;
+  sharpenPass.name = "sharpen";
+  sharpenPass.uses = {{"display_soft", UseKind::Needs}, {"display", UseKind::Makes, sharpen}};
+  sharpenPass.on = sharpen;
+  sharpenPass.encode = encodeSharpen;
+  p.append(sharpenPass);
   return p;
 }
 
@@ -164,7 +203,7 @@ Vector<const char *> Renderer::outputNames(const OutputSet &o)
   Vector<const char *> names;
   const std::pair<bool, const char *> all[] = {
       {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"},
-      {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}};
+      {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}, {o.factor, "factor"}};
   for (const auto &[asked, name] : all) {
     if (asked) {
       names.append(name);

@@ -43,6 +43,10 @@ struct FrameInfo {
   bool ao = false;
   /** Face numbers are drawn: `prepass_faces` runs instead of `prepass` and makes `face` too (stage 3b). */
   bool faces = false;
+  /** Outlines or cavity: the pass `lines` runs, and the tone map multiplies by its factor (stage 3b). */
+  bool lines = false;
+  /** The tone map makes `display_soft`, which the pass `sharpen` makes `display` from (stage 3b). */
+  bool sharpen = false;
 };
 
 enum class PassRate { Once, PerSample };

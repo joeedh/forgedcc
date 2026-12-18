@@ -17,7 +17,8 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   Renderer &r = c.renderer;
   WGPURenderPassColorAttachment colors[2] = {WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
                                              WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
-  const char *const names[2] = {"tone_mapped", "display"};
+  /* With sharpening, the display picture is the pass `sharpen`'s to make, from this one (stage 3b). */
+  const char *const names[2] = {"tone_mapped", c.view("display_soft") != nullptr ? "display_soft" : "display"};
   for (int i = 0; i < 2; i++) {
     colors[i].view = c.view(names[i]);
     colors[i].loadOp = WGPULoadOp_Clear;
@@ -26,8 +27,16 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   }
   /* With back faces marked, the mask is bound too. That group is made each frame, as it holds two pooled textures. */
   WGPUTextureView mask = c.view("back_mask");
+  WGPUTextureView factor = c.view("factor");
   WGPUBindGroup marked = nullptr;
-  if (mask != nullptr) {
+  if (factor != nullptr) {
+    /* With lines (stage 3b): their factor, and the mask or a 1×1 stand-in; made each frame too. */
+    marked = pipeline::makeGroup(r.device_, "post, lines", r.postLinesLayout_.group(0),
+                                 {pipeline::viewEntry(0, c.view("radiance")), pipeline::bufferEntry(1, r.post_.buffer()),
+                                  pipeline::viewEntry(2, mask != nullptr ? mask : r.noMaskView_),
+                                  pipeline::viewEntry(3, factor)});
+  }
+  else if (mask != nullptr) {
     marked = pipeline::makeGroup(r.device_, "post, marked", r.postMarkedLayout_.group(0),
                                  {pipeline::viewEntry(0, c.view("radiance")), pipeline::bufferEntry(1, r.post_.buffer()),
                                   pipeline::viewEntry(2, mask)});
@@ -43,7 +52,8 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   rp.colorAttachmentCount = 2;
   rp.colorAttachments = colors;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(marked != nullptr ? r.postMarkedPipeline_ : r.postPipeline_));
+  const int pipeline = factor != nullptr ? r.postLinesPipeline_ : mask != nullptr ? r.postMarkedPipeline_ : r.postPipeline_;
+  wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(pipeline));
   wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
   wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   wgpuRenderPassEncoderEnd(pass);

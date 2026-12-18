@@ -48,7 +48,7 @@ if(FORGEDCC_GPU)
   add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/programs.cc render/ibl.cc
     render/pipeline/plan.cc render/pipeline/targets.cc render/pipeline/records.cc render/pipeline/pipelines.cc
     render/passes/frame.cc render/passes/lists.cc render/passes/shadow.cc render/passes/prepass.cc
-    render/passes/main.cc render/passes/tone_map.cc render/passes/back_faces.cc render/passes/ao.cc
+    render/passes/main.cc render/passes/tone_map.cc render/passes/back_faces.cc render/passes/ao.cc render/passes/lines.cc
     render/output/files.cc render/output/png.cc)
   # stb_image_write (third_party/stb), vendored: its one translation unit has warnings off.
   target_include_directories(forgedcc_renderer PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
@@ -58,7 +58,8 @@ if(FORGEDCC_GPU)
     render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang
     render/shaders/mesh_interface.slang render/shaders/nodes.slang render/shaders/post.slang
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang
-    render/shaders/prefilter.slang render/shaders/ao.slang render/shaders/ao_blur.slang)
+    render/shaders/prefilter.slang render/shaders/ao.slang render/shaders/ao_blur.slang
+    render/shaders/lines.slang render/shaders/sharpen.slang)
   target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu)
   coredcc_target_flags(forgedcc_renderer)
 endif()

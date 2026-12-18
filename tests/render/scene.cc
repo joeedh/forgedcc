@@ -104,6 +104,9 @@ Scene traceable(const RenderWorld &w)
       const double3 wn = nm.direction(double3(n[0], n[1], n[2]));
       wt.normal = wn / std::sqrt(wn.dot(wn));
       wt.object = oi;
+      if (m.faces.size() > 0) {
+        wt.face = int(m.faces[int(m.indices[int(t * 3)])]);
+      }
       s.triangles.append(wt);
     }
   }

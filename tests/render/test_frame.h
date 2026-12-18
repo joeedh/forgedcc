@@ -19,6 +19,12 @@ constexpr const char *kAoCases = "ao_plane|ao_corner|ao_direct|ao_rod|ao_setting
 /** Runs AO's case @p which; false if it isn't one. */
 bool runAoCase(const char *which, forgedcc::render::Renderer &r);
 
+/** Lines', sharpening's and the plain tone map's cases (test_lines.cc, stage 3b). */
+constexpr const char *kLinesCases = "lines_outline|lines_smooth|lines_cavity|lines_sharpen|post_plain";
+
+/** Runs a lines case @p which; false if it isn't one. */
+bool runLinesCase(const char *which, forgedcc::render::Renderer &r);
+
 /** Face numbers' cases (test_faces.cc, stage 3b). */
 constexpr const char *kFaceCases = "faces_prepass";
 

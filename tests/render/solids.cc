@@ -65,6 +65,55 @@ RenderMesh meshOf(uint64_t id, const std::vector<Polygon> &polys, V3 centre, int
   return m;
 }
 
+RenderMesh meshOfFaces(uint64_t id, const std::vector<Polygon> &polys, const std::vector<int> &faces)
+{
+  RenderMesh m = meshOf(id, polys, {0, 0, 0});
+  /* meshOf may have turned polygons to face away from the origin: build again as given. */
+  m.positions.clear();
+  m.normals.clear();
+  m.indices.clear();
+  m.faces.clear();
+  for (int f = 0; f < int(polys.size()); f++) {
+    const Polygon &p = polys[f];
+    V3 n{0, 0, 0};
+    for (size_t i = 0; i < p.size(); i++) {
+      const V3 a = p[i], b = p[(i + 1) % p.size()];
+      n = n + V3{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+    }
+    const double len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+    const uint32_t base = m.vertexCount();
+    for (const V3 &v : p) {
+      for (double c : {v.x, v.y, v.z}) {
+        m.positions.append(float(c));
+      }
+      for (double c : {n.x / len, n.y / len, n.z / len}) {
+        m.normals.append(float(c));
+      }
+      m.faces.append(float(faces[f]));
+    }
+    for (uint32_t i = 1; i + 1 < p.size(); i++) {
+      for (uint32_t k : {base, base + i, base + i + 1}) {
+        m.indices.append(k);
+      }
+    }
+  }
+  m.computeBounds();
+  return m;
+}
+
+Polygon facing(Polygon p, V3 outward)
+{
+  V3 n{0, 0, 0};
+  for (size_t i = 0; i < p.size(); i++) {
+    const V3 a = p[i], b = p[(i + 1) % p.size()];
+    n = n + V3{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+  }
+  if (n.x * outward.x + n.y * outward.y + n.z * outward.z < 0) {
+    std::reverse(p.begin(), p.end());
+  }
+  return p;
+}
+
 /* A box from −h to h, with the top (+z) cut into n × n and each side into s strips: T-junctions where they meet. */
 std::vector<Polygon> box(V3 h, int n, int s, bool open)
 {

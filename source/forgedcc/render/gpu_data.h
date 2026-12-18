@@ -51,6 +51,13 @@ struct GpuPost {
   float settings[4];
 };
 
+/** The passes `lines` and `sharpen` (stage 3b); LinesData in lines.slang and sharpen.slang. */
+struct GpuLines {
+  float outline[4]; /* strength, width in pixels, the smooth angle, 1 when on */
+  float cavity[4];  /* ridge, valley, width in pixels, 1 when on */
+  float sharpen[4]; /* strength */
+};
+
 /** @p m's elements as float, row by row. */
 void storeRows(float *dst, const Mat4d &m);
 

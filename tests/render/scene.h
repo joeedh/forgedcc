@@ -28,6 +28,7 @@ struct WorldTriangle {
   double3 a, b, c;
   double3 normal; /* the vertex normal through the normal matrix: exact for a flat face */
   int object;
+  int face = -1; /* the mesh's face number at its first vertex, or -1 */
 };
 
 struct Hit {

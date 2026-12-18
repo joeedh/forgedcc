@@ -43,6 +43,10 @@ using litestl::util::Vector;
 
 namespace {
 
+/* lightsFrom "inspection" (stage 3b): the environment's radiance and the light's, in relative units. */
+constexpr double kInspectionEnvironment = 0.5;
+constexpr double kInspectionLight = 1.5;
+
 /* The process's renderer: made on the first render and never destroyed (render_api.h). */
 struct ProcessRenderer {
   gpu::Device device;
@@ -151,12 +155,24 @@ Status setView(coredcc::Context &ctx, RenderState &st, const RenderSettings &s,
     }
     return w.validate();
   }
+  w.lights.points.clear();
+  render::Environment &e = w.lights.environment;
+  if (s.lightsFrom == string("inspection")) {
+    /* Stage 3b: an even white environment and a light travelling along the view, unshadowed. */
+    const double *c = w.camera.world.m; /* column-major: the camera looks down its −z, column 2 */
+    w.lights.sun.direction = render::float3(-float(c[8]), -float(c[9]), -float(c[10]));
+    w.lights.sun.color = render::float3(1.0f, 1.0f, 1.0f);
+    w.lights.sun.intensity = float(kInspectionLight);
+    w.lights.sun.shadowed = false;
+    e.intensity = float(kInspectionEnvironment);
+    e.color = render::float3(1.0f, 1.0f, 1.0f);
+    CDCC_TRY(loadEnvironment(st, string(), e));
+    return w.validate();
+  }
   w.lights.sun.direction = toFloat3(s.sunDirection);
   w.lights.sun.color = toFloat3(s.sunColor);
   w.lights.sun.intensity = float(s.sunIntensity);
   w.lights.sun.shadowed = s.sunShadowed;
-  w.lights.points.clear();
-  render::Environment &e = w.lights.environment;
   e.intensity = float(s.environmentIntensity);
   e.color = toFloat3(s.environmentColor);
   CDCC_TRY(loadEnvironment(st, s.environmentPath, e));
@@ -351,7 +367,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     r.status = render::extract::extractLights(ctx, eo.exposure, &sl);
   }
   const bool sceneLights = settings.lightsFrom == string("scene") || (settings.lightsFrom == string("auto") && sl.any);
-  r.lightsFrom = sceneLights ? "scene" : "settings";
+  r.lightsFrom = sceneLights ? "scene" : settings.lightsFrom == string("inspection") ? "inspection" : "settings";
   if (sceneLights) {
     fs.exposure = 1.0f;
     for (const string &w : sl.warnings) {
@@ -471,6 +487,9 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
 void addRenderBindings(litestl::binding::BindingManager *mgr)
 {
   mgr->add(litestl::binding::Bind<RenderAoSettings>());
+  mgr->add(litestl::binding::Bind<RenderOutlineSettings>());
+  mgr->add(litestl::binding::Bind<RenderCavitySettings>());
+  mgr->add(litestl::binding::Bind<RenderSharpenSettings>());
   mgr->add(litestl::binding::Bind<RenderSettings>());
   mgr->add(litestl::binding::Bind<RenderResult>());
   BIND_FUNCTION(mgr, "forgedcc::render", forgedcc::renderDocument, MARGS("h", "settings"));
