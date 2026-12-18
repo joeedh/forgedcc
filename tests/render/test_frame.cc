@@ -28,8 +28,7 @@ constexpr uint32_t kFrame = 128;
 /* The fixed material's shading as a program, so that the frame has one to compile. */
 const char *kProgram = R"(import mesh_interface;
 
-[shader("fragment")]
-float4 mainFragment(VertexOut i) : SV_Target
+Lit litAt(FragmentIn i, int version)
 {
     uint at = objects[i.slot].id.y;
     float4 a = materialValues[at];
@@ -41,7 +40,7 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = a.a;
     s.roughness = b.a;
     s.emission = b.rgb * view.shading.x;
-    return shadeSurface(s);
+    return litBy(s, reachingAt(i, version), version);
 }
 )";
 

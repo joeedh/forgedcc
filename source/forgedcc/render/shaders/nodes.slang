@@ -1,6 +1,6 @@
 // The shader nodes' code (C4, docs/plans/2026-12-13-c4-shading-networks.md §5): what a compiled shading
 // network (render/network/compile.h) calls. Every generated program imports this module, which brings
-// mesh_interface's bindings and shadeSurface with it.
+// mesh_interface's bindings and lighting (reachingAt, litBy) with it.
 module nodes;
 
 __exported import mesh_interface;

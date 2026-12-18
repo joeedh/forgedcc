@@ -1,6 +1,8 @@
-/* The renderer's pipelines (renderer.h): the fixed ones, made at init, and a material program's main pass. */
+/* The renderer's pipelines (renderer.h): the fixed ones, made at init, and the main pass's by ProgramKey. */
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/renderer.h"
+
+#include <cstdio>
 
 namespace forgedcc::render {
 
@@ -18,8 +20,11 @@ constexpr float kShadowSlopeBias = -3.0f;
 
 } // namespace
 
-int Renderer::addMainPipeline(WGPUShaderModule fragment, uint32_t samples, const char *label)
+int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key)
 {
+  char label[96];
+  snprintf(label, sizeof(label), "main: program %u, %s, %u sample%s", key.program,
+           key.version == ProgramVersion::Full ? "full" : "plain", key.samples, key.samples > 1 ? "s" : "");
   WGPUVertexAttribute attributes[2];
   WGPUVertexBufferLayout buffers[2];
   for (uint32_t i = 0; i < 2; i++) {
@@ -43,7 +48,7 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, uint32_t samples, const
   desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
   desc.primitive.frontFace = WGPUFrontFace_CCW;
   desc.primitive.cullMode = WGPUCullMode_Back;
-  desc.multisample.count = samples;
+  desc.multisample.count = key.samples;
   WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
   depth.format = kDepthFormat;
   depth.depthWriteEnabled = WGPUOptionalBool_True;
@@ -56,8 +61,58 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, uint32_t samples, const
   frag.entryPoint = {"mainFragment", WGPU_STRLEN};
   frag.targetCount = 1;
   frag.targets = &color;
+  /* The version, mesh_interface.slang's kProgramVersion, by its id. The plain one is its default, and sets none:
+   * a program whose code doesn't read the version has no such constant. */
+  WGPUConstantEntry version = WGPU_CONSTANT_ENTRY_INIT;
+  version.key = {"0", WGPU_STRLEN};
+  version.value = double(uint32_t(key.version));
+  if (key.version != ProgramVersion::Plain) {
+    frag.constantCount = 1;
+    frag.constants = &version;
+  }
   desc.fragment = &frag;
   return pipelines_.addRender(desc);
+}
+
+ProgramKey Renderer::keyFor(const ProgramKey &asked) const
+{
+  ProgramKey key = asked;
+  for (const Program &p : programs_) {
+    if (p.id == key.program && !p.versioned) {
+      key.version = ProgramVersion::Plain;
+    }
+  }
+  return key;
+}
+
+int Renderer::findPipeline(const ProgramKey &asked) const
+{
+  const ProgramKey key = keyFor(asked);
+  for (const KeyedPipeline &k : keyed_) {
+    if (k.key == key) {
+      return k.pipeline;
+    }
+  }
+  return -1;
+}
+
+int Renderer::pipelineFor(const ProgramKey &asked)
+{
+  const int have = findPipeline(asked);
+  if (have >= 0) {
+    return have;
+  }
+  WGPUShaderModule module = asked.program == 0 ? meshModule_ : nullptr;
+  for (const Program &p : programs_) {
+    module = p.id == asked.program && asked.program != 0 ? p.module : module;
+  }
+  if (module == nullptr) {
+    return -1;
+  }
+  const ProgramKey key = keyFor(asked);
+  const int made = addMainPipeline(module, key);
+  keyed_.append({key, made});
+  return made;
 }
 
 void Renderer::makePipelines()
@@ -134,8 +189,8 @@ void Renderer::makePipelines()
   desc.primitive.cullMode = WGPUCullMode_Back;
   frag.entryPoint = {"prepassFragment", WGPU_STRLEN};
 
-  mainPipeline_ = addMainPipeline(meshModule_, 1, "main");
-  mainMsaaPipeline_ = addMainPipeline(meshModule_, 4, "main, 4 samples");
+  mainPipeline_ = pipelineFor({0, ProgramVersion::Plain, 1, 1});
+  mainMsaaPipeline_ = pipelineFor({0, ProgramVersion::Plain, 4, 1});
 
   WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
   color.format = kHdrFormat;
@@ -179,6 +234,24 @@ void Renderer::makePipelines()
   postFrag.module = postMarkedModule_;
   postFrag.entryPoint = {"toneMapMarkedFragment", WGPU_STRLEN};
   postMarkedPipeline_ = pipelines_.addRender(post);
+
+  /* AO's two passes (passes/ao.cc), at half size into `rg32float`. */
+  WGPUColorTargetState aoTarget = WGPU_COLOR_TARGET_STATE_INIT;
+  aoTarget.format = kAoFormat;
+  postFrag.targetCount = 1;
+  postFrag.targets = &aoTarget;
+  post.label = {"ao", WGPU_STRLEN};
+  post.layout = aoLayout_.pipelineLayout();
+  post.vertex.module = aoModule_;
+  postFrag.module = aoModule_;
+  postFrag.entryPoint = {"aoFragment", WGPU_STRLEN};
+  aoPipeline_ = pipelines_.addRender(post);
+  post.label = {"ao blur", WGPU_STRLEN};
+  post.layout = aoBlurLayout_.pipelineLayout();
+  post.vertex.module = aoBlurModule_;
+  postFrag.module = aoBlurModule_;
+  postFrag.entryPoint = {"aoBlurFragment", WGPU_STRLEN};
+  aoBlurPipeline_ = pipelines_.addRender(post);
 }
 
 Status Renderer::pipelinesReady(double seconds)
@@ -188,7 +261,7 @@ Status Renderer::pipelinesReady(double seconds)
     return s;
   }
   for (int i : {shadowPipeline_, prepassPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
-                postPipeline_, backFacePipeline_, postMarkedPipeline_}) {
+                postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }

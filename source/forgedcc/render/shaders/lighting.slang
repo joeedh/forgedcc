@@ -46,10 +46,18 @@ public float3 irradiance(ViewData view, float3 n)
     return max(e, float3(0.0));
 }
 
+// How much of the environment's highlight AO @p ao leaves: Lagarde and de Rousiers' estimate ("Moving Frostbite
+// to physically based rendering", 2014), with α the roughness squared.
+public float specularOcclusion(float NoV, float ao, float roughness)
+{
+    return saturate(pow(NoV + ao, exp2(-16.0 * roughness * roughness - 1.0)) - 1.0 + ao);
+}
+
 // The environment by the split sum: the prefiltered cube's level for the roughness, along the
-// reflection, and the irradiance through Lambert.
+// reflection, and the irradiance through Lambert. With @p occluded, AO @p ao darkens the diffuse part,
+// and the highlight by specularOcclusion.
 public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
-                               TextureCube<float4> specularCube, Surface s, float3 v)
+                               TextureCube<float4> specularCube, Surface s, float3 v, float ao, bool occluded)
 {
     float NoV = saturate(dot(s.normal, v));
     float2 ab = lut.SampleLevel(linearClamp, float2(NoV, s.roughness), 0.0).rg;
@@ -57,6 +65,11 @@ public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerStat
     float3 radiance = specularCube.SampleLevel(linearClamp, r, s.roughness * view.environment.y).rgb;
     float3 specular = radiance * view.environment.x * (baseReflectance(s) * ab.x + ab.y);
     float3 diffuse = irradiance(view, s.normal) * (1.0 - s.metallic) * s.baseColor * (1.0 / kPi);
+    if (occluded)
+    {
+        specular *= specularOcclusion(NoV, ao, s.roughness);
+        diffuse *= ao;
+    }
     return specular + diffuse;
 }
 
@@ -80,27 +93,24 @@ public float sunVisibility(ViewData view, DepthTexture2D shadowMap, SamplerCompa
     return sum / 9.0;
 }
 
-// The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). A
-// shading network with several Principled nodes at one point computes the visibility once (C4 §4).
+// The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). With
+// @p full (the full program version), AO @p ao darkens the environment, and each point light is multiplied by its
+// visibility in @p lights; the plain version leaves both out.
 public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
-                       TextureCube<float4> specularCube, Surface s, float sun)
+                       TextureCube<float4> specularCube, Surface s, float sun, float ao,
+                       float lights[kMaxPointLights], bool full)
 {
     float3 v = normalize(view.eye.xyz - s.position);
-    float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v);
+    float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v, ao, full);
     color += directLight(s, v, view.sunToward.xyz, view.sunRadiance.rgb * sun);
     for (uint i = 0; i < view.counts.x; i++)
     {
         float3 toLight = view.points[i].position.xyz - s.position;
         float d2 = max(dot(toLight, toLight), 1e-8);
-        color += directLight(s, v, toLight * rsqrt(d2), view.points[i].radiance.rgb / d2);
+        float3 radiance = view.points[i].radiance.rgb / d2;
+        if (full)
+            radiance *= lights[i];
+        color += directLight(s, v, toLight * rsqrt(d2), radiance);
     }
     return color;
-}
-
-// The radiance leaving the surface towards the eye.
-public float3 shade(ViewData view, Texture2D<float4> lut, SamplerState linearClamp, DepthTexture2D shadowMap,
-                    SamplerComparisonState shadowSampler, TextureCube<float4> specularCube, Surface s)
-{
-    float sun = sunVisibility(view, shadowMap, shadowSampler, s.position);
-    return shadeLit(view, lut, linearClamp, specularCube, s, sun);
 }

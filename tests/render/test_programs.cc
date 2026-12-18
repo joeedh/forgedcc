@@ -27,8 +27,7 @@ litestl::util::string fixedProgram(int variant = 0)
   snprintf(head, sizeof(head), "// variant %d\n", variant);
   return litestl::util::string(head) + R"(import mesh_interface;
 
-[shader("fragment")]
-float4 mainFragment(VertexOut i) : SV_Target
+Lit litAt(FragmentIn i, int version)
 {
     uint at = objects[i.slot].id.y;
     float4 a = materialValues[at];
@@ -40,7 +39,7 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = a.a;
     s.roughness = b.a;
     s.emission = b.rgb * view.shading.x;
-    return shadeSurface(s);
+    return litBy(s, reachingAt(i, version), version);
 }
 )";
 }

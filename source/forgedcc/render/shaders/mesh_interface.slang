@@ -1,7 +1,12 @@
 // What every mesh program shares (C4, docs/plans/2026-12-13-c4-shading-networks.md §6): the bindings of
-// groups 0 to 2, the vertex shader's outputs and transform, and the fixed material's final shading.
+// groups 0 to 2, the vertex shader's outputs and transform, and the lighting every material calls.
 // mesh.slang and every generated material program import it, so their interfaces match. Bindings by
 // frequency: group 0 the view, group 1 the document's material values, group 2 the objects.
+//
+// A material program defines `Lit litAt(FragmentIn i, int version)`: it evaluates its surfaces, works out
+// what light reaches the point once (reachingAt), and lights each surface with it (litBy). The entry points
+// that call litAt are appended by the renderer (render/programs.cc), so a new one changes no program's text
+// (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
 module mesh_interface;
 
 __exported import frame;
@@ -14,6 +19,8 @@ __exported import lighting;
 [[vk::binding(4, 0)]] public SamplerComparisonState shadowSampler;
 [[vk::binding(5, 0)]] public TextureCube<float4> specularCube;    // GGX-prefiltered, a level per roughness
 [[vk::binding(6, 0)]] public TextureCube<float4> environmentCube; // the environment itself, for the background
+// Half size: AO, and the linear depth it belongs to (render/passes/ao.cc). A 1×1 stand-in until AO is first on.
+[[vk::binding(7, 0)]] public Texture2D<float2> aoTexture;
 // A float4 each; an object's material starts at its ObjectData.id.y. The fixed material doesn't read it.
 [[vk::binding(0, 1)]] public StructuredBuffer<float4> materialValues;
 [[vk::binding(0, 2)]] public StructuredBuffer<ObjectData> objects;
@@ -33,6 +40,18 @@ public struct VertexOut
     public nointerpolation uint slot : SLOT;
 };
 
+// VertexOut's fields as litAt gets them. As a parameter of a function that isn't an entry point, VertexOut's
+// nointerpolation slot makes WGSL that Dawn refuses ("'@interpolate' can only be used with '@location'"), so each
+// entry point copies the fields into this, in its own body (a function to copy them would take a VertexOut).
+public struct FragmentIn
+{
+    public float4 clip;
+    public float3 position;
+    public float3 normal;
+    public float3 local;
+    public uint slot;
+};
+
 public VertexOut transformVertex(VertexIn i, uint instance)
 {
     ObjectData o = objects[instance];
@@ -46,27 +65,108 @@ public VertexOut transformVertex(VertexIn i, uint instance)
     return r;
 }
 
-// The main pass's color for @p s. Clamped below the half float's largest value (65504): a mirror-like
-// metal's specular peak under a sun overflows it, and an infinity becomes NaN in the tone map (C3 §3.2).
-public float4 shadeSurface(Surface s)
+// The program versions. The plain one leaves out what only the full one draws: AO, so far. A frame needs the full
+// one when AO is on. The version is a specialization constant, set when a pipeline is made
+// (render/pipeline/pipelines.cc), so the plain version's code holds none of the full one's.
+public static const int kPlain = 0;
+public static const int kFull = 1;
+[vk::constant_id(0)] public const int kProgramVersion = 0;
+
+// What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, and
+// each point light's visibility (1 until local lights cast shadows).
+public struct Reaching
 {
-    return float4(min(shade(view, brdfLut, linearClamp, shadowMap, shadowSampler, specularCube, s), 65000.0), 1.0);
+    public float sun;
+    public float ao;
+    public float lights[kMaxPointLights];
+};
+
+// What leaves a point towards the eye. `formula`, `shadowed` and `unshadowed` stay zero until the outputs that
+// need them (stage 6c).
+public struct Lit
+{
+    public float3 color;
+    public float3 formula;
+    public float3 shadowed;
+    public float3 unshadowed;
+};
+
+public Lit noLight()
+{
+    Lit l;
+    l.color = float3(0.0);
+    l.formula = float3(0.0);
+    l.shadowed = float3(0.0);
+    l.unshadowed = float3(0.0);
+    return l;
 }
 
-// For a shading network that mixes several surfaces at one point (C4 §4): the sun's visibility once, each
-// surface's radiance with it, and the weighted sum clamped as shadeSurface clamps one.
-public float sunAt(float3 position)
+// @p sum plus @p w times @p l: a shading network that mixes several surfaces at one point (C4 §4).
+public Lit addLit(Lit sum, float w, Lit l)
 {
-    return sunVisibility(view, shadowMap, shadowSampler, position);
+    sum.color += w * l.color;
+    sum.formula += w * l.formula;
+    sum.shadowed += w * l.shadowed;
+    sum.unshadowed += w * l.unshadowed;
+    return sum;
 }
 
-public float3 radianceOf(Surface s, float sun)
+// The main pass's color. Clamped below the half float's largest value (65504): a mirror-like metal's specular
+// peak under a sun overflows it, and an infinity becomes NaN in the tone map (C3 §3.2).
+public float4 oneTarget(Lit l)
 {
-    return shadeLit(view, brdfLut, linearClamp, specularCube, s, sun);
+    return float4(min(l.color, 65000.0), 1.0);
 }
 
-public float4 finishRadiance(float3 radiance)
+// AO at the pixel centre @p pixel with linear depth @p depth, from the four nearest texels of the half-size
+// texture, each weighted by its distance and by how well its depth matches; when none matches, the one nearest in
+// depth. Then lessened by the strength.
+public float aoAt(float2 pixel, float depth)
 {
-    return float4(min(radiance, 65000.0), 1.0);
+    float2 q = (pixel - 0.5) * 0.5;
+    int2 base = int2(floor(q));
+    float2 f = q - floor(q);
+    int2 last = int2(view.aoSize.xy) - 1;
+    float sum = 0.0;
+    float weights = 0.0;
+    float best = 1e30;
+    float nearest = 1.0;
+    for (int k = 0; k < 4; k++)
+    {
+        int2 o = int2(k & 1, k >> 1);
+        float2 t = aoTexture.Load(int3(clamp(base + o, int2(0), last), 0));
+        float e = abs(t.y - depth);
+        float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) *
+                  max(0.0, 1.0 - e / (kAoDepthTolerance * depth));
+        sum += w * t.x;
+        weights += w;
+        if (e < best)
+        {
+            best = e;
+            nearest = t.x;
+        }
+    }
+    float ao = weights > 1e-3 ? sum / weights : nearest;
+    return 1.0 - view.ao.y * (1.0 - ao);
 }
 
+// What reaches the fragment @p i, once for all its surfaces. It uses the mesh's own position, not a surface's.
+public Reaching reachingAt(FragmentIn i, int version)
+{
+    Reaching r;
+    r.sun = sunVisibility(view, shadowMap, shadowSampler, i.position);
+    r.ao = 1.0;
+    for (uint k = 0; k < kMaxPointLights; k++)
+        r.lights[k] = 1.0;
+    if (version == kFull && view.ao.z != 0.0)
+        r.ao = aoAt(i.clip.xy, dot(i.position, view.forward.xyz));
+    return r;
+}
+
+// Surface @p s lit by what reaches it.
+public Lit litBy(Surface s, Reaching r, int version)
+{
+    Lit l = noLight();
+    l.color = shadeLit(view, brdfLut, linearClamp, specularCube, s, r.sun, r.ao, r.lights, version == kFull);
+    return l;
+}

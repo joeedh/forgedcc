@@ -8,9 +8,9 @@ VertexOut meshVertex(VertexIn i, uint instance : SV_InstanceID)
     return transformVertex(i, instance);
 }
 
-// The fixed material: its values are the object's own.
-[shader("fragment")]
-float4 mainFragment(VertexOut i) : SV_Target
+// The fixed material: its values are the object's own. It is lit as a material program is, and its entry point
+// is the one render/programs.cc appends to a program.
+Lit litAt(FragmentIn i, int version)
 {
     ObjectData o = objects[i.slot];
     Surface s;
@@ -20,7 +20,19 @@ float4 mainFragment(VertexOut i) : SV_Target
     s.metallic = o.baseColorMetallic.a;
     s.roughness = o.emissionRoughness.a;
     s.emission = o.emissionRoughness.rgb * view.shading.x;
-    return shadeSurface(s);
+    return litBy(s, reachingAt(i, version), version);
+}
+
+[shader("fragment")]
+float4 mainFragment(VertexOut i) : SV_Target
+{
+    FragmentIn f;
+    f.clip = i.clip;
+    f.position = i.position;
+    f.normal = i.normal;
+    f.local = i.local;
+    f.slot = i.slot;
+    return oneTarget(litAt(f, kProgramVersion));
 }
 
 // The background: one triangle over the image at depth 0 (the far plane, reversed), drawn after

@@ -39,6 +39,8 @@ struct FrameInfo {
   uint32_t samples = 4;
   /** Back faces are marked: the pass `back_faces` runs, and the tone map paints its mask (stage 2b). */
   bool backFaces = false;
+  /** AO is on: the passes `ao` and `ao_blur` run, and the main pass reads it (stage 3a). */
+  bool ao = false;
 };
 
 enum class PassRate { Once, PerSample };

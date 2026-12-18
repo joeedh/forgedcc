@@ -18,6 +18,22 @@ namespace render {
 struct FrameSettings;
 }
 
+/**
+ * Ambient occlusion, RenderSettings::ao (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md): it
+ * darkens the environment's light where the surroundings hide the sky, never the sun's, a point light's or
+ * emission. result.aoRadius is the radius used.
+ */
+struct RenderAoSettings {
+  bool on = false;
+  /** How far it looks, in scene units; 0 is 5% of the diagonal of the drawn objects' bounds. Set it when two
+   * renders will be compared, as moving an object changes the automatic one. */
+  double radius = 0.0;
+  /** From 0 (none) to 1. */
+  double strength = 1.0;
+
+  static const litestl::binding::types::Struct<RenderAoSettings> *defineBindings();
+};
+
 /** How to render. Made with `construct('forgedcc::RenderSettings')`; every member has a default. */
 struct RenderSettings {
   int32_t width = 512;
@@ -40,6 +56,8 @@ struct RenderSettings {
   /** "hidden", or "marked": back faces nearer than every front face are drawn pure magenta (result.backFacePixels).
    */
   litestl::util::string backFaces = "hidden";
+  /** Ambient occlusion: `ao.on`, `ao.radius`, `ao.strength`. */
+  RenderAoSettings ao;
 
   /** Place the camera so the whole scene fills the image (render/view.h, frameAll), from the front, right and
    * above; the eye, target and up below are then ignored. */

@@ -1,4 +1,4 @@
-/* The body of a compiled network's `mainFragment` (C4 §4, §5). Nodes come in the view's order, each after what
+/* The body of a compiled network's `litAt` (C4 §4, §5). Nodes come in the view's order, each after what
  * it reads: a node's outputs become locals `n<node>_<output>`, a Principled node a Surface `s<node>`. A closure
  * is a list of lobes, each a Principled node with a weight; Mix Shader scales its sides' weights by 1 − factor
  * and factor and adds those of one node, so a chain of mixes reading one node twice stays one lobe per node. */
@@ -210,20 +210,20 @@ private:
                             kMaxLobes));
     }
     if (lobes.size() == 0) {
-      line("return float4(0.0, 0.0, 0.0, 1.0);");
+      line("return noLight();");
       return Status();
     }
+    /* What reaches the point (the sun's shadow taps, AO) once for every lobe (C4 §4); the clamp is the entry point's. */
+    line("Reaching r = reachingAt(i, version);");
     if (lobes.size() == 1 && strcmp(lobes[0].weight.c_str(), "1.0") == 0) {
-      line(format("return shadeSurface(s%d);", lobes[0].principled));
+      line(format("return litBy(s%d, r, version);", lobes[0].principled));
       return Status();
     }
-    /* The sun's shadow taps once for every lobe (C4 §4); the clamp after the sum. */
-    line("float sun = sunAt(i.position);");
-    line("float3 radiance = float3(0.0);");
+    line("Lit sum = noLight();");
     for (const Lobe &l : lobes) {
-      line(format("radiance += %s * radianceOf(s%d, sun);", l.weight.c_str(), l.principled));
+      line(format("sum = addLit(sum, %s, litBy(s%d, r, version));", l.weight.c_str(), l.principled));
     }
-    line("return finishRadiance(radiance);");
+    line("return sum;");
     return Status();
   }
 

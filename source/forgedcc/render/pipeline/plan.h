@@ -37,7 +37,8 @@ int targetIndex(std::span<const TargetDesc> targets, const char *name);
 
 /**
  * Each target's texture usage, the same in every frame so that textures can be reused: attachment; texture binding
- * when a pass needs or reads it; copy source when it is one of @p outputs.
+ * when a pass needs or reads it; copy source when it is one of @p outputs. Pooled targets of one format and sample
+ * count then get the union of their usages, so that the pool can give them one texture.
  */
 litestl::util::Vector<WGPUTextureUsage> targetUsages(std::span<const PassDesc> passes,
                                                     std::span<const TargetDesc> targets,

@@ -8,6 +8,7 @@
 #include "forgedcc/render/view.h"
 
 #include <cstdio>
+#include <cstring>
 
 FORGEDCC_EMBEDDED_FILES(render_shaders)
 
@@ -23,8 +24,8 @@ using namespace pipeline;
 namespace {
 
 constexpr uint32_t kLutSize = 128;
-/* Up to five outputs are read back in one frame. */
-constexpr int kReadbackSlots = 6;
+/* Up to seven outputs are read back in one frame. */
+constexpr int kReadbackSlots = 7;
 
 } // namespace
 
@@ -41,6 +42,12 @@ Renderer::~Renderer()
   release(noShadowView_, wgpuTextureViewRelease);
   destroyTexture(shadowMap_);
   destroyTexture(noShadow_);
+  release(aoView_, wgpuTextureViewRelease);
+  release(noAoView_, wgpuTextureViewRelease);
+  destroyTexture(aoTexture_);
+  destroyTexture(noAo_);
+  release(aoModule_, wgpuShaderModuleRelease);
+  release(aoBlurModule_, wgpuShaderModuleRelease);
   release(shadowSampler_, wgpuSamplerRelease);
   release(lutView_, wgpuTextureViewRelease);
   destroyTexture(lut_);
@@ -78,6 +85,7 @@ Status Renderer::init()
                         samplerEntry(0, 4, WGPUSamplerBindingType_Comparison),
                         textureEntry(0, 5, WGPUTextureViewDimension_Cube),
                         textureEntry(0, 6, WGPUTextureViewDimension_Cube),
+                        textureEntry(0, 7, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
                         storageBufferEntry(1, 0, true),
                         storageBufferEntry(2, 0, true)},
                        "main");
@@ -96,6 +104,22 @@ Status Renderer::init()
                                 textureEntry(0, 2, WGPUTextureViewDimension_2D, WGPUTextureSampleType_Uint,
                                              WGPUShaderStage_Fragment)},
                                "post, marked");
+  }
+  if (s.ok()) {
+    s = aoLayout_.init(device_,
+                       {uniformEntry(0, 0, WGPUShaderStage_Fragment, sizeof(GpuView)),
+                        textureEntry(0, 1, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat,
+                                     WGPUShaderStage_Fragment),
+                        textureEntry(0, 2, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat,
+                                     WGPUShaderStage_Fragment)},
+                       "ao");
+  }
+  if (s.ok()) {
+    s = aoBlurLayout_.init(device_,
+                           {uniformEntry(0, 0, WGPUShaderStage_Fragment, sizeof(GpuView)),
+                            textureEntry(0, 1, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat,
+                                         WGPUShaderStage_Fragment)},
+                           "ao blur");
   }
   if (s.ok()) {
     s = lutLayout_.init(device_,
@@ -122,6 +146,13 @@ Status Renderer::init()
     s = compileForLayout(device_, compiler_, "ibl", {"brdfLutCompute"}, lutLayout_, &iblModule_);
   }
   if (s.ok()) {
+    s = compileForLayout(device_, compiler_, "ao", {"fullscreenVertex", "aoFragment"}, aoLayout_, &aoModule_);
+  }
+  if (s.ok()) {
+    s = compileForLayout(device_, compiler_, "ao_blur", {"fullscreenVertex", "aoBlurFragment"}, aoBlurLayout_,
+                         &aoBlurModule_);
+  }
+  if (s.ok()) {
     s = environment_.init(compiler_);
   }
   if (!s.ok()) {
@@ -143,6 +174,9 @@ Status Renderer::init()
   noShadow_ = makeTexture(device_, "no shadow", 1, 1, kDepthFormat,
                           WGPUTextureUsage(WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment));
   noShadowView_ = wgpuTextureCreateView(noShadow_, nullptr);
+  noAo_ = makeTexture(device_, "no ao", 1, 1, kAoFormat,
+                      WGPUTextureUsage(WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment));
+  noAoView_ = wgpuTextureCreateView(noAo_, nullptr);
   s = device_.popErrorScopes("the renderer's samplers");
   if (s.ok()) {
     s = view_.init(device_, "view", sizeof(GpuView));
@@ -182,14 +216,15 @@ Status Renderer::makeViewGroups()
   /* Until the first picture: the environment's black stand-in cubes, and no shadow map. */
   const WGPUTextureView specular = environment_.specularView(), sky = environment_.environmentView();
   const WGPUTextureView map = shadowMapView_ != nullptr ? shadowMapView_ : noShadowView_;
+  const WGPUTextureView ao = aoView_ != nullptr ? aoView_ : noAoView_;
   viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
                          {bufferEntry(0, view_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                           viewEntry(3, map), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
-                          viewEntry(6, sky)});
+                          viewEntry(6, sky), viewEntry(7, ao)});
   shadowViewGroup_ = makeGroup(device_, "shadow view", mainLayout_.group(0),
                                {bufferEntry(0, sunView_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                                 viewEntry(3, noShadowView_), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
-                                viewEntry(6, sky)});
+                                viewEntry(6, sky), viewEntry(7, noAoView_)});
   Status s = device_.popErrorScopes("the view's bind groups");
   viewGroupsStale_ = !s.ok();
   viewGeneration_++;
@@ -269,17 +304,39 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "%u samples a pixel: it must be 1 or 4", settings.samples);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  if (!(settings.ao.radius >= 0.0f && settings.ao.radius < 1e30f)) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "ao.radius is %g: give a distance in scene units, or 0 for 5%% of the scene's size",
+             double(settings.ao.radius));
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
+  if (!(settings.ao.strength >= 0.0f && settings.ao.strength <= 1.0f)) {
+    char buf[96];
+    snprintf(buf, sizeof(buf), "ao.strength is %g: it must be from 0 to 1", double(settings.ao.strength));
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
   const bool picture = settings.picture;
+  const bool ao = picture && settings.ao.on;
   out->counts = FrameCounts();
   out->problems.clear();
   out->passes.clear();
+  out->aoRadius = 0.0f;
+  version_ = ao ? ProgramVersion::Full : ProgramVersion::Plain;
   Vector<uint32_t> programs;
   programIds(world, picture, &programs);
+  int fixed = -1;
   if (picture) {
-    requestPrograms(world, settings.samples, out);
+    fixed = pipelineFor({0, version_, settings.samples, 1});
+    requestPrograms(world, settings.samples, version_, out);
   }
   agePrograms();
   s = pipelinesReady(settings.pipelineWaitSeconds);
+  if (s.ok() && fixed >= 0 && pipelines_.state(fixed) != gpu::PipelineState::Ready) {
+    s = Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(fixed));
+  }
+  if (s.ok() && ao) {
+    s = makeAoTexture(settings.width, settings.height);
+  }
   /* Without the picture, group 0 keeps what it has: the stand-ins until the first picture. */
   bool environmentChanged = false;
   if (s.ok() && picture) {
@@ -319,6 +376,14 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
                    environment_.specularLevels());
   storeShading(&view, world.shading, v.origin);
+  if (ao) {
+    out->aoRadius = aoRadius(world, settings.ao);
+    storeAo(&view, settings.ao, out->aoRadius, aoWidth_, aoHeight_, aoTextureWidth_, aoTextureHeight_);
+    const string weak = aoTooWeak(world);
+    if (weak.size() > 0) {
+      out->problems.append(weak);
+    }
+  }
   out->counts.bytesUploaded += view_.write(device_, &view);
 
   FrameInfo info;
@@ -326,6 +391,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   info.sunShadow = picture && shadow.valid;
   info.samples = settings.samples;
   info.backFaces = settings.backFaces;
+  info.ao = ao;
   const Vector<const char *> outputs = outputNames(settings.outputs);
   Result<FramePlan> planned = planFrame(spanOf(passes_), spanOf(targets_), info, spanOf(outputs));
   if (planned.ok()) {
@@ -380,7 +446,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
                    {"depth", &out->depth, want.depth, -1},
                    {"normal", &out->normal, want.normal, -1},
                    {"id", &out->id, want.id, -1},
-                   {"back_mask", &out->backMask, want.backMask, -1}};
+                   {"back_mask", &out->backMask, want.backMask, -1},
+                   {"ao", &out->ao, want.ao, -1}};
   Status copied;
   for (Copy &c : copies) {
     *c.into = gpu::Readback();
@@ -389,6 +456,11 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     }
     gpu::TextureRegion region;
     region.texture = pool_.texture(targetIndex(spanOf(targets_), c.target));
+    if (strcmp(c.target, "ao") == 0) {
+      region.texture = aoTexture_; /* the renderer's own, perhaps larger than this frame's */
+      region.width = aoWidth_;
+      region.height = aoHeight_;
+    }
     Result<int> ticket = ring_.copy(enc, region);
     if (ticket.ok()) {
       c.ticket = ticket.value();

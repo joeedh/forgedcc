@@ -203,7 +203,8 @@ struct RenderShading {
 
 /**
  * A material's own program (C4, docs/plans/2026-12-13-c4-shading-networks.md §6): Slang that imports
- * `mesh_interface` and defines the main pass's `mainFragment`. The renderer finds programs by their text, so
+ * `mesh_interface` and defines `Lit litAt(FragmentIn i, int version)` (render/shaders/mesh_interface.slang). The
+ * renderer appends the entry points that call it (render/programs.cc), and finds programs by their text alone, so
  * materials and documents with the same text share one.
  */
 struct RenderShader {

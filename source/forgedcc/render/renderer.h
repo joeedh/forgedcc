@@ -10,19 +10,26 @@
  * The passes so far (docs/plans/2026-12-17-renderer-pipeline-implementation.md, stage 1):
  * - `sun_shadow`, when the sun is shadowed and something in view can receive: the meshes from the sun (shadow.h's
  *   fit) into `depth32float`, reversed, with a depth bias. Its map is the renderer's own, bound in group 0;
- * - `prepass`, when one of its outputs is asked for: one sample, with its own reversed `depth32float`, into linear
- *   view depth (`r32float`), world normals (`rgba16float`) and object ids (`r32uint`, 0 the background);
+ * - `prepass`, when one of its outputs is asked for or AO is on: one sample, with its own reversed `depth32float`,
+ *   into linear view depth (`r32float`), world normals (`rgba16float`) and object ids (`r32uint`, 0 the background);
+ * - `ao` and `ao_blur`, when AO is on (stage 3a, passes/ao.cc): GTAO at half size from the prepass's depth and
+ *   normals, then a blur that keeps edges, into the renderer's own `rg32float` AO texture, bound in group 0;
  * - `main`, with the picture: the fixed material or a material's own program (C4: Slang from the world's shaders,
  *   found by its text, programs.cc), a sun shadowed by 3×3 filtered taps of the map, point lights and the
- *   environment by the split sum (ibl.h's cubes and harmonics), into `rgba16float` radiance with reversed
- *   `depth32float`, 4 samples a pixel by default, resolved; then the background, the environment where nothing was
- *   drawn. The fragment shader runs once a pixel, at its centre;
+ *   environment by the split sum (ibl.h's cubes and harmonics), darkened by AO when it is on, into `rgba16float`
+ *   radiance with reversed `depth32float`, 4 samples a pixel by default, resolved; then the background, the
+ *   environment where nothing was drawn. The fragment shader runs once a pixel, at its centre;
  * - `tone_map`: exposure and a tone map (ACES fitted, or Reinhard for tests) into tone-mapped floats, and sRGB
  *   `rgba8unorm`.
  * The outputs asked for are read back.
  *
  * A frame without the picture (FrameSettings::picture false) syncs the cache and may run the prepass, but compiles
  * no program and makes no environment: group 0 binds 1×1 stand-ins until the first picture.
+ *
+ * Every material program, the fixed one too, has two versions (ProgramVersion): a frame draws with the full one
+ * when AO is on, else with the plain one, which leaves AO's code out. The version is a specialization constant, set
+ * when a pipeline is made, so one module serves both. A pipeline is found by its ProgramKey (pipelineFor) and made
+ * when a frame first needs it.
  *
  * Each drawing pass draws the cache's lists (cache.h), each culled as a whole by its bounds, through a render
  * bundle kept per list and pass. A bundle is encoded again when its list's version changes, when the view's
@@ -59,6 +66,17 @@ struct OutputSet {
   bool id = false;
   /** `r8uint`: 1 where a back face is the nearest surface; needs FrameSettings::backFaces. */
   bool backMask = false;
+  /** `rg32float` at half size (rounded up): AO in red, the linear depth it belongs to in green; needs ao.on. */
+  bool ao = false;
+};
+
+/** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
+struct AoSettings {
+  bool on = false;
+  /** How far it looks, in scene units; 0 is 5% of the diagonal of the drawn objects' bounds. */
+  float radius = 0.0f;
+  /** From 0 (none) to 1. */
+  float strength = 1.0f;
 };
 
 struct FrameSettings {
@@ -87,7 +105,21 @@ struct FrameSettings {
    * and the main pass are as without it.
    */
   bool backFaces = false;
+  /** AO darkens the environment's light (never the sun's, a point light's or emission). */
+  AoSettings ao;
   OutputSet outputs;
+};
+
+/** A material program's versions: the full one draws AO, the plain one leaves it out (renderer.h, above). */
+enum class ProgramVersion : uint32_t { Plain = 0, Full = 1 };
+
+/** What a main pass's pipeline is made for: a program (0 the fixed material), its version, samples and targets. */
+struct ProgramKey {
+  uint32_t program = 0;
+  ProgramVersion version = ProgramVersion::Plain;
+  uint32_t samples = 1;
+  uint32_t targets = 1;
+  bool operator==(const ProgramKey &) const = default;
 };
 
 /** Values fixed when a renderer is made, which tests and experiments may change before init(). */
@@ -119,7 +151,10 @@ struct FrameCounts {
   /** Material programs drawn with the fixed material instead: not made yet, or failed. */
   uint32_t programsPending = 0;
   uint32_t programsFailed = 0;
-  /** Material programs compiled from Slang this frame (C4 §6), and the time it took, with their pipelines. */
+  /**
+   * Material program versions made this frame (C4 §6): a program compiled from Slang, or one drawn with a version it
+   * hadn't been before. And the time it took, with their pipelines.
+   */
   uint32_t programsCompiled = 0;
   double compileMilliseconds = 0.0;
 };
@@ -146,6 +181,8 @@ struct FrameOutputs {
   gpu::Readback id;
   /** `r8uint`: the back-face mask, when asked for. */
   gpu::Readback backMask;
+  /** `rg32float`: AO and its depth at half size, when asked for. */
+  gpu::Readback ao;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
@@ -155,6 +192,8 @@ struct FrameOutputs {
   FrameCounts counts;
   /** What the frame drew otherwise than asked, one sentence each: a program that failed, say. */
   litestl::util::Vector<litestl::util::string> problems;
+  /** The AO radius used, in scene units; 0 with AO off. */
+  float aoRadius = 0.0f;
 };
 
 class Renderer {
@@ -185,7 +224,7 @@ public:
   static litestl::util::Vector<pipeline::PassDesc> framePasses();
   static litestl::util::Vector<pipeline::TargetDesc> frameTargets();
   /** The targets an OutputSet can read back, by name: "tone_mapped", "display", "depth", "normal", "id",
-   * "back_mask". */
+   * "back_mask", "ao". */
   static litestl::util::Vector<const char *> outputNames(const OutputSet &outputs);
 
   /** The environment's cubes and harmonics, as the last frame made them. */
@@ -207,8 +246,10 @@ private:
   coredcc::Status makeLut();
   /* pipeline/pipelines.cc */
   void makePipelines();
-  /** The main pass's pipeline with @p fragment's `mainFragment`, for @p samples samples. */
-  int addMainPipeline(WGPUShaderModule fragment, uint32_t samples, const char *label);
+  /** The main pass's pipeline with @p fragment's `mainFragment`, for @p key's samples and version. */
+  int addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key);
+  /** The main pass's pipeline for @p key, made if there is none yet; -1 when its program has no module. */
+  int pipelineFor(const ProgramKey &key);
   coredcc::Status pipelinesReady(double seconds);
   coredcc::Status makeShadowMap(uint32_t size);
   /** Group 0 for the camera's passes and for the shadow pass, with the current shadow map and cubes. */
@@ -219,6 +260,15 @@ private:
   static void encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeBackFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeAo(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeAoBlur(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  /* AO (passes/ao.cc): its texture, grown to hold half of @p width by @p height; its view's fields; the warning. */
+  coredcc::Status makeAoTexture(uint32_t width, uint32_t height);
+  float aoRadius(const RenderWorld &world, const AoSettings &ao) const;
+  static void storeAo(GpuView *view, const AoSettings &ao, float radius, uint32_t width, uint32_t height,
+                      uint32_t textureWidth, uint32_t textureHeight);
+  /** The sentence when AO is on but the environment is too weak to show it; "" otherwise. */
+  litestl::util::string aoTooWeak(const RenderWorld &world) const;
   /** Executes the bundles of the lists in view of @p cull, encoding the stale ones; returns their objects. */
   uint32_t drawLists(WGPURenderPassEncoder pass, RenderCache &cache, PassKind kind, const ViewMatrices &cull,
                      FrameOutputs *out);
@@ -229,39 +279,51 @@ private:
    * marking each as in this render (and this picture, when @p picture).
    */
   void programIds(const RenderWorld &world, bool picture, litestl::util::Vector<uint32_t> *ids);
-  /** Compiles the world's programs not compiled yet, and their pipelines for @p samples: a picture only. */
-  void requestPrograms(const RenderWorld &world, uint32_t samples, FrameOutputs *out);
+  /** Compiles the world's programs not compiled yet, and their pipelines for @p samples and @p version: a picture
+   * only. */
+  void requestPrograms(const RenderWorld &world, uint32_t samples, ProgramVersion version, FrameOutputs *out);
   /** Releases the programs in neither the last kUnusedRenders renders nor, once compiled, as many pictures. */
   void agePrograms();
-  /** The main pass's pipeline for @p program: its own when ready, else the fixed material's. */
+  /** The main pass's pipeline for @p program in this frame's version: its own when ready, else the fixed material's. */
   int mainPipelineFor(uint32_t program, bool msaa);
+  /** The pipeline made for @p key, or -1; makes none. */
+  int findPipeline(const ProgramKey &key) const;
+  /** @p key with the plain version when its program's code doesn't read the version. */
+  ProgramKey keyFor(const ProgramKey &key) const;
   /** Counts and reports the lists whose programs draw with the fixed material instead. */
   void checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs *out);
 
   gpu::Device &device_;
   gpu::ShaderCompiler compiler_;
-  gpu::FixedLayout mainLayout_, postLayout_, postMarkedLayout_, lutLayout_;
+  gpu::FixedLayout mainLayout_, postLayout_, postMarkedLayout_, lutLayout_, aoLayout_, aoBlurLayout_;
   gpu::PipelineSet pipelines_;
   gpu::ReadbackRing ring_;
   int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
   int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1, backFacePipeline_ = -1, postMarkedPipeline_ = -1;
+  int aoPipeline_ = -1, aoBlurPipeline_ = -1;
   /*
    * Material programs, found by their source, from 1 (0 is the fixed material's). One not compiled yet has no
-   * module and no error; one that failed keeps its error and no module, so it isn't compiled again. A pipeline is
-   * made for a sample count when first drawn.
+   * module and no error; one that failed keeps its error and no module, so it isn't compiled again. `versioned`:
+   * its code reads the version; one that doesn't draws every version with the plain pipeline.
    */
   struct Program {
     uint32_t id = 0;
     uint64_t hash = 0;
     litestl::util::string source;
     WGPUShaderModule module = nullptr;
-    int main = -1, mainMsaa = -1;
     litestl::util::string error;
-    bool compiled = false;
+    bool compiled = false, versioned = false;
     uint64_t lastRender = 0, lastPicture = 0;
   };
   void releaseProgram(Program &p);
   litestl::util::Vector<Program> programs_;
+  /* The main pass's pipelines by key, the fixed material's too; and the version this frame draws with. */
+  struct KeyedPipeline {
+    ProgramKey key;
+    int pipeline = -1;
+  };
+  litestl::util::Vector<KeyedPipeline> keyed_;
+  ProgramVersion version_ = ProgramVersion::Plain;
   uint32_t nextProgram_ = 1;
   uint64_t renders_ = 0, pictures_ = 0;
   uint32_t sessionModules_ = 0, sessions_ = 0, modulesMade_ = 0;
@@ -270,6 +332,7 @@ private:
   pipeline::UniformRecord view_, sunView_, post_;
   EnvironmentLighting environment_;
   WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, postMarkedModule_ = nullptr, iblModule_ = nullptr;
+  WGPUShaderModule aoModule_ = nullptr, aoBlurModule_ = nullptr;
   WGPUTexture lut_ = nullptr;
   WGPUTextureView lutView_ = nullptr;
   WGPUSampler linearClamp_ = nullptr, shadowSampler_ = nullptr;
@@ -278,7 +341,11 @@ private:
   uint32_t shadowMapSize_ = 0;
   WGPUTexture shadowMap_ = nullptr, noShadow_ = nullptr;
   WGPUTextureView shadowMapView_ = nullptr, noShadowView_ = nullptr;
-  /* Group 0 for the camera's passes, and for the shadow pass; remade when the map or the cubes change. */
+  /* AO's texture, which grows and doesn't shrink, and a 1×1 stand-in bound until it is made; the size in use. */
+  WGPUTexture aoTexture_ = nullptr, noAo_ = nullptr;
+  WGPUTextureView aoView_ = nullptr, noAoView_ = nullptr;
+  uint32_t aoTextureWidth_ = 0, aoTextureHeight_ = 0, aoWidth_ = 0, aoHeight_ = 0;
+  /* Group 0 for the camera's passes, and for the shadow pass; remade when the map, the cubes or AO's texture change. */
   WGPUBindGroup viewGroup_ = nullptr, shadowViewGroup_ = nullptr;
   bool viewGroupsStale_ = true;
   /* The frame's passes and targets, checked at init, and each target's texture usage. */

@@ -70,6 +70,9 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->outputs.depth = s.depth || s.depthPath.size() > 0 || s.depthPngPath.size() > 0;
   fs->outputs.normal = s.normals || s.normalPath.size() > 0;
   fs->backFaces = s.backFaces == string("marked");
+  fs->ao.on = s.ao.on;
+  fs->ao.radius = float(s.ao.radius);
+  fs->ao.strength = float(s.ao.strength);
   fs->outputs.backMask = fs->backFaces;
   fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0;
   return Status();
@@ -108,6 +111,21 @@ Status RenderSettings::useCameraOf(const RenderResult &r)
   return Status();
 }
 
+const lbt::Struct<RenderAoSettings> *RenderAoSettings::defineBindings()
+{
+  static lbt::Struct<RenderAoSettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderAoSettings>("forgedcc::RenderAoSettings", sizeof(RenderAoSettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, on);
+    BIND_STRUCT_MEMBER(st, radius);
+    BIND_STRUCT_MEMBER(st, strength);
+  }
+  return st;
+}
+
 const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
 {
   static lbt::Struct<RenderSettings> *st = nullptr;
@@ -122,6 +140,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, view);
     BIND_STRUCT_MEMBER(st, frameOn);
     BIND_STRUCT_MEMBER(st, backFaces);
+    BIND_STRUCT_MEMBER(st, ao);
     BIND_STRUCT_MEMBER(st, frameAll);
     BIND_STRUCT_MEMBER(st, eye);
     BIND_STRUCT_MEMBER(st, target);

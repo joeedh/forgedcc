@@ -22,6 +22,7 @@ camera, framing and hiding) and `sheet.cc` (several views in one picture).
 | `view` | "" | A named view: `front`, `back`, `left`, `right`, `top`, `bottom` or `iso`. See "Views" below |
 | `frameOn` | "" | An object to frame instead of the whole scene, as pointer text |
 | `backFaces` | "hidden" | "marked" draws back faces pure magenta where they are seen. See "Back faces" below |
+| `ao.on`, `ao.radius`, `ao.strength` | false, 0, 1 | Ambient occlusion. See "Ambient occlusion" below |
 | `eye`, `target`, `up` | (6, −8, 5), origin, +z | The camera, when `frameAll` is false |
 | `orthographic`, `fovY`, `orthoHeight` | false, 0.8, 10 | The projection; `fovY` is vertical, in radians |
 | `nearClip`, `farClip` | 0.1, 1000 | `frameAll` sets both |
@@ -68,6 +69,7 @@ camera, framing and hiding) and `sheet.cc` (several views in one picture).
 | `orthographic`, `fovY`, `orthoHeight`, `nearClip`, `farClip` | Its projection |
 | `ev100` | The exposure that was used: the scene camera's, else the settings' |
 | `backFacePixels` | With `backFaces` "marked": how many pixels were drawn magenta |
+| `aoRadius` | With `ao.on`: the radius used, in scene units; 0 otherwise |
 | `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
 
 - **Pixels** are counted from the top left. A double3 from the result holds its values in `vec`.
@@ -140,3 +142,22 @@ at a mesh that is open or has faces facing in.
   out. A mark is one sample a pixel, so its edges are jagged.
 - `backFacePixels` counts the magenta pixels.
 - The pass costs time only when asked for: about 14% of a 512² frame of 100 boxes on WARP (2.7 ms).
+
+## Ambient occlusion
+With `ao.on`, the environment's light is darkened where the surroundings hide the sky: in corners, in creases, under
+and beside objects. Light from the sun, from point lights and from emission is never darkened.
+- **`ao.radius`** is how far a point looks for what hides it, in scene units. 0, the default, takes 5% of the diagonal
+  of the drawn objects' bounds; `result.aoRadius` says what that came to. Moving an object can change that radius, so
+  set it when two renders will be compared.
+- **`ao.strength`** goes from 0 (no darkening) to 1. Other values are refused.
+- **The warning** "Ambient occlusion is on, but the environment light is too weak to show it. Raise the environment's
+  brightness." comes when the environment's mean light is under a tenth of the brightest direct light's. The
+  default settings' environment (0.05) is that weak against their sun (3): raise `environmentIntensity` or
+  `environmentColor`.
+- **How it works.** GTAO (ground-truth ambient occlusion) on the screen, at half size, from the depth and normals,
+  then a blur that keeps edges; the picture reads it bilaterally. It sees only what is on the screen: an occluder
+  hidden behind another object or outside the picture doesn't count, and the picture's outermost pixels are less
+  exact. Objects thinner than about 3 pixels occlude less than they should.
+- **Cost.** The first picture with AO on makes one more version of each material's program, and later switches make
+  none. It also runs the prepass. On WARP it adds about TODO_AO ms to a 512² frame of 100 boxes.
+
