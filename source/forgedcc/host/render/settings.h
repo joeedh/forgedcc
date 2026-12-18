@@ -125,6 +125,10 @@ struct RenderSettings {
   bool ids = false;
   /** Keep the world normals, for result.normalAt. */
   bool normals = false;
+  /** Keep each pixel's face, for result.faceAt (stage 3b). Turns the ids on too. */
+  bool faces = false;
+  /** The faces as a PNG, each face of each object in a color of its own; the background is black. */
+  litestl::util::string faceColorsPath;
 
   /** Looks from (@p ex, @p ey, @p ez) at (@p tx, @p ty, @p tz), with z up; turns frameAll off and uses these
    * settings' camera over the scene's. */

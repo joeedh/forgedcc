@@ -23,6 +23,10 @@ namespace forgedcc::render::output {
  */
 uint32_t idColor(uint32_t id);
 
+/** The color of face @p facePlusOne (0 for none, which is black) of object @p id: idColor of a mix of the two, so
+ * that the faces of one object, and of different objects, differ. */
+uint32_t faceColor(uint32_t id, uint32_t facePlusOne);
+
 /** The ids as RGBA, 8 bits each, opaque: each pixel in its id's color. */
 litestl::util::Vector<uint8_t> idColorPixels(const uint32_t *ids, size_t count);
 

@@ -62,6 +62,25 @@ void place(const gpu::Readback &tile, int col, int row, int cols, int rows, gpu:
   }
 }
 
+/* Adds @p tile's faces to @p sheet's table, which is sorted by key; a key in both names one face. */
+void mergeFaces(const RenderResult &tile, RenderResult *sheet)
+{
+  Vector<uint64_t> keys;
+  Vector<string> paths;
+  int a = 0, b = 0;
+  const Vector<uint64_t> &x = sheet->faceKeys, &y = tile.faceKeys;
+  while (a < int(x.size()) || b < int(y.size())) {
+    const bool fromSheet = b >= int(y.size()) || (a < int(x.size()) && x[a] <= y[b]);
+    const uint64_t key = fromSheet ? x[a] : y[b];
+    keys.append(key);
+    paths.append(fromSheet ? sheet->facePathList[a] : tile.facePathList[b]);
+    a += (a < int(x.size()) && x[a] == key) ? 1 : 0;
+    b += (b < int(y.size()) && y[b] == key) ? 1 : 0;
+  }
+  sheet->faceKeys = static_cast<Vector<uint64_t> &&>(keys);
+  sheet->facePathList = static_cast<Vector<string> &&>(paths);
+}
+
 } // namespace
 
 RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &views)
@@ -92,7 +111,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     one.view = names[i];
     one.frameAll = true;
     one.displayPath = one.depthPath = one.normalPath = one.idPath = one.idPngPath = one.idColorsPath =
-        one.depthPngPath = string();
+        one.depthPngPath = one.faceColorsPath = string();
     RenderResult r;
     render::FrameOutputs out;
     if (!renderFrame(h, one, &r, &out)) {
@@ -103,7 +122,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     const int col = i % cols, row = i / cols;
     for (auto [from, to] : {std::pair{&out.display, &all.display}, std::pair{&out.depth, &all.depth},
                             std::pair{&out.normal, &all.normal}, std::pair{&out.id, &all.id},
-                            std::pair{&out.backMask, &all.backMask}})
+                            std::pair{&out.backMask, &all.backMask}, std::pair{&out.face, &all.face}})
     {
       place(*from, col, row, cols, rows, to);
     }
@@ -140,6 +159,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
       for (const string &w : r.warningList) {
         sheet.warningList.append(w);
       }
+      mergeFaces(r, &sheet);
     }
     sheet.tiles.append(t);
   }

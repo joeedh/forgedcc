@@ -74,7 +74,9 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->ao.radius = float(s.ao.radius);
   fs->ao.strength = float(s.ao.strength);
   fs->outputs.backMask = fs->backFaces;
-  fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0;
+  fs->outputs.face = s.faces || s.faceColorsPath.size() > 0;
+  fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0 ||
+                   fs->outputs.face;
   return Status();
 }
 
@@ -173,6 +175,8 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, depth);
     BIND_STRUCT_MEMBER(st, ids);
     BIND_STRUCT_MEMBER(st, normals);
+    BIND_STRUCT_MEMBER(st, faces);
+    BIND_STRUCT_MEMBER(st, faceColorsPath);
     BIND_STRUCT_METHOD(st, lookFrom, MARGS("ex", "ey", "ez", "tx", "ty", "tz"));
     BIND_STRUCT_METHOD(st, useCameraOf, MARGS("r"));
     BIND_STRUCT_METHOD(st, hide, MARGS("object"));

@@ -60,6 +60,16 @@ uint32_t idColor(uint32_t id)
   return fromHsl(hue, s, l);
 }
 
+uint32_t faceColor(uint32_t id, uint32_t facePlusOne)
+{
+  if (facePlusOne == 0) {
+    return 0;
+  }
+  /* Consecutive faces of one object get consecutive inputs, which idColor spreads around the hues. */
+  const uint32_t mixed = facePlusOne + id * 7919u;
+  return idColor(mixed == 0 ? 1 : mixed);
+}
+
 Vector<uint8_t> idColorPixels(const uint32_t *ids, size_t count)
 {
   Vector<uint8_t> rgba;

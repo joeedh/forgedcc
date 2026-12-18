@@ -30,6 +30,8 @@ coredcc::Status writeIds(const char *rawPath, const char *pngPath, const gpu::Re
 
 /** An `r32uint` readback as an opaque PNG, each id in its color (readable.h, idColor). */
 coredcc::Status writeIdColors(const char *path, const gpu::Readback &ids);
+/** The faces as an opaque PNG, each face of each object in its color (readable.h, faceColor). */
+coredcc::Status writeFaceColors(const char *path, const gpu::Readback &ids, const gpu::Readback &faces);
 /** An `r32float` readback as a grey PNG with alpha (readable.h, depthGrey); @p nearDepth and @p farDepth get the
  * depths of white and black. */
 coredcc::Status writeDepthPng(const char *path, const gpu::Readback &depth, float *nearDepth, float *farDepth);

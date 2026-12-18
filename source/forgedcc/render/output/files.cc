@@ -161,6 +161,29 @@ Status writeIdColors(const char *path, const gpu::Readback &ids)
   return writePng(path, ids.width, ids.height, 4, rgba.data());
 }
 
+Status writeFaceColors(const char *path, const gpu::Readback &ids, const gpu::Readback &faces)
+{
+  CDCC_TRY(checkFormat(ids, 4, "id"));
+  CDCC_TRY(checkFormat(faces, 4, "face"));
+  if (ids.width != faces.width || ids.height != faces.height) {
+    return Status::error(StatusCode::Internal, "the face and id images differ in size");
+  }
+  const size_t n = size_t(ids.width) * ids.height;
+  Vector<uint8_t> rgba;
+  rgba.resize(int(n * 4));
+  for (size_t i = 0; i < n; i++) {
+    uint32_t id, face;
+    memcpy(&id, ids.data.data() + i * 4, 4);
+    memcpy(&face, faces.data.data() + i * 4, 4);
+    const uint32_t c = faceColor(id, face);
+    rgba[int(i * 4)] = uint8_t(c >> 16);
+    rgba[int(i * 4 + 1)] = uint8_t(c >> 8);
+    rgba[int(i * 4 + 2)] = uint8_t(c);
+    rgba[int(i * 4 + 3)] = 255;
+  }
+  return writePng(path, ids.width, ids.height, 4, rgba.data());
+}
+
 Status writeDepthPng(const char *path, const gpu::Readback &depth, float *nearDepth, float *farDepth)
 {
   CDCC_TRY(checkFormat(depth, 4, "depth"));
