@@ -822,6 +822,65 @@ The first row that holds is built. "Slower" is the median against today's text, 
   (`litAt`; the entry points come from `programs.cc`).
 - The comments of `network/compile.h` and `world.h` (`RenderShader`), which say that a text defines `mainFragment`.
 
+### Outcome (2026-12-18)
+Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then the code, its tests and the docs.
+- **B2 chose the second row:** one module a material, with `[vk::constant_id(0)] const int kProgramVersion`, which
+  Slang writes as `@id(0) override` in WGSL. A pipeline for the full version sets constant "0" to 1 when it is made.
+  B2's first compile ran out of memory because the machine's free commit was nearly gone (7.3 of 56.9 GB free, most
+  of it held by other sessions' processes), not because of one large file. B2 was then built alone at `-j 2`, with
+  more than 8 GB free, and finished.
+- **What was built:** every part of the stage, with these differences from its text.
+  - **`litAt` takes `FragmentIn`, not `VertexOut`.** Passing `VertexOut` to any function other than the entry point
+    makes Slang write invalid WGSL ("'@interpolate' can only be used with '@location'", the C4 N4 problem in
+    `docs/debugging.md`). `FragmentIn` has the same fields and no semantics; the tail copies one from the other. The
+    line is `Lit litAt(FragmentIn i, int version)`, as the second row says.
+  - A program whose WGSL has no `@id(0)` (a hand-written one that ignores the version) is *unversioned*: every key
+    maps to its plain pipeline, and no second version is compiled.
+  - `reachingAt`, `litBy`, `noLight`, `addLit` and `oneTarget` are in `mesh_interface.slang`. The network compiler
+    writes `return litBy(s, r, version);` for one lobe of weight 1 and sums with `addLit` otherwise.
+  - The main pipelines are `KeyedPipeline`s found by `ProgramKey` (`pipelineFor`, `pipeline/pipelines.cc`); the fixed
+    material's are keys of program 0.
+  - **GTAO differs from the prototype in five places,** each found by `ao_plane` (see `docs/debugging.md`, "AO is
+    darker than it should be on an open plane"): slices spaced evenly around the view direction and projected to the
+    screen; each sample moved back into its slice along the tangent plane; the clamp after the blur, not before; the
+    blur's window shifted inside the texture at its border; and the blur's depth test following the centre's slope
+    (`gentlerStep`, 25% of the depth) with the 2% tolerance on top.
+  - The renderer can read the half-size AO back (`OutputSet::ao`, `FrameOutputs::ao`, readback slot 7), for the tests.
+  - `targetUsages` gives pooled targets of one format and sample count the union of their usages. Without it,
+    `ao_raw` and `ao` (bound) never shared a texture with `normal` (copied), and `pipeline_lives` found no shared pair.
+  - The warning compares the environment's mean irradiance (its constant harmonic) with the sun's, or with the
+    brightest point light's at the centre of the drawn bounds. The default settings' environment (0.05 against a sun of
+    3) gets it.
+  - `forgedcc_render_times` gained `--ao`.
+- **Pictures:** with AO off, `forgedcc_render_dump` gives all 58 files byte for byte the same as master's (57fae19), on
+  WARP and on the RTX 5050, for the fixed material and for networks. For the owner:
+  `c:/dev/artifacts/stage3a-ao-off_forgedcc_forgedcc-1_2026-12-18.png` and `stage3a-ao-on_…`, `ao_corner`'s scene
+  (a box and a sphere on a floor, the environment only) on the RTX 5050.
+- **Tests** (all on WARP and the RTX 5050, the same numbers on both):
+  - `ao_plane`: the automatic radius is 5% of the diagonal; the largest error is 0.0000 orthographic and 0.0003 in
+    perspective. **Tolerance moved:** texels within 8 of the picture's edge are recorded, not checked; they reach
+    0.0234, since many of their samples fall off the screen.
+  - `ao_corner`: 2,354 texels, the largest error 0.0798 and the mean 0.0055, against 0.08. Only texels whose radius is
+    on the screen are compared (within 1.2 of the corner along the floor). The worst lie at the far end of that.
+  - `ao_direct`: the sun, a point light and emission are byte for byte the same with AO on and no environment; the
+    warning is given with AO on and nothing is said with it off.
+  - `ao_rod`: a rod 3 pixels wide, the largest error 0.0179, the mean 0.0001 (recorded).
+  - `network_versions`: a mixed network and a fixed metal box with AO strength 0, switched off, on, off, on: versions
+    compiled 1, 1, 0, 0, and the four pictures byte for byte the same.
+  - `forgedcc_smoke` sets `ao.on` and `ao.strength` from a script, reads `aoRadius`, and checks the refusal of a
+    strength of 2.
+- **Frame times** (`forgedcc_render_times 100 warp <size> --cores 3 --repeat 15`): master's program, 3a's, and 3a's
+  with `--ao`, in turns, on a quiet machine (CPU load 3% to 18%, 9.3 to 10.1 GB free, on mains power).
+  - **512², 6 rounds:** the unchanged frame's render medians were 45.29 ms before and 45.09 ms after (−0.5%). With AO
+    on: 54.93 ms, **+9.6 ms (+21%)**. Round to round they stayed within 1.9 ms.
+  - **1024², 4 rounds:** 133.27 ms before, 134.19 ms after (+0.7%). With AO on: 167.21 ms, **+33.9 ms (+25%)**.
+  - **AO is over the stage's budget** of 8 ms at 512² and 28 ms at 1024², by about 20%. But the whole frame is 2.4
+    times as slow as stage 2b measured on the same program (45.3 against 18.85 ms), so the machine was in the slow
+    state B2 also saw, and the budget came from the prototype's 6.6 and 23 ms, measured in the fast one. In
+    proportion, AO adds 21–25% to the frame; it was not measured in the fast state.
+  - The default frame plans the two AO passes away and runs today's main pass with the plain version.
+- **Checks:** TODO_CHECKS
+
 ## Stage 3b: faces, lines, and the two presets
 
 ### Face ids

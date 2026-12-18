@@ -111,6 +111,29 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   input struct (`render/shaders/nodes.slang`).
 - **How to spot it next time:** an `@interpolate` error in a program's problem. Keep `VertexOut` inside entry
   points.
+- **Again in renderer stage 3a (2026-12-18):** the plan's `litAt(VertexOut i)` hit the same error in every program.
+  `litAt` takes `FragmentIn` (`mesh_interface.slang`), a struct with the same fields and no semantics, and each entry
+  point copies `VertexOut` into one.
+
+### AO is darker than it should be on an open plane
+- **Symptom:** renderer stage 3a's `ao_plane`: a flat plane, where AO must be 1, came out at 0.88 at worst in
+  perspective, and less so orthographic. Each fix below took a piece off; none alone was enough.
+- **Causes, in the order found:**
+  - A sample's screen position snaps to a texel, so its depth belongs to a point slightly off the slice. On a plane
+    seen at a slant, that point is above or below the slice's line and reads as a horizon. Fix: move each sample's
+    position back along the tangent plane into the slice before using it (`ao.slang`).
+  - The first pass clamped each texel to [0, 1], so noise above 1 was cut and the blur's mean fell. Fix: clamp after
+    the blur.
+  - At the picture's border the blur's 4×4 window was cut short, and the texels left were all on one side. Fix: shift
+    the window inside the texture.
+  - The blur dropped texels by a fixed depth difference, which on a grazing plane dropped most neighbours. Fix: compare
+    each texel with the depth the centre's slope predicts (`gentlerStep`, `ao_blur.slang`).
+  - Slices spaced evenly on the screen are not spaced evenly around the view direction in perspective. Fix: space
+    them around V and project each slice's direction to the screen.
+- **What is left:** texels within 8 of the picture's edge, many of whose samples fall off the screen, are up to
+  0.023 dark; the test records them and checks the rest (0.0003 at worst).
+- **How to spot it next time:** print the half-size AO as a grid of numbers (`FrameOutputs::ao`, `OutputSet::ao`)
+  and look where the error sits: the whole plane, the border, or grazing parts.
 
 
 ### `forgedcc_smoke` times out at 300 s in CI, with nothing after "== suite" (open)
