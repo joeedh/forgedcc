@@ -195,7 +195,7 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 
 | | Experiment | Blocks | What it decides |
 |---|---|---|---|
-| B1 | Back faces marked on closed solids with thin wedges and T-junctions (claim 25) | the marking in 2b, not the rest | The depth bias of that pass. If no bias leaves closed solids unmarked, marks must cover at least 2×2 pixels to be drawn. |
+| B1 | Back faces marked on closed solids with thin wedges and T-junctions (claim 25) | the marking in 2b, not the rest | The depth bias of that pass. If no bias leaves closed solids unmarked, marks must cover at least 2×2 pixels to be drawn. **Done (2026-12-17):** no bias clears T-junctions, so marks are drawn in 2×2 squares only, with a bias of −4 and a slope of −1. See stage 2b's outcome. |
 | B2 | Experiment 5, with the fifth text (claims 13, 14) | 3a | The row of 3a's table |
 | B3 | Ids, depths and normals from the prepass with faces, byte for byte against the plain one, on both adapters (claim 26) | 3b | Whether the two share one vertex shader |
 | B4 | The paths of 10,000 faces, timed (claim 21) | `faceAt` in 3b | Whether a result looks up all its faces at once or each when asked |
@@ -624,6 +624,63 @@ Built on branch `renderer-2a`, in three commits: the code with its tests, the gu
 ### Docs
 - `docs/rendering.md`: views, sheets, hiding, back faces.
 - `CLAUDE.md`, "Layout": `host/render/` gains `views` and `sheet`.
+
+### Outcome (2026-12-17)
+Built on branch `renderer-2b`. Experiment B1 came first; then the code, its tests and the docs, in several commits.
+- **B1** (`tests/render/experiment_b1.cc`, `forgedcc_experiment_b1 warp|hardware [bias,slope ...]`, run by hand):
+  - Shapes: a box, wedges of 1° and 0.2°, three boxes with T-junctions (the top cut 7×7, the sides cut in 9 strips,
+    and both), a plate 1/1000 as thick as it is wide, a sphere, and two controls: a box with its top missing and one
+    with a face turned over. Each is drawn from 16 directions, in perspective and orthographic, at 256² and 97×61, at
+    scales 1 and 1000: 128 views a shape. Biases tried: constant 0 to −16, slope 0 to −4.
+  - Box, 1° wedge and sphere: no pixel marked at any bias, on either adapter.
+  - 0.2° wedge and thin plate: on WARP, 6 and 4 pixels at no bias, none from a constant of −4 or with a slope of −1.
+    None on the RTX 5050 at any bias.
+  - **T-junctions: marked at every bias, the same on both adapters.** 2 pixels in 2 views (top cut), 34 in 28 (sides),
+    30 to 32 in 24 to 26 (both). They are cracks: the ids show the background there (all but 2 of them, at no bias),
+    so the front faces leave a hole one pixel wide and the far side's back face shows through. A depth bias can't
+    close a hole in the front faces.
+  - None of those pixels lies in a 2×2 square of marks. Of the controls' 386,300 marked pixels, 386,064 (99.94%) do.
+  - **So claim 25 broke for T-junctions, and the plan's fallback was built:** a mark is drawn only where it is part
+    of a whole 2×2 square (`inMarkedSquare` in `post.slang`; `output::backFaceDrawn` in C++, the same rule). The pass
+    keeps a bias of −4 with a slope of −1 (`RendererTuning`), which clears the thin wedge and plate on WARP.
+- **What was built:** every row of the table, with these choices.
+  - `back_faces` is `passes/back_faces.cc`. It draws the lists' bundles (pass kind `BackFaces`) with the prepass's
+    depth as a read-only attachment. `PassUse` gained `attachment`: a bundles pass may use a pooled target that way,
+    since bundles don't hold it. `checkPasses` still refuses a bundles pass that reads a pooled target as a binding.
+  - The tone map uses a second pipeline and bind group, with the mask, only when back faces are marked. The default
+    frame runs the same tone map as before.
+  - Hiding is `RenderObject::visible`, read by the cache's lists, the id table, the bounds and the shadow fit.
+    `applyVisibility` and `placeCamera` (`host/render/views.cc`) match names against the id table's pointer texts.
+  - `renderSheet` (`host/render/sheet.cc`) renders each view through `renderFrame`, the render without its files, and
+    copies the readbacks into one. Up to 3 views make a row; more make a grid of ⌈√n⌉ columns. The sheet's counts and
+    times are the tiles' sums. `document.cc` was split into `renderFrame` and `finishRender` (files and pixels) for it.
+  - `view` is also refused with `cameraFrom` "scene"; with "auto" it takes the settings' camera.
+- **Pictures:** `forgedcc_render_dump` gives all 58 files byte for byte the same as stage 2a's, on WARP and on the RTX
+  5050.
+- **Frame times:** TIMES
+- **Tests:**
+  - `render_world_lookat`.
+  - `scene_views`, `scene_hide`, `scene_sheet` (`tests/render/test_views.cc`, on both adapters). In the six straight
+    views the L's outline is within 1 pixel of the margin on its larger side and centred to the pixel.
+  - `render_back_faces` (`tests/render/test_back_faces.cc`, on both adapters): 12 views of each control; 0 of 117,416
+    pixels away from edges differ from the rays, and magenta is where the 2×2 rule says and nowhere else. The closed
+    box, the 1° wedge and the T-junction box draw the same bytes as with back faces hidden in all 12 views.
+  - `pipeline_combinations` covers `backFaces` and the `back_mask` output: 480 plans, 544 refused. `pipeline_lives`
+    includes the mask.
+  - The Node case "render: a named view, hiding, back faces and a sheet".
+- **Differences from the plan:**
+  - **`scene_back_faces` is `render_back_faces`, on the renderer.** A document can only make closed boxes, so the
+    open and turned meshes are made in the test (`tests/render/solids.h`, shared with B1).
+  - **`backFacePixels` counts the pixels drawn magenta,** not the mask's ones: with the 2×2 rule, the mask holds
+    cracks that aren't drawn.
+  - **The L of `scene_views` is two boxes,** objects of their own, since the document makes boxes. From the left the
+    small one is hidden behind the big one.
+  - "The lists it was in are encoded again; no other bundle" holds by construction (a list whose items don't change
+    keeps its signature), but no test has two programs to show it.
+- **Full suite:** SUITE
+- **MSVC:** MSVC
+- **Docs:** `docs/rendering.md` ("Views", "Hiding", "Sheets", "Back faces", and the new fields), `CLAUDE.md`'s
+  "Layout", the C5 row of `docs/tasklist.md`, and B1 and claim 25 above.
 
 ## Stage 3a: one lighting struct, program versions, AO
 
@@ -1381,7 +1438,9 @@ experiment can tell, and names its row in "Before building".
 23. `planFrame`'s backward walk gives the right passes for every set of outputs and switches, including for a pass that
     only changes a target (1).
 24. Hiding an object uploads nothing, now or when it is shown again (2b). Hidden objects stay in `world.objects`.
-25. The back-face pass marks no pixel of a closed solid, also at thin wedges and T-junctions (2b). **Open:** B1.
+25. The back-face pass marks no pixel of a closed solid, also at thin wedges and T-junctions (2b). **Broken by B1 for
+    T-junctions:** single pixels are marked at cracks, whatever the bias. Wedges and thin plates hold with the bias.
+    No mark is *drawn* on a closed solid, by the 2×2 rule (stage 2b's outcome).
 26. The prepass with faces gives the same ids, depths and normals as the one without (3b). **Open:** B3.
 27. No stage slows the default frame on WARP by more than 3%. Measured in every pull request.
 28. One submit a sample, with a wait every 8th, stays clear of Windows' limit on GPU jobs, also at 4096² (5). **Open:**

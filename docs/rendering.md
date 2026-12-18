@@ -2,7 +2,8 @@
 
 What a script can ask of `forgedcc::render` and read from its result. Each stage of the
 [renderer's pipeline](plans/2026-12-17-renderer-pipeline-implementation.md) adds its settings here.
-The code is in `source/forgedcc/host/render/` (`settings.h`, `result.h`, `document.cc`).
+The code is in `source/forgedcc/host/render/`: `settings.h`, `result.h`, `document.cc` (one render), `views.cc` (the
+camera, framing and hiding) and `sheet.cc` (several views in one picture).
 
 ## Calling it
 - `forgedcc::render(host, settings)` draws the document's scene offscreen, writes the files asked for, and returns a
@@ -18,6 +19,9 @@ The code is in `source/forgedcc/host/render/` (`settings.h`, `result.h`, `docume
 | `width`, `height` | 512 | The image's size, 1 to 16384 |
 | `picture` | true | Draw the picture. False runs only what ids, depth or normals need; a picture file is then refused |
 | `frameAll` | true | Place the camera so the whole scene fills the image, from the front, right and above |
+| `view` | "" | A named view: `front`, `back`, `left`, `right`, `top`, `bottom` or `iso`. See "Views" below |
+| `frameOn` | "" | An object to frame instead of the whole scene, as pointer text |
+| `backFaces` | "hidden" | "marked" draws back faces pure magenta where they are seen. See "Back faces" below |
 | `eye`, `target`, `up` | (6, −8, 5), origin, +z | The camera, when `frameAll` is false |
 | `orthographic`, `fovY`, `orthoHeight` | false, 0.8, 10 | The projection; `fovY` is vertical, in radians |
 | `nearClip`, `farClip` | 0.1, 1000 | `frameAll` sets both |
@@ -41,6 +45,7 @@ The code is in `source/forgedcc/host/render/` (`settings.h`, `result.h`, `docume
 
 - `lookFrom(ex, ey, ez, tx, ty, tz)` sets the eye and target, turns `frameAll` off and sets `cameraFrom` to "settings".
 - `useCameraOf(result)` takes the camera a result was drawn with: see "The same view again" below.
+- `hide(object)`, `isolate(object)` and `showAll()` choose the objects drawn: see "Hiding" below.
 
 ## Result
 | Field or function | Meaning |
@@ -62,6 +67,8 @@ The code is in `source/forgedcc/host/render/` (`settings.h`, `result.h`, `docume
 | `cameraEye`, `cameraTarget`, `cameraUp` | The camera that was used |
 | `orthographic`, `fovY`, `orthoHeight`, `nearClip`, `farClip` | Its projection |
 | `ev100` | The exposure that was used: the scene camera's, else the settings' |
+| `backFacePixels` | With `backFaces` "marked": how many pixels were drawn magenta |
+| `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
 
 - **Pixels** are counted from the top left. A double3 from the result holds its values in `vec`.
 - **The background** has id 0 and depth 0. A position has no spare value for it, so `hit` says whether a pixel has
@@ -91,3 +98,44 @@ camera was framed, set by `lookFrom`, or the scene's.
   are still the values it set; change any of them and the camera is worked out from them again.
 - The EV100 is copied because the scene camera's isn't read once `cameraFrom` is "settings".
 - It fails, and changes nothing, for a result whose render failed.
+
+## Views
+`settings.view` names an orthographic view that frames the scene. z is up and the front of the scene faces −y.
+- `front` looks along +y, `back` along −y, `left` along +x and `right` along −x, all with +z up.
+- `top` looks down with +y up in the picture, and `bottom` looks up with −y up, so +x is to the right in both.
+- `iso` looks from (1, −1, 1), the front, right and above, with +z up.
+- The framing fits the corners of the scene's bounds to the picture, so the larger side of the scene fills it but for a
+  5% margin. In the six straight views (`scene_views`), the outline of a box-shaped scene lies within 2 pixels of that
+  margin.
+- A view uses the settings' camera, even with `cameraFrom` "auto" and a camera in the scene. With `cameraFrom` "scene",
+  or with `frameAll` false (which `lookFrom` and `useCameraOf` set), it is an error.
+- `frameOn` frames one object, with a named view or with `frameAll`. Its bounds take the place of the scene's.
+- Hidden objects (below) aren't framed.
+
+## Hiding
+- `settings.hide(object)` leaves an object out of this render: the picture, the ids, the framing and the shadows.
+  `isolate(object)` draws only the objects isolated, and `showAll()` clears both lists. Name an object as
+  `coredcc::sceneObjects` and `objectOf` write it.
+- A hidden object stays in the document and in the renderer's memory, so drawing it again uploads nothing.
+- Naming something that isn't an object in the scene is an error that names it.
+
+## Sheets
+`forgedcc::renderSheet(host, settings, views)` draws several named views into one picture: `views` is a list such as
+`"front, top, right, iso"`. From TypeScript it is `fd.renderSheet(host, s, views)`.
+- Each view is a tile of `width` × `height`. Up to 3 views make one row; more make a grid of ⌈√n⌉ columns, filled by
+  rows.
+- The result's pixels and files cover the whole sheet. `idAt`, `depthAt`, `positionAt` and the others take sheet
+  pixels; `positionAt` uses the camera of the tile the pixel is in, and `tileAt(x, y)` names that view.
+- A sheet has several cameras, so the result's camera fields stay at their defaults, and `useCameraOf` refuses it:
+  "This result is a sheet of 4 views. Render one view to use its camera."
+- Each tile is a render of its own. Its counts and times are summed in the result.
+
+## Back faces
+With `backFaces` "marked", a back face that is nearer than every front face is drawn pure magenta (#ff00ff). On a
+closed solid with its faces turned out, that happens only where faces are missing or turned over, so magenta points
+at a mesh that is open or has faces facing in.
+- The marks come from a pass of their own: the picture's colors, ids, depth and normals elsewhere stay as they are.
+- A mark is drawn only where it covers a whole square of 2 × 2 pixels. Where faces meet at T-junctions, the GPU can
+  leave cracks of single pixels between front faces, through which a back face shows. The 2 × 2 rule keeps those
+  out. A mark is one sample a pixel, so its edges are jagged.
+- `backFacePixels` counts the magenta pixels.
