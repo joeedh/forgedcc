@@ -657,14 +657,14 @@ Built on branch `renderer-2b`. Experiment B1 came first; then the code, its test
   - `view` is also refused with `cameraFrom` "scene"; with "auto" it takes the settings' camera.
 - **Pictures:** `forgedcc_render_dump` gives all 58 files byte for byte the same as stage 2a's, on WARP and on the RTX
   5050.
-- **Frame times** (`forgedcc_render_times 100 warp 512 --cores 3 --repeat 15`; 2a's program and 2b's in turns, 4
-  rounds). The default frame doesn't run the new pass: it only plans it away.
-  - The unchanged frame's render medians: 25.30, 30.26, 28.25 and 29.53 ms before, and 29.17, 27.80, 30.88 and 28.49
-    ms after. The median of each is 28.89 ms and 28.83 ms (−0.2%).
-  - The machine was busy: CPU load 65% to 93%, with 9.5 to 10.4 GB free. The spread between rounds (±10%) is larger
-    than the difference.
-  - A second run of 12 rounds is not used: the load reached 100% and both programs' medians rose to 140–190 ms after
-    the third round. In its first 3 rounds, before and after were 30.34, 28.25, 32.39 and 30.81, 30.06, 28.50 ms.
+- **Frame times** (`forgedcc_render_times 100 warp 512 --cores 3 --repeat 15`): 2a's program, 2b's, and 2b's with
+  `--back-faces` (added for this), in turns, 6 rounds, on a quiet machine (CPU load 1% to 21%, 13 GB free).
+  - The unchanged frame's render medians: 18.85 ms before, 18.97 ms after (+0.6%), and 21.69 ms with back faces marked
+    (+14%, 2.7 ms). Round to round they stayed within 0.7 ms.
+  - The default frame doesn't run the new pass: it only plans it away. The marked frame's cold render encodes 4
+    bundles instead of 3.
+  - Earlier runs on a busy machine (CPU 65% to 100%) gave −0.2% over 4 rounds, with a spread of ±10%. They are
+    superseded by these.
 - **Tests:**
   - `render_world_lookat`.
   - `scene_views`, `scene_hide`, `scene_sheet` (`tests/render/test_views.cc`, on both adapters). In the six straight
@@ -684,13 +684,13 @@ Built on branch `renderer-2b`. Experiment B1 came first; then the code, its test
     small one is hidden behind the big one.
   - "The lists it was in are encoded again; no other bundle" holds by construction (a list whose items don't change
     keeps its signature), but no test has two programs to show it.
-- **Full suite:** not finished cleanly. `node tools/s3.mjs native-clang-release --jobs 2` gave 579 of 585, with no
-  retry line, and coredcc's own litestl stayed uninitialized.
-  - All forgedcc tests passed. The 6 failures were UberTopo's `test_daylit_road` and its five long UV tests, which
-    failed allocating memory ("allocation error of size 2424060008" and smaller). The machine's committed memory was
-    near its limit (7.3 GB of 56.9 GB free), held by other sessions' programs.
-  - Not run again: the rule is to stop on lack of memory.
-- **MSVC:** not run yet, for the same lack of memory.
+- **Full suite:** `node tools/s3.mjs native-clang-release --jobs 2` passed, 585 of 585, with no retry line, and
+  coredcc's own litestl stayed uninitialized.
+  - A first run gave 579 of 585: UberTopo's `test_daylit_road` and its five long UV tests failed to allocate memory,
+    while other programs held most of the machine's memory. It was run again once they had finished.
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, the output, scene, view, render, world and pipeline tests,
+  the dump, the times and B1 build with no `warning C` from forgedcc's files. The only warnings are litestl's C4068.
+  The new tests pass in that build too.
 - **Docs:** `docs/rendering.md` ("Views", "Hiding", "Sheets", "Back faces", and the new fields), `CLAUDE.md`'s
   "Layout", the C5 row of `docs/tasklist.md`, and B1 and claim 25 above.
 
