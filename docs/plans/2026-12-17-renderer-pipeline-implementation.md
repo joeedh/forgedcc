@@ -911,6 +911,9 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
 - **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, the render, network, pipeline, scene, view, GPU and host
   tests, the dump and the times build with no `warning C` from forgedcc's files. The only warnings are litestl's C4068
   (`math/predicates/expansion.h`). `render_ao_*`, `network_versions` and `pipeline_*` pass in that build too.
+- **After the review's changes:** the render tests (`ctest -L render`, 152) pass on both adapters; the suite gave 599 of
+  599 at the first run, with no retry and coredcc's own `extern/litestl` uninitialized; MSVC builds `forgedcc.node`
+  and the render tests with only litestl's C4068, and `render_ao_*` and `render_programs_own_constant` pass there.
 - **Docs:** `docs/rendering.md` ("Ambient occlusion", `ao.*`, `aoRadius`), `CLAUDE.md`'s "Layout", the C5 row of
   `docs/tasklist.md`, `docs/index.md`, two entries in `docs/debugging.md`, and the comments of `network/compile.h` and
   `world.h`.
