@@ -5,7 +5,8 @@
  *   version 2 file stays unread.
  * - light_alias: `intensity` read, written, undone and redone for each kind and across a change of kind; undo puts
  *   all three members back even when the kind changed without undo in between. A watcher of `intensity` hears a
- *   write of the kind's member and its undo, and the other way round. The catalog leaves `intensity` out. */
+ *   write of the kind's member and its undo, and the other way round. A value out of range is clamped or refused
+ *   as the kind's member does it. The catalog leaves `intensity` out. */
 #include "light_units.h"
 
 #include "bare.h"
@@ -16,6 +17,7 @@
 #include "coredcc/bind/catalog.h"
 #include "coredcc/command/set_property.h"
 
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -242,6 +244,31 @@ void testLightAlias()
       printf("after the kind changed without undo, undone: illuminance %g, luminousIntensity %g, luminance %g\n",
              t.illuminance, t.luminousIntensity, t.luminance);
       CHECK(t == kDefaults);
+    }
+  }
+
+  /* Out of range: coredcc applies the def's range before the accessor's setter runs, so a write of `intensity` is
+   * clamped or refused exactly as one of the kind's member is. */
+  {
+    Bare b;
+    if (newLight(b, "sun")) {
+      const struct {
+        double in;
+        float out;
+      } writes[] = {{-5.0, 0.0f}, {1e30, 1e12f}, {1e12, 1e12f}};
+      for (const auto &w : writes) {
+        for (const char *member : {"illuminance", "intensity"}) {
+          set(b, member, PropValue::ofFloat(123.0));
+          set(b, member, PropValue::ofFloat(w.in));
+          printf("%s = %g: illuminance %g\n", member, w.in, threeOf(b).illuminance);
+          CHECK(threeOf(b).illuminance == w.out);
+        }
+      }
+      for (const char *member : {"illuminance", "intensity"}) {
+        set(b, member, PropValue::ofFloat(123.0));
+        CHECK(!setValueUndo(b.ctx, path("L", member).c_str(), PropValue::ofFloat(std::nan(""))).ok());
+        CHECK(threeOf(b).illuminance == 123.0f);
+      }
     }
   }
 
