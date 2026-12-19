@@ -19,8 +19,8 @@ uint64_t bundleKey(uint64_t viewGeneration, int pipeline)
 WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::DrawList &list, PassKind kind,
                                         int pipeline)
 {
-  static const char *const kLabels[kPassKinds] = {"shadow list",          "prepass list",   "main list",
-                                                  "main list, 4 samples", "back-face list", "prepass list with faces"};
+  static const char *const kLabels[kPassKinds] = {"prepass list", "main list", "main list, 4 samples", "back-face list",
+                                                  "prepass list with faces"};
   const WGPUTextureFormat prepassFormats[4] = {kLinearDepthFormat, kHdrFormat, kIdFormat, kFaceFormat};
   WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
   d.label = {kLabels[int(kind)], WGPU_STRLEN};
@@ -35,28 +35,19 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
     d.colorFormats = &kMaskFormat;
     d.depthReadOnly = true;
   }
-  else if (kind != PassKind::Shadow) {
+  else {
     d.colorFormatCount = 1;
     d.colorFormats = &kHdrFormat;
   }
   WGPURenderBundleEncoder enc = wgpuDeviceCreateRenderBundleEncoder(device_.device(), &d);
   wgpuRenderBundleEncoderSetPipeline(enc, pipelines_.render(pipeline));
-  const bool cast = kind == PassKind::Shadow;
-  if (cast) {
-    wgpuRenderBundleEncoderSetBindGroup(enc, 0, sunCastGroup_, 0, nullptr);
-    wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.objectGroup(), 0, nullptr);
-  }
-  else {
-    wgpuRenderBundleEncoderSetBindGroup(enc, 0, viewGroup_, 0, nullptr);
-    wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.valuesGroup(), 0, nullptr);
-    wgpuRenderBundleEncoderSetBindGroup(enc, 2, cache.objectGroup(), 0, nullptr);
-  }
+  wgpuRenderBundleEncoderSetBindGroup(enc, 0, viewGroup_, 0, nullptr);
+  wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.valuesGroup(), 0, nullptr);
+  wgpuRenderBundleEncoderSetBindGroup(enc, 2, cache.objectGroup(), 0, nullptr);
   for (const RenderCache::DrawItem &item : list.items) {
     const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
     wgpuRenderBundleEncoderSetVertexBuffer(enc, 0, m->positions, 0, WGPU_WHOLE_SIZE);
-    if (!cast) {
-      wgpuRenderBundleEncoderSetVertexBuffer(enc, 1, m->normals, 0, WGPU_WHOLE_SIZE);
-    }
+    wgpuRenderBundleEncoderSetVertexBuffer(enc, 1, m->normals, 0, WGPU_WHOLE_SIZE);
     if (kind == PassKind::PrepassFaces) {
       wgpuRenderBundleEncoderSetVertexBuffer(enc, 2, m->faces, 0, WGPU_WHOLE_SIZE);
     }
@@ -84,7 +75,6 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
     }
     int pipeline;
     switch (kind) {
-      case PassKind::Shadow: pipeline = sunCastPipeline_; break;
       case PassKind::Prepass: pipeline = prepassPipeline_; break;
       case PassKind::PrepassFaces: pipeline = prepassFacesPipeline_; break;
       case PassKind::BackFaces: pipeline = backFacePipeline_; break;
@@ -108,6 +98,60 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
     wgpuRenderPassEncoderExecuteBundles(pass, bundles.size(), bundles.data());
   }
   return drawn;
+}
+
+WGPURenderBundle Renderer::encodeCastBundle(RenderCache &cache, const RenderCache::CastGroup &group, CastKind kind,
+                                            int pipeline)
+{
+  WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
+  d.label = {"sun casters", WGPU_STRLEN};
+  d.depthStencilFormat = kDepthFormat;
+  d.sampleCount = 1;
+  WGPURenderBundleEncoder enc = wgpuDeviceCreateRenderBundleEncoder(device_.device(), &d);
+  wgpuRenderBundleEncoderSetPipeline(enc, pipelines_.render(pipeline));
+  (void)kind; /* one kind so far: the sun's (stage 4b adds the cubes') */
+  wgpuRenderBundleEncoderSetBindGroup(enc, 0, sunCastGroup_, 0, nullptr);
+  wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.objectGroup(), 0, nullptr);
+  for (const RenderCache::CastItem &item : group.items) {
+    const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
+    wgpuRenderBundleEncoderSetVertexBuffer(enc, 0, m->positions, 0, WGPU_WHOLE_SIZE);
+    wgpuRenderBundleEncoderSetIndexBuffer(enc, m->indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+    wgpuRenderBundleEncoderDrawIndexed(enc, m->indexCount, 1, 0, 0, item.slot);
+  }
+  WGPURenderBundleDescriptor bd = WGPU_RENDER_BUNDLE_DESCRIPTOR_INIT;
+  bd.label = {"sun casters", WGPU_STRLEN};
+  WGPURenderBundle bundle = wgpuRenderBundleEncoderFinish(enc, &bd);
+  wgpuRenderBundleEncoderRelease(enc);
+  return bundle;
+}
+
+void Renderer::drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKind kind, const ViewMatrices &cull,
+                         FrameOutputs *out)
+{
+  Vector<WGPURenderBundle> bundles;
+  const int pipeline = sunCastPipeline_;
+  /* The cast layout's groups are the cache's and the renderer's own, made once: only the pipeline keys a bundle. */
+  const uint64_t key = bundleKey(0, pipeline);
+  for (RenderCache::CastGroup &g : cache.castGroups()) {
+    if (!boundsInView(cull, g.bounds)) {
+      continue;
+    }
+    RenderCache::Bundle &b = g.bundles[int(kind)];
+    if (b.bundle == nullptr || b.version != g.version || b.key != key) {
+      if (b.bundle != nullptr) {
+        wgpuRenderBundleRelease(b.bundle);
+      }
+      b.bundle = encodeCastBundle(cache, g, kind, pipeline);
+      b.version = g.version;
+      b.key = key;
+      out->counts.bundlesEncoded++;
+    }
+    bundles.append(b.bundle);
+    out->counts.castersDrawn += uint32_t(g.items.size());
+  }
+  if (bundles.size() > 0) {
+    wgpuRenderPassEncoderExecuteBundles(pass, bundles.size(), bundles.data());
+  }
 }
 
 } // namespace forgedcc::render

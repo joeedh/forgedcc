@@ -20,7 +20,7 @@ void destroyBuffer(WGPUBuffer &b)
   }
 }
 
-void releaseBundles(RenderCache::DrawList &l)
+template <typename T> void releaseBundles(T &l)
 {
   for (RenderCache::Bundle &b : l.bundles) {
     if (b.bundle != nullptr) {
@@ -46,6 +46,9 @@ RenderCache::~RenderCache()
 {
   for (DrawList &l : lists_) {
     releaseBundles(l);
+  }
+  for (CastGroup &g : castGroups_) {
+    releaseBundles(g);
   }
   for (MeshBuffers &m : meshes_) {
     destroy(m);
@@ -107,7 +110,9 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
     s = syncObjects(world, origin, layouts.objects, counts);
   }
   if (s.ok()) {
+    syncBounds(world);
     syncLists(world, programs);
+    syncCasts(world);
   }
   return s;
 }
@@ -392,7 +397,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       l->program = program;
     }
     l->items.append({*slots_.lookup_ptr(o.id), o.mesh});
-    const Bounds3d b = worldBounds(world.findMesh(o.mesh)->bounds, o.world);
+    const Bounds3d &b = objectBounds_[int(&o - world.objects.data())];
     l->bounds.add(b.min);
     l->bounds.add(b.max);
   }
@@ -426,6 +431,75 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
     releaseBundles(old);
   }
   lists_ = static_cast<Vector<DrawList> &&>(next);
+}
+
+void RenderCache::syncBounds(const RenderWorld &world)
+{
+  objectBounds_.resize(world.objects.size());
+  for (int i = 0; i < int(world.objects.size()); i++) {
+    const RenderObject &o = world.objects[i];
+    const MeshBuffers *m = mesh(o.mesh);
+    objectBounds_[i] = Bounds3d();
+    if (m != nullptr && m->indexCount > 0 && o.visible) {
+      objectBounds_[i] = worldBounds(world.findMesh(o.mesh)->bounds, o.world);
+    }
+  }
+}
+
+void RenderCache::syncCasts(const RenderWorld &world)
+{
+  /* A caster is an object drawn: visible, with triangles. Stage 4b adds objects left out of shadows. */
+  Vector<Caster> casters;
+  litestl::util::Map<uint32_t, int> index;
+  for (int i = 0; i < int(world.objects.size()); i++) {
+    const RenderObject &o = world.objects[i];
+    const MeshBuffers *m = mesh(o.mesh);
+    if (m != nullptr && m->indexCount > 0 && o.visible) {
+      index.insert(o.id, i);
+      casters.append({o.id, objectBounds_[i]});
+    }
+  }
+  updateCastGroups(std::span<const Caster>(casters.data(), casters.size()), &castMembers_);
+
+  /* The old groups by signature: a group made of the same draws keeps their bundles. */
+  litestl::util::Map<uint64_t, int> old;
+  for (int i = 0; i < int(castGroups_.size()); i++) {
+    old.insert(castGroups_[i].signature, i);
+  }
+  Vector<CastGroup> next;
+  for (const CastMembers &members : castMembers_) {
+    CastGroup g;
+    g.bounds = members.bounds;
+    Hasher h;
+    h.add(objectGeneration_);
+    for (uint32_t id : members.ids) {
+      const RenderObject &o = world.objects[*index.lookup_ptr(id)];
+      const MeshBuffers *m = mesh(o.mesh);
+      g.items.append({id, *slots_.lookup_ptr(id), o.mesh});
+      h.add(g.items.last().slot);
+      h.add(m->generation);
+      h.add(m->indexCount);
+    }
+    g.signature = h.h;
+    int *was = old.lookup_ptr(g.signature);
+    if (was != nullptr && *was >= 0) {
+      CastGroup &from = castGroups_[*was];
+      for (int k = 0; k < kCastKinds; k++) {
+        g.bundles[k] = from.bundles[k];
+        from.bundles[k] = Bundle();
+      }
+      g.version = from.version;
+      *was = -1;
+    }
+    else {
+      g.version = nextCastVersion_++;
+    }
+    next.append(static_cast<CastGroup &&>(g));
+  }
+  for (CastGroup &g : castGroups_) {
+    releaseBundles(g);
+  }
+  castGroups_ = static_cast<Vector<CastGroup> &&>(next);
 }
 
 const RenderCache::MeshBuffers *RenderCache::mesh(uint64_t id) const

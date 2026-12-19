@@ -37,7 +37,6 @@ Renderer::Renderer(gpu::Device &device)
 Renderer::~Renderer()
 {
   release(viewGroup_, wgpuBindGroupRelease);
-  release(shadowViewGroup_, wgpuBindGroupRelease);
   release(shadowMapView_, wgpuTextureViewRelease);
   release(noShadowView_, wgpuTextureViewRelease);
   destroyTexture(shadowMap_);
@@ -197,9 +196,6 @@ Status Renderer::init()
     s = view_.init(device_, "view", sizeof(GpuView));
   }
   if (s.ok()) {
-    s = sunView_.init(device_, "shadow view", sizeof(GpuView));
-  }
-  if (s.ok()) {
     s = post_.init(device_, "post", sizeof(GpuPost));
   }
   if (s.ok()) {
@@ -226,7 +222,6 @@ Status Renderer::init()
 Status Renderer::makeViewGroups()
 {
   release(viewGroup_, wgpuBindGroupRelease);
-  release(shadowViewGroup_, wgpuBindGroupRelease);
   device_.pushErrorScopes();
   /* Until the first picture: the environment's black stand-in cubes, and no shadow map. */
   const WGPUTextureView specular = environment_.specularView(), sky = environment_.environmentView();
@@ -236,10 +231,6 @@ Status Renderer::makeViewGroups()
                          {bufferEntry(0, view_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                           viewEntry(3, map), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
                           viewEntry(6, sky), viewEntry(7, ao)});
-  shadowViewGroup_ = makeGroup(device_, "shadow view", mainLayout_.group(0),
-                               {bufferEntry(0, sunView_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
-                                viewEntry(3, noShadowView_), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
-                                viewEntry(6, sky), viewEntry(7, noAoView_)});
   Status s = device_.popErrorScopes("the view's bind groups");
   viewGroupsStale_ = !s.ok();
   viewGeneration_++;
@@ -391,6 +382,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->counts.meshesUploaded = synced.meshesUploaded;
   out->counts.bytesUploaded = synced.bytesUploaded;
   out->counts.lists = uint32_t(cache.lists().size());
+  out->counts.castGroups = uint32_t(cache.castGroups().size());
   if (picture) {
     checkPrograms(cache, settings.samples, out);
   }
@@ -437,11 +429,11 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   ViewMatrices fromSun = v;
   if (info.sunShadow) {
     fromSun.viewProjection = shadow.viewProjection;
+    /* The matrix as the camera's view would hold it, so the map's bytes are the ones meshVertex drew. */
     const GpuView sunView = makeGpuView(fromSun, world.lights);
-    out->counts.bytesUploaded += sunView_.write(device_, &sunView);
     GpuCast cast;
     memcpy(cast.viewProj, sunView.viewProj, sizeof(cast.viewProj));
-    out->counts.bytesUploaded += sunCast_.write(device_, &cast);
+    out->counts.bytesUploaded += sunCasts_.set(device_, 0, &cast);
   }
   if (picture) {
     const GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};

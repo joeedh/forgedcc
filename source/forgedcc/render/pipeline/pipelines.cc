@@ -144,18 +144,8 @@ void Renderer::makePipelines()
   depth.format = kDepthFormat;
   depth.depthWriteEnabled = WGPUOptionalBool_True;
   depth.depthCompare = WGPUCompareFunction_Greater;
-  WGPUDepthStencilState shadowDepth = depth;
-  shadowDepth.depthBias = kShadowDepthBias;
-  shadowDepth.depthBiasSlopeScale = kShadowSlopeBias;
-  desc.label = {"shadow", WGPU_STRLEN};
-  desc.depthStencil = &shadowDepth;
-  desc.primitive.cullMode = WGPUCullMode_None; /* open meshes cast too */
-  desc.fragment = nullptr;
-  shadowPipeline_ = pipelines_.addRender(desc);
-
   desc.label = {"prepass", WGPU_STRLEN};
   desc.depthStencil = &depth;
-  desc.primitive.cullMode = WGPUCullMode_Back;
 
   WGPUColorTargetState prepassTargets[3] = {WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT,
                                             WGPU_COLOR_TARGET_STATE_INIT};
@@ -321,7 +311,7 @@ Status Renderer::pipelinesReady(double seconds)
   if (!s.ok()) {
     return s;
   }
-  for (int i : {shadowPipeline_, prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
+  for (int i : {prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
                 postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_, linesPipeline_,
                 postLinesPipeline_, sharpenPipeline_, sunCastPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
