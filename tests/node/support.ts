@@ -143,7 +143,23 @@ export interface RenderResult extends Disposable {
   warningCount(): number
   warning(i: number): string
 }
+/** forgedcc::compareRenders's result (stage 3c). */
+export interface RenderDifference extends Disposable {
+  status: {ok(): boolean; message(): string}
+  same: boolean
+  changedPixels: number
+  left: number
+  top: number
+  right: number
+  bottom: number
+  shadedPixels: number
+  objects(): ArrayLike<string>
+  faces(): ArrayLike<string>
+  writePicture(path: string): {ok(): boolean; message(): string} & Disposable
+}
 export const renderer = () => (fd as unknown as {render: (h: Host, s: RenderSettings) => RenderResult}).render
+export const comparer = () =>
+  (fd as unknown as {compareRenders: (a: RenderResult, b: RenderResult) => RenderDifference}).compareRenders
 export const sheetRenderer = () =>
   (fd as unknown as {renderSheet: (h: Host, s: RenderSettings, views: string) => RenderResult}).renderSheet
 export const settings = (width: number, height: number) => {
