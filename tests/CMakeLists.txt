@@ -47,6 +47,13 @@ foreach(_case mat4 bounds meshes validate view shadow frame lookat)
   set_tests_properties(render_world_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
 
+# The groups of casters (renderer pipeline, stage 4a): render/lights/cast_groups.h's rules. No GPU.
+add_executable(forgedcc_cast_groups_tests render/test_cast_groups.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_cast_groups_tests PRIVATE forgedcc_render)
+coredcc_target_flags(forgedcc_cast_groups_tests)
+forgedcc_add_test(NAME render_cast_groups COMMAND forgedcc_cast_groups_tests cast_groups)
+set_tests_properties(render_cast_groups PROPERTIES LABELS render TIMEOUT 60)
+
 # The extractor (C2 step 9): a document's scene as a render world. No GPU.
 add_executable(forgedcc_extract_tests render/test_extract.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_extract_tests PRIVATE forgedcc_host forgedcc_extract)
@@ -91,7 +98,7 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/solids.cc render/harness.cc
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/solids.cc render/harness.cc
     render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_render_tests)
@@ -171,7 +178,7 @@ if(FORGEDCC_GPU)
 
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
-    programs_equal programs_share programs_values programs_release programs_sessions
+    rules_cast programs_equal programs_share programs_values programs_release programs_sessions
     programs_own_constant
     outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod ao_settings
     faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain)
@@ -186,4 +193,5 @@ endif()
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
-  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_view_tests)
+  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_view_tests
+  forgedcc_cast_groups_tests)
