@@ -1199,6 +1199,65 @@ and B3 came first, each before the part it decides; neither went against the pla
   built the same way differ at every pixel. A comparison is of one document before and after an edit, which is what the
   design asks for.
 
+### Outcome (2026-12-18)
+Built on branch `renderer-3c`, on master 0e302e8. No experiment of "Before building" blocks 3c. The one that decided
+something, on the depth tolerance, ran during the build; see the section above.
+- **What was built:** `forgedcc::compareRenders(before, after)` and `RenderDifference`, in `host/render/compare.h`
+  and `compare.cc`, bound for scripts.
+  - The fields and methods are the plan's.
+  - Faces are named as `faceAt` names them.
+  - It works on the CPU, from what the results hold. The frame is untouched.
+- **Differences from the plan:**
+  - The depth rule, along the normal in pixel footprints, and the edge rule (see above).
+  - Normals are required, as ids and depth are. Faces and the picture are compared when both results have them,
+    and one result with them and the other without is an error naming the setting.
+  - A sheet is refused as "The first render is a sheet of 2 views. Render one view to compare it.", not with
+    `useCameraOf`'s message. Different sizes have a message of their own.
+  - Comparisons work within one document, before and after an edit. Objects are named by their blocks' ids, so two
+    documents built the same way differ everywhere (`scene_compare_triangulation` checks this).
+  - The triangulation test splits an edge by an edit (`test.splitEdge`), because starting a loop at another corner
+    gave the same triangles.
+- **Tests** (`forgedcc_scene_tests`, each on WARP and the RTX 5050, with the same counts on both):
+  - `scene_compare_moved`: one box of ten moved by `core.object.setWorld`.
+    - Framed again, the comparison is refused naming the camera.
+    - With `useCameraOf`, 1,037 pixels change: the pixels the box covers in either render.
+    - Their bounds are the box's two places projected by the camera, to the pixel.
+    - Only the box and its 3 visible faces are named, and 53 pixels are only shaded.
+  - `scene_compare_same`: a document drawn twice is the same, with no shaded pixel.
+  - `scene_compare_triangulation`: the edge split is the same; the L moved 1 mm toward the camera has 9,453 changed
+    pixels.
+  - `scene_compare_tolerance`: the edge split is the same in all 9 views (three heights, 256 to 1024 wide), and
+    prints the table above.
+  - `scene_compare_small_move`: a move along the end face's normal of 1/8 of a footprint changes 99.9 to 100% of that
+    face's pixels, and under 0.2% of the top's, which slides in its own plane. A move of 1/64 changes no pixel of the
+    end face. This holds at 256 and 1024 wide in perspective and 512 wide orthographic.
+  - `scene_compare_grazing`: a slab's top is seen at |cos θ| from 0.010 to 0.017 (under the 1/64 floor) and from 0.040
+    to 0.066. The edge split is the same; a move of 1/8 of a footprint along its normal changes all of its pixels.
+  - `scene_compare_edges`: made-up results, without a GPU.
+    - An edge moved 1 pixel at the same depth is the same.
+    - These are changes: the edge moved 2 pixels, or 1 pixel with the depth 1/16 of a footprint off; a face renamed;
+      normals tilted on one face.
+  - `scene_compare_refused`: eight refusals, each checked against its whole message.
+  - `forgedcc_smoke`, from a script:
+    - A material edit is the same, with shaded pixels.
+    - Hiding a box changes its pixels and names only it, and `writePicture` writes a PNG.
+    - A render without depth is refused by name.
+- **Picture for the owner:** `c:/dev/artifacts/stage3c-moved-box_forgedcc_forgedcc-1_2026-12-18.png`, the moved box's
+  difference picture on the RTX 5050.
+- **Pictures:** with nothing new, `forgedcc_render_dump` gives all 58 files byte for byte the same as before, on WARP
+  and on the RTX 5050. "Before" is the files from master 4338eeb, which 3b also matched. Frame times weren't taken:
+  3c doesn't touch the frame.
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`): 637 of 637 passed at the first run, with no retry.
+  coredcc's own `extern/litestl` stayed uninitialized, and coredcc's submodule was clean afterwards.
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node` and `forgedcc_scene_tests` build with no warning from
+  forgedcc's files. The eight compare cases pass there on both adapters.
+- **Docs:**
+  - `docs/rendering.md`, "Comparing two renders".
+  - `CLAUDE.md`'s "Layout".
+  - `docs/index.md`.
+  - The C5 row of `docs/tasklist.md`.
+  - One entry in `docs/debugging.md`.
+
 ## Stage 4a: groups of casters
 Every later shadow stands on this stage, so its rules are exact.
 
