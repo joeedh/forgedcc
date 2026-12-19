@@ -184,6 +184,9 @@ camera was framed, set by `lookFrom`, or the scene's.
   texels are spent on them, so a small part far away still gets sharp shadows. A light among them (a room's lamp)
   gets a plain cube. A spot's cube follows its cone when that is narrower. `pointShadowSize` sets its faces' size. At 2048 a light's cube takes 16 times the memory of one
   at 512: 100 MB against 6 MB.
+- **Where a light with a size can leak:** a surface that faces away from the light's centre but still sees part of the
+  light gets that part without a shadow, even when something blocks it. The shadows come from the centre, so they
+  can't say which part is blocked.
 - **The warning** "The shadows of 'Lamp' are too coarse for small parts. Raise pointShadowSize to 2048, or move the
   light closer." comes when a texel is over a fiftieth of the smallest object in view, for at most 3 lights. The limit
   is provisional.
