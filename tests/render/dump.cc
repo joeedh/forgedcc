@@ -367,7 +367,8 @@ bool writeGroups(const char *png, bool hardware)
                                        Mat4d::scaling(double3(size, size, size)),
                                    float3(0.5f, 0.5f, 0.5f), 0.0f, 0.6f));
   }
-  w.camera.world = lookAt(double3(0, -52, 40), double3(0, 0, 0), double3(0, 0, 1));
+  /* From the side the shadows fall toward: the sun shines along +x and +y. */
+  w.camera.world = lookAt(double3(20, 52, 36), double3(0, 0, 0), double3(0, 0, 1));
   w.camera.fovY = 0.8;
   w.lights.sun.direction = float3(0.35f, 0.5f, -1.0f);
   w.lights.sun.intensity = 3.0f;
@@ -397,7 +398,12 @@ bool writeGroups(const char *png, bool hardware)
   if (!checkOk(r.render(cache, w, fs, &out), "the colored frame")) {
     return false;
   }
-  printf("%d groups of casters, %u bundles encoded in the first frame\n", int(groups.size()), out.counts.castGroups);
+  printf("%d groups of casters, %u casters drawn into %u map(s); passes:", int(groups.size()), out.counts.castersDrawn,
+         out.counts.shadowMaps);
+  for (const char *p : out.passes) {
+    printf(" %s", p);
+  }
+  printf("; the sun's map covers %.3f units a texel\n", out.shadow.texelWorld);
   return checkOk(output::writeDisplay(png, out.display), png);
 }
 
