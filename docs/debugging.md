@@ -197,3 +197,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   and pixels whose unshadowed Reinhard is over 0.95 counted as "too bright to judge" instead.
 - **How to spot it next time:** print the wrong points' world positions. Points inside a part, or ones whose
   visibility doesn't change with the bias at all, are the test's, not the renderer's.
+
+### An accumulated edge misses 0.03 at one pixel with 64 samples
+- **Symptom:** the first version of `render_samples` (`tests/render/test_samples.cc`, stage 5) asked every pixel along
+  a slanted edge to be within 0.03 of its true coverage at 64 samples. The worst pixel was off by 0.0755.
+- **Cause:** the sequence, not the code. A pixel's error is the R2 points' discrepancy for one half-plane, which falls
+  only as about N^-3/4. Over all edge angles and offsets some pixel reaches about 0.075 at 64 samples, with R2 and
+  with Halton (2, 3) alike; the mean along the edge is 0.028 to 0.030.
+- **Fix:** the tests judge the mean along the edge (at most 0.03) and the worst pixel (at most 0.08), and check that
+  both fall from 16 to 64 to 256 samples.
+- **How to spot it next time:** before blaming the shift or the averaging, compute the same coverage on the CPU from the
+  sequence alone. If the CPU gives the same worst pixel, the limit is wrong.

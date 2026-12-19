@@ -228,7 +228,7 @@ void testData(Renderer &r)
 void testEdge(Renderer &r)
 {
   constexpr double kAngle = 20.0 * 3.14159265358979323846 / 180.0;
-  constexpr uint32_t kSize = 64;
+  constexpr uint32_t kEdgeSize = 64;
   RenderWorld w;
   w.meshes.append(testing::makePlane(1, 10.0f, 10.0f));
   RenderObject plane = object(1, 1, Mat4d::rotation(double3(0, 0, 1), kAngle) * Mat4d::translation(double3(10, 0, 0)),
@@ -245,21 +245,21 @@ void testEdge(Renderer &r)
   /* The true coverage: the rays that meet the plane inside its square. */
   Mat4d toPlane;
   w.objects[0].world.inverted(&toPlane);
-  std::vector<double> coverage(size_t(kSize) * kSize);
-  for (uint32_t y = 0; y < kSize; y++) {
-    for (uint32_t x = 0; x < kSize; x++) {
+  std::vector<double> coverage(size_t(kEdgeSize) * kEdgeSize);
+  for (uint32_t y = 0; y < kEdgeSize; y++) {
+    for (uint32_t x = 0; x < kEdgeSize; x++) {
       constexpr int kRays = 32;
       int in = 0;
       for (int v = 0; v < kRays; v++) {
         for (int u = 0; u < kRays; u++) {
-          const Ray ray = pixelRay(w.camera, kSize, kSize, x + (u + 0.5) / kRays, y + (v + 0.5) / kRays);
+          const Ray ray = pixelRay(w.camera, kEdgeSize, kEdgeSize, x + (u + 0.5) / kRays, y + (v + 0.5) / kRays);
           const double t = -ray.origin[2] / ray.direction[2];
           const double3 p = ray.origin + ray.direction * t;
           const double3 q = toPlane.point(p);
           in += std::fabs(q[0]) <= 10.0 && std::fabs(q[1]) <= 10.0;
         }
       }
-      coverage[size_t(y) * kSize + x] = double(in) / (kRays * kRays);
+      coverage[size_t(y) * kEdgeSize + x] = double(in) / (kRays * kRays);
     }
   }
   double errors[2] = {0.0, 0.0}, worst[2] = {0.0, 0.0}, flat = 0.0;
@@ -267,7 +267,7 @@ void testEdge(Renderer &r)
   for (int k = 0; k < 2; k++) {
     RenderCache cache(r.device());
     FrameSettings fs;
-    fs.width = fs.height = kSize;
+    fs.width = fs.height = kEdgeSize;
     fs.samples = 1;
     fs.toneMap = ToneMap::Plain;
     fs.accumulate = k == 0 ? 1 : 64;
@@ -276,9 +276,9 @@ void testEdge(Renderer &r)
       return;
     }
     edge = 0;
-    for (uint32_t y = 0; y < kSize; y++) {
-      for (uint32_t x = 0; x < kSize; x++) {
-        const double c = coverage[size_t(y) * kSize + x], shown = halfAt(out.toneMapped, x, y, 0);
+    for (uint32_t y = 0; y < kEdgeSize; y++) {
+      for (uint32_t x = 0; x < kEdgeSize; x++) {
+        const double c = coverage[size_t(y) * kEdgeSize + x], shown = halfAt(out.toneMapped, x, y, 0);
         if (c > 0.0 && c < 1.0) {
           edge++;
           errors[k] += std::fabs(shown - c);
