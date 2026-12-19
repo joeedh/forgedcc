@@ -110,8 +110,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     RenderSettings one = settings;
     one.view = names[i];
     one.frameAll = true;
-    one.displayPath = one.depthPath = one.normalPath = one.idPath = one.idPngPath = one.idColorsPath =
-        one.depthPngPath = one.faceColorsPath = string();
+    /* The files' paths stay, as they say what to draw; renderFrame writes none. */
     RenderResult r;
     render::FrameOutputs out;
     if (!renderFrame(h, one, &r, &out)) {
@@ -122,10 +121,12 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     const int col = i % cols, row = i / cols;
     for (auto [from, to] : {std::pair{&out.display, &all.display}, std::pair{&out.depth, &all.depth},
                             std::pair{&out.normal, &all.normal}, std::pair{&out.id, &all.id},
-                            std::pair{&out.backMask, &all.backMask}, std::pair{&out.face, &all.face}})
+                            std::pair{&out.backMask, &all.backMask}, std::pair{&out.face, &all.face},
+                            std::pair{&out.hdr, &all.hdr}})
     {
       place(*from, col, row, cols, rows, to);
     }
+    all.hdrScale = out.hdrScale; /* the same in every tile: they differ in their cameras only */
     RenderResult::Tile t;
     t.view = names[i];
     t.x = col * settings.width;

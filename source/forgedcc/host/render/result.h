@@ -70,6 +70,10 @@ struct RenderResult {
   double farClip = 0.0;
   /** The exposure that was used: the scene camera's EV100, else the settings'. */
   double ev100 = 0.0;
+  /** With RenderSettings::hdrPath under the scene's lights: a value of the .hdr file times this is nits, as the file's
+   * values are exposed by ev100 (it is 1.2 · 2^ev100). 0 otherwise: the settings' and inspection lights have relative
+   * units. */
+  double hdrToNits = 0.0;
   /** With RenderSettings::backFaces "marked": the pixels drawn magenta, where a back face is nearer than every front
    * face. */
   double backFacePixels = 0.0;
@@ -95,7 +99,8 @@ struct RenderResult {
   litestl::util::Vector<litestl::util::string> warningList;
   litestl::util::Vector<uint32_t> idPixels;
   litestl::util::Vector<float> depthPixels;
-  /** The picture: RGBA, 8 bits each, sRGB, rows from the top. */
+  /** The picture: RGBA, 8 bits each, sRGB, rows from the top. The alpha is 255, but with RenderSettings::transparent
+   * the pixel's coverage, not multiplied into the color. */
   litestl::util::Vector<uint32_t> displayPixels;
   /** World normals, three floats a pixel, when RenderSettings::normals asked for them. */
   litestl::util::Vector<float> normalPixels;
@@ -146,7 +151,8 @@ struct RenderResult {
   int32_t idAt(int32_t x, int32_t y) const;
   /** The linear view depth there; 0 for the background, -1 outside or when depth wasn't made. */
   double depthAt(int32_t x, int32_t y) const;
-  /** The picture's pixel as 0xAABBGGRR (red in the low byte); -1 outside it, or without the picture. */
+  /** The picture's pixel as 0xAABBGGRR (red in the low byte; AA is ff unless the background is transparent); -1
+   * outside it, or without the picture. */
   double colorAt(int32_t x, int32_t y) const;
   /** The object of id @p id as pointer text; "" for an id not in the table. */
   litestl::util::string objectOf(int32_t id) const;

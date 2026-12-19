@@ -88,12 +88,12 @@ void middles(const RenderResult &r, std::string out[6])
 /* The settings' fields as text, but for the hidden lists and the exact camera. */
 std::string describe(const RenderSettings &s)
 {
-  char buf[2048];
+  char buf[4096];
   const auto v3 = [](const litestl::math::double3 &v) { return std::to_string(v[0]) + "," + std::to_string(v[1]) +
                                                                "," + std::to_string(v[2]); };
   snprintf(buf, sizeof(buf),
            "%d %d %d %s|%s|%s ao %d %g %g outline %d %g %g %g cavity %d %g %g %g sharpen %d %g frame %d %s %s %s %d "
-           "%g %g %g %g sun %s %s %g %d env %s %s %g exp %g %g %s %s %s %d paths %s|%s|%s|%s|%s|%s|%s|%s out %d %d %d %d",
+           "%g %g %g %g sun %s %s %g %d env %s %s %g exp %g %g %s %s %s %d paths %s|%s|%s|%s|%s|%s|%s|%s out %d %d %d %d hdr %s %d acc %d %d",
            s.width, s.height, int(s.picture), s.view.c_str(), s.frameOn.c_str(), s.backFaces.c_str(), int(s.ao.on),
            s.ao.radius, s.ao.strength, int(s.outline.on), s.outline.strength, s.outline.width, s.outline.smoothAngle,
            int(s.cavity.on), s.cavity.ridge, s.cavity.valley, s.cavity.width, int(s.sharpen.on), s.sharpen.strength,
@@ -103,7 +103,7 @@ std::string describe(const RenderSettings &s)
            s.exposure, s.ev100, s.lightsFrom.c_str(), s.cameraFrom.c_str(), s.toneMap.c_str(), s.samples,
            s.displayPath.c_str(), s.depthPath.c_str(), s.normalPath.c_str(), s.idPath.c_str(), s.idPngPath.c_str(),
            s.idColorsPath.c_str(), s.depthPngPath.c_str(), s.faceColorsPath.c_str(), int(s.depth), int(s.ids),
-           int(s.normals), int(s.faces));
+           int(s.normals), int(s.faces), s.hdrPath.c_str(), int(s.transparent), s.accumulate, s.pointShadowSize);
   return buf;
 }
 

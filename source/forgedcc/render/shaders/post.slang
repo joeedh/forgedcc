@@ -4,7 +4,8 @@
 struct PostData
 {
     float4 settings; // x: exposure, over the samples; y: the tone map (0 Reinhard, 1 ACES, 2 plain: clipped);
-                     // z: 1 / the samples accumulated (stage 5), 1 for a single frame
+                     // z: 1 / the samples accumulated (stage 5), 1 for a single frame;
+                     // w: 0, or with a transparent background (stage 6d) what makes hdr's alpha the pixel's coverage
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> hdr;
@@ -52,14 +53,30 @@ struct PostOut
     float4 display : SV_Target1;
 };
 
+// With a transparent background hdr holds the surfaces' light times the share of the pixel they cover, and that share
+// in its alpha. The color is divided by it, so the picture has straight alpha. Where the 8-bit alpha would be 0 the
+// color is 0 too, which also keeps the divisor away from 0.
 PostOut toneMap(float4 position)
 {
-    float3 radiance = hdr.Load(int3(int2(position.xy), 0)).rgb;
-    float3 exposed = radiance * post.settings.x;
+    const float4 radiance = hdr.Load(int3(int2(position.xy), 0));
+    float3 exposed = radiance.rgb * post.settings.x;
+    float coverage = 1.0;
+    if (post.settings.w != 0.0)
+    {
+        coverage = saturate(radiance.a * post.settings.w);
+        if (coverage < 0.5 / 255.0)
+        {
+            PostOut none;
+            none.toneMapped = float4(0.0);
+            none.display = float4(0.0);
+            return none;
+        }
+        exposed /= coverage;
+    }
     float3 mapped = post.settings.y == 1.0 ? aces(exposed) : post.settings.y == 2.0 ? saturate(exposed) : reinhard(exposed);
     PostOut o;
-    o.toneMapped = float4(mapped, 1.0);
-    o.display = float4(encodeSrgb(mapped), 1.0);
+    o.toneMapped = float4(mapped, coverage);
+    o.display = float4(encodeSrgb(mapped), coverage);
     return o;
 }
 
@@ -120,10 +137,15 @@ PostOut toneMapLinesFragment(float4 position : SV_Position)
 {
     PostOut o = toneMap(position);
     // Accumulated (stage 5): the sum of the samples' factors, times 1 / the samples. With one sample, times 1.
-    const float factor = factorTexture.Load(int3(int2(position.xy), 0)) * post.settings.z;
+    float factor = factorTexture.Load(int3(int2(position.xy), 0)) * post.settings.z;
+    const float coverage = o.toneMapped.a;
+    // Transparent and accumulated (stage 6d): the samples that show the background had the factor 1. Without them it
+    // is the surfaces' own, else lines would fade where the picture does.
+    if (post.settings.w != 0.0 && post.settings.z < 1.0 && coverage > 0.0)
+        factor = max(0.0, (factor - (1.0 - coverage)) / coverage);
     const float3 mapped = saturate(o.toneMapped.rgb * factor);
-    o.toneMapped = float4(mapped, 1.0);
-    o.display = float4(encodeSrgb(mapped), 1.0);
+    o.toneMapped = float4(mapped, coverage);
+    o.display = float4(encodeSrgb(mapped), coverage);
     if (inMarkedSquare(int2(position.xy)))
     {
         o.toneMapped = float4(1.0, 0.0, 1.0, 1.0);

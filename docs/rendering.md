@@ -41,7 +41,9 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `samples` | 4 | Samples a pixel, 1 or 4. With `accumulate` above 1 the main pass takes one |
 | `accumulate` | 1 | Samples averaged into the picture: 1 to 4096. See "Accumulated frames" below |
 | `pointShadowSize` | 512 | A point light's shadow cube's faces, in texels square: 128 to 2048. See "Shadows" below |
+| `transparent` | false | Leave the background out: the picture gets an alpha channel. See "A transparent background" below |
 | `displayPath` | "" | The picture as an sRGB PNG |
+| `hdrPath` | "" | The picture's linear radiance before the tone map, as a Radiance `.hdr`. See "The `.hdr` file" below |
 | `depthPath` | "" | Linear view depth as a one-channel PFM, 0 for the background |
 | `normalPath` | "" | World normals as a three-channel PFM |
 | `idPath` | "" | Raw little-endian `uint32` ids, rows from the top |
@@ -66,7 +68,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `passes()` | The passes that ran, in order |
 | `warningCount()`, `warning(i)` | The frame's problems and Dawn's log, one sentence each |
 | `ids()`, `objectOf(id)` | The id table, and each id's object as pointer text |
-| `idAt(x, y)`, `depthAt(x, y)`, `colorAt(x, y)` | A pixel's id, linear view depth, or picture color (0xAABBGGRR); −1 when not made |
+| `idAt(x, y)`, `depthAt(x, y)`, `colorAt(x, y)` | A pixel's id, linear view depth, or picture color (0xAABBGGRR, where AA is ff unless the background is transparent); −1 when not made |
 | `idColor(id)` | That id's color in the id colors PNG, as `#rrggbb` |
 | `legend()` | One line for each object in the picture: `#rrggbb id object`; empty without ids |
 | `depthPngNear`, `depthPngFar` | The depths of white and black in the depth PNG, in scene units |
@@ -76,6 +78,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `cameraEye`, `cameraTarget`, `cameraUp` | The camera that was used |
 | `orthographic`, `fovY`, `orthoHeight`, `nearClip`, `farClip` | Its projection |
 | `ev100` | The exposure that was used: the scene camera's, else the settings' |
+| `hdrToNits` | With `hdrPath` under the scene's lights: a value in the file times this is nits. 0 otherwise |
 | `backFacePixels` | With `backFaces` "marked": how many pixels were drawn magenta |
 | `aoRadius` | With `ao.on`: the radius used, in scene units; 0 otherwise |
 | `samples` | The samples averaged into the picture: `accumulate` |
@@ -100,6 +103,42 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
   smaller image is less exact on a near box, because the GPU places vertices on a grid of 1/256 of a pixel.
 - **`cameraTarget`** is the point on the view axis at the depth of the scene's centre (or at the near clip, when the
   centre is behind the camera). `cameraUp` is the camera's own up, at right angles to its view.
+
+## The `.hdr` file
+`settings.hdrPath` writes the light of the picture itself, before it is turned into a picture: linear Rec. 709, without
+the clipping and rounding of the PNG. Writing it changes no byte of the PNG written in the same call.
+- **Under the scene's lights the values are exposed.** The lights are multiplied by the exposure before anything is
+  drawn, so a value is nits / (1.2 · 2^EV100). `result.ev100` is that EV100, and `result.hdrToNits` is 1.2 · 2^EV100:
+  multiply a value by it to get nits. A sky of 250 nits at EV100 7 is 1.63 in the file, and 1.63 × 153.6 is 250.
+- **Under the settings' or the inspection lights** the values are in those lights' relative units, `exposure` isn't in
+  them, and `hdrToNits` is 0.
+- **What isn't in it:** `exposure`, the tone map, outlines, cavity, sharpening and the magenta of marked back faces, all
+  of which come later. AO, shadows, `samples` and `accumulate` are in it.
+- **Precision:** each channel is within 1% of the pixel's largest channel (the format keeps 8 bits a channel and one
+  exponent a pixel, and rounds down).
+- **The top of the range:** the renderer cuts radiance at 65,000. A warning counts the pixels that reach it: "12 pixels
+  in the .hdr file are cut at about 65000, the most the renderer holds: their radiance is higher. Raise the EV100, or
+  lower the lights, to keep it." In an accumulated frame a pixel counts when its average reaches the limit.
+- The file has no alpha: see the next section. A path that can't be written is an error, and so is `hdrPath` with
+  `picture` false. A sheet's file covers the whole sheet.
+
+## A transparent background
+`settings.transparent = true` draws the objects alone, to lay over something else. The environment isn't shown, also
+when it is a picture, but it still lights the objects and is reflected in them.
+- **The alpha** of a pixel is the share of it that objects cover: in steps of 1/4 with `samples` 4, 0 or 1 with
+  `samples` 1, and in steps of 1/N with `accumulate` N. Use `accumulate` for smooth edges: @EDGE@
+- **The color isn't multiplied by the alpha** (straight alpha, as PNG wants it), so the edge of a red object is red and
+  not a dark red. Where the alpha is 0 the color is 0. Pixels that objects cover fully have the same bytes as without
+  `transparent`.
+- **Outlines** along the object's edge have the edge's alpha. In a single frame an outline is found at pixels' centres,
+  so a pixel that objects cover only outside its centre shows their color without the line, as it does in the opaque
+  picture. With `accumulate` the line keeps its color to the edge.
+- **Back faces marked** are opaque magenta.
+- **With `hdrPath`** the `.hdr` has a black background, and its edge pixels are darker by what isn't covered. A warning
+  says so.
+- **Exposure:** the warning for an almost black or white picture looks at the objects alone.
+- **Sheets** have alpha too, and their unused places are empty. **`compareRenders`** works as usual between two
+  transparent renders. Between a transparent and an opaque one, the background counts as only shaded.
 
 ## The same view again
 `settings.useCameraOf(result)` copies the camera and its EV100 from a result, sets `cameraFrom` to "settings" and

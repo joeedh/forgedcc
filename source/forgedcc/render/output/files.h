@@ -2,7 +2,9 @@
 
 /** \file
  * The renderer's output files (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "Output files"). Paths are UTF-8.
- * - The picture: an sRGB PNG, opaque, from the `rgba8unorm` display target.
+ * - The picture: an sRGB PNG, opaque or with straight alpha, from the `rgba8unorm` display target.
+ * - The radiance before the tone map (stage 6d): a Radiance `.hdr`, linear Rec. 709, whose 8-bit mantissas are within
+ *   1/128 of a pixel's largest channel. It has no alpha.
  * - Linear view depth: a one-channel PFM (`Pf`), 0 for the background.
  * - World normals: a three-channel PFM (`PF`), from the `rgba16float` target; 0 for the background.
  * - Ids: a raw file of little-endian `uint32`, row by row from the top, 0 for the background; and a PNG for people to
@@ -19,8 +21,19 @@ namespace forgedcc::render::output {
 /** @p channels is 1 (grey), 2 (grey and alpha), 3 or 4; rows of `width * channels` bytes from the top. */
 coredcc::Status writePng(const char *path, uint32_t width, uint32_t height, int channels, const uint8_t *pixels);
 
-/** An `rgba8unorm` readback as an opaque PNG. */
-coredcc::Status writeDisplay(const char *path, const gpu::Readback &display);
+/** @p rgb holds three finite floats a pixel, none below 0, rows from the top. */
+coredcc::Status writeHdrPixels(const char *path, uint32_t width, uint32_t height, const float *rgb);
+
+/** An `rgba8unorm` readback as a PNG, opaque, or with its alpha when @p transparent. */
+coredcc::Status writeDisplay(const char *path, const gpu::Readback &display, bool transparent = false);
+/** What the main pass cuts a surface's radiance at; `rgba16float` ends at 65,504. */
+constexpr float kRadianceLimit = 65000.0f;
+/**
+ * The rgb of an `rgba16float` or `rgba32float` readback times @p scale as a Radiance `.hdr` (stage 6d). Values below 0
+ * and NaN are written as 0, infinity as 65,504; @p limited gets the pixels with a channel at kRadianceLimit or above,
+ * or NaN, whose radiance isn't known.
+ */
+coredcc::Status writeHdr(const char *path, const gpu::Readback &radiance, float scale, uint64_t *limited);
 /** An `r32float` readback as a one-channel PFM. */
 coredcc::Status writeDepth(const char *path, const gpu::Readback &depth);
 /** An `rgba16float` readback's rgb as a three-channel PFM. */

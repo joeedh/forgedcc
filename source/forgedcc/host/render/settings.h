@@ -102,6 +102,12 @@ struct RenderSettings {
   RenderOutlineSettings outline;
   RenderCavitySettings cavity;
   RenderSharpenSettings sharpen;
+  /**
+   * Leave the background out (stage 6d): the picture then has straight alpha, the share of each pixel that surfaces
+   * cover, in steps of 1/4 with samples 4 and 1/N with accumulate N. An environment's picture is hidden, and its light
+   * stays.
+   */
+  bool transparent = false;
 
   /** Place the camera so the whole scene fills the image (render/view.h, frameAll), from the front, right and
    * above; the eye, target and up below are then ignored. */
@@ -165,6 +171,13 @@ struct RenderSettings {
 
   /** Outputs: each is made when its path is given or it's asked for here (to read from the result). */
   litestl::util::string displayPath;
+  /**
+   * The picture's linear radiance before `exposure`, the tone map, the lines and the sharpening, as a Radiance `.hdr`
+   * (stage 6d). Under the scene's lights the values are nits already multiplied by the exposure of result.ev100;
+   * result.hdrToNits turns them back. Under the settings' or inspection lights they are in those lights' relative
+   * units. The format has no alpha: with `transparent` the background is black, and a warning says so.
+   */
+  litestl::util::string hdrPath;
   litestl::util::string depthPath;
   litestl::util::string normalPath;
   /** Raw little-endian uint32, rows from the top. */
