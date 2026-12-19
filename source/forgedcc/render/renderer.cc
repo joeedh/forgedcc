@@ -24,8 +24,9 @@ using namespace pipeline;
 namespace {
 
 constexpr uint32_t kLutSize = 128;
-/* Up to seven outputs are read back in one frame. */
-constexpr int kReadbackSlots = 9;
+/* Up to ten outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy when
+ * every slot holds one not yet submitted. */
+constexpr int kReadbackSlots = 10;
 
 } // namespace
 

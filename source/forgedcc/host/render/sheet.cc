@@ -148,6 +148,8 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
       sheet.meshesUploaded += r.meshesUploaded;
       sheet.bytesUploaded += r.bytesUploaded;
       sheet.bundlesEncoded += r.bundlesEncoded;
+      sheet.castersDrawn += r.castersDrawn;
+      sheet.shadowMaps += r.shadowMaps;
       sheet.listsCulled += r.listsCulled;
       sheet.programsCompiled += r.programsCompiled;
       sheet.meshesBuilt += r.meshesBuilt;

@@ -58,7 +58,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | Field or function | Meaning |
 |---|---|
 | `status`, `adapter`, `width`, `height` | Whether it worked, on which adapter, at what size |
-| counts: `objectsDrawn`, `bundlesEncoded`, `meshesBuilt`, … | What the frame did (`result.h` lists them all) |
+| counts: `objectsDrawn`, `bundlesEncoded`, `meshesBuilt`, `castGroups`, `castersDrawn`, `shadowMaps`, … | What the frame did (`result.h` lists them all); the last three are the groups of objects the shadow maps draw, the objects drawn times the maps that drew them, and the maps |
 | `startMs`, `extractMs`, `renderMs`, `writeMs`, `totalMs`, `compileMs` | Its times, in milliseconds |
 | `lightsFrom`, `cameraFrom`, `lights`, `cameras` | Whose lights and camera were used; the scene's lights and cameras |
 | `passes()` | The passes that ran, in order |

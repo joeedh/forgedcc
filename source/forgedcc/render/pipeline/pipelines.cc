@@ -144,7 +144,6 @@ void Renderer::makePipelines()
   depth.format = kDepthFormat;
   depth.depthWriteEnabled = WGPUOptionalBool_True;
   depth.depthCompare = WGPUCompareFunction_Greater;
-  desc.label = {"prepass", WGPU_STRLEN};
   desc.depthStencil = &depth;
 
   WGPUColorTargetState prepassTargets[3] = {WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT,

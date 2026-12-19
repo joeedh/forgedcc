@@ -8,8 +8,9 @@
  * which of them run (pipeline/plan.h): those that make an output asked for, or what a later running pass uses.
  * The pool (pipeline/targets.h) gives their targets textures, shared between targets whose lives don't overlap.
  * The passes so far (docs/plans/2026-12-17-renderer-pipeline-implementation.md, stage 1):
- * - `sun_shadow`, when the sun is shadowed and something in view can receive: the meshes from the sun (shadow.h's
- *   fit) into `depth32float`, reversed, with a depth bias. Its map is the renderer's own, bound in group 0;
+ * - `sun_shadow`, when the sun is shadowed and something in view can receive: the cache's groups of casters from the
+ *   sun (shadow.h's fit) into `depth32float`, reversed, with a depth bias, through cast.slang (stage 4a). Its map is
+ *   the renderer's own, bound in group 0;
  * - `prepass`, when one of its outputs is asked for or AO is on: one sample, with its own reversed `depth32float`,
  *   into linear view depth (`r32float`), world normals (`rgba16float`) and object ids (`r32uint`, 0 the background);
  * - `ao` and `ao_blur`, when AO is on (stage 3a, passes/ao.cc): GTAO at half size from the prepass's depth and
@@ -307,7 +308,7 @@ private:
   int pipelineFor(const ProgramKey &key);
   coredcc::Status pipelinesReady(double seconds);
   coredcc::Status makeShadowMap(uint32_t size);
-  /** Group 0 for the camera's passes and for the shadow pass, with the current shadow map and cubes. */
+  /** Group 0 for the camera's passes, with the current shadow map and cubes. */
   coredcc::Status makeViewGroups();
   /* The passes (passes/). */
   static void encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);

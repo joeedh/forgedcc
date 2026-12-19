@@ -187,6 +187,9 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, lists);
     BIND_STRUCT_MEMBER(st, listsCulled);
     BIND_STRUCT_MEMBER(st, bundlesEncoded);
+    BIND_STRUCT_MEMBER(st, castGroups);
+    BIND_STRUCT_MEMBER(st, castersDrawn);
+    BIND_STRUCT_MEMBER(st, shadowMaps);
     BIND_STRUCT_MEMBER(st, programsPending);
     BIND_STRUCT_MEMBER(st, programsFailed);
     BIND_STRUCT_MEMBER(st, programsCompiled);

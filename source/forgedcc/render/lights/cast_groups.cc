@@ -114,6 +114,7 @@ Vector<CastMembers> groupCasters(std::span<const Caster> casters)
   for (const Keyed &k : large) {
     CastMembers g;
     g.ids.append(k.id);
+    g.at.append(uint32_t(k.at));
     addBounds(&g.bounds, casters[size_t(k.at)].bounds);
     groups.append(static_cast<CastMembers &&>(g));
   }
@@ -123,6 +124,7 @@ Vector<CastMembers> groupCasters(std::span<const Caster> casters)
     }
     CastMembers &g = groups.last();
     g.ids.append(rest[i].id);
+    g.at.append(uint32_t(rest[i].at));
     addBounds(&g.bounds, casters[size_t(rest[i].at)].bounds);
   }
   return groups;
@@ -135,8 +137,30 @@ bool updateCastGroups(std::span<const Caster> casters, Vector<CastMembers> *grou
     return casters.size() > 0;
   }
   Map<uint32_t, int> index;
+  index.reserve(casters.size());
   for (int i = 0; i < int(casters.size()); i++) {
     index.insert(casters[size_t(i)].id, i);
+  }
+  /* The usual frame: the same members, perhaps moved. Their places and the bounds are updated where they are. */
+  size_t found = 0;
+  bool missing = false;
+  for (CastMembers &g : *groups) {
+    g.at.resize(g.ids.size()); /* a caller's groups may come without places */
+    for (int k = 0; k < int(g.ids.size()) && !missing; k++) {
+      const int *at = index.lookup_ptr(g.ids[k]);
+      missing = at == nullptr;
+      g.at[k] = at != nullptr ? uint32_t(*at) : 0;
+      found++;
+    }
+  }
+  if (!missing && found == casters.size()) {
+    for (CastMembers &g : *groups) {
+      g.bounds = Bounds3d();
+      for (uint32_t at : g.at) {
+        addBounds(&g.bounds, casters[at].bounds);
+      }
+    }
+    return false;
   }
   /* Who stays, with the bounds worked out again; whoever is gone leaves. */
   Vector<uint8_t> placed;
@@ -155,6 +179,7 @@ bool updateCastGroups(std::span<const Caster> casters, Vector<CastMembers> *grou
         continue;
       }
       next.ids.append(id);
+      next.at.append(uint32_t(*at));
       addBounds(&next.bounds, casters[size_t(*at)].bounds);
       placed[*at] = 1;
     }
@@ -190,6 +215,7 @@ bool updateCastGroups(std::span<const Caster> casters, Vector<CastMembers> *grou
       best = int(kept.size()) - 1;
     }
     kept[best].ids.append(c.id);
+    kept[best].at.append(uint32_t(i));
     addBounds(&kept[best].bounds, c.bounds);
   }
   if (changed) {

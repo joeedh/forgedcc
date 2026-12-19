@@ -450,16 +450,43 @@ void RenderCache::syncCasts(const RenderWorld &world)
 {
   /* A caster is an object drawn: visible, with triangles. Stage 4b adds objects left out of shadows. */
   Vector<Caster> casters;
-  litestl::util::Map<uint32_t, int> index;
+  Vector<int> objectOf;
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
     const MeshBuffers *m = mesh(o.mesh);
     if (m != nullptr && m->indexCount > 0 && o.visible) {
-      index.insert(o.id, i);
+      objectOf.append(i);
       casters.append({o.id, objectBounds_[i]});
     }
   }
-  updateCastGroups(std::span<const Caster>(casters.data(), casters.size()), &castMembers_);
+  const bool changed = updateCastGroups(std::span<const Caster>(casters.data(), casters.size()), &castMembers_);
+  auto signature = [&](CastGroup &g, const CastMembers &members) {
+    Hasher h;
+    h.add(objectGeneration_);
+    g.items.resize(members.ids.size());
+    for (int k = 0; k < int(members.ids.size()); k++) {
+      const RenderObject &o = world.objects[objectOf[int(members.at[k])]];
+      g.items[k] = {o.id, *slots_.lookup_ptr(o.id), o.mesh};
+      const MeshBuffers *m = mesh(o.mesh);
+      h.add(g.items[k].slot);
+      h.add(m->generation);
+      h.add(m->indexCount);
+    }
+    g.bounds = members.bounds;
+    return h.h;
+  };
+  /* The same members: each group where it is, with a new version if its draws changed. */
+  if (!changed && castGroups_.size() == castMembers_.size()) {
+    for (int i = 0; i < int(castGroups_.size()); i++) {
+      CastGroup &g = castGroups_[i];
+      const uint64_t s = signature(g, castMembers_[i]);
+      if (s != g.signature) {
+        g.signature = s;
+        g.version = nextCastVersion_++;
+      }
+    }
+    return;
+  }
 
   /* The old groups by signature: a group made of the same draws keeps their bundles. */
   litestl::util::Map<uint64_t, int> old;
@@ -469,18 +496,7 @@ void RenderCache::syncCasts(const RenderWorld &world)
   Vector<CastGroup> next;
   for (const CastMembers &members : castMembers_) {
     CastGroup g;
-    g.bounds = members.bounds;
-    Hasher h;
-    h.add(objectGeneration_);
-    for (uint32_t id : members.ids) {
-      const RenderObject &o = world.objects[*index.lookup_ptr(id)];
-      const MeshBuffers *m = mesh(o.mesh);
-      g.items.append({id, *slots_.lookup_ptr(id), o.mesh});
-      h.add(g.items.last().slot);
-      h.add(m->generation);
-      h.add(m->indexCount);
-    }
-    g.signature = h.h;
+    g.signature = signature(g, members);
     int *was = old.lookup_ptr(g.signature);
     if (was != nullptr && *was >= 0) {
       CastGroup &from = castGroups_[*was];

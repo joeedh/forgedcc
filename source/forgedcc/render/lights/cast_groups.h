@@ -36,6 +36,8 @@ struct Caster {
 /** A group's members by id, in the order they are drawn, and the union of their bounds. */
 struct CastMembers {
   litestl::util::Vector<uint32_t> ids;
+  /** Each member's index in the casters of the last call that made or updated the groups. */
+  litestl::util::Vector<uint32_t> at;
   Bounds3d bounds;
 };
 
