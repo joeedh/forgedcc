@@ -14,4 +14,8 @@ constexpr const char *kRulesCases =
 /** Runs case @p which; false if it isn't one of these. */
 bool runRulesCase(const char *which, forgedcc::render::Renderer &r);
 
+/** The groups of casters' rules (stage 4a, test_rules_cast.cc): every row of the plan's table. */
+constexpr const char *kCastRulesCases = "rules_cast";
+bool runCastRulesCase(const char *which, forgedcc::render::Renderer &r);
+
 } // namespace rtest
