@@ -2039,6 +2039,94 @@ Built on branch `renderer-6a`, on master b07d461.
 - `docs/rendering.md`: area and spot lights, candela or nits.
 - `CLAUDE.md`, "Layout": `render/data/`, `render/lights/area_table`, and `tools/fit_ltc` in the line on `tools/`.
 
+### Outcome (2026-12-19)
+Built on branch `renderer-6b`, on master 5808099.
+- **What was built:**
+  - `render.Light`'s members of the table above, payload version 3, and `renderkit::lightArea`. `intensity` stands for
+    `luminousIntensity` on a spot and on an area light in candela, and for `luminance` on one in nits.
+  - `tools/fit_ltc` and `render/data/ggx_area_64.bin` (62 s on 3 threads), read by `render/lights/area_table`.
+  - `shaders/area.slang`, the formula; `lighting.slang` uses it and the spot's cone; `lights/cube_shadow` fits a spot's
+    cube.
+  - Documents saved by 6a's build: `renderkit_lights_v2.coredcc` and `scene_lights_v2.coredcc`.
+- **The provisional points:**
+  - **The scene's length unit isn't needed.** coredcc stores every length in metres, whatever unit the scene shows
+    (`docs/embedding.md`, `props/units.h`), so the area in m² is the block's own width × height, or π·width²/4.
+  - **A spot's cube** has Z along the spot and k = 0.98 / tan(half the cone's angle), which puts the cone's edge at 98% of
+    the +Z face. It is taken when that k is larger than the casters' fit, or than 1 among the casters, up to 1,000.
+- **Differences from the plan:**
+  - **A third program version, `Sized`,** beside plain and full. Only a frame with a sized light or a spot of some
+    intensity uses it, so no other frame runs any of the new code.
+  - **A disc has 24 sides below roughness 0.15,** not 0.1. With the switch at 0.1, a pixel on the rim of a sharp
+    highlight changed by 5.9% of the highlight's brightest there; at 0.15 it changes by 1.8%. At 0.3, 1.2%.
+  - **Diffuse light uses the highlight's sides,** 8, 16 or 24, because one loop over the edges does both.
+  - **The polygon is cut at the surface's horizon** as well as at the lobe's own. At grazing views the fitted lobe reaches
+    below the surface, so a light under the floor would have shown in it.
+  - **`area_table` expects 0.041 at roughness 0.02,** the stored table's error in experiment 1's second table. The first
+    table's 0.000 is the fit's alone, without the table's rounding and interpolation.
+  - **The object's scale changes neither a light's size nor its direction,** except that mirroring along z turns it round, as
+    it does a sun. The kit can't see the object, so scaling the size would have made `brightnessIn` change the picture.
+  - A light smaller than a micron is drawn as one of a micron. By its candela it is the same light; its area would have
+    left a float.
+- **Measured against the tolerances** (worst of both adapters):
+
+  | Test | Limit | Measured |
+  |---|---|---|
+  | `area_table`, against a fresh fit | 1e-3 | 4.9e-4 |
+  | `area_table`, errors against experiment 1 | +10% | +8% (F0 1, roughness 0.02) |
+  | `area_light`, diffuse, NoV 0.4 and above / below | 2% / 7% | 0.05% / 5.0%, after the allowance below |
+  | `area_light`, highlight, F0 0.04, roughness 0.05, 0.1, 0.3, 0.5, 1 | 0.026, 0.053, 0.125, 0.234, 0.334 | 0.004, 0.006, 0.121, 0.221, 0.135 |
+  | `area_light`, highlight, metal | 0.024, 0.080, 0.289, 0.304, 0.026 | 0.003, 0.005, 0.043, 0.077, 0.009 |
+  | `area_small`, 1 mm against a point, diffuse | 1% | 0.33% |
+  | `area_units`, candela against nits | 1 of 255 | 0 |
+  | `area_sides` | 2% | 0.12% |
+  | `spot_edge` | a pixel | no pixel wrong beyond one from the edge |
+  | `area_switch`, energy / a pixel | none in the plan | 0.024% / 1.8% |
+
+  - `area_light` covers 720 points: 680 in the light, 85 of them with the highlight more than half lit, and 40 behind the
+    panel, which get none. A difference of two half floats is off by up to one of their steps, and the diffuse check allows for that.
+  - **`area_small` judges the diffuse light.** The highlight of a 1 mm light differs from a point light's by 7 to 17% at
+    roughness 0.9, since it is the fitted lobe's and not the exact one. That is within experiment 1's errors.
+  - **Where a panel touches the floor,** a strip of about a three-thousandth of its size right at its foot is too dark:
+    the edge's angle comes too close to 180° for a float there.
+- **Other tests:** `area_odd` (panels shining away, in the floor, standing on the point; points inside a sphere, on it and
+  over one under the floor), `area_version`, `scene_area_scale`, `scene_area_left_out`, `scene_lights_v2` (the same bytes
+  as made now), `renderkit_light_v2`, `renderkit_light_area`, and the cone in `render_cube_fit`.
+  - **Undo of `brightnessIn`** gives back the exact bytes, also when the size, the shape, the kind and the scene's unit
+    changed without undo in between. Watchers of `intensity` and of the member written hear it.
+  - **The tests can fail.** With no rule for surfaces facing away from the centre, `area_sides` failed (the sides were
+    black); without the lobe's skew, `area_light` failed 34 times; with a cone 0.3% off, `spot_edge` failed 12 times; with the
+    area taken as 1 m², `renderkit_light_area` and `scene_area_units` failed.
+- **Pictures:** all 62 dump files are the same as 6a's on both adapters. In `C:\dev\artifacts`:
+  `stage6b-panel-disc-sphere-floors_forgedcc_forgedcc-1_2026-12-19.png` (floors of roughness 0.05, 0.15, 0.3 and 0.6) and
+  `stage6b-spot-shadow_forgedcc_forgedcc-1_2026-12-19.png`.
+- **Frame times** (100 boxes, 512², 4 samples, `--cores 3`, the median of 4 rounds' medians; 12 rounds for no light):
+
+  | | No light | 1 point | 16 points | 1 rectangle | 16 rectangles | 16 discs | 16 spheres | 16 spots |
+  |---|---|---|---|---|---|---|---|---|
+  | WARP, before | 20.0 ms | 24.7 | 240 | | | | | |
+  | WARP, after | 20.0 | 25.7 | 237 | 27.1 | **243** | 291 | 293 | 257 |
+  | RTX 5050, before | 2.37 | 2.40 | 4.43 | | | | | |
+  | RTX 5050, after | 2.34 | 2.39 | 4.39 | 2.49 | 4.81 | 4.96 | 4.99 | 4.58 |
+
+  - **16 shadowed rectangles take 243 ms on WARP; the limit is 400.** Nearly all of it is the shadows, which 16 point
+    lights have too.
+  - **This machine was about 2.3 times faster than on stage 4b's day,** when the same frame without lights took 46 ms and 16
+    point lights 542. At that day's speed 16 rectangles would take about 550 ms, over the limit.
+  - No light was timed in 12 further rounds, since the first 4 left a doubt (19.4 ms before, 20.4 after).
+  - The load was 8 to 100%; two single rounds (a sphere's at 361 ms and a spot's at 1,547) were hit by it, and the
+    medians leave them out.
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 702 of 702. coredcc's own
+  `extern/litestl` stayed uninitialized, and coredcc's submodule was clean afterwards.
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, the kit, `forgedcc_fit_ltc` and the renderer's, extractor's,
+  scene and kit's tests build with no warning from forgedcc's own files, and no fix was needed. 213 of 213
+  of their cases pass there, on both adapters.
+  - **The table made by the MSVC build is the clang one, byte for byte** (0 of 16,384 values differ), and a second run with
+    clang gives the committed file again.
+  - The slowest new test takes 6.8 s there (`area_table_fit`); the GPU cases take 2 to 4 s each.
+  - The dump on WARP matches clang's 62 files.
+- **Docs:** `docs/rendering.md` ("Area lights and spots"), `docs/building.md` ("The area lights' table"), `CLAUDE.md`'s
+  "Layout" and the C5 row of `docs/tasklist.md`.
+
 ## Stage 6c: soft shadows of sized lights
 
 ### The passes
@@ -2179,7 +2267,8 @@ experiment can tell, and names its row in "Before building".
     reading.
 18. A `Private` member without storage can be read and written by path, is undone, and stays out of saved files (6a). Its
     update function reaches watchers of the other members. By reading.
-19. An accessor's `save` makes the conversion between candela and nits undo to the same bytes (6b). By reading.
+19. An accessor's `save` makes the conversion between candela and nits undo to the same bytes (6b). **Held
+    (2026-12-19):** `renderkit_light_area`. See stage 6b's outcome.
 20. An older build keeps a light of a newer payload version as a placeholder and saves it unchanged (6a, 6b). By reading.
 21. Looking up the paths of 10,000 faces takes at most 20 ms (3b). **Open:** B4.
 22. The pool never hands out a texture that a kept bundle still draws from, nor one that still waits for its readback (1).
