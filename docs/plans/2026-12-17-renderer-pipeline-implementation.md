@@ -1610,6 +1610,89 @@ struct GpuLight {            /* 128 bytes, 16 of them */
 - `CLAUDE.md`, "Layout": `render/lights/cube_shadow`, and `render.ObjectShadows` in the line on `kits/renderkit/`.
 - `docs/tasklist.md`: the note that forgedcc draws only the sun's shadows, if it is still there.
 
+### Outcome (2026-12-18)
+Built on branch `renderer-4b`, on master 11be6c5.
+- **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
+  stage, this one included. B7 settles claims 8 and 9 there.
+- **The gate, B7** (the row of "Before building" that blocks 4b), on WARP and the RTX 5050:
+  - **Without a rasterizer bias, surfaces lit at a grazing angle shadow themselves.** The normal offset and the half
+    texel of depth are enough for faces, seams and light from above 9°. Below that, on the floor and the box's side
+    of `cube_graze` and the ceiling of `cube_room` with the light 2 cm under it, up to a fifth of the deep lit points
+    came out at 0.84 to 0.89. Both adapters agree to within a few points.
+  - **So the plan's fallback is built:** the cubes' pipeline has a slope bias of −1.5 (`RendererTuning::cubeSlopeBias`)
+    and no constant bias. With −0.75, −1.5 and −3, no deep point is wrong, lit or shadowed, down to 0.36° above the
+    surface; the 0.3 mm rib's shadow keeps the same pixels as without a bias. −1.5 is the middle of that range.
+  - **Two corrections to the test came first.** A grid point of the "deep" test that lies inside another solid sees
+    no hit, so the grid is 13 × 13 and every point must see the pixel's point. And pixels a few centimetres from the
+    light read back through Reinhard can't tell 1 from 0.8 in half floats, so they count as too bright to judge.
+    `docs/debugging.md` has the entry.
+- **What was built:**
+  - `render/lights/cube_shadow`: the fit (`fitCube`), M, near and each face's matrix, as the plan has them; no GPU.
+  - The pass `local_shadows` (`passes/local_shadows.cc`): one `depth32float` cube array, 6 layers a casting light,
+    bound as `localShadows` (8), with a 1×1 stand-in. Each face copies its 64-byte record and executes the groups'
+    bundles in its view; the bundles are 4a's, one more kind (`CastKind::Cube`) with a pipeline of its own.
+  - `lighting.slang`'s `pointVisibility`: the plan's lookup, 9 taps. It is in the full program version only, which a
+    frame now uses when AO is on or a point light casts.
+  - `GpuLight` of 128 bytes and `GpuView` of 2,560, laid out as the plan has them.
+  - The kit `render`: the attachment `render.ObjectShadows` and the command `render.object.setCastShadows`, in
+    `kits/renderkit/src/object_shadows.cc`; the extractor reads it and the light's `castShadows`. The sun's map and
+    the cast groups leave such an object out.
+  - `pointShadowSize` (512; 128 to 2048), `result.shadowedLights`, and the warning for coarse maps.
+- **Differences from the plan:**
+  - **The slope bias,** above.
+  - **`shadowOrigin.w` holds 2 / N,** the taps' spacing over m', which the plan's struct leaves out.
+  - **At 2048 the warning says only "Move the light closer."**, since it can't be raised further.
+  - **A light that casts but finds no casters** (every object left out) keeps the frame on the full version; its
+    visibility is 1.
+  - **Another `pointShadowSize` makes the array with exactly the cubes this frame needs;** the same size only grows.
+  - **`shadowMaps` counts a cube as one map,** and `castersDrawn` counts each face's draws.
+  - **The rules:** a moved light writes the view and its 6 face records, 2,560 + 384 bytes, and encodes nothing. A
+    turned camera writes no face record: the view, and the sun's record when its fit changes.
+  - **Memory, not in the plan:** an array of 16 cubes takes 100 MB at 512 and 1.6 GB at 2048. On WARP that is the
+    process's own memory.
+- **Tests,** all passing on WARP and the RTX 5050:
+  - `render_cube_fit` (no GPU): the corners inside the +Z face, the axes, k and near on both sides of the switch, a
+    light straight above, and the faces' matrices against WebGPU's cube lookup.
+  - `render_cube_faces`, `_small`, `_far`, `_graze`, `_above` and `_room`, as the plan's table, against rays in C++.
+    `cube_far` stands the part on a plate of 60 mm, since texels of 0.39 mm leave no deep point on 20 mm, and
+    `cube_graze` adds a low wall, so that deep shadow points exist at 14° to 3°. The lowest angle judged is 0.36°.
+  - `render_rules_lights`: 4a's rows with two casting lights, plus a light moved, `pointShadowSize` changed, and an
+    object left out of shadows and let cast again.
+  - `scene_shadows_off`: through `forgedcc::render`, a point light's and the sun's shadow there, gone with
+    `castShadows` off, gone with the box left out (which is still drawn), and back after undo.
+  - `renderkit_object_shadows`: the attachment in a bare Runtime, made only to leave an object out, saved, loaded,
+    copied, undone and redone.
+  - `forgedcc_smoke` checks `shadowedLights` is 0 for the box under the settings' lights.
+- **Pictures:** `forgedcc_render_dump`'s 62 files against 4a's. On WARP all 62 are the same. On the RTX 5050, 61 are,
+  the four sun's maps among them; `scene_display.png` differs in 2 pixels by one level. That scene's point light
+  "Bulb" casts now; at EV100 15 its light is a thousandth of the sun's.
+- **Pictures for the owner,** in `c:/dev/artifacts`, on the RTX 5050:
+  - `stage4b-small-part_forgedcc_forgedcc-1_2026-12-18.png`: the 20 mm part in millimetres, lit from 0.3 m, with the
+    0.3 mm rib's shadow.
+  - `stage4b-room_forgedcc_forgedcc-1_2026-12-18.png`: the 6 m room with the light in the middle.
+  - `stage4b-six-lights_forgedcc_forgedcc-1_2026-12-18.png`: 300 boxes under 6 colored point lights
+    (`forgedcc_render_dump lights`).
+- **Frame times** (`forgedcc_render_times --lights N`, 512², 4 samples, `--cores 3`, 15 repeats, 3 rounds in rotating
+  order; the median of the rounds' medians of the unchanged frame's render time). Before is master 11be6c5, whose
+  point lights cast nothing; "0 lights" is the settings' sun.
+
+  | | 100 boxes, 0 lights | 100, 1 light | 100, 16 | 1,000, 1 | 1,000, 16 |
+  |---|---|---|---|---|---|
+  | WARP, before | 45.98 ms | 37.97 | 57.54 | 83.98 | 123.45 |
+  | WARP, after | 45.88 | 59.07 | 542.15 | 130.35 | 846.50 |
+  | RTX 5050, before | 5.18 | 4.43 | 4.73 | 8.62 | 8.72 |
+  | RTX 5050, after | 5.34 | 5.51 | 11.04 | 10.82 | 25.32 |
+
+  - The load was 2–28% on the RTX 5050. On WARP it was under 25% for all but 5 of the 30 runs; 2 rounds of 3 agree to
+    within 2% in every column.
+  - **WARP misses the plan's limits:** one light adds 21 ms, not at most 14, and 16 lights take 542 ms, not at most
+    250. Timed apart, with the casters or the taps switched off, 16 lights at 100 boxes spend:
+    - about 250 ms drawing the casters: 4,344 draws into 96 faces, 57 µs a draw. Experiment 3 drew 4,432 in 62 to
+      65 ms. Neither the faces' size (128 or 512) nor the copies of the face records change it.
+    - about 225 ms in the taps, against 141 to 152 ms in experiment 3 with one sample a pixel.
+    - about 30 ms for 96 faces with nothing drawn.
+  - The RTX 5050 stays far under the limits.
+
 ## Stage 5: accumulated frames
 
 ### The frame
