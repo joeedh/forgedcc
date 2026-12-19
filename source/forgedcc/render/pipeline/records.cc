@@ -36,4 +36,50 @@ size_t UniformRecord::write(gpu::Device &device, const void *data)
   return bytes;
 }
 
+UniformRecords::~UniformRecords()
+{
+  destroyBuffer(all_);
+  destroyBuffer(small_);
+}
+
+coredcc::Status UniformRecords::init(gpu::Device &device, const char *label, size_t bytes, uint32_t count)
+{
+  if (bytes == 0 || bytes % 4 != 0 || count == 0) {
+    return coredcc::Status::error(coredcc::StatusCode::InvalidArgument, "uniform records of a size that isn't 4n");
+  }
+  device.pushErrorScopes();
+  WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
+  bd.label = {label, WGPU_STRLEN};
+  bd.size = bytes * count;
+  bd.usage = WGPUBufferUsage(WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
+  all_ = wgpuDeviceCreateBuffer(device.device(), &bd);
+  bd.size = bytes;
+  bd.usage = WGPUBufferUsage(WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+  small_ = wgpuDeviceCreateBuffer(device.device(), &bd);
+  bytes_ = bytes;
+  last_.resize(bytes * count);
+  valid_.resize(count);
+  for (uint32_t i = 0; i < count; i++) {
+    valid_[int(i)] = 0;
+  }
+  return device.popErrorScopes(label);
+}
+
+size_t UniformRecords::set(gpu::Device &device, uint32_t i, const void *data)
+{
+  uint8_t *held = last_.data() + size_t(i) * bytes_;
+  if (valid_[int(i)] != 0 && memcmp(held, data, bytes_) == 0) {
+    return 0;
+  }
+  wgpuQueueWriteBuffer(device.queue(), all_, uint64_t(i) * bytes_, data, bytes_);
+  memcpy(held, data, bytes_);
+  valid_[int(i)] = 1;
+  return bytes_;
+}
+
+void UniformRecords::copyTo(WGPUCommandEncoder encoder, uint32_t i) const
+{
+  wgpuCommandEncoderCopyBufferToBuffer(encoder, all_, uint64_t(i) * bytes_, small_, 0, bytes_);
+}
+
 } // namespace forgedcc::render::pipeline

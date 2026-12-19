@@ -16,13 +16,21 @@
  *   (group 1); an object's `ObjectData.id.y` is where its material's start. Only the `float4`s that changed
  *   are written. The buffer grows by doubling, from one `float4`, as a new buffer with a new generation.
  * - **Lists:** one per material program, its objects in the world's order, with the union of their world
- *   bounds. Its signature covers each item's slot, its mesh's buffers' generation and index count, and the
- *   object and values buffers' generations. When the signature changes, so does the version, and the list's bundles
- *   are re-encoded. A bundle therefore never draws from a buffer that was destroyed or replaced.
+ *   bounds, for the prepass and the main pass. Its signature covers each item's slot, its mesh's buffers'
+ *   generation and index count, and the object and values buffers' generations. When the signature changes, so does
+ *   the version, and the list's bundles are re-encoded. A bundle therefore never draws from a buffer that was
+ *   destroyed or replaced.
+ * - **Groups of casters** (stage 4a), for the shadow maps only, ignore materials: their members follow
+ *   lights/cast_groups.h, by id, and their bounds are worked out on every sync. A group's signature covers each
+ *   item's slot, its mesh's generation and index count, and the object buffer's generation, not the values'. A group
+ *   whose signature was some group's last frame takes that group's bundles and version; any other gets a new
+ *   version. So moves, reordered objects, new material values, programs and the renderer's view groups encode no
+ *   shadow bundle.
  */
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/render/gpu_data.h"
+#include "forgedcc/render/lights/cast_groups.h"
 #include "forgedcc/render/world.h"
 
 #include "litestl/util/map.h"
@@ -32,8 +40,12 @@
 namespace forgedcc::render {
 
 /** The passes a list is drawn in, each with a render bundle of its own. */
-enum class PassKind : int32_t { Shadow, Prepass, Main, MainMsaa, BackFaces, PrepassFaces };
-constexpr int kPassKinds = 6;
+enum class PassKind : int32_t { Prepass, Main, MainMsaa, BackFaces, PrepassFaces };
+constexpr int kPassKinds = 5;
+
+/** The maps a group of casters is drawn into, each with a pipeline, so a bundle, of its own. Cube is stage 4b's. */
+enum class CastKind : int32_t { Sun, Cube };
+constexpr int kCastKinds = 2;
 
 /** What one sync() wrote. */
 struct SyncCounts {
@@ -83,6 +95,24 @@ public:
     Bundle bundles[kPassKinds];
   };
 
+  /** A caster in a group: its RenderObject::id, its slot and its mesh. */
+  struct CastItem {
+    uint32_t id = 0;
+    uint32_t slot = 0;
+    uint64_t mesh = 0;
+  };
+
+  /** Up to kCastGroupSize casters, drawn by one bundle a map kind. */
+  struct CastGroup {
+    litestl::util::Vector<CastItem> items;
+    /** World bounds, worked out on every sync. */
+    Bounds3d bounds;
+    uint64_t version = 0;
+    uint64_t signature = 0;
+    /** By CastKind; each made when it is first drawn. */
+    Bundle bundles[kCastKinds];
+  };
+
   explicit RenderCache(gpu::Device &device) : device_(device) {}
   /** Destroys every buffer and releases every bundle. */
   ~RenderCache();
@@ -109,6 +139,11 @@ public:
   litestl::util::Vector<DrawList> &lists()
   {
     return lists_;
+  }
+  /** The groups of casters after sync(), for the shadow passes. */
+  litestl::util::Vector<CastGroup> &castGroups()
+  {
+    return castGroups_;
   }
   /** Group 1: the material values. Replaced when the buffer grows. */
   WGPUBindGroup valuesGroup() const
@@ -138,7 +173,10 @@ private:
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                               SyncCounts *counts);
   coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);
+  /* The drawn objects' world bounds, by the world's object index; empty for one that isn't drawn. */
+  void syncBounds(const RenderWorld &world);
   void syncLists(const RenderWorld &world, std::span<const uint32_t> programs);
+  void syncCasts(const RenderWorld &world);
 
   gpu::Device &device_;
   litestl::util::Vector<MeshBuffers> meshes_;
@@ -165,6 +203,11 @@ private:
   uint64_t valuesGeneration_ = 0;
 
   litestl::util::Vector<DrawList> lists_;
+  litestl::util::Vector<Bounds3d> objectBounds_;
+  /* The casters' groups by id (lights/cast_groups.h), and the same with slots, meshes and bundles. */
+  litestl::util::Vector<CastMembers> castMembers_;
+  litestl::util::Vector<CastGroup> castGroups_;
+  uint64_t nextCastVersion_ = 1;
   uint64_t bytesUploaded_ = 0;
 };
 

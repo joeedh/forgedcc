@@ -191,7 +191,12 @@ struct FrameCounts {
   uint32_t lists = 0;
   /** Lists the main pass left out, as outside the view. */
   uint32_t listsCulled = 0;
+  /** The prepass's, the main pass's and the shadow maps' bundles. */
   uint32_t bundlesEncoded = 0;
+  /** The cache's groups of casters (stage 4a), the casters drawn times the maps that drew them, and the maps. */
+  uint32_t castGroups = 0;
+  uint32_t castersDrawn = 0;
+  uint32_t shadowMaps = 0;
   /** Material programs drawn with the fixed material instead: not made yet, or failed. */
   uint32_t programsPending = 0;
   uint32_t programsFailed = 0;
@@ -336,6 +341,12 @@ private:
   uint32_t drawLists(WGPURenderPassEncoder pass, RenderCache &cache, PassKind kind, const ViewMatrices &cull,
                      FrameOutputs *out);
   WGPURenderBundle encodeBundle(RenderCache &cache, const RenderCache::DrawList &list, PassKind kind, int pipeline);
+  /** The same for the groups of casters, into a map of @p kind (stage 4a): one left out only when its bounds are
+   * wholly outside one side of @p cull's box. */
+  void drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKind kind, const ViewMatrices &cull,
+                 FrameOutputs *out);
+  WGPURenderBundle encodeCastBundle(RenderCache &cache, const RenderCache::CastGroup &group, CastKind kind,
+                                    int pipeline);
   /* Material programs (programs.cc). */
   /**
    * Each of @p world's shaders' program id, adding an entry for a text not seen before without compiling it, and
@@ -361,7 +372,7 @@ private:
   gpu::FixedLayout mainLayout_, postLayout_, postMarkedLayout_, lutLayout_, aoLayout_, aoBlurLayout_;
   gpu::PipelineSet pipelines_;
   gpu::ReadbackRing ring_;
-  int shadowPipeline_ = -1, prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
+  int prepassPipeline_ = -1, mainPipeline_ = -1, skyPipeline_ = -1, postPipeline_ = -1;
   int mainMsaaPipeline_ = -1, skyMsaaPipeline_ = -1, backFacePipeline_ = -1, postMarkedPipeline_ = -1;
   int prepassFacesPipeline_ = -1;
   int aoPipeline_ = -1, aoBlurPipeline_ = -1;
@@ -372,7 +383,7 @@ private:
   gpu::FixedLayout castLayout_;
   WGPUShaderModule castModule_ = nullptr;
   int sunCastPipeline_ = -1;
-  pipeline::UniformRecord sunCast_;
+  pipeline::UniformRecords sunCasts_;
   WGPUBindGroup sunCastGroup_ = nullptr;
   WGPUShaderModule linesModule_ = nullptr, postLinesModule_ = nullptr, sharpenModule_ = nullptr;
   pipeline::UniformRecord lines_;
@@ -407,7 +418,7 @@ private:
   uint32_t sessionModules_ = 0, sessions_ = 0, modulesMade_ = 0;
   /* Bumped whenever the view's bind groups are made again: bundles bind them. */
   uint64_t viewGeneration_ = 0;
-  pipeline::UniformRecord view_, sunView_, post_;
+  pipeline::UniformRecord view_, post_;
   EnvironmentLighting environment_;
   WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, postMarkedModule_ = nullptr, iblModule_ = nullptr;
   WGPUShaderModule aoModule_ = nullptr, aoBlurModule_ = nullptr;
@@ -423,8 +434,9 @@ private:
   WGPUTexture aoTexture_ = nullptr, noAo_ = nullptr;
   WGPUTextureView aoView_ = nullptr, noAoView_ = nullptr;
   uint32_t aoTextureWidth_ = 0, aoTextureHeight_ = 0, aoWidth_ = 0, aoHeight_ = 0;
-  /* Group 0 for the camera's passes, and for the shadow pass; remade when the map, the cubes or AO's texture change. */
-  WGPUBindGroup viewGroup_ = nullptr, shadowViewGroup_ = nullptr;
+  /* Group 0 for the camera's passes; remade when the map, the cubes or AO's texture change. The shadow pass has its
+   * own layout (sunCastGroup_), so it doesn't use it. */
+  WGPUBindGroup viewGroup_ = nullptr;
   bool viewGroupsStale_ = true;
   /* The frame's passes and targets, checked at init, and each target's texture usage. */
   litestl::util::Vector<pipeline::PassDesc> passes_;

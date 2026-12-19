@@ -1,4 +1,5 @@
-/* The pass `sun_shadow`: the casters from the sun into its map (renderer.h), through cast.slang (stage 4a). */
+/* The pass `sun_shadow`: the groups of casters from the sun into its map (renderer.h), through cast.slang and a layout
+ * of its own (stage 4a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
 #include "forgedcc/render/renderer.h"
 
 #include "forgedcc/render/formats.h"
@@ -22,19 +23,20 @@ Status Renderer::initCast()
     s = compileForLayout(device_, compiler_, "cast", {"castVertex"}, castLayout_, &castModule_);
   }
   if (s.ok()) {
-    s = sunCast_.init(device_, "sun casters", sizeof(GpuCast));
+    s = sunCasts_.init(device_, "sun casters", sizeof(GpuCast), 1);
   }
   if (!s.ok()) {
     return s;
   }
   device_.pushErrorScopes();
-  sunCastGroup_ = makeGroup(device_, "sun casters", castLayout_.group(0), {bufferEntry(0, sunCast_.buffer())});
+  sunCastGroup_ = makeGroup(device_, "sun casters", castLayout_.group(0), {bufferEntry(0, sunCasts_.buffer())});
   return device_.popErrorScopes("the sun casters' group");
 }
 
 void Renderer::encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc)
 {
   Renderer &r = c.renderer;
+  r.sunCasts_.copyTo(enc, 0);
   WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
   depth.view = r.shadowMapView_;
   depth.depthLoadOp = WGPULoadOp_Clear;
@@ -44,7 +46,8 @@ void Renderer::encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   rp.label = {"shadow", WGPU_STRLEN};
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  r.drawLists(pass, c.cache, PassKind::Shadow, c.sun, c.out);
+  r.drawCasts(pass, c.cache, CastKind::Sun, c.sun, c.out);
+  c.out->counts.shadowMaps++;
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);
 }
