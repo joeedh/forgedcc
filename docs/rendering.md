@@ -189,7 +189,9 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
   front of another. The nearer of two surfaces takes the line, so lines don't double. They need face numbers, which
   outlines turn on for themselves.
   - `outline.strength`, from 0 to 1: 1 is black.
-  - `outline.width`, in pixels at a picture height of 512, scaled with the height: from 0.25 to 8.
+  - `outline.width`, in pixels at a picture height of 512, scaled with the height: from 0.25 to 8. So 8 is 32 pixels at
+    a height of 2048 (`lines_width`). Wide lines cost: at 2048² with both widths at 8, outlines and cavity take about
+    7.5 ms on the RTX 5050 and 2.7 s on WARP.
   - `outline.smoothAngle`, in radians from 0 to π/2: between faces that meet at less, the line fades, and is gone at
     half of it. The default (0.35, 20°) leaves the facets of a cylinder of 64 sides without lines, and keeps them at
     its rims and its silhouette (`lines_smooth`).
