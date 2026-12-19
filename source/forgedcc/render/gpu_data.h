@@ -29,7 +29,8 @@ struct GpuLight {
   float up[4];
   /** The cube's matrix M by rows (lights/cube_shadow.h); w: near, 2 / (N k), 1 / (N k). */
   float toShadow[3][4];
-  /** The cube's origin, the light's centre or the sample's point, relative to the camera's origin; w: 2 / N, a texel's width on a face at distance 1. */
+  /** The cube's origin, the light's centre or the sample's point, relative to the camera's origin; w: 2 / N, a texel's
+   * width on a face at distance 1. */
   float shadowOrigin[4];
 };
 static_assert(sizeof(GpuLight) == 128, "GpuLight must match LightData in frame.slang");

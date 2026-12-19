@@ -41,7 +41,8 @@ void Renderer::encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc)
     c.out->counts.listsCulled = culled;
   }
   /* The background, after the bundles (which leave the pass's state unset). */
-  wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(count > 1 ? r.skySeparatePipeline_ : msaa ? r.skyMsaaPipeline_ : r.skyPipeline_));
+  const int sky = count > 1 ? r.skySeparatePipeline_ : msaa ? r.skyMsaaPipeline_ : r.skyPipeline_;
+  wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(sky));
   wgpuRenderPassEncoderSetBindGroup(pass, 0, r.viewGroup_, 0, nullptr);
   if (c.cache.valuesGroup() != nullptr) {
     wgpuRenderPassEncoderSetBindGroup(pass, 1, c.cache.valuesGroup(), 0, nullptr);

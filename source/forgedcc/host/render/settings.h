@@ -155,7 +155,8 @@ struct RenderSettings {
   /**
    * Samples averaged into the picture (stage 5), from 1 to 4096: each moves the picture by less than a pixel and
    * turns AO's directions, which smooths edges, lines and AO. It replaces `samples`, and costs about one frame a
-   * sample. Ids, depth, normals and face numbers are the same for any value. 1 is the ordinary frame.
+   * sample. The shadows of lights with a size, and of a sun with an angle, are soft only with it (stage 6c). Ids, depth,
+   * normals and face numbers are the same for any value. 1 is the ordinary frame.
    */
   int32_t accumulate = 1;
   /** A point light's shadow cube has faces this many texels square, from 128 to 2048. Larger is sharper and slower;
