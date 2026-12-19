@@ -14,7 +14,20 @@ import {Session, type Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
 
-import {addon, gpu, hostOf, ok, open, renderer, rendered, settings, shaders, sheetRenderer, values} from './support.ts'
+import {
+  addon,
+  comparer,
+  gpu,
+  hostOf,
+  ok,
+  open,
+  renderer,
+  rendered,
+  settings,
+  shaders,
+  sheetRenderer,
+  values,
+} from './support.ts'
 
 test('one image: coredcc and forgedcc bindings in one addon', () => {
   assert.equal(addon.kind, 'napi')
@@ -165,6 +178,45 @@ test('render: materials from commands; a color edit writes one object', {skip: g
   const keep = process.env.FORGEDCC_RENDER_OUT
   if (keep) copyFileSync(s.displayPath, join(keep, 'render-materials.png'))
   rmSync(dir, {recursive: true, force: true})
+})
+
+/* Stage 3c of docs/plans/2026-12-17-renderer-pipeline-implementation.md: compareRenders from a script. A color edit
+ * changes no pixel's geometry, only its color; hiding a box changes its pixels and names only it. */
+test('render: comparing two renders of one document', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const host = hostOf(ctx)
+  ok(fd.addBoxAt(host, 'a', 1, 0, 0, 0))
+  ok(fd.addBoxAt(host, 'b', 1, 3, 0, 0)) // apart, so that neither hides the other
+  const red = cdcc.invoke(ctx, "render.material.new(name='Red' baseColor=(0.8, 0.05, 0.05))").material as cdcc.Ref
+  const a = cdcc.get(ctx, 'scene.objects[0]') as cdcc.Ref
+  cdcc.invoke(ctx, `render.material.assign(target='${a.text}' material='${red.text}')`)
+  using s = settings(160, 120)
+  s.depth = s.normals = true
+  using first = rendered(renderer()(host, s))
+  ok(s.useCameraOf(first))
+
+  cdcc.set(ctx, 'materials["Red"].baseColor', [0.1, 0.2, 0.9])
+  using recolored = rendered(renderer()(host, s))
+  using color = comparer()(first, recolored)
+  assert.ok(color.status.ok(), color.status.message())
+  assert.ok(color.same && color.changedPixels === 0 && color.shadedPixels > 0 && color.left === -1)
+  assert.deepEqual(Array.from(color.objects()), [])
+
+  s.hide(first.objectOf(2))
+  using hidden = rendered(renderer()(host, s))
+  using d = comparer()(first, hidden)
+  assert.ok(d.status.ok() && !d.same && d.changedPixels > 0 && d.left <= d.right && d.top <= d.bottom)
+  assert.deepEqual(Array.from(d.objects()), [first.objectOf(2)])
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-compare-'))
+  ok(d.writePicture(join(dir, 'difference.png')))
+  assert.ok(statSync(join(dir, 'difference.png')).size > 0)
+  rmSync(dir, {recursive: true, force: true})
+
+  s.depth = false
+  using flat = rendered(renderer()(host, s))
+  using refused = comparer()(first, flat)
+  assert.equal(refused.status.message(), 'The second render has no depth. Set `depth = true`.')
 })
 
 /* C3 step 6 (docs/plans/2026-12-03-c3-neutral-blocks.md): a scene made with the kit's commands, from materials to
