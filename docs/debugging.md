@@ -219,3 +219,12 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   `git checkout -- f` or a copy that doesn't keep times (`cp` in Git Bash without `-p`), then rebuild.
 - **How to spot it next time:** a rebuild that relinks nothing right after a restore, and a test failing exactly as
   the broken version did. Look for the broken code's output in the test's lines.
+
+### `area_light` finds the diffuse light 8% off at grazing angles on a smooth floor, and only there
+- **Symptom:** while stage 6b's test was written, the diffuse light was 8% too low at 3 of 680 points, all at roughness 0.05
+  and NoV near 0.2, where the light's mirror image covers the pixel. Everywhere else it was within 5%.
+- **Cause:** the test, not the shader. Diffuse light is the difference of two pictures, a white floor and a black one, read
+  as half floats. Under a bright highlight (30) a half float's step is 0.016, and the diffuse light there is 0.2.
+- **Fix:** the test allows one step of the larger value (`test_area.cc`).
+- **How to spot it next time:** errors only where a large value is subtracted. Compare the error with the half float's
+  step, value / 1024.
