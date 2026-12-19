@@ -18,7 +18,7 @@
  *   is the same, and a move of 1/8 of a footprint along its normal changes its pixels.
  * - scene_compare_edges: made-up results, without a GPU. A face's edge moved by 1 pixel at the same depth is the same
  *   (another triangulation's snapped vertices do that); moved by 2 pixels, or by 1 with the depth 1/16 of a footprint
- *   off, it is a change; a face renamed is a change at every one of its pixels.
+ *   off, it is a change; a face renamed is a change at every one of its pixels, and so are normals tilted on one face.
  * - scene_compare_refused: a failed render, a sheet, other sizes, ids, depth or normals missing, and faces in one
  *   result only are refused, each with its own message. */
 #include "doc_solids.h"
@@ -600,7 +600,14 @@ void testCompareEdges()
   }
   const RenderDifference d = forgedcc::compareRenders(before, deeper);
   printf("the edge moved 1 pixel, its depth by 1/16 of a footprint: %d changed (expected 8)\n", int(d.changedPixels));
-  CHECK(right == 4 && d.changedPixels == 8);
+  /* Only the normals of column 3 tilted, on the same face at the same depth: a change. */
+  RenderResult tilted = madeUp(8, "B");
+  for (int y = 0; y < 8; y++) {
+    tilted.normalPixels[(y * 16 + 3) * 3 + 1] = 0.01f;
+  }
+  const RenderDifference t = forgedcc::compareRenders(before, tilted);
+  printf("the normals of one column tilted: %d changed (expected 8)\n", int(t.changedPixels));
+  CHECK(right == 4 && d.changedPixels == 8 && t.changedPixels == 8);
 }
 
 void testCompareRefused()
