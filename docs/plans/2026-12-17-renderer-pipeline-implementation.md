@@ -1038,6 +1038,7 @@ and B3 came first, each before the part it decides; neither went against the pla
     values the open faces were 212 of 255 and the floor by the pocket's far wall 201; with 0.7 and 0.6 they are 216
     and 201, so AO shows a third more, and the faces facing the camera stay under white. 1.0 and 1.0 clipped them to
     255.
+    The owner accepted these values (2026-12-18).
   - `studio` sets `sharpen.strength` to 0.3, as "light sharpening".
   - `forgedcc_render_times` gained `--faces`, `--outline`, `--cavity`, `--sharpen`, `--preset`, `--part` (the design's
     part from the prototype's camera) and `--png`.
