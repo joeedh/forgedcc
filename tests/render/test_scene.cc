@@ -19,6 +19,7 @@
  * - faces, preset: test_scene_inspect.cc (stage 3b).
  * - compare_*: test_scene_compare.cc (stage 3c).
  * - shadows_off: test_scene_shadows.cc (stage 4b).
+ * - lights_v1: test_scene_lights.cc (stage 6a).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -588,12 +589,15 @@ int main(int argc, char **argv)
   else if (strcmp(which, "shadows_off") == 0) {
     sceneTests::testShadowsOff();
   }
+  else if (strcmp(which, "lights_v1") == 0) {
+    sceneTests::testLightsV1();
+  }
   else if (strcmp(which, "preset") == 0) {
     sceneTests::testPreset();
   }
   else {
-    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset|shadows_off "
-           "warp|hardware\n");
+    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset|shadows_off|"
+           "lights_v1 warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

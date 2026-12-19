@@ -55,27 +55,31 @@ Status set(Context &ctx, const char *light, const char *member, const PropValue 
 
 } // namespace
 
-Status addLights(Context &ctx)
+Status addLights(Context &ctx, bool memberNames)
 {
+  /* `intensity` as scripts set it before stage 6a, or each kind's own member. */
+  const char *lux = memberNames ? "illuminance" : "intensity";
+  const char *candela = memberNames ? "luminousIntensity" : "intensity";
+  const char *nits = memberNames ? "luminance" : "intensity";
   CDCC_TRY(coredcc::invoke(ctx, "render.light.newObject(name='Sun' kind='sun' location=(3.0, -4.0, 6.0))").status());
   CDCC_TRY(lookAt(ctx, "Sun", 0.0, 0.0, 0.0));
-  CDCC_TRY(set(ctx, "Sun", "intensity", PropValue::ofFloat(50000.0)));
+  CDCC_TRY(set(ctx, "Sun", lux, PropValue::ofFloat(50000.0)));
   CDCC_TRY(set(ctx, "Sun", "color", PropValue::ofVec3(1.0, 0.95, 0.9)));
 
   CDCC_TRY(coredcc::invoke(ctx, "render.light.newObject(name='Bulb' kind='point' location=(1.5, -2.0, 2.5))").status());
-  CDCC_TRY(set(ctx, "Bulb", "intensity", PropValue::ofFloat(140.0)));
+  CDCC_TRY(set(ctx, "Bulb", candela, PropValue::ofFloat(140.0)));
 
   CDCC_TRY(coredcc::invoke(ctx, "render.light.newObject(name='Lamp' kind='point' location=(-2.0, 1.0, 2.0))").status());
-  CDCC_TRY(set(ctx, "Lamp", "intensity", PropValue::ofFloat(300.0)));
+  CDCC_TRY(set(ctx, "Lamp", candela, PropValue::ofFloat(300.0)));
   CDCC_TRY(set(ctx, "Lamp", "color", PropValue::ofVec3(1.0, 0.8, 0.6)));
   CDCC_TRY(set(ctx, "Lamp", "castShadows", PropValue::ofBool(false)));
 
   CDCC_TRY(coredcc::invoke(ctx, "render.light.newObject(name='Sky' kind='environment')").status());
-  CDCC_TRY(set(ctx, "Sky", "intensity", PropValue::ofFloat(3000.0)));
+  CDCC_TRY(set(ctx, "Sky", nits, PropValue::ofFloat(3000.0)));
   CDCC_TRY(set(ctx, "Sky", "color", PropValue::ofVec3(0.6, 0.7, 1.0)));
 
   CDCC_TRY(coredcc::invoke(ctx, "render.light.newObject(name='Studio' kind='environment')").status());
-  CDCC_TRY(set(ctx, "Studio", "intensity", PropValue::ofFloat(1000.0)));
+  CDCC_TRY(set(ctx, "Studio", nits, PropValue::ofFloat(1000.0)));
   return set(ctx, "Studio", "image", PropValue::ofString("studio.hdr"));
 }
 
@@ -92,7 +96,7 @@ litestl::util::string describe(Context &ctx)
     else {
       const char *kind = l->kind >= 0 && l->kind < 3 ? kinds[l->kind] : "?";
       snprintf(line, sizeof(line), "%s: kind %s, color (%.9g, %.9g, %.9g), intensity %.9g, castShadows %s, image '%s'\n",
-               name, kind, l->color[0], l->color[1], l->color[2], l->intensity, l->castShadows ? "true" : "false",
+               name, kind, l->color[0], l->color[1], l->color[2], renderkit::lightIntensity(*l), l->castShadows ? "true" : "false",
                l->image.c_str());
     }
     text += line;

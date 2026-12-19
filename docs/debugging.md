@@ -208,3 +208,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   both fall from 16 to 64 to 256 samples.
 - **How to spot it next time:** before blaming the shift or the averaging, compute the same coverage on the CPU from the
   sequence alone. If the CPU gives the same worst pixel, the limit is wrong.
+
+### A test still fails after the source was restored from a copy
+- **Symptom:** after a deliberate break of `kits/renderkit/src/light.cc` (to see that stage 6a's tests can fail),
+  the file was put back with PowerShell's `Copy-Item` from a backup and everything rebuilt. The build reported
+  nothing to do for it, and `renderkit_light_v1` and `renderkit_light_alias` still failed as if broken.
+- **Cause:** `Copy-Item` keeps the source file's last-write time. The backup was older than the broken build's
+  object file, so ninja saw the restored file as unchanged and kept the broken object.
+- **Fix:** set the file's time after restoring it (`(Get-Item f).LastWriteTime = Get-Date`), or restore with
+  `git checkout -- f` or a copy that doesn't keep times (`cp` in Git Bash without `-p`), then rebuild.
+- **How to spot it next time:** a rebuild that relinks nothing right after a restore, and a test failing exactly as
+  the broken version did. Look for the broken code's output in the test's lines.

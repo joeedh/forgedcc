@@ -19,8 +19,11 @@ namespace lights_v1 {
  * - `Sky`, an environment of 3,000 nits, bluish;
  * - `Studio`, an environment of 1,000 nits with the image path `studio.hdr`. A renderer draws only the first
  *   environment, so it is left out with a warning.
+ *
+ * Each value is set through `intensity`, as the saved documents' were, or with @p memberNames through the member for
+ * the light's kind (illuminance, luminousIntensity, luminance), which stage 6a added.
  */
-coredcc::Status addLights(coredcc::Context &ctx);
+coredcc::Status addLights(coredcc::Context &ctx, bool memberNames = false);
 
 /** Each light's values as its block holds them, one line each, for the text beside a saved document. */
 litestl::util::string describe(coredcc::Context &ctx);

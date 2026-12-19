@@ -131,6 +131,22 @@ camera was framed, set by `lookFrom`, or the scene's.
 - A hidden object stays in the document and in the renderer's memory, so drawing it again uploads nothing.
 - Naming something that isn't an object in the scene is an error that names it.
 
+## The scene's lights
+- **Each kind has its own member, in its own unit:**
+
+  | Kind | Member | Unit | Default |
+  |---|---|---|---|
+  | sun | `illuminance` | lux | 100,000 (direct sunlight) |
+  | point | `luminousIntensity` | candela | 1,000 (a 100 W bulb is about 140) |
+  | environment | `luminance` | nits (cd/m²) | 5,000 (a clear sky) |
+
+  Changing a light's `kind` keeps all three, so a sun turned into a point light and back keeps its lux.
+- **`intensity` still works** for reading and writing: `lights["Sun"].intensity` is the member for the light's kind.
+  Undo puts back all three members. The catalog and the property window don't show it; use the members.
+- **Files saved before** (light payload version 1) had one `intensity`; it is read into the member for the light's
+  kind, and the picture is the same. Saved again, a file is version 2, which an older forgedcc keeps as a placeholder
+  and doesn't draw.
+
 ## Shadows
 - **Which lights cast:** the scene's sun and each of its point lights (up to 16), while the light's `castShadows` is
   on, which is the default. The settings' sun casts while `sunShadowed` is on; the settings have no point lights.

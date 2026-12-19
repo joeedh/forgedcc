@@ -4,6 +4,7 @@
 #include "fields.h"
 #include "kit_parts.h"
 
+#include "coredcc/api/change_bus.h"
 #include "coredcc/base/iface/owned.h"
 #include "coredcc/base/iface/registry.h"
 #include "coredcc/command/block_commands.h"
@@ -14,7 +15,9 @@
 #include "litestl/binding/binding.h"
 #include "litestl/util/alloc.h"
 
+#include <cmath>
 #include <cstddef>
+#include <cstring>
 
 namespace renderkit {
 
@@ -25,6 +28,23 @@ namespace {
 
 const TypeId kType = TypeId::of(kLightType);
 const StructId kStruct = StructId::of(kLightStruct);
+/* Version 2 has a member for each kind's unit; version 1 had one `intensity`. */
+constexpr uint32_t kPayloadVersion = 2;
+constexpr const char *kIntensityV1 = "intensity";
+constexpr double kMaxIntensity = 1e12;
+
+float *intensityMember(Light &l)
+{
+  switch (LightKind(l.kind)) {
+    case LightKind::Sun:
+      return &l.illuminance;
+    case LightKind::Environment:
+      return &l.luminance;
+    case LightKind::Point:
+      break;
+  }
+  return &l.luminousIntensity;
+}
 
 PropertyDef kindDef()
 {
@@ -35,8 +55,8 @@ PropertyDef kindDef()
             "Light from every direction, as from the sky, in nits. The object's place doesn't matter.")
       .defaultValue(PropValue::ofEnum(int64_t(LightKind::Point)))
       .uiName("Kind")
-      .description("Sun, point or environment. Changing it keeps the intensity's number, which then means another "
-                   "unit (lux, candela or nits).");
+      .description("Sun, point or environment. Each kind has its own member, in its own unit: illuminance (lux), "
+                   "luminousIntensity (candela) and luminance (nits). Changing the kind keeps all three.");
 }
 
 detail::Fields lightFields()
@@ -51,16 +71,31 @@ detail::Fields lightFields()
                 .uiName("Color")
                 .description("The light's color. Linear."),
             FieldType::Vec3, offsetof(Light, color)});
-  f.append({PropertyDef::floatProp("intensity")
-                .range(0.0, 1e12)
+  f.append({PropertyDef::floatProp("illuminance")
+                .unit(UnitFamily::Illuminance)
+                .range(0.0, kMaxIntensity)
                 .softRange(0.0, 200000.0)
+                .defaultValue(PropValue::ofFloat(100000.0))
+                .uiName("Illuminance")
+                .description("A sun's light, in lux: direct sunlight is about 100 000, an overcast day about 1 000."),
+            FieldType::Float, offsetof(Light, illuminance)});
+  f.append({PropertyDef::floatProp("luminousIntensity")
+                .unit(UnitFamily::LuminousIntensity)
+                .range(0.0, kMaxIntensity)
+                .softRange(0.0, 100000.0)
                 .defaultValue(PropValue::ofFloat(1000.0))
-                .uiName("Intensity")
-                .description("For a sun, in lux: direct sunlight is about 100 000, an overcast day about 1 000. For a "
-                             "point light, in candela: a 100 W bulb is about 140. For an environment, in nits: a clear "
-                             "sky is about 5 000. At the camera's default exposure (EV100 15, daylight), indoor "
-                             "lights look dark."),
-            FieldType::Float, offsetof(Light, intensity)});
+                .uiName("Luminous Intensity")
+                .description("A point light's, in candela: a 100 W bulb is about 140. At the camera's default exposure "
+                             "(EV100 15, daylight), indoor lights look dark."),
+            FieldType::Float, offsetof(Light, luminousIntensity)});
+  f.append({PropertyDef::floatProp("luminance")
+                .unit(UnitFamily::Luminance)
+                .range(0.0, kMaxIntensity)
+                .softRange(0.0, 100000.0)
+                .defaultValue(PropValue::ofFloat(5000.0))
+                .uiName("Luminance")
+                .description("An environment's, in nits (candela a square metre): a clear sky is about 5 000."),
+            FieldType::Float, offsetof(Light, luminance)});
   f.append({PropertyDef::boolProp("castShadows")
                 .defaultValue(PropValue::ofBool(true))
                 .uiName("Cast Shadows")
@@ -106,7 +141,28 @@ struct LightProvider {
     Light *l = litestl::alloc::New<Light>("renderkit::Light");
     in.setData(l);
     detail::readFields(lightFields(), l, in, l->unread);
+    if (in.version() < 2) {
+      takeIntensityV1(*l);
+    }
     return Status();
+  }
+  /* Version 1's `intensity`, which bag() left in `unread`, into the member for the light's kind. A value its def
+   * wouldn't have taken stays where it is, as bag() would have left it. */
+  static void takeIntensityV1(Light &l)
+  {
+    for (int i = 0; i < int(l.unread.size()); i++) {
+      const BlockEntry &e = l.unread[i];
+      if (strcmp(e.name.c_str(), kIntensityV1) != 0 || e.unknownTag != 0) {
+        continue;
+      }
+      const PropValue::Type t = e.value.type();
+      const double v = t == PropValue::Type::Float || t == PropValue::Type::Int ? e.value.asFloat() : -1.0;
+      if (std::isfinite(v) && v >= 0.0 && v <= kMaxIntensity) {
+        *intensityMember(l) = float(v);
+        l.unread.remove_at(i);
+      }
+      return;
+    }
   }
   Status duplicate(const Datablock &src, BlockCopy &out)
   {
@@ -147,7 +203,6 @@ struct NewLightObject {
     const PropertyBag &in = *ctx.inputs();
     Light *light = litestl::alloc::New<Light>("renderkit::Light");
     light->kind = int32_t(in.get("kind")->asEnum());
-    light->intensity = defaultIntensity(LightKind(light->kind));
     Result<BlockHandle> h = l.create(kType, in.get("name")->asString().c_str(), light);
     if (!h.ok()) {
       litestl::alloc::Delete(light);
@@ -189,19 +244,53 @@ struct NewLightObject {
   }
 };
 
+/* `intensity`: version 1's member, kept for scripts. It has no storage: it reads and writes the member for the
+ * light's kind, and its `save` keeps all three, so undo is exact even if the kind changed in between. */
+PropertyDef intensityDef()
+{
+  return PropertyDef::floatProp("intensity")
+      .range(0.0, kMaxIntensity)
+      .softRange(0.0, 200000.0)
+      .defaultValue(PropValue::ofFloat(1000.0))
+      .access(PropAccess::Private)
+      .uiName("Intensity")
+      .description("The member for the light's kind: illuminance for a sun, luminousIntensity for a point light, "
+                   "luminance for an environment. Kept for scripts written before those members.");
+}
+
+ValueAccessor intensityAccessor()
+{
+  ValueAccessor a;
+  a.get = [](const PointerRef &self, Context &) {
+    return PropValue::ofFloat(*intensityMember(*static_cast<Light *>(self.data)));
+  };
+  a.set = [](const PointerRef &self, Context &, const PropValue &v) {
+    *intensityMember(*static_cast<Light *>(self.data)) = float(v.asFloat());
+    return Status();
+  };
+  a.save = [](const PointerRef &self, Context &) {
+    const Light &l = *static_cast<const Light *>(self.data);
+    const float kept[3] = {l.illuminance, l.luminousIntensity, l.luminance};
+    ValueAccessor::Stored stored;
+    stored.restore = [illuminance = kept[0], luminousIntensity = kept[1], luminance = kept[2]](const PointerRef &at,
+                                                                                               Context &) {
+      Light &to = *static_cast<Light *>(at.data);
+      to.illuminance = illuminance;
+      to.luminousIntensity = luminousIntensity;
+      to.luminance = luminance;
+      return Status();
+    };
+    stored.bytes = sizeof(kept);
+    return stored;
+  };
+  return a;
+}
+
 } // namespace
 
-float defaultIntensity(LightKind kind)
+float lightIntensity(const Light &light)
 {
-  switch (kind) {
-    case LightKind::Sun:
-      return 100000.0f;
-    case LightKind::Environment:
-      return 5000.0f;
-    case LightKind::Point:
-      break;
-  }
-  return 1000.0f;
+  return *intensityMember(const_cast<Light &>(light));
 }
 
 const Light *lightOf(const Library &lib, BlockHandle h)
@@ -224,7 +313,7 @@ Status registerLight(Runtime &rt)
   info.name = kLightType;
   info.client = ClientId::of(kClient);
   info.dataStruct = kStruct;
-  info.payloadVersion = 1;
+  info.payloadVersion = kPayloadVersion;
   info.storage = BlockStorage::Payload;
   CDCC_TRY(rt.ext<BlockTypeRegistry>().add(info, std::move(p).value()).status());
 
@@ -234,11 +323,25 @@ Status registerLight(Runtime &rt)
       .description("A sun, a point light or the environment's light. Its object places it.");
   CDCC_TRY(addNameMember(s));
   const Fields fields = lightFields();
-  s.addField(fields[0].def, &Light::kind);
-  s.addField(fields[1].def, &Light::color);
-  s.addField(fields[2].def, &Light::intensity);
-  s.addField(fields[3].def, &Light::castShadows);
-  s.addField(fields[4].def, &Light::image);
+  auto def = [&](const char *name) -> const PropertyDef & {
+    for (const Field &f : fields) {
+      if (strcmp(f.def.apiName().c_str(), name) == 0) {
+        return f.def;
+      }
+    }
+    CDCC_CHECK(false, "renderkit: a light field");
+    return fields[0].def;
+  };
+  /* A write to any of these changes what `intensity` or the kind's member reads: watchers of either hear it. */
+  auto wholeBlock = [](const PointerRef &self, Context &ctx) { ctx.runtime().ext<ChangeBus>().notify(self.owner); };
+  s.addField(def("kind"), &Light::kind).update(wholeBlock);
+  s.addField(def("color"), &Light::color);
+  s.addField(def("illuminance"), &Light::illuminance).update(wholeBlock);
+  s.addField(def("luminousIntensity"), &Light::luminousIntensity).update(wholeBlock);
+  s.addField(def("luminance"), &Light::luminance).update(wholeBlock);
+  s.add(intensityDef(), intensityAccessor()).update(wholeBlock);
+  s.addField(def("castShadows"), &Light::castShadows);
+  s.addField(def("image"), &Light::image);
   CDCC_TRY(rt.ext<ApiRegistry>().add(std::move(s)).status());
 
   CommandDef cmd(kNewLightObjectCommand);
