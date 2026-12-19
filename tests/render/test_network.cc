@@ -8,6 +8,7 @@
  * - kept: no GPU. A network kept between extracts (N7): unchanged or a node moved, it is neither flattened nor
  *   compiled; a value gives new values for the same text; a link gives new text.
  * - equal: a material and its network (newNetwork) draw the same pixels, with emission at an EV100 other than 15.
+ * - soft: the same with a panel's soft shadow (stage 6c).
  * - clamped: a network's out-of-range values draw as the fixed material's clamped ones.
  * - casts: a color into Metallic and a number into Base Color, through the root's interface, converted on the GPU.
  * - group: Principled inside a node group, its Roughness set on the group node.
@@ -462,6 +463,32 @@ void testEqual()
   CHECK(compare(net, fixed, framed(96, 96)) == 0);
 }
 
+/* Soft shadows use an entry point of their own (stage 6c): a network's is the fixed material's. */
+void testSoft()
+{
+  const char *red = "render.material.new(name='M' baseColor=(0.9, 0.3, 0.1) metallic=0.3 roughness=0.35)";
+  const char *lamp = "render.light.newObject(name='Lamp' kind='area' location=(0.5, -0.5, 4.0))";
+  Host net, fixed;
+  for (Host *h : {&net, &fixed}) {
+    if (!boxWith(*h, "box", 0.0, red, "M") || !checkOk(coredcc::invoke(h->context(), lamp).status(), lamp) ||
+        !checkOk(coredcc::setValueUndo(h->context(), "lights[\"Lamp\"].luminousIntensity", PropValue::ofFloat(1e6)),
+                 "the lamp's candela"))
+    {
+      return;
+    }
+  }
+  if (newNetwork(net, "M") == nullptr) {
+    return;
+  }
+  RenderSettings s = framed(96, 96);
+  const RenderResult sharp = renderDocument(fixed, s);
+  s.accumulate = 8;
+  const RenderResult soft = renderDocument(fixed, s);
+  CHECK(sharp.displayPixels.size() == soft.displayPixels.size() && soft.displayPixels.size() > 0 &&
+        memcmp(sharp.displayPixels.data(), soft.displayPixels.data(), soft.displayPixels.size() * 4) != 0);
+  CHECK(compare(net, fixed, s) == 0);
+}
+
 void testClamped()
 {
   Host net, fixed;
@@ -676,6 +703,9 @@ int main(int argc, char **argv)
   if (strcmp(which, "equal") == 0) {
     testEqual();
   }
+  else if (strcmp(which, "soft") == 0) {
+    testSoft();
+  }
   else if (strcmp(which, "clamped") == 0) {
     testClamped();
   }
@@ -694,7 +724,7 @@ int main(int argc, char **argv)
   else {
     const int nodeFailures = runNodeCase(which, hardware);
     if (nodeFailures < 0) {
-      printf("usage: forgedcc_network_tests compile|kept | equal|clamped|casts|group|black|versions|nodes_* warp|hardware\n");
+      printf("usage: forgedcc_network_tests compile|kept | equal|soft|clamped|casts|group|black|versions|nodes_* warp|hardware\n");
       return 1;
     }
     failures += nodeFailures;

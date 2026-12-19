@@ -153,7 +153,7 @@ if(FORGEDCC_GPU)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
       compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
-      compare_edges compare_refused shadows_off lights_v1 lights_v2 area_units area_scale area_left_out)
+      compare_edges compare_refused shadows_off lights_v1 lights_v2 area_units area_scale area_left_out area_soft)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
@@ -181,7 +181,7 @@ if(FORGEDCC_GPU)
   forgedcc_add_test(NAME network_compile COMMAND forgedcc_network_tests compile)
   forgedcc_add_test(NAME network_kept COMMAND forgedcc_network_tests kept)
   set_tests_properties(network_compile network_kept PROPERTIES LABELS render TIMEOUT 60)
-  foreach(_case equal clamped casts group black versions nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
+  foreach(_case equal soft clamped casts group black versions nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
     nodes_noise nodes_values nodes_mix)
     forgedcc_add_test(NAME network_${_case} COMMAND forgedcc_network_tests ${_case} warp)
     forgedcc_add_test(NAME network_${_case}_hw COMMAND forgedcc_network_tests ${_case} hardware)
