@@ -493,8 +493,10 @@ void addRenderBindings(litestl::binding::BindingManager *mgr)
   mgr->add(litestl::binding::Bind<RenderSharpenSettings>());
   mgr->add(litestl::binding::Bind<RenderSettings>());
   mgr->add(litestl::binding::Bind<RenderResult>());
+  mgr->add(litestl::binding::Bind<RenderDifference>());
   BIND_FUNCTION(mgr, "forgedcc::render", forgedcc::renderDocument, MARGS("h", "settings"));
   BIND_FUNCTION(mgr, "forgedcc::renderSheet", forgedcc::renderSheet, MARGS("h", "settings", "views"));
+  BIND_FUNCTION(mgr, "forgedcc::compareRenders", forgedcc::compareRenders, MARGS("before", "after"));
 }
 
 } // namespace forgedcc

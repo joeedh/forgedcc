@@ -16,9 +16,10 @@
  *   picture (RenderSettings::picture), only the prepass runs, when ids, depth or normals are asked for.
  *
  * The settings are in host/render/settings.h, the result in host/render/result.h, and the render itself in
- * host/render/document.cc.
+ * host/render/document.cc. `forgedcc::compareRenders`, what changed between two results, is in host/render/compare.h.
  */
 
+#include "forgedcc/host/render/compare.h"
 #include "forgedcc/host/render/result.h"
 #include "forgedcc/host/render/settings.h"
 

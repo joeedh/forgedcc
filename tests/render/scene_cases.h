@@ -1,7 +1,7 @@
 #pragma once
 
 /* What forgedcc_scene_tests' files share: test_scene.cc has main and the checks; the stage 3b cases are in
- * test_scene_inspect.cc. */
+ * test_scene_inspect.cc, and stage 3c's in test_scene_compare.cc. */
 
 #include "coredcc/base/status.h"
 
@@ -15,5 +15,12 @@ bool check(bool ok, const char *what);
 /** scene_faces and scene_preset (test_scene_inspect.cc). */
 void testFaces();
 void testPreset();
+/** scene_compare_* (test_scene_compare.cc, stage 3c). */
+void testCompareMoved();
+void testCompareSame();
+void testCompareTriangulation();
+void testCompareRefused();
+/** compare_tolerance, run by hand. */
+void testCompareTolerance();
 
 } // namespace sceneTests

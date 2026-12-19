@@ -1151,6 +1151,43 @@ and B3 came first, each before the part it decides; neither went against the pla
   triangulated another way is `same`.
 - **Docs:** `docs/rendering.md` gains "Comparing two renders"; `CLAUDE.md`'s line on `host/render/` gains `compare`.
 
+### Found while building (2026-12-18): the depth tolerance does not hold
+- **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
+  stage, this one included.
+- **How it was measured:** `forgedcc_scene_tests compare_tolerance <adapter>`, run by hand. It draws the L of
+  `tests/render/doc_solids.h`, then splits an edge of its end face in the middle by an edit (`test.splitEdge`), which
+  triangulates the faces again on the same surface. It does this from three camera heights at three sizes.
+  - Starting a face's loop at another corner did not triangulate it another way: the depths were the same bytes.
+- **The plan's rule fails in 5 of 9 cases.** A relative depth tolerance of 1e-5 reports 42 to 294 changed pixels:
+
+  | Eye height, size | Worst change / depth | Worst change in pixel footprints, along the view | Along the normal | 1e-5 rule |
+  |---|---|---|---|---|
+  | 4.0, 256 × 192 | 2.3e-5 | 1/192 | 1/494 | 125 changed |
+  | 4.0, 512 × 384 | 9.7e-6 | 1/228 | 1/590 | same |
+  | 4.0, 1024 × 768 | 7.4e-6 | 1/149 | 1/384 | same |
+  | 2.5, 256 × 192 | 3.2e-5 | 1/140 | 1/347 | 93 changed |
+  | 2.5, 512 × 384 | 1.7e-5 | 1/130 | 1/601 | 106 changed |
+  | 2.5, 1024 × 768 | 1.4e-5 | 1/80 | 1/389 | 292 changed |
+  | 2.1, 256 × 192 | 4.2e-5 | 1/106 | 1/671 | 42 changed |
+  | 2.1, 512 × 384 | 2.9e-5 | 1/76 | 1/476 | 159 changed |
+  | 2.1, 1024 × 768 | 4.3e-6 | 1/256 | 1/1604 | same |
+
+  - The table is WARP's. The RTX 5050's is within a few percent of it.
+  - A pixel's footprint is its width in the world at its depth.
+  - The change follows the pixel's size, not the depth. That points at the rasterizer (D3D12 snaps vertices to 1/256
+    of a pixel), though this wasn't proved.
+  - Measured along the surface's normal, it is under 1/346 of a footprint in every case.
+- **Proposed instead (waiting for the owner):** a pixel's depth changed when the point moved along the surface's
+  normal by more than 1/32 of the pixel's footprint.
+  - In numbers: |Δdepth| × |cos θ| > footprint / 32, with θ the angle between the pixel's ray and the normal.
+  - That is a margin of 10 over the worst case measured.
+  - It needs normals in both results, as well as ids and depth.
+  - An edit that moves a surface by less than 1/32 of a pixel would not be seen, which the picture could not show
+    anyway. For the design's part at 512 × 384, a footprint is about 0.5 mm, so a 0.1 mm step is still found.
+- **Also found:** objects are named by their blocks' ids, which differ from document to document. So two documents
+  built the same way differ at every pixel. A comparison is of one document before and after an edit, which is what the
+  design asks for.
+
 ## Stage 4a: groups of casters
 Every later shadow stands on this stage, so its rules are exact.
 
