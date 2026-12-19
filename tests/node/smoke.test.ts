@@ -372,6 +372,20 @@ test('render: a named view, hiding, back faces and a sheet', {skip: gpu}, () => 
   assert.ok(!strong.status.ok() && /from 0 to 1/.test(strong.status.message()))
   s.ao.on = false
 
+  /* Stage 3b: the inspect preset, a face under the middle, and a line setting out of range. */
+  using inspect = settings(96, 64)
+  inspect.frameOn = top.objectOf(1)
+  using preset = inspect.usePreset('inspect')
+  assert.ok(preset.ok() && inspect.outline.on && inspect.faces && inspect.toneMap === 'plain')
+  using inspected = rendered(renderer()(host, inspect))
+  assert.ok(Array.from(inspected.passes()).includes('lines') && inspected.lightsFrom === 'inspection')
+  assert.match(inspected.faceAt(48, 32), /\.faces\["[0-9a-f]{32}"\] : ubertopo\.Face$/)
+  using unknown = inspect.usePreset('bright')
+  assert.equal(unknown.message(), 'There is no preset "bright": use "inspect" or "studio".')
+  inspect.outline.width = 20
+  using wide = renderer()(host, inspect)
+  assert.ok(!wide.status.ok() && /outline.width is 20/.test(wide.status.message()))
+
   s.view = 'side'
   using wrong = renderer()(host, s)
   assert.ok(!wrong.status.ok() && /front, back, left, right, top, bottom or iso/.test(wrong.status.message()))

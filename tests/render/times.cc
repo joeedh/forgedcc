@@ -1,6 +1,7 @@
 /* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
  *
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
+ *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--png PATH]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -10,10 +11,15 @@
  * `--repeat N` then draws the unchanged frame N more times and prints the best and the median of its render and
  * total times. `--cores N` runs the process on the first N cores, so that other work on the machine disturbs it
  * less (docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Rules for every stage"). `--back-faces` draws
- * with back faces marked (stage 2b), and `--ao` with ambient occlusion on, at the automatic radius (stage 3a). */
+ * with back faces marked (stage 2b), and `--ao` with ambient occlusion on, at the automatic radius (stage 3a).
+ * Stage 3b: `--faces`, `--outline`, `--cavity` and `--sharpen` turn those on, and `--preset` applies a preset after the
+ * other settings. `--part` draws the design's 200 mm part (doc_solids.h) instead of the boxes, from the prototype's
+ * camera, the box count then ignored. `--png PATH` writes the picture of one more unchanged frame at the end. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
+
+#include "doc_solids.h"
 
 #include "coredcc/command/set_property.h"
 #include "coredcc/props/value.h"
@@ -24,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #ifdef _WIN32
 #  include <crtdbg.h>
@@ -63,7 +70,8 @@ int main(int argc, char **argv)
 {
   /* The options first, then the positional arguments. */
   int cores = 0, repeat = 0;
-  bool backFaces = false, ao = false;
+  bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false;
+  const char *preset = nullptr, *png = nullptr;
   const char *positional[3] = {nullptr, nullptr, nullptr};
   int count = 0;
   for (int i = 1; i < argc; i++) {
@@ -79,15 +87,37 @@ int main(int argc, char **argv)
     else if (strcmp(argv[i], "--ao") == 0) {
       ao = true;
     }
+    else if (strcmp(argv[i], "--faces") == 0) {
+      faces = true;
+    }
+    else if (strcmp(argv[i], "--outline") == 0) {
+      outline = true;
+    }
+    else if (strcmp(argv[i], "--cavity") == 0) {
+      cavity = true;
+    }
+    else if (strcmp(argv[i], "--sharpen") == 0) {
+      sharpen = true;
+    }
+    else if (strcmp(argv[i], "--part") == 0) {
+      part = true;
+    }
+    else if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc) {
+      preset = argv[++i];
+    }
+    else if (strcmp(argv[i], "--png") == 0 && i + 1 < argc) {
+      png = argv[++i];
+    }
     else if (count < 3) {
       positional[count++] = argv[i];
     }
   }
   if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0) {
-    printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]\n");
+    printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
+           "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--png PATH]\n");
     return 1;
   }
-  const int boxes = atoi(positional[0]);
+  const int boxes = part ? 1 : atoi(positional[0]);
   const int size = positional[2] ? atoi(positional[2]) : 1024;
 #ifdef _WIN32
   _putenv_s("FORGEDCC_ADAPTER", positional[1] ? positional[1] : "warp");
@@ -102,7 +132,8 @@ int main(int argc, char **argv)
   for (int i = 0; i < boxes; i++) {
     char name[32];
     snprintf(name, sizeof(name), "box%d", i);
-    const coredcc::Status s = addBoxAt(host, name, 0.8, double(i % side), double(i / side), 0.0);
+    const coredcc::Status s = part ? rtest::docsolids::addPrism(host, "part", rtest::docsolids::designPart())
+                                   : addBoxAt(host, name, 0.8, double(i % side), double(i / side), 0.0);
     if (!s.ok()) {
       printf("adding %s: %s\n", name, s.toString().c_str());
       return 1;
@@ -123,17 +154,40 @@ int main(int argc, char **argv)
   settings.ids = true;
   settings.backFaces = backFaces ? "marked" : "hidden";
   settings.ao.on = ao;
+  settings.faces = faces;
+  settings.outline.on = outline;
+  settings.cavity.on = cavity;
+  settings.sharpen.on = sharpen;
   settings.lookFrom(eye[0], eye[1], eye[2], (grid.min[0] + grid.max[0]) * 0.5, (grid.min[1] + grid.max[1]) * 0.5,
                     (grid.min[2] + grid.max[2]) * 0.5);
   settings.nearClip = camera.nearClip;
   settings.farClip = camera.farClip;
+  if (part) {
+    /* The pressure test's prototype's camera. */
+    settings.lookFrom(-190.0, -330.0, 330.0, 0.0, 0.0, 12.0);
+    settings.fovY = 0.42;
+    settings.nearClip = 10.0;
+    settings.farClip = 2000.0;
+  }
+  if (preset != nullptr) {
+    const coredcc::Status s = settings.usePreset(preset);
+    if (!s.ok()) {
+      printf("%s\n", s.message());
+      return 1;
+    }
+  }
 
   RenderResult cold = renderDocument(host, settings);
   if (!cold.status.ok()) {
     printf("render: %s\n", cold.status.toString().c_str());
     return 1;
   }
-  printf("%d boxes at %dx%d on %s; adding them took %.1f ms\n", boxes, size, size, cold.adapter.c_str(), addMs);
+  printf("%s at %dx%d on %s; adding took %.1f ms; passes:", part ? "the design's part" : (std::to_string(boxes) + " boxes").c_str(),
+         size, size, cold.adapter.c_str(), addMs);
+  for (int i = 0; i < int(cold.passList.size()); i++) {
+    printf(" %s", cold.passList[i].c_str());
+  }
+  printf("\n");
   print("cold", cold);
   RenderResult same = renderDocument(host, settings);
   print("unchanged", same);
@@ -165,6 +219,11 @@ int main(int argc, char **argv)
   }
   RenderResult after = renderDocument(host, settings);
   print("moved one", after);
+  if (png != nullptr) {
+    settings.displayPath = png;
+    const RenderResult picture = renderDocument(host, settings);
+    printf("%s: %s\n", png, picture.status.ok() ? "written" : picture.status.message());
+  }
   const bool ok = same.status.ok() && after.status.ok() && after.objectsWritten == 1 && same.objectsWritten == 0;
   if (!ok) {
     printf("unexpected: the unchanged frame wrote %d objects, the moved one %d\n", same.objectsWritten,

@@ -43,9 +43,10 @@ using litestl::util::Vector;
 
 namespace {
 
-/* lightsFrom "inspection" (stage 3b): the environment's radiance and the light's, in relative units. */
-constexpr double kInspectionEnvironment = 0.5;
-constexpr double kInspectionLight = 1.5;
+/* lightsFrom "inspection" (stage 3b): the environment's radiance and the light's, in relative units. The plan started
+ * from 0.5 and 1.5; more of the light from the environment lets AO show more in pockets (docs/rendering.md). */
+constexpr double kInspectionEnvironment = 0.7;
+constexpr double kInspectionLight = 0.6;
 
 /* The process's renderer: made on the first render and never destroyed (render_api.h). */
 struct ProcessRenderer {
