@@ -40,6 +40,8 @@ const Expected kV1[] = {
     {"Studio", renderkit::LightKind::Environment, 100000.0f, 1000.0f, 1000.0f},
 };
 
+} // namespace
+
 bool readFile(const char *path, std::vector<uint8_t> *out)
 {
   FILE *f = fopen(path, "rb");
@@ -53,7 +55,6 @@ bool readFile(const char *path, std::vector<uint8_t> *out)
   return true;
 }
 
-/* A bare Runtime with @p bytes loaded; null, counting a failure, if they don't load cleanly. */
 std::unique_ptr<Bare> loaded(std::span<const uint8_t> bytes, const char *what)
 {
   auto b = std::make_unique<Bare>(false);
@@ -83,6 +84,8 @@ std::string path(const char *light, const char *member)
 {
   return std::string("lights[\"") + light + "\"]." + member;
 }
+
+namespace {
 
 /* Every light of kV1 as expected, read from its block and by path, with nothing unread. */
 void checkV1(Bare &b, const char *when)
@@ -124,6 +127,8 @@ Three threeOf(Bare &b)
 
 const Three kDefaults{100000.0f, 1000.0f, 5000.0f};
 
+} // namespace
+
 bool newLight(Bare &b, const char *kind)
 {
   const std::string invocation = std::string("render.light.newObject(name='L' kind='") + kind + "')";
@@ -134,8 +139,6 @@ bool set(Bare &b, const char *member, const PropValue &v)
 {
   return checkOk(setValueUndo(b.ctx, path("L", member).c_str(), v), member);
 }
-
-} // namespace
 
 void testLightV1()
 {

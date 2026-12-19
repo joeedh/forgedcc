@@ -34,10 +34,10 @@
  * A frame without the picture (FrameSettings::picture false) syncs the cache and may run the prepass, but compiles
  * no program and makes no environment: group 0 binds 1×1 stand-ins until the first picture.
  *
- * Every material program, the fixed one too, has two versions (ProgramVersion): a frame draws with the full one
- * when AO is on or a point light casts shadows, else with the plain one, which leaves out AO's code and the point
- * lights' shadows. The version is a specialization constant, set
- * when a pipeline is made, so one module serves both. A pipeline is found by its ProgramKey (pipelineFor) and made
+ * Every material program, the fixed one too, has three versions (ProgramVersion), and a frame draws with the least
+ * that does: the sized one when a light has a size or a cone (stage 6b), else the full one when AO is on or a point
+ * light casts shadows, else the plain one. The version is a specialization constant, set when a pipeline is made, so
+ * one module serves all. A pipeline is found by its ProgramKey (pipelineFor) and made
  * when a frame first needs it.
  *
  * Each drawing pass draws the cache's lists (cache.h), each culled as a whole by its bounds, through a render
@@ -177,8 +177,9 @@ struct FrameSettings {
   OutputSet outputs;
 };
 
-/** A material program's versions: the full one draws AO, the plain one leaves it out (renderer.h, above). */
-enum class ProgramVersion : uint32_t { Plain = 0, Full = 1 };
+/** A material program's versions, each with the code of those before it: AO and point lights' shadows in the full one,
+ * lights with a size or a cone in the sized one. mesh_interface.slang has the same numbers. */
+enum class ProgramVersion : uint32_t { Plain = 0, Full = 1, Sized = 2 };
 
 /** What a main pass's pipeline is made for: a program (0 the fixed material), its version, samples and targets. */
 struct ProgramKey {
@@ -309,6 +310,11 @@ public:
                          FrameOutputs *out);
 
   ProgramStats programStats() const;
+  /** The version of the programs the last frame drew with, for tests. */
+  ProgramVersion version() const
+  {
+    return version_;
+  }
   /** The target pool's textures, for tests. */
   pipeline::PoolStats poolStats() const
   {
@@ -504,6 +510,9 @@ private:
   WGPUShaderModule aoModule_ = nullptr, aoBlurModule_ = nullptr;
   WGPUTexture lut_ = nullptr;
   WGPUTextureView lutView_ = nullptr;
+  /* The area lights' table (lights/area_table.h). */
+  WGPUTexture areaTable_ = nullptr;
+  WGPUTextureView areaTableView_ = nullptr;
   WGPUSampler linearClamp_ = nullptr, shadowSampler_ = nullptr;
   /* The shadow map, made by the first frame with the picture, and a 1×1 depth texture bound in its place before
    * that and by the shadow pass (a pass can't sample the texture it draws into). */

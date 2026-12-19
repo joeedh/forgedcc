@@ -168,16 +168,41 @@ struct SunLight {
   bool shadowed = true;
 };
 
+/** What a light other than the sun looks like. A light with a shape other than Point has a size (stage 6b). */
+enum class LightShape : int32_t { Point = 0, Rectangle = 1, Disc = 2, Sphere = 3 };
+
+/** A light at a place: a point, a panel, a disc or a sphere, all or part of it through a spot's cone. */
 struct PointLight {
   double3 position;
   float3 color{1.0f, 1.0f, 1.0f};
-  /** Radiant intensity. */
+  /** Radiant intensity for a Point; for a light with a size, its radiance, the same all over it. */
   float intensity = 1.0f;
+  LightShape shape = LightShape::Point;
+  /** A panel's half width and half height, at right angles; a disc's two radii. It shines from one side, the one
+   * that cross(right, up) points away from. */
+  float3 right{0.5f, 0.0f, 0.0f};
+  float3 up{0.0f, 0.5f, 0.0f};
+  /** A sphere's. */
+  float radius = 0.0f;
+  /** A Point's or a Sphere's cone: the whole angle in radians, up to π, or 0 for light in every direction. */
+  float spotAngle = 0.0f;
+  /** The share of the cone's half angle, from its edge inwards, over which the light fades. 0 to 1. */
+  float spotBlend = 0.0f;
+  /** Where a spot shines: unit. */
+  float3 direction{0.0f, 0.0f, -1.0f};
   /** Whether things in its light cast shadows, through a cube fitted to them (stage 4b). False by default, so
    * worlds made by hand keep their pictures; the extractor sets it from the light's `castShadows`. */
   bool shadowed = false;
   /** For warnings: the light's block's name. */
   litestl::util::string name;
+
+  /** Whether it needs the programs' sized version: it has a size or a cone. */
+  bool sized() const
+  {
+    return shape != LightShape::Point || spotAngle > 0.0f;
+  }
+  /** Its radiant intensity straight ahead: a light's with a size, its radiance times the area seen from there. */
+  double radiantIntensity() const;
 };
 
 enum class EnvironmentKind : int32_t { Constant, Image };
@@ -198,7 +223,7 @@ constexpr int kMaxPointLights = 16;
 
 struct RenderLights {
   SunLight sun;
-  /** At most kMaxPointLights. */
+  /** At most kMaxPointLights, points and lights with a size together. */
   litestl::util::Vector<PointLight> points;
   Environment environment;
 

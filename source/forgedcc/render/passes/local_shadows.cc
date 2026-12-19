@@ -125,7 +125,8 @@ void Renderer::fitCubes(const RenderWorld &world, RenderCache &cache, const View
     const PointLight &p = world.lights.points[i];
     CubeShadow c;
     if (settings.picture && p.shadowed && p.intensity > 0.0f) {
-      c = fitCube(p.position, casters);
+      const float3 d = p.direction;
+      c = fitCube(p.position, casters, {double3(d[0], d[1], d[2]), 0.5 * double(p.spotAngle)});
     }
     out->cubes.append(c);
     if (!c.valid) {

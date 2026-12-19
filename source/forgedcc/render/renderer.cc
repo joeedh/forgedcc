@@ -3,6 +3,7 @@
 #include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/gpu_data.h"
+#include "forgedcc/render/lights/area_table.h"
 #include "forgedcc/render/lights/samples.h"
 #include "forgedcc/render/pipeline/handles.h"
 #include "forgedcc/render/pipeline/plan.h"
@@ -64,6 +65,8 @@ Renderer::~Renderer()
   release(shadowSampler_, wgpuSamplerRelease);
   release(lutView_, wgpuTextureViewRelease);
   destroyTexture(lut_);
+  release(areaTableView_, wgpuTextureViewRelease);
+  destroyTexture(areaTable_);
   release(linearClamp_, wgpuSamplerRelease);
   release(meshModule_, wgpuShaderModuleRelease);
   release(postModule_, wgpuShaderModuleRelease);
@@ -110,6 +113,7 @@ Status Renderer::init()
                         textureEntry(0, 6, WGPUTextureViewDimension_Cube),
                         textureEntry(0, 7, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
                         textureEntry(0, 8, WGPUTextureViewDimension_CubeArray, WGPUTextureSampleType_Depth),
+                        textureEntry(0, 9, WGPUTextureViewDimension_2D),
                         storageBufferEntry(1, 0, true),
                         storageBufferEntry(2, 0, true)},
                        "main");
@@ -224,6 +228,14 @@ Status Renderer::init()
     s = makeLut();
   }
   if (s.ok()) {
+    Result<WGPUTexture> table = makeAreaTable(device_);
+    s = table.status();
+    if (s.ok()) {
+      areaTable_ = *table;
+      areaTableView_ = wgpuTextureCreateView(areaTable_, nullptr);
+    }
+  }
+  if (s.ok()) {
     passes_ = framePasses();
     targets_ = frameTargets();
     s = checkPasses(spanOf(passes_), spanOf(targets_));
@@ -253,7 +265,7 @@ Status Renderer::makeViewGroups()
   viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
                          {bufferEntry(0, view_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                           viewEntry(3, map), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
-                          viewEntry(6, sky), viewEntry(7, ao), viewEntry(8, cubes)});
+                          viewEntry(6, sky), viewEntry(7, ao), viewEntry(8, cubes), viewEntry(9, areaTableView_)});
   Status s = device_.popErrorScopes("the view's bind groups");
   viewGroupsStale_ = !s.ok();
   viewGeneration_++;
@@ -374,12 +386,13 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->aoRadius = 0.0f;
   /* Stage 4b: a point light's shadow is in the full version only. Whether it casts is settled once the casters are
    * known (fitCubes); a light that turns out to have none still draws with the full version. */
-  bool pointShadows = false;
+  bool pointShadows = false, sized = false;
   for (int i = 0; i < int(world.lights.points.size()) && i < kMaxPointLights; i++) {
     const PointLight &p = world.lights.points[i];
     pointShadows = pointShadows || (picture && p.shadowed && p.intensity > 0.0f);
+    sized = sized || (picture && p.sized() && p.intensity > 0.0f);
   }
-  version_ = ao || pointShadows ? ProgramVersion::Full : ProgramVersion::Plain;
+  version_ = sized ? ProgramVersion::Sized : (ao || pointShadows ? ProgramVersion::Full : ProgramVersion::Plain);
   Vector<uint32_t> programs;
   programIds(world, picture, &programs);
   int fixed = -1;

@@ -19,7 +19,8 @@
  * - faces, preset: test_scene_inspect.cc (stage 3b).
  * - compare_*: test_scene_compare.cc (stage 3c).
  * - shadows_off: test_scene_shadows.cc (stage 4b).
- * - lights_v1: test_scene_lights.cc (stage 6a).
+ * - lights_v1, lights_v2: test_scene_lights.cc (stages 6a and 6b).
+ * - area_units, area_scale, area_left_out: test_scene_area.cc (stage 6b).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -592,12 +593,24 @@ int main(int argc, char **argv)
   else if (strcmp(which, "lights_v1") == 0) {
     sceneTests::testLightsV1();
   }
+  else if (strcmp(which, "lights_v2") == 0) {
+    sceneTests::testLightsV2();
+  }
+  else if (strcmp(which, "area_units") == 0) {
+    sceneTests::testAreaUnits();
+  }
+  else if (strcmp(which, "area_scale") == 0) {
+    sceneTests::testAreaScale();
+  }
+  else if (strcmp(which, "area_left_out") == 0) {
+    sceneTests::testAreaLeftOut();
+  }
   else if (strcmp(which, "preset") == 0) {
     sceneTests::testPreset();
   }
   else {
     printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset|shadows_off|"
-           "lights_v1 warp|hardware\n");
+           "lights_v1|lights_v2|area_units|area_scale|area_left_out warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

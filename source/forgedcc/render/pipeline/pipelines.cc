@@ -24,7 +24,8 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key)
 {
   char label[96];
   snprintf(label, sizeof(label), "main: program %u, %s, %u sample%s", key.program,
-           key.version == ProgramVersion::Full ? "full" : "plain", key.samples, key.samples > 1 ? "s" : "");
+           key.version == ProgramVersion::Plain ? "plain" : (key.version == ProgramVersion::Full ? "full" : "sized"),
+           key.samples, key.samples > 1 ? "s" : "");
   WGPUVertexAttribute attributes[2];
   WGPUVertexBufferLayout buffers[2];
   for (uint32_t i = 0; i < 2; i++) {

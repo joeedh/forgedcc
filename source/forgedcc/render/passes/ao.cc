@@ -105,7 +105,7 @@ string Renderer::aoTooWeak(const RenderWorld &world) const
     for (const PointLight &p : l.points) {
       const double3 d = p.position - centre;
       const double d2 = std::max(d.dot(d), nearest * nearest);
-      direct = std::max(direct, p.intensity * luminance(p.color[0], p.color[1], p.color[2]) / d2);
+      direct = std::max(direct, p.radiantIntensity() * luminance(p.color[0], p.color[1], p.color[2]) / d2);
     }
   }
   if (direct > 0.0 && environment < kWeakEnvironment * direct) {

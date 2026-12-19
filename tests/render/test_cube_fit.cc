@@ -165,6 +165,37 @@ void testFaces()
   printf("faces: %d points through their face's matrix\n", checked);
 }
 
+/* A spot's cone (stage 6b): taken when it is tighter than the casters, with its edge at 98% of the +Z face. */
+void testCone()
+{
+  const Bounds3d casters = box(double3(-1, -1, -1), double3(1, 1, 1));
+  const double3 light(0, 0, 10), tilted(0.6, 0.0, -0.8);
+  const CubeShadow plain = fitCube(light, casters);
+  for (double half : {0.02, 0.1, 0.5}) {
+    const CubeShadow c = fitCube(light, casters, CubeCone{tilted, half});
+    const double k = 0.98 / std::tan(half);
+    const bool cone = k > plain.k;
+    printf("half a cone of %g: k %.4f, the casters' %.4f, %s\n", half, c.k, plain.k, cone ? "the cone's" : "theirs");
+    CHECK(c.valid && c.fitted && std::fabs(c.k - (cone ? k : plain.k)) < 1e-9 * k);
+    CHECK(c.z.dot(cone ? tilted : plain.z) > 1.0 - 1e-12 && c.nearDepth == plain.nearDepth);
+    if (cone) {
+      for (int i = 0; i < 8; i++) {
+        const double a = i * 0.7853981633974483;
+        const double3 rim = c.z * std::cos(half) + (c.x * std::cos(a) + c.y * std::sin(a)) * std::sin(half);
+        const double3 m = c.toCube(rim);
+        CHECK(std::fabs(std::sqrt(m[0] * m[0] + m[1] * m[1]) / m[2] - 0.98) < 1e-9);
+      }
+    }
+  }
+  /* Among the casters: the cone against k = 1, so a wide one keeps the world's axes. */
+  const double3 inside(0.5, 0.2, 0.9);
+  CHECK(fitCube(inside, casters, CubeCone{tilted, 0.4}).fitted);
+  const CubeShadow wide = fitCube(inside, casters, CubeCone{tilted, 1.2});
+  CHECK(!wide.fitted && wide.k == 1.0);
+  CHECK(fitCube(light, casters, CubeCone{tilted, 1.5707963267948966}).k == plain.k);
+  CHECK(fitCube(light, casters, CubeCone{tilted, 1e-6}).k == kMaxCubeStretch);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -176,6 +207,7 @@ int main(int argc, char **argv)
   testCornersInFace();
   testStretch();
   testFaces();
+  testCone();
   printf("cube_fit: %s\n", failures == 0 ? "passed" : "FAILED");
   return failures == 0 ? 0 : 1;
 }

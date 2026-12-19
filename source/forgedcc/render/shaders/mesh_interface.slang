@@ -23,6 +23,8 @@ __exported import lighting;
 [[vk::binding(7, 0)]] public Texture2D<float2> aoTexture;
 // The point lights' shadow cubes, 6 layers a casting light (stage 4b); GpuLight's radiance.w picks one.
 [[vk::binding(8, 0)]] public DepthTextureCubeArray localShadows;
+// The lobe's shape for lights with a size (stage 6b, area.slang).
+[[vk::binding(9, 0)]] public Texture2D<float4> areaTable;
 // A float4 each; an object's material starts at its ObjectData.id.y. The fixed material doesn't read it.
 [[vk::binding(0, 1)]] public StructuredBuffer<float4> materialValues;
 [[vk::binding(0, 2)]] public StructuredBuffer<ObjectData> objects;
@@ -67,11 +69,12 @@ public VertexOut transformVertex(VertexIn i, uint instance)
     return r;
 }
 
-// The program versions. The plain one leaves out what only the full one draws: AO, so far. A frame needs the full
-// one when AO is on. The version is a specialization constant, set when a pipeline is made
-// (render/pipeline/pipelines.cc), so the plain version's code holds none of the full one's.
+// The program versions, each with what the ones before it draw. The plain one has no AO and no shadows but the sun's;
+// the full one has both; the sized one has lights with a size or a cone too (stage 6b). The version is a specialization constant, set when a pipeline is made
+// (render/pipeline/pipelines.cc), so a version's code holds nothing of a later one's.
 public static const int kPlain = 0;
 public static const int kFull = 1;
+public static const int kSized = 2;
 [vk::constant_id(0)] public const int kProgramVersion = 0;
 
 // What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, and
@@ -160,13 +163,20 @@ public Reaching reachingAt(FragmentIn i, int version)
     r.ao = 1.0;
     for (uint k = 0; k < kMaxPointLights; k++)
         r.lights[k] = 1.0;
-    if (version == kFull && view.ao.z != 0.0)
+    if (version >= kFull && view.ao.z != 0.0)
         r.ao = aoAt(i.clip.xy, dot(i.position, view.forward.xyz));
-    if (version == kFull)
+    if (version >= kFull)
     {
         float3 n = normalize(i.normal);
         for (uint k = 0; k < view.counts.x; k++)
+        {
+            // A surface facing away from the centre of a light with a size may still see part of it. The cube, drawn
+            // from the centre, can't say which, so that light stays.
+            if (version == kSized && view.points[k].position.w != kLightPoint &&
+                dot(n, view.points[k].position.xyz - i.position) <= 0.0)
+                continue;
             r.lights[k] = pointVisibility(view.points[k], localShadows, shadowSampler, i.position, n);
+        }
     }
     return r;
 }
@@ -175,6 +185,7 @@ public Reaching reachingAt(FragmentIn i, int version)
 public Lit litBy(Surface s, Reaching r, int version)
 {
     Lit l = noLight();
-    l.color = shadeLit(view, brdfLut, linearClamp, specularCube, s, r.sun, r.ao, r.lights, version == kFull);
+    l.color = shadeLit(view, brdfLut, linearClamp, specularCube, areaTable, s, r.sun, r.ao, r.lights, version >= kFull,
+                       version == kSized);
     return l;
 }

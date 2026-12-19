@@ -23,13 +23,13 @@ foreach(_case kits)
 endforeach()
 
 # The kit `render` (C3 step 2) in a bare coredcc Runtime: no forgedcc host, no UberTopo.
-add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc renderkit/test_light_units.cc render/lights_v1.cc
+add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc renderkit/test_light_units.cc renderkit/test_light_area.cc render/lights_v1.cc
   "${FORGEDCC_NO_DIALOGS}")
 # coredcc_bind for the catalog, which light_alias reads.
 target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit coredcc_bind)
 target_compile_definitions(forgedcc_renderkit_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
 coredcc_target_flags(forgedcc_renderkit_tests)
-foreach(_case kit material discard save assign object_shadows duplicate light light_v1 light_alias camera network nodes
+foreach(_case kit material discard save assign object_shadows duplicate light light_v1 light_alias light_v2 light_area camera network nodes
     newNetwork)
   forgedcc_add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
   set_tests_properties(renderkit_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
@@ -41,6 +41,21 @@ forgedcc_add_test(NAME renderkit_scan_planted COMMAND "${CMAKE_COMMAND}" "-DDIR=
   -P "${CMAKE_CURRENT_SOURCE_DIR}/renderkit/scan_includes.cmake")
 set_tests_properties(renderkit_scan renderkit_scan_planted PROPERTIES LABELS renderkit TIMEOUT 60)
 set_tests_properties(renderkit_scan_planted PROPERTIES WILL_FAIL TRUE)
+
+# The area lights' table (renderer pipeline, stage 6b): the tool that fits it, run by hand (docs/building.md), and the
+# check of the committed one. No GPU, and only the standard library.
+add_executable(forgedcc_fit_ltc "${PROJECT_SOURCE_DIR}/tools/fit_ltc/main.cc" "${PROJECT_SOURCE_DIR}/tools/fit_ltc/fit.cc")
+coredcc_target_flags(forgedcc_fit_ltc)
+add_executable(forgedcc_area_table_tests render/test_area_table.cc "${PROJECT_SOURCE_DIR}/tools/fit_ltc/fit.cc"
+  "${FORGEDCC_NO_DIALOGS}")
+target_include_directories(forgedcc_area_table_tests PRIVATE "${PROJECT_SOURCE_DIR}/tools/fit_ltc")
+target_compile_definitions(forgedcc_area_table_tests PRIVATE
+  "FORGEDCC_AREA_TABLE=\"${PROJECT_SOURCE_DIR}/source/forgedcc/render/data/ggx_area_64.bin\"")
+coredcc_target_flags(forgedcc_area_table_tests)
+foreach(_case fit errors)
+  forgedcc_add_test(NAME area_table_${_case} COMMAND forgedcc_area_table_tests ${_case})
+  set_tests_properties(area_table_${_case} PROPERTIES LABELS render TIMEOUT 180)
+endforeach()
 
 # The render world and the test meshes (C2 step 2): no GPU.
 add_executable(forgedcc_render_world_tests render/test_render_world.cc "${FORGEDCC_NO_DIALOGS}")
@@ -118,23 +133,26 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/test_average.cc render/solids.cc render/harness.cc
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/test_average.cc render/test_area.cc render/test_area_rules.cc render/area_reference.cc
+    "${PROJECT_SOURCE_DIR}/tools/fit_ltc/fit.cc" render/solids.cc render/harness.cc
     render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
+  # The lobe in double, for area_reference.cc.
+  target_include_directories(forgedcc_render_tests PRIVATE "${PROJECT_SOURCE_DIR}/tools/fit_ltc")
   coredcc_target_flags(forgedcc_render_tests)
   forgedcc_gpu_runtime(forgedcc_render_tests)
 
   # C2 step 10: forgedcc::render's times for a number of boxes. Run by hand; not a test.
   # The scene's lights through forgedcc::render (C3 step 4), on WARP and on the hardware adapter.
   add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc render/test_scene_shadows.cc
-    render/test_scene_lights.cc render/lights_v1.cc "${FORGEDCC_NO_DIALOGS}")
+    render/test_scene_lights.cc render/test_scene_area.cc render/lights_v1.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
   target_compile_definitions(forgedcc_scene_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
       compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
-      compare_edges compare_refused shadows_off lights_v1)
+      compare_edges compare_refused shadows_off lights_v1 lights_v2 area_units area_scale area_left_out)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
@@ -209,7 +227,8 @@ if(FORGEDCC_GPU)
     outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod ao_settings
     faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
     cube_faces cube_small cube_far cube_graze cube_above cube_room
-    average_exact average_one average_rules average_data average_edge average_again)
+    average_exact average_one average_rules average_data average_edge average_again
+    area_light area_small area_sides area_switch area_odd area_version spot_edge)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
@@ -227,4 +246,5 @@ forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_rend
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
-  forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests)
+  forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_fit_ltc
+  forgedcc_area_table_tests)

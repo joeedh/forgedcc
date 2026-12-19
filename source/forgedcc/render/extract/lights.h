@@ -22,9 +22,10 @@ struct SceneLights {
 
 /**
  * The visible scene members whose data is a `render.Light`, as render lights multiplied by @p exposure: the
- * brightest sun (others reported), the first kMaxPointLights point lights in scene order (the rest reported),
- * the first environment (others reported). A sun shines along its object's −z; a point is at its object's
- * origin. Needs an evaluated scene (Extractor::extract).
+ * brightest sun (others reported), the first kMaxPointLights point, area and spot lights in scene order (the rest
+ * reported), the first environment (others reported). A sun, an area light and a spot shine along their object's −z;
+ * all but a sun and an environment are at its origin. An area light without a size is reported and left out. The
+ * object's scale changes no light. Needs an evaluated scene (Extractor::extract).
  */
 coredcc::Status extractLights(coredcc::Context &ctx, float exposure, SceneLights *out);
 
