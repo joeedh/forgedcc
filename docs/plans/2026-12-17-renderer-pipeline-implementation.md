@@ -2292,6 +2292,71 @@ stage, this one included. B9 and B10 settle claims 6, 7, 11 and 12 there, and ne
 - **Docs:** `docs/color.md` gains the `.hdr` output and straight alpha; `docs/rendering.md` the two settings; `CLAUDE.md`
   the words on `third_party/stb/`, which says "for PNG output only".
 
+### Outcome (2026-12-19)
+Built on branch `renderer-6d`, on master 382ef40.
+- **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
+  stage, this one included.
+- **What was built:**
+  - `settings.hdrPath`: the radiance that the tone map reads (`OutputSet::hdr`), as a Radiance `.hdr`
+    (`output::writeHdr`), from a single frame, an accumulated one or one with soft shadows. `result.hdrToNits`.
+  - `settings.transparent`: the main pass leaves the background out, so its alpha is the surfaces' coverage. The tone map
+    divides by it and gives the pictures straight alpha.
+- **Differences from the plan:**
+  - **"Before exposure" holds only for the settings' and inspection lights.** The extractor multiplies the scene's lights by
+    1 / (1.2 · 2^EV100), so their values are exposed. The result says by which EV100 (`ev100`) and gives the factor back
+    to nits, `hdrToNits` (1.2 · 2^EV100; 0 when the units are relative).
+  - **The edge's alpha has `average_edge`'s two bounds** at 64 samples, 0.03 on average and 0.08 at worst. No sequence of
+    64 points is within 0.03 in every pixel (stage 5).
+  - **A warning counts the pixels cut at 65,000** in the `.hdr`. Negative values and NaN are written as 0, infinity as
+    65,504.
+- **Alpha on each path:**
+  - **Coverage of 0:** where the 8-bit alpha would be 0, the color is 0 and nothing is divided.
+  - **Outlines and cavity:** an accumulated factor also holds the samples that show the background, at 1. They are taken
+    out first; else a black outline fades to the surface's color where the edge is thinly covered.
+  - **Sharpening:** a neighbour counts by its alpha, else every edge is brightened against the black of empty pixels.
+  - **The exposure warning** weighs each pixel by its alpha.
+  - **In a single frame** an outline is found at pixels' centres, so a pixel covered only beside its centre has no line, as
+    in the opaque picture.
+- **A bug found on the way:** `renderSheet` failed for a file whose data only its path asked for, such as `depthPath`
+  without `depth` ("the frame has no depth output to write"). It writes the file now.
+- **Measured** (the same on both adapters unless given):
+
+  | Check | Bound | Measured |
+  |---|---|---|
+  | `hdr_file`: a file read back, share of the pixel's largest channel | 1% | 0.77% |
+  | `scene_hdr`: a sky of 250 nits at EV100 7, by `hdrToNits` | 1% | 249.6 nits |
+  | `transparent_edge`, 4 samples: alpha against coverage, worst | 0.25 | 0.216 |
+  | `transparent_edge`, 64 samples: on average / at worst | 0.03 / 0.08 | 0.015 / 0.046 |
+  | `transparent_paths`: laid over the background, against the opaque picture | 0.001 | 0.00013 |
+  | `transparent_paths`: fully covered pixels that differ from the opaque picture | 0 | 0 |
+  | `hdr_mean`: the picture's bytes with and without the `.hdr` | the same | the same |
+
+- **The tests can fail.** Nine changes to the code were each noticed: no division by the coverage, no limit on a tiny
+  one, outlines mixed with the background, sharpening against empty pixels, sharpening that drops the alpha, the
+  background drawn, soft shadows' alpha divided twice, the sum written without its scale, and the exposure warning
+  counting empty pixels. The limit and the sharpening first went unnoticed. `transparent_none` now draws a strip 0.006 of
+  a pixel wide, and `transparent_lines` a darker band along the edge.
+- **Other tests:** `scene_hdr` (errors, the warning at the limit, a sheet's files), `scene_transparent` (an environment's
+  picture hidden, the inspect preset, sheets, `compareRenders`, the warnings), and a Node test that decodes the PNG.
+- **Pictures:** with neither setting, all 62 dump files are the same as before on both adapters, which include no
+  accumulated frame. So the hashes of `average_hash` and `soft_hash` (16 samples with AO and outlines, the second with
+  soft shadows) were compared with a build of the sources before this stage: the same on both adapters. `C:\dev\artifacts` has
+  `stage6d-transparent-over-checkerboard_forgedcc_forgedcc-1_2026-12-19.png` (inspect and studio, 64 samples).
+- **The default frame's time** (100 boxes, 512², two copies of the old program and the new one in turns):
+
+  | | Rounds | Before | New against before | The old program's two copies apart |
+  |---|---|---|---|---|
+  | WARP | 36 | 19.86 ms | +0.35 ms (1.8%), standard error 0.11 | 0.04 ms |
+  | RTX 5050 | 20 | 2.46 ms | 0.00 ms, standard error 0.02 | 0.03 ms |
+
+  The cost on WARP is probably the tone map's, which now tests for transparency in each pixel. A pipeline of its own for
+  each of the tone map's three versions might avoid it; it wasn't built or measured.
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 752 of 752. coredcc's own
+  `extern/litestl` stayed uninitialized.
+- **MSVC** (`native-msvc`, RelWithDebInfo): no warning from forgedcc's own files, and no fix was needed. 313 of 313 of the
+  render, GPU and kit cases built there pass on both adapters, and the dump on WARP matches clang's 62 files.
+- **Docs:** `docs/color.md`, `docs/rendering.md` ("The `.hdr` file", "A transparent background"), `CLAUDE.md`,
+  `third_party/stb/README.md` and the C5 row of `docs/tasklist.md`.
 ## Stage 7: shadows from the environment
 *Provisional as a whole.*
 - `settings.environmentShadows` (false; on in `studio`). It needs N > 1, and says so if N is 1.
