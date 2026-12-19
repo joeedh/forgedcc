@@ -177,14 +177,15 @@ bool normalMoved(const float *a, const float *b)
          std::fabs(a[2] - b[2]) > kNormalTolerance;
 }
 
-/* Whether pixel @p i only shows the face (or object) across an edge that moved by a hair: both renders hit, the
+/* Whether pixel @p i only shows another face (or object) across an edge that moved by a hair: both renders hit, the
  * depths agree to 1/32 of a footprint along the view, and each render's surface there is one of the other render's
  * 8 neighbours. Another triangulation snaps the edge's vertices to other places (stage 3c), which flips such pixels. */
 bool edgeMoved(const Pixels &p, int i, const RenderResult &before, const RenderResult &after,
                const Vector<int32_t> objects[2], const Vector<int32_t> *faces)
 {
+  const bool samePair = objects[0][i] == objects[1][i] && (faces == nullptr || faces[0][i] == faces[1][i]);
   const float a = before.depthPixels[i], b = after.depthPixels[i];
-  if (!(a > 0.0f) || !(b > 0.0f)) {
+  if (samePair || !(a > 0.0f) || !(b > 0.0f)) {
     return false;
   }
   const double depth = std::max(double(a), double(b));
