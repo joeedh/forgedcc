@@ -12,7 +12,8 @@
  * - scene_compare_tolerance: the same edge split from three camera heights at 256, 512 and 1024 wide is the same in all
  *   nine, and the table of how far the depth moved is printed (stage 3c's measurements).
  * - scene_compare_small_move: the L moved along its end face's normal by 1/8 of a pixel's footprint changes that
- *   face's pixels, and not the top's, which slides in its own plane; moved by 1/64 it is the same. At 256 and 1024 wide.
+ *   face's pixels, and not the top's, which slides in its own plane; moved by 1/64 it is the same. At 256 and 1024
+ *   wide in perspective, and 512 wide orthographic.
  * - scene_compare_grazing: a slab's top seen almost edge-on (|cos θ| about the 1/64 floor and above): its edge split
  *   is the same, and a move of 1/8 of a footprint along its normal changes its pixels.
  * - scene_compare_edges: made-up results, without a GPU. A face's edge moved by 1 pixel at the same depth is the same
@@ -412,7 +413,7 @@ double footprintOn(const RenderResult &r, const double n[3], int *count)
   for (int i = 0; i < r.width * r.height; i++) {
     const float *m = &r.normalPixels[i * 3];
     if (r.depthPixels[i] > 0 && std::fabs(m[0] - n[0]) + std::fabs(m[1] - n[1]) + std::fabs(m[2] - n[2]) < 3e-3) {
-      sum += r.depthPixels[i] * perDepth;
+      sum += r.orthographic ? r.orthoHeight / r.height : r.depthPixels[i] * perDepth;
       (*count)++;
     }
   }
@@ -438,7 +439,9 @@ int changedOn(const RenderDifference &d, const RenderResult &r, const double n[3
 void testCompareSmallMove()
 {
   const double end[3] = {0, -1, 0}, top[3] = {0, 0, 1};
-  for (int size : {256, 1024}) {
+  /* Perspective at two sizes, and orthographic (size 512, as a negative number). */
+  for (int config : {256, 1024, -512}) {
+    const int size = std::abs(config);
     for (double fraction : {1.0 / 8.0, 1.0 / 64.0}) {
       Host h;
       if (!checkOk(rtest::docsolids::addPrism(h, "part", rtest::docsolids::lShape()), "the L")) {
@@ -446,6 +449,8 @@ void testCompareSmallMove()
       }
       RenderSettings s = full(size, size * 3 / 4);
       s.lookFrom(-2.5, -6.0, 4.0, 1.0, 0.0, 1.0);
+      s.orthographic = config < 0;
+      s.orthoHeight = 4.0;
       RenderResult a = forgedcc::renderDocument(h, s);
       if (!checkOk(a.status, "the L") || !checkOk(s.useCameraOf(a), "its camera")) {
         return;
@@ -462,9 +467,9 @@ void testCompareSmallMove()
         return;
       }
       const int endChanged = changedOn(d, a, end), topChanged = changedOn(d, a, top);
-      printf("%d x %d, moved %.3g (1/%.0f of a footprint of %.3g): the end face %d of %d pixels changed, the top %d of "
-             "%d, all %d\n",
-             a.width, a.height, fraction * footprint, 1.0 / fraction, footprint, endChanged, endPixels, topChanged,
+      printf("%d x %d%s, moved %.3g (1/%.0f of a footprint of %.3g): the end face %d of %d pixels changed, the top %d "
+             "of %d, all %d\n",
+             a.width, a.height, a.orthographic ? " orthographic" : "", fraction * footprint, 1.0 / fraction, footprint, endChanged, endPixels, topChanged,
              topPixels, int(d.changedPixels));
       if (fraction > 1.0 / 32.0) {
         CHECK(endPixels > 1000 && endChanged > endPixels * 95 / 100 && topChanged < topPixels / 20);

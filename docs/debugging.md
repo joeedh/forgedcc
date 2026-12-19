@@ -145,6 +145,19 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** the entry point named in the error is missing from the list beside the module's
   name in the `compileForLayout` call.
 
+### compareRenders reports changes after an edit that keeps the surface (another triangulation)
+- **Symptom:** an edit that only triangulates a face again, such as a vertex in the middle of an edge, gives
+  `same` false (stage 3c). It reports tens to hundreds of pixels, mostly on faces seen at an angle, and more at
+  small sizes.
+- **Cause:** the depth moves by a fraction of a pixel's footprint, up to 1/76 along the view in stage 3c's nine
+  views. That follows the pixel's size, not the depth, so a tolerance relative to the depth (the plan's 1e-5) can't
+  hold. A few pixels on an edge also flip to the neighbouring face, because the edge's new vertex is snapped to
+  another place.
+- **Fix:** compare the move along the surface's normal in footprints, which stays under 1/346. Forgive a face flip
+  whose depth agrees and whose faces neighbour each other. See `host/render/compare.cc`.
+- **How to spot it next time:** `forgedcc_scene_tests compare_tolerance` prints the table. If a change on an
+  unedited face goes with a depth change of a small fraction of a footprint, it is the triangulation, not the edit.
+
 ### `forgedcc_smoke` times out at 300 s in CI, with nothing after "== suite" (open)
 - **Symptom:** CI run 49823850820 (`1d84feb`, 2026-12-16), native-msvc-release only: the test hit ctest's limit
   and the log ends at `== suite`. It takes 24 to 36 s there otherwise, and the GPU tests beside it ran at their

@@ -71,11 +71,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `render/extract/`: the extractor (a document's scene as a render world, the complex's geometry source with each vertex's face number and a face's path, `faceRef`, and the
   kit `render`'s lights and camera in `lights.h` and `camera.h`); `tests/render/test_scene.cc`: the scene's lights through `forgedcc::render`, `test_scene_inspect.cc` faces and presets;
   `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
-- `source/forgedcc/host/render_api.h`: `forgedcc::render` and `forgedcc::renderSheet` for scripts (`docs/rendering.md`), which includes
+- `source/forgedcc/host/render_api.h`: `forgedcc::render`, `forgedcc::renderSheet` and `forgedcc::compareRenders` for scripts (`docs/rendering.md`), which includes
   `host/render/`: `settings.h` (with `useCameraOf`, `hide`, `isolate`), `result.h` (pixels, ids and their colors, positions, the camera
   used, a sheet's tiles), `document.cc`, the render itself with the process's renderer and each document's render state,
-  `views.cc` (named views, framing, `frameOn`, hiding) and `sheet.cc` (several views in one picture); `frame.h` is what
-  the three share. `tests/render/test_views.cc`: views, hiding and sheets through `forgedcc::render`.
+  `views.cc` (named views, framing, `frameOn`, hiding), `sheet.cc` (several views in one picture) and `compare.h`
+  (what changed between two renders, on the CPU); `frame.h` is what the first three share. `tests/render/test_views.cc`:
+  views, hiding and sheets through `forgedcc::render`; `tests/render/test_scene_compare.cc`: comparing renders.
   `render/output/readable.h`: id colors, the depth as grey and the back faces' 2×2 rule, without a GPU (`tests/render/test_output.cc`). `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
 - `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
   another host can load them. Its own include root; `tests/renderkit/` runs it in a bare coredcc Runtime and scans
