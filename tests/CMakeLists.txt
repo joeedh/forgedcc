@@ -134,7 +134,7 @@ if(FORGEDCC_GPU)
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
   add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/test_average.cc render/test_area.cc render/test_area_rules.cc render/area_reference.cc
-    render/test_soft.cc render/test_soft_rules.cc
+    render/test_soft.cc render/test_soft_rules.cc render/test_transparent.cc
     "${PROJECT_SOURCE_DIR}/tools/fit_ltc/fit.cc" render/solids.cc render/harness.cc
     render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
@@ -146,14 +146,15 @@ if(FORGEDCC_GPU)
   # C2 step 10: forgedcc::render's times for a number of boxes. Run by hand; not a test.
   # The scene's lights through forgedcc::render (C3 step 4), on WARP and on the hardware adapter.
   add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc render/test_scene_shadows.cc
-    render/test_scene_lights.cc render/test_scene_area.cc render/lights_v1.cc "${FORGEDCC_NO_DIALOGS}")
+    render/test_scene_lights.cc render/test_scene_area.cc render/test_scene_hdr.cc render/lights_v1.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
   target_compile_definitions(forgedcc_scene_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
       compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
-      compare_edges compare_refused shadows_off lights_v1 lights_v2 area_units area_scale area_left_out area_soft)
+      compare_edges compare_refused shadows_off lights_v1 lights_v2 area_units area_scale area_left_out area_soft
+      hdr transparent)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
@@ -231,7 +232,8 @@ if(FORGEDCC_GPU)
     average_exact average_one average_rules average_data average_edge average_again
     area_light area_small area_sides area_switch area_odd area_version spot_edge
     soft_panel soft_low soft_contact soft_fit soft_many soft_near soft_spot soft_leak
-    soft_rules soft_switch soft_same soft_data soft_sun soft_odd soft_again)
+    soft_rules soft_switch soft_same soft_data soft_sun soft_odd soft_again
+    transparent_edge transparent_paths transparent_lines transparent_none hdr_mean hdr_file)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)

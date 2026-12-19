@@ -22,6 +22,11 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
                          "A picture file was asked for, but `picture` is false. Leave out displayPath, or set "
                          "picture to true.");
   }
+  if (!s.picture && s.hdrPath.size() > 0) {
+    return Status::error(StatusCode::InvalidArgument,
+                         "An .hdr file of the picture was asked for, but `picture` is false. Leave out hdrPath, or "
+                         "set picture to true.");
+  }
   if (s.width < 1 || s.height < 1 || s.width > 16384 || s.height > 16384) {
     return Status::error(StatusCode::InvalidArgument, "the image's width and height must be from 1 to 16384");
   }
@@ -86,6 +91,8 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->picture = s.picture;
   fs->outputs.display = s.picture;
   fs->outputs.toneMapped = false;
+  fs->outputs.hdr = s.hdrPath.size() > 0;
+  fs->transparent = s.transparent;
   fs->outputs.depth = s.depth || s.depthPath.size() > 0 || s.depthPngPath.size() > 0;
   fs->outputs.normal = s.normals || s.normalPath.size() > 0;
   fs->backFaces = s.backFaces == string("marked");
@@ -264,6 +271,8 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, accumulate);
     BIND_STRUCT_MEMBER(st, pointShadowSize);
     BIND_STRUCT_MEMBER(st, displayPath);
+    BIND_STRUCT_MEMBER(st, hdrPath);
+    BIND_STRUCT_MEMBER(st, transparent);
     BIND_STRUCT_MEMBER(st, depthPath);
     BIND_STRUCT_MEMBER(st, normalPath);
     BIND_STRUCT_MEMBER(st, idPath);

@@ -18,7 +18,7 @@ void Renderer::encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc)
     colors[i].view = c.view(targets[i]);
     colors[i].loadOp = WGPULoadOp_Clear;
     colors[i].storeOp = c.store(targets[i]);
-    colors[i].clearValue = {0.0, 0.0, 0.0, i == 0 ? 1.0 : 0.0};
+    colors[i].clearValue = {0.0, 0.0, 0.0, i == 0 && !c.transparent ? 1.0 : 0.0};
   }
   colors[0].resolveTarget = msaa ? c.view("radiance") : nullptr;
   WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
@@ -40,17 +40,20 @@ void Renderer::encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   if (c.sample > 0) {
     c.out->counts.listsCulled = culled;
   }
-  /* The background, after the bundles (which leave the pass's state unset). */
-  const int sky = count > 1 ? r.skySeparatePipeline_ : msaa ? r.skyMsaaPipeline_ : r.skyPipeline_;
-  wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(sky));
-  wgpuRenderPassEncoderSetBindGroup(pass, 0, r.viewGroup_, 0, nullptr);
-  if (c.cache.valuesGroup() != nullptr) {
-    wgpuRenderPassEncoderSetBindGroup(pass, 1, c.cache.valuesGroup(), 0, nullptr);
+  /* The background, after the bundles (which leave the pass's state unset). A transparent one (stage 6d) is what the
+   * pass was cleared to: surfaces write alpha 1, so the resolve or the samples' mean leaves their coverage in it. */
+  if (!c.transparent) {
+    const int sky = count > 1 ? r.skySeparatePipeline_ : msaa ? r.skyMsaaPipeline_ : r.skyPipeline_;
+    wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(sky));
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, r.viewGroup_, 0, nullptr);
+    if (c.cache.valuesGroup() != nullptr) {
+      wgpuRenderPassEncoderSetBindGroup(pass, 1, c.cache.valuesGroup(), 0, nullptr);
+    }
+    if (c.cache.objectGroup() != nullptr) {
+      wgpuRenderPassEncoderSetBindGroup(pass, 2, c.cache.objectGroup(), 0, nullptr);
+    }
+    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   }
-  if (c.cache.objectGroup() != nullptr) {
-    wgpuRenderPassEncoderSetBindGroup(pass, 2, c.cache.objectGroup(), 0, nullptr);
-  }
-  wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);
 }

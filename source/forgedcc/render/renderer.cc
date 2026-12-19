@@ -28,9 +28,9 @@ namespace {
 constexpr uint32_t kLutSize = 128;
 /* Stage 6c: above this many lights with a size times samples, the frame warns that it can be slow. */
 constexpr uint32_t kManySizedSamples = 256;
-/* Up to thirteen outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy
+/* Up to fourteen outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy
  * when every slot holds one not yet submitted. */
-constexpr int kReadbackSlots = 13;
+constexpr int kReadbackSlots = 14;
 
 } // namespace
 
@@ -248,7 +248,8 @@ Status Renderer::init()
     OutputSet all;
     all.depth = all.normal = all.id = all.backMask = all.face = all.factor = true;
     all.radiance = all.radianceSum = all.radianceMean = true;
-    const Vector<const char *> outputs = outputNames(all, 2);
+    Vector<const char *> outputs = outputNames(all, 2);
+    outputs.append(sumTarget("radiance", 0)); /* an odd number of samples ends in the other sum */
     usages_ = targetUsages(spanOf(passes_), spanOf(targets_), spanOf(outputs));
   }
   if (!s.ok()) {
@@ -517,7 +518,10 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   info.sharpen = sharpen;
   info.accumulate = accumulate;
   info.samples = msaa;
-  const Vector<const char *> outputs = outputNames(settings.outputs, accumulate);
+  Vector<const char *> outputs = outputNames(settings.outputs, accumulate);
+  if (settings.outputs.hdr) {
+    outputs.append(toneMapSource(accumulate));
+  }
   Result<FramePlan> planned = planFrame(spanOf(passes_), spanOf(targets_), info, spanOf(outputs));
   if (planned.ok()) {
     s = pool_.assign(*planned, spanOf(targets_), spanOf(usages_), settings.width, settings.height, msaa);
@@ -540,7 +544,9 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
      * the pass `combine` has divided the radiance already. */
     const float over = 1.0f / float(accumulate);
     const float exposure = info.softShadows ? settings.exposure : settings.exposure / float(accumulate);
-    const GpuPost post = {{exposure, float(int(settings.toneMap)), over, 0.0f}};
+    /* Stage 6d: the alpha of those sums, or of what is no sum, as the pixel's coverage. */
+    const float coverage = !settings.transparent ? 0.0f : info.softShadows ? 1.0f : over;
+    const GpuPost post = {{exposure, float(int(settings.toneMap)), over, coverage}};
     out->counts.bytesUploaded += post_.write(device_, &post);
   }
   if (lines || sharpen) {
@@ -558,6 +564,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->samples = accumulate;
   FrameContext context{*this, cache, v, fromSun, out, plan, spanOf(targets_), pool_, msaa};
   context.accumulate = accumulate;
+  context.transparent = settings.transparent;
   s = submitSamples(context, settings, info.sunShadow);
   return s;
 }

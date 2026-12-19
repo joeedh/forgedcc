@@ -21,6 +21,7 @@ import {
   hostOf,
   ok,
   open,
+  pngPixels,
   renderer,
   rendered,
   settings,
@@ -256,6 +257,42 @@ test('render: a whole scene from commands draws from its own lights and camera',
   assert.deepEqual([r.lights, r.cameras, r.objectsDrawn], [2, 1, 2])
   const keep = process.env.FORGEDCC_RENDER_OUT
   if (keep) copyFileSync(s.displayPath, join(keep, 'render-scene.png'))
+  rmSync(dir, {recursive: true, force: true})
+})
+
+/* Stage 6d of docs/plans/2026-12-17-renderer-pipeline-implementation.md. */
+test('a transparent background and an .hdr file', {skip: shaders ? false : 'FORGEDCC_GPU is off'}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const host = (ctx as unknown as {__host: Host}).__host
+  ok(fd.addBoxAt(host, 'a', 1, 0, 0, 0))
+  cdcc.invoke(ctx, "render.light.newObject(name='Sky' kind='environment')")
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-clear-'))
+  using s = settings(64, 48)
+  s.displayPath = join(dir, 'clear.png')
+  s.ev100 = 10
+  s.transparent = true
+  using clear = rendered(renderer()(host, s))
+  const png = pngPixels(readFileSync(s.displayPath))
+  assert.deepEqual([png.width, png.height], [64, 48])
+  let partly = 0
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 64; x++) {
+      assert.equal(png.at(x, y), clear.colorAt(x, y), `the file's pixel ${x}, ${y}`)
+      const alpha = png.at(x, y) >>> 24
+      partly += alpha > 0 && alpha < 255 ? 1 : 0
+    }
+  }
+  assert.deepEqual([png.at(0, 0), png.at(32, 24) >>> 24], [0, 255])
+  assert.ok(partly > 20, `${partly} pixels partly covered`)
+  assert.equal(clear.hdrToNits, 0)
+
+  s.transparent = false
+  s.hdrPath = join(dir, 'sky.hdr')
+  using opaque = rendered(renderer()(host, s))
+  assert.ok(Math.abs(opaque.hdrToNits / (1.2 * 2 ** 10) - 1) < 1e-6)
+  assert.equal(readFileSync(s.hdrPath).toString('latin1', 0, 10), '#?RADIANCE')
+  assert.equal(pngPixels(readFileSync(s.displayPath)).at(0, 0) >>> 24, 255)
   rmSync(dir, {recursive: true, force: true})
 })
 

@@ -105,7 +105,9 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
                    {"sun_map", &out->sunMap, want.sunMap && sunShadow, -1},
                    {"radiance", &out->radiance, want.radiance, -1},
                    {"radiance_mean", &out->radianceMean, want.radianceMean, -1},
-                   {sumTarget("radiance", n - 1), &out->radianceSum, want.radianceSum && n > 1, -1}};
+                   {sumTarget("radiance", n - 1), &out->radianceSum, want.radianceSum && n > 1, -1},
+                   {toneMapSource(n), &out->hdr, want.hdr, -1}};
+  out->hdrScale = mainTargets_ > 1 ? 1.0f : 1.0f / float(n); /* the sums, not their mean, without soft shadows */
   for (Copy &c : copies) {
     *c.into = gpu::Readback();
   }

@@ -2,7 +2,7 @@
 
 /* What forgedcc_scene_tests' files share: test_scene.cc has main and the checks. The stage 3b cases are in
  * test_scene_inspect.cc, stage 3c's in test_scene_compare.cc, stage 4b's in test_scene_shadows.cc, stage 6a's in
- * test_scene_lights.cc and stage 6b's there and in test_scene_area.cc. */
+ * test_scene_lights.cc, stage 6b's there and in test_scene_area.cc, and stage 6d's in test_scene_hdr.cc. */
 
 #include "coredcc/base/status.h"
 
@@ -35,5 +35,8 @@ void testAreaUnits();
 void testAreaScale();
 void testAreaLeftOut();
 void testAreaSoft();
+/** scene_hdr and scene_transparent (test_scene_hdr.cc, stage 6d). */
+void testHdr();
+void testTransparent();
 
 } // namespace sceneTests

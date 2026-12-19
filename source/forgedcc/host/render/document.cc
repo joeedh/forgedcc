@@ -183,7 +183,8 @@ Status setView(coredcc::Context &ctx, RenderState &st, const RenderSettings &s,
 /*
  * Under the scene's lights, a picture whose mean is under 2% or over 98% gets a warning with the EV100 that
  * would bring it near 18%. The display is tone-mapped sRGB, so this decodes its mean and assumes the tone map
- * is near linear there: the suggestion is a starting point, not exact.
+ * is near linear there: the suggestion is a starting point, not exact. With a transparent background the mean is the
+ * surfaces' alone, by their coverage; a picture of nothing gets no warning.
  */
 void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string> *warnings)
 {
@@ -191,11 +192,16 @@ void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string>
   if (d.size() < 4) {
     return;
   }
-  double sum = 0.0;
+  double sum = 0.0, covered = 0.0;
   for (int i = 0; i + 3 < int(d.size()); i += 4) {
-    sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255.0;
+    const double coverage = d[i + 3] / 255.0;
+    sum += coverage * ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255.0);
+    covered += coverage;
   }
-  const double mean = sum / double(d.size() / 4);
+  if (covered == 0.0) {
+    return;
+  }
+  const double mean = sum / covered;
   if (mean >= 0.02 && mean <= 0.98) {
     return;
   }
@@ -258,7 +264,24 @@ Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out, Rend
 {
   namespace o = render::output;
   if (s.displayPath.size() > 0) {
-    CDCC_TRY(o::writeDisplay(s.displayPath.c_str(), out.display));
+    CDCC_TRY(o::writeDisplay(s.displayPath.c_str(), out.display, s.transparent));
+  }
+  if (s.hdrPath.size() > 0) {
+    uint64_t limited = 0;
+    CDCC_TRY(o::writeHdr(s.hdrPath.c_str(), out.hdr, out.hdrScale, &limited));
+    if (s.transparent) {
+      r->warningList.append(string("The .hdr file has no alpha: its background is black, and its edges are darker by "
+                                   "the part of the pixel they don't cover. Render it without transparent to keep "
+                                   "the background."));
+    }
+    if (limited > 0) {
+      char text[256];
+      snprintf(text, sizeof(text),
+               "%llu pixels in the .hdr file are cut at about %.0f, the most the renderer holds: their radiance is "
+               "higher. Raise the EV100, or lower the lights, to keep it.",
+               static_cast<unsigned long long>(limited), double(o::kRadianceLimit));
+      r->warningList.append(string(text));
+    }
   }
   if (s.depthPath.size() > 0) {
     CDCC_TRY(o::writeDepth(s.depthPath.c_str(), out.depth));
@@ -399,6 +422,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   }
 
   describeCamera(st->world, ev100, &r);
+  r.hdrToNits = sceneLights && fs.outputs.hdr ? 1.0 / double(eo.exposure) : 0.0;
   r.width = settings.width;
   r.height = settings.height;
   const render::FrameCounts &c = out.counts;

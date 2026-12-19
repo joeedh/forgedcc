@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import {appendFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {beforeEach} from 'node:test'
+import {inflateSync} from 'node:zlib'
 
 import {getBindingBackend} from '@litestl/typescript-runtime'
 
@@ -67,6 +68,8 @@ export interface RenderSettings extends Disposable {
   cameraFrom: string
   ev100: number
   displayPath: string
+  hdrPath: string
+  transparent: boolean
   idPath: string
   idPngPath: string
   idColorsPath: string
@@ -139,6 +142,7 @@ export interface RenderResult extends Disposable {
   nearClip: number
   farClip: number
   ev100: number
+  hdrToNits: number
   depthPngNear: number
   depthPngFar: number
   backFacePixels: number
@@ -174,6 +178,31 @@ export const settings = (width: number, height: number) => {
   s.height = height
   s.ids = true
   return s
+}
+/** The pixels of an 8-bit RGBA PNG without interlacing, as colorAt gives them (0xAABBGGRR). */
+export const pngPixels = (png: Buffer) => {
+  const width = png.readUInt32BE(16)
+  const height = png.readUInt32BE(20)
+  assert.deepEqual([png[24], png[25], png[28]], [8, 6, 0], 'an 8-bit RGBA PNG')
+  const parts: Buffer[] = []
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)))
+  }
+  const raw = inflateSync(Buffer.concat(parts))
+  const row = width * 4
+  const out = Buffer.alloc(row * height)
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (row + 1)]
+    for (let i = 0; i < row; i++) {
+      const a = i >= 4 ? out[y * row + i - 4] : 0
+      const b = y > 0 ? out[(y - 1) * row + i] : 0
+      const c = i >= 4 && y > 0 ? out[(y - 1) * row + i - 4] : 0
+      const [pa, pb, pc] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)]
+      const paeth = pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+      out[y * row + i] = raw[y * (row + 1) + 1 + i] + [0, a, b, (a + b) >> 1, paeth][filter]
+    }
+  }
+  return {width, height, at: (x: number, y: number) => out.readUInt32LE((y * width + x) * 4)}
 }
 /** @p r, after checking that it rendered with no warnings. */
 export const rendered = (r: RenderResult) => {

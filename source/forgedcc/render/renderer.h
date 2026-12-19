@@ -100,6 +100,8 @@ struct OutputSet {
   /** `rgba16float`: the radiance the tone map reads in an accumulated frame with soft shadows, which it needs
    * (stage 6c): a light with a size that casts. */
   bool radianceMean = false;
+  /** The radiance the tone map reads, whichever of those it is in this frame (stage 6d): FrameOutputs::hdr. */
+  bool hdr = false;
 };
 
 /** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
@@ -183,6 +185,12 @@ struct FrameSettings {
   OutlineSettings outline;
   CavitySettings cavity;
   SharpenSettings sharpen;
+  /**
+   * The background isn't drawn (stage 6d): toneMapped and display then have straight alpha, the share of the pixel
+   * that surfaces cover, and color 0 where it is under half of 1/255. An environment's picture is hidden, and its
+   * light stays. The radiance outputs hold the surfaces' light times that share.
+   */
+  bool transparent = false;
   OutputSet outputs;
 };
 
@@ -288,6 +296,10 @@ struct FrameOutputs {
   gpu::Readback radianceSum;
   /** `rgba16float`: the samples' mean with soft shadows, when asked for (stage 6c). */
   gpu::Readback radianceMean;
+  /** `rgba16float`, or `rgba32float` for a sum: times hdrScale, the mean radiance that the tone map reads, before
+   * FrameSettings::exposure, the lines and the sharpening; when asked for (stage 6d). */
+  gpu::Readback hdr;
+  float hdrScale = 1.0f;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
@@ -343,6 +355,9 @@ public:
   static litestl::util::Vector<const char *> outputNames(const OutputSet &outputs, uint32_t accumulate = 1);
   /** The running sum of "radiance", "factor", "formula", "shadowed" or "unshadowed" that sample @p sample writes (passes/average.cc; stage 5). */
   static const char *sumTarget(const char *name, uint32_t sample);
+  /** The target the tone map reads in a frame of @p accumulate samples (passes/tone_map.cc), once the frame's lights
+   * have settled whether it has soft shadows. */
+  const char *toneMapSource(uint32_t accumulate) const;
 
   /** The environment's cubes and harmonics, as the last frame made them. */
   const EnvironmentLighting &environment() const

@@ -99,6 +99,8 @@ struct FrameContext {
   /** The samples accumulated, and the one being drawn, from 0 (stage 5). */
   uint32_t accumulate = 1;
   uint32_t sample = 0;
+  /** FrameSettings::transparent (stage 6d): the main pass draws no background. */
+  bool transparent = false;
 
   /** The texture view of the pooled target named @p name; null when this frame doesn't have it. */
   WGPUTextureView view(const char *name) const;

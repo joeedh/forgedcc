@@ -215,6 +215,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, nearClip);
     BIND_STRUCT_MEMBER(st, farClip);
     BIND_STRUCT_MEMBER(st, ev100);
+    BIND_STRUCT_MEMBER(st, hdrToNits);
     BIND_STRUCT_MEMBER(st, backFacePixels);
     BIND_STRUCT_MEMBER(st, aoRadius);
     BIND_STRUCT_MEMBER(st, depthPngNear);

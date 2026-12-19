@@ -1,4 +1,5 @@
 #include "forgedcc/render/output/files.h"
+#include "forgedcc/render/environment.h"
 #include "forgedcc/render/output/readable.h"
 
 #include <cstdio>
@@ -92,14 +93,47 @@ float halfToFloat(uint16_t h)
   return f;
 }
 
-Status writeDisplay(const char *path, const gpu::Readback &display)
+Status writeDisplay(const char *path, const gpu::Readback &display, bool transparent)
 {
   CDCC_TRY(checkFormat(display, 4, "display"));
+  if (transparent) {
+    return writePng(path, display.width, display.height, 4, display.data.data());
+  }
   Vector<uint8_t> opaque = display.data;
   for (size_t i = 3; i < opaque.size(); i += 4) {
     opaque[int(i)] = 255;
   }
   return writePng(path, display.width, display.height, 4, opaque.data());
+}
+
+Status writeHdr(const char *path, const gpu::Readback &radiance, float scale, uint64_t *limited)
+{
+  const bool whole = radiance.bytesPerTexel == 16;
+  CDCC_TRY(checkFormat(radiance, whole ? 16 : 8, "radiance"));
+  const size_t n = size_t(radiance.width) * radiance.height;
+  Vector<float> rgb;
+  rgb.resize(n * 3);
+  *limited = 0;
+  const uint8_t *from = radiance.data.data();
+  for (size_t i = 0; i < n; i++, from += radiance.bytesPerTexel) {
+    bool atLimit = false;
+    for (int c = 0; c < 3; c++) {
+      float v;
+      if (whole) {
+        memcpy(&v, from + c * 4, 4);
+      }
+      else {
+        uint16_t h;
+        memcpy(&h, from + c * 2, 2);
+        v = halfToFloat(h);
+      }
+      v *= scale;
+      atLimit = atLimit || !(v < kRadianceLimit); /* true for NaN */
+      rgb.data()[i * 3 + c] = v > 0.0f ? (v < kHalfMax ? v : kHalfMax) : 0.0f;
+    }
+    *limited += atLimit ? 1 : 0;
+  }
+  return writeHdrPixels(path, radiance.width, radiance.height, rgb.data());
 }
 
 Status writeDepth(const char *path, const gpu::Readback &depth)
