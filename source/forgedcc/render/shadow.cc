@@ -91,12 +91,17 @@ bool boundsInView(const ViewMatrices &v, const Bounds3d &bounds)
 
 ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize)
 {
+  return fitShadow(world, v, mapSize, world.lights.sun.direction);
+}
+
+ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction)
+{
   ShadowView s;
   const SunLight &sun = world.lights.sun;
   if (!sun.shadowed || sun.intensity <= 0.0f || mapSize <= 2 * uint32_t(kShadowMarginTexels)) {
     return s;
   }
-  const LightFrame frame = lightFrame(sun.direction);
+  const LightFrame frame = lightFrame(direction);
 
   /* The receivers, in the world and seen from the sun. */
   Bounds3d seen;

@@ -63,7 +63,7 @@ struct CubeCone {
 };
 
 /** The cube of a light at @p light for casters with the union of bounds @p casters, or for its @p cone when that is
- * tighter; not valid when there are no casters. */
-CubeShadow fitCube(const double3 &light, const Bounds3d &casters, const CubeCone &cone = CubeCone());
+ * tighter; not valid when there are no casters. Without @p fit, the plain cube: the world's axes and k = 1. */
+CubeShadow fitCube(const double3 &light, const Bounds3d &casters, const CubeCone &cone = CubeCone(), bool fit = true);
 
 } // namespace forgedcc::render

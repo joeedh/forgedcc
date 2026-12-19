@@ -20,8 +20,9 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
                                         int pipeline)
 {
   static const char *const kLabels[kPassKinds] = {"prepass list", "main list", "main list, 4 samples", "back-face list",
-                                                  "prepass list with faces"};
+                                                  "prepass list with faces", "main list, soft shadows"};
   const WGPUTextureFormat prepassFormats[4] = {kLinearDepthFormat, kHdrFormat, kIdFormat, kFaceFormat};
+  const WGPUTextureFormat separateFormats[4] = {kHdrFormat, kHdrFormat, kHdrFormat, kHdrFormat};
   WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
   d.label = {kLabels[int(kind)], WGPU_STRLEN};
   d.depthStencilFormat = kDepthFormat;
@@ -34,6 +35,10 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
     d.colorFormatCount = 1;
     d.colorFormats = &kMaskFormat;
     d.depthReadOnly = true;
+  }
+  else if (kind == PassKind::MainSeparate) {
+    d.colorFormatCount = 4;
+    d.colorFormats = separateFormats;
   }
   else {
     d.colorFormatCount = 1;
@@ -68,7 +73,7 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
   uint32_t drawn = 0;
   for (RenderCache::DrawList &l : cache.lists()) {
     if (!boundsInView(cull, l.bounds)) {
-      if (kind == PassKind::Main || kind == PassKind::MainMsaa) {
+      if (kind == PassKind::Main || kind == PassKind::MainMsaa || kind == PassKind::MainSeparate) {
         out->counts.listsCulled++;
       }
       continue;
@@ -78,7 +83,7 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
       case PassKind::Prepass: pipeline = prepassPipeline_; break;
       case PassKind::PrepassFaces: pipeline = prepassFacesPipeline_; break;
       case PassKind::BackFaces: pipeline = backFacePipeline_; break;
-      default: pipeline = mainPipelineFor(l.program, kind == PassKind::MainMsaa); break;
+      default: pipeline = mainPipelineFor(l.program, kind); break;
     }
     const uint64_t key = bundleKey(viewGeneration_, pipeline);
     RenderCache::Bundle &b = l.bundles[int(kind)];

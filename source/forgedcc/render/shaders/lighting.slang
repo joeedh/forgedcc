@@ -17,7 +17,7 @@ public struct Surface
     public float3 emission;
 };
 
-float3 baseReflectance(Surface s)
+public float3 baseReflectance(Surface s)
 {
     return lerp(float3(0.04), s.baseColor, s.metallic);
 }
@@ -104,6 +104,30 @@ public float pointVisibility(LightData l, DepthTextureCubeArray cubes, SamplerCo
 {
     if (l.radiance.w < 0.0)
         return 1.0;
+    CubeLookup c = cubeLookup(l, position, normal);
+    float3 a = abs(c.direction);
+    float3 t1 = a.x >= a.y && a.x >= a.z ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 t2 = a.z >= a.x && a.z >= a.y ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
+    float sum = 0.0;
+    for (int j = -1; j <= 1; j++)
+    {
+        for (int i = -1; i <= 1; i++)
+            sum += cubes.SampleCmpLevelZero(
+                s, float4(c.direction + (float(i) * t1 + float(j) * t2) * c.texel, l.radiance.w), c.depth);
+    }
+    return sum / 9.0;
+}
+
+// Where a point looks light @p l's cube up, as pointVisibility says.
+public struct CubeLookup
+{
+    public float3 direction;
+    public float depth;
+    public float texel; // a texel's width across the direction
+};
+
+public CubeLookup cubeLookup(LightData l, float3 position, float3 normal)
+{
     float3x3 M = float3x3(l.toShadow[0].xyz, l.toShadow[1].xyz, l.toShadow[2].xyz);
     float3 q = mul(M, position - l.shadowOrigin.xyz);
     float m = max(abs(q.x), max(abs(q.y), abs(q.z)));
@@ -111,18 +135,17 @@ public float pointVisibility(LightData l, DepthTextureCubeArray cubes, SamplerCo
     float3 d = mul(M, moved - l.shadowOrigin.xyz);
     float3 a = abs(d);
     float m2 = max(a.x, max(a.y, a.z));
-    float depth = l.toShadow[0].w / m2 * (1.0 + l.toShadow[2].w);
-    float texel = m2 * l.shadowOrigin.w;
-    float3 t1 = a.x >= a.y && a.x >= a.z ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
-    float3 t2 = a.z >= a.x && a.z >= a.y ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
-    float sum = 0.0;
-    for (int j = -1; j <= 1; j++)
-    {
-        for (int i = -1; i <= 1; i++)
-            sum += cubes.SampleCmpLevelZero(s, float4(d + (float(i) * t1 + float(j) * t2) * texel, l.radiance.w),
-                                            depth);
-    }
-    return sum / 9.0;
+    CubeLookup c;
+    c.direction = d;
+    c.depth = l.toShadow[0].w / m2 * (1.0 + l.toShadow[2].w);
+    c.texel = m2 * l.shadowOrigin.w;
+    return c;
+}
+
+// Whether light @p l has a size and casts a shadow: in an accumulated frame its shadow is soft (soft.slang).
+public bool isSoft(LightData l)
+{
+    return l.position.w != kLightPoint && l.radiance.w >= 0.0;
 }
 
 // How much of spot light @p l goes along @p toLight, the unit direction from the point to it, from 0 to 1: all inside
@@ -152,10 +175,12 @@ float3 sizedLight(Surface s, float3 v, LightData l, AreaLobe lobe, float3 streng
 
 // The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). With
 // @p full (the full program version), AO @p ao darkens the environment, and each other light is multiplied by its
-// visibility in @p lights. With @p sized, lights have their size and their cone; @p areaTable is read only then.
+// visibility in @p lights. With @p sized, lights have their size and their cone; @p areaTable is read only then. With
+// @p separate, the lights that cast soft shadows are left to softLights.
 public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
                        TextureCube<float4> specularCube, Texture2D<float4> areaTable, Surface s, float sun, float ao,
-                       float lights[kMaxPointLights], bool full, bool sized)
+                       float lights[kMaxPointLights], bool full, bool sized,
+                       bool separate)
 {
     float3 v = normalize(view.eye.xyz - s.position);
     float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v, ao, full);
@@ -174,6 +199,8 @@ public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linear
         float cone = 1.0;
         if (sized)
         {
+            if (separate && isSoft(view.points[i]))
+                continue;
             cone = spotShare(view.points[i], toLight * rsqrt(max(dot(toLight, toLight), 1e-8)));
             float share = lights[i] * cone;
             if (share <= 0.0)

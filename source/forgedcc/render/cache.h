@@ -40,8 +40,8 @@
 namespace forgedcc::render {
 
 /** The passes a list is drawn in, each with a render bundle of its own. */
-enum class PassKind : int32_t { Prepass, Main, MainMsaa, BackFaces, PrepassFaces };
-constexpr int kPassKinds = 5;
+enum class PassKind : int32_t { Prepass, Main, MainMsaa, BackFaces, PrepassFaces, MainSeparate };
+constexpr int kPassKinds = 6;
 
 /** The maps a group of casters is drawn into, each with a pipeline, so a bundle, of its own. Cube is stage 4b's. */
 enum class CastKind : int32_t { Sun, Cube };

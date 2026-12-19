@@ -22,10 +22,10 @@ constexpr float kShadowSlopeBias = -3.0f;
 
 int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key)
 {
-  char label[96];
-  snprintf(label, sizeof(label), "main: program %u, %s, %u sample%s", key.program,
+  char label[112];
+  snprintf(label, sizeof(label), "main: program %u, %s, %u sample%s%s", key.program,
            key.version == ProgramVersion::Plain ? "plain" : (key.version == ProgramVersion::Full ? "full" : "sized"),
-           key.samples, key.samples > 1 ? "s" : "");
+           key.samples, key.samples > 1 ? "s" : "", key.targets > 1 ? ", soft shadows" : "");
   WGPUVertexAttribute attributes[2];
   WGPUVertexBufferLayout buffers[2];
   for (uint32_t i = 0; i < 2; i++) {
@@ -55,19 +55,22 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key)
   depth.depthWriteEnabled = WGPUOptionalBool_True;
   depth.depthCompare = WGPUCompareFunction_Greater;
   desc.depthStencil = &depth;
-  WGPUColorTargetState color = WGPU_COLOR_TARGET_STATE_INIT;
-  color.format = kHdrFormat;
+  WGPUColorTargetState colors[4];
+  for (WGPUColorTargetState &c : colors) {
+    c = WGPU_COLOR_TARGET_STATE_INIT;
+    c.format = kHdrFormat;
+  }
   WGPUFragmentState frag = WGPU_FRAGMENT_STATE_INIT;
   frag.module = fragment;
-  frag.entryPoint = {"mainFragment", WGPU_STRLEN};
-  frag.targetCount = 1;
-  frag.targets = &color;
+  frag.entryPoint = {key.targets > 1 ? "separateFragment" : "mainFragment", WGPU_STRLEN};
+  frag.targetCount = key.targets;
+  frag.targets = colors;
   /* The version, mesh_interface.slang's kProgramVersion, by its id. The plain one is its default, and sets none:
-   * a program whose code doesn't read the version has no such constant. */
+   * a program whose code doesn't read the version has no such constant. separateFragment has one version (stage 6c). */
   WGPUConstantEntry version = WGPU_CONSTANT_ENTRY_INIT;
   version.key = {"0", WGPU_STRLEN};
   version.value = double(uint32_t(key.version));
-  if (key.version != ProgramVersion::Plain) {
+  if (key.version != ProgramVersion::Plain && key.targets == 1) {
     frag.constantCount = 1;
     frag.constants = &version;
   }
@@ -226,6 +229,15 @@ void Renderer::makePipelines()
   desc.depthStencil = &skyDepth;
   frag.entryPoint = {"skyFragment", WGPU_STRLEN};
   skyPipeline_ = pipelines_.addRender(desc);
+  WGPUColorTargetState separate[4] = {color, color, color, color};
+  desc.label = {"sky, soft shadows", WGPU_STRLEN};
+  frag.entryPoint = {"skySeparateFragment", WGPU_STRLEN};
+  frag.targetCount = 4;
+  frag.targets = separate;
+  skySeparatePipeline_ = pipelines_.addRender(desc);
+  frag.entryPoint = {"skyFragment", WGPU_STRLEN};
+  frag.targetCount = 1;
+  frag.targets = &color;
   desc.label = {"sky, 4 samples", WGPU_STRLEN};
   desc.multisample.count = 4;
   skyMsaaPipeline_ = pipelines_.addRender(desc);
@@ -272,6 +284,7 @@ void Renderer::makePipelines()
   addLinesPipelines();
   addCastPipelines();
   addAveragePipelines();
+  addCombinePipelines();
 }
 
 /* The casters' pipelines (stage 4a): the shadow pipeline's state, with cast.slang's vertex shader reading positions
@@ -320,7 +333,8 @@ Status Renderer::pipelinesReady(double seconds)
   }
   for (int i : {prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
                 postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_, linesPipeline_,
-                postLinesPipeline_, sharpenPipeline_, sunCastPipeline_, cubeCastPipeline_}) {
+                postLinesPipeline_, sharpenPipeline_, sunCastPipeline_, cubeCastPipeline_, skySeparatePipeline_,
+                averageTwoPipelines_[0], averageTwoPipelines_[1], combinePipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }

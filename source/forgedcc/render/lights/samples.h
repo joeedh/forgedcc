@@ -3,7 +3,7 @@
 /** \file
  * The sequences an accumulated frame's samples follow (stage 5 of
  * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "What moves"). Each depends only on the sample's number
- * (and, from stage 6c, the light's place in the list): there is no clock and no stored state, so the same call gives
+ * (lights/light_points.h's, also on the light's place in the list): there is no clock and no stored state, so the same call gives
  * the same bytes. Sample 0 changes nothing, so a single frame is the ordinary one. Tested without a GPU
  * (tests/render/test_samples.cc).
  */

@@ -40,6 +40,17 @@ const char *const kTail = "\n// The entry points, appended by the renderer (rend
                           "    f.local = i.local;\n"
                           "    f.slot = i.slot;\n"
                           "    return oneTarget(litAt(f, kProgramVersion));\n"
+                          "}\n"
+                          "[shader(\"fragment\")]\n"
+                          "SeparateOut separateFragment(VertexOut i)\n"
+                          "{\n"
+                          "    FragmentIn f;\n"
+                          "    f.clip = i.clip;\n"
+                          "    f.position = i.position;\n"
+                          "    f.normal = i.normal;\n"
+                          "    f.local = i.local;\n"
+                          "    f.slot = i.slot;\n"
+                          "    return fourTargets(litAt(f, kSeparate));\n"
                           "}\n";
 
 uint64_t hashText(const string &text)
@@ -125,7 +136,8 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
       sessionModules_++;
       const string text = shader.source + kTail;
       string wgsl;
-      Status s = gpu::compileSourceForLayout(device_, compiler_, name, text.c_str(), {"mainFragment"}, mainLayout_,
+      Status s = gpu::compileSourceForLayout(device_, compiler_, name, text.c_str(),
+                                             {"mainFragment", "separateFragment"}, mainLayout_,
                                              gpu::SessionKind::Generated, &p->module, &wgsl);
       if (!s.ok()) {
         p->error = s.message();
@@ -140,12 +152,12 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
     if (p->module == nullptr) {
       continue;
     }
-    /* Only the version and sample count this frame draws with; the others when a frame needs them. A version not
-     * drawn before counts as one made. */
-    const ProgramKey key = keyFor({p->id, version, samples, 1});
+    /* Only the version, samples and targets this frame draws with; the others when a frame needs them. A version not
+     * drawn before counts as one made, and so do the four targets of soft shadows. */
+    const ProgramKey key = keyFor({p->id, version, samples, mainTargets_});
     bool seen = false;
     for (const KeyedPipeline &k : keyed_) {
-      seen = seen || (k.key.program == key.program && k.key.version == key.version);
+      seen = seen || (k.key.program == key.program && k.key.version == key.version && k.key.targets == key.targets);
     }
     if (!seen && !counted) {
       out->counts.programsCompiled++;
@@ -178,14 +190,14 @@ ProgramStats Renderer::programStats() const
   return s;
 }
 
-int Renderer::mainPipelineFor(uint32_t program, bool msaa)
+int Renderer::mainPipelineFor(uint32_t program, PassKind kind)
 {
-  const uint32_t samples = msaa ? 4 : 1;
-  const int own = program == 0 ? -1 : findPipeline({program, version_, samples, 1});
+  const uint32_t samples = kind == PassKind::MainMsaa ? 4 : 1, targets = kind == PassKind::MainSeparate ? 4 : 1;
+  const int own = program == 0 ? -1 : findPipeline({program, version_, samples, targets});
   if (own >= 0 && pipelines_.state(own) == gpu::PipelineState::Ready) {
     return own;
   }
-  return findPipeline({0, version_, samples, 1});
+  return findPipeline({0, version_, samples, targets});
 }
 
 void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs *out)
@@ -198,7 +210,7 @@ void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs 
     for (const Program &have : programs_) {
       p = have.id == l.program ? &have : p;
     }
-    const int pipeline = p == nullptr ? -1 : findPipeline({p->id, version_, samples, 1});
+    const int pipeline = p == nullptr ? -1 : findPipeline({p->id, version_, samples, mainTargets_});
     string problem;
     if (p == nullptr || p->module == nullptr) {
       problem = string("A material's program failed, so its objects are drawn with the fixed material: ") +

@@ -168,6 +168,7 @@ Status extractLights(coredcc::Context &ctx, float exposure, SceneLights *out)
           r.sun.color = colorOf(*l);
           r.sun.intensity = intensity;
           r.sun.shadowed = l->castShadows;
+          r.sun.angle = std::isfinite(l->angle) && l->angle > 0.0f ? std::fmin(l->angle, 0.17f) : 0.0f;
         }
         else {
           out->warnings.append(text("Only one sun is drawn; '%s' was left out for '%s', which is brighter.", name, sunName));

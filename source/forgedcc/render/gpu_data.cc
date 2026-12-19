@@ -34,6 +34,15 @@ void storeViewProjection(GpuView *g, const ViewMatrices &v)
   storeRows(g->invViewProj, inverse);
 }
 
+void storeSunShadow(GpuView *g, const ShadowView &shadow, uint32_t mapSize)
+{
+  if (shadow.valid && mapSize > 0) {
+    storeRows(g->shadowViewProj, shadow.viewProjection);
+    g->shadow[0] = 1.0f;
+    g->shadow[1] = 1.0f / float(mapSize);
+  }
+}
+
 GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const ShadowView &shadow, uint32_t mapSize)
 {
   GpuView g;
@@ -41,11 +50,7 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const Sha
   storeViewProjection(&g, v);
   /* The eye is the origin. The camera looks down its −z: forward is minus the view matrix's third row. */
   store3(g.forward, float3(-float(v.view.at(2, 0)), -float(v.view.at(2, 1)), -float(v.view.at(2, 2))), 0.0f);
-  if (shadow.valid && mapSize > 0) {
-    storeRows(g.shadowViewProj, shadow.viewProjection);
-    g.shadow[0] = 1.0f;
-    g.shadow[1] = 1.0f / float(mapSize);
-  }
+  storeSunShadow(&g, shadow, mapSize);
   const float3 d = lights.sun.direction;
   const float len = std::sqrt(d.dot(d));
   store3(g.sunToward, float3(-d[0] / len, -d[1] / len, -d[2] / len), 0.0f);
@@ -92,6 +97,15 @@ void storeCube(GpuView *g, int light, const CubeShadow &c, uint32_t cube, const 
   }
   const double3 p = c.position - origin;
   store3(l.shadowOrigin, float3(float(p[0]), float(p[1]), float(p[2])), float(2.0 / double(size)));
+}
+
+void storePlace(GpuView *g, int light, const LightPlace &place)
+{
+  GpuLight &l = g->points[light];
+  if (l.position[3] == float(int(LightShape::Sphere))) {
+    l.up[1] = place.normalZ;
+    l.up[2] = place.normalTurn;
+  }
 }
 
 void storeShading(GpuView *g, const RenderShading &s, const double3 &origin)

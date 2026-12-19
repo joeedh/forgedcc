@@ -66,7 +66,7 @@ Mat4d CubeShadow::faceViewProjection(int face, const double3 &origin) const
   return m;
 }
 
-CubeShadow fitCube(const double3 &light, const Bounds3d &casters, const CubeCone &cone)
+CubeShadow fitCube(const double3 &light, const Bounds3d &casters, const CubeCone &cone, bool fit)
 {
   CubeShadow s;
   if (casters.empty()) {
@@ -80,12 +80,12 @@ CubeShadow fitCube(const double3 &light, const Bounds3d &casters, const CubeCone
   const double3 toward = c - light;
   const double d = std::sqrt(toward.dot(toward));
   s.nearDepth = 1e-4 * (d + r);
-  if (d > 1.5 * r && d > 0.0) {
+  if (fit && d > 1.5 * r && d > 0.0) {
     turn(&s, toward / d, r > 0.0 ? 0.98 * std::sqrt(d * d - r * r) / r : kMaxCubeStretch);
   }
   /* From 90° for the half angle on, the cone fits no face. */
   const double k = cone.halfAngle > 0.0 && cone.halfAngle < 1.57 ? 0.98 / std::tan(cone.halfAngle) : 0.0;
-  if (k > s.k) {
+  if (fit && k > s.k) {
     turn(&s, cone.direction, k);
   }
   if (!(s.nearDepth > 0.0)) {
