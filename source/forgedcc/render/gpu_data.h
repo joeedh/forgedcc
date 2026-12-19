@@ -38,6 +38,12 @@ struct GpuView {
 };
 static_assert(sizeof(GpuView) == 1024, "GpuView must match ViewData in frame.slang");
 
+/** A shadow map's matrix, for render/shaders/cast.slang (stage 4a): ViewData's first field alone. */
+struct GpuCast {
+  float viewProj[16];
+};
+static_assert(sizeof(GpuCast) == 64, "GpuCast must match CastData in cast.slang");
+
 struct GpuObject {
   float model[16];
   float normalMatrix[16];

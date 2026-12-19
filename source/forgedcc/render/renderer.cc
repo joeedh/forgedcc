@@ -59,6 +59,8 @@ Renderer::~Renderer()
   release(linesModule_, wgpuShaderModuleRelease);
   release(postLinesModule_, wgpuShaderModuleRelease);
   release(sharpenModule_, wgpuShaderModuleRelease);
+  release(castModule_, wgpuShaderModuleRelease);
+  release(sunCastGroup_, wgpuBindGroupRelease);
   release(noMaskView_, wgpuTextureViewRelease);
   release(noFaceView_, wgpuTextureViewRelease);
   destroyTexture(noMask_);
@@ -161,6 +163,9 @@ Status Renderer::init()
   }
   if (s.ok()) {
     s = initLines();
+  }
+  if (s.ok()) {
+    s = initCast();
   }
   if (s.ok()) {
     s = environment_.init(compiler_);
@@ -434,6 +439,9 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     fromSun.viewProjection = shadow.viewProjection;
     const GpuView sunView = makeGpuView(fromSun, world.lights);
     out->counts.bytesUploaded += sunView_.write(device_, &sunView);
+    GpuCast cast;
+    memcpy(cast.viewProj, sunView.viewProj, sizeof(cast.viewProj));
+    out->counts.bytesUploaded += sunCast_.write(device_, &cast);
   }
   if (picture) {
     const GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};

@@ -59,7 +59,7 @@ if(FORGEDCC_GPU)
     render/shaders/mesh_interface.slang render/shaders/nodes.slang render/shaders/post.slang
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang
     render/shaders/prefilter.slang render/shaders/ao.slang render/shaders/ao_blur.slang
-    render/shaders/lines.slang render/shaders/sharpen.slang)
+    render/shaders/lines.slang render/shaders/sharpen.slang render/shaders/cast.slang)
   target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu)
   coredcc_target_flags(forgedcc_renderer)
 endif()

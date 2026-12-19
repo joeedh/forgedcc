@@ -280,6 +280,39 @@ void Renderer::makePipelines()
   postFrag.entryPoint = {"aoBlurFragment", WGPU_STRLEN};
   aoBlurPipeline_ = pipelines_.addRender(post);
   addLinesPipelines();
+  addCastPipelines();
+}
+
+/* The casters' pipeline (stage 4a): the shadow pipeline's state, with cast.slang's vertex shader reading positions
+ * only, through castLayout_. */
+void Renderer::addCastPipelines()
+{
+  WGPUVertexAttribute position = WGPU_VERTEX_ATTRIBUTE_INIT;
+  position.format = WGPUVertexFormat_Float32x3;
+  position.shaderLocation = 0;
+  WGPUVertexBufferLayout buffer = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
+  buffer.stepMode = WGPUVertexStepMode_Vertex;
+  buffer.arrayStride = 12;
+  buffer.attributeCount = 1;
+  buffer.attributes = &position;
+  WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
+  depth.format = kDepthFormat;
+  depth.depthWriteEnabled = WGPUOptionalBool_True;
+  depth.depthCompare = WGPUCompareFunction_Greater;
+  depth.depthBias = kShadowDepthBias;
+  depth.depthBiasSlopeScale = kShadowSlopeBias;
+  WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+  desc.label = {"sun casters", WGPU_STRLEN};
+  desc.layout = castLayout_.pipelineLayout();
+  desc.vertex.module = castModule_;
+  desc.vertex.entryPoint = {"castVertex", WGPU_STRLEN};
+  desc.vertex.bufferCount = 1;
+  desc.vertex.buffers = &buffer;
+  desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+  desc.primitive.frontFace = WGPUFrontFace_CCW;
+  desc.primitive.cullMode = WGPUCullMode_None; /* open meshes cast too */
+  desc.depthStencil = &depth;
+  sunCastPipeline_ = pipelines_.addRender(desc);
 }
 
 Status Renderer::pipelinesReady(double seconds)
@@ -290,7 +323,7 @@ Status Renderer::pipelinesReady(double seconds)
   }
   for (int i : {shadowPipeline_, prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
                 postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_, linesPipeline_,
-                postLinesPipeline_, sharpenPipeline_}) {
+                postLinesPipeline_, sharpenPipeline_, sunCastPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }
