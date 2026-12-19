@@ -35,6 +35,8 @@ struct FrameInfo {
   bool picture = true;
   /** The sun's map is drawn: a picture, with the sun shadowed and something in view to receive it. */
   bool sunShadow = false;
+  /** Point lights' cubes are drawn: a picture, with a light that casts shadows (stage 4b). */
+  bool localShadows = false;
   /** The main pass's samples a pixel: 1 or 4. */
   uint32_t samples = 4;
   /** Back faces are marked: the pass `back_faces` runs, and the tone map paints its mask (stage 2b). */

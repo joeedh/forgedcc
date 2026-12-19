@@ -13,6 +13,7 @@ coredcc::Status registerNetwork(coredcc::Runtime &rt);
 coredcc::Status registerNodes(coredcc::Runtime &rt);
 coredcc::Status registerMaterial(coredcc::Runtime &rt);
 coredcc::Status registerSlot(coredcc::Runtime &rt);
+coredcc::Status registerObjectShadows(coredcc::Runtime &rt);
 coredcc::Status registerLight(coredcc::Runtime &rt);
 coredcc::Status registerLookAt(coredcc::Runtime &rt);
 coredcc::Status registerCamera(coredcc::Runtime &rt);

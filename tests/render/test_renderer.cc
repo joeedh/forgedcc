@@ -15,6 +15,7 @@
 #include "harness.h"
 #include "reference.h"
 #include "scene.h"
+#include "test_cubes.h"
 #include "test_frame.h"
 #include "test_ibl.h"
 #include "test_post.h"
@@ -504,10 +505,10 @@ int main(int argc, char **argv)
     }
     else if (!runIblCase(which, r) && !runPostCase(which, r) && !runRulesCase(which, r) &&
              !runCastRulesCase(which, r) && !runProgramCase(which, r) && !runFrameCase(which, r) &&
-             !runAoCase(which, r) && !runFaceCase(which, r) && !runLinesCase(which, r)) {
-      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s|%s|%s|%s [warp|hardware]\n",
+             !runAoCase(which, r) && !runFaceCase(which, r) && !runLinesCase(which, r) && !runCubeCase(which, r)) {
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s [warp|hardware]\n",
              kIblCases, kPostCases, kRulesCases, kCastRulesCases, kProgramCases, kFrameCases, kAoCases, kFaceCases,
-             kLinesCases);
+             kLinesCases, kCubeCases);
       return 1;
     }
   }

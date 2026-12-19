@@ -448,13 +448,13 @@ void RenderCache::syncBounds(const RenderWorld &world)
 
 void RenderCache::syncCasts(const RenderWorld &world)
 {
-  /* A caster is an object drawn: visible, with triangles. Stage 4b adds objects left out of shadows. */
+  /* A caster is an object drawn (visible, with triangles) and not left out of shadows (stage 4b). */
   Vector<Caster> casters;
   Vector<int> objectOf;
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
     const MeshBuffers *m = mesh(o.mesh);
-    if (m != nullptr && m->indexCount > 0 && o.visible) {
+    if (m != nullptr && m->indexCount > 0 && o.visible && o.castsShadows) {
       objectOf.append(i);
       casters.append({o.id, objectBounds_[i]});
     }

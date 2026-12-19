@@ -70,6 +70,12 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->height = uint32_t(s.height);
   fs->exposure = float(s.exposure);
   fs->samples = uint32_t(s.samples);
+  if (s.pointShadowSize < 128 || s.pointShadowSize > 2048) {
+    char text[96];
+    snprintf(text, sizeof(text), "pointShadowSize is %d: it goes from 128 to 2048.", int(s.pointShadowSize));
+    return Status::error(StatusCode::InvalidArgument, text);
+  }
+  fs->pointShadowSize = uint32_t(s.pointShadowSize);
   fs->picture = s.picture;
   fs->outputs.display = s.picture;
   fs->outputs.toneMapped = false;
@@ -248,6 +254,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, cameraFrom);
     BIND_STRUCT_MEMBER(st, toneMap);
     BIND_STRUCT_MEMBER(st, samples);
+    BIND_STRUCT_MEMBER(st, pointShadowSize);
     BIND_STRUCT_MEMBER(st, displayPath);
     BIND_STRUCT_MEMBER(st, depthPath);
     BIND_STRUCT_MEMBER(st, normalPath);

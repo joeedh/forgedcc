@@ -24,6 +24,11 @@ bool sunShadow(const FrameInfo &i)
   return i.picture && i.sunShadow;
 }
 
+bool localShadows(const FrameInfo &i)
+{
+  return i.picture && i.localShadows;
+}
+
 bool multisampled(const FrameInfo &i)
 {
   return i.samples > 1;
@@ -75,6 +80,7 @@ Vector<TargetDesc> Renderer::frameTargets()
 {
   Vector<TargetDesc> t;
   t.append({"sun_map", kDepthFormat, 1, false, false});
+  t.append({"local_shadows", kDepthFormat, 1, false, false});
   t.append({"prepass_depth", kDepthFormat});
   t.append({"depth", kLinearDepthFormat});
   t.append({"normal", kHdrFormat});
@@ -104,6 +110,15 @@ Vector<PassDesc> Renderer::framePasses()
   shadow.encode = encodeShadow;
   shadow.bundles = true;
   p.append(shadow);
+
+  /* Stage 4b: the point lights' cubes, into the renderer's own cube array. */
+  PassDesc local;
+  local.name = "local_shadows";
+  local.uses = {{"local_shadows", UseKind::Makes}};
+  local.on = localShadows;
+  local.encode = encodeLocalShadows;
+  local.bundles = true;
+  p.append(local);
 
   PassDesc prepass;
   prepass.name = "prepass";
@@ -154,6 +169,7 @@ Vector<PassDesc> Renderer::framePasses()
   PassDesc main;
   main.name = "main";
   main.uses = {{"sun_map", UseKind::Reads},
+               {"local_shadows", UseKind::Reads},
                {"ao", UseKind::Reads},
                {"radiance", UseKind::Makes},
                {"color_msaa", UseKind::Makes, multisampled},

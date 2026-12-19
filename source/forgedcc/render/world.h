@@ -138,6 +138,8 @@ struct RenderObject {
    * keeps its slot and its mesh, so showing it again uploads nothing (stage 2b of the renderer's pipeline).
    */
   bool visible = true;
+  /** False leaves the object out of every light's shadows, the sun's too; it still receives them (stage 4b). */
+  bool castsShadows = true;
 };
 
 enum class Projection : int32_t { Perspective, Orthographic };
@@ -171,6 +173,11 @@ struct PointLight {
   float3 color{1.0f, 1.0f, 1.0f};
   /** Radiant intensity. */
   float intensity = 1.0f;
+  /** Whether things in its light cast shadows, through a cube fitted to them (stage 4b). False by default, so
+   * worlds made by hand keep their pictures; the extractor sets it from the light's `castShadows`. */
+  bool shadowed = false;
+  /** For warnings: the light's block's name. */
+  litestl::util::string name;
 };
 
 enum class EnvironmentKind : int32_t { Constant, Image };

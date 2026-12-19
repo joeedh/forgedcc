@@ -1,0 +1,209 @@
+/* scene_shadows_off (stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"): a box over a
+ * floor under the scene's lights, through forgedcc::render. Floor pixels whose ray to the light passes well inside
+ * the box are judged against those well clear of it: dark with the light's castShadows on, lit with it off, and lit
+ * with the box left out of shadows by `render.object.setCastShadows`, for a point light and for the sun. The box
+ * left out is still drawn. */
+#include "scene_cases.h"
+
+#include "forgedcc/host/host.h"
+#include "forgedcc/host/render_api.h"
+
+#include "renderkit/renderkit.h"
+
+#include "coredcc/api/ref_text.h"
+#include "coredcc/command/executor.h"
+#include "coredcc/command/set_property.h"
+#include "coredcc/lib/library.h"
+#include "coredcc/scene/commands.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace sceneTests {
+
+namespace {
+
+using forgedcc::Host;
+using forgedcc::RenderResult;
+using forgedcc::RenderSettings;
+using litestl::math::double3;
+
+/* The box: 0.6 across, centred 1 above the floor's top at z = 0. */
+constexpr double kHalf = 0.3, kCentre = 1.0;
+
+coredcc::BlockHandle named(Host &h, const char *type, const char *name)
+{
+  coredcc::BlockHandle found;
+  h.context().library()->forEach([&](coredcc::BlockHandle b, const coredcc::Datablock &d) {
+    if (d.type() == coredcc::TypeId::of(type) && strcmp(d.name().c_str(), name) == 0) {
+      found = b;
+    }
+  });
+  return found;
+}
+
+bool run(Host &h, const char *invocation)
+{
+  return checkOk(coredcc::invoke(h.context(), invocation).status(), invocation);
+}
+
+bool setCastShadows(Host &h, const char *object, bool casts)
+{
+  coredcc::Context &ctx = h.context();
+  const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(renderkit::kSetCastShadowsCommand);
+  coredcc::PropertyBag in = def->newInputs();
+  CDCC_CHECK(in.set("object", coredcc::detail::pointerTo(*ctx.library(), named(h, coredcc::kObjectType, object))).ok(),
+             "the object");
+  CDCC_CHECK(in.set("castShadows", coredcc::PropValue::ofBool(casts)).ok(), "the flag");
+  return checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), "render.object.setCastShadows");
+}
+
+/* Where the segment from @p p along @p d (to length @p len) meets the box grown by @p grow on every side. */
+bool meetsBox(const double3 &p, const double3 &d, double len, double grow)
+{
+  const double lo[3] = {-kHalf - grow, -kHalf - grow, kCentre - kHalf - grow};
+  const double hi[3] = {kHalf + grow, kHalf + grow, kCentre + kHalf + grow};
+  double t0 = 0.0, t1 = len;
+  for (int a = 0; a < 3; a++) {
+    if (std::fabs(d[a]) < 1e-12) {
+      if (p[a] < lo[a] || p[a] > hi[a]) {
+        return false;
+      }
+      continue;
+    }
+    double ta = (lo[a] - p[a]) / d[a], tb = (hi[a] - p[a]) / d[a];
+    if (ta > tb) {
+      std::swap(ta, tb);
+    }
+    t0 = std::max(t0, ta);
+    t1 = std::min(t1, tb);
+  }
+  return t0 <= t1;
+}
+
+struct Judged {
+  int blocked = 0, open = 0, blockedDark = 0, openLit = 0, boxPixels = 0;
+};
+
+/* The floor's pixels judged for a light at @p light (a point), or towards @p light (the sun, @p sun true). The floor's
+ * top is at z = 0 and the box's bottom at 0.7, so a pixel's height says which it shows. */
+Judged judge(const RenderResult &r, const double3 &light, bool sun)
+{
+  Judged j;
+  for (int y = 0; y < r.height; y++) {
+    for (int x = 0; x < r.width; x++) {
+      if (r.idAt(x, y) <= 0) {
+        continue;
+      }
+      const double3 p = r.positionAt(x, y);
+      j.boxPixels += p[2] > kCentre - kHalf - 1e-3;
+      if (std::fabs(p[2]) > 1e-3) {
+        continue;
+      }
+      double3 d = sun ? light : light - p;
+      const double len = sun ? 1e9 : std::sqrt(d.dot(d));
+      d = d / std::sqrt(d.dot(d));
+      const int red = int(uint32_t(r.colorAt(x, y)) & 0xff);
+      if (meetsBox(p, d, len, -0.05)) {
+        j.blocked++;
+        j.blockedDark += red <= 3;
+      }
+      else if (!meetsBox(p, d, len, 0.05)) {
+        j.open++;
+        j.openLit += red >= 20;
+      }
+    }
+  }
+  return j;
+}
+
+RenderSettings settings(double ev100)
+{
+  RenderSettings s;
+  s.width = 160;
+  s.height = 120;
+  s.ids = s.depth = true;
+  s.ev100 = ev100;
+  s.lookFrom(2.5, -3.5, 3.5, 0.0, 0.3, 0.0);
+  return s;
+}
+
+/* One light: the shadow there, then castShadows off, then on again with the box left out. */
+void oneLight(bool sun)
+{
+  Host h;
+  /* addBoxAt places the box's lowest corner. */
+  if (!checkOk(forgedcc::addBoxAt(h, "floor", 6.0, -3.0, -3.0, -6.0), "the floor") ||
+      !checkOk(forgedcc::addBoxAt(h, "box", 2 * kHalf, -kHalf, -kHalf, kCentre - kHalf), "the box"))
+  {
+    return;
+  }
+  const double3 at = sun ? double3(0.6, -0.4, 5.0) : double3(0.3, -0.2, 3.0);
+  char make[160];
+  snprintf(make, sizeof(make), "render.light.newObject(name='Lamp' kind='%s' location=(%g, %g, %g))",
+           sun ? "sun" : "point", at[0], at[1], at[2]);
+  if (!run(h, make)) {
+    return;
+  }
+  if (sun) {
+    const coredcc::CommandDef *def = h.context().runtime().ext<coredcc::CommandRegistry>().find(renderkit::kLookAtCommand);
+    coredcc::PropertyBag in = def->newInputs();
+    CDCC_CHECK(in.set("object", coredcc::detail::pointerTo(*h.context().library(),
+                                                          named(h, coredcc::kObjectType, "Lamp")))
+                   .ok(),
+               "the sun");
+    CDCC_CHECK(in.set("target", coredcc::PropValue::ofVec3(0.0, 0.0, 0.0)).ok(), "the target");
+    checkOk(h.context().executor()->run(h.context(), *def, std::move(in)).status(), "turning the sun");
+  }
+  const double ev = sun ? 15.0 : 5.0;
+  const char *label = sun ? "sun" : "point light";
+  const double3 toward = sun ? at / std::sqrt(at.dot(at)) : at;
+  auto render = [&](const char *what) {
+    RenderResult r = renderDocument(h, settings(ev));
+    checkOk(r.status, what);
+    const Judged j = judge(r, toward, sun);
+    printf("%s, %s: %d floor pixels behind the box (%d dark), %d clear of it (%d lit), %d of the box; %d shadowed "
+           "point lights, %d maps\n",
+           label, what, j.blocked, j.blockedDark, j.open, j.openLit, j.boxPixels, int(r.shadowedLights),
+           int(r.shadowMaps));
+    check(j.blocked >= 30 && j.open >= 30 && j.openLit == j.open && j.boxPixels > 100, "the pixels judged");
+    return std::pair<Judged, RenderResult>(j, std::move(r));
+  };
+  {
+    auto [j, r] = render("castShadows on");
+    check(j.blockedDark == j.blocked, "the shadow is there");
+    check(r.shadowedLights == (sun ? 0 : 1) && r.shadowMaps == 1, "one map");
+  }
+  coredcc::setValueUndo(h.context(), "lights[\"Lamp\"].castShadows", coredcc::PropValue::ofBool(false)).ignore();
+  {
+    auto [j, r] = render("castShadows off");
+    check(j.blockedDark == 0, "no shadow");
+    check(r.shadowedLights == 0 && r.shadowMaps == 0, "no map");
+  }
+  coredcc::setValueUndo(h.context(), "lights[\"Lamp\"].castShadows", coredcc::PropValue::ofBool(true)).ignore();
+  if (!setCastShadows(h, "box", false)) {
+    return;
+  }
+  {
+    auto [j, r] = render("the box left out");
+    check(j.blockedDark == 0, "no shadow of the box");
+    check(r.shadowedLights == (sun ? 0 : 1), "the light still casts");
+  }
+  checkOk(h.context().executor()->undo(h.context()), "undoing the box left out");
+  {
+    auto [j, r] = render("the box let cast again");
+    check(j.blockedDark == j.blocked, "the shadow is back");
+  }
+}
+
+} // namespace
+
+void testShadowsOff()
+{
+  oneLight(false);
+  oneLight(true);
+}
+
+} // namespace sceneTests

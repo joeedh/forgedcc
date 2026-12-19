@@ -100,6 +100,7 @@ export interface RenderResult extends Disposable {
   castGroups: number
   castersDrawn: number
   shadowMaps: number
+  shadowedLights: number
   bytesUploaded: number
   programsCompiled: number
   programsPending: number

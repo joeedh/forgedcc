@@ -6,16 +6,32 @@
  */
 
 #include "forgedcc/render/environment.h"
+#include "forgedcc/render/lights/cube_shadow.h"
 #include "forgedcc/render/shadow.h"
 
 #include <cstdint>
 
 namespace forgedcc::render {
 
-struct GpuPointLight {
+/**
+ * A light (stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "The GPU's records"), laid out
+ * whole for the sized and spot lights of 6b and 6c, which only fill fields here.
+ */
+struct GpuLight {
+  /** Relative to the camera's origin; w: 0 point, 1 rectangle, 2 disc, 3 sphere. */
   float position[4];
+  /** w: its cube in the cube array, or -1 when it casts no shadow. */
   float radiance[4];
+  /** Half the light's width; a spot: its direction. w: the cosine of its inner cone, -1 for a light that isn't a spot. */
+  float right[4];
+  /** Half the light's height; a sphere's, also a spot's, x its radius. w: the cosine of its outer cone, -2 when none. */
+  float up[4];
+  /** The cube's matrix M by rows (lights/cube_shadow.h); w: near, 2 / (N k), 1 / (N k). */
+  float toShadow[3][4];
+  /** The cube's origin, relative to the camera's origin; w: 2 / N, a texel's width on a face at distance 1. */
+  float shadowOrigin[4];
 };
+static_assert(sizeof(GpuLight) == 128, "GpuLight must match LightData in frame.slang");
 
 struct GpuView {
   float viewProj[16];
@@ -29,14 +45,14 @@ struct GpuView {
   float environment[4];
   float irradiance[9][4];
   uint32_t counts[4];
-  GpuPointLight points[kMaxPointLights];
+  GpuLight points[kMaxPointLights];
   float origin[4];
   float shading[4];
   /** Radius, strength, 1 when on, and the sample's turn; the texture's size in use, and one over its whole size. */
   float ao[4];
   float aoSize[4];
 };
-static_assert(sizeof(GpuView) == 1024, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 2560, "GpuView must match ViewData in frame.slang");
 
 /** A shadow map's matrix, for render/shaders/cast.slang (stage 4a): ViewData's first field alone. */
 struct GpuCast {
@@ -78,6 +94,9 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const Sha
 void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint32_t specularLevels);
 /** The shading's part of @p g: the camera's @p origin, the exposure, and the luminance weights over their sum. */
 void storeShading(GpuView *g, const RenderShading &s, const double3 &origin);
+
+/** Point light @p light's cube @p c, the cube array's cube @p cube, with faces @p size texels square (stage 4b). */
+void storeCube(GpuView *g, int light, const CubeShadow &c, uint32_t cube, const double3 &origin, uint32_t size);
 
 /** One object, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart = 0);

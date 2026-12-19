@@ -2,7 +2,7 @@
  *
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
  *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
- *                         [--line-width W] [--png PATH]
+ *                         [--line-width W] [--png PATH] [--lights N]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -16,13 +16,15 @@
  * Stage 3b: `--faces`, `--outline`, `--cavity` and `--sharpen` turn those on, and `--preset` applies a preset after the
  * other settings. `--part` draws the design's 200 mm part (doc_solids.h) instead of the boxes, from the prototype's
  * camera, the box count then ignored. `--line-width W` sets outline.width and cavity.width. `--png PATH` writes the
- * picture of one more unchanged frame at the end. */
+ * picture of one more unchanged frame at the end. `--lights N` adds N point lights of the kit `render` over the grid,
+ * which then light the scene alone, each casting shadows from stage 4b on. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
 
 #include "doc_solids.h"
 
+#include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
 #include "coredcc/props/value.h"
 
@@ -71,7 +73,7 @@ double median(std::vector<double> v)
 int main(int argc, char **argv)
 {
   /* The options first, then the positional arguments. */
-  int cores = 0, repeat = 0;
+  int cores = 0, repeat = 0, lights = 0;
   bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false;
   const char *preset = nullptr, *png = nullptr;
   double lineWidth = 1.0;
@@ -111,6 +113,9 @@ int main(int argc, char **argv)
     else if (strcmp(argv[i], "--line-width") == 0 && i + 1 < argc) {
       lineWidth = atof(argv[++i]);
     }
+    else if (strcmp(argv[i], "--lights") == 0 && i + 1 < argc) {
+      lights = atoi(argv[++i]);
+    }
     else if (strcmp(argv[i], "--png") == 0 && i + 1 < argc) {
       png = argv[++i];
     }
@@ -118,9 +123,10 @@ int main(int argc, char **argv)
       positional[count++] = argv[i];
     }
   }
-  if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0) {
+  if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0 || lights < 0 || lights > 16) {
     printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
-           "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH]\n");
+           "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH] "
+           "[--lights N]\n");
     return 1;
   }
   const int boxes = part ? 1 : atoi(positional[0]);
@@ -142,6 +148,17 @@ int main(int argc, char **argv)
                                    : addBoxAt(host, name, 0.8, double(i % side), double(i / side), 0.0);
     if (!s.ok()) {
       printf("adding %s: %s\n", name, s.toString().c_str());
+      return 1;
+    }
+  }
+  /* Lights on a 4 × 4 grid over the boxes, 2.5 above them. */
+  for (int i = 0; i < lights; i++) {
+    char make[160];
+    snprintf(make, sizeof(make), "render.light.newObject(name='Light%d' kind='point' location=(%g, %g, 2.5))", i,
+             (0.5 + double(i % 4)) * side / 4.0, (0.5 + double(i / 4)) * ((boxes - 1) / side + 1) / 4.0);
+    const coredcc::Status s = coredcc::invoke(host.context(), make).status();
+    if (!s.ok()) {
+      printf("adding a light: %s\n", s.toString().c_str());
       return 1;
     }
   }

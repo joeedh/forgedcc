@@ -46,6 +46,14 @@ Renderer::~Renderer()
   release(noAoView_, wgpuTextureViewRelease);
   destroyTexture(aoTexture_);
   destroyTexture(noAo_);
+  for (WGPUTextureView &v : cubeFaceViews_) {
+    release(v, wgpuTextureViewRelease);
+  }
+  release(cubesView_, wgpuTextureViewRelease);
+  release(noCubeView_, wgpuTextureViewRelease);
+  destroyTexture(cubes_);
+  destroyTexture(noCube_);
+  release(cubeCastGroup_, wgpuBindGroupRelease);
   release(aoModule_, wgpuShaderModuleRelease);
   release(aoBlurModule_, wgpuShaderModuleRelease);
   release(shadowSampler_, wgpuSamplerRelease);
@@ -95,6 +103,7 @@ Status Renderer::init()
                         textureEntry(0, 5, WGPUTextureViewDimension_Cube),
                         textureEntry(0, 6, WGPUTextureViewDimension_Cube),
                         textureEntry(0, 7, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
+                        textureEntry(0, 8, WGPUTextureViewDimension_CubeArray, WGPUTextureSampleType_Depth),
                         storageBufferEntry(1, 0, true),
                         storageBufferEntry(2, 0, true)},
                        "main");
@@ -168,6 +177,9 @@ Status Renderer::init()
     s = initCast();
   }
   if (s.ok()) {
+    s = initCubes();
+  }
+  if (s.ok()) {
     s = environment_.init(compiler_);
   }
   if (!s.ok()) {
@@ -228,10 +240,11 @@ Status Renderer::makeViewGroups()
   const WGPUTextureView specular = environment_.specularView(), sky = environment_.environmentView();
   const WGPUTextureView map = shadowMapView_ != nullptr ? shadowMapView_ : noShadowView_;
   const WGPUTextureView ao = aoView_ != nullptr ? aoView_ : noAoView_;
+  const WGPUTextureView cubes = cubesView_ != nullptr ? cubesView_ : noCubeView_;
   viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
                          {bufferEntry(0, view_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                           viewEntry(3, map), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
-                          viewEntry(6, sky), viewEntry(7, ao)});
+                          viewEntry(6, sky), viewEntry(7, ao), viewEntry(8, cubes)});
   Status s = device_.popErrorScopes("the view's bind groups");
   viewGroupsStale_ = !s.ok();
   viewGeneration_++;
@@ -307,6 +320,11 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "a shadow map of %u texels: it goes from 16 to %u", settings.shadowMapSize, maxSize);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  if (settings.pointShadowSize < 128 || settings.pointShadowSize > 2048 || settings.pointShadowSize > maxSize) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "pointShadowSize is %u: it goes from 128 to 2048", settings.pointShadowSize);
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
   if (settings.samples != 1 && settings.samples != 4) {
     char buf[96];
     snprintf(buf, sizeof(buf), "%u samples a pixel: it must be 1 or 4", settings.samples);
@@ -338,7 +356,14 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->problems.clear();
   out->passes.clear();
   out->aoRadius = 0.0f;
-  version_ = ao ? ProgramVersion::Full : ProgramVersion::Plain;
+  /* Stage 4b: a point light's shadow is in the full version only. Whether it casts is settled once the casters are
+   * known (fitCubes); a light that turns out to have none still draws with the full version. */
+  bool pointShadows = false;
+  for (int i = 0; i < int(world.lights.points.size()) && i < kMaxPointLights; i++) {
+    const PointLight &p = world.lights.points[i];
+    pointShadows = pointShadows || (picture && p.shadowed && p.intensity > 0.0f);
+  }
+  version_ = ao || pointShadows ? ProgramVersion::Full : ProgramVersion::Plain;
   Vector<uint32_t> programs;
   programIds(world, picture, &programs);
   int fixed = -1;
@@ -387,10 +412,27 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   if (picture) {
     checkPrograms(cache, settings.samples, out);
   }
+  /* The view's group binds the cube array, so it is made, or grown, before any pass encodes a bundle. */
+  fitCubes(world, cache, v, settings, out);
+  if (out->counts.shadowedLights > 0) {
+    s = makeCubes(settings.pointShadowSize, out->counts.shadowedLights);
+    if (s.ok() && viewGroupsStale_) {
+      s = makeViewGroups();
+    }
+    if (!s.ok()) {
+      device_.popErrorScopes("the frame").ignore();
+      return s;
+    }
+  }
 
   /* The view's bytes don't depend on the picture: the sun's fit is worked out either way. */
   const ShadowView shadow = fitShadow(world, v, settings.shadowMapSize);
   GpuView view = makeGpuView(v, world.lights, shadow, settings.shadowMapSize);
+  for (int i = 0, cube = 0; i < int(out->cubes.size()); i++) {
+    if (out->cubes[i].valid) {
+      storeCube(&view, i, out->cubes[i], uint32_t(cube++), v.origin, settings.pointShadowSize);
+    }
+  }
   storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
                    environment_.specularLevels());
   storeShading(&view, world.shading, v.origin);
@@ -407,6 +449,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   FrameInfo info;
   info.picture = picture;
   info.sunShadow = picture && shadow.valid;
+  info.localShadows = picture && out->counts.shadowedLights > 0;
   info.samples = settings.samples;
   info.backFaces = settings.backFaces;
   info.ao = ao;

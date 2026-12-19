@@ -64,7 +64,7 @@ detail::Fields lightFields()
   f.append({PropertyDef::boolProp("castShadows")
                 .defaultValue(PropValue::ofBool(true))
                 .uiName("Cast Shadows")
-                .description("Whether it casts shadows. forgedcc draws shadows only from the sun it draws, the brightest."),
+                .description("Whether things in its light cast shadows."),
             FieldType::Bool, offsetof(Light, castShadows)});
   f.append({PropertyDef::stringProp("image")
                 .subtype(PropSubtype::FilePath)

@@ -21,6 +21,8 @@ __exported import lighting;
 [[vk::binding(6, 0)]] public TextureCube<float4> environmentCube; // the environment itself, for the background
 // Half size: AO, and the linear depth it belongs to (render/passes/ao.cc). A 1×1 stand-in until AO is first on.
 [[vk::binding(7, 0)]] public Texture2D<float2> aoTexture;
+// The point lights' shadow cubes, 6 layers a casting light (stage 4b); GpuLight's radiance.w picks one.
+[[vk::binding(8, 0)]] public DepthTextureCubeArray localShadows;
 // A float4 each; an object's material starts at its ObjectData.id.y. The fixed material doesn't read it.
 [[vk::binding(0, 1)]] public StructuredBuffer<float4> materialValues;
 [[vk::binding(0, 2)]] public StructuredBuffer<ObjectData> objects;
@@ -73,7 +75,7 @@ public static const int kFull = 1;
 [vk::constant_id(0)] public const int kProgramVersion = 0;
 
 // What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, and
-// each point light's visibility (1 until local lights cast shadows).
+// each point light's visibility (1 for a light that casts no shadow, and in the plain version).
 public struct Reaching
 {
     public float sun;
@@ -160,6 +162,12 @@ public Reaching reachingAt(FragmentIn i, int version)
         r.lights[k] = 1.0;
     if (version == kFull && view.ao.z != 0.0)
         r.ao = aoAt(i.clip.xy, dot(i.position, view.forward.xyz));
+    if (version == kFull)
+    {
+        float3 n = normalize(i.normal);
+        for (uint k = 0; k < view.counts.x; k++)
+            r.lights[k] = pointVisibility(view.points[k], localShadows, shadowSampler, i.position, n);
+    }
     return r;
 }
 

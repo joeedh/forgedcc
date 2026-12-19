@@ -3,7 +3,10 @@
  * a floor and 39 boxes under a shadowed sun, under the fixed material and a program. It draws, changes one thing, and
  * draws again with the same cache. The second frame's bundles are counted, split into the lists' and the groups':
  * a group with a version it didn't have before was encoded, since every group is in the sun's view. Each frame is
- * also drawn by a new cache, whose groups are made afresh, and its pictures and sun's map must be the same bytes. */
+ * also drawn by a new cache, whose groups are made afresh, and its pictures and sun's map must be the same bytes.
+ *
+ * `rules_lights` (stage 4b) runs the same rows with two shadowed point lights as well: every group is then in view of
+ * each cube too, so a changed group encodes two bundles, the sun's and the cubes' (one serves every face). */
 #include "test_rules.h"
 
 #include "forgedcc/render/gpu_data.h"
@@ -31,6 +34,8 @@ constexpr int32_t kProgram = 0;
 constexpr int kAllLists = 4;
 /* Expected groups: the groups whose signature changed, between 0 and 2; or every group. Expected lists: any. */
 constexpr int kChangedGroups = -1, kAllGroups = -2, kAnyLists = -3;
+/* rules_lights: the rows' worlds have two shadowed point lights, and a group has a bundle for each kind of map. */
+bool withLights = false;
 
 /* The fixed material's shading from the values buffer, as a program (test_programs.cc has the same). */
 const char *kProgramText = R"(import mesh_interface;
@@ -102,6 +107,15 @@ RenderWorld castScene()
   w.lights.sun.intensity = 3.0f;
   w.lights.sun.shadowed = true;
   w.lights.environment.color = float3(0.25f, 0.3f, 0.4f);
+  if (withLights) {
+    for (const double3 &at : {double3(-1.5, -2.0, 2.5), double3(2.0, 1.0, 1.8)}) {
+      PointLight p;
+      p.position = at;
+      p.intensity = 4.0f;
+      p.shadowed = true;
+      w.lights.points.append(p);
+    }
+  }
   return w;
 }
 
@@ -148,7 +162,7 @@ uint32_t casters(const RenderWorld &w)
     for (const RenderMesh &have : w.meshes) {
       m = have.id == o.mesh ? &have : m;
     }
-    n += o.visible && m != nullptr && m->indices.size() > 0 ? 1 : 0;
+    n += o.visible && o.castsShadows && m != nullptr && m->indices.size() > 0 ? 1 : 0;
   }
   return n;
 }
@@ -170,9 +184,23 @@ struct Row {
     const FrameCounts &c = last.counts;
     printf("%s, first: %u lists, %u groups, %u bundles encoded, %u casters drawn, %u maps\n", name, c.lists,
            c.castGroups, c.bundlesEncoded, c.castersDrawn, c.shadowMaps);
-    ok = ok && c.bundlesEncoded == uint32_t(kAllLists) + c.castGroups && c.castersDrawn == casters(w) &&
-         c.shadowMaps == 1 && c.lists == 2;
+    ok = ok && c.bundlesEncoded == uint32_t(kAllLists) + kinds() * c.castGroups && drawnAll(c) &&
+         c.shadowMaps == maps() && c.lists == 2;
     CHECK(ok);
+  }
+
+  /* The bundles a group has, the maps a frame draws, and whether every caster was drawn into each. */
+  uint32_t kinds() const
+  {
+    return withLights ? 2 : 1;
+  }
+  uint32_t maps() const
+  {
+    return withLights ? 3 : 1;
+  }
+  bool drawnAll(const FrameCounts &c) const
+  {
+    return withLights ? c.castersDrawn >= 3 * casters(w) : c.castersDrawn == casters(w);
   }
 
   /* Draws the changed world, checks the lists' and the groups' bundles it encoded, and compares it with a new
@@ -200,16 +228,17 @@ struct Row {
       encoded += had ? 0 : 1;
     }
     const FrameCounts &c = out.counts;
+    encoded *= int(kinds());
     listBundles = int(c.bundlesEncoded) - encoded;
     printf("%s: %d list bundles, %d group bundles (%u groups, %u casters drawn); %llu bytes\n", name, listBundles,
            encoded, c.castGroups, c.castersDrawn, (unsigned long long)c.bytesUploaded);
-    const int wantGroups = groups == kAllGroups ? int(c.castGroups) : groups;
+    const int wantGroups = int(kinds()) * (groups == kAllGroups ? int(c.castGroups) : groups);
     if ((lists != kAnyLists && listBundles != lists) ||
-        (groups == kChangedGroups ? encoded > 2 : encoded != wantGroups)) {
+        (groups == kChangedGroups ? encoded > 2 * int(kinds()) : encoded != wantGroups)) {
       printf("FAILED: %s: expected %d list bundles and %d group bundles\n", name, lists, wantGroups);
       failures++;
     }
-    CHECK(c.castersDrawn == casters(w) && c.shadowMaps == 1);
+    CHECK(drawnAll(c) && c.shadowMaps == maps() && c.shadowedLights == (withLights ? 2u : 0u));
     RenderCache fresh(r.device());
     FrameOutputs again;
     if (checkOk(r.render(fresh, w, s, &again), "a new cache")) {
@@ -229,9 +258,28 @@ struct Row {
   {
     return memcmp(&before.viewProjection, &last.shadow.viewProjection, sizeof(Mat4d)) != 0;
   }
+  /* The point lights whose cube's fit changed in the last frame, against @p before's. */
+  int cubesChanged(const Vector<CubeShadow> &before) const
+  {
+    int n = 0;
+    for (int i = 0; i < int(before.size()) && i < int(last.cubes.size()); i++) {
+      const CubeShadow &a = before[i], &b = last.cubes[i];
+      const bool same = a.valid == b.valid && a.k == b.k && a.nearDepth == b.nearDepth &&
+                        memcmp(&a.position, &b.position, sizeof(double3)) == 0 &&
+                        memcmp(&a.x, &b.x, sizeof(double3)) == 0 && memcmp(&a.y, &b.y, sizeof(double3)) == 0 &&
+                        memcmp(&a.z, &b.z, sizeof(double3)) == 0;
+      n += same ? 0 : 1;
+    }
+    return n;
+  }
+  /* What the fits write when they change: the view once, the sun's record, and 6 records a cube. */
+  uint64_t fitBytes(const ShadowView &sun, const Vector<CubeShadow> &cubes) const
+  {
+    const bool s = fitChanged(sun);
+    const int c = cubesChanged(cubes);
+    return (s || c > 0 ? sizeof(GpuView) : 0) + (s ? sizeof(GpuCast) : 0) + uint64_t(c) * 6 * sizeof(GpuCast);
+  }
 };
-
-constexpr uint64_t kFitBytes = sizeof(GpuView) + sizeof(GpuCast);
 
 void rowsUnchangedAndMoves(Renderer &r)
 {
@@ -240,34 +288,47 @@ void rowsUnchangedAndMoves(Renderer &r)
     CHECK(row.next(0, 0).bytesUploaded == 0);
   }
   {
+    /* Within the casters' bounds, which stay the same: the cubes' fits too. */
     Row row(r, "an object moved a little");
     const ShadowView before = row.last.shadow;
+    const Vector<CubeShadow> cubes = row.last.cubes;
     RenderObject &o = row.w.objects[objectAt(row.w, 30)];
     o.world = Mat4d::translation(double3(0.05, 0.02, 0.0)) * o.world;
     const uint64_t bytes = row.next(0, 0).bytesUploaded;
-    CHECK(bytes == sizeof(GpuObject) + (row.fitChanged(before) ? kFitBytes : 0));
+    CHECK(bytes == sizeof(GpuObject) + row.fitBytes(before, cubes) && row.cubesChanged(cubes) == 0);
   }
   {
     Row row(r, "an object moved far");
     const ShadowView before = row.last.shadow;
+    const Vector<CubeShadow> cubes = row.last.cubes;
     RenderObject &o = row.w.objects[objectAt(row.w, 31)];
     o.world = Mat4d::translation(double3(2.5, 3.5, 0.6)) * o.world;
     const uint64_t bytes = row.next(0, 0).bytesUploaded;
-    CHECK(bytes == sizeof(GpuObject) + (row.fitChanged(before) ? kFitBytes : 0));
+    CHECK(bytes == sizeof(GpuObject) + row.fitBytes(before, cubes));
+    CHECK(!withLights || row.cubesChanged(cubes) == 2);
   }
   {
     Row row(r, "the camera turned");
     const ShadowView before = row.last.shadow;
+    const Vector<CubeShadow> cubes = row.last.cubes;
     const double3 eye = row.w.camera.world.point(double3(0, 0, 0));
     row.w.camera.world = lookAt(eye, double3(0.4, 0.3, 0.0), double3(0, 0, 1));
     const uint64_t bytes = row.next(0, 0).bytesUploaded;
-    CHECK(bytes == sizeof(GpuView) + (row.fitChanged(before) ? sizeof(GpuCast) : 0));
+    CHECK(bytes == sizeof(GpuView) + (row.fitChanged(before) ? sizeof(GpuCast) : 0) && row.cubesChanged(cubes) == 0);
   }
   {
     Row row(r, "the camera moved");
     const double3 eye = row.w.camera.world.point(double3(0, 0, 0));
     row.w.camera.world = lookAt(eye + double3(0.3, -0.2, 0.2), double3(0, 0, 0), double3(0, 0, 1));
     row.next(0, 0);
+  }
+  if (withLights) {
+    /* A moved light encodes nothing: the view and its cube's 6 records. */
+    Row row(r, "a light moved");
+    const Vector<CubeShadow> cubes = row.last.cubes;
+    row.w.lights.points[0].position += double3(0.3, 0.1, 0.0);
+    const uint64_t bytes = row.next(0, 0).bytesUploaded;
+    CHECK(row.cubesChanged(cubes) == 1 && bytes == sizeof(GpuView) + 6 * sizeof(GpuCast));
   }
 }
 
@@ -372,6 +433,12 @@ void rowsOrderAndBuffers(Renderer &r)
     row.s.shadowMapSize = 1024;
     row.next(kAllLists, 0);
   }
+  if (withLights) {
+    /* The cubes are made again, so group 0 is too. */
+    Row row(r, "pointShadowSize changed");
+    row.s.pointShadowSize = 256;
+    row.next(kAllLists, 0);
+  }
   {
     /* The main pass's bundles for one sample are encoded the first time; back to 4, they are all there. */
     Row row(r, "samples switched");
@@ -400,6 +467,14 @@ void rowsMembers(Renderer &r)
     row.next(2, 1);
     row.w.objects[objectAt(row.w, 21)].visible = true;
     row.next(2, 1);
+  }
+  {
+    /* Left out of shadows (stage 4b), it is still drawn: its lists stay, and its group changes. */
+    Row row(r, "an object left out of shadows, then let cast");
+    row.w.objects[objectAt(row.w, 25)].castsShadows = false;
+    row.next(0, kChangedGroups);
+    row.w.objects[objectAt(row.w, 25)].castsShadows = true;
+    row.next(0, kChangedGroups);
   }
   {
     /* The floor is a group of its own: removed, its group goes, and no other changes. */
@@ -467,9 +542,10 @@ void rowsPrograms(Renderer &r)
 
 bool runCastRulesCase(const char *which, Renderer &r)
 {
-  if (strcmp(which, "rules_cast") != 0) {
+  if (strcmp(which, "rules_cast") != 0 && strcmp(which, "rules_lights") != 0) {
     return false;
   }
+  withLights = strcmp(which, "rules_lights") == 0;
   rowsUnchangedAndMoves(r);
   rowsMeshes(r);
   rowsOrderAndBuffers(r);

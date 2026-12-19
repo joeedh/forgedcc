@@ -11,6 +11,9 @@
  * - `sun_shadow`, when the sun is shadowed and something in view can receive: the cache's groups of casters from the
  *   sun (shadow.h's fit) into `depth32float`, reversed, with a depth bias, through cast.slang (stage 4a). Its map is
  *   the renderer's own, bound in group 0;
+ * - `local_shadows`, with the picture and a point light that casts (stage 4b, passes/local_shadows.cc): each such
+ *   light's cube, fitted to the casters (lights/cube_shadow.h), 6 faces of `depth32float` in the renderer's own cube
+ *   array, bound in group 0;
  * - `prepass`, when one of its outputs is asked for or AO is on: one sample, with its own reversed `depth32float`,
  *   into linear view depth (`r32float`), world normals (`rgba16float`) and object ids (`r32uint`, 0 the background);
  * - `ao` and `ao_blur`, when AO is on (stage 3a, passes/ao.cc): GTAO at half size from the prepass's depth and
@@ -32,7 +35,8 @@
  * no program and makes no environment: group 0 binds 1×1 stand-ins until the first picture.
  *
  * Every material program, the fixed one too, has two versions (ProgramVersion): a frame draws with the full one
- * when AO is on, else with the plain one, which leaves AO's code out. The version is a specialization constant, set
+ * when AO is on or a point light casts shadows, else with the plain one, which leaves out AO's code and the point
+ * lights' shadows. The version is a specialization constant, set
  * when a pipeline is made, so one module serves both. A pipeline is found by its ProgramKey (pipelineFor) and made
  * when a frame first needs it.
  *
@@ -50,6 +54,7 @@
 #include "forgedcc/render/cache.h"
 #include "forgedcc/render/ibl.h"
 #include "forgedcc/render/gpu_data.h"
+#include "forgedcc/render/lights/cube_shadow.h"
 #include "forgedcc/render/pipeline/pass.h"
 #include "forgedcc/render/pipeline/records.h"
 #include "forgedcc/render/pipeline/targets.h"
@@ -132,6 +137,8 @@ struct FrameSettings {
   double pipelineWaitSeconds = 30.0;
   /** The sun's shadow map is this many texels square. */
   uint32_t shadowMapSize = 2048;
+  /** A point light's shadow cube has faces this many texels square: from 128 to 2048 (stage 4b). */
+  uint32_t pointShadowSize = 512;
   /** The environment cube's and the prefiltered cube's faces are this many texels square: powers of two. */
   uint32_t environmentSize = 512;
   uint32_t specularSize = 128;
@@ -172,6 +179,11 @@ struct RendererTuning {
   /** The back-face pass's depth bias, away from the camera (reversed depth, so negative), and its slope part. */
   int32_t backFaceDepthBias = -4;
   float backFaceSlopeBias = -1.0f;
+  /** The point lights' cube faces' depth bias and its slope part (stage 4b; reversed depth, so negative). The lookup
+   * moves the point along its normal; B7 found that light under about 9° above a surface still shadowed it, so the
+   * plan's fallback, a slope bias, is on. */
+  int32_t cubeDepthBias = 0;
+  float cubeSlopeBias = -1.5f;
 };
 
 /** One row of the id table: an id in the id output, and the object it belongs to. */
@@ -194,10 +206,13 @@ struct FrameCounts {
   uint32_t listsCulled = 0;
   /** The prepass's, the main pass's and the shadow maps' bundles. */
   uint32_t bundlesEncoded = 0;
-  /** The cache's groups of casters (stage 4a), the casters drawn times the maps that drew them, and the maps. */
+  /** The cache's groups of casters (stage 4a); the casters drawn times the maps and cube faces that drew them; the
+   * maps, the sun's and each point light's cube (stage 4b). */
   uint32_t castGroups = 0;
   uint32_t castersDrawn = 0;
   uint32_t shadowMaps = 0;
+  /** Point lights that cast shadows: each has a cube. */
+  uint32_t shadowedLights = 0;
   /** Material programs drawn with the fixed material instead: not made yet, or failed. */
   uint32_t programsPending = 0;
   uint32_t programsFailed = 0;
@@ -243,6 +258,8 @@ struct FrameOutputs {
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
   ShadowView shadow;
+  /** Each drawn point light's cube, in the world's order; not valid for a light that cast no shadow (stage 4b). */
+  litestl::util::Vector<CubeShadow> cubes;
   /** The names of the passes that ran, in order. */
   litestl::util::Vector<const char *> passes;
   FrameCounts counts;
@@ -327,6 +344,13 @@ private:
   coredcc::Status initLines();
   /** The casters' layout, module, pipeline and the sun's matrix with its group (passes/shadow.cc, stage 4a). */
   coredcc::Status initCast();
+  /* The point lights' cubes (passes/local_shadows.cc, stage 4b): their records, group and stand-in; the cube array,
+   * grown to @p cubes cubes of @p size; the fits of a frame (FrameOutputs::cubes) and their faces' records. */
+  coredcc::Status initCubes();
+  coredcc::Status makeCubes(uint32_t size, uint32_t cubes);
+  void fitCubes(const RenderWorld &world, RenderCache &cache, const ViewMatrices &v, const FrameSettings &settings,
+                FrameOutputs *out);
+  static void encodeLocalShadows(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   void addCastPipelines();
   void addLinesPipelines();
   static coredcc::Status checkLines(const FrameSettings &settings);
@@ -386,6 +410,22 @@ private:
   int sunCastPipeline_ = -1;
   pipeline::UniformRecords sunCasts_;
   WGPUBindGroup sunCastGroup_ = nullptr;
+  /*
+   * The point lights' cubes (stage 4b): a record a face, 6 a light; the cube array, which grows and doesn't shrink,
+   * with a view a face for drawing; a 1×1 cube bound before it is made. This frame's faces, with their cull boxes.
+   */
+  int cubeCastPipeline_ = -1;
+  pipeline::UniformRecords cubeCasts_;
+  WGPUBindGroup cubeCastGroup_ = nullptr;
+  WGPUTexture cubes_ = nullptr, noCube_ = nullptr;
+  WGPUTextureView cubesView_ = nullptr, noCubeView_ = nullptr;
+  litestl::util::Vector<WGPUTextureView> cubeFaceViews_;
+  uint32_t cubeSize_ = 0, cubeCapacity_ = 0;
+  struct CubeFace {
+    uint32_t layer = 0;
+    ViewMatrices cull;
+  };
+  litestl::util::Vector<CubeFace> cubeFaces_;
   WGPUShaderModule linesModule_ = nullptr, postLinesModule_ = nullptr, sharpenModule_ = nullptr;
   pipeline::UniformRecord lines_;
   /* 1×1 stand-ins: no back faces marked, for the tone map with lines; no face numbers, for lines without them. */

@@ -20,6 +20,7 @@ Status registerAll(Runtime &rt)
   CDCC_TRY(detail::registerNetwork(rt));
   CDCC_TRY(detail::registerMaterial(rt));
   CDCC_TRY(detail::registerSlot(rt));
+  CDCC_TRY(detail::registerObjectShadows(rt));
   CDCC_TRY(detail::registerLight(rt));
   CDCC_TRY(detail::registerLookAt(rt));
   CDCC_TRY(detail::registerCamera(rt));

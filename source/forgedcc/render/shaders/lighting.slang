@@ -93,6 +93,37 @@ public float sunVisibility(ViewData view, DepthTexture2D shadowMap, SamplerCompa
     return sum / 9.0;
 }
 
+// How much of point light @p l reaches @p position, with the surface's unit normal @p normal, from 0 to 1 (stage 4b,
+// lights/cube_shadow.h). The point moves along its normal by 1.5 of the cube's texels there, w = 2 m / (N k), and is
+// compared at depth near / m' made nearer by 1 / (N k), in 3×3 taps a texel (2 m' / N) apart across the face it
+// falls in. A tap passes where the point is at least as near the light as what the cube holds (reversed depth); the
+// cube's pipeline adds a slope bias for grazing light (B7).
+public float pointVisibility(LightData l, DepthTextureCubeArray cubes, SamplerComparisonState s, float3 position,
+                             float3 normal)
+{
+    if (l.radiance.w < 0.0)
+        return 1.0;
+    float3x3 M = float3x3(l.toShadow[0].xyz, l.toShadow[1].xyz, l.toShadow[2].xyz);
+    float3 q = mul(M, position - l.shadowOrigin.xyz);
+    float m = max(abs(q.x), max(abs(q.y), abs(q.z)));
+    float3 moved = position + (1.5 * m * l.toShadow[1].w) * normal;
+    float3 d = mul(M, moved - l.shadowOrigin.xyz);
+    float3 a = abs(d);
+    float m2 = max(a.x, max(a.y, a.z));
+    float depth = l.toShadow[0].w / m2 * (1.0 + l.toShadow[2].w);
+    float texel = m2 * l.shadowOrigin.w;
+    float3 t1 = a.x >= a.y && a.x >= a.z ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 t2 = a.z >= a.x && a.z >= a.y ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
+    float sum = 0.0;
+    for (int j = -1; j <= 1; j++)
+    {
+        for (int i = -1; i <= 1; i++)
+            sum += cubes.SampleCmpLevelZero(s, float4(d + (float(i) * t1 + float(j) * t2) * texel, l.radiance.w),
+                                            depth);
+    }
+    return sum / 9.0;
+}
+
 // The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). With
 // @p full (the full program version), AO @p ao darkens the environment, and each point light is multiplied by its
 // visibility in @p lights; the plain version leaves both out.

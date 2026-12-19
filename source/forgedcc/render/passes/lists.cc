@@ -103,14 +103,15 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
 WGPURenderBundle Renderer::encodeCastBundle(RenderCache &cache, const RenderCache::CastGroup &group, CastKind kind,
                                             int pipeline)
 {
+  const char *label = kind == CastKind::Sun ? "sun casters" : "cube casters";
   WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
-  d.label = {"sun casters", WGPU_STRLEN};
+  d.label = {label, WGPU_STRLEN};
   d.depthStencilFormat = kDepthFormat;
   d.sampleCount = 1;
   WGPURenderBundleEncoder enc = wgpuDeviceCreateRenderBundleEncoder(device_.device(), &d);
   wgpuRenderBundleEncoderSetPipeline(enc, pipelines_.render(pipeline));
-  (void)kind; /* one kind so far: the sun's (stage 4b adds the cubes') */
-  wgpuRenderBundleEncoderSetBindGroup(enc, 0, sunCastGroup_, 0, nullptr);
+  /* A cube's bundle serves its 6 faces and every light: each face's matrix is copied into the group's buffer. */
+  wgpuRenderBundleEncoderSetBindGroup(enc, 0, kind == CastKind::Sun ? sunCastGroup_ : cubeCastGroup_, 0, nullptr);
   wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.objectGroup(), 0, nullptr);
   for (const RenderCache::CastItem &item : group.items) {
     const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
@@ -119,7 +120,7 @@ WGPURenderBundle Renderer::encodeCastBundle(RenderCache &cache, const RenderCach
     wgpuRenderBundleEncoderDrawIndexed(enc, m->indexCount, 1, 0, 0, item.slot);
   }
   WGPURenderBundleDescriptor bd = WGPU_RENDER_BUNDLE_DESCRIPTOR_INIT;
-  bd.label = {"sun casters", WGPU_STRLEN};
+  bd.label = {label, WGPU_STRLEN};
   WGPURenderBundle bundle = wgpuRenderBundleEncoderFinish(enc, &bd);
   wgpuRenderBundleEncoderRelease(enc);
   return bundle;
@@ -129,7 +130,7 @@ void Renderer::drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKin
                          FrameOutputs *out)
 {
   Vector<WGPURenderBundle> bundles;
-  const int pipeline = sunCastPipeline_;
+  const int pipeline = kind == CastKind::Sun ? sunCastPipeline_ : cubeCastPipeline_;
   /* The cast layout's groups are the cache's and the renderer's own, made once: only the pipeline keys a bundle. */
   const uint64_t key = bundleKey(0, pipeline);
   for (RenderCache::CastGroup &g : cache.castGroups()) {

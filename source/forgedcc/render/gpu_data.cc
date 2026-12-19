@@ -51,10 +51,26 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const Sha
   for (int i = 0; i < count; i++) {
     const PointLight &p = lights.points[i];
     const double3 rel = p.position - v.origin;
-    store3(g.points[i].position, float3(float(rel[0]), float(rel[1]), float(rel[2])), 1.0f);
-    store3(g.points[i].radiance, p.color * p.intensity, 0.0f);
+    store3(g.points[i].position, float3(float(rel[0]), float(rel[1]), float(rel[2])), 0.0f);
+    store3(g.points[i].radiance, p.color * p.intensity, -1.0f);
+    g.points[i].right[3] = -1.0f;
+    g.points[i].up[3] = -2.0f;
   }
   return g;
+}
+
+void storeCube(GpuView *g, int light, const CubeShadow &c, uint32_t cube, const double3 &origin, uint32_t size)
+{
+  GpuLight &l = g->points[light];
+  l.radiance[3] = float(cube);
+  const double3 rows[3] = {c.x * c.k, c.y * c.k, c.z};
+  const double nk = double(size) * c.k;
+  const double w[3] = {c.nearDepth, 2.0 / nk, 1.0 / nk};
+  for (int r = 0; r < 3; r++) {
+    store3(l.toShadow[r], float3(float(rows[r][0]), float(rows[r][1]), float(rows[r][2])), float(w[r]));
+  }
+  const double3 p = c.position - origin;
+  store3(l.shadowOrigin, float3(float(p[0]), float(p[1]), float(p[2])), float(2.0 / double(size)));
 }
 
 void storeShading(GpuView *g, const RenderShading &s, const double3 &origin)

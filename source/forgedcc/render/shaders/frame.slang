@@ -5,10 +5,15 @@ module frame;
 
 public static const uint kMaxPointLights = 16;
 
-public struct PointLightData
+// A light (render/gpu_data.h, GpuLight, says what each field holds in full).
+public struct LightData
 {
-    public float4 position; // xyz, relative to the camera's origin
-    public float4 radiance; // rgb: color times intensity
+    public float4 position;     // xyz, relative to the camera's origin; w: the kind, 0 a point
+    public float4 radiance;     // rgb: color times intensity; w: its cube, or -1 when it casts no shadow
+    public float4 right;        // for 6b's sized lights and spots; w: a spot's inner cosine, -1 for none
+    public float4 up;           // w: a spot's outer cosine, -2 for none
+    public float4 toShadow[3];  // the cube's matrix M by rows; w: near, 2 / (N k), 1 / (N k)
+    public float4 shadowOrigin; // the cube's origin, relative to the camera's origin; w: 2 / N
 };
 
 // Group 0, binding 0: the view and its lights.
@@ -25,7 +30,7 @@ public struct ViewData
     public float4 environment;   // x: the environment's intensity; y: the prefiltered cube's last level
     public float4 irradiance[9]; // rgb: the irradiance's harmonics times the intensity (render/environment.h)
     public uint4 counts;         // x: point lights
-    public PointLightData points[kMaxPointLights];
+    public LightData points[kMaxPointLights];
     public float4 origin;        // xyz: the camera's origin in the world, which positions here are relative to
     public float4 shading;       // x: the materials' exposure; yzw: the luminance weights over their sum
     public float4 ao;            // x: the radius in scene units; y: the strength; z: 1 when on; w: the sample's turn

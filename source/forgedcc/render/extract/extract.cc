@@ -301,6 +301,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     o.mesh = meshId;
     o.world = Mat4d::fromColumns(static_cast<const double *>(e.dataWorld()));
     o.source = objectKey;
+    o.castsShadows = renderkit::castsShadows(lib, handles[int(i)]);
     /* Each material is converted, and reported, once a frame. */
     const BlockHandle material = renderkit::assignedMaterial(lib, handles[int(i)], e.data);
     const RenderMaterial *seen = materials.lookup_ptr(material.computeHash());
