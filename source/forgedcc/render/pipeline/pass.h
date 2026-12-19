@@ -49,9 +49,15 @@ struct FrameInfo {
   bool lines = false;
   /** The tone map makes `display_soft`, which the pass `sharpen` makes `display` from (stage 3b). */
   bool sharpen = false;
+  /** Samples accumulated (stage 5): above 1, the passes `average` and `average_lines` run, and lives stretch. */
+  uint32_t accumulate = 1;
 };
 
-enum class PassRate { Once, PerSample };
+/**
+ * How often a pass runs in an accumulated frame (stage 5): once, before or after the samples; in every sample; or in
+ * sample 0 only. With one sample, every pass runs once, in the list's order.
+ */
+enum class PassRate { Once, PerSample, FirstSample };
 
 /* Needs: can't run without it. Reads: uses it when it is there. Makes: first writer. Changes: reads and writes. */
 enum class UseKind { Needs, Reads, Makes, Changes };
@@ -62,6 +68,7 @@ struct TargetDesc {
   int divisor = 1;           /* 2: half the picture's size, rounded up */
   bool multisampled = false; /* has the frame's samples, else 1 */
   bool pooled = true;        /* false: the renderer keeps it, and group 0 binds it */
+  bool carries = false;      /* keeps its content from sample to sample, as a running sum (stage 5) */
 };
 
 struct PassUse {
@@ -85,6 +92,9 @@ struct FrameContext {
   uint32_t samples = 1;
   /** The running pass's position in the plan. */
   int position = 0;
+  /** The samples accumulated, and the one being drawn, from 0 (stage 5). */
+  uint32_t accumulate = 1;
+  uint32_t sample = 0;
 
   /** The texture view of the pooled target named @p name; null when this frame doesn't have it. */
   WGPUTextureView view(const char *name) const;
@@ -95,6 +105,8 @@ struct FrameContext {
 struct PassDesc {
   const char *name;
   PassRate rate = PassRate::Once;
+  /** When set, the rate in this frame, in place of `rate`. */
+  PassRate (*rateIn)(const FrameInfo &) = nullptr;
   litestl::util::Vector<PassUse> uses;
   bool (*on)(const FrameInfo &) = nullptr; /* from the settings and the scene; null: always */
   void (*encode)(FrameContext &, WGPUCommandEncoder) = nullptr;
@@ -102,12 +114,23 @@ struct PassDesc {
   bool bundles = false;
 };
 
+/**
+ * The passes that run and their targets' lives. With accumulate above 1 (stage 5) the positions from `firstSample` to
+ * `lastSample` repeat once a sample, so a life that crosses a sample's end covers all of them: a target that carries,
+ * one used both in the samples and outside them, and one made in sample 0 only. An output made in the samples (that
+ * doesn't carry) is copied at the end of sample 0 (`early`), so its life ends with the samples.
+ */
 struct FramePlan {
   litestl::util::Vector<int> passes; /* that run, in order */
+  litestl::util::Vector<PassRate> rates; /* each one's, in this frame */
+  /** The positions of the first and the last pass that isn't Once; -1 when every pass is. */
+  int firstSample = -1, lastSample = -1;
   struct Life {
     int target, first, last; /* positions in `passes`; an output's last is passes.size() */
     /** Read but made by no pass that runs: a 1×1 texture of its format stands in. */
     bool standIn = false;
+    /** An output copied at the end of sample 0, with accumulate above 1. */
+    bool early = false;
   };
   litestl::util::Vector<Life> targets; /* that exist, with their first and last pass */
 

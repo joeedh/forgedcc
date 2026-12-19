@@ -26,14 +26,19 @@ void storeRows(float *dst, const Mat4d &m)
   }
 }
 
+void storeViewProjection(GpuView *g, const ViewMatrices &v)
+{
+  storeRows(g->viewProj, v.viewProjection);
+  Mat4d inverse;
+  v.viewProjection.inverted(&inverse);
+  storeRows(g->invViewProj, inverse);
+}
+
 GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const ShadowView &shadow, uint32_t mapSize)
 {
   GpuView g;
   memset(&g, 0, sizeof(g));
-  storeRows(g.viewProj, v.viewProjection);
-  Mat4d inverse;
-  v.viewProjection.inverted(&inverse);
-  storeRows(g.invViewProj, inverse);
+  storeViewProjection(&g, v);
   /* The eye is the origin. The camera looks down its −z: forward is minus the view matrix's third row. */
   store3(g.forward, float3(-float(v.view.at(2, 0)), -float(v.view.at(2, 1)), -float(v.view.at(2, 2))), 0.0f);
   if (shadow.valid && mapSize > 0) {

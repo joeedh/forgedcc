@@ -167,6 +167,11 @@ if(FORGEDCC_GPU)
   target_link_libraries(forgedcc_experiment_b1 PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_experiment_b1)
   forgedcc_gpu_runtime(forgedcc_experiment_b1)
+  # Experiment B8 (renderer pipeline, stage 5): submitting 64 samples at 4096². Run by hand; not a test.
+  add_executable(forgedcc_experiment_b8 render/experiment_b8.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_experiment_b8 PRIVATE forgedcc_gpu psapi)
+  coredcc_target_flags(forgedcc_experiment_b8)
+  forgedcc_gpu_runtime(forgedcc_experiment_b8)
   # The plan of a frame and the pool's sharing (renderer pipeline, stage 1): the renderer's pass list, no device.
   add_executable(forgedcc_pipeline_tests render/test_pipeline.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_pipeline_tests PRIVATE forgedcc_renderer)
@@ -203,5 +208,5 @@ endif()
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
-  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_view_tests
+  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests)

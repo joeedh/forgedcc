@@ -27,6 +27,13 @@ struct ViewMatrices {
 /** The matrices of @p camera for an image @p width by @p height pixels. */
 ViewMatrices viewMatrices(const RenderCamera &camera, uint32_t width, uint32_t height);
 
+/**
+ * @p v with its picture shifted by (@p x, @p y) pixels of an image @p width by @p height, x to the right and y down
+ * (stage 5's accumulated samples): clip x and y move by 2 x / width and −2 y / height times clip w, so the shift is the
+ * same in pixels at every depth, in perspective and orthographic views alike. A shift of (0, 0) returns @p v as it is.
+ */
+ViewMatrices shiftedView(const ViewMatrices &v, double x, double y, uint32_t width, uint32_t height);
+
 /** @p world with @p origin taken from its translation. */
 Mat4d relativeTo(const Mat4d &world, const double3 &origin);
 

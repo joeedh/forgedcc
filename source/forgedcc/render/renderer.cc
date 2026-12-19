@@ -3,10 +3,12 @@
 #include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/gpu_data.h"
+#include "forgedcc/render/lights/samples.h"
 #include "forgedcc/render/pipeline/handles.h"
 #include "forgedcc/render/pipeline/plan.h"
 #include "forgedcc/render/view.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 
@@ -24,9 +26,12 @@ using namespace pipeline;
 namespace {
 
 constexpr uint32_t kLutSize = 128;
-/* Up to ten outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy when
- * every slot holds one not yet submitted. */
-constexpr int kReadbackSlots = 10;
+/* Up to twelve outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy
+ * when every slot holds one not yet submitted. */
+constexpr int kReadbackSlots = 12;
+/* Stage 5: the process waits for every 8th sample's submit (experiment B8), each wait at most this long. */
+constexpr uint32_t kSamplesBetweenWaits = 8;
+constexpr double kSampleWaitSeconds = 300.0;
 
 } // namespace
 
@@ -68,6 +73,7 @@ Renderer::~Renderer()
   release(postLinesModule_, wgpuShaderModuleRelease);
   release(sharpenModule_, wgpuShaderModuleRelease);
   release(castModule_, wgpuShaderModuleRelease);
+  release(averageModule_, wgpuShaderModuleRelease);
   release(sunCastGroup_, wgpuBindGroupRelease);
   release(noMaskView_, wgpuTextureViewRelease);
   release(noFaceView_, wgpuTextureViewRelease);
@@ -180,6 +186,9 @@ Status Renderer::init()
     s = initCubes();
   }
   if (s.ok()) {
+    s = initAverage();
+  }
+  if (s.ok()) {
     s = environment_.init(compiler_);
   }
   if (!s.ok()) {
@@ -206,7 +215,7 @@ Status Renderer::init()
   noAoView_ = wgpuTextureCreateView(noAo_, nullptr);
   s = device_.popErrorScopes("the renderer's samplers");
   if (s.ok()) {
-    s = view_.init(device_, "view", sizeof(GpuView));
+    s = view_.init(device_, "view", sizeof(GpuView), 1);
   }
   if (s.ok()) {
     s = post_.init(device_, "post", sizeof(GpuPost));
@@ -221,8 +230,8 @@ Status Renderer::init()
   }
   if (s.ok()) {
     OutputSet all;
-    all.depth = all.normal = all.id = all.backMask = all.face = all.factor = true;
-    const Vector<const char *> outputs = outputNames(all);
+    all.depth = all.normal = all.id = all.backMask = all.face = all.factor = all.radiance = all.radianceSum = true;
+    const Vector<const char *> outputs = outputNames(all, 2);
     usages_ = targetUsages(spanOf(passes_), spanOf(targets_), spanOf(outputs));
   }
   if (!s.ok()) {
@@ -330,6 +339,13 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     snprintf(buf, sizeof(buf), "%u samples a pixel: it must be 1 or 4", settings.samples);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
+  s = checkAccumulate(settings);
+  if (!s.ok()) {
+    return s;
+  }
+  /* Stage 5: accumulated samples replace the main pass's multisampling. */
+  const uint32_t accumulate = settings.accumulate;
+  const uint32_t msaa = accumulate > 1 ? 1 : settings.samples;
   /* AO's values are checked with AO off too: a NaN or out-of-range value is the script's mistake either way. */
   if (!(settings.ao.radius >= 0.0f && settings.ao.radius < 1e30f)) {
     char buf[128];
@@ -368,8 +384,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   programIds(world, picture, &programs);
   int fixed = -1;
   if (picture) {
-    fixed = pipelineFor({0, version_, settings.samples, 1});
-    requestPrograms(world, settings.samples, version_, out);
+    fixed = pipelineFor({0, version_, msaa, 1});
+    requestPrograms(world, msaa, version_, out);
   }
   agePrograms();
   s = pipelinesReady(settings.pipelineWaitSeconds);
@@ -391,6 +407,9 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   if (s.ok() && (environmentChanged || viewGroupsStale_)) {
     s = makeViewGroups();
   }
+  if (s.ok()) {
+    s = view_.reserve(device_, accumulate);
+  }
   if (!s.ok()) {
     return s;
   }
@@ -410,7 +429,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->counts.lists = uint32_t(cache.lists().size());
   out->counts.castGroups = uint32_t(cache.castGroups().size());
   if (picture) {
-    checkPrograms(cache, settings.samples, out);
+    checkPrograms(cache, msaa, out);
   }
   /* The view's group binds the cube array, so it is made, or grown, before any pass encodes a bundle. */
   fitCubes(world, cache, v, settings, out);
@@ -444,22 +463,33 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
       out->problems.append(weak);
     }
   }
-  out->counts.bytesUploaded += view_.write(device_, &view);
+  /* Stage 5: a record a sample, all written before the first submit. Only the matrices and AO's turn differ. */
+  for (uint32_t i = 0; i < accumulate; i++) {
+    const uint32_t number = settings.firstSample + i;
+    GpuView record = view;
+    if (number != 0) {
+      const PixelShift shift = pixelShift(number);
+      storeViewProjection(&record, shiftedView(v, shift.x, shift.y, settings.width, settings.height));
+      record.ao[3] = ao ? aoTurn(number) : 0.0f;
+    }
+    out->counts.bytesUploaded += view_.set(device_, i, &record);
+  }
 
   FrameInfo info;
   info.picture = picture;
   info.sunShadow = picture && shadow.valid;
   info.localShadows = picture && out->counts.shadowedLights > 0;
-  info.samples = settings.samples;
   info.backFaces = settings.backFaces;
   info.ao = ao;
   info.faces = faces;
   info.lines = lines;
   info.sharpen = sharpen;
-  const Vector<const char *> outputs = outputNames(settings.outputs);
+  info.accumulate = accumulate;
+  info.samples = msaa;
+  const Vector<const char *> outputs = outputNames(settings.outputs, accumulate);
   Result<FramePlan> planned = planFrame(spanOf(passes_), spanOf(targets_), info, spanOf(outputs));
   if (planned.ok()) {
-    s = pool_.assign(*planned, spanOf(targets_), spanOf(usages_), settings.width, settings.height, settings.samples);
+    s = pool_.assign(*planned, spanOf(targets_), spanOf(usages_), settings.width, settings.height, msaa);
   }
   else {
     s = planned.status();
@@ -480,7 +510,9 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     out->counts.bytesUploaded += sunCasts_.set(device_, 0, &cast);
   }
   if (picture) {
-    const GpuPost post = {{settings.exposure, float(int(settings.toneMap)), 0.0f, 0.0f}};
+    /* The tone map reads the sums: the exposure, and the lines' factor, are divided by the samples. */
+    const float over = 1.0f / float(accumulate);
+    const GpuPost post = {{settings.exposure / float(accumulate), float(int(settings.toneMap)), over, 0.0f}};
     out->counts.bytesUploaded += post_.write(device_, &post);
   }
   if (lines || sharpen) {
@@ -488,14 +520,6 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     out->counts.bytesUploaded += lines_.write(device_, &l);
   }
 
-  WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
-  FrameContext context{*this, cache, v, fromSun, out, plan, spanOf(targets_), pool_, settings.samples};
-  for (int pos = 0; pos < int(plan.passes.size()); pos++) {
-    const PassDesc &p = passes_[plan.passes[pos]];
-    context.position = pos;
-    p.encode(context, enc);
-    out->passes.append(p.name);
-  }
   out->ids.clear();
   for (const RenderObject &o : world.objects) {
     const RenderCache::MeshBuffers *m = cache.mesh(o.mesh);
@@ -503,8 +527,24 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
       out->ids.append({o.id, o.source});
     }
   }
+  out->samples = accumulate;
+  FrameContext context{*this, cache, v, fromSun, out, plan, spanOf(targets_), pool_, msaa};
+  context.accumulate = accumulate;
+  s = submitSamples(context, settings, info.sunShadow);
+  return s;
+}
 
-  /* The copies asked for, each into a ring slot. */
+/*
+ * One submit a sample (stage 5). Sample 0's encoder also holds the passes before the samples and the copies of the
+ * data outputs; the last one's the passes after them and the other copies. With one sample this is the frame of
+ * before stage 5, with one more command: the copy of record 0 into the view's small buffer.
+ */
+Status Renderer::submitSamples(FrameContext &context, const FrameSettings &settings, bool sunShadow)
+{
+  const FramePlan &plan = context.plan;
+  FrameOutputs *out = context.out;
+  const uint32_t n = context.accumulate;
+  const int from = plan.firstSample, to = plan.lastSample;
   struct Copy {
     const char *target;
     gpu::Readback *into;
@@ -521,37 +561,74 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
                    {"ao", &out->ao, want.ao, -1},
                    {"face", &out->face, want.face, -1},
                    {"factor", &out->factor, want.factor, -1},
-                   {"sun_map", &out->sunMap, want.sunMap && info.sunShadow, -1}};
-  Status copied;
+                   {"sun_map", &out->sunMap, want.sunMap && sunShadow, -1},
+                   {"radiance", &out->radiance, want.radiance, -1},
+                   {sumTarget("radiance", n - 1), &out->radianceSum, want.radianceSum && n > 1, -1}};
   for (Copy &c : copies) {
     *c.into = gpu::Readback();
-    if (!c.asked || !copied.ok()) {
-      continue;
+  }
+  Status copied, waited;
+  const auto started = std::chrono::steady_clock::now();
+  for (uint32_t i = 0; i < n && waited.ok(); i++) {
+    const bool first = i == 0, last = i + 1 == n;
+    context.sample = i;
+    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
+    view_.copyTo(enc, i);
+    for (int pos = 0; pos < int(plan.passes.size()); pos++) {
+      const bool inSamples = from >= 0 && pos >= from && pos <= to;
+      const bool before = from < 0 || pos < from;
+      if (inSamples ? (!first && plan.rates[pos] == PassRate::FirstSample) : !(before ? first : last)) {
+        continue;
+      }
+      const PassDesc &p = passes_[plan.passes[pos]];
+      context.position = pos;
+      p.encode(context, enc);
+      if (!inSamples || first) {
+        out->passes.append(p.name);
+      }
     }
-    gpu::TextureRegion region;
-    region.texture = pool_.texture(targetIndex(spanOf(targets_), c.target));
-    if (strcmp(c.target, "sun_map") == 0) {
-      region.texture = shadowMap_; /* the renderer's own, not the pool's */
+    /* The data outputs at the end of sample 0, the rest at the end of the last: each into a ring slot. */
+    for (Copy &c : copies) {
+      const FramePlan::Life *life = plan.life(targetIndex(spanOf(targets_), c.target));
+      const bool early = life != nullptr && life->early;
+      if (!c.asked || !copied.ok() || (early ? !first : !last)) {
+        continue;
+      }
+      gpu::TextureRegion region;
+      region.texture = pool_.texture(targetIndex(spanOf(targets_), c.target));
+      if (strcmp(c.target, "sun_map") == 0) {
+        region.texture = shadowMap_; /* the renderer's own, not the pool's */
+      }
+      if (strcmp(c.target, "ao") == 0) {
+        region.texture = aoTexture_; /* the renderer's own, perhaps larger than this frame's */
+        region.width = aoWidth_;
+        region.height = aoHeight_;
+      }
+      Result<int> ticket = ring_.copy(enc, region);
+      if (ticket.ok()) {
+        c.ticket = ticket.value();
+      }
+      else {
+        copied = ticket.status();
+      }
     }
-    if (strcmp(c.target, "ao") == 0) {
-      region.texture = aoTexture_; /* the renderer's own, perhaps larger than this frame's */
-      region.width = aoWidth_;
-      region.height = aoHeight_;
-    }
-    Result<int> ticket = ring_.copy(enc, region);
-    if (ticket.ok()) {
-      c.ticket = ticket.value();
-    }
-    else {
-      copied = ticket.status();
+    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
+    wgpuQueueSubmit(device_.queue(), 1, &cmd);
+    wgpuCommandBufferRelease(cmd);
+    wgpuCommandEncoderRelease(enc);
+    ring_.submitted();
+    /* B8: waiting for every 8th submit keeps the GPU's queue short and costs nothing measurable. */
+    if (!last && (i + 1) % kSamplesBetweenWaits == 0) {
+      WGPUQueueWorkDoneCallbackInfo done = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
+      done.mode = WGPUCallbackMode_WaitAnyOnly;
+      done.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void *, void *) {};
+      waited = device_.wait(wgpuQueueOnSubmittedWorkDone(device_.queue(), done), "the samples", kSampleWaitSeconds);
     }
   }
-  WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
-  wgpuQueueSubmit(device_.queue(), 1, &cmd);
-  wgpuCommandBufferRelease(cmd);
-  wgpuCommandEncoderRelease(enc);
-  ring_.submitted();
-  s = device_.popErrorScopes("the frame");
+  Status s = device_.popErrorScopes("the frame");
+  if (s.ok()) {
+    s = waited;
+  }
   if (s.ok()) {
     s = copied;
   }
@@ -560,12 +637,41 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     if (c.ticket < 0) {
       continue;
     }
-    Status taken = ring_.take(c.ticket, c.into);
+    Status taken = ring_.take(c.ticket, c.into, kSampleWaitSeconds);
     if (s.ok()) {
       s = taken;
     }
   }
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+  if (s.ok() && n > 1 && seconds > tuning.slowCallSeconds) {
+    char buf[320];
+    snprintf(buf, sizeof(buf),
+             "Accumulating %u samples at %ux%u took %.1f s, %.0f ms a sample. Lower accumulate, or the picture's "
+             "size, to make it quicker.",
+             n, settings.width, settings.height, seconds, 1000.0 * seconds / double(n));
+    out->problems.append(string(buf));
+  }
   return s;
+}
+
+Status Renderer::checkAccumulate(const FrameSettings &settings)
+{
+  char buf[200];
+  if (settings.accumulate < 1 || settings.accumulate > kMaxAccumulate) {
+    snprintf(buf, sizeof(buf), "accumulate is %u: it goes from 1 (a single frame) to %u samples", settings.accumulate,
+             kMaxAccumulate);
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
+  if (settings.firstSample > (1u << 24)) {
+    snprintf(buf, sizeof(buf), "firstSample is %u: it goes from 0 to %u", settings.firstSample, 1u << 24);
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
+  if (settings.outputs.radianceSum && settings.accumulate == 1) {
+    return Status::error(StatusCode::InvalidArgument,
+                         "outputs.radianceSum is the sum of accumulated samples: set accumulate above 1, or read "
+                         "outputs.radiance");
+  }
+  return Status();
 }
 
 } // namespace forgedcc::render

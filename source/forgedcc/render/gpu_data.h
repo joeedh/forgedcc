@@ -83,6 +83,9 @@ struct GpuLines {
 /** @p m's elements as float, row by row. */
 void storeRows(float *dst, const Mat4d &m);
 
+/** @p v's matrix and its inverse into @p g: all an accumulated frame's samples change, with AO's turn (stage 5). */
+void storeViewProjection(GpuView *g, const ViewMatrices &v);
+
 /** The view and lights, relative to @p v's origin, with the sun's @p shadow in a map @p mapSize square. */
 GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const ShadowView &shadow = ShadowView(),
                     uint32_t mapSize = 0);

@@ -57,12 +57,33 @@ coredcc::Status UniformRecords::init(gpu::Device &device, const char *label, siz
   bd.usage = WGPUBufferUsage(WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
   small_ = wgpuDeviceCreateBuffer(device.device(), &bd);
   bytes_ = bytes;
+  label_ = label;
   last_.resize(bytes * count);
   valid_.resize(count);
   for (uint32_t i = 0; i < count; i++) {
     valid_[int(i)] = 0;
   }
   return device.popErrorScopes(label);
+}
+
+coredcc::Status UniformRecords::reserve(gpu::Device &device, uint32_t count)
+{
+  if (count <= this->count()) {
+    return coredcc::Status();
+  }
+  destroyBuffer(all_);
+  device.pushErrorScopes();
+  WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
+  bd.label = {label_, WGPU_STRLEN};
+  bd.size = bytes_ * count;
+  bd.usage = WGPUBufferUsage(WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
+  all_ = wgpuDeviceCreateBuffer(device.device(), &bd);
+  last_.resize(bytes_ * count);
+  valid_.resize(count);
+  for (uint32_t i = 0; i < count; i++) {
+    valid_[int(i)] = 0;
+  }
+  return device.popErrorScopes(label_);
 }
 
 size_t UniformRecords::set(gpu::Device &device, uint32_t i, const void *data)

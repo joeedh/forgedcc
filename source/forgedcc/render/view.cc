@@ -56,6 +56,21 @@ ViewMatrices viewMatrices(const RenderCamera &camera, uint32_t width, uint32_t h
   return r;
 }
 
+ViewMatrices shiftedView(const ViewMatrices &v, double x, double y, uint32_t width, uint32_t height)
+{
+  if (x == 0.0 && y == 0.0) {
+    return v;
+  }
+  ViewMatrices r = v;
+  const double dx = 2.0 * x / double(width), dy = -2.0 * y / double(height);
+  for (int c = 0; c < 4; c++) {
+    r.projection.at(0, c) += dx * v.projection.at(3, c);
+    r.projection.at(1, c) += dy * v.projection.at(3, c);
+  }
+  r.viewProjection = r.projection * r.view;
+  return r;
+}
+
 Mat4d relativeTo(const Mat4d &world, const double3 &origin)
 {
   Mat4d r = world;

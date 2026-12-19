@@ -270,6 +270,7 @@ void Renderer::makePipelines()
   aoBlurPipeline_ = pipelines_.addRender(post);
   addLinesPipelines();
   addCastPipelines();
+  addAveragePipelines();
 }
 
 /* The casters' pipelines (stage 4a): the shadow pipeline's state, with cast.slang's vertex shader reading positions

@@ -27,21 +27,24 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   }
   /* With back faces marked, the mask is bound too. That group is made each frame, as it holds two pooled textures. */
   WGPUTextureView mask = c.view("back_mask");
-  WGPUTextureView factor = c.view("factor");
+  /* Stage 5: with accumulated samples, the last sample's sums; the post uniform divides them by the samples. */
+  const bool summed = c.accumulate > 1;
+  const char *hdr = summed ? Renderer::sumTarget("radiance", c.accumulate - 1) : "radiance";
+  WGPUTextureView factor = c.view(summed ? Renderer::sumTarget("factor", c.accumulate - 1) : "factor");
   WGPUBindGroup marked = nullptr;
   if (factor != nullptr) {
     /* With lines (stage 3b): their factor, and the mask or a 1×1 stand-in; made each frame too. */
     marked = pipeline::makeGroup(r.device_, "post, lines", r.postLinesLayout_.group(0),
-                                 {pipeline::viewEntry(0, c.view("radiance")), pipeline::bufferEntry(1, r.post_.buffer()),
+                                 {pipeline::viewEntry(0, c.view(hdr)), pipeline::bufferEntry(1, r.post_.buffer()),
                                   pipeline::viewEntry(2, mask != nullptr ? mask : r.noMaskView_),
                                   pipeline::viewEntry(3, factor)});
   }
   else if (mask != nullptr) {
     marked = pipeline::makeGroup(r.device_, "post, marked", r.postMarkedLayout_.group(0),
-                                 {pipeline::viewEntry(0, c.view("radiance")), pipeline::bufferEntry(1, r.post_.buffer()),
+                                 {pipeline::viewEntry(0, c.view(hdr)), pipeline::bufferEntry(1, r.post_.buffer()),
                                   pipeline::viewEntry(2, mask)});
   }
-  WGPUBindGroup group = marked != nullptr ? marked : c.pool.group(pipeline::targetIndex(c.targets, "radiance"), kPostGroup,
+  WGPUBindGroup group = marked != nullptr ? marked : c.pool.group(pipeline::targetIndex(c.targets, hdr), kPostGroup,
                                      [&r](WGPUTextureView radiance) {
                                        return pipeline::makeGroup(r.device_, "post", r.postLayout_.group(0),
                                                                   {pipeline::viewEntry(0, radiance),
