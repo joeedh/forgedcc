@@ -1650,6 +1650,15 @@ Built on branch `renderer-4b`, on master 11be6c5.
     turned camera writes no face record: the view, and the sun's record when its fit changes.
   - **Memory, not in the plan:** an array of 16 cubes takes 100 MB at 512 and 1.6 GB at 2048. On WARP that is the
     process's own memory.
+- **The pressure test's notes for 4b, checked:**
+  - **A light straight above or below:** the helper is the world's x once Z is within 26° of vertical
+    (|Z.z| ≥ 0.9). `cube_fit` and `cube_above` cover it.
+  - **The spot's direction** has its place in `GpuLight.right`, for 6b; a point light stores −1 and −2 as its cones'
+    cosines.
+  - **The bias across scales:** every cube case gives the same counts in metres and in millimetres. The bias is a
+    slope in depth, and depth is near / m, which has no unit.
+  - **A light among the casters** gets the world's axes and k = 1. `cube_faces`, `cube_graze` and `cube_room` all
+    have the light inside the casters' bounds, with no wrong point.
 - **Tests,** all passing on WARP and the RTX 5050:
   - `render_cube_fit` (no GPU): the corners inside the +Z face, the axes, k and near on both sides of the switch, a
     light straight above, and the faces' matrices against WebGPU's cube lookup.
@@ -1692,6 +1701,18 @@ Built on branch `renderer-4b`, on master 11be6c5.
     - about 225 ms in the taps, against 141 to 152 ms in experiment 3 with one sample a pixel.
     - about 30 ms for 96 faces with nothing drawn.
   - The RTX 5050 stays far under the limits.
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 657 of 658. The one failure is
+  UberTopo's `test_uv_expect_tutte_sd_long`, which stopped on "allocation error of size 1003514376 (Vector data)"
+  while other sessions held much of the machine's memory; 4b changes nothing it runs. It was not run again, by the
+  rule for runs stopped by memory. coredcc's own `extern/litestl` stayed uninitialized, and coredcc's submodule was
+  clean afterwards.
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, `forgedcc_render_tests`, `forgedcc_cube_fit_tests`,
+  `forgedcc_scene_tests`, `forgedcc_renderkit_tests`, `forgedcc_render_dump` and `forgedcc_render_times` build with
+  no warning from forgedcc's own files, after two fixes in the new tests (C4458, C4244). There, `cube_fit` and
+  `object_shadows` pass, as do `rules_lights`, `rules_cast`, `cube_small`, `cube_faces`, `cube_above` and
+  `shadows_off` on both adapters. The dump on WARP matches clang's 62 files.
+- **Docs:** `CLAUDE.md`'s "Layout", `docs/rendering.md`'s "Shadows" and counts, the C5 row of `docs/tasklist.md`, B7 in
+  "Before building" and claims 8 and 9, and `docs/debugging.md`'s entry on the deep test.
 
 ## Stage 5: accumulated frames
 
