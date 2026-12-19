@@ -1121,7 +1121,7 @@ and B3 came first, each before the part it decides; neither went against the pla
 
     - On the RTX 5050 the worst case adds 7.5 ms to a 4-megapixel frame. On WARP it takes 2.3 s more than widths of 1:
       the outline reads 8 × 32 neighbours a pixel. The cap's change is what the review asked for; whether to bound that
-      cost (fewer taps at large widths, say) is left to the owner.
+      cost (fewer taps at large widths, say) was left to the owner, who accepted it as it is (2026-12-18).
   - With the effects off, `forgedcc_render_dump` still gives all 58 files byte for byte the same as master's on both
     adapters.
   - `ctest -L render` passed on both adapters, and the suite (`node tools/s3.mjs native-clang-release --jobs 2`) 621 of
