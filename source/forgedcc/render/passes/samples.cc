@@ -132,7 +132,8 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
     /* The data outputs at the end of sample 0, the rest at the end of the last: each into a ring slot. */
     for (Copy &c : copies) {
       const FramePlan::Life *life = plan.life(targetIndex(spanOf(targets_), c.target));
-      const bool early = life != nullptr && life->early;
+      /* The sun's map isn't one of the plan's outputs: it is sample 0's too, also when the sun has an angle. */
+      const bool early = life != nullptr ? life->early || strcmp(c.target, "sun_map") == 0 : false;
       if (!c.asked || !copied.ok() || (early ? !first : !last)) {
         continue;
       }
