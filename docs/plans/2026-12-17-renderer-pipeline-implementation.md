@@ -2230,7 +2230,8 @@ stage, this one included. B9 and B10 settle claims 6, 7, 11 and 12 there, and ne
 
   - **The bold ones are over the limit, and the tests judge only the shadow there.** An open light has the same error in
     those views (0.059 to 0.184 for the post seen from low, 0.162 for metal under the low panel, 0.112 for the near panel).
-    It is the fitted lobe's at grazing angles, within stage 6b's tolerances. More samples don't lower it.
+    It is the fitted lobe's at grazing angles, within stage 6b's tolerances. More samples don't lower it. The owner
+    accepted this (2026-12-19).
   - **The worst single points are sharp reflections of a shadow's edge,** as the plan says: 0.59 of the light at roughness
     0.05, and 0.79 seen from low, against 0.38 in the simulation. From roughness 0.35 up the shadow is off by at most 0.09.
   - **The sun's penumbra** from 10% to 90% is 0.241 m wide at angle 0.17 and 0.113 to 0.116 at 0.08, against 0.234 and
@@ -2262,7 +2263,8 @@ stage, this one included. B9 and B10 settle claims 6, 7, 11 and 12 there, and ne
   | RTX 5050, after | 2.54 | 4.62 | 8.55 | 8.66 | 16.6 | 115 | 112 | 114 |
 
   - **64 samples with 16 panels take 9.9 s on WARP; the limit is 20.** The frame without lights took 20 ms in the same
-    session, as on stage 6b's fast day. At the speed of stage 4b's day it would be about 23 s, over the limit.
+    session, as on stage 6b's fast day. At the speed of stage 4b's day it would be about 23 s, over the limit. The owner
+    accepted the time at either speed (2026-12-19), without the saving below.
   - The single frame's WARP times are from 36 rounds. An earlier run of 14 had shown +3.6%. With a second copy of the old
     program among them, 36 rounds gave 20.26, 20.13 (the copy) and 20.16 ms.
   - **The averaging passes** take 0.24 s of 64 samples with one panel (3.7 ms a sample), and 3% of the time with 16.
