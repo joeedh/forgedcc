@@ -2248,7 +2248,7 @@ stage, this one included. B9 and B10 settle claims 6, 7, 11 and 12 there, and ne
 - **The tests can fail.** Without taking blocked light away, `soft_panel`, `soft_contact` and `soft_leak` fail; without the
   ratio, or with `shadowed` 20% low, `soft_panel` and `soft_many`; with every point at the centre, `soft_panel` and
   `soft_fit`; with half the sun's angle, `soft_sun`. `soft_near` first passed without the limit on the distance, so it now
-  judges 16 samples too.
+  judges 16 samples too, and then fails without it on both adapters (0.0175 against a bound of 0.01).
 - **Pictures:** all 62 dump files are the same as 6b's on both adapters. In `C:\dev\artifacts`:
   `stage6c-panel-1-16-64-256-samples_forgedcc_forgedcc-1_2026-12-19.png` and
   `stage6c-sun-angle-0-0.0093-0.05-0.17_forgedcc_forgedcc-1_2026-12-19.png` (256 samples).
