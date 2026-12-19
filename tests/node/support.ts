@@ -76,6 +76,14 @@ export interface RenderSettings extends Disposable {
   backFaces: string
   environmentIntensity: number
   ao: {on: boolean; radius: number; strength: number}
+  outline: {on: boolean; strength: number; width: number; smoothAngle: number}
+  cavity: {on: boolean; ridge: number; valley: number; width: number}
+  sharpen: {on: boolean; strength: number}
+  faces: boolean
+  faceColorsPath: string
+  toneMap: string
+  lightsFrom: string
+  usePreset(name: string): {ok(): boolean; message(): string} & Disposable
   hide(object: string): void
   isolate(object: string): void
   showAll(): void
@@ -130,6 +138,8 @@ export interface RenderResult extends Disposable {
   backFacePixels: number
   aoRadius: number
   tileAt(x: number, y: number): string
+  faceAt(x: number, y: number): string
+  passes(): ArrayLike<string>
   warningCount(): number
   warning(i: number): string
 }

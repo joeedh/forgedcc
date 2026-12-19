@@ -1,8 +1,12 @@
-/* Faces through forgedcc::render (stage 3b of docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by
- * forgedcc_scene_tests:
+/* Faces and the presets through forgedcc::render (stage 3b of
+ * docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by forgedcc_scene_tests:
  * - scene_faces: a sheet of a box's six sides with `faces` on gives six different face paths, each of which parses
  *   and resolves. After an edit that removes the bottom face, the other five keep their paths, and none of the
- *   bottom view's pixels names the face that is gone. The face colors PNG is written. */
+ *   bottom view's pixels names the face that is gone. The face colors PNG is written.
+ * - scene_preset: usePreset("inspect") and ("studio") change exactly their fields, and another name is an error that
+ *   names the two. On the design's part, inspect's ids, depths and normals are those without it, and its passes and
+ *   lights are what it promises. Writes scene_inspect.png. */
+#include "doc_solids.h"
 #include "scene_cases.h"
 
 #include "forgedcc/host/host.h"
@@ -81,7 +85,96 @@ void middles(const RenderResult &r, std::string out[6])
   }
 }
 
+/* The settings' fields as text, but for the hidden lists and the exact camera. */
+std::string describe(const RenderSettings &s)
+{
+  char buf[2048];
+  const auto v3 = [](const litestl::math::double3 &v) { return std::to_string(v[0]) + "," + std::to_string(v[1]) +
+                                                               "," + std::to_string(v[2]); };
+  snprintf(buf, sizeof(buf),
+           "%d %d %d %s|%s|%s ao %d %g %g outline %d %g %g %g cavity %d %g %g %g sharpen %d %g frame %d %s %s %s %d "
+           "%g %g %g %g sun %s %s %g %d env %s %s %g exp %g %g %s %s %s %d paths %s|%s|%s|%s|%s|%s|%s|%s out %d %d %d %d",
+           s.width, s.height, int(s.picture), s.view.c_str(), s.frameOn.c_str(), s.backFaces.c_str(), int(s.ao.on),
+           s.ao.radius, s.ao.strength, int(s.outline.on), s.outline.strength, s.outline.width, s.outline.smoothAngle,
+           int(s.cavity.on), s.cavity.ridge, s.cavity.valley, s.cavity.width, int(s.sharpen.on), s.sharpen.strength,
+           int(s.frameAll), v3(s.eye).c_str(), v3(s.target).c_str(), v3(s.up).c_str(), int(s.orthographic), s.fovY,
+           s.orthoHeight, s.nearClip, s.farClip, v3(s.sunDirection).c_str(), v3(s.sunColor).c_str(), s.sunIntensity,
+           int(s.sunShadowed), v3(s.environmentColor).c_str(), s.environmentPath.c_str(), s.environmentIntensity,
+           s.exposure, s.ev100, s.lightsFrom.c_str(), s.cameraFrom.c_str(), s.toneMap.c_str(), s.samples,
+           s.displayPath.c_str(), s.depthPath.c_str(), s.normalPath.c_str(), s.idPath.c_str(), s.idPngPath.c_str(),
+           s.idColorsPath.c_str(), s.depthPngPath.c_str(), s.faceColorsPath.c_str(), int(s.depth), int(s.ids),
+           int(s.normals), int(s.faces));
+  return buf;
+}
+
+bool samePixels(const RenderResult &a, const RenderResult &b)
+{
+  auto same = [](const auto &x, const auto &y) {
+    return x.size() == y.size() && x.size() > 0 && memcmp(x.data(), y.data(), x.size() * sizeof(x[0])) == 0;
+  };
+  return same(a.idPixels, b.idPixels) && same(a.depthPixels, b.depthPixels) && same(a.normalPixels, b.normalPixels);
+}
+
 } // namespace
+
+void testPreset()
+{
+  const RenderSettings plain;
+  RenderSettings inspect, studio;
+  CHECK(inspect.usePreset("inspect").ok() && studio.usePreset("studio").ok());
+  /* Undo exactly the preset's fields: then nothing else may differ. */
+  RenderSettings back = inspect;
+  back.ao.on = back.outline.on = back.cavity.on = back.faces = back.ids = false;
+  back.toneMap = "aces";
+  back.lightsFrom = "auto";
+  const bool inspectSets = inspect.ao.on && inspect.outline.on && inspect.cavity.on && inspect.faces && inspect.ids &&
+                           inspect.toneMap == litestl::util::string("plain") &&
+                           inspect.lightsFrom == litestl::util::string("inspection");
+  RenderSettings studioBack = studio;
+  studioBack.ao.on = studioBack.sharpen.on = false;
+  studioBack.sharpen.strength = plain.sharpen.strength;
+  const bool studioSets = studio.ao.on && studio.sharpen.on && studio.sharpen.strength == 0.3;
+  RenderSettings other;
+  const coredcc::Status unknown = other.usePreset("bright");
+  const std::string message = unknown.message();
+  printf("inspect sets its fields: %s, and only those: %s; studio: %s, %s; another name: %s\n",
+         inspectSets ? "yes" : "no", describe(back) == describe(plain) ? "yes" : "no", studioSets ? "yes" : "no",
+         describe(studioBack) == describe(plain) ? "yes" : "no", message.c_str());
+  CHECK(inspectSets && describe(back) == describe(plain) && studioSets && describe(studioBack) == describe(plain));
+  CHECK(!unknown.ok() && message.find("\"inspect\"") != std::string::npos &&
+        message.find("\"studio\"") != std::string::npos && describe(other) == describe(plain));
+
+  /* The design's part, from the prototype's camera: the data outputs don't change with the preset. */
+  Host h;
+  if (!checkOk(rtest::docsolids::addPrism(h, "part", rtest::docsolids::designPart()), "the design's part")) {
+    return;
+  }
+  RenderSettings s;
+  s.width = 512;
+  s.height = 384;
+  s.lookFrom(-190.0, -330.0, 330.0, 0.0, 0.0, 12.0);
+  s.fovY = 0.42;
+  s.ids = s.depth = s.normals = true;
+  RenderResult without = forgedcc::renderDocument(h, s);
+  CHECK(s.usePreset("inspect").ok());
+  s.displayPath = "scene_inspect.png";
+  RenderResult with = forgedcc::renderDocument(h, s);
+  if (!checkOk(without.status, "without the preset") || !checkOk(with.status, "with inspect")) {
+    return;
+  }
+  std::string passes;
+  for (int i = 0; i < int(with.passList.size()); i++) {
+    passes += std::string(" ") + with.passList[i].c_str();
+  }
+  const int middle = with.width / 2 + (with.height / 2) * with.width;
+  printf("inspect on the design's part: ids, depths and normals the same: %s; lights from %s; passes%s; the middle "
+         "pixel's face %s\n",
+         samePixels(without, with) ? "yes" : "no", with.lightsFrom.c_str(), passes.c_str(),
+         with.faceAt(middle % with.width, middle / with.width).c_str());
+  CHECK(samePixels(without, with) && with.lightsFrom == litestl::util::string("inspection"));
+  CHECK(passes == " prepass_faces ao ao_blur main lines tone_map");
+  CHECK(with.faceAt(with.width / 2, with.height / 2).size() > 0);
+}
 
 void testFaces()
 {
