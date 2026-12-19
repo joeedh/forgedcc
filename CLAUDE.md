@@ -69,7 +69,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   against `reference.cc`, the shading again in C++. `test_back_faces.cc` checks the back-face pass against rays on
   `solids.h`'s meshes, `test_ao.cc` AO against cosine-weighted rays, `test_cast_groups.cc` the grouping (no GPU) and `test_rules_cast.cc` what each event encodes with a shadowed sun (and two point lights, `rules_lights`), `test_cube_fit.cc` the cube's fit (no GPU), `test_cubes.cc` point light shadows against rays, `test_faces.cc` and `test_lines.cc` face numbers, outlines, cavity and sharpening against rays, which `experiment_b1.cc` (B1, run by hand) also draws. `test_average.cc` accumulated frames (`accumulate`), `test_samples.cc` their sequences (no GPU), `test_pipeline.cc`'s `samples` the plan's lives run sample by sample, and `experiment_b8.cc` (B8, run by hand) ways of submitting 64 samples at 4096². `dump.cc`, `forgedcc_render_dump`, writes fixed scenes' outputs to compare before and after a change.
   `render/extract/`: the extractor (a document's scene as a render world, the complex's geometry source with each vertex's face number and a face's path, `faceRef`, and the
-  kit `render`'s lights and camera in `lights.h` and `camera.h`); `tests/render/test_scene.cc`: the scene's lights through `forgedcc::render`, `test_scene_inspect.cc` faces and presets;
+  kit `render`'s lights and camera in `lights.h` and `camera.h`); `tests/render/test_scene.cc`: the scene's lights through `forgedcc::render`, `test_scene_inspect.cc` faces and presets, `test_scene_lights.cc` a light document saved before stage 6a drawn against one made now;
   `render/output/`: the output files (PNG through `third_party/stb`, PFM, raw ids).
 - `source/forgedcc/host/render_api.h`: `forgedcc::render`, `forgedcc::renderSheet` and `forgedcc::compareRenders` for scripts (`docs/rendering.md`), which includes
   `host/render/`: `settings.h` (with `useCameraOf`, `hide`, `isolate`), `result.h` (pixels, ids and their colors, positions, the camera
@@ -80,8 +80,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `render/output/readable.h`: id colors, the depth as grey and the back faces' 2×2 rule, without a GPU (`tests/render/test_output.cc`). `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
 - `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
   another host can load them; the attachments `render.MaterialSlot` and `render.ObjectShadows` (an object left out of
-  shadows, `render.object.setCastShadows`). Its own include root; `tests/renderkit/` runs it in a bare coredcc Runtime and scans
-  its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
+  shadows, `render.object.setCastShadows`). A light has a member for each kind's unit (`illuminance`, `luminousIntensity`,
+  `luminance`; payload version 2), and `intensity`, without storage, for scripts (`src/light.cc`). Its own include root;
+  `tests/renderkit/` runs it in a bare coredcc Runtime (`bare.h`, the harness; `test_light_units.cc` the light's
+  units, version 1 files and `intensity`) and scans its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
   in `host.cc` and is strict: a registration outside a kit is refused.
 - `third_party/stb/`: `stb_image_write.h`, vendored, for PNG output only.
 - `tests/data/`: saved documents with a text of their values (lights written before the light block changes), and

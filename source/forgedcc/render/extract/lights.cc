@@ -60,7 +60,8 @@ Status extractLights(coredcc::Context &ctx, float exposure, SceneLights *out)
     out->any = true;
     const char *name = lib.get(scene->evaluatedObjects()[int(i)])->name().c_str();
     const double *m = static_cast<const double *>(e.dataWorld());
-    const float intensity = std::isfinite(l->intensity) && l->intensity > 0.0f ? l->intensity * exposure : 0.0f;
+    const float strength = renderkit::lightIntensity(*l);
+    const float intensity = std::isfinite(strength) && strength > 0.0f ? strength * exposure : 0.0f;
     switch (renderkit::LightKind(l->kind)) {
       case renderkit::LightKind::Sun: {
         /* Along the object's −z: the matrix's third column, negated. */
@@ -69,12 +70,12 @@ Status extractLights(coredcc::Context &ctx, float exposure, SceneLights *out)
           out->warnings.append(text("Sun '%s' has no direction (its object is scaled to zero); it was left out.", name));
           break;
         }
-        if (l->intensity > sunIntensity) {
+        if (strength > sunIntensity) {
           if (sunName != nullptr) {
             out->warnings.append(text("Only one sun is drawn; '%s' was left out for '%s', which is brighter.", sunName, name));
           }
           sunName = name;
-          sunIntensity = l->intensity;
+          sunIntensity = strength;
           r.sun.direction = d;
           r.sun.color = colorOf(*l);
           r.sun.intensity = intensity;

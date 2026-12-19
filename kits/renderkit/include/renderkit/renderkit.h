@@ -106,16 +106,25 @@ struct ObjectShadows {
 enum class LightKind : int32_t { Sun = 0, Point = 1, Environment = 2 };
 
 /**
- * A light, as object data: its object places it. Photometric (the plan's §3.2): a sun's intensity is lux, a
- * point's candela, an environment's nits. A sun shines along its object's −z; a point sits at its object's
- * origin; an environment is everywhere and ignores its object's transform.
+ * A light, as object data: its object places it. Photometric (the plan's §3.2): a sun's strength is its
+ * illuminance in lux, a point's its luminous intensity in candela, an environment's its luminance in nits. Each
+ * kind has a member of its own, so changing the kind keeps the other two. A sun shines along its object's −z; a
+ * point sits at its object's origin; an environment is everywhere and ignores its object's transform.
+ *
+ * Payload version 2 (stage 6a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). Version 1 had one
+ * `intensity` for every kind; reading it puts that value into the member for the light's kind. Scripts still
+ * read and write `intensity`, a member without storage that stands for the kind's own.
  */
 struct Light {
   int32_t kind = int32_t(LightKind::Point);
   /** Linear, 0 to 1. */
   float color[3] = {1.0f, 1.0f, 1.0f};
-  /** 0 and up. */
-  float intensity = 1000.0f;
+  /** A sun's, in lux. 0 and up. */
+  float illuminance = 100000.0f;
+  /** A point light's, in candela. 0 and up. */
+  float luminousIntensity = 1000.0f;
+  /** An environment's, in nits (cd/m²). 0 and up. */
+  float luminance = 5000.0f;
   /** Whether things in its light cast shadows: a sun or a point light, in forgedcc's renderer. */
   bool castShadows = true;
   /** An environment only: an equirectangular `.hdr`; empty means a constant color. */
@@ -150,8 +159,8 @@ struct SceneView {
   coredcc::RefCell camera{coredcc::RefKind::OptStrong};
 };
 
-/** The intensity `render.light.newObject` gives a new light of `kind`: 100 000 lux, 1 000 cd or 5 000 nits. */
-float defaultIntensity(LightKind kind);
+/** The member that holds a light's strength for its kind: illuminance, luminousIntensity or luminance. */
+float lightIntensity(const Light &light);
 
 /** The kit's manifest. */
 coredcc::KitDef kit();

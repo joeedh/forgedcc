@@ -414,6 +414,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
     `render.Material.emissionStrength`. `render.Light.intensity` is one float in three units by kind: split it
     into three members rather than give it a `dynamic` unit (no unit in the saved schema, and a `fromContext`
     input on it is refused when the families differ). A unit on a payload field's def goes into the saved schema.
+    **The light's part is done** (renderer pipeline stage 6a, 2026-12-19): `illuminance`, `luminousIntensity` and
+    `luminance`, each with its unit; the camera's and the material's units are still open.
   - **`render.Material` has no `attachments`** unless the kit calls `addAttachments(ApiStruct &, Runtime &)` on it.
   - **`SlotProvider` has no `assign`,** so snapshot commands refuse a block that holds a slot (true before this
     change too).

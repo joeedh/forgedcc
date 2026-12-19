@@ -3,14 +3,16 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save, assign, object_shadows, duplicate, light, camera, network, nodes, newNetwork. Exits 0 on
- * success, 1 on a failure.
+ * Cases: kit, material, discard, save, assign, object_shadows, duplicate, light, light_v1 and light_alias
+ * (test_light_units.cc), camera, network, nodes, newNetwork. Exits 0 on success, 1 on a failure.
  *
  *   forgedcc_renderkit_tests write_v1 <file>
  *
  * wrote tests/data/renderkit_lights_v1.coredcc, once, before the light block changed (stage 6a of
  * docs/plans/2026-12-17-renderer-pipeline-implementation.md): the lights of tests/render/lights_v1.h alone. */
 #include "../render/lights_v1.h"
+#include "bare.h"
+#include "light_units.h"
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
@@ -36,136 +38,9 @@
 #include <string>
 
 using namespace coredcc;
+using namespace renderkitTests;
 
 namespace {
-
-int failures = 0;
-
-void check(bool ok, const char *what, int line)
-{
-  if (!ok) {
-    printf("FAILED (line %d): %s\n", line, what);
-    failures++;
-  }
-}
-#define CHECK(expr) check((expr), #expr, __LINE__)
-
-bool checkOk(const Status &s, const char *what)
-{
-  if (!s.ok()) {
-    printf("FAILED: %s: %s\n", what, s.toString().c_str());
-    failures++;
-  }
-  return s.ok();
-}
-
-/* An invocation's list of one block: `["ref"]`. */
-std::string refList(const Runtime &rt, const BlockId &id)
-{
-  const PropValue list = blockList(std::span<const BlockId>(&id, 1));
-  return "[\"" + formatRef(rt, list.listItem(0).asPointer()) + "\"]";
-}
-
-struct Root {
-  int unused = 0;
-};
-
-/* The least host: a Runtime, a Library and an executor, a root struct with the kit's members, strict kits. */
-struct Bare {
-  Runtime rt;
-  Library lib{&rt};
-  Root root;
-  LinearHistory history;
-  CommandExecutor ex{&rt, &history};
-  Context ctx{load()};
-
-  /* Without a scene, the library is empty: a load needs that. */
-  explicit Bare(bool withScene = true)
-  {
-    ctx.setExecutor(&ex);
-    if (withScene) {
-      Result<BlockHandle> scene = newScene(lib, "Scene");
-      CDCC_CHECK(scene.ok(), "a scene");
-      ctx.setScene(*scene);
-    }
-  }
-
-  /* The kits, in order, then strict; the Context's root is the kit `bare`'s. */
-  Context load()
-  {
-#ifndef NDEBUG
-    rt.ext<SceneSettings>().auditLookups = true; /* as forgedcc's host does in debug builds */
-#endif
-    const Status added = rt.kits().add(renderkit::kit()).status();
-    if (!added.ok()) {
-      printf("the kit render: %s\n", added.message());
-    }
-    CDCC_CHECK(added.ok(), "the kit render");
-    KitDef host("bare");
-    host.dependency(renderkit::kKitId, 1).registerFn([this](Runtime &r) {
-      CDCC_TRY(registerSceneCommands(r));
-      ApiStruct s("bare.Root");
-      renderkit::addRootMembers(s);
-      PointerAccessor scene;
-      scene.target = StructId::of(kSceneType);
-      scene.get = [](const PointerRef &, Context &c) { return coredcc::detail::blockRoot(c, c.scene()); };
-      s.addPointer(PropertyDef::pointerProp("scene", scene.target), std::move(scene));
-      CDCC_TRY(r.ext<ApiRegistry>().add(std::move(s)).status());
-      Root *data = &root;
-      return r.ext<ApiRegistry>()
-          .addRuntimeOwner("bare", StructId::of("bare.Root"), [data]() { return static_cast<void *>(data); })
-          .status();
-    });
-    CDCC_CHECK(rt.kits().add(std::move(host)).ok(), "the kit bare");
-    rt.kits().setStrict();
-    return Context(&rt, &lib, rt.ext<ApiRegistry>().runtimeOwner("bare"));
-  }
-
-  /* The first Live block of `type` named `name`. */
-  BlockHandle named(const char *type, const char *name)
-  {
-    BlockHandle found;
-    lib.forEach([&](BlockHandle h, const Datablock &d) {
-      if (!found && d.type() == TypeId::of(type) && d.state() == BlockState::Live &&
-          strcmp(d.name().c_str(), name) == 0)
-      {
-        found = h;
-      }
-    });
-    return found;
-  }
-  /* Runs `id` with pointer inputs, each a block or null. */
-  Status run(const char *id, std::initializer_list<std::pair<const char *, BlockHandle>> pointers)
-  {
-    const CommandDef *def = rt.ext<CommandRegistry>().find(id);
-    PropertyBag in = def->newInputs();
-    for (const auto &[name, h] : pointers) {
-      CDCC_TRY(in.set(name, h ? coredcc::detail::pointerTo(lib, h) : PropValue()));
-    }
-    return ex.run(ctx, *def, std::move(in)).status();
-  }
-
-  BlockHandle only()
-  {
-    BlockHandle found;
-    lib.forEach([&](BlockHandle h, const Datablock &) {
-      if (renderkit::materialOf(lib, h)) {
-        found = h;
-      }
-    });
-    return found;
-  }
-  double number(const char *path)
-  {
-    Result<PropValue> v = getValue(ctx, path);
-    return v.ok() ? v->asFloat() : -1.0;
-  }
-};
-
-bool near(double a, double b)
-{
-  return std::fabs(a - b) < 1e-6;
-}
 
 void testKit()
 {
@@ -490,7 +365,7 @@ void testLight()
   const BlockHandle light = b.named(renderkit::kLightType, "Sun");
   const BlockHandle object = b.named(kObjectType, "Sun");
   const renderkit::Light *l = renderkit::lightOf(b.lib, light);
-  CHECK(l != nullptr && l->kind == int32_t(renderkit::LightKind::Sun) && l->intensity == 100000.0f);
+  CHECK(l != nullptr && l->kind == int32_t(renderkit::LightKind::Sun) && l->illuminance == 100000.0f);
   CHECK(near(b.number("lights[\"Sun\"].intensity"), 100000.0));
   CHECK(near(b.number("scene.objects[0].data.intensity"), 100000.0));
   const double *w = worldOf(b, object);
@@ -733,6 +608,12 @@ int main(int argc, char **argv)
   else if (strcmp(which, "light") == 0) {
     testLight();
   }
+  else if (strcmp(which, "light_v1") == 0) {
+    testLightV1();
+  }
+  else if (strcmp(which, "light_alias") == 0) {
+    testLightAlias();
+  }
   else if (strcmp(which, "assign") == 0) {
     testAssign();
   }
@@ -753,7 +634,7 @@ int main(int argc, char **argv)
   }
   else {
     printf("usage: forgedcc_renderkit_tests "
-           "kit|material|discard|save|assign|duplicate|light|camera|network|nodes|newNetwork\n");
+           "kit|material|discard|save|assign|duplicate|light|light_v1|light_alias|camera|network|nodes|newNetwork\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
