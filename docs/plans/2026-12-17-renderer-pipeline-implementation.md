@@ -1087,6 +1087,15 @@ and B3 came first, each before the part it decides; neither went against the pla
     which is reading the face output back, not drawing it: outlines draw face numbers without reading them and cost
     0.04 ms.
   - The machine was in its fast state this time (master 18.8 ms, against 45.3 ms when 3a was timed).
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`): 619 of 619 passed at the first run, with no retry;
+  coredcc's own `extern/litestl` stayed uninitialized, and coredcc's submodule was clean afterwards.
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, the render, scene, view, pipeline and extract tests, the
+  dump and the times build with no `warning C` from forgedcc's files, after one fix (C4456, a local named `last`
+  twice in `nameFaces`). The stage's tests (`faces`, `lines_*`, `post_plain`, `preset`, `pipeline_*`, `extract_*`)
+  pass in that build.
+- **Docs:** `docs/rendering.md` ("Faces", "Outlines, cavity and sharpening", "Presets", and the settings' and result's
+  tables), `docs/color.md` (the plain tone map), `CLAUDE.md`'s "Layout", `docs/index.md`, the C5 row of
+  `docs/tasklist.md`, one entry in `docs/debugging.md`, and the comments of `complex_source.cc` and `renderer.h`.
 
 
 ## Stage 3c: comparing two renders
