@@ -210,6 +210,11 @@ if(FORGEDCC_GPU)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
     set_tests_properties(render_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
+  # The cube cases check pixels against rays in C++, every triangle a ray: 37-58 s here with clang, over 180 s
+  # on CI's MSVC runner, where both adapters are WARP.
+  foreach(_case cube_faces cube_small cube_far cube_graze cube_above cube_room)
+    set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES TIMEOUT 600)
+  endforeach()
 endif()
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
