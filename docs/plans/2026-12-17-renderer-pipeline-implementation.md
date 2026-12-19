@@ -1177,13 +1177,24 @@ and B3 came first, each before the part it decides; neither went against the pla
   - The change follows the pixel's size, not the depth. That points at the rasterizer (D3D12 snaps vertices to 1/256
     of a pixel), though this wasn't proved.
   - Measured along the surface's normal, it is under 1/346 of a footprint in every case.
-- **Proposed instead (waiting for the owner):** a pixel's depth changed when the point moved along the surface's
-  normal by more than 1/32 of the pixel's footprint.
-  - In numbers: |Δdepth| × |cos θ| > footprint / 32, with θ the angle between the pixel's ray and the normal.
+- **Adopted instead (the coordinator, 2026-12-18; a difference from the plan):** a pixel's depth changed when its
+  point moved along the surface's normal by more than 1/32 of the pixel's footprint.
+  - In numbers: |Δdepth| × max(|cos θ|, 1/64) > footprint / 32, with θ the angle between the pixel's ray and the
+    first render's normal.
   - That is a margin of 10 over the worst case measured.
-  - It needs normals in both results, as well as ids and depth.
-  - An edit that moves a surface by less than 1/32 of a pixel would not be seen, which the picture could not show
-    anyway. For the design's part at 512 × 384, a footprint is about 0.5 mm, so a 0.1 mm step is still found.
+  - Normals are required, as ids and depth are.
+  - **The limit it implies:** a move of less than 1/32 of a pixel isn't seen. For the design's part at 512 × 384, a
+    footprint is about 0.5 mm, so a 0.1 mm step is still found.
+  - **Seen almost edge-on,** the cosine counts as 1/64 at least. So there a depth must move by 2 footprints along
+    the view to count.
+- **A second rule the test needed:** with the depth rule alone, the edge split still reported 1 pixel in one view
+  (2.5, 256 × 192, on both adapters). It sat on the edge between the end face and the top, and it showed the other face
+  after the split: the edge's new vertex is snapped to another place.
+  - Such a pixel is the same when both renders hit it, its depths agree to 1/32 of a footprint along the view, and
+    each render's surface there is one of the other render's 8 neighbours.
+  - The limit it implies: where two faces meet at a shallow angle, their edge can move by up to a pixel unseen, as
+    long as their depths stay that close. An edge moved 2 pixels, a face renamed, or a depth off by 1/16 of a footprint
+    is still a change (`scene_compare_edges`).
 - **Also found:** objects are named by their blocks' ids, which differ from document to document. So two documents
   built the same way differ at every pixel. A comparison is of one document before and after an edit, which is what the
   design asks for.
