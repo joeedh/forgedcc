@@ -3,7 +3,8 @@
  * - area_units: the same panel in candela and in nits, switched by `brightnessIn`, draws the same picture within 1 of
  *   255; undoing the switch draws the first bytes again, and the scene's length unit changes nothing.
  * - area_scale: an object scaled unevenly, or mirrored, changes neither the size nor the side of its light.
- * - area_left_out: a panel without a width or a height is left out with a warning that says what to do. */
+ * - area_left_out: a panel without a width or a height is left out with a warning that says what to do; one of next to
+ *   nothing is drawn. */
 #include "scene_cases.h"
 
 #include "forgedcc/host/host.h"
@@ -17,6 +18,7 @@
 #include "coredcc/scene/scene.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -168,6 +170,11 @@ void testAreaLeftOut()
   set(h, "lights[\"Lamp\"].shape", PropValue::ofEnum(int64_t(renderkit::AreaShape::Disc)));
   const RenderResult disc = draw(h, "a disc without a height");
   check(mean(disc) > 5.0 && disc.warningList.size() == 0, "a disc without a height is drawn");
+  /* Next to nothing is still drawn, with its candela. */
+  set(h, "lights[\"Lamp\"].width", PropValue::ofFloat(1e-30));
+  const RenderResult tiny = draw(h, "a disc of 1e-30 m");
+  printf("a disc of 0.5 m: mean %.2f; of 1e-30 m: mean %.2f\n", mean(disc), mean(tiny));
+  check(std::abs(mean(tiny) - mean(disc)) < 0.1 * mean(disc) && tiny.warningList.size() == 0, "a tiny disc is drawn");
   /* An object of no size has no direction. */
   set(h, "scene.objects[\"Lamp\"].transform.scale", PropValue::ofVec3(0.0, 0.0, 0.0));
   warned("scaled to zero", "It has no direction");

@@ -77,6 +77,18 @@ Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a 
   at least 4 rounds, with the machine's load written beside them. Copy the old program and its DLLs out of the build
   folder first.
 
+## The area lights' table
+`source/forgedcc/render/data/ggx_area_64.bin` (32 KB, committed and compiled into the binary) holds the shape of the
+specular lobe for area lights (`render/lights/area_table.h`).
+- **Make it again when the lobe in `render/shaders/brdf.slang` changes** (its distribution, shadowing term or smallest
+  alpha), with the same change made in `tools/fit_ltc/fit.cc`. Nothing else needs it. The build never runs the tool.
+- **How:** build `forgedcc_fit_ltc` (RelWithDebInfo; it is built with the tests), then
+  `build/native-clang/tests/RelWithDebInfo/forgedcc_fit_ltc source/forgedcc/render/data/ggx_area_64.bin 3`. The last
+  number is the threads; it takes about a minute with 3.
+- **Check it:** `ctest -R area_table` compares the file with a fresh fit at 100 points, and its errors with those in the
+  renderer's plan. `forgedcc_fit_ltc compare <a> <b>` says how far two tables are apart.
+- **Never with fast-math:** `forgedcc_fit_ltc` uses the project's floating-point rules like every other target.
+
 ## Build cache
 Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with named-pipe support on the `PATH`.
 - `node tools/cache.mjs setup`, `stats`, `zero` and `stop`. **Never run `sccache` by hand:** a server started
