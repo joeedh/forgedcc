@@ -539,7 +539,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     /* The tone map reads the sums: the exposure, and the lines' factor, are divided by the samples. With soft shadows
      * the pass `combine` has divided the radiance already. */
     const float over = 1.0f / float(accumulate);
-    const GpuPost post = {{info.softShadows ? settings.exposure : settings.exposure / float(accumulate), float(int(settings.toneMap)), over, 0.0f}};
+    const float exposure = info.softShadows ? settings.exposure : settings.exposure / float(accumulate);
+    const GpuPost post = {{exposure, float(int(settings.toneMap)), over, 0.0f}};
     out->counts.bytesUploaded += post_.write(device_, &post);
   }
   if (lines || sharpen) {

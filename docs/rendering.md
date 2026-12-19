@@ -230,7 +230,15 @@ centre.
 - **Close to a light,** nearer than √(area / samples), a blocked surface can be slightly too light. More samples shrink
   that.
 - **A spot with a radius** keeps its cone, which is the centre's, as sharp as `spotBlend` makes it.
-@TIMES@
+- **Cost for each light and sample,** at 512² with 100 boxes, on top of a sample without lights (10 ms on WARP): about 9 ms
+  for a rectangle, 12 for a disc and 13 for a sphere, or about 0.1 ms each on an RTX 5050. So 64 samples take:
+
+  | | No light | 1 rectangle | 16 rectangles | 16 discs | 16 spheres |
+  |---|---|---|---|---|---|
+  | WARP | 0.65 s | 1.4 s | 9.9 s | 13.1 s | 14.1 s |
+  | RTX 5050 | 8.6 ms | 17 ms | 115 ms | 112 ms | 114 ms |
+
+  These are from a day when this machine's WARP was fast; on a slow day it takes about 2.3 times as long.
 - **Memory:** 168 bytes a pixel with a soft light that has a size, against 48 for other accumulated frames: 2.6 GB at
   4096². A sun's angle adds nothing.
 - **The warning** "16 lights with a size and 64 samples: every sample works each of them out, which can be slow. Lower

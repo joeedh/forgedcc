@@ -233,8 +233,8 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 | B6 | The sun's map from today's shader and from `cast.slang`, byte for byte, on both adapters (claim 1) | 4a | Which vertex shader the casters use. **Done (2026-12-18): `cast.slang`.** The four sun's maps of `forgedcc_render_dump` are byte for byte the same, as are all its pictures. See stage 4a's outcome. |
 | B7 | Experiment 4 again on the GPU: no rasterizer bias, points compared with rays, and light down to 1° above the surface (claims 8, 9) | 4b | The bias rule, and whether the cube's pipeline needs a slope bias of its own. **Done (2026-12-18): a slope bias of −1.5,** the plan's own fallback. Without one, surfaces lit from under about 9° shadowed themselves (up to 20% of deep lit points on a floor, visibility 0.84 to 0.89). With −0.75, −1.5 or −3 no deep point is wrong, in light or in shadow, down to 0.36°. See stage 4b's outcome. |
 | B8 | 64 samples at 4096² on both adapters (claim 28) | 5 | How many samples go into one submit, and how often to wait. **Done (2026-12-19): one sample a submit, a wait every 8th,** as the stage has it. No way of submitting failed or grew the process's memory, on either adapter, and waiting every 8th submit cost nothing measurable against waiting only at the end. See stage 5's outcome. |
-| B9 | One sized light whose points lie on both sides of d = 1.5 r (claim 6) | 6c | Whether each sample has its own fit, or the light has one |
-| B10 | Two panels, one blocked, with four half-float targets, and a light almost touching a surface. Also the time of the averaging passes (claims 7, 11, 12) | 6c | Whether lights share the three highlight targets; the limits on a sample's light |
+| B9 | One sized light whose points lie on both sides of d = 1.5 r (claim 6) | 6c | Whether each sample has its own fit, or the light has one **Done (2026-12-19): each sample has its own fit.** With 34 of 64 points fitted and 30 not, the error is 0.0133 (rms), the same as with the fit off, on both adapters. See stage 6c's outcome. |
+| B10 | Two panels, one blocked, with four half-float targets, and a light almost touching a surface. Also the time of the averaging passes (claims 7, 11, 12) | 6c | Whether lights share the three highlight targets; the limits on a sample's light **Done (2026-12-19): all lights share the three targets, and both limits stay.** Two panels are within `soft_panel`'s limits, and a panel 1 cm over a floor leaves no dark pixel at 64 samples. The averaging passes take 3.7 ms a sample at 512² on WARP. See stage 6c's outcome. |
 
 - **B1 to B7 are small programs** on the library as it is. B2 is the one whose compile ran out of memory. B3, B5 and B6
   fit into one program.
@@ -2159,7 +2159,7 @@ Built on branch `renderer-6b`, on master 5808099.
   - d² is at least A / N, the area of the light that one sample stands for. D is then at most N / π times the light's
     radiance. A surface closer to the light than that gets a slightly too light shadow, less so with more samples.
   - S is cut at 65,000 before it is multiplied by v, so `shadowed` is never above `unshadowed`.
-  - *Provisional* until B10.
+  - B10 kept both.
 - **All lights share the three targets.** The factor is then a ratio of sums over all lights. The pressure test's
   simulation found that good enough (experiment 2), and B10 tries it on the GPU. If it fails there, the fallback
   is the formula minus the blocked light for highlights of roughness 0.3 and above, and the ratio below. In the
@@ -2187,6 +2187,96 @@ Built on branch `renderer-6b`, on master 5808099.
 - **Time:** 64 samples with 16 panels at 512² take at most 20 s on WARP. Experiment 3 gives 12 to 19 s, under load and
   without the averaging.
 - **Docs:** `docs/rendering.md` gains soft shadows, with the cost for each light and sample.
+
+### Outcome (2026-12-19)
+Built on branch `renderer-6c`, on master 1da6367. "Pressure test" lists what was found wrong before building any
+stage, this one included. B9 and B10 settle claims 6, 7, 11 and 12 there, and neither needed its fallback.
+- **What was built:**
+  - `lights/light_points`: the point of a light, or of the sun's disc, that each sample stands on.
+  - `shaders/soft.slang`, what one sample adds, and the entry point `separateFragment` with its four targets, for the
+    fixed material and every network; the pass kind `MainSeparate`.
+  - `average` with `formula`, `average_ratio`, and `combine`. `sun_shadow` and `local_shadows` run in every sample when
+    their light moves.
+  - The sun's `angle`, and the warning above 256 lights times samples.
+- **Differences from the plan:**
+  - **The pass `combine` works out the light, not the tone map.** It writes the mean radiance, cut once to 0 to 65,000, into
+    a texture that it shares with the samples' targets. The tone map stays as it was, and tests can read the light.
+  - **The points are Halton's** (bases 2 and 3), not the R2 of the pixel's shift. In step with that shift, R2 gave an error
+    of 0.085 at 64 samples and 0.077 at 256 in a simulation, and Halton's 0.029 and 0.010. Each light mirrors or turns the
+    points in one of 8 ways, by its place in the list.
+  - **A sized light that casts no shadow goes wholly into `radiance`,** by the formula, without noise.
+  - **Two more guards for half floats:** D is cut at 65,000 as S is, and `shadowed` and `unshadowed` shrink together when
+    their sum over all lights would pass it.
+  - **`soft_panel` has 3 surfaces at 6 roughnesses,** the rows of experiment 2's table at 64 samples.
+- **How the errors are judged.** Experiment 2 took the formula as the truth for an open light. On the GPU the formula has an
+  error of its own (stage 6b), so each test gives two numbers: the whole error against integration, and the shadow's alone,
+  for which the reference is the open picture darkened as the integral is.
+- **Measured** (root mean square, as a share of the light without a shadow, worst of both adapters):
+
+  | Test | Limit | Shadow alone | Whole error |
+  |---|---|---|---|
+  | `soft_panel`, plastic 0.5 | 0.068 | 0.025 | 0.025 |
+  | `soft_panel`, plastic 0.02 | 0.130 | 0.042 | 0.058 |
+  | `soft_panel`, metal | 0.088 | 0.045 | 0.055 |
+  | The same post seen from low, plastic 0.5 | 0.068 | 0.056 | **0.072** |
+  | The same, plastic 0.02 | 0.130 | 0.075 | **0.156** |
+  | The same, metal | 0.088 | 0.075 | **0.108** |
+  | `soft_low`, 64 samples, plastic 0.5 / 0.02 / metal | 0.107 / 0.205 / 0.139 | 0.005 / 0.009 / 0.012 | 0.007 / 0.050 / **0.163** |
+  | `soft_many`, plastic 0.5 / 0.02 / metal | 0.068 / 0.130 / 0.088 | 0.019 / 0.040 / 0.044 | 0.020 / 0.051 / 0.053 |
+  | `soft_contact`, the ground | 0.068 | 0.013 | 0.037 |
+  | `soft_fit`, own fits / plain cubes | 0.068 | 0.013 / 0.013 | 0.013 / 0.013 |
+  | `soft_near`, 64 samples | 0.107 | 0.003 | **0.112** |
+  | `soft_sun`, angle 0.17, 64 / 256 samples | 0.03 | 0.015 / 0.008 | |
+
+  - **The bold ones are over the limit, and the tests judge only the shadow there.** An open light has the same error in
+    those views (0.059 to 0.184 for the post seen from low, 0.162 for metal under the low panel, 0.112 for the near panel).
+    It is the fitted lobe's at grazing angles, within stage 6b's tolerances. More samples don't lower it.
+  - **The worst single points are sharp reflections of a shadow's edge,** as the plan says: 0.59 of the light at roughness
+    0.05, and 0.79 seen from low, against 0.38 in the simulation. From roughness 0.35 up the shadow is off by at most 0.09.
+  - **The sun's penumbra** from 10% to 90% is 0.241 m wide at angle 0.17 and 0.113 to 0.116 at 0.08, against 0.234 and
+    0.110 by geometry.
+  - **Near a light:** without the limit on the distance, `soft_near`'s shadow is off by 0.0175 at 16 samples, and with it by
+    0.006. At 16 samples 1 lit pixel of 826 beside the block is black; at 64 none is.
+- **The leak of stage 6b,** on a top that faces away from the panel's centre, behind a wall that blocks all of it: one
+  frame leaves the whole light there, 4 samples 22% of it on average and 53% at worst, 16 and 64 nothing.
+- **A spot with a radius:** 0.021 for a cone of 0.5 radians and 0.010 for 1.2, and no light outside the cone.
+- **Other tests:** `soft_rules` (a repeated call writes 0 bytes and encodes nothing; a moved panel writes only records;
+  only lights with a size draw their cubes again), `soft_switch` (1 and many samples in turn, a light moved, widened,
+  switched off: the same bytes as a fresh cache's, and no bundle encoded twice), `soft_same` (without a soft light, the
+  passes and maps of stage 5), `soft_data`, `soft_again` (another process), `network_soft`, `scene_area_soft`, and cases in
+  `pipeline_samples` and `samples`.
+- **The tests can fail.** Without taking blocked light away, `soft_panel`, `soft_contact` and `soft_leak` fail; without the
+  ratio, or with `shadowed` 20% low, `soft_panel` and `soft_many`; with every point at the centre, `soft_panel` and
+  `soft_fit`; with half the sun's angle, `soft_sun`. `soft_near` first passed without the limit on the distance, so it now
+  judges 16 samples too.
+- **Pictures:** all 62 dump files are the same as 6b's on both adapters. In `C:\dev\artifacts`:
+  `stage6c-panel-1-16-64-256-samples_forgedcc_forgedcc-1_2026-12-19.png` and
+  `stage6c-sun-angle-0-0.0093-0.05-0.17_forgedcc_forgedcc-1_2026-12-19.png` (256 samples).
+- **Times** (100 boxes, 512², `--cores 3`; medians of 3 rounds on WARP and 4 on the RTX 5050):
+
+  | | One frame | One frame, 16 points | 64 samples | 64, 1 point | 64, 1 rectangle | 64, 16 rectangles | 64, 16 discs | 64, 16 spheres |
+  |---|---|---|---|---|---|---|---|---|
+  | WARP, before | 20.3 ms | 246 | 651 | 937 | | | | |
+  | WARP, after | 20.2 | 239 | 646 | 950 | 1,448 | **9,864** | 13,147 | 14,074 |
+  | RTX 5050, before | 2.44 | 4.42 | 8.50 | 8.46 | | | | |
+  | RTX 5050, after | 2.54 | 4.62 | 8.55 | 8.66 | 16.6 | 115 | 112 | 114 |
+
+  - **64 samples with 16 panels take 9.9 s on WARP; the limit is 20.** The frame without lights took 20 ms in the same
+    session, as on stage 6b's fast day. At the speed of stage 4b's day it would be about 23 s, over the limit.
+  - The single frame's WARP times are from 36 rounds. An earlier run of 14 had shown +3.6%. With a second copy of the old
+    program among them, 36 rounds gave 20.26, 20.13 (the copy) and 20.16 ms.
+  - **The averaging passes** take 0.24 s of 64 samples with one panel (3.7 ms a sample), and 3% of the time with 16.
+  - **Letting 16 samples work out the formula** would save about 1.8 s of the 9.9 (18%) at 512². Without the formula at all
+    the call took 7.5 s. It wasn't built.
+- **Memory:** 168 bytes a pixel in pooled textures, 2.6 GiB at 4096², against 48 bytes for other accumulated frames.
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 736 of 736. coredcc's own
+  `extern/litestl` stayed uninitialized. After it, only a few long lines were wrapped and a comment was extended; the dumps
+  and the MSVC tests ran on the wrapped code.
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node` and the render, GPU and kit tests build with no warning from
+  forgedcc's own files, and no fix was needed. 297 of 297 of their cases pass on both adapters, and the dump on WARP
+  matches clang's 62 files. The slowest new test takes 27 s there (`soft_odd` on WARP), the next 20 s (`soft_panel`).
+- **Docs:** `docs/rendering.md` ("Soft shadows"), the kit's description of `angle`, `CLAUDE.md`'s "Layout", the C5 row of
+  `docs/tasklist.md`, B9 and B10 in "Before building", and claims 6, 7, 11 and 12.
 
 ## Stage 6d: the HDR file and a transparent background
 - `settings.hdrPath` writes the linear radiance before exposure and tone map, as Radiance `.hdr`, with the `stb` that is
@@ -2246,9 +2336,9 @@ experiment can tell, and names its row in "Before building".
    stages (4a). **Open:** B5.
 5. Groups of 16 in Morton order are nearly as good as the compact blocks of experiment 3 (4a). Counted, not timed.
 6. The fitted cube works when the light's origin moves with each sample: each sample is right by itself, also across the
-   limit of 1.5 r, and nothing but records is written (4b, 6c). **Open:** B9.
-7. One set of three highlight targets is enough for several lights at once (6c). It held in a simulation. **Open on the
-   GPU:** B10.
+   limit of 1.5 r, and nothing but records is written (4b, 6c). **Held (B9, 2026-12-19):** `soft_fit`, `soft_rules`.
+7. One set of three highlight targets is enough for several lights at once (6c). It held in a simulation, and **on the
+   GPU (B10, 2026-12-19):** `soft_many`.
 8. The fit holds up to k = 1,000 in floats: the relative positions, M, and the cube's depth. It held in a simulation, but
    for a few grazing points. **Held on the GPU (B7, 2026-12-18):** `cube_far`, at k = 1,000, has no wrong point on
    either adapter, in metres or millimetres.
@@ -2258,8 +2348,10 @@ experiment can tell, and names its row in "Before building".
    fallback, a slope bias of −1.5, with which no deep point is wrong down to 0.36°.
 10. A receiver outside the fitted +Z face is never wrongly lit, because no caster stands between it and the light (4b).
 11. The mixed way for soft shadows is as good on the GPU, with half-float targets and the two limits, as in doubles (6c).
-    **Open:** B10.
-12. Negative light in a half-float target and in its sum causes no trouble (6c). **Open:** B10.
+    **Held (B10, 2026-12-19)** for the shadows. At grazing views the formula's own error, which open lights have too, is
+    larger than the shadow's.
+12. Negative light in a half-float target and in its sum causes no trouble (6c). **Held (B10, 2026-12-19):** `soft_odd` finds
+    no negative, infinite or undefined value in 442,368.
 13. One of the first three rows in 3a's table applies. **Held (B2):** the second, a specialization constant, at +1% to
     +2.5% in the worst case.
 14. Slang removes the code behind a compile-time `version`, and a module can hold several fragment entry points without
