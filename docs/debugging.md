@@ -136,6 +136,15 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   and look where the error sits: the whole plane, the border, or grazing parts.
 
 
+### A new pipeline fails with "Entry point "X" doesn't exist in the shader module"
+- **Symptom:** every frame fails with "a pipeline failed: validation error: Entry point ""meshFaceVertex"" doesn't
+  exist in the shader module [ShaderModule "mesh"]", although the entry point is in the `.slang` file (stage 3b).
+- **Cause:** `gpu::compileForLayout` compiles only the entry points it is given, and the module's WGSL holds only
+  those. A new entry point in an existing file has to be added to that list, in `Renderer::init` or the pass's own
+  init (`initLines`).
+- **How to spot it next time:** the entry point named in the error is missing from the list beside the module's
+  name in the `compileForLayout` call.
+
 ### `forgedcc_smoke` times out at 300 s in CI, with nothing after "== suite" (open)
 - **Symptom:** CI run 49823850820 (`1d84feb`, 2026-12-16), native-msvc-release only: the test hit ctest's limit
   and the log ends at `== suite`. It takes 24 to 36 s there otherwise, and the GPU tests beside it ran at their

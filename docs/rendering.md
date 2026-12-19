@@ -23,6 +23,11 @@ camera, framing and hiding) and `sheet.cc` (several views in one picture).
 | `frameOn` | "" | An object to frame instead of the whole scene, as pointer text |
 | `backFaces` | "hidden" | "marked" draws back faces pure magenta where they are seen. See "Back faces" below |
 | `ao.on`, `ao.radius`, `ao.strength` | false, 0, 1 | Ambient occlusion. See "Ambient occlusion" below |
+| `outline.on`, `.strength`, `.width`, `.smoothAngle` | false, 0.85, 1, 0.35 | Outlines. See "Outlines, cavity and sharpening" below |
+| `cavity.on`, `.ridge`, `.valley`, `.width` | false, 0.5, 0.7, 1 | Convex edges lighter, concave ones darker |
+| `sharpen.on`, `.strength` | false, 0.5 | Sharpens the picture |
+| `faces` | false | Keep each pixel's face, for `faceAt`. Turns the ids on. See "Faces" below |
+| `faceColorsPath` | "" | The faces as a PNG, each face of each object in a color of its own; the background is black |
 | `eye`, `target`, `up` | (6, −8, 5), origin, +z | The camera, when `frameAll` is false |
 | `orthographic`, `fovY`, `orthoHeight` | false, 0.8, 10 | The projection; `fovY` is vertical, in radians |
 | `nearClip`, `farClip` | 0.1, 1000 | `frameAll` sets both |
@@ -30,9 +35,9 @@ camera, framing and hiding) and `sheet.cc` (several views in one picture).
 | `environmentColor`, `environmentPath`, `environmentIntensity` | | The settings' environment; a path names a Radiance `.hdr` |
 | `exposure` | 1 | Multiplies the picture under the settings' lights |
 | `ev100` | 15 | The exposure for photometric values (the scene's lights, a material's emission) |
-| `lightsFrom` | "auto" | "auto", "scene" or "settings" |
+| `lightsFrom` | "auto" | "auto", "scene", "settings" or "inspection" (see "Presets" below) |
 | `cameraFrom` | "auto" | "auto", "scene" or "settings"; the scene camera's EV100 replaces `ev100` |
-| `toneMap` | "aces" | "aces" or "reinhard" |
+| `toneMap` | "aces" | "aces", "reinhard" or "plain": the exposed color clipped to 1 (`docs/color.md`) |
 | `samples` | 4 | 1 or 4 |
 | `displayPath` | "" | The picture as an sRGB PNG |
 | `depthPath` | "" | Linear view depth as a one-channel PFM, 0 for the background |
@@ -47,6 +52,7 @@ camera, framing and hiding) and `sheet.cc` (several views in one picture).
 - `lookFrom(ex, ey, ez, tx, ty, tz)` sets the eye and target, turns `frameAll` off and sets `cameraFrom` to "settings".
 - `useCameraOf(result)` takes the camera a result was drawn with: see "The same view again" below.
 - `hide(object)`, `isolate(object)` and `showAll()` choose the objects drawn: see "Hiding" below.
+- `usePreset(name)` sets several fields at once: "inspect" or "studio". See "Presets" below.
 
 ## Result
 | Field or function | Meaning |
@@ -71,6 +77,7 @@ camera, framing and hiding) and `sheet.cc` (several views in one picture).
 | `backFacePixels` | With `backFaces` "marked": how many pixels were drawn magenta |
 | `aoRadius` | With `ao.on`: the radius used, in scene units; 0 otherwise |
 | `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
+| `faceAt(x, y)` | With `faces`: the face there as pointer text; "" for the background or an object without faces |
 
 - **Pixels** are counted from the top left. A double3 from the result holds its values in `vec`.
 - **The background** has id 0 and depth 0. A position has no spare value for it, so `hit` says whether a pixel has
@@ -162,4 +169,60 @@ and beside objects. Light from the sun, from point lights and from emission is n
   exact. Objects thinner than about 3 pixels occlude less than they should.
 - **Cost.** The first picture with AO on makes one more version of each material's program, and later switches make
   none. It also runs the prepass. On WARP it adds about a fifth to a frame of 100 boxes: 9.6 ms at 512², 34 ms at 1024² (2026-12-18).
+
+## Faces
+With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer text a script can resolve, for example
+`@block(ubertopo, 67bd…).faces["0003bd3d858f6119f55f43be163ccb7d"] : ubertopo.Face`.
+- **Only complexes have faces.** An object whose geometry has no faces gives "" everywhere, as does the background.
+- **The path is the face's persistent id.** An edit that removes or adds faces leaves the other faces' paths as they
+  were (`scene_faces`).
+- **The paths are looked up when the result is made**, for every face in the picture: a face's number on the GPU is
+  its row, which is good only for that version of the geometry. That takes about 0.6 µs a face (10,000 faces in 6 ms,
+  experiment B4), so `faceAt` itself is a table lookup.
+- **`faceColorsPath`** writes each face of each object in a color of its own, black for the background: a picture of
+  where the faces are.
+- Faces turn the ids on, and run the prepass with face numbers in the plain prepass's place. Its depths, normals and
+  ids are the same bytes (experiment B3).
+
+## Outlines, cavity and sharpening
+- **Outlines** (`outline.on`) draw a dark line where the object or the face changes, or where a surface passes in
+  front of another. The nearer of two surfaces takes the line, so lines don't double. They need face numbers, which
+  outlines turn on for themselves.
+  - `outline.strength`, from 0 to 1: 1 is black.
+  - `outline.width`, in pixels at a picture height of 512, scaled with the height: from 0.25 to 8.
+  - `outline.smoothAngle`, in radians from 0 to π/2: between faces that meet at less, the line fades, and is gone at
+    half of it. The default (0.35, 20°) leaves the facets of a cylinder of 64 sides without lines, and keeps them at
+    its rims and its silhouette (`lines_smooth`).
+  - A step between two parallel faces is found however small: a step of 0.1 mm on a part of 200 mm is outlined all
+    along (`lines_outline`), because the two faces are different faces and don't meet.
+- **Cavity** (`cavity.on`) lightens convex edges and darkens concave ones, from how the normal changes across
+  `cavity.width` pixels. `cavity.ridge` and `cavity.valley`, from 0 to 1, say how much. Across a jump in depth it does
+  nothing, and flat areas are unchanged.
+- **Sharpening** (`sharpen.on`) pushes each pixel of the picture away from the mean of its 4 neighbours by
+  `sharpen.strength` (0 to 1), and keeps it within the range of those 5 pixels: no halos, and a flat picture is
+  unchanged.
+- **All values are checked with the effects off too**, as AO's are. An out-of-range value is refused with its name and
+  range, as "outline.width is 20: give pixels at a picture height of 512, from 0.25 to 8".
+- **What they change.** Outlines and cavity multiply the tone-mapped picture; ids, depth and normals stay as they are.
+  The background is never touched. Sharpening changes only the picture file and `colorAt`.
+
+## Presets
+`settings.usePreset(name)` sets these fields and nothing else; other fields keep what the script gave them.
+
+| Preset | Sets | For |
+|---|---|---|
+| "inspect" | `ao.on`, `outline.on`, `cavity.on`, `faces`, `ids`; `toneMap` "plain"; `lightsFrom` "inspection" | Looking at a part's shape: every face and edge readable, flat even light, true colors |
+| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3 | A picture to show people, under the scene's or the settings' lights |
+
+- Another name is an error: `There is no preset "bright": use "inspect" or "studio".`
+- A preset can't guess a path: give `idColorsPath` or `faceColorsPath` for those pictures.
+- **The inspection lights** (`lightsFrom` "inspection") are an even white environment of 0.7 and a light of 0.6
+  travelling along the view, without shadows, in relative units: `exposure` applies, and the camera's EV100 doesn't.
+  The plan started from 0.5 and 1.5. More of the light from the environment lets AO show more in pockets, and the
+  faces that face the camera stay under white with the plain tone map.
+- **Which to use.**
+  - To check a part's geometry (a missing face, a small step, a fillet): "inspect", with `faceAt` to name what is
+    seen.
+  - For a picture of a scene with its own lights and materials: "studio", or nothing.
+  - For a diagram: outlines alone, on the default lights.
 

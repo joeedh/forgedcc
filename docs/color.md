@@ -14,6 +14,11 @@ what stored values mean, so that color management can be added later without cha
 - **Output:** tone mapping takes linear Rec. 709 in, then encodes sRGB for the PNG (`render/shaders/post.slang`).
   - The ACES fit (Stephen Hill's) has sRGB built into both ends: it goes from sRGB into the RRT's space and back.
     A later display transform for another display replaces it, rather than adding a step after it.
+  - **The plain tone map** (`toneMap` "plain", stage 3b) is the exposure, a clip of each channel to 1, then the sRGB
+    encode: a color comes back as it was given, as long as it is under 1. A radiance of (0.8, 0.05, 0.05) is shown
+    as (231, 63, 63) (`post_plain`). It suits flat, even light such as the inspection lights; under bright light it
+    clips highlights to white, where ACES rolls them off.
+  - Outlines and cavity multiply the tone-mapped color before the encode, and the result is clipped to 1 again.
   - The exposure check in `host/render_api.cc` measures the PNG's luminance with Rec. 709 weights.
 - **coredcc's `color` socket** (step 6, planned) is RGB in the host's working space and says nothing more. Its
   conversion from color to float uses luminance weights that are a setting (`SocketTypeRegistry`, default Rec.
