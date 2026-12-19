@@ -2,6 +2,7 @@
 #include "forgedcc/host/render/compare.h"
 
 #include "forgedcc/render/output/files.h"
+#include "forgedcc/render/view.h"
 
 #include "litestl/util/alloc.h"
 
@@ -14,13 +15,18 @@ namespace forgedcc {
 
 using coredcc::Status;
 using coredcc::StatusCode;
+using litestl::math::double3;
 using litestl::util::string;
 using litestl::util::Vector;
 namespace lbt = litestl::binding::types;
 
 namespace {
 
-constexpr double kDepthTolerance = 1e-5;
+/* A depth changed when the point moved along the surface's normal by more than 1/32 of the pixel's footprint
+ * (compare.h). The cosine is held at 1/64 or more, so a surface seen edge-on still changes when its depth moves by
+ * more than 2 footprints. */
+constexpr double kFootprintFraction = 1.0 / 32.0;
+constexpr double kMinCosine = 1.0 / 64.0;
 constexpr double kNormalTolerance = 1e-3;
 enum Kind : uint8_t { kSame = 0, kChanged = 1, kShaded = 2 };
 
@@ -121,9 +127,48 @@ Vector<int32_t> faceCodes(const RenderResult &r, const Vector<int32_t> &codes, i
   return out;
 }
 
-bool depthMoved(float a, float b)
+/* The camera of a result, and a pixel's footprint per unit of depth (or its width, orthographic). */
+struct Pixels {
+  render::RenderCamera camera;
+  uint32_t width = 0, height = 0;
+  double perDepth = 0.0, orthoWidth = 0.0;
+  double3 forward;
+
+  explicit Pixels(const RenderResult &r)
+  {
+    camera.projection = r.orthographic ? render::Projection::Orthographic : render::Projection::Perspective;
+    camera.world = render::Mat4d::fromColumns(r.cameraWorld);
+    camera.fovY = r.fovY;
+    camera.orthoHeight = r.orthoHeight;
+    width = uint32_t(r.width), height = uint32_t(r.height);
+    perDepth = r.orthographic ? 0.0 : 2.0 * std::tan(0.5 * r.fovY) / r.height;
+    orthoWidth = r.orthographic ? r.orthoHeight / r.height : 0.0;
+    forward = camera.world.direction(double3(0.0, 0.0, -1.0));
+  }
+};
+
+/* Whether the depth at pixel @p i moved: along the normal @p n (the first render's), by more than kFootprintFraction
+ * of the pixel's footprint. */
+bool depthMoved(const Pixels &p, int i, float a, float b, const float *n)
 {
-  return std::fabs(double(a) - double(b)) > kDepthTolerance * std::max(std::fabs(double(a)), std::fabs(double(b)));
+  if (a == b) {
+    return false;
+  }
+  if (!(a > 0.0f) || !(b > 0.0f)) {
+    return true;
+  }
+  const double depth = std::max(double(a), double(b));
+  const double footprint = p.orthoWidth > 0.0 ? p.orthoWidth : depth * p.perDepth;
+  double3 ray = p.forward;
+  if (p.orthoWidth == 0.0) {
+    ray = render::pixelRay(p.camera, p.width, p.height, i % p.width + 0.5, i / p.width + 0.5).direction;
+  }
+  const double len = std::sqrt(ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]);
+  const double nlen = std::sqrt(double(n[0]) * n[0] + double(n[1]) * n[1] + double(n[2]) * n[2]);
+  double cosine = len > 0.0 && nlen > 0.0 ? std::fabs(ray[0] * n[0] + ray[1] * n[1] + ray[2] * n[2]) / (len * nlen)
+                                           : 1.0;
+  cosine = std::max(cosine, kMinCosine);
+  return std::fabs(double(a) - double(b)) * cosine > kFootprintFraction * footprint;
 }
 
 bool normalMoved(const float *a, const float *b)
@@ -132,8 +177,42 @@ bool normalMoved(const float *a, const float *b)
          std::fabs(a[2] - b[2]) > kNormalTolerance;
 }
 
-/* What compareRenders refuses: a failed render, a sheet, other sizes or cameras, ids or depth missing, and faces,
- * normals or the picture in one result only. */
+/* Whether pixel @p i only shows the face (or object) across an edge that moved by a hair: both renders hit, the
+ * depths agree to 1/32 of a footprint along the view, and each render's surface there is one of the other render's
+ * 8 neighbours. Another triangulation snaps the edge's vertices to other places (stage 3c), which flips such pixels. */
+bool edgeMoved(const Pixels &p, int i, const RenderResult &before, const RenderResult &after,
+               const Vector<int32_t> objects[2], const Vector<int32_t> *faces)
+{
+  const float a = before.depthPixels[i], b = after.depthPixels[i];
+  if (!(a > 0.0f) || !(b > 0.0f)) {
+    return false;
+  }
+  const double depth = std::max(double(a), double(b));
+  const double footprint = p.orthoWidth > 0.0 ? p.orthoWidth : depth * p.perDepth;
+  if (std::fabs(double(a) - double(b)) > kFootprintFraction * footprint) {
+    return false;
+  }
+  const int w = int(p.width), h = int(p.height), x = i % w, y = i / w;
+  /* Whether side @p side shows, next to the pixel, what side @p other shows at it. */
+  auto nextTo = [&](int side, int other) {
+    for (int dy = -1; dy <= 1; dy++) {
+      for (int dx = -1; dx <= 1; dx++) {
+        const int nx = x + dx, ny = y + dy, j = ny * w + nx;
+        if ((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= w || ny >= h) {
+          continue;
+        }
+        if (objects[side][j] == objects[other][i] && (faces == nullptr || faces[side][j] == faces[other][i])) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  return nextTo(0, 1) && nextTo(1, 0);
+}
+
+/* What compareRenders refuses: a failed render, a sheet, other sizes or cameras, ids, depth or normals missing, and
+ * faces or the picture in one result only. */
 Status checkPair(const RenderResult *r[2])
 {
   for (int i = 0; i < 2; i++) {
@@ -167,14 +246,16 @@ Status checkPair(const RenderResult *r[2])
     if (r[i]->depthPixels.size() != n) {
       return missing(i, "depth", "depth");
     }
+    if (r[i]->normalPixels.size() != n * 3) {
+      return missing(i, "normals", "normals");
+    }
   }
   struct Optional {
     size_t size0, size1, want;
     const char *what, *setting;
   };
-  const Optional optional[3] = {
+  const Optional optional[2] = {
       {r[0]->facePixels.size(), r[1]->facePixels.size(), n, "faces", "faces"},
-      {r[0]->normalPixels.size(), r[1]->normalPixels.size(), n * 3, "normals", "normals"},
       {r[0]->displayPixels.size(), r[1]->displayPixels.size(), n, "picture", "picture"},
   };
   for (const Optional &o : optional) {
@@ -197,8 +278,8 @@ RenderDifference compareRenders(const RenderResult &before, const RenderResult &
   }
   const int w = before.width, h = before.height, n = w * h;
   const bool faces = before.facePixels.size() == size_t(n);
-  const bool normals = before.normalPixels.size() == size_t(n) * 3;
   const bool picture = before.displayPixels.size() == size_t(n);
+  const Pixels pixels(before);
 
   /* Objects, then faces, as codes equal for equal names. */
   Vector<string> objectTable, faceTable;
@@ -221,9 +302,11 @@ RenderDifference compareRenders(const RenderResult &before, const RenderResult &
   memset(faceSeen.data(), 0, faceSeen.size());
   d.kinds.resize(n);
   for (int i = 0; i < n; i++) {
-    bool changed = objectPixel[0][i] != objectPixel[1][i] || depthMoved(before.depthPixels[i], after.depthPixels[i]);
-    changed = changed || (faces && facePixel[0][i] != facePixel[1][i]);
-    changed = changed || (normals && normalMoved(&before.normalPixels[i * 3], &after.normalPixels[i * 3]));
+    const float *normal = &before.normalPixels[i * 3];
+    bool changed = objectPixel[0][i] != objectPixel[1][i] || (faces && facePixel[0][i] != facePixel[1][i]);
+    changed = changed || normalMoved(normal, &after.normalPixels[i * 3]);
+    changed = changed || depthMoved(pixels, i, before.depthPixels[i], after.depthPixels[i], normal);
+    changed = changed && !edgeMoved(pixels, i, before, after, objectPixel, faces ? facePixel : nullptr);
     if (!changed) {
       const bool shaded = picture && before.displayPixels[i] != after.displayPixels[i];
       d.kinds[i] = shaded ? kShaded : kSame;
