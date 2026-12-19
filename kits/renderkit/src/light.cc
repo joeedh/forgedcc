@@ -181,8 +181,8 @@ detail::Fields lightFields()
                 .range(0.0, 0.17)
                 .defaultValue(PropValue::ofFloat(0.0))
                 .uiName("Angle")
-                .description("A sun's width in the sky: the real one's is about 0.0093 (half a degree). Kept for soft "
-                             "shadows, which aren't drawn yet: every sun's shadow is sharp."),
+                .description("A sun's whole width in the sky: the real one's is about 0.0093 (half a degree). Above 0 its "
+                             "shadows are soft when a render accumulates samples, and sharp in a single frame."),
             FieldType::Float, offsetof(Light, angle)});
   return f;
 }

@@ -4,7 +4,9 @@
  *   255; undoing the switch draws the first bytes again, and the scene's length unit changes nothing.
  * - area_scale: an object scaled unevenly, or mirrored, changes neither the size nor the side of its light.
  * - area_left_out: a panel without a width or a height is left out with a warning that says what to do; one of next to
- *   nothing is drawn. */
+ *   nothing is drawn.
+ * - area_soft: with accumulate, a panel's shadow and that of a sun with an angle are soft (stage 6c), the data stay a
+ *   single frame's, and many samples of many lights carry a warning. */
 #include "scene_cases.h"
 
 #include "forgedcc/host/host.h"
@@ -47,12 +49,14 @@ bool set(Host &h, const char *path, const PropValue &v)
   return checkOk(coredcc::setValueUndo(h.context(), path, v), path);
 }
 
-RenderResult draw(Host &h, const char *what)
+RenderResult draw(Host &h, const char *what, int accumulate = 1)
 {
   RenderSettings s;
   s.width = 160;
   s.height = 120;
   s.ev100 = 5.0;
+  s.accumulate = accumulate;
+  s.ids = true;
   s.lookFrom(2.5, -3.5, 3.5, 0.0, 0.3, 0.0);
   RenderResult r = forgedcc::renderDocument(h, s);
   checkOk(r.status, what);
@@ -178,6 +182,68 @@ void testAreaLeftOut()
   /* An object of no size has no direction. */
   set(h, "scene.objects[\"Lamp\"].transform.scale", PropValue::ofVec3(0.0, 0.0, 0.0));
   warned("scaled to zero", "It has no direction");
+}
+
+/* The pixels that differ by more than 8 of 255 in red. */
+int changed(const RenderResult &a, const RenderResult &b)
+{
+  const uint8_t *x = reinterpret_cast<const uint8_t *>(a.displayPixels.data());
+  const uint8_t *y = reinterpret_cast<const uint8_t *>(b.displayPixels.data());
+  int n = 0;
+  for (size_t i = 0; i < size_t(a.displayPixels.size()) && a.displayPixels.size() == b.displayPixels.size(); i++) {
+    n += std::abs(int(x[4 * i]) - int(y[4 * i])) > 8 ? 1 : 0;
+  }
+  return n;
+}
+
+void testAreaSoft()
+{
+  for (const char *kind : {"area", "sun"}) {
+    Host h;
+    if (!makeScene(h, kind)) {
+      return;
+    }
+    const bool sun = strcmp(kind, "sun") == 0;
+    if (sun) {
+      set(h, "lights[\"Lamp\"].illuminance", PropValue::ofFloat(80.0));
+    }
+    else {
+      set(h, "lights[\"Lamp\"].luminousIntensity", PropValue::ofFloat(300.0));
+    }
+    /* The same light without a size, 32 samples: what only moves the pixels. */
+    if (!sun) {
+      set(h, "lights[\"Lamp\"].castShadows", PropValue::ofBool(false));
+    }
+    const RenderResult without = draw(h, "32 samples", 32);
+    if (!sun) {
+      set(h, "lights[\"Lamp\"].castShadows", PropValue::ofBool(true));
+    }
+    const RenderResult hard = draw(h, "one frame");
+    if (sun) {
+      set(h, "lights[\"Lamp\"].angle", PropValue::ofFloat(0.17));
+    }
+    const RenderResult one = draw(h, "one frame again"), soft = draw(h, "soft", 32);
+    int ids = 0;
+    for (int y = 0; y < 120; y += 3) {
+      for (int x = 0; x < 160; x += 3) {
+        ids += hard.idAt(x, y) != soft.idAt(x, y) ? 1 : 0;
+      }
+    }
+    printf("%s: the soft shadow changes %d pixels from one frame's, and %d from 32 samples %s; %d ids differ\n", kind,
+           changed(hard, soft), changed(without, soft), sun ? "without an angle" : "without a shadow", ids);
+    check(difference(hard, one) == 0, "one frame reads no angle");
+    check(changed(hard, soft) > 50 && changed(without, soft) > (sun ? 20 : 50), "the shadow is soft");
+    check(ids == 0, "the ids are a single frame's");
+    if (!sun) {
+      const RenderResult slow = draw(h, "300 samples", 300);
+      bool found = false;
+      for (const litestl::util::string &w : slow.warningList) {
+        printf("%s\n", w.c_str());
+        found = found || strstr(w.c_str(), "1 light with a size and 300 samples") != nullptr;
+      }
+      check(found && soft.warningList.size() == 0, "the warning at 300 samples, and none at 32");
+    }
+  }
 }
 
 } // namespace sceneTests

@@ -170,7 +170,8 @@ camera was framed, set by `lookFrom`, or the scene's.
   off by up to about a third of a full highlight.
 - **No size:** a panel without a width or height is left out with the warning "An area light needs a width above 0. Use
   a point light for a light without a size."
-- **`angle`,** a sun's width in the sky, is kept for the soft shadows to come; nothing draws it yet.
+- **`angle`** is a sun's whole width in the sky, in radians, from 0 to 0.17 (10°). The real sun's is about 0.0093. It
+  softens the sun's shadow in accumulated frames ("Soft shadows"); the sun's light and highlights stay those of a point.
 
 ## Shadows
 - **Which lights cast:** the scene's sun and each of its point, area and spot lights (up to 16), while the light's `castShadows` is
@@ -185,8 +186,9 @@ camera was framed, set by `lookFrom`, or the scene's.
   gets a plain cube. A spot's cube follows its cone when that is narrower. `pointShadowSize` sets its faces' size. At 2048 a light's cube takes 16 times the memory of one
   at 512: 100 MB against 6 MB.
 - **Where a light with a size can leak:** a surface that faces away from the light's centre but still sees part of the
-  light gets that part without a shadow, even when something blocks it. The shadows come from the centre, so they
-  can't say which part is blocked.
+  light gets that part without a shadow in a single frame, even when something blocks it. The shadows come from the
+  centre, so they can't say which part is blocked. Accumulating samples mends it: on a blocked surface of that kind, where
+  one frame shows all of the panel's light, 4 samples left 22% of it on average and 16 left none (`soft_leak`).
 - **The warning** "The shadows of 'Lamp' are too coarse for small parts. Raise pointShadowSize to 2048, or move the
   light closer." comes when a texel is over a fiftieth of the smallest object in view, for at most 3 lights. The limit
   is provisional.
@@ -200,8 +202,8 @@ camera was framed, set by `lookFrom`, or the scene's.
   are within about 0.015 of their true coverage on average and 0.05 at worst; a single sample is off by 0.2 on average.
 - **Data are sample 0's:** ids, depth, normals, faces, the back faces marked and AO's output are the same bytes for any
   `accumulate`, and `positionAt` and `faceAt` agree with a single frame.
-- **Shadows don't soften yet,** not even those of lights with a size: they are cast from the light's centre. The shadow
-  maps are drawn once, in sample 0, and every sample uses them.
+- **Shadows of lights with a size are soft,** and so is that of a sun with an angle: see "Soft shadows". Every other
+  light's shadow map is drawn once, in sample 0, and every sample uses it.
 - **The same bytes:** the samples follow fixed sequences, with no clock, so a document and its settings give the same
   picture in another process on the same adapter.
 - **How long:** a sample costs about half a single frame, since it has no multisampling. Measured at 512² with 100
@@ -211,6 +213,28 @@ camera was framed, set by `lookFrom`, or the scene's.
   picture's size, to make it quicker." comes when a call takes over 10 s. The limit is provisional.
 - **Memory:** the sums take 32 bytes a pixel, 40 with outlines or cavity, and the multisampled targets (48 bytes a
   pixel) are not made. The default frame's targets take 48 bytes a pixel accumulated, against 68 for a single frame.
+
+## Soft shadows
+Accumulate samples to get them: `settings.accumulate = 64`. In a single frame every shadow is sharp, cast from the light's
+centre.
+- **Which lights:** area lights, point lights and spots with a `radius`, and a sun with an `angle`, while they cast shadows.
+  Each sample casts the shadow from another point of the light.
+- **How many samples:** 16 show where a shadow is soft, with visible steps; 64 are good for most pictures; 256 for wide
+  shadows and for sharp reflections of a blocked light. Those reflections converge slowest: with roughness 0.05 and 64
+  samples, single pixels at the shadow's edge are off by up to about 0.6 of the light, and the error over a floor is 0.11
+  (rms). From roughness 0.2 up it is 0.04 or less.
+- **No noise without a shadow:** a lit surface gets the light's formula, as in a single frame. Only blocked light comes from
+  the samples.
+- **A sun's shadow** fades over 2 · h · tan(angle / 2), h being the distance from the edge that casts it. At 0.0093 that
+  is 9 mm for each metre.
+- **Close to a light,** nearer than √(area / samples), a blocked surface can be slightly too light. More samples shrink
+  that.
+- **A spot with a radius** keeps its cone, which is the centre's, as sharp as `spotBlend` makes it.
+@TIMES@
+- **Memory:** 168 bytes a pixel with a soft light that has a size, against 48 for other accumulated frames: 2.6 GB at
+  4096². A sun's angle adds nothing.
+- **The warning** "16 lights with a size and 64 samples: every sample works each of them out, which can be slow. Lower
+  accumulate, or give fewer lights a size, to make it quicker." comes when lights times samples is over 256.
 
 ## Sheets
 `forgedcc::renderSheet(host, settings, views)` draws several named views into one picture: `views` is a list such as

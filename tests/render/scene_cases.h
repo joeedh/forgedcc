@@ -34,5 +34,6 @@ void testLightsV2();
 void testAreaUnits();
 void testAreaScale();
 void testAreaLeftOut();
+void testAreaSoft();
 
 } // namespace sceneTests

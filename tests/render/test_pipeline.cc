@@ -12,7 +12,8 @@
  *   later target, a second frame makes nothing, and the default frame takes 68 bytes a pixel.
  * - samples (stage 5): with accumulate above 1, the averaging passes run, the samples' positions are those expected,
  *   and in every combination a run of 2 and of 3 samples, simulated pass by pass on the textures the pool gives, never
- *   reads a target whose texture another target wrote since, nor copies an output out of one.
+ *   reads a target whose texture another target wrote since, nor copies an output out of one. With soft shadows
+ *   (stage 6c) too, whose passes, rates and memory it checks first.
  * Exits 0 on success, 1 on a failure. */
 #include "forgedcc/render/pipeline/plan.h"
 #include "forgedcc/render/pipeline/targets.h"
@@ -421,21 +422,27 @@ struct Simulation {
   void run(int pos, uint32_t i, const FrameInfo &info)
   {
     const PassDesc &d = f.passes[p.passes[pos]];
-    const bool average = strcmp(d.name, "average") == 0, lines = strcmp(d.name, "average_lines") == 0;
-    if (average || lines) {
-      const char *drawn = lines ? "factor" : "radiance";
-      read(drawn, d.name);
-      if (i > 0) {
-        read(Renderer::sumTarget(drawn, i - 1), d.name);
+    if (strncmp(d.name, "average", 7) == 0) {
+      std::vector<const char *> added;
+      for (const PassUse &u : d.uses) {
+        if (u.kind == UseKind::Needs && (u.when == nullptr || u.when(info))) {
+          added.push_back(u.target);
+          read(u.target, d.name);
+          if (i > 0) {
+            read(Renderer::sumTarget(u.target, i - 1), d.name);
+          }
+        }
       }
-      write(Renderer::sumTarget(drawn, i));
+      for (const char *drawn : added) {
+        write(Renderer::sumTarget(drawn, i));
+      }
       return;
     }
     for (const PassUse &u : d.uses) {
-      const bool sum = strncmp(u.target, "radiance_sum", 12) == 0 || strncmp(u.target, "factor_sum", 10) == 0;
-      const char *drawn = strncmp(u.target, "radiance", 8) == 0 ? "radiance" : "factor";
+      /* Of a sum's two textures, the one that the last sample wrote: radiance_sum_0 after an odd number of them. */
+      const char *sum = strstr(u.target, "_sum_");
       if ((u.when == nullptr || u.when(info)) && u.kind != UseKind::Makes && !u.attachment) {
-        if (!sum || strcmp(u.target, Renderer::sumTarget(drawn, samples - 1)) == 0) {
+        if (sum == nullptr || uint32_t(sum[5] - '0') == (samples - 1) % 2) {
           read(u.target, d.name);
         }
       }
@@ -502,6 +509,39 @@ void testSamples()
   CHECK(p.ok() && ran(f, *p) == "prepass main tone_map");
   CHECK(p.ok() && !p->life(targetIndex(spanOf(f.targets), "depth"))->early);
 
+  /* Soft shadows (stage 6c): four targets and their sums, and the maps drawn in the samples that move their light. */
+  FrameInfo soft;
+  soft.sunShadow = soft.localShadows = soft.softShadows = true;
+  soft.accumulate = 64;
+  soft.samples = 1;
+  p = plan(f, soft, {"display"});
+  CHECK(p.ok());
+  if (p.ok()) {
+    CHECK(ran(f, *p) == "sun_shadow local_shadows main average average_ratio combine tone_map");
+    CHECK(p->rates[0] == PassRate::Once && p->rates[1] == PassRate::PerSample && p->firstSample == 1 && p->lastSample == 4);
+    Vector<FramePlan::Life> lives;
+    Vector<TextureKey> keys, made;
+    keysOf(f, *p, 512, 1, &lives, &keys);
+    assignTextures(spanOf(lives), spanOf(keys), {}, &made);
+    uint64_t bytes = 0;
+    for (const TextureKey &k : made) {
+      bytes += textureBytes(k);
+    }
+    const double pixel = double(bytes) / (512.0 * 512.0);
+    printf("soft shadows: %.0f bytes a pixel in %d pooled textures, %.2f GiB at 4096x4096\n", pixel, int(made.size()),
+           pixel * 4096.0 * 4096.0 / double(1 << 30));
+    /* Four targets of 8, eight sums of 16, the depth, and the display picture; the mean and the tone-mapped picture
+     * share the targets' textures. */
+    CHECK(pixel == 32.0 + 128.0 + 4.0 + 4.0);
+  }
+  soft.sunTurns = true;
+  p = plan(f, soft, {"display"});
+  CHECK(p.ok() && p->rates[0] == PassRate::PerSample && p->rates[1] == PassRate::PerSample);
+  soft.softShadows = false;
+  p = plan(f, soft, {"display"});
+  CHECK(p.ok() && ran(f, *p) == "sun_shadow local_shadows main average tone_map");
+  CHECK(p.ok() && p->rates[0] == PassRate::PerSample && p->rates[1] == PassRate::FirstSample);
+
   /* Made-up lists: a target made before the samples and read in them lives to the last sample; one made in the
    * samples and read after them covers them all; a pass that runs once between the samples is refused. */
   {
@@ -544,7 +584,7 @@ void testSamples()
   /* Every combination, simulated. */
   const char *const names[8] = {"display", "depth", "normal", "id", "back_mask", "face", "factor", "radiance"};
   int frames = 0, refused = 0, errors = 0;
-  for (int bits = 0; bits < 64; bits++) {
+  for (int bits = 0; bits < 256; bits++) {
     FrameInfo in;
     in.sunShadow = (bits & 1) != 0;
     in.backFaces = (bits & 2) != 0;
@@ -552,6 +592,8 @@ void testSamples()
     in.lines = (bits & 8) != 0;
     in.faces = (bits & 16) != 0;
     in.sharpen = (bits & 32) != 0;
+    in.softShadows = in.localShadows = (bits & 64) != 0;
+    in.sunTurns = (bits & 128) != 0;
     in.samples = 1;
     for (int set = 1; set < 256; set++) {
       for (uint32_t n : {2u, 3u}) {

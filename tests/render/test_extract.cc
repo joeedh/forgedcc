@@ -423,7 +423,14 @@ void testLights()
   }
   CHECK(sl.lights.sun.intensity == 100000.0f * k && sl.lights.sun.shadowed);
   CHECK(sl.lights.sun.direction[2] == -1.0f && sl.lights.sun.direction[0] == 0.0f);
+  CHECK(sl.lights.sun.angle == 0.0f);
   CHECK(sl.warnings.size() == 1 && warningsNaming(sl, "'Dim' was left out for 'Bright'") == 1);
+
+  checkOk(coredcc::setValueUndo(ctx, "lights[\"Bright\"].angle", coredcc::PropValue::ofFloat(0.0093)), "the angle");
+  if (!lights()) {
+    return;
+  }
+  CHECK(sl.lights.sun.angle == 0.0093f);
 
   /* Two environments: the first is drawn. */
   if (!invoked(f, "render.light.newObject(name='Sky' kind='environment')") ||

@@ -466,6 +466,8 @@ void testNear(Renderer &r)
     report(line, e);
     printf("  %d lit pixels looked at: %d black, %d under half; %d of all not finite or out of range\n", lit, black, dim, bad);
     CHECK(bad == 0 && lit >= 300);
+    /* Without the limit on the distance to a sample's point, 16 samples are off by 0.0175 here, with it by 0.006. */
+    CHECK(samples != 16 || e.shadowRms() <= 0.01);
     if (samples >= 64) {
       /* The formula's own error is up to 0.4 at these grazing angles, in an open light too (area_light). */
       CHECK(black == 0 && dim == 0 && e.shadowRms() <= kMargin * 0.082);

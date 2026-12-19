@@ -3,6 +3,7 @@
  * turns, and view.h's shiftedView.
  *
  *   forgedcc_samples_tests samples */
+#include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/lights/samples.h"
 #include "forgedcc/render/view.h"
 
@@ -160,6 +161,93 @@ void testShiftedView()
   }
 }
 
+/* Stage 6c: the points of a light that the samples stand on. */
+void testLightPoints()
+{
+  PointLight panel, disc, ball, point;
+  panel.shape = LightShape::Rectangle;
+  panel.right = float3(0.5f, 0.0f, 0.0f);
+  panel.up = float3(0.0f, 0.0f, 0.25f);
+  panel.position = double3(1.0, 2.0, 3.0);
+  disc = panel;
+  disc.shape = LightShape::Disc;
+  ball.shape = LightShape::Sphere;
+  ball.radius = 0.5f;
+  ball.position = panel.position;
+  point.position = panel.position;
+  /* Sample 0 is the centre exactly, and a point stays there. */
+  for (const PointLight *l : {&panel, &disc, &ball, &point}) {
+    const LightPlace p = lightPlace(*l, 3, 0);
+    CHECK(memcmp(&p.position, &l->position, sizeof(p.position)) == 0 && p.normalZ == 2.0f);
+  }
+  const LightPlace still = lightPlace(point, 3, 17);
+  CHECK(memcmp(&still.position, &point.position, sizeof(still.position)) == 0);
+
+  for (uint32_t n : {16u, 64u, 256u}) {
+    /* The share of the points in each quadrant and ring, and the mean, against a surface evenly lit. */
+    double worst = 0.0;
+    bool on = true;
+    for (int place = 0; place < 8; place++) {
+      double meanX = 0.0, meanY = 0.0, inner = 0.0, meanZ = 0.0, north = 0.0;
+      for (uint32_t i = 0; i < n; i++) {
+        const double3 r = lightPlace(panel, place, i).position - panel.position;
+        on = on && std::fabs(r[0]) <= 0.5 && std::fabs(r[2]) <= 0.25 && r[1] == 0.0;
+        meanX += r[0] / 0.5 / n;
+        meanY += r[2] / 0.25 / n;
+        const double3 d = lightPlace(disc, place, i).position - disc.position;
+        const double u = d[0] / 0.5, v = d[2] / 0.25;
+        on = on && u * u + v * v <= 1.0 + 1e-9;
+        inner += u * u + v * v < 0.5 ? 1.0 / n : 0.0;
+        const LightPlace s = lightPlace(ball, place, i);
+        const double3 o = (s.position - ball.position) / 0.5;
+        if (i > 0) {
+          const double across = std::sqrt(1.0 - double(s.normalZ) * s.normalZ);
+          on = on && std::fabs(o.dot(o) - 1.0) < 1e-9 && std::fabs(o[2] - s.normalZ) < 1e-6 &&
+               std::fabs(o[0] - across * std::cos(double(s.normalTurn))) < 1e-5 &&
+               std::fabs(o[1] - across * std::sin(double(s.normalTurn))) < 1e-5;
+        }
+        meanZ += o[2] / n;
+        north += o[0] > 0.0 ? 1.0 / n : 0.0;
+      }
+      for (double e : {meanX, meanY, inner - 0.5, meanZ, north - 0.5}) {
+        worst = std::max(worst, std::fabs(e));
+      }
+    }
+    printf("samples: the shares and means of %u points of a light are off by at most %.4f\n", n, worst);
+    CHECK(on);
+    CHECK(worst <= 2.0 / n);
+  }
+  /* Lights beside each other in the list don't move together. */
+  const double3 a = lightPlace(panel, 0, 5).position, b = lightPlace(panel, 1, 5).position;
+  CHECK(std::fabs(a[0] - b[0]) > 1e-3 || std::fabs(a[2] - b[2]) > 1e-3);
+
+  /* The sun: its own direction in sample 0 and without an angle, else within half the angle of it. */
+  SunLight sun;
+  sun.direction = float3(0.3f, -0.5f, -0.8f);
+  const float3 sharp = sunPlace(sun, 9);
+  CHECK(memcmp(&sun.direction, &sharp, sizeof(sharp)) == 0);
+  for (float3 direction : {float3(0.3f, -0.5f, -0.8f), float3(0.0f, 0.0f, -1.0f), float3(1.0f, 0.0f, 0.0f)}) {
+    sun.direction = direction;
+    sun.angle = 0.1f;
+    const float3 first = sunPlace(sun, 0);
+    CHECK(memcmp(&first, &direction, sizeof(first)) == 0);
+    double most = 0.0, x = 0.0, y = 0.0, z = 0.0;
+    const double length = std::sqrt(double(direction.dot(direction)));
+    for (uint32_t i = 0; i < 256; i++) {
+      const float3 d = sunPlace(sun, i);
+      const double l = std::sqrt(double(d.dot(d)));
+      most = std::max(most, std::acos(std::min(1.0, double(d.dot(direction)) / (l * length))));
+      x += d[0] / l / 256.0;
+      y += d[1] / l / 256.0;
+      z += d[2] / l / 256.0;
+    }
+    const double along = (x * direction[0] + y * direction[1] + z * direction[2]) / length;
+    const double off = std::sqrt(std::max(0.0, x * x + y * y + z * z - along * along));
+    printf("samples: a sun of 0.1 radians turns by up to %.4f, and by %.5f on average\n", most, off);
+    CHECK(most <= 0.05001 && most > 0.045 && off < 0.001);
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -172,6 +260,7 @@ int main(int argc, char **argv)
   testShifts();
   testTurns();
   testShiftedView();
+  testLightPoints();
   printf(failures ? "%d failed\n" : "passed\n", failures);
   return failures ? 1 : 0;
 }
