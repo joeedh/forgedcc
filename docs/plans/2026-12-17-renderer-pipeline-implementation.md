@@ -232,7 +232,7 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 | B5 | One pipeline with a bind group made from an equal layout (claim 4) | 4a | One object bind group or two. **Done (2026-12-18): one.** Dawn accepts the cache's object group, made with the main layout's group 2, as `castLayout_`'s group 1, on both adapters. See stage 4a's outcome. |
 | B6 | The sun's map from today's shader and from `cast.slang`, byte for byte, on both adapters (claim 1) | 4a | Which vertex shader the casters use. **Done (2026-12-18): `cast.slang`.** The four sun's maps of `forgedcc_render_dump` are byte for byte the same, as are all its pictures. See stage 4a's outcome. |
 | B7 | Experiment 4 again on the GPU: no rasterizer bias, points compared with rays, and light down to 1° above the surface (claims 8, 9) | 4b | The bias rule, and whether the cube's pipeline needs a slope bias of its own. **Done (2026-12-18): a slope bias of −1.5,** the plan's own fallback. Without one, surfaces lit from under about 9° shadowed themselves (up to 20% of deep lit points on a floor, visibility 0.84 to 0.89). With −0.75, −1.5 or −3 no deep point is wrong, in light or in shadow, down to 0.36°. See stage 4b's outcome. |
-| B8 | 64 samples at 4096² on both adapters (claim 28) | 5 | How many samples go into one submit, and how often to wait |
+| B8 | 64 samples at 4096² on both adapters (claim 28) | 5 | How many samples go into one submit, and how often to wait. **Done (2026-12-19): one sample a submit, a wait every 8th,** as the stage has it. No way of submitting failed or grew the process's memory, on either adapter, and waiting every 8th submit cost nothing measurable against waiting only at the end. See stage 5's outcome. |
 | B9 | One sized light whose points lie on both sides of d = 1.5 r (claim 6) | 6c | Whether each sample has its own fit, or the light has one |
 | B10 | Two panels, one blocked, with four half-float targets, and a light almost touching a surface. Also the time of the averaging passes (claims 7, 11, 12) | 6c | Whether lights share the three highlight targets; the limits on a sample's light |
 
@@ -2027,8 +2027,9 @@ experiment can tell, and names its row in "Before building".
     No mark is *drawn* on a closed solid, by the 2×2 rule (stage 2b's outcome).
 26. The prepass with faces gives the same ids, depths and normals as the one without (3b). **Open:** B3.
 27. No stage slows the default frame on WARP by more than 3%. Measured in every pull request.
-28. One submit a sample, with a wait every 8th, stays clear of Windows' limit on GPU jobs, also at 4096² (5). **Open:**
-    B8.
+28. One submit a sample, with a wait every 8th, stays clear of Windows' limit on GPU jobs, also at 4096² (5). **Held
+    (B8, 2026-12-19):** no error and no lost device on either adapter, with GPU jobs of up to 0.9 s, and the wait
+    costs nothing measurable. See stage 5's outcome.
 
 ## Pressure test
 2026-12-17, by a fresh agent, against draft 1 and the code at the pins. It compiled nothing and drew nothing: it read the

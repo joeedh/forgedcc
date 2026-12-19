@@ -454,6 +454,7 @@ void testSamples()
   FrameInfo info;
   info.sunShadow = true;
   info.accumulate = 16;
+  info.samples = 1;
   coredcc::Result<FramePlan> p = plan(f, info, {"display"});
   CHECK(p.ok());
   if (p.ok()) {
@@ -462,6 +463,29 @@ void testSamples()
            p->firstSample, p->lastSample, sum ? sum->first : -1, sum ? sum->last : -1);
     CHECK(ran(f, *p) == "sun_shadow main average tone_map" && p->firstSample == 1 && p->lastSample == 2);
     CHECK(sum != nullptr && sum->first == 1 && sum->last == 3);
+    /* Its textures: the sums in place of the multisampled targets, which take more. */
+    auto bytesOf = [&](const FramePlan &plan, uint32_t samples) {
+      Vector<FramePlan::Life> lives;
+      Vector<TextureKey> keys, made;
+      keysOf(f, plan, 512, samples, &lives, &keys);
+      assignTextures(spanOf(lives), spanOf(keys), {}, &made);
+      uint64_t bytes = 0;
+      for (const TextureKey &k : made) {
+        bytes += textureBytes(k);
+      }
+      return double(bytes) / (512.0 * 512.0);
+    };
+    FrameInfo single = info;
+    single.accumulate = 1;
+    single.samples = 4;
+    coredcc::Result<FramePlan> one = plan(f, single, {"display"});
+    CHECK(one.ok());
+    if (one.ok()) {
+      const double accumulated = bytesOf(*p, 1), plain = bytesOf(*one, 4);
+      printf("accumulated: %.0f bytes a pixel in pooled textures, against %.0f for a single frame\n", accumulated,
+             plain);
+      CHECK(accumulated == 48.0 && plain == 68.0);
+    }
   }
   /* Without AO and lines the prepass runs in sample 0 only, and its outputs are copied there. */
   info.sunShadow = false;
@@ -476,6 +500,43 @@ void testSamples()
   p = plan(f, info, {"display", "depth"});
   CHECK(p.ok() && ran(f, *p) == "prepass main tone_map");
   CHECK(p.ok() && !p->life(targetIndex(spanOf(f.targets), "depth"))->early);
+
+  /* Made-up lists: a target made before the samples and read in them lives to the last sample; one made in the
+   * samples and read after them covers them all; a pass that runs once between the samples is refused. */
+  Vector<TargetDesc> t;
+  for (const char *n : {"x", "y", "z"}) {
+    t.append({n, WGPUTextureFormat_RGBA16Float});
+  }
+  t.append({"out", WGPUTextureFormat_RGBA8Unorm});
+  auto rated = [](PassDesc d, PassRate r) {
+    d.rate = r;
+    return d;
+  };
+  Vector<PassDesc> made;
+  made.append(pass("before", {{"x", UseKind::Makes}}));
+  made.append(rated(pass("first", {{"x", UseKind::Needs}, {"y", UseKind::Makes}}), PassRate::PerSample));
+  made.append(rated(pass("second", {{"y", UseKind::Needs}, {"z", UseKind::Makes}}), PassRate::PerSample));
+  made.append(pass("after", {{"z", UseKind::Needs}, {"out", UseKind::Makes}}));
+  Vector<const char *> out;
+  out.append("out");
+  FrameInfo four;
+  four.accumulate = 4;
+  coredcc::Result<FramePlan> mp = planFrame(spanOf(made), spanOf(t), four, spanOf(out));
+  CHECK(mp.ok());
+  if (mp.ok()) {
+    const FramePlan::Life *x = mp->life(0), *y = mp->life(1), *z = mp->life(2);
+    printf("made-up: x from %d to %d, y from %d to %d, z from %d to %d\n", x->first, x->last, y->first, y->last,
+           z->first, z->last);
+    CHECK(x->first == 0 && x->last == 2 && y->first == 1 && y->last == 2 && z->first == 1 && z->last == 3);
+  }
+  four.accumulate = 1;
+  mp = planFrame(spanOf(made), spanOf(t), four, spanOf(out));
+  CHECK(mp.ok() && mp->life(0)->last == 1 && mp->life(2)->first == 2);
+  Vector<PassDesc> between;
+  between.append(rated(pass("first", {{"y", UseKind::Makes}}), PassRate::PerSample));
+  between.append(pass("middle", {{"y", UseKind::Needs}, {"z", UseKind::Makes}}));
+  between.append(rated(pass("last", {{"z", UseKind::Needs}, {"out", UseKind::Makes}}), PassRate::PerSample));
+  CHECK(says(planFrame(spanOf(between), spanOf(t), four, spanOf(out)).status(), {"'middle'", "once"}));
 
   /* Every combination, simulated. */
   const char *const names[8] = {"display", "depth", "normal", "id", "back_mask", "face", "factor", "radiance"};
