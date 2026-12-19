@@ -1701,11 +1701,16 @@ Built on branch `renderer-4b`, on master 11be6c5.
     - about 225 ms in the taps, against 141 to 152 ms in experiment 3 with one sample a pixel.
     - about 30 ms for 96 faces with nothing drawn.
   - The RTX 5050 stays far under the limits.
+  - **The owner accepted WARP's cost as it is (2026-12-19).** Fewer draws a cube face could come later.
 - **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 657 of 658. The one failure is
   UberTopo's `test_uv_expect_tutte_sd_long`, which stopped on "allocation error of size 1003514376 (Vector data)"
   while other sessions held much of the machine's memory; 4b changes nothing it runs. It was not run again, by the
   rule for runs stopped by memory. coredcc's own `extern/litestl` stayed uninitialized, and coredcc's submodule was
   clean afterwards.
+  - **Run again after the merge, with the owner's leave (2026-12-19):** 658 of 658. One rerun before it failed 11 tests,
+    every one for lack of memory (commit charge down to 1–5 MB while other sessions ran). testapp_napi failed once on
+    coredcc's known "A1: … nesting cap" flake and passed on the retry with coredcc's litestl, which was deinitialized
+    afterwards.
 - **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, `forgedcc_render_tests`, `forgedcc_cube_fit_tests`,
   `forgedcc_scene_tests`, `forgedcc_renderkit_tests`, `forgedcc_render_dump` and `forgedcc_render_times` build with
   no warning from forgedcc's own files, after two fixes in the new tests (C4458, C4244). There, `cube_fit` and
