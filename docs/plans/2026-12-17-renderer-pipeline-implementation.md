@@ -1936,7 +1936,7 @@ Built on branch `renderer-6a`, on master b07d461.
     nothing new, and `renderkit_scan` passes.
   - **The soft ranges** (for sliders) are mine: 0 to 200,000 lux, 0 to 100,000 cd and 0 to 100,000 nits.
 - **What a script or a saved file sees beyond the plan:**
-  - **The window shows units:** "lx", "cd" and "cd/m²" beside the three members.
+  - **The three members carry units** (lux, candela, cd/m²) for a window to show. No window was looked at.
   - **A write of `kind`, `intensity` or one of the three members posts every aspect of the block,** through the
     update function, besides the member's own post. Watchers re-read the block's paths, and graph kernels that follow
     the block run again; nothing else changes.
@@ -1957,7 +1957,7 @@ Built on branch `renderer-6a`, on master b07d461.
   - `scene_lights_v1` (WARP and the RTX 5050): `scene_lights_v1.coredcc` draws the same picture, depth and ids as the
     same scene made now with the new members, and the same warning.
   - `renderkit_light` reads `illuminance` where it read the C++ `intensity`. The tests that use `intensity` by path
-    (`extract_lights`, `scene_match`, `forgedcc_smoke` and others) are unchanged and pass.
+    (`render_extract_lights`, `scene_match`, `forgedcc_smoke` and others) are unchanged and pass.
 - **The review:**
   - **Undo after a change of kind** is exact: above.
   - **An `intensity` in a version 2 file** stays in `unread`: above.
@@ -1970,8 +1970,10 @@ Built on branch `renderer-6a`, on master b07d461.
   among them.
 - **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 676 of 676. coredcc's own
   `extern/litestl` stayed uninitialized, and coredcc's submodule was clean afterwards.
-- **MSVC: not done yet.** The RelWithDebInfo build of the changed targets was stopped partway (167 of 473 steps, no
-  error by then) when the owner asked for every run to stop (2026-12-19).
+- **MSVC** (`native-msvc`, RelWithDebInfo): `forgedcc.node`, the kit, `forgedcc_renderkit_tests`,
+  `forgedcc_scene_tests`, `forgedcc_extract_tests` and `forgedcc_render_dump` build with no warning from forgedcc's own
+  files, and no fix was needed. There, the `renderkit_*`, `render_extract_*` and `forgedcc_scene_tests` cases pass, 64 of
+  64, `scene_lights_v1` on both adapters among them. The dump on WARP matches clang's 62 files.
 - **Docs:** `docs/rendering.md`'s "The scene's lights", the C5 row and the open item about units in
   `docs/tasklist.md`, the line in `docs/plans/2026-12-03-c3-neutral-blocks.md`, `CLAUDE.md`'s "Layout", and
   `docs/debugging.md`'s entry on a restored file that ninja didn't rebuild.
