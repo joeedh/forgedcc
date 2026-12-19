@@ -174,3 +174,13 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** "the suite is still running after 150 s" in the log. The dumps are in the run's
   `logs-<preset>` artifact, under `<build>/tests/smoke/<config>/hang`: open them in Visual Studio and read the
   threads' stacks.
+
+### `render_extract_face_paths` fails its 20 ms budget on CI's MSVC job
+- **Symptom:** CI run 50426886449 (`0e302e8`, 2026-12-18), native-msvc-release only: `FAILED (line 614): named ==
+  10000 && times[2] <= 20.0`, with 10,000 face paths at best 22.54 ms and median 45.78 ms. Locally they take 5.3 ms at
+  best and 6.0 ms at the median. The same commit's PR run passed.
+- **Cause:** a timing check under load. ctest runs 4 tests at once, and on CI UberTopo's `_long` tests (8 to 16
+  minutes each) run beside it. The median of 5 runs follows that load.
+- **Fix:** the test runs alone (`RUN_SERIAL`, `tests/CMakeLists.txt`) and checks the best of its 5 runs.
+- **How to spot it next time:** a time check that fails on one CI job and passes on the rerun or on the other
+  presets. Read the times it printed against those in its plan before calling the code slow.
