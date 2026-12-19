@@ -19,8 +19,12 @@
  *   environment by the split sum (ibl.h's cubes and harmonics), darkened by AO when it is on, into `rgba16float`
  *   radiance with reversed `depth32float`, 4 samples a pixel by default, resolved; then the background, the
  *   environment where nothing was drawn. The fragment shader runs once a pixel, at its centre;
- * - `tone_map`: exposure and a tone map (ACES fitted, or Reinhard for tests) into tone-mapped floats, and sRGB
- *   `rgba8unorm`.
+ * - `prepass_faces` in the prepass's place when face numbers are drawn (stage 3b): the same, with each pixel's face
+ *   number plus 1 (`r32uint`) from a third vertex buffer; its depths, normals and ids are the same bytes;
+ * - `lines`, with outlines or cavity (stage 3b, passes/lines.cc): a factor (`r16float`) from the prepass's outputs;
+ * - `tone_map`: exposure and a tone map (ACES fitted, Reinhard for tests, or plain: clipped) into tone-mapped floats,
+ *   and sRGB `rgba8unorm`, times the lines' factor when they ran;
+ * - `sharpen`, with sharpening (stage 3b): the tone map's sRGB picture (`display_soft`) sharpened into `display`.
  * The outputs asked for are read back.
  *
  * A frame without the picture (FrameSettings::picture false) syncs the cache and may run the prepass, but compiles

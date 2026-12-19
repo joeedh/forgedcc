@@ -5,7 +5,7 @@
  *   bottom view's pixels names the face that is gone. The face colors PNG is written.
  * - scene_preset: usePreset("inspect") and ("studio") change exactly their fields, and another name is an error that
  *   names the two. On the design's part, inspect's ids, depths and normals are those without it, and its passes and
- *   lights are what it promises. Writes scene_inspect.png. */
+ *   lights are what it promises. Writes scene_inspect.png and scene_inspect_faces.png. */
 #include "doc_solids.h"
 #include "scene_cases.h"
 
@@ -158,6 +158,7 @@ void testPreset()
   RenderResult without = forgedcc::renderDocument(h, s);
   CHECK(s.usePreset("inspect").ok());
   s.displayPath = "scene_inspect.png";
+  s.faceColorsPath = "scene_inspect_faces.png";
   RenderResult with = forgedcc::renderDocument(h, s);
   if (!checkOk(without.status, "without the preset") || !checkOk(with.status, "with inspect")) {
     return;
