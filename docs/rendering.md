@@ -38,7 +38,8 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `lightsFrom` | "auto" | "auto", "scene", "settings" or "inspection" (see "Presets" below) |
 | `cameraFrom` | "auto" | "auto", "scene" or "settings"; the scene camera's EV100 replaces `ev100` |
 | `toneMap` | "aces" | "aces", "reinhard" or "plain": the exposed color clipped to 1 (`docs/color.md`) |
-| `samples` | 4 | 1 or 4 |
+| `samples` | 4 | Samples a pixel, 1 or 4. With `accumulate` above 1 the main pass takes one |
+| `accumulate` | 1 | Samples averaged into the picture: 1 to 4096. See "Accumulated frames" below |
 | `pointShadowSize` | 512 | A point light's shadow cube's faces, in texels square: 128 to 2048. See "Shadows" below |
 | `displayPath` | "" | The picture as an sRGB PNG |
 | `depthPath` | "" | Linear view depth as a one-channel PFM, 0 for the background |
@@ -77,6 +78,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `ev100` | The exposure that was used: the scene camera's, else the settings' |
 | `backFacePixels` | With `backFaces` "marked": how many pixels were drawn magenta |
 | `aoRadius` | With `ao.on`: the radius used, in scene units; 0 otherwise |
+| `samples` | The samples averaged into the picture: `accumulate` |
 | `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
 | `faceAt(x, y)` | With `faces`: the face there as pointer text; "" for the background or an object without faces |
 
@@ -144,6 +146,27 @@ camera was framed, set by `lookFrom`, or the scene's.
 - **The warning** "The shadows of 'Lamp' are too coarse for small parts. Raise pointShadowSize to 2048, or move the
   light closer." comes when a texel is over a fiftieth of the smallest object in view, for at most 3 lights. The limit
   is provisional.
+
+## Accumulated frames
+- **What it does:** `settings.accumulate = 64` draws 64 samples in one call and returns their average. Each sample
+  moves the picture by less than a pixel and turns AO's directions; the average is taken of the light before the tone
+  map, and of the lines' factor. Edges, outlines, cavity and AO come out smooth. `result.samples` says how many were
+  drawn.
+- **It replaces `samples`:** above 1, the main pass takes one sample a pixel. At 64 samples, the pixels along an edge
+  are within about 0.015 of their true coverage on average and 0.05 at worst; a single sample is off by 0.2 on average.
+- **Data are sample 0's:** ids, depth, normals, faces, the back faces marked and AO's output are the same bytes for any
+  `accumulate`, and `positionAt` and `faceAt` agree with a single frame.
+- **Shadows don't soften yet.** Lights have no size until a later stage, so their shadow maps are drawn once, in sample
+  0, and every sample uses them.
+- **The same bytes:** the samples follow fixed sequences, with no clock, so a document and its settings give the same
+  picture in another process on the same adapter.
+- **How long:** a sample costs about half a single frame, since it has no multisampling. Measured at 512² with 100
+  boxes, 64 samples take 0.6 s on WARP (0.87 s with a shadowed point light) and 7.5 ms on an RTX 5050. At 4096² with
+  1,000 boxes and AO, 64 samples take 16.6 s on WARP and 1.3 s on the RTX 5050.
+- **The warning** "Accumulating 64 samples at 4096x4096 took 16.6 s, 260 ms a sample. Lower accumulate, or the
+  picture's size, to make it quicker." comes when a call takes over 10 s. The limit is provisional.
+- **Memory:** the sums take 32 bytes a pixel, 40 with outlines or cavity, and the multisampled targets (48 bytes a
+  pixel) are not made. The default frame's targets take 48 bytes a pixel accumulated, against 68 for a single frame.
 
 ## Sheets
 `forgedcc::renderSheet(host, settings, views)` draws several named views into one picture: `views` is a list such as
