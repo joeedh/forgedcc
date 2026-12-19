@@ -237,9 +237,9 @@ void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extracto
   const coredcc::Library &lib = *ctx.library();
   litestl::util::Vector<litestl::util::string> paths;
   for (uint64_t key : keys) {
-    const uint64_t *first = r->faceKeys.data(), *last = first + r->faceKeys.size();
-    const uint64_t *had = std::lower_bound(first, last, key);
-    if (had != last && *had == key) {
+    const uint64_t *first = r->faceKeys.data(), *end = first + r->faceKeys.size();
+    const uint64_t *had = std::lower_bound(first, end, key);
+    if (had != end && *had == key) {
       paths.append(r->facePathList[int(had - first)]);
       continue;
     }

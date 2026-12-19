@@ -1006,6 +1006,89 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
 - `CLAUDE.md`, "Layout": `lines` and `sharpen` in `render/passes/`, and the face numbers in `render/extract/`.
 - The comment at the top of `complex_source.cc`: what it writes into `faces`.
 
+### Outcome (2026-12-18)
+Built on branch `renderer-3b`, on master 4338eeb (coredcc 994f78e with `GeometryRole::Face`, UberTopo 665da5a). B4
+and B3 came first, each before the part it decides; neither went against the plan.
+- **B4 held: the result looks up every face when it is made.** 10,000 face paths take 5.3 ms at best and 6.0 ms at the
+  median (`render_extract_face_paths`, against 20 ms), so the fallback (keeping the version, and an error after an
+  edit) wasn't needed.
+- **B3 held: the prepass with faces gives the same bytes.** On WARP and the RTX 5050 its depths, normals, ids and the
+  picture are byte for byte those of the plain prepass, for meshes with face numbers and without
+  (`render_faces_prepass`). Both prepasses keep their own entry points, and data outputs don't change.
+- **What was built:** every part of the stage, with these differences from its text.
+  - The geometry source's method is `faceRef(lib, block, number)`, which gives a `coredcc::StableRef` (the block's
+    pointer, `.faces["<key>"]`, type `ubertopo.Face`); the host formats it. The plan called it `facePath`. Building the
+    text by appending to the block's text gave an invalid path, since the type comes last.
+  - `extract_faces` checks a box, an L and an open L made by `addSolid` (new in `host.h`, a solid from loops, for tests)
+    and `tests/render/doc_solids.h`: every triangle's three vertices have one number, in range, the row of the face it
+    lies on.
+  - The face table is merged across a sheet's tiles, so `faceAt` works on sheets too.
+  - **Outlines** decide whether two neighbouring pixels lie on one surface by their planes: each must be as far from
+    the other's plane as the angle between their normals explains (`together` in `shaders/lines.slang`). Pixels that
+    aren't are a jump in depth or a step between parallel faces, and the nearer takes the line; this is what finds the
+    0.1 mm step. Pixels that are, on different faces, get a line on the right, lower and lower diagonal side only,
+    faded by the smooth angle.
+  - **Cavity** sums, along x and y, the change of normal across `2 × width` pixels projected on the direction between
+    the two points: positive is convex. Neighbours of another object or not on the pixel's surface are left out.
+  - The tone map with lines is a third tone map pipeline (`post, lines`), which binds the factor and the back-face mask
+    or a 1×1 stand-in. Without lines the tone map's pipelines are as before.
+  - `OutputSet::factor` reads the lines' factor back, for the tests. Both prepasses may write the prepass's targets;
+    `planFrame` checks that only one of them makes each, through their uses' conditions.
+  - **The inspection lights are an environment of 0.7 and a light of 0.6**, raised from 0.5 and 1.5. With the plan's
+    values the open faces were 212 of 255 and the floor by the pocket's far wall 201; with 0.7 and 0.6 they are 216
+    and 201, so AO shows a third more, and the faces facing the camera stay under white. 1.0 and 1.0 clipped them to
+    255.
+  - `studio` sets `sharpen.strength` to 0.3, as "light sharpening".
+  - `forgedcc_render_times` gained `--faces`, `--outline`, `--cavity`, `--sharpen`, `--preset`, `--part` (the design's
+    part from the prototype's camera) and `--png`.
+- **Pictures:** with every new effect off, `forgedcc_render_dump` gives all 58 files byte for byte the same as
+  master's (4338eeb) on WARP and on the RTX 5050. For the owner, the design's part at 512 × 384 on the RTX 5050:
+  `c:/dev/artifacts/stage3b-inspect_forgedcc_forgedcc-1_2026-12-18.png` (inspect, the final lights),
+  `stage3b-inspect-plan-lights_…` (inspect under the plan's 0.5 and 1.5, on WARP) and `stage3b-face-colors_…`.
+- **Tests** (all on WARP and the RTX 5050, the same numbers on both):
+  - `lines_outline`: a stepped part of 200 mm from two sides; 2,152 and 2,620 line pixels, none without a change of
+    face, object or depth within 1 pixel by C++ rays; 1,986 and 2,305 changes, none without a line within 1 pixel. The
+    0.1 mm step: 159 and 123 changes, all outlined.
+  - `lines_smooth`: a cylinder of 64 facets; 1,054 line pixels, none away from its rims and silhouette, and none of the
+    5,549 changes of facet outlined.
+  - `lines_cavity`: 35,182 flat pixels at 1.0000; 165 of 179 pixel pairs across convex edges above 1.1, and 68 of 68
+    across the concave edge under 0.9.
+  - `lines_sharpen`: no value leaves the range of its 5 taps; 7,354 (WARP) and 7,845 (RTX 5050) values change on the
+    test scene, none on a flat picture.
+  - `post_plain`: (0.8, 0.05, 0.05) comes back as (231, 63, 63), 0.19 of 255 from the exact values.
+  - `scene_faces`: a sheet of a box's six sides names six different faces whose paths resolve. After an edit
+    (`test.killFace`, an EditCommand of a test kit) removes the bottom, the other five keep their paths.
+  - `scene_preset`: each preset sets exactly its fields, another name is refused naming both; on the design's part,
+    inspect's ids, depths and normals are the same bytes as without it, and its passes are `prepass_faces ao ao_blur
+    main lines tone_map`.
+  - `pipeline_combinations` plans lines and sharpening with and without faces; `forgedcc_smoke` uses the inspect
+    preset, `faceAt` and a refused `outline.width` from a script.
+- **Frame times** (`forgedcc_render_times 100 <adapter> 512 --cores 3 --repeat <n>`), master's program and 3b's with
+  each new effect, 4 rounds in turns, on a quiet machine (CPU load 3% to 21%, 10.5 to 10.7 GB free). The unchanged
+  frame's render, the median of the rounds' medians:
+
+  | Run | WARP (`--repeat 15`) | RTX 5050 (`--repeat 40`) |
+  |---|---|---|
+  | master | 18.77 ms | 2.21 ms |
+  | 3b, nothing new on | 19.10 ms (+1.7%) | 2.18 ms (−1.6%) |
+  | `--faces` | 19.83 ms (+1.06) | 2.88 ms (+0.67) |
+  | `--outline` | 26.71 ms (+7.94) | 2.25 ms (+0.04) |
+  | `--cavity` | 23.09 ms (+4.32) | 2.26 ms (+0.05) |
+  | `--sharpen` | 20.76 ms (+1.98) | 2.25 ms (+0.04) |
+  | `--preset studio` | 24.52 ms | 2.28 ms |
+  | `--preset inspect`, 100 boxes | **29.01 ms** | 2.96 ms |
+  | `--part` | 16.77 ms | 2.01 ms |
+  | `--part --preset inspect` | **34.38 ms** | 2.88 ms |
+
+  - The default frame is within the 3% rule: its rounds (19.23, 18.96, 19.15, 19.05) overlap master's (18.56, 19.24,
+    18.99, 18.53), and it plans the same passes with the same pipelines.
+  - **`inspect` is under 50 ms** at 512² on WARP: 29.0 ms for 100 boxes and 34.4 ms for the design's part.
+  - On the RTX 5050 the lines and sharpening cost a few hundredths of a millisecond. Faces cost about 0.7 ms there,
+    which is reading the face output back, not drawing it: outlines draw face numbers without reading them and cost
+    0.04 ms.
+  - The machine was in its fast state this time (master 18.8 ms, against 45.3 ms when 3a was timed).
+
+
 ## Stage 3c: comparing two renders
 `forgedcc::compareRenders(before, after)` takes two results and returns a `RenderDifference`.
 

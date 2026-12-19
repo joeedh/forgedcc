@@ -2,7 +2,7 @@
 
 ## Guides
 - [Building and testing](building.md): prerequisites, presets, the S3 run, the build cache, CI.
-- [Rendering from a script](rendering.md): what `forgedcc::render` can be asked for and what its result says: files, pixels, ids and their colors, positions, the camera, views and sheets, back faces, ambient occlusion.
+- [Rendering from a script](rendering.md): what `forgedcc::render` can be asked for and what its result says: files, pixels, ids and their colors, positions, the camera, views and sheets, back faces, ambient occlusion, faces, outlines, cavity, sharpening and the presets.
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
 
 ## State
