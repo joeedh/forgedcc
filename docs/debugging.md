@@ -184,3 +184,16 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Fix:** the test runs alone (`RUN_SERIAL`, `tests/CMakeLists.txt`) and checks the best of its 5 runs.
 - **How to spot it next time:** a time check that fails on one CI job and passes on the rerun or on the other
   presets. Read the times it printed against those in its plan before calling the code slow.
+
+### A shadow test calls lit points wrong where nothing is wrong
+- **Symptom:** `cube_*` (`tests/render/test_cubes.cc`, stage 4b) reports points "deep in light" with a visibility of
+  0.6 to 0.9. They are either inside another solid or a few centimetres from the light.
+- **Cause, inside a solid:** the deep test casts rays from a grid of points around the pixel. A ray that starts inside
+  a box meets only its back faces, which a front-face test doesn't see, so the point looked lit. A 7 × 7 grid also
+  stepped over a sliver of 0.175 mm between two parts.
+- **Cause, near the light:** the visibility is read back through Reinhard, x / (1 + x), in half floats. Where x is in
+  the hundreds, 1 − x / (1 + x) is a few ulps, and its inverse can't tell 1 from 0.8.
+- **Fix:** 13 × 13 points, each kept only if nothing lies between it and the pixel's point (a two-sided segment test),
+  and pixels whose unshadowed Reinhard is over 0.95 counted as "too bright to judge" instead.
+- **How to spot it next time:** print the wrong points' world positions. Points inside a part, or ones whose
+  visibility doesn't change with the bias at all, are the test's, not the renderer's.

@@ -107,6 +107,7 @@ test('render: a box, framed, with its ids and files', {skip: gpu}, () => {
   assert.equal(first.shadowMaps, 1)
   assert.equal(first.castGroups, 1)
   assert.equal(first.castersDrawn, 1)
+  assert.equal(first.shadowedLights, 0)
   const png = readFileSync(s.displayPath)
   assert.deepEqual(Array.from(png.subarray(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   assert.equal(statSync(s.idPath).size, 256 * 192 * 4)

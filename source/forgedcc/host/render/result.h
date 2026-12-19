@@ -29,10 +29,13 @@ struct RenderResult {
   int32_t lists = 0;
   int32_t listsCulled = 0;
   int32_t bundlesEncoded = 0;
-  /** The groups of casters (stage 4a), the casters drawn times the maps that drew them, and the shadow maps drawn. */
+  /** The groups of casters (stage 4a), the casters drawn times the maps and cube faces that drew them, and the shadow
+   * maps drawn: the sun's and each point light's cube (stage 4b). */
   int32_t castGroups = 0;
   int32_t castersDrawn = 0;
   int32_t shadowMaps = 0;
+  /** Point lights that cast shadows (stage 4b): those whose castShadows is on, with something to cast them. */
+  int32_t shadowedLights = 0;
   int32_t programsPending = 0;
   int32_t programsFailed = 0;
   /** Material programs compiled from Slang (a shading network's text not seen before). */

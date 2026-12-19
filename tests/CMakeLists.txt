@@ -26,7 +26,7 @@ endforeach()
 add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc render/lights_v1.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit)
 coredcc_target_flags(forgedcc_renderkit_tests)
-foreach(_case kit material discard save assign duplicate light camera network nodes newNetwork)
+foreach(_case kit material discard save assign object_shadows duplicate light camera network nodes newNetwork)
   forgedcc_add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
   set_tests_properties(renderkit_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
 endforeach()
@@ -53,6 +53,13 @@ target_link_libraries(forgedcc_cast_groups_tests PRIVATE forgedcc_render)
 coredcc_target_flags(forgedcc_cast_groups_tests)
 forgedcc_add_test(NAME render_cast_groups COMMAND forgedcc_cast_groups_tests cast_groups)
 set_tests_properties(render_cast_groups PROPERTIES LABELS render TIMEOUT 60)
+
+# A point light's fitted cube (stage 4b): render/lights/cube_shadow.h. No GPU.
+add_executable(forgedcc_cube_fit_tests render/test_cube_fit.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_cube_fit_tests PRIVATE forgedcc_render)
+coredcc_target_flags(forgedcc_cube_fit_tests)
+forgedcc_add_test(NAME render_cube_fit COMMAND forgedcc_cube_fit_tests cube_fit)
+set_tests_properties(render_cube_fit PROPERTIES LABELS render TIMEOUT 60)
 
 # The extractor (C2 step 9): a document's scene as a render world. No GPU.
 add_executable(forgedcc_extract_tests render/test_extract.cc "${FORGEDCC_NO_DIALOGS}")
@@ -100,7 +107,7 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/solids.cc render/harness.cc
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/solids.cc render/harness.cc
     render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_render_tests)
@@ -108,14 +115,14 @@ if(FORGEDCC_GPU)
 
   # C2 step 10: forgedcc::render's times for a number of boxes. Run by hand; not a test.
   # The scene's lights through forgedcc::render (C3 step 4), on WARP and on the hardware adapter.
-  add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc
+  add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc render/test_scene_shadows.cc
     "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
       compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
-      compare_edges compare_refused)
+      compare_edges compare_refused shadows_off)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
@@ -180,10 +187,11 @@ if(FORGEDCC_GPU)
 
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
-    rules_cast programs_equal programs_share programs_values programs_release programs_sessions
+    rules_cast rules_lights programs_equal programs_share programs_values programs_release programs_sessions
     programs_own_constant
     outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod ao_settings
-    faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain)
+    faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
+    cube_faces cube_small cube_far cube_graze cube_above cube_room)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
@@ -196,4 +204,4 @@ forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_rend
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_view_tests
-  forgedcc_cast_groups_tests)
+  forgedcc_cast_groups_tests forgedcc_cube_fit_tests)

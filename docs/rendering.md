@@ -39,6 +39,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `cameraFrom` | "auto" | "auto", "scene" or "settings"; the scene camera's EV100 replaces `ev100` |
 | `toneMap` | "aces" | "aces", "reinhard" or "plain": the exposed color clipped to 1 (`docs/color.md`) |
 | `samples` | 4 | 1 or 4 |
+| `pointShadowSize` | 512 | A point light's shadow cube's faces, in texels square: 128 to 2048. See "Shadows" below |
 | `displayPath` | "" | The picture as an sRGB PNG |
 | `depthPath` | "" | Linear view depth as a one-channel PFM, 0 for the background |
 | `normalPath` | "" | World normals as a three-channel PFM |
@@ -58,7 +59,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | Field or function | Meaning |
 |---|---|
 | `status`, `adapter`, `width`, `height` | Whether it worked, on which adapter, at what size |
-| counts: `objectsDrawn`, `bundlesEncoded`, `meshesBuilt`, `castGroups`, `castersDrawn`, `shadowMaps`, … | What the frame did (`result.h` lists them all); the last three are the groups of objects the shadow maps draw, the objects drawn times the maps that drew them, and the maps |
+| counts: `objectsDrawn`, `bundlesEncoded`, `meshesBuilt`, `castGroups`, `castersDrawn`, `shadowMaps`, `shadowedLights`, … | What the frame did (`result.h` lists them all); the last four are the groups of objects the shadow maps draw, the objects drawn times the maps and cube faces that drew them, the maps (the sun's and each point light's cube), and the point lights that cast shadows |
 | `startMs`, `extractMs`, `renderMs`, `writeMs`, `totalMs`, `compileMs` | Its times, in milliseconds |
 | `lightsFrom`, `cameraFrom`, `lights`, `cameras` | Whose lights and camera were used; the scene's lights and cameras |
 | `passes()` | The passes that ran, in order |
@@ -127,6 +128,22 @@ camera was framed, set by `lookFrom`, or the scene's.
   `coredcc::sceneObjects` and `objectOf` write it.
 - A hidden object stays in the document and in the renderer's memory, so drawing it again uploads nothing.
 - Naming something that isn't an object in the scene is an error that names it.
+
+## Shadows
+- **Which lights cast:** the sun drawn, and every point light of the scene, each while its `castShadows` is on (the
+  default). The settings' sun casts while `sunShadowed` is on; the settings have no point lights.
+- **Older scenes with point lights look different** from stage 4b of the renderer's pipeline on: their point lights
+  cast shadows now. A saved light keeps its `castShadows`, so one switched off stays off.
+- **Leaving an object out:** `render.object.setCastShadows(object, castShadows)` (undoable) leaves an object out of
+  every light's shadows, the sun's too, or lets it cast again. It still receives shadows. It is kept with the object
+  as the attachment `render.ObjectShadows`, copied with it and saved.
+- **A point light's cube** is fitted to the objects that cast: when the light stands well outside them, its faces'
+  texels are spent on them, so a small part far away still gets sharp shadows. A light among them (a room's lamp)
+  gets a plain cube. `pointShadowSize` sets its faces' size; at 2048 a light costs 16 times the memory and drawing
+  of 512.
+- **The warning** "The shadows of 'Lamp' are too coarse for small parts. Raise pointShadowSize to 2048, or move the
+  light closer." comes when a texel is over a fiftieth of the smallest object in view, for at most 3 lights. The limit
+  is provisional.
 
 ## Sheets
 `forgedcc::renderSheet(host, settings, views)` draws several named views into one picture: `views` is a list such as

@@ -18,6 +18,7 @@
  *   EV100 9 and the scene's light (stage 2a).
  * - faces, preset: test_scene_inspect.cc (stage 3b).
  * - compare_*: test_scene_compare.cc (stage 3c).
+ * - shadows_off: test_scene_shadows.cc (stage 4b).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -584,11 +585,14 @@ int main(int argc, char **argv)
   else if (strcmp(which, "compare_refused") == 0) {
     sceneTests::testCompareRefused();
   }
+  else if (strcmp(which, "shadows_off") == 0) {
+    sceneTests::testShadowsOff();
+  }
   else if (strcmp(which, "preset") == 0) {
     sceneTests::testPreset();
   }
   else {
-    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset "
+    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset|shadows_off "
            "warp|hardware\n");
     return 1;
   }

@@ -130,7 +130,7 @@ ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t m
   double nearest = seen.max[2], farthest = seen.min[2];
   for (const RenderObject &o : world.objects) {
     const RenderMesh *m = world.findMesh(o.mesh);
-    if (m == nullptr || m->indices.size() == 0 || !o.visible) {
+    if (m == nullptr || m->indices.size() == 0 || !o.visible || !o.castsShadows) {
       continue;
     }
     const Bounds3d l = frame.of(worldBounds(m->bounds, o.world), v.origin);

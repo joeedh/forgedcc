@@ -3,7 +3,7 @@
  *
  *   forgedcc_renderkit_tests <case>
  *
- * Cases: kit, material, discard, save, assign, duplicate, light, camera, network, nodes, newNetwork. Exits 0 on
+ * Cases: kit, material, discard, save, assign, object_shadows, duplicate, light, camera, network, nodes, newNetwork. Exits 0 on
  * success, 1 on a failure.
  *
  *   forgedcc_renderkit_tests write_v1 <file>
@@ -559,6 +559,72 @@ void testDuplicate()
   CHECK(renderkit::assignedMaterial(b.lib, lamp, BlockHandle()) == red);
 }
 
+/* Stage 4b: render.ObjectShadows through `render.object.setCastShadows`: attached only to leave an object out,
+ * written in place after that, undone and redone, copied with the object, saved and loaded. */
+void testObjectShadows()
+{
+  const TypeId type = TypeId::of(renderkit::kObjectShadowsType);
+  litestl::util::Vector<uint8_t> bytes;
+  {
+    Bare b;
+    if (!checkOk(invoke(b.ctx, "core.object.new(name='A')").status(), "an object") ||
+        !checkOk(invoke(b.ctx, "render.material.new(name='Red')").status(), "a material"))
+    {
+      return;
+    }
+    const BlockHandle a = b.named(kObjectType, "A");
+    auto set = [&](BlockHandle h, bool casts) {
+      const CommandDef *def = b.rt.ext<CommandRegistry>().find(renderkit::kSetCastShadowsCommand);
+      PropertyBag in = def->newInputs();
+      CDCC_TRY(in.set("object", coredcc::detail::pointerTo(b.lib, h)));
+      CDCC_TRY(in.set("castShadows", PropValue::ofBool(casts)));
+      return b.ex.run(b.ctx, *def, std::move(in)).status();
+    };
+    auto casts = [&]() { return renderkit::castsShadows(b.lib, a); };
+    CHECK(casts() && !b.lib.hasAttachment(a, type));
+    checkOk(set(a, true), "casting already");
+    CHECK(casts() && !b.lib.hasAttachment(a, type));
+    checkOk(set(a, false), "leaving it out");
+    CHECK(!casts() && b.lib.hasAttachment(a, type));
+    checkOk(set(a, true), "casting again");
+    CHECK(casts() && b.lib.hasAttachment(a, type));
+    checkOk(b.history.undo(b.ctx), "undoing casting again");
+    CHECK(!casts());
+    checkOk(b.history.undo(b.ctx), "undoing leaving it out");
+    CHECK(casts() && !b.lib.hasAttachment(a, type));
+    checkOk(b.history.redo(b.ctx), "redoing leaving it out");
+    checkOk(b.history.redo(b.ctx), "redoing casting again");
+    CHECK(casts() && b.lib.hasAttachment(a, type));
+    checkOk(set(a, false), "leaving it out again");
+    const Status refused = set(b.named(renderkit::kMaterialType, "Red"), false);
+    printf("leaving a material out of shadows: %s\n", refused.toString().c_str());
+    CHECK(refused.code() == StatusCode::FailedPrecondition);
+
+    const std::string objects = "core.object.duplicate(objects=" + refList(b.rt, b.lib.get(a)->id()) + ")";
+    checkOk(invoke(b.ctx, objects.c_str()).status(), "duplicating A");
+    BlockHandle copy;
+    b.lib.forEach([&](BlockHandle h, const Datablock &d) {
+      if (d.type() == TypeId::of(kObjectType) && d.state() == BlockState::Live && h != a) {
+        copy = h;
+      }
+    });
+    CHECK(bool(copy) && !renderkit::castsShadows(b.lib, copy));
+    Result<litestl::util::Vector<uint8_t>> saved = saveLibrary(b.lib);
+    if (!checkOk(saved.status(), "saving")) {
+      return;
+    }
+    bytes = std::move(saved).value();
+  }
+  Bare b(false);
+  Result<LoadReport> loaded = loadLibrary(b.ctx, std::span<const uint8_t>(bytes.data(), size_t(bytes.size())));
+  if (!checkOk(loaded.status(), "loading")) {
+    return;
+  }
+  CHECK(loaded->issues.total == 0);
+  const BlockHandle a = b.named(kObjectType, "A");
+  CHECK(bool(a) && b.lib.hasAttachment(a, type) && !renderkit::castsShadows(b.lib, a));
+}
+
 /* The first camera becomes the scene's; setCamera changes it, empties it and is undone; it refuses what isn't a
  * camera in the scene; undoing the first camera empties the scene's camera and redoing brings it back. */
 void testCamera()
@@ -669,6 +735,9 @@ int main(int argc, char **argv)
   }
   else if (strcmp(which, "assign") == 0) {
     testAssign();
+  }
+  else if (strcmp(which, "object_shadows") == 0) {
+    testObjectShadows();
   }
   else if (strcmp(which, "save") == 0) {
     testSave();

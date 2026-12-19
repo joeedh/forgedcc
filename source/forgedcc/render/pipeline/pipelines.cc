@@ -272,8 +272,8 @@ void Renderer::makePipelines()
   addCastPipelines();
 }
 
-/* The casters' pipeline (stage 4a): the shadow pipeline's state, with cast.slang's vertex shader reading positions
- * only, through castLayout_. */
+/* The casters' pipelines (stage 4a): the shadow pipeline's state, with cast.slang's vertex shader reading positions
+ * only, through castLayout_. The cubes' (stage 4b) differs only in its bias. */
 void Renderer::addCastPipelines()
 {
   WGPUVertexAttribute position = WGPU_VERTEX_ATTRIBUTE_INIT;
@@ -302,6 +302,12 @@ void Renderer::addCastPipelines()
   desc.primitive.cullMode = WGPUCullMode_None; /* open meshes cast too */
   desc.depthStencil = &depth;
   sunCastPipeline_ = pipelines_.addRender(desc);
+
+  /* The cubes' (stage 4b): the tuning's slope bias only (B7). */
+  depth.depthBias = tuning.cubeDepthBias;
+  depth.depthBiasSlopeScale = tuning.cubeSlopeBias;
+  desc.label = {"cube casters", WGPU_STRLEN};
+  cubeCastPipeline_ = pipelines_.addRender(desc);
 }
 
 Status Renderer::pipelinesReady(double seconds)
@@ -312,7 +318,7 @@ Status Renderer::pipelinesReady(double seconds)
   }
   for (int i : {prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
                 postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_, linesPipeline_,
-                postLinesPipeline_, sharpenPipeline_, sunCastPipeline_}) {
+                postLinesPipeline_, sharpenPipeline_, sunCastPipeline_, cubeCastPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }

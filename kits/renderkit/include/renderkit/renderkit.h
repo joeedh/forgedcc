@@ -30,6 +30,9 @@ inline constexpr const char *kNewMaterialCommand = "render.material.new";
 inline constexpr const char *kMaterialSlotType = "render.MaterialSlot";
 inline constexpr const char *kMaterialSlotStruct = "render.MaterialSlot";
 inline constexpr const char *kAssignMaterialCommand = "render.material.assign";
+inline constexpr const char *kObjectShadowsType = "render.ObjectShadows";
+inline constexpr const char *kObjectShadowsStruct = "render.ObjectShadows";
+inline constexpr const char *kSetCastShadowsCommand = "render.object.setCastShadows";
 inline constexpr const char *kLightType = "render.Light";
 inline constexpr const char *kLightStruct = "render.Light";
 inline constexpr const char *kNewLightObjectCommand = "render.light.newObject";
@@ -92,6 +95,14 @@ struct MaterialSlot {
   coredcc::RefCell material{coredcc::RefKind::OptStrong};
 };
 
+/**
+ * An attachment on an object: false leaves it out of every light's shadows, the sun's too; it still receives them.
+ * An object without one casts. Set it with `render.object.setCastShadows`.
+ */
+struct ObjectShadows {
+  bool castShadows = true;
+};
+
 enum class LightKind : int32_t { Sun = 0, Point = 1, Environment = 2 };
 
 /**
@@ -105,7 +116,7 @@ struct Light {
   float color[3] = {1.0f, 1.0f, 1.0f};
   /** 0 and up. */
   float intensity = 1000.0f;
-  /** A sun only, in forgedcc's renderer. */
+  /** Whether things in its light cast shadows: a sun or a point light, in forgedcc's renderer. */
   bool castShadows = true;
   /** An environment only: an equirectangular `.hdr`; empty means a constant color. */
   litestl::util::string image;
@@ -186,6 +197,9 @@ const Light *lightOf(const coredcc::Library &lib, coredcc::BlockHandle h);
  */
 coredcc::BlockHandle assignedMaterial(const coredcc::Library &lib, coredcc::BlockHandle object,
                                       coredcc::BlockHandle data);
+
+/** Whether an object casts shadows: true unless its render.ObjectShadows says otherwise. */
+bool castsShadows(const coredcc::Library &lib, coredcc::BlockHandle object);
 
 } // namespace renderkit
 

@@ -24,5 +24,7 @@ void testCompareTolerance();
 void testCompareSmallMove();
 void testCompareGrazing();
 void testCompareEdges();
+/** scene_shadows_off (test_scene_shadows.cc, stage 4b). */
+void testShadowsOff();
 
 } // namespace sceneTests

@@ -94,6 +94,8 @@ Status extractLights(coredcc::Context &ctx, float exposure, SceneLights *out)
         p.position = double3(m[12], m[13], m[14]);
         p.color = colorOf(*l);
         p.intensity = intensity;
+        p.shadowed = l->castShadows;
+        p.name = name;
         r.points.append(p);
         break;
       }

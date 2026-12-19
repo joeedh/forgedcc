@@ -152,6 +152,9 @@ struct RenderSettings {
   litestl::util::string toneMap = "aces";
   /** 1 or 4. */
   int32_t samples = 4;
+  /** A point light's shadow cube has faces this many texels square, from 128 to 2048. Larger is sharper and slower;
+   * a warning says when small parts need more. */
+  int32_t pointShadowSize = 512;
 
   /** Outputs: each is made when its path is given or it's asked for here (to read from the result). */
   litestl::util::string displayPath;
