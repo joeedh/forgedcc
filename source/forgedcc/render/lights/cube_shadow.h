@@ -11,6 +11,9 @@
  *   the casters' sphere fills 98% of the +Z face.
  * - **Otherwise** (the light among the casters): the world's axes and k = 1.
  *
+ * A spot's cone can be tighter than the casters (stage 6b): with Z along the spot, X and Y as above, and
+ * k = 0.98 / tan(half the cone's angle), the cone fills 98% of the +Z face. That is taken when its k is the larger.
+ *
  * M has the rows k·X, k·Y, Z, and the cube is drawn from and looked up with M · (x − p). M is linear, so points on
  * one ray from the light stay on one ray, in the same order. A face's depth is near / m, where m is the largest
  * component of |M · (x − p)|, with near = 1e-4 · (d + r) and no far plane. What is nearer than that casts nothing.
@@ -53,7 +56,14 @@ struct CubeShadow {
   double texelWorld(const double3 &point, uint32_t size) const;
 };
 
-/** The cube of a light at @p light for casters with the union of bounds @p casters; not valid when that is empty. */
-CubeShadow fitCube(const double3 &light, const Bounds3d &casters);
+/** A spot's cone, for fitCube: its unit direction, and half its angle in radians; 0 for a light without one. */
+struct CubeCone {
+  double3 direction{0.0, 0.0, -1.0};
+  double halfAngle = 0.0;
+};
+
+/** The cube of a light at @p light for casters with the union of bounds @p casters, or for its @p cone when that is
+ * tighter; not valid when there are no casters. */
+CubeShadow fitCube(const double3 &light, const Bounds3d &casters, const CubeCone &cone = CubeCone());
 
 } // namespace forgedcc::render

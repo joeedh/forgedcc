@@ -4,7 +4,7 @@
  *   forgedcc_renderkit_tests <case>
  *
  * Cases: kit, material, discard, save, assign, object_shadows, duplicate, light, light_v1 and light_alias
- * (test_light_units.cc), camera, network, nodes, newNetwork. Exits 0 on success, 1 on a failure.
+ * (test_light_units.cc), light_v2 and light_area (test_light_area.cc), camera, network, nodes, newNetwork. Exits 0 on success, 1 on a failure.
  *
  *   forgedcc_renderkit_tests write_lights <file>
  *
@@ -616,6 +616,12 @@ int main(int argc, char **argv)
   else if (strcmp(which, "light_alias") == 0) {
     testLightAlias();
   }
+  else if (strcmp(which, "light_v2") == 0) {
+    testLightV2();
+  }
+  else if (strcmp(which, "light_area") == 0) {
+    testLightArea();
+  }
   else if (strcmp(which, "assign") == 0) {
     testAssign();
   }
@@ -636,7 +642,7 @@ int main(int argc, char **argv)
   }
   else {
     printf("usage: forgedcc_renderkit_tests "
-           "kit|material|discard|save|assign|duplicate|light|light_v1|light_alias|camera|network|nodes|newNetwork\n");
+           "kit|material|discard|save|assign|duplicate|light|light_v1|light_alias|light_v2|light_area|camera|network|nodes|newNetwork\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

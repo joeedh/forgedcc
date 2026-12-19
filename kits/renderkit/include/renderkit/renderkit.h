@@ -103,17 +103,26 @@ struct ObjectShadows {
   bool castShadows = true;
 };
 
-enum class LightKind : int32_t { Sun = 0, Point = 1, Environment = 2 };
+enum class LightKind : int32_t { Sun = 0, Point = 1, Environment = 2, Area = 3, Spot = 4 };
+/** Which member says how bright an area light is. */
+enum class BrightnessIn : int32_t { Candela = 0, Nits = 1 };
+enum class AreaShape : int32_t { Rectangle = 0, Disc = 1 };
 
 /**
  * A light, as object data: its object places it. Photometric (the plan's §3.2): a sun's strength is its
- * illuminance in lux, a point's its luminous intensity in candela, an environment's its luminance in nits. Each
- * kind has a member of its own, so changing the kind keeps the other two. A sun shines along its object's −z; a
- * point sits at its object's origin; an environment is everywhere and ignores its object's transform.
+ * illuminance in lux, a point's and a spot's its luminous intensity in candela, an environment's its luminance in
+ * nits. An area light's is one of the last two, as `brightnessIn` says: candela, straight ahead, are nits times the
+ * light's area in m² (lightArea), and changing `brightnessIn` converts, so the light stays as bright. Changing the
+ * kind keeps every member.
  *
- * Payload version 2 (stage 6a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). Version 1 had one
- * `intensity` for every kind; reading it puts that value into the member for the light's kind. Scripts still
- * read and write `intensity`, a member without storage that stands for the kind's own.
+ * A sun, an area light and a spot shine along their object's −z; a point, a spot and an area light's centre are at
+ * the object's origin, and an area light's width and height go along its x and y. An environment is everywhere and
+ * ignores its object's transform. Sizes are lengths in the scene, which the object's scale doesn't change.
+ *
+ * Payload version 3 (stage 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md), which added the area
+ * lights, the spots and the sizes: an older file gets their defaults. Version 1 had one `intensity` for every kind;
+ * reading it puts that value into the member for the light's kind. Scripts still read and write `intensity`, a
+ * member without storage that stands for the one that counts.
  */
 struct Light {
   int32_t kind = int32_t(LightKind::Point);
@@ -121,14 +130,28 @@ struct Light {
   float color[3] = {1.0f, 1.0f, 1.0f};
   /** A sun's, in lux. 0 and up. */
   float illuminance = 100000.0f;
-  /** A point light's, in candela. 0 and up. */
+  /** A point light's, a spot's and, with brightnessIn Candela, an area light's: candela. 0 and up. */
   float luminousIntensity = 1000.0f;
-  /** An environment's, in nits (cd/m²). 0 and up. */
+  /** An environment's and, with brightnessIn Nits, an area light's: nits (cd/m²). 0 and up. */
   float luminance = 5000.0f;
-  /** Whether things in its light cast shadows: a sun or a point light, in forgedcc's renderer. */
+  /** Whether things in its light cast shadows: every kind but an environment, in forgedcc's renderer. */
   bool castShadows = true;
   /** An environment only: an equirectangular `.hdr`; empty means a constant color. */
   litestl::util::string image;
+
+  /** An area light's: which of luminousIntensity and luminance counts. */
+  int32_t brightnessIn = int32_t(BrightnessIn::Candela);
+  int32_t shape = int32_t(AreaShape::Rectangle);
+  /** An area light's sides; a disc's diameter is its width. */
+  float width = 1.0f;
+  float height = 1.0f;
+  /** A point's or a spot's: above 0 it is a sphere, and its light comes from all over it. */
+  float radius = 0.0f;
+  /** A spot's whole cone, in radians, up to π, and the share of it, from the edge inwards, where the light fades. */
+  float spotAngle = 0.8f;
+  float spotBlend = 0.15f;
+  /** A sun's width in the sky, in radians, up to 0.17 (10°). */
+  float angle = 0.0f;
 
   litestl::util::Vector<coredcc::BlockEntry> unread;
 };
@@ -159,8 +182,12 @@ struct SceneView {
   coredcc::RefCell camera{coredcc::RefKind::OptStrong};
 };
 
-/** The member that holds a light's strength for its kind: illuminance, luminousIntensity or luminance. */
+/** The member that holds a light's strength for its kind (and brightnessIn): illuminance, luminousIntensity or
+ * luminance. */
 float lightIntensity(const Light &light);
+/** An area light's area in m², from its shape, width and height. Coredcc stores lengths in metres whatever unit the
+ * scene shows them in, so no scene is needed. */
+double lightArea(const Light &light);
 
 /** The kit's manifest. */
 coredcc::KitDef kit();

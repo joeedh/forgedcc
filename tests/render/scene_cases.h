@@ -1,8 +1,8 @@
 #pragma once
 
 /* What forgedcc_scene_tests' files share: test_scene.cc has main and the checks. The stage 3b cases are in
- * test_scene_inspect.cc, stage 3c's in test_scene_compare.cc, stage 4b's in test_scene_shadows.cc and stage 6a's in
- * test_scene_lights.cc. */
+ * test_scene_inspect.cc, stage 3c's in test_scene_compare.cc, stage 4b's in test_scene_shadows.cc, stage 6a's in
+ * test_scene_lights.cc and stage 6b's there and in test_scene_area.cc. */
 
 #include "coredcc/base/status.h"
 
@@ -27,7 +27,12 @@ void testCompareGrazing();
 void testCompareEdges();
 /** scene_shadows_off (test_scene_shadows.cc, stage 4b). */
 void testShadowsOff();
-/** scene_lights_v1 (test_scene_lights.cc, stage 6a). */
+/** scene_lights_v1 and scene_lights_v2 (test_scene_lights.cc, stages 6a and 6b). */
 void testLightsV1();
+void testLightsV2();
+/** scene_area_* (test_scene_area.cc, stage 6b). */
+void testAreaUnits();
+void testAreaScale();
+void testAreaLeftOut();
 
 } // namespace sceneTests

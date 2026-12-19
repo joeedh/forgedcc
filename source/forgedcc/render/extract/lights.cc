@@ -17,11 +17,96 @@ using litestl::util::string;
 
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;
+/* The brightest a light with a size is drawn: one whose size is next to nothing would overflow a float. */
+constexpr double kMostRadiance = 1e30;
+
 string text(const char *format, const char *a, const char *b = "")
 {
   char out[256];
   snprintf(out, sizeof(out), format, a, b);
   return string(out);
+}
+
+/* A light's frame from its object's world matrix @p m, by columns: unit, at right angles and without scale. `z` is
+ * the object's, so −z is the way a sun, a panel and a spot shine, also in a mirrored object; `x` is the object's x
+ * as far as it is across z. */
+struct Frame {
+  double3 x, y, z;
+};
+
+/* False when the object's scale leaves no z. */
+bool frameOf(const double *m, Frame *out)
+{
+  const double3 x(m[0], m[1], m[2]), y(m[4], m[5], m[6]), z(m[8], m[9], m[10]);
+  const double length = std::sqrt(z.dot(z));
+  if (!(length > 0.0) || !std::isfinite(length)) {
+    return false;
+  }
+  out->z = z / length;
+  double3 across = x - out->z * x.dot(out->z);
+  if (!(across.dot(across) > 1e-20 * x.dot(x))) {
+    /* An object without an x, or one along z: its y says as much. */
+    across = y.cross(out->z);
+  }
+  if (!(across.dot(across) > 0.0)) {
+    across = (std::fabs(out->z[2]) < 0.9 ? double3(0, 0, 1) : double3(1, 0, 0)).cross(out->z);
+  }
+  out->x = across / std::sqrt(across.dot(across));
+  out->y = out->z.cross(out->x);
+  return true;
+}
+
+float3 toFloat(const double3 &v)
+{
+  return float3(float(v[0]), float(v[1]), float(v[2]));
+}
+
+/* The shape, size and cone of @p l, whose strength is already @p p's intensity, and its radiance in place of that for
+ * a light with a size. False when it can't be drawn, with @p why. */
+bool shapeOf(const renderkit::Light &l, const double *m, PointLight *p, const char **why)
+{
+  const renderkit::LightKind kind = renderkit::LightKind(l.kind);
+  const bool area = kind == renderkit::LightKind::Area, spot = kind == renderkit::LightKind::Spot;
+  Frame f;
+  if ((area || spot) && !frameOf(m, &f)) {
+    *why = "It has no direction: its object is scaled to zero.";
+    return false;
+  }
+  double size = 0.0;
+  if (area) {
+    const bool disc = renderkit::AreaShape(l.shape) == renderkit::AreaShape::Disc;
+    const double w = l.width, h = disc ? l.width : l.height;
+    size = renderkit::lightArea(l);
+    if (!(w > 0.0 && std::isfinite(w))) {
+      *why = "An area light needs a width above 0. Use a point light for a light without a size.";
+      return false;
+    }
+    if (!(h > 0.0 && std::isfinite(h))) {
+      *why = "An area light needs a height above 0. Use a point light for a light without a size.";
+      return false;
+    }
+    p->shape = disc ? LightShape::Disc : LightShape::Rectangle;
+    p->right = toFloat(f.x * (0.5 * w));
+    p->up = toFloat(f.y * (0.5 * h));
+  }
+  else if (l.radius > 0.0f && std::isfinite(l.radius)) {
+    p->shape = LightShape::Sphere;
+    p->radius = l.radius;
+    size = kPi * double(l.radius) * double(l.radius);
+  }
+  if (spot) {
+    const double angle = std::isfinite(l.spotAngle) ? double(l.spotAngle) : 0.8;
+    const double blend = std::isfinite(l.spotBlend) ? double(l.spotBlend) : 0.0;
+    p->spotAngle = float(std::fmin(std::fmax(angle, 0.001), 3.1415927));
+    p->spotBlend = float(std::fmin(std::fmax(blend, 0.0), 1.0));
+    p->direction = toFloat(f.z * -1.0);
+  }
+  const bool nits = area && renderkit::BrightnessIn(l.brightnessIn) == renderkit::BrightnessIn::Nits;
+  if (p->shape != LightShape::Point && !nits) {
+    p->intensity = float(std::fmin(double(p->intensity) / size, kMostRadiance));
+  }
+  return true;
 }
 
 float3 colorOf(const renderkit::Light &l)
@@ -86,9 +171,11 @@ Status extractLights(coredcc::Context &ctx, float exposure, SceneLights *out)
         }
         break;
       }
-      case renderkit::LightKind::Point: {
+      case renderkit::LightKind::Point:
+      case renderkit::LightKind::Area:
+      case renderkit::LightKind::Spot: {
         if (int(r.points.size()) == kMaxPointLights) {
-          out->warnings.append(text("Only 16 point lights are drawn; '%s' was left out.", name));
+          out->warnings.append(text("Only 16 point, area and spot lights are drawn; '%s' was left out.", name));
           break;
         }
         PointLight p;
@@ -97,6 +184,11 @@ Status extractLights(coredcc::Context &ctx, float exposure, SceneLights *out)
         p.intensity = intensity;
         p.shadowed = l->castShadows;
         p.name = name;
+        const char *why = "";
+        if (!shapeOf(*l, m, &p, &why)) {
+          out->warnings.append(text("Light '%s' was left out. %s", name, why));
+          break;
+        }
         r.points.append(p);
         break;
       }

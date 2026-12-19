@@ -4,6 +4,9 @@ module brdf;
 
 public static const float kPi = 3.14159265358979;
 
+// The area lights' table (render/data/ggx_area_64.bin) is fitted to D · V · cos below. When that changes, change
+// tools/fit_ltc/fit.cc too and run the tool again (docs/building.md).
+
 // GGX normal distribution. `oneMinusNoH2` is 1 - (n.h)^2, passed as |n x h|^2 so that it
 // keeps its precision near the specular peak, where 1 - NoH * NoH cancels in f32.
 public float D_GGX(float NoH, float oneMinusNoH2, float alpha)

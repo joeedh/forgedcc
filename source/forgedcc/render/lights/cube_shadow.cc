@@ -11,6 +11,17 @@ double3 unit(const double3 &v)
   return v / std::sqrt(v.dot(v));
 }
 
+/* @p s turned with its +Z face toward unit @p z and stretched by @p k there. */
+void turn(CubeShadow *s, const double3 &z, double k)
+{
+  s->fitted = true;
+  s->z = z;
+  const double3 helper = std::fabs(z[2]) < 0.9 ? double3(0, 0, 1) : double3(1, 0, 0);
+  s->x = unit(helper.cross(z));
+  s->y = z.cross(s->x);
+  s->k = std::fmin(k, kMaxCubeStretch);
+}
+
 } // namespace
 
 double CubeShadow::cubeDistance(const double3 &point) const
@@ -55,7 +66,7 @@ Mat4d CubeShadow::faceViewProjection(int face, const double3 &origin) const
   return m;
 }
 
-CubeShadow fitCube(const double3 &light, const Bounds3d &casters)
+CubeShadow fitCube(const double3 &light, const Bounds3d &casters, const CubeCone &cone)
 {
   CubeShadow s;
   if (casters.empty()) {
@@ -70,12 +81,12 @@ CubeShadow fitCube(const double3 &light, const Bounds3d &casters)
   const double d = std::sqrt(toward.dot(toward));
   s.nearDepth = 1e-4 * (d + r);
   if (d > 1.5 * r && d > 0.0) {
-    s.fitted = true;
-    s.z = toward / d;
-    const double3 helper = std::fabs(s.z[2]) < 0.9 ? double3(0, 0, 1) : double3(1, 0, 0);
-    s.x = unit(helper.cross(s.z));
-    s.y = s.z.cross(s.x);
-    s.k = r > 0.0 ? std::fmin(0.98 * std::sqrt(d * d - r * r) / r, kMaxCubeStretch) : kMaxCubeStretch;
+    turn(&s, toward / d, r > 0.0 ? 0.98 * std::sqrt(d * d - r * r) / r : kMaxCubeStretch);
+  }
+  /* From 90° for the half angle on, the cone fits no face. */
+  const double k = cone.halfAngle > 0.0 && cone.halfAngle < 1.57 ? 0.98 / std::tan(cone.halfAngle) : 0.0;
+  if (k > s.k) {
+    turn(&s, cone.direction, k);
   }
   if (!(s.nearDepth > 0.0)) {
     s.nearDepth = 1e-6; /* casters that are a single point at the light */

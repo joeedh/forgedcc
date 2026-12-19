@@ -1,6 +1,6 @@
-/* scene_lights_v1 (stage 6a of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"):
- * tests/data/scene_lights_v1.coredcc, saved before the light block had a member for each kind's unit, draws the same
- * bytes as the same scene made now by commands, its lights' values set through those members. The scene is the one
+/* scene_lights_v1 and scene_lights_v2 (stages 6a and 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md,
+ * "Tests"): tests/data/scene_lights_v1.coredcc, saved before the light block had a member for each kind's unit, and
+ * scene_lights_v2.coredcc, saved before it had sizes, draw the same bytes as the same scene made now by commands. The scene is the one
  * forgedcc_render_dump's `save-scene` made (tests/render/dump.cc, saveScene). */
 #include "lights_v1.h"
 #include "scene_cases.h"
@@ -88,13 +88,11 @@ template <class T> bool same(const litestl::util::Vector<T> &a, const litestl::u
   return a.size() == b.size() && a.size() > 0 && memcmp(a.data(), b.data(), size_t(a.size()) * sizeof(T)) == 0;
 }
 
-} // namespace
-
-void testLightsV1()
+void drawsAsMadeNow(const char *path)
 {
-  const char *path = FORGEDCC_TEST_DATA "/scene_lights_v1.coredcc";
+  printf("%s\n", path);
   std::vector<uint8_t> bytes;
-  if (!check(readFile(path, &bytes), "reading scene_lights_v1.coredcc")) {
+  if (!check(readFile(path, &bytes), "reading the saved document")) {
     return;
   }
   Host *saved = forgedcc::newEmptyDocument();
@@ -122,6 +120,18 @@ void testLightsV1()
     }
   }
   litestl::alloc::Delete(saved);
+}
+
+} // namespace
+
+void testLightsV1()
+{
+  drawsAsMadeNow(FORGEDCC_TEST_DATA "/scene_lights_v1.coredcc");
+}
+
+void testLightsV2()
+{
+  drawsAsMadeNow(FORGEDCC_TEST_DATA "/scene_lights_v2.coredcc");
 }
 
 } // namespace sceneTests

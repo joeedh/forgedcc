@@ -14,8 +14,7 @@
 namespace forgedcc::render {
 
 /**
- * A light (stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "The GPU's records"), laid out
- * whole for the sized and spot lights of 6b and 6c, which only fill fields here.
+ * A light (stages 4b and 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "The GPU's records").
  */
 struct GpuLight {
   /** Relative to the camera's origin; w: 0 point, 1 rectangle, 2 disc, 3 sphere. */

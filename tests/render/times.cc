@@ -3,7 +3,7 @@
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
  *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
  *                         [--line-width W] [--png PATH] [--lights N] [--samples N] [--point-shadow-size N]
- *                         [--accumulate N]
+ *                         [--accumulate N] [--light-kind point|spot|sphere|rectangle|disc]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -19,7 +19,8 @@
  * camera, the box count then ignored. `--line-width W` sets outline.width and cavity.width. `--png PATH` writes the
  * picture of one more unchanged frame at the end. `--lights N` adds N point lights of the kit `render` over the grid,
  * which then light the scene alone, each casting shadows from stage 4b on; `--samples` and `--point-shadow-size` set
- * those settings, and `--accumulate` the samples averaged (stage 5). */
+ * those settings, and `--accumulate` the samples averaged (stage 5). `--light-kind` makes the lights spots, spheres of
+ * 0.2, or panels of 0.6 across that shine down (stage 6b). */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -76,6 +77,7 @@ int main(int argc, char **argv)
 {
   /* The options first, then the positional arguments. */
   int cores = 0, repeat = 0, lights = 0, samples = 0, pointShadowSize = 0, accumulate = 1;
+  std::string lightKind = "point";
   bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false;
   const char *preset = nullptr, *png = nullptr;
   double lineWidth = 1.0;
@@ -127,6 +129,9 @@ int main(int argc, char **argv)
     else if (strcmp(argv[i], "--lights") == 0 && i + 1 < argc) {
       lights = atoi(argv[++i]);
     }
+    else if (strcmp(argv[i], "--light-kind") == 0 && i + 1 < argc) {
+      lightKind = argv[++i];
+    }
     else if (strcmp(argv[i], "--png") == 0 && i + 1 < argc) {
       png = argv[++i];
     }
@@ -137,7 +142,8 @@ int main(int argc, char **argv)
   if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0 || lights < 0 || lights > 16) {
     printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
            "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH] "
-           "[--lights N] [--samples N] [--point-shadow-size N] [--accumulate N]\n");
+           "[--lights N] [--samples N] [--point-shadow-size N] [--accumulate N] [--light-kind "
+           "point|spot|sphere|rectangle|disc]\n");
     return 1;
   }
   const int boxes = part ? 1 : atoi(positional[0]);
@@ -165,12 +171,29 @@ int main(int argc, char **argv)
   /* Lights on a 4 × 4 grid over the boxes, 2.5 above them. */
   for (int i = 0; i < lights; i++) {
     char make[160];
-    snprintf(make, sizeof(make), "render.light.newObject(name='Light%d' kind='point' location=(%g, %g, 2.5))", i,
+    const bool panel = lightKind == "rectangle" || lightKind == "disc";
+    snprintf(make, sizeof(make), "render.light.newObject(name='Light%d' kind='%s' location=(%g, %g, 2.5))", i,
+             panel ? "area" : lightKind == "spot" ? "spot" : "point",
              (0.5 + double(i % 4)) * side / 4.0, (0.5 + double(i / 4)) * ((boxes - 1) / side + 1) / 4.0);
     const coredcc::Status s = coredcc::invoke(host.context(), make).status();
     if (!s.ok()) {
       printf("adding a light: %s\n", s.toString().c_str());
       return 1;
+    }
+    const std::string light = "lights[\"Light" + std::to_string(i) + "\"].";
+    auto set = [&](const char *member, const coredcc::PropValue &v) {
+      const coredcc::Status done = coredcc::setValueUndo(host.context(), (light + member).c_str(), v);
+      if (!done.ok()) {
+        printf("%s%s: %s\n", light.c_str(), member, done.toString().c_str());
+      }
+    };
+    if (panel) {
+      set("width", coredcc::PropValue::ofFloat(0.6));
+      set("height", coredcc::PropValue::ofFloat(0.6));
+      set("shape", coredcc::PropValue::ofEnum(lightKind == "disc" ? 1 : 0));
+    }
+    else if (lightKind == "sphere") {
+      set("radius", coredcc::PropValue::ofFloat(0.2));
     }
   }
   const double addMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();

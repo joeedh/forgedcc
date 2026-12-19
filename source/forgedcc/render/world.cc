@@ -123,6 +123,23 @@ Status RenderCamera::validate() const
   return Status();
 }
 
+double PointLight::radiantIntensity() const
+{
+  constexpr double kPi = 3.14159265358979323846;
+  const float3 n = right.cross(up);
+  switch (shape) {
+    case LightShape::Point:
+      break;
+    case LightShape::Rectangle:
+      return double(intensity) * 4.0 * std::sqrt(double(n.dot(n)));
+    case LightShape::Disc:
+      return double(intensity) * kPi * std::sqrt(double(n.dot(n)));
+    case LightShape::Sphere:
+      return double(intensity) * kPi * double(radius) * double(radius);
+  }
+  return intensity;
+}
+
 Status RenderLights::validate() const
 {
   if (!finite3(sun.direction) || sun.direction.dot(sun.direction) == 0.0f) {
@@ -138,6 +155,20 @@ Status RenderLights::validate() const
     const bool ok = std::isfinite(p.position[0]) && std::isfinite(p.position[1]) && std::isfinite(p.position[2]);
     if (!ok || !finite3(p.color) || !std::isfinite(p.intensity) || p.intensity < 0.0f) {
       return invalid("a point light isn't finite and positive");
+    }
+    if (p.shape == LightShape::Rectangle || p.shape == LightShape::Disc) {
+      const float3 n = p.right.cross(p.up);
+      if (!finite3(p.right) || !finite3(p.up) || !(n.dot(n) > 0.0f) || p.spotAngle != 0.0f) {
+        return invalid("a panel light has no size, or a cone");
+      }
+    }
+    if (p.shape == LightShape::Sphere && !(p.radius > 0.0f && std::isfinite(p.radius))) {
+      return invalid("a sphere light's radius is %g", double(p.radius));
+    }
+    if (!(p.spotAngle >= 0.0f && p.spotAngle <= 3.1415928f && p.spotBlend >= 0.0f && p.spotBlend <= 1.0f) ||
+        (p.spotAngle > 0.0f && !(std::fabs(p.direction.dot(p.direction) - 1.0f) < 1e-3f)))
+    {
+      return invalid("a spot light's cone or direction is out of range");
     }
   }
   const Environment &e = environment;

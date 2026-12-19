@@ -56,10 +56,26 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const Sha
   for (int i = 0; i < count; i++) {
     const PointLight &p = lights.points[i];
     const double3 rel = p.position - v.origin;
-    store3(g.points[i].position, float3(float(rel[0]), float(rel[1]), float(rel[2])), 0.0f);
-    store3(g.points[i].radiance, p.color * p.intensity, -1.0f);
-    g.points[i].right[3] = -1.0f;
-    g.points[i].up[3] = -2.0f;
+    GpuLight &l = g.points[i];
+    store3(l.position, float3(float(rel[0]), float(rel[1]), float(rel[2])), float(int(p.shape)));
+    store3(l.radiance, p.color * p.intensity, -1.0f);
+    l.right[3] = -1.0f;
+    l.up[3] = -2.0f;
+    if (p.shape == LightShape::Rectangle || p.shape == LightShape::Disc) {
+      store3(l.right, p.right, -1.0f);
+      store3(l.up, p.up, -2.0f);
+    }
+    else if (p.shape == LightShape::Sphere) {
+      l.up[0] = p.radius;
+    }
+    if (p.spotAngle > 0.0f) {
+      /* The cosines stay apart, so that a cone without a blend divides by something. */
+      const double half = 0.5 * double(p.spotAngle);
+      const float outer = float(std::cos(half));
+      const float inner = float(std::cos(half * (1.0 - double(p.spotBlend))));
+      store3(l.right, p.direction, inner > outer + 1e-6f ? inner : outer + 1e-6f);
+      l.up[3] = outer;
+    }
   }
   return g;
 }

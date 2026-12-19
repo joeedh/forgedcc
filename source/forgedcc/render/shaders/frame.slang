@@ -5,13 +5,19 @@ module frame;
 
 public static const uint kMaxPointLights = 16;
 
+// LightData's position.w.
+public static const float kLightPoint = 0.0;
+public static const float kLightRectangle = 1.0;
+public static const float kLightDisc = 2.0;
+public static const float kLightSphere = 3.0;
+
 // A light (render/gpu_data.h, GpuLight, says what each field holds in full).
 public struct LightData
 {
-    public float4 position;     // xyz, relative to the camera's origin; w: the kind, 0 a point
-    public float4 radiance;     // rgb: color times intensity; w: its cube, or -1 when it casts no shadow
-    public float4 right;        // for 6b's sized lights and spots; w: a spot's inner cosine, -1 for none
-    public float4 up;           // w: a spot's outer cosine, -2 for none
+    public float4 position;     // xyz, relative to the camera's origin; w: kLightPoint or another shape
+    public float4 radiance;     // rgb: candela, or nits for a light with a size; w: its cube, or -1 for no shadow
+    public float4 right;        // half its width; a spot: its direction; w: a spot's inner cosine, -1 for none
+    public float4 up;           // half its height; a sphere: x its radius; w: a spot's outer cosine, -2 for none
     public float4 toShadow[3];  // the cube's matrix M by rows; w: near, 2 / (N k), 1 / (N k)
     public float4 shadowOrigin; // the cube's origin, relative to the camera's origin; w: 2 / N
 };

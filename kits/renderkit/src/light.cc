@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <utility>
 
 namespace renderkit {
 
@@ -28,10 +29,13 @@ namespace {
 
 const TypeId kType = TypeId::of(kLightType);
 const StructId kStruct = StructId::of(kLightStruct);
-/* Version 2 has a member for each kind's unit; version 1 had one `intensity`. */
-constexpr uint32_t kPayloadVersion = 2;
+/* Version 3 has area lights, spots and sizes; version 2 a member for each kind's unit; version 1 one `intensity`. */
+constexpr uint32_t kPayloadVersion = 3;
 constexpr const char *kIntensityV1 = "intensity";
 constexpr double kMaxIntensity = 1e12;
+constexpr double kPi = 3.14159265358979323846;
+/* The longest width, height or radius, in metres. */
+constexpr double kMaxSize = 1e6;
 
 float *intensityMember(Light &l)
 {
@@ -40,7 +44,10 @@ float *intensityMember(Light &l)
       return &l.illuminance;
     case LightKind::Environment:
       return &l.luminance;
+    case LightKind::Area:
+      return BrightnessIn(l.brightnessIn) == BrightnessIn::Nits ? &l.luminance : &l.luminousIntensity;
     case LightKind::Point:
+    case LightKind::Spot:
       break;
   }
   return &l.luminousIntensity;
@@ -53,10 +60,39 @@ PropertyDef kindDef()
       .item("point", int64_t(LightKind::Point), "Point", "Light from the object's origin in every direction, in candela.")
       .item("environment", int64_t(LightKind::Environment), "Environment",
             "Light from every direction, as from the sky, in nits. The object's place doesn't matter.")
+      .item("area", int64_t(LightKind::Area), "Area",
+            "A panel or a disc that shines from one side, along the object's −z, in candela or nits (brightnessIn).")
+      .item("spot", int64_t(LightKind::Spot), "Spot", "A cone of light along the object's −z, in candela.")
       .defaultValue(PropValue::ofEnum(int64_t(LightKind::Point)))
       .uiName("Kind")
-      .description("Sun, point or environment. Each kind has its own member, in its own unit: illuminance (lux), "
-                   "luminousIntensity (candela) and luminance (nits). Changing the kind keeps all three.");
+      .description("Sun, point, environment, area or spot. Each kind has its own member, in its own unit: illuminance "
+                   "(lux) for a sun, luminousIntensity (candela) for a point and a spot, luminance (nits) for an "
+                   "environment, and one of the last two for an area light. Changing the kind keeps all three.");
+}
+
+PropertyDef brightnessInDef()
+{
+  return PropertyDef::enumProp("brightnessIn")
+      .item("candela", int64_t(BrightnessIn::Candela), "Candela",
+            "luminousIntensity counts: a bigger light is softer, and as bright from a distance.")
+      .item("nits", int64_t(BrightnessIn::Nits), "Nits", "luminance counts: a bigger light gives more light, as a screen does.")
+      .defaultValue(PropValue::ofEnum(int64_t(BrightnessIn::Candela)))
+      .uiName("Brightness In")
+      .description("For an area light: whether luminousIntensity (candela, straight ahead) or luminance (nits) says "
+                   "how bright it is. Changing it converts the value by the light's area, so it stays as bright.");
+}
+
+/* A length, 0 and up. */
+PropertyDef lengthDef(const char *name, const char *uiName, double value, const char *description)
+{
+  return PropertyDef::floatProp(name)
+      .subtype(PropSubtype::Distance)
+      .unit(UnitFamily::Length)
+      .range(0.0, kMaxSize)
+      .softRange(0.0, 10.0)
+      .defaultValue(PropValue::ofFloat(value))
+      .uiName(uiName)
+      .description(description);
 }
 
 detail::Fields lightFields()
@@ -85,8 +121,9 @@ detail::Fields lightFields()
                 .softRange(0.0, 100000.0)
                 .defaultValue(PropValue::ofFloat(1000.0))
                 .uiName("Luminous Intensity")
-                .description("A point light's, in candela: a 100 W bulb is about 140. At the camera's default exposure "
-                             "(EV100 15, daylight), indoor lights look dark."),
+                .description("A point light's, a spot's, and an area light's unless brightnessIn is nits; in candela: a 100 W "
+                             "bulb is about 140. At the camera's default exposure (EV100 15, daylight), indoor lights "
+                             "look dark."),
             FieldType::Float, offsetof(Light, luminousIntensity)});
   f.append({PropertyDef::floatProp("luminance")
                 .unit(UnitFamily::Luminance)
@@ -94,7 +131,8 @@ detail::Fields lightFields()
                 .softRange(0.0, 100000.0)
                 .defaultValue(PropValue::ofFloat(5000.0))
                 .uiName("Luminance")
-                .description("An environment's, in nits (candela a square metre): a clear sky is about 5 000."),
+                .description("An environment's, and an area light's when brightnessIn is nits, in nits (candela a square "
+                             "metre): a clear sky is about 5 000, a screen about 300."),
             FieldType::Float, offsetof(Light, luminance)});
   f.append({PropertyDef::boolProp("castShadows")
                 .defaultValue(PropValue::ofBool(true))
@@ -108,6 +146,44 @@ detail::Fields lightFields()
                 .description("For an environment: an equirectangular .hdr file, relative to the working directory. "
                              "Empty means the color, the same in every direction."),
             FieldType::String, offsetof(Light, image)});
+  f.append({brightnessInDef(), FieldType::Enum, offsetof(Light, brightnessIn)});
+  f.append({PropertyDef::enumProp("shape")
+                .item("rectangle", int64_t(AreaShape::Rectangle), "Rectangle", "width by height.")
+                .item("disc", int64_t(AreaShape::Disc), "Disc", "width is its diameter.")
+                .defaultValue(PropValue::ofEnum(int64_t(AreaShape::Rectangle)))
+                .uiName("Shape")
+                .description("An area light's shape."),
+            FieldType::Enum, offsetof(Light, shape)});
+  f.append({lengthDef("width", "Width", 1.0,
+                      "An area light's width, along its object's x; a disc's diameter. The object's scale doesn't change it."),
+            FieldType::Float, offsetof(Light, width)});
+  f.append({lengthDef("height", "Height", 1.0,
+                      "A rectangular area light's height, along its object's y. The object's scale doesn't change it."),
+            FieldType::Float, offsetof(Light, height)});
+  f.append({lengthDef("radius", "Radius", 0.0,
+                      "A point light's or a spot's: above 0 it is a sphere, with softer highlights. 0 is a point."),
+            FieldType::Float, offsetof(Light, radius)});
+  f.append({PropertyDef::floatProp("spotAngle")
+                .unit(UnitFamily::Angle)
+                .range(0.001, kPi)
+                .defaultValue(PropValue::ofFloat(0.8))
+                .uiName("Spot Angle")
+                .description("A spot's whole cone, from edge to edge."),
+            FieldType::Float, offsetof(Light, spotAngle)});
+  f.append({PropertyDef::floatProp("spotBlend")
+                .range(0.0, 1.0)
+                .defaultValue(PropValue::ofFloat(0.15))
+                .uiName("Spot Blend")
+                .description("The share of a spot's cone, from the edge inwards, where the light fades. 0 is a sharp edge."),
+            FieldType::Float, offsetof(Light, spotBlend)});
+  f.append({PropertyDef::floatProp("angle")
+                .unit(UnitFamily::Angle)
+                .range(0.0, 0.17)
+                .defaultValue(PropValue::ofFloat(0.0))
+                .uiName("Angle")
+                .description("A sun's width in the sky: the real one's is about 0.0093 (half a degree). Kept for soft "
+                             "shadows, which aren't drawn yet: every sun's shadow is sharp."),
+            FieldType::Float, offsetof(Light, angle)});
   return f;
 }
 
@@ -254,8 +330,52 @@ PropertyDef intensityDef()
       .defaultValue(PropValue::ofFloat(1000.0))
       .access(PropAccess::Private)
       .uiName("Intensity")
-      .description("The member for the light's kind: illuminance for a sun, luminousIntensity for a point light, "
-                   "luminance for an environment. Kept for scripts written before those members.");
+      .description("The member for the light's kind: illuminance for a sun, luminousIntensity for a point light and a "
+                   "spot, luminance for an environment, and for an area light the one that brightnessIn names. Kept "
+                   "for scripts written before those members.");
+}
+
+/*
+ * `brightnessIn`: a write converts an area light's value, so it stays as bright: candela are nits times m². `save`
+ * keeps both values, so undo gives back their bytes, whatever the size is by then. For another kind, or without an
+ * area, there is nothing to convert: the two members are then a point's and an environment's own.
+ */
+ValueAccessor brightnessInAccessor()
+{
+  ValueAccessor a;
+  a.get = [](const PointerRef &self, Context &) {
+    return PropValue::ofEnum(static_cast<const Light *>(self.data)->brightnessIn);
+  };
+  a.set = [](const PointerRef &self, Context &, const PropValue &v) {
+    Light &l = *static_cast<Light *>(self.data);
+    const int32_t to = int32_t(v.asEnum());
+    const double area = lightArea(l);
+    if (to != l.brightnessIn && LightKind(l.kind) == LightKind::Area && area > 0.0) {
+      if (BrightnessIn(to) == BrightnessIn::Nits) {
+        l.luminance = float(std::fmin(double(l.luminousIntensity) / area, kMaxIntensity));
+      }
+      else {
+        l.luminousIntensity = float(std::fmin(double(l.luminance) * area, kMaxIntensity));
+      }
+    }
+    l.brightnessIn = to;
+    return Status();
+  };
+  a.save = [](const PointerRef &self, Context &) {
+    const Light &l = *static_cast<const Light *>(self.data);
+    ValueAccessor::Stored stored;
+    stored.restore = [brightnessIn = l.brightnessIn, luminousIntensity = l.luminousIntensity,
+                      luminance = l.luminance](const PointerRef &at, Context &) {
+      Light &to = *static_cast<Light *>(at.data);
+      to.brightnessIn = brightnessIn;
+      to.luminousIntensity = luminousIntensity;
+      to.luminance = luminance;
+      return Status();
+    };
+    stored.bytes = sizeof(l.brightnessIn) + sizeof(l.luminousIntensity) + sizeof(l.luminance);
+    return stored;
+  };
+  return a;
 }
 
 ValueAccessor intensityAccessor()
@@ -293,6 +413,12 @@ float lightIntensity(const Light &light)
   return *intensityMember(const_cast<Light &>(light));
 }
 
+double lightArea(const Light &light)
+{
+  const double w = light.width, h = light.height;
+  return AreaShape(light.shape) == AreaShape::Disc ? kPi * 0.25 * w * w : w * h;
+}
+
 const Light *lightOf(const Library &lib, BlockHandle h)
 {
   const Datablock *b = lib.get(h);
@@ -320,7 +446,7 @@ Status registerLight(Runtime &rt)
   ApiStruct s(kLightStruct);
   s.parent(StructId::of(kObjectDataStruct))
       .uiName("Light")
-      .description("A sun, a point light or the environment's light. Its object places it.");
+      .description("A sun, a point light, the environment's light, an area light or a spot. Its object places it.");
   CDCC_TRY(addNameMember(s));
   const Fields fields = lightFields();
   auto def = [&](const char *name) -> const PropertyDef & {
@@ -342,12 +468,21 @@ Status registerLight(Runtime &rt)
   s.add(intensityDef(), intensityAccessor()).update(wholeBlock);
   s.addField(def("castShadows"), &Light::castShadows);
   s.addField(def("image"), &Light::image);
+  s.add(brightnessInDef(), brightnessInAccessor()).update(wholeBlock);
+  for (const auto &[name, member] : {std::pair{"width", &Light::width}, std::pair{"height", &Light::height},
+                                     std::pair{"radius", &Light::radius}, std::pair{"spotAngle", &Light::spotAngle},
+                                     std::pair{"spotBlend", &Light::spotBlend}, std::pair{"angle", &Light::angle}})
+  {
+    s.addField(def(name), member);
+  }
+  s.addField(def("shape"), &Light::shape);
   CDCC_TRY(rt.ext<ApiRegistry>().add(std::move(s)).status());
 
   CommandDef cmd(kNewLightObjectCommand);
   cmd.uiName("Add Light")
-      .description("Adds a light to the scene: a sun (100 000 lux), a point light (1 000 candela) or the environment "
-                   "(5 000 nits). Turn a sun with render.lookAt.")
+      .description("Adds a light to the scene: a sun (100 000 lux), a point light, a spot or an area light 1 m square "
+                   "(1 000 candela each), or the environment (5 000 nits). Turn a sun, a spot or an area light with "
+                   "render.lookAt.")
       .input(PropertyDef::stringProp("name")
                  .defaultValue(PropValue::ofString("Light"))
                  .uiName("Name")

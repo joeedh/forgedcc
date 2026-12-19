@@ -1,8 +1,9 @@
-// The fixed material's shading: a shadowed sun, point lights and the environment by the split sum
+// The fixed material's shading: a shadowed sun, up to 16 other lights and the environment by the split sum
 // (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md). The renderer's tests evaluate the same
 // formulas in C++ (tests/render/reference.cc), so a change here changes them too.
 module lighting;
 
+import area;
 import brdf;
 import frame;
 
@@ -124,23 +125,71 @@ public float pointVisibility(LightData l, DepthTextureCubeArray cubes, SamplerCo
     return sum / 9.0;
 }
 
+// How much of spot light @p l goes along @p toLight, the unit direction from the point to it, from 0 to 1: all inside
+// its inner cone, none outside the outer one, a smooth step between the two cosines. 1 for a light that isn't a spot.
+public float spotShare(LightData l, float3 toLight)
+{
+    if (l.right.w <= -1.0)
+        return 1.0;
+    float t = saturate((-dot(l.right.xyz, toLight) - l.up.w) / (l.right.w - l.up.w));
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// The radiance reflected towards unit @p v from a light with a size, whose radiance is @p radiance (stage 6b). The
+// highlight is the lobe's share that the light fills times the split sum's strength, @p strength; the diffuse light
+// is exact but for Fresnel, taken once at the light's mean direction.
+float3 sizedLight(Surface s, float3 v, LightData l, AreaLobe lobe, float3 strength, float3 radiance)
+{
+    AreaSum sum = lightSum(l, lobe, s.position, s.normal, s.roughness);
+    float share = dot(sum.direction, s.normal);
+    if (share <= 0.0)
+        return float3(0.0);
+    float3 h = normalize(v + normalize(sum.direction));
+    float3 F = F_Schlick(saturate(dot(v, h)), baseReflectance(s));
+    float3 diffuse = (1.0 - F) * (1.0 - s.metallic) * s.baseColor * min(share, 1.0);
+    return (diffuse + strength * sum.highlight) * radiance;
+}
+
 // The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). With
-// @p full (the full program version), AO @p ao darkens the environment, and each point light is multiplied by its
-// visibility in @p lights; the plain version leaves both out.
+// @p full (the full program version), AO @p ao darkens the environment, and each other light is multiplied by its
+// visibility in @p lights. With @p sized, lights have their size and their cone; @p areaTable is read only then.
 public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
-                       TextureCube<float4> specularCube, Surface s, float sun, float ao,
-                       float lights[kMaxPointLights], bool full)
+                       TextureCube<float4> specularCube, Texture2D<float4> areaTable, Surface s, float sun, float ao,
+                       float lights[kMaxPointLights], bool full, bool sized)
 {
     float3 v = normalize(view.eye.xyz - s.position);
     float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v, ao, full);
     color += directLight(s, v, view.sunToward.xyz, view.sunRadiance.rgb * sun);
+    AreaLobe lobe;
+    float3 strength = float3(0.0);
+    if (sized)
+    {
+        lobe = areaLobe(areaTable, linearClamp, s.normal, v, s.roughness);
+        float2 ab = lut.SampleLevel(linearClamp, float2(saturate(abs(dot(s.normal, v))), s.roughness), 0.0).rg;
+        strength = baseReflectance(s) * ab.x + ab.y;
+    }
     for (uint i = 0; i < view.counts.x; i++)
     {
         float3 toLight = view.points[i].position.xyz - s.position;
+        float cone = 1.0;
+        if (sized)
+        {
+            cone = spotShare(view.points[i], toLight * rsqrt(max(dot(toLight, toLight), 1e-8)));
+            float share = lights[i] * cone;
+            if (share <= 0.0)
+                continue;
+            if (view.points[i].position.w != kLightPoint)
+            {
+                color += sizedLight(s, v, view.points[i], lobe, strength, view.points[i].radiance.rgb * share);
+                continue;
+            }
+        }
         float d2 = max(dot(toLight, toLight), 1e-8);
         float3 radiance = view.points[i].radiance.rgb / d2;
         if (full)
             radiance *= lights[i];
+        if (sized)
+            radiance *= cone;
         color += directLight(s, v, toLight * rsqrt(d2), radiance);
     }
     return color;
