@@ -55,6 +55,8 @@ foreach(_case mesh versions objects materials lights reading faces face_paths)
   forgedcc_add_test(NAME render_extract_${_case} COMMAND forgedcc_extract_tests ${_case})
   set_tests_properties(render_extract_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
+# A timing check: alone, so the long tests beside it on CI don't decide it.
+set_tests_properties(render_extract_face_paths PROPERTIES RUN_SERIAL TRUE)
 
 # The readable outputs (renderer pipeline, stage 2a): id colors and the depth as grey. No GPU.
 add_executable(forgedcc_output_tests render/test_output.cc "${FORGEDCC_NO_DIALOGS}")
