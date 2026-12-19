@@ -1,8 +1,7 @@
 #pragma once
 
-/* The lights of the two saved documents in tests/data (docs/plans/2026-12-17-renderer-pipeline-implementation.md,
- * stage 1, "Also in this stage"). They were written by the build before the light block changes (stage 6a), which
- * reads them back. Only coredcc and the kit `render` are used here, so a bare Runtime can make them too. */
+/* The lights of the saved documents in tests/data (docs/plans/2026-12-17-renderer-pipeline-implementation.md): the
+ * `_v1` ones written before stage 6a changed the light block, the `_v2` ones before stage 6b did. Only coredcc and the kit `render` are used here, so a bare Runtime can make them too. */
 
 #include "coredcc/api/context.h"
 #include "coredcc/base/status.h"
@@ -25,7 +24,14 @@ namespace lights_v1 {
  */
 coredcc::Status addLights(coredcc::Context &ctx, bool memberNames = false);
 
-/** Each light's values as its block holds them, one line each, for the text beside a saved document. */
+/**
+ * Gives every light of addLights() other values than the defaults in the two members its kind doesn't use, for the
+ * `_v2` documents: light n (Sun 1, Bulb 2 and so on) gets illuminance 100 + n, luminousIntensity 200 + n and
+ * luminance 300 + n. They change no picture.
+ */
+coredcc::Status setUnusedMembers(coredcc::Context &ctx);
+
+/** Each light's values as its block holds them, all three members of its strength, one line each, for the text beside a saved document. */
 litestl::util::string describe(coredcc::Context &ctx);
 
 /** Saves @p ctx's library to @p path, and describe()'s text to @p path with ".txt" added. */

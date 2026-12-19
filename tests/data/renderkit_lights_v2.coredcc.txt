@@ -1,0 +1,7 @@
+renderkit_lights_v2.coredcc: written by forgedcc_renderkit_tests write_lights on 2026-12-19, before stage 6b, in a bare Runtime with only the kit `render`. Lights: Sun at (3, -4, 6) looking at the origin, Bulb at (1.5, -2, 2.5), Lamp at (-2, 1, 2), Sky and Studio at the origin.
+
+Sun: kind sun, color (1, 0.949999988, 0.899999976), illuminance 50000, luminousIntensity 201, luminance 301, castShadows true, image ''
+Bulb: kind point, color (1, 1, 1), illuminance 102, luminousIntensity 140, luminance 302, castShadows true, image ''
+Lamp: kind point, color (1, 0.800000012, 0.600000024), illuminance 103, luminousIntensity 300, luminance 303, castShadows false, image ''
+Sky: kind environment, color (0.600000024, 0.699999988, 1), illuminance 104, luminousIntensity 204, luminance 3000, castShadows true, image ''
+Studio: kind environment, color (1, 1, 1), illuminance 105, luminousIntensity 205, luminance 1000, castShadows true, image 'studio.hdr'

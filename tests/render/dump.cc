@@ -17,8 +17,9 @@
  * `groups <png> [warp|hardware]` draws 1,000 boxes and a floor under a shadowed sun, each object colored by the group
  * of casters that holds it (stage 4a), for people to look at. `lights <png> [warp|hardware]` draws 300 boxes on a floor
  * under 6 colored point lights, each casting shadows through its cube (stage 4b).
- * `save-scene` wrote tests/data/scene_lights_v1.coredcc, once, before the light block changed (stage 6a): three
- * UberTopo boxes, the lights of lights_v1.h, and a camera at (5, -7, 4) looking at (0, 0, 0.5). */
+ * `save-scene` wrote tests/data/scene_lights_v1.coredcc before the light block changed in stage 6a, and
+ * scene_lights_v2.coredcc (with the lights' unused members set too) before it changed in stage 6b: three UberTopo
+ * boxes, the lights of lights_v1.h, and a camera at (5, -7, 4) looking at (0, 0, 0.5). */
 #include "harness.h"
 #include "lights_v1.h"
 #include "scene.h"
@@ -286,7 +287,8 @@ bool saveScene(const char *path)
   coredcc::Context &ctx = h.context();
   if (!checkOk(addBoxAt(h, "floor", 8.0, -4.0, -4.0, -8.0), "the floor") ||
       !checkOk(addBoxAt(h, "a", 1.0, -1.5, -0.5, 0.0), "box a") ||
-      !checkOk(addBoxAt(h, "b", 0.8, 0.6, 0.2, 0.0), "box b") || !checkOk(lights_v1::addLights(ctx), "the lights") ||
+      !checkOk(addBoxAt(h, "b", 0.8, 0.6, 0.2, 0.0), "box b") || !checkOk(lights_v1::addLights(ctx, true), "the lights") ||
+      !checkOk(lights_v1::setUnusedMembers(ctx), "their unused members") ||
       !checkOk(coredcc::invoke(ctx, "render.camera.newObject(name='Cam' location=(5.0, -7.0, 4.0))").status(),
                "the camera"))
   {
@@ -302,8 +304,8 @@ bool saveScene(const char *path)
     return false;
   }
   return checkOk(lights_v1::save(ctx, path,
-                                 "scene_lights_v1.coredcc: written by forgedcc_render_dump save-scene on 2026-12-17, "
-                                 "before stage 6a. UberTopo boxes 'floor' (8, corner (-4, -4, -8)), 'a' (1, corner "
+                                 "scene_lights_v2.coredcc: written by forgedcc_render_dump save-scene on 2026-12-19, "
+                                 "before stage 6b. UberTopo boxes 'floor' (8, corner (-4, -4, -8)), 'a' (1, corner "
                                  "(-1.5, -0.5, 0)) and 'b' (0.8, corner (0.6, 0.2, 0)); camera 'Cam' at (5, -7, 4) "
                                  "looking at (0, 0, 0.5), EV100 15. Lights: Sun at (3, -4, 6) looking at the origin, "
                                  "Bulb at (1.5, -2, 2.5), Lamp at (-2, 1, 2), Sky and Studio at the origin."),
