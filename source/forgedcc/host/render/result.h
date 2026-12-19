@@ -29,6 +29,10 @@ struct RenderResult {
   int32_t lists = 0;
   int32_t listsCulled = 0;
   int32_t bundlesEncoded = 0;
+  /** The groups of casters (stage 4a), the casters drawn times the maps that drew them, and the shadow maps drawn. */
+  int32_t castGroups = 0;
+  int32_t castersDrawn = 0;
+  int32_t shadowMaps = 0;
   int32_t programsPending = 0;
   int32_t programsFailed = 0;
   /** Material programs compiled from Slang (a shading network's text not seen before). */

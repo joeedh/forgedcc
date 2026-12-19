@@ -97,6 +97,9 @@ export interface RenderResult extends Disposable {
   objectsWritten: number
   meshesBuilt: number
   bundlesEncoded: number
+  castGroups: number
+  castersDrawn: number
+  shadowMaps: number
   bytesUploaded: number
   programsCompiled: number
   programsPending: number

@@ -103,6 +103,10 @@ test('render: a box, framed, with its ids and files', {skip: gpu}, () => {
   for (const [x, y] of [[0, 0], [255, 0], [0, 191], [255, 191]]) assert.equal(first.idAt(x, y), 0, `background at ${x}, ${y}`)
   assert.equal(first.objectsDrawn, 1)
   assert.equal(first.meshesBuilt, 1)
+  /* The sun's map draws the one box, as a group of its own (stage 4a). */
+  assert.equal(first.shadowMaps, 1)
+  assert.equal(first.castGroups, 1)
+  assert.equal(first.castersDrawn, 1)
   const png = readFileSync(s.displayPath)
   assert.deepEqual(Array.from(png.subarray(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   assert.equal(statSync(s.idPath).size, 256 * 192 * 4)

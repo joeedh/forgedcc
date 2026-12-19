@@ -79,7 +79,8 @@ bool holds(const Bounds3d &outer, const Bounds3d &inner)
   return outer.contains(inner.min) && outer.contains(inner.max);
 }
 
-/* Every caster in exactly one group, none over the size, and each group's bounds hold its members. */
+/* Every caster in exactly one group, none over the size, each group's bounds hold its members, and each member's place
+ * in the casters is right. */
 bool valid(const Vector<Caster> &casters, const Vector<CastMembers> &groups)
 {
   litestl::util::Map<uint32_t, int> index, seen;
@@ -89,10 +90,12 @@ bool valid(const Vector<Caster> &casters, const Vector<CastMembers> &groups)
   bool ok = true;
   size_t members = 0;
   for (const CastMembers &g : groups) {
-    ok = ok && g.ids.size() > 0 && int(g.ids.size()) <= kCastGroupSize;
-    for (uint32_t id : g.ids) {
+    ok = ok && g.ids.size() > 0 && int(g.ids.size()) <= kCastGroupSize && g.at.size() == g.ids.size();
+    for (int k = 0; k < int(g.ids.size()) && ok; k++) {
+      const uint32_t id = g.ids[k];
       const int *at = index.lookup_ptr(id);
-      ok = ok && at != nullptr && !seen.contains(id) && holds(g.bounds, casters[*at].bounds);
+      ok = ok && at != nullptr && !seen.contains(id) && holds(g.bounds, casters[*at].bounds) &&
+           g.at[k] == uint32_t(*at);
       seen.insert(id, 0);
       members++;
     }

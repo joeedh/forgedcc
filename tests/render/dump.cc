@@ -14,6 +14,8 @@
  *   (UberTopo boxes under the kit `render`'s lights, seen by its camera), and `network_*`, two boxes, one shaded by
  *   a shading network, under the settings' lights.
  * `compare` says which files of <before> differ from <after>'s, or are missing there, and exits 1 if any do.
+ * `groups <png> [warp|hardware]` draws 1,000 boxes and a floor under a shadowed sun, each object colored by the group
+ * of casters that holds it (stage 4a), for people to look at.
  * `save-scene` wrote tests/data/scene_lights_v1.coredcc, once, before the light block changed (stage 6a): three
  * UberTopo boxes, the lights of lights_v1.h, and a camera at (5, -7, 4) looking at (0, 0, 0.5). */
 #include "harness.h"
@@ -24,6 +26,7 @@
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/output/files.h"
+#include "forgedcc/render/testing/meshes.h"
 
 #include "renderkit/renderkit.h"
 
@@ -337,6 +340,67 @@ int compare(const fs::path &before, const fs::path &after)
 
 } // namespace
 
+/* 1,000 boxes on a field of 60 by 60 and a floor, each colored by its group of casters, which the first frame makes. */
+bool writeGroups(const char *png, bool hardware)
+{
+  gpu::Device dev;
+  if (!checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp), "the device")) {
+    return false;
+  }
+  Renderer r(dev);
+  if (!checkOk(r.init(), "the renderer")) {
+    return false;
+  }
+  RenderWorld w;
+  w.meshes.append(render::testing::makePlane(1, 34, 34));
+  w.meshes.append(render::testing::makeBox(2, float3(0.5f, 0.5f, 0.5f)));
+  w.objects.append(rtest::object(1, 1, Mat4d(), float3(0.8f, 0.8f, 0.8f), 0.0f, 0.8f));
+  uint64_t state = 0x2545f4914f6cdd1dull;
+  auto next = [&state]() {
+    state = state * 6364136223846793005ull + 1442695040888963407ull;
+    return double(state >> 11) / double(1ull << 53);
+  };
+  for (uint32_t i = 0; i < 1000; i++) {
+    const double x = -30 + 60 * next(), y = -30 + 60 * next(), size = 0.3 + 0.9 * next();
+    w.objects.append(rtest::object(10 + i, 2,
+                                   Mat4d::translation(double3(x, y, 0.5 * size)) *
+                                       Mat4d::scaling(double3(size, size, size)),
+                                   float3(0.5f, 0.5f, 0.5f), 0.0f, 0.6f));
+  }
+  w.camera.world = lookAt(double3(0, -52, 40), double3(0, 0, 0), double3(0, 0, 1));
+  w.camera.fovY = 0.8;
+  w.lights.sun.direction = float3(0.35f, 0.5f, -1.0f);
+  w.lights.sun.intensity = 3.0f;
+  w.lights.sun.shadowed = true;
+  w.lights.environment.color = float3(0.25f, 0.3f, 0.4f);
+  FrameSettings fs;
+  fs.width = 1024;
+  fs.height = 768;
+  RenderCache cache(dev);
+  FrameOutputs out;
+  if (!checkOk(r.render(cache, w, fs, &out), "the first frame")) {
+    return false;
+  }
+  /* A hue a group, the floor's group left grey. */
+  const float3 palette[] = {{0.9f, 0.3f, 0.2f}, {0.2f, 0.6f, 0.9f}, {0.3f, 0.8f, 0.3f}, {0.9f, 0.8f, 0.2f},
+                            {0.7f, 0.3f, 0.8f}, {0.2f, 0.8f, 0.8f}, {0.9f, 0.5f, 0.7f}, {0.5f, 0.4f, 0.2f}};
+  const auto &groups = cache.castGroups();
+  for (int g = 0; g < int(groups.size()); g++) {
+    for (const RenderCache::CastItem &item : groups[g].items) {
+      for (RenderObject &o : w.objects) {
+        if (o.id == item.id && o.id != 1) {
+          o.material.baseColor = palette[g % 8];
+        }
+      }
+    }
+  }
+  if (!checkOk(r.render(cache, w, fs, &out), "the colored frame")) {
+    return false;
+  }
+  printf("%d groups of casters, %u bundles encoded in the first frame\n", int(groups.size()), out.counts.castGroups);
+  return checkOk(output::writeDisplay(png, out.display), png);
+}
+
 int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IONBF, 0);
@@ -347,9 +411,14 @@ int main(int argc, char **argv)
   if (strcmp(mode, "save-scene") == 0 && argc > 2) {
     return saveScene(argv[2]) ? 0 : 1;
   }
+  if (strcmp(mode, "groups") == 0 && argc > 2) {
+    const bool hardware = argc > 3 && strcmp(argv[3], "hardware") == 0;
+    return checkOk(gpu::loadLibraries(), "loading the GPU DLLs") && writeGroups(argv[2], hardware) ? 0 : 1;
+  }
   if (strcmp(mode, "write") != 0 || argc < 3) {
     printf("usage: forgedcc_render_dump write <dir> [warp|hardware]\n"
            "       forgedcc_render_dump compare <before> <after>\n"
+           "       forgedcc_render_dump groups <png> [warp|hardware]\n"
            "       forgedcc_render_dump save-scene <file>\n");
     return 1;
   }
