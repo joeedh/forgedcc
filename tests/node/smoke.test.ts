@@ -443,6 +443,16 @@ test('render: a named view, hiding, back faces and a sheet', {skip: gpu}, () => 
   using wide = renderer()(host, inspect)
   assert.ok(!wide.status.ok() && /outline.width is 20/.test(wide.status.message()))
 
+  /* Stage 5: 8 samples averaged, with the ids of one, and too many refused. */
+  inspect.outline.width = 1
+  inspect.accumulate = 8
+  using smooth = rendered(renderer()(host, inspect))
+  assert.ok(smooth.samples === 8 && inspected.samples === 1 && Array.from(smooth.passes()).includes('average'))
+  assert.equal(smooth.idAt(48, 32), inspected.idAt(48, 32))
+  inspect.accumulate = 5000
+  using tooMany = renderer()(host, inspect)
+  assert.ok(!tooMany.status.ok() && /accumulate is 5000/.test(tooMany.status.message()))
+
   s.view = 'side'
   using wrong = renderer()(host, s)
   assert.ok(!wrong.status.ok() && /front, back, left, right, top, bottom or iso/.test(wrong.status.message()))

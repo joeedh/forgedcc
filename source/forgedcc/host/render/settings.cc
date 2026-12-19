@@ -70,6 +70,13 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->height = uint32_t(s.height);
   fs->exposure = float(s.exposure);
   fs->samples = uint32_t(s.samples);
+  if (s.accumulate < 1 || s.accumulate > int32_t(render::kMaxAccumulate)) {
+    char text[128];
+    snprintf(text, sizeof(text), "accumulate is %d: it goes from 1 (a single frame) to %u samples.", int(s.accumulate),
+             render::kMaxAccumulate);
+    return Status::error(StatusCode::InvalidArgument, text);
+  }
+  fs->accumulate = uint32_t(s.accumulate);
   if (s.pointShadowSize < 128 || s.pointShadowSize > 2048) {
     char text[96];
     snprintf(text, sizeof(text), "pointShadowSize is %d: it goes from 128 to 2048.", int(s.pointShadowSize));
@@ -254,6 +261,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, cameraFrom);
     BIND_STRUCT_MEMBER(st, toneMap);
     BIND_STRUCT_MEMBER(st, samples);
+    BIND_STRUCT_MEMBER(st, accumulate);
     BIND_STRUCT_MEMBER(st, pointShadowSize);
     BIND_STRUCT_MEMBER(st, displayPath);
     BIND_STRUCT_MEMBER(st, depthPath);

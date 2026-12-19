@@ -1,7 +1,7 @@
 /* The plan of a frame and the pool's sharing (stage 1 of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
  * No GPU: the renderer's pass list and the plan are plain data.
  *
- *   forgedcc_pipeline_tests plan|combinations|lives
+ *   forgedcc_pipeline_tests plan|combinations|lives|samples
  *
  * - plan: each output alone and all together run the expected passes; a pass nobody needs is skipped; a missing
  *   maker, a second maker, a late writer of `id`, a use before the maker and a bundle pass reading a pooled target
@@ -10,6 +10,9 @@
  *   picture without the picture, or the back-face mask without back faces, which are refused.
  * - lives: textures are shared only between targets whose lives don't overlap, an output never shares one with a
  *   later target, a second frame makes nothing, and the default frame takes 68 bytes a pixel.
+ * - samples (stage 5): with accumulate above 1, the averaging passes run, the samples' positions are those expected,
+ *   and in every combination a run of 2 and of 3 samples, simulated pass by pass on the textures the pool gives, never
+ *   reads a target whose texture another target wrote since, nor copies an output out of one.
  * Exits 0 on success, 1 on a failure. */
 #include "forgedcc/render/pipeline/plan.h"
 #include "forgedcc/render/pipeline/targets.h"
@@ -382,6 +385,172 @@ void testLives()
 
 } // namespace
 
+/* Which target's content each texture holds, as the frame's passes run sample by sample (stage 5). */
+struct Simulation {
+  const Frame &f;
+  const FramePlan &p;
+  Vector<int> textureOf; /* by target index, -1 for none */
+  Vector<int> holds;     /* by texture: the target whose content it has, -1 for none */
+  uint32_t samples = 1;
+  int errors = 0;
+
+  int texture(const char *name) const
+  {
+    const int t = targetIndex(spanOf(f.targets), name);
+    return t >= 0 ? textureOf[t] : -1;
+  }
+  void read(const char *name, const char *by)
+  {
+    const int x = texture(name);
+    const FramePlan::Life *l = p.life(targetIndex(spanOf(f.targets), name));
+    if (x >= 0 && !(l != nullptr && l->standIn) && holds[x] != targetIndex(spanOf(f.targets), name)) {
+      if (errors++ < 2) {
+        printf("  '%s' reads '%s', but its texture holds '%s'\n", by, name, holds[x] < 0 ? "nothing" : f.targets[holds[x]].name);
+      }
+    }
+  }
+  void write(const char *name)
+  {
+    const int x = texture(name);
+    if (x >= 0) {
+      holds[x] = targetIndex(spanOf(f.targets), name);
+    }
+  }
+  /* Pass at @p pos in sample @p i: its reads, then its writes. The averaging passes read and write one sum each. */
+  void run(int pos, uint32_t i, const FrameInfo &info)
+  {
+    const PassDesc &d = f.passes[p.passes[pos]];
+    const bool average = strcmp(d.name, "average") == 0, lines = strcmp(d.name, "average_lines") == 0;
+    if (average || lines) {
+      const char *drawn = lines ? "factor" : "radiance";
+      read(drawn, d.name);
+      if (i > 0) {
+        read(Renderer::sumTarget(drawn, i - 1), d.name);
+      }
+      write(Renderer::sumTarget(drawn, i));
+      return;
+    }
+    for (const PassUse &u : d.uses) {
+      const bool sum = strncmp(u.target, "radiance_sum", 12) == 0 || strncmp(u.target, "factor_sum", 10) == 0;
+      const char *drawn = strncmp(u.target, "radiance", 8) == 0 ? "radiance" : "factor";
+      if ((u.when == nullptr || u.when(info)) && u.kind != UseKind::Makes && !u.attachment) {
+        if (!sum || strcmp(u.target, Renderer::sumTarget(drawn, samples - 1)) == 0) {
+          read(u.target, d.name);
+        }
+      }
+    }
+    for (const PassUse &u : d.uses) {
+      if ((u.when == nullptr || u.when(info)) && (u.kind == UseKind::Makes || u.kind == UseKind::Changes)) {
+        write(u.target);
+      }
+    }
+  }
+};
+
+void testSamples()
+{
+  const Frame f;
+  /* The default frame accumulated: the sums live from the first sample's pass to the tone map. */
+  FrameInfo info;
+  info.sunShadow = true;
+  info.accumulate = 16;
+  coredcc::Result<FramePlan> p = plan(f, info, {"display"});
+  CHECK(p.ok());
+  if (p.ok()) {
+    const FramePlan::Life *sum = p->life(targetIndex(spanOf(f.targets), "radiance_sum_1"));
+    printf("accumulated: %s, the samples from %d to %d, radiance_sum_1 from %d to %d\n", ran(f, *p).c_str(),
+           p->firstSample, p->lastSample, sum ? sum->first : -1, sum ? sum->last : -1);
+    CHECK(ran(f, *p) == "sun_shadow main average tone_map" && p->firstSample == 1 && p->lastSample == 2);
+    CHECK(sum != nullptr && sum->first == 1 && sum->last == 3);
+  }
+  /* Without AO and lines the prepass runs in sample 0 only, and its outputs are copied there. */
+  info.sunShadow = false;
+  p = plan(f, info, {"display", "depth"});
+  CHECK(p.ok());
+  if (p.ok()) {
+    const FramePlan::Life *depth = p->life(targetIndex(spanOf(f.targets), "depth"));
+    CHECK(ran(f, *p) == "prepass main average tone_map" && p->rates[0] == PassRate::FirstSample);
+    CHECK(depth != nullptr && depth->early && depth->first == 0 && depth->last == p->lastSample);
+  }
+  info.accumulate = 1;
+  p = plan(f, info, {"display", "depth"});
+  CHECK(p.ok() && ran(f, *p) == "prepass main tone_map");
+  CHECK(p.ok() && !p->life(targetIndex(spanOf(f.targets), "depth"))->early);
+
+  /* Every combination, simulated. */
+  const char *const names[8] = {"display", "depth", "normal", "id", "back_mask", "face", "factor", "radiance"};
+  int frames = 0, refused = 0, errors = 0;
+  for (int bits = 0; bits < 64; bits++) {
+    FrameInfo in;
+    in.sunShadow = (bits & 1) != 0;
+    in.backFaces = (bits & 2) != 0;
+    in.ao = (bits & 4) != 0;
+    in.lines = (bits & 8) != 0;
+    in.faces = (bits & 16) != 0;
+    in.sharpen = (bits & 32) != 0;
+    in.samples = 1;
+    for (int set = 1; set < 256; set++) {
+      for (uint32_t n : {2u, 3u}) {
+        in.accumulate = n;
+        Vector<const char *> outputs;
+        for (int i = 0; i < 8; i++) {
+          if (set & (1 << i)) {
+            outputs.append(names[i]);
+          }
+        }
+        coredcc::Result<FramePlan> fp = planFrame(spanOf(f.passes), spanOf(f.targets), in, spanOf(outputs));
+        if (!fp.ok()) {
+          refused++;
+          continue;
+        }
+        frames++;
+        Vector<FramePlan::Life> lives;
+        Vector<TextureKey> keys, made;
+        keysOf(f, *fp, 512, 1, &lives, &keys);
+        const Vector<int> chosen = assignTextures(spanOf(lives), spanOf(keys), {}, &made);
+        Simulation sim{f, *fp, {}, {}, n};
+        for (int t = 0; t < int(f.targets.size()); t++) {
+          sim.textureOf.append(-1);
+        }
+        for (int li = 0; li < int(lives.size()); li++) {
+          sim.textureOf[lives[li].target] = chosen[li];
+        }
+        for (int x = 0; x < int(made.size()); x++) {
+          sim.holds.append(-1);
+        }
+        const int from = fp->firstSample, to = fp->lastSample;
+        auto copies = [&](bool early) {
+          for (const char *o : outputs) {
+            const FramePlan::Life *l = fp->life(targetIndex(spanOf(f.targets), o));
+            if (l != nullptr && l->early == early) {
+              sim.read(o, early ? "the copy after sample 0" : "the copy at the end");
+            }
+          }
+        };
+        for (uint32_t i = 0; i < n; i++) {
+          for (int pos = 0; pos < int(fp->passes.size()); pos++) {
+            const bool inSamples = from >= 0 && pos >= from && pos <= to, before = from < 0 || pos < from;
+            if (inSamples ? (i > 0 && fp->rates[pos] == PassRate::FirstSample) : !(before ? i == 0 : i + 1 == n)) {
+              continue;
+            }
+            sim.run(pos, i, in);
+          }
+          if (i == 0) {
+            copies(true);
+          }
+        }
+        copies(false);
+        if (sim.errors > 0 && errors < 3) {
+          printf("  bits %d, outputs %d, %u samples: %s\n", bits, set, n, ran(f, *fp).c_str());
+        }
+        errors += sim.errors;
+      }
+    }
+  }
+  printf("samples: %d accumulated frames simulated, %d refused, %d stale reads\n", frames, refused, errors);
+  CHECK(frames > 10000 && errors == 0);
+}
+
 int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IONBF, 0);
@@ -395,8 +564,11 @@ int main(int argc, char **argv)
   else if (strcmp(which, "lives") == 0) {
     testLives();
   }
+  else if (strcmp(which, "samples") == 0) {
+    testSamples();
+  }
   else {
-    printf("usage: forgedcc_pipeline_tests plan|combinations|lives\n");
+    printf("usage: forgedcc_pipeline_tests plan|combinations|lives|samples\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

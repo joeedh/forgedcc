@@ -413,6 +413,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   r.castersDrawn = int32_t(c.castersDrawn);
   r.shadowMaps = int32_t(c.shadowMaps);
   r.shadowedLights = int32_t(c.shadowedLights);
+  r.samples = int32_t(out.samples);
   r.programsPending = int32_t(c.programsPending);
   r.programsFailed = int32_t(c.programsFailed);
   r.programsCompiled = int32_t(c.programsCompiled);

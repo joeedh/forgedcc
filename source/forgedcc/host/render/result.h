@@ -36,6 +36,8 @@ struct RenderResult {
   int32_t shadowMaps = 0;
   /** Point lights that cast shadows (stage 4b): those whose castShadows is on, with something to cast them. */
   int32_t shadowedLights = 0;
+  /** The samples averaged into the picture (RenderSettings::accumulate; stage 5). */
+  int32_t samples = 1;
   int32_t programsPending = 0;
   int32_t programsFailed = 0;
   /** Material programs compiled from Slang (a shading network's text not seen before). */
