@@ -2,7 +2,7 @@
  *
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
  *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
- *                         [--line-width W] [--png PATH] [--lights N]
+ *                         [--line-width W] [--png PATH] [--lights N] [--samples N] [--point-shadow-size N]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -17,7 +17,8 @@
  * other settings. `--part` draws the design's 200 mm part (doc_solids.h) instead of the boxes, from the prototype's
  * camera, the box count then ignored. `--line-width W` sets outline.width and cavity.width. `--png PATH` writes the
  * picture of one more unchanged frame at the end. `--lights N` adds N point lights of the kit `render` over the grid,
- * which then light the scene alone, each casting shadows from stage 4b on. */
+ * which then light the scene alone, each casting shadows from stage 4b on; `--samples` and `--point-shadow-size` set
+ * those settings. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -56,9 +57,9 @@ namespace {
 void print(const char *what, const RenderResult &r)
 {
   printf("%-10s total %8.1f ms  (start %6.1f, extract %7.1f, render %8.1f)  drawn %5d  written %5d  meshes %4d  "
-         "bundles %d  uploaded %9.0f B\n",
+         "bundles %d  uploaded %9.0f B  casters drawn %d in %d maps\n",
          what, r.totalMs, r.startMs, r.extractMs, r.renderMs, r.objectsDrawn, r.objectsWritten, r.meshesBuilt,
-         r.bundlesEncoded, r.bytesUploaded);
+         r.bundlesEncoded, r.bytesUploaded, int(r.castersDrawn), int(r.shadowMaps));
 }
 
 double median(std::vector<double> v)
@@ -73,7 +74,7 @@ double median(std::vector<double> v)
 int main(int argc, char **argv)
 {
   /* The options first, then the positional arguments. */
-  int cores = 0, repeat = 0, lights = 0;
+  int cores = 0, repeat = 0, lights = 0, samples = 0, pointShadowSize = 0;
   bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false;
   const char *preset = nullptr, *png = nullptr;
   double lineWidth = 1.0;
@@ -113,6 +114,12 @@ int main(int argc, char **argv)
     else if (strcmp(argv[i], "--line-width") == 0 && i + 1 < argc) {
       lineWidth = atof(argv[++i]);
     }
+    else if (strcmp(argv[i], "--samples") == 0 && i + 1 < argc) {
+      samples = atoi(argv[++i]);
+    }
+    else if (strcmp(argv[i], "--point-shadow-size") == 0 && i + 1 < argc) {
+      pointShadowSize = atoi(argv[++i]);
+    }
     else if (strcmp(argv[i], "--lights") == 0 && i + 1 < argc) {
       lights = atoi(argv[++i]);
     }
@@ -126,7 +133,7 @@ int main(int argc, char **argv)
   if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0 || lights < 0 || lights > 16) {
     printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
            "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH] "
-           "[--lights N]\n");
+           "[--lights N] [--samples N] [--point-shadow-size N]\n");
     return 1;
   }
   const int boxes = part ? 1 : atoi(positional[0]);
@@ -182,6 +189,12 @@ int main(int argc, char **argv)
   settings.cavity.on = cavity;
   settings.sharpen.on = sharpen;
   settings.outline.width = settings.cavity.width = lineWidth;
+  if (samples > 0) {
+    settings.samples = samples;
+  }
+  if (pointShadowSize > 0) {
+    settings.pointShadowSize = pointShadowSize;
+  }
   settings.lookFrom(eye[0], eye[1], eye[2], (grid.min[0] + grid.max[0]) * 0.5, (grid.min[1] + grid.max[1]) * 0.5,
                     (grid.min[2] + grid.max[2]) * 0.5);
   settings.nearClip = camera.nearClip;
