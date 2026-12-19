@@ -56,6 +56,17 @@ public:
   /** @p count records of @p bytes each, a multiple of 4. */
   coredcc::Status init(gpu::Device &device, const char *label, size_t bytes, uint32_t count);
 
+  /**
+   * Makes room for at least @p count records (stage 5: one a sample). Growing makes the buffer of all records again,
+   * so the next set() of each writes it; the small buffer stays, and so do the groups that bind it.
+   */
+  coredcc::Status reserve(gpu::Device &device, uint32_t count);
+
+  uint32_t count() const
+  {
+    return uint32_t(valid_.size());
+  }
+
   /** Writes record @p i (init's size) unless the GPU holds it already; returns the bytes written. */
   size_t set(gpu::Device &device, uint32_t i, const void *data);
 
@@ -71,6 +82,7 @@ public:
 private:
   WGPUBuffer all_ = nullptr, small_ = nullptr;
   size_t bytes_ = 0;
+  const char *label_ = "";
   litestl::util::Vector<uint8_t> last_;
   litestl::util::Vector<uint8_t> valid_;
 };

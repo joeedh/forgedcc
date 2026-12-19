@@ -26,7 +26,13 @@ void Renderer::encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   rp.colorAttachments = &color;
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
+  /* Culled with the camera as it is: a shift of less than half a pixel keeps every pixel's centre in its frustum. The
+   * lists culled are counted in sample 0 only. */
+  const uint32_t culled = c.out->counts.listsCulled;
   c.out->counts.objectsDrawn = r.drawLists(pass, c.cache, msaa ? PassKind::MainMsaa : PassKind::Main, c.camera, c.out);
+  if (c.sample > 0) {
+    c.out->counts.listsCulled = culled;
+  }
   /* The background, after the bundles (which leave the pass's state unset). */
   wgpuRenderPassEncoderSetPipeline(pass, r.pipelines_.render(msaa ? r.skyMsaaPipeline_ : r.skyPipeline_));
   wgpuRenderPassEncoderSetBindGroup(pass, 0, r.viewGroup_, 0, nullptr);

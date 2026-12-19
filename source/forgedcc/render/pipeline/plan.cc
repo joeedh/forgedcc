@@ -115,8 +115,25 @@ Result<FramePlan> planFrame(std::span<const PassDesc> passes, std::span<const Ta
       plan.passes.append(i);
     }
   }
+  /* Stage 5: each pass's rate, and the positions that repeat once a sample. */
+  for (int pos = 0; pos < int(plan.passes.size()); pos++) {
+    const PassDesc &p = passes[plan.passes[pos]];
+    const PassRate rate = p.rateIn != nullptr ? p.rateIn(info) : p.rate;
+    plan.rates.append(rate);
+    if (rate != PassRate::Once) {
+      plan.firstSample = plan.firstSample < 0 ? pos : plan.firstSample;
+      plan.lastSample = pos;
+    }
+  }
+  for (int pos = plan.firstSample + 1; pos < plan.lastSample; pos++) {
+    if (plan.rates[pos] == PassRate::Once) {
+      return fail(StatusCode::Internal, "The pass '%s' runs once, between passes that run in each sample.",
+                  passes[plan.passes[pos]].name);
+    }
+  }
+  auto inSamples = [&plan](int pos) { return pos >= plan.firstSample && pos <= plan.lastSample; };
   Vector<int> maker = filled(count, -1), first = filled(count, -1), last = filled(count, -1);
-  Vector<bool> standIn = filled(count, false);
+  Vector<bool> standIn = filled(count, false), inside = filled(count, false), outside = filled(count, false);
   for (int pos = 0; pos < int(plan.passes.size()); pos++) {
     const PassDesc &p = passes[plan.passes[pos]];
     for (const PassUse &u : p.uses) {
@@ -144,18 +161,35 @@ Result<FramePlan> planFrame(std::span<const PassDesc> passes, std::span<const Ta
       }
       first[t] = first[t] < 0 ? pos : first[t];
       last[t] = pos;
+      (inSamples(pos) ? inside : outside)[t] = true;
     }
   }
+  /* With more than one sample, a life that crosses a sample's end covers every position the samples repeat. */
+  const bool accumulated = info.accumulate > 1 && plan.firstSample >= 0;
+  for (int t = 0; accumulated && t < count; t++) {
+    const bool fromSample0 = maker[t] >= 0 && plan.rates[maker[t]] == PassRate::FirstSample;
+    if (first[t] >= 0 && (targets[t].carries || (inside[t] && outside[t]) || fromSample0)) {
+      first[t] = first[t] < plan.firstSample ? first[t] : plan.firstSample;
+      last[t] = last[t] > plan.lastSample ? last[t] : plan.lastSample;
+    }
+  }
+  Vector<bool> early = filled(count, false);
   for (const char *o : outputs) {
     const int t = targetIndex(targets, o);
     if (maker[t] < 0 || standIn[t]) {
       return fail(StatusCode::InvalidArgument, "The output '%s' is made by no pass that runs in this frame.", o);
     }
-    last[t] = int(plan.passes.size());
+    early[t] = accumulated && inSamples(maker[t]) && !targets[t].carries;
+    if (early[t]) {
+      last[t] = last[t] > plan.lastSample ? last[t] : plan.lastSample;
+    }
+    else {
+      last[t] = int(plan.passes.size());
+    }
   }
   for (int t = 0; t < count; t++) {
     if (first[t] >= 0) {
-      plan.targets.append({t, first[t], last[t], standIn[t]});
+      plan.targets.append({t, first[t], last[t], standIn[t], early[t]});
     }
   }
   return plan;

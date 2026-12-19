@@ -3,7 +3,8 @@
 
 struct PostData
 {
-    float4 settings; // x: exposure; y: the tone map (0 Reinhard, 1 ACES, 2 plain: clipped)
+    float4 settings; // x: exposure, over the samples; y: the tone map (0 Reinhard, 1 ACES, 2 plain: clipped);
+                     // z: 1 / the samples accumulated (stage 5), 1 for a single frame
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> hdr;
@@ -118,7 +119,8 @@ PostOut toneMapMarkedFragment(float4 position : SV_Position)
 PostOut toneMapLinesFragment(float4 position : SV_Position)
 {
     PostOut o = toneMap(position);
-    const float factor = factorTexture.Load(int3(int2(position.xy), 0));
+    // Accumulated (stage 5): the sum of the samples' factors, times 1 / the samples. With one sample, times 1.
+    const float factor = factorTexture.Load(int3(int2(position.xy), 0)) * post.settings.z;
     const float3 mapped = saturate(o.toneMapped.rgb * factor);
     o.toneMapped = float4(mapped, 1.0);
     o.display = float4(encodeSrgb(mapped), 1.0);

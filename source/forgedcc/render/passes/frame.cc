@@ -3,11 +3,14 @@
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/renderer.h"
 
+#include <cstring>
+
 namespace forgedcc::render {
 
 using litestl::util::Vector;
 using pipeline::FrameInfo;
 using pipeline::PassDesc;
+using pipeline::PassRate;
 using pipeline::PassUse;
 using pipeline::TargetDesc;
 using pipeline::UseKind;
@@ -74,6 +77,32 @@ bool noSharpen(const FrameInfo &i)
   return !sharpen(i);
 }
 
+bool accumulated(const FrameInfo &i)
+{
+  return i.picture && i.accumulate > 1;
+}
+
+bool single(const FrameInfo &i)
+{
+  return !accumulated(i);
+}
+
+bool linesAccumulated(const FrameInfo &i)
+{
+  return lines(i) && accumulated(i);
+}
+
+bool linesSingle(const FrameInfo &i)
+{
+  return lines(i) && !accumulated(i);
+}
+
+/* Stage 5: the prepass runs in every sample when AO or lines read it, else in sample 0 only, for the data outputs. */
+PassRate prepassRate(const FrameInfo &i)
+{
+  return ao(i) || lines(i) ? PassRate::PerSample : PassRate::FirstSample;
+}
+
 } // namespace
 
 Vector<TargetDesc> Renderer::frameTargets()
@@ -97,6 +126,11 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"tone_mapped", kHdrFormat});
   t.append({"display_soft", kDisplayFormat});
   t.append({"display", kDisplayFormat});
+  /* Stage 5: the running sums, two of each that take turns (passes/average.cc). */
+  t.append({"radiance_sum_0", kSumFormat, 1, false, true, true});
+  t.append({"radiance_sum_1", kSumFormat, 1, false, true, true});
+  t.append({"factor_sum_0", kFactorSumFormat, 1, false, true, true});
+  t.append({"factor_sum_1", kFactorSumFormat, 1, false, true, true});
   return t;
 }
 
@@ -127,6 +161,8 @@ Vector<PassDesc> Renderer::framePasses()
                   {"normal", UseKind::Makes, noFaces},
                   {"id", UseKind::Makes, noFaces}};
   prepass.on = noFaces;
+  prepass.rate = PassRate::PerSample;
+  prepass.rateIn = prepassRate;
   prepass.encode = encodePrepass;
   prepass.bundles = true;
   p.append(prepass);
@@ -147,6 +183,7 @@ Vector<PassDesc> Renderer::framePasses()
   back.name = "back_faces";
   back.uses = {{"prepass_depth", UseKind::Needs, nullptr, true}, {"back_mask", UseKind::Makes}};
   back.on = backFaces;
+  back.rate = PassRate::FirstSample;
   back.encode = encodeBackFaces;
   back.bundles = true;
   p.append(back);
@@ -156,6 +193,7 @@ Vector<PassDesc> Renderer::framePasses()
   aoPass.name = "ao";
   aoPass.uses = {{"depth", UseKind::Needs}, {"normal", UseKind::Needs}, {"ao_raw", UseKind::Makes}};
   aoPass.on = ao;
+  aoPass.rate = PassRate::PerSample;
   aoPass.encode = encodeAo;
   p.append(aoPass);
 
@@ -163,6 +201,7 @@ Vector<PassDesc> Renderer::framePasses()
   aoBlur.name = "ao_blur";
   aoBlur.uses = {{"ao_raw", UseKind::Needs}, {"ao", UseKind::Makes}};
   aoBlur.on = ao;
+  aoBlur.rate = PassRate::PerSample;
   aoBlur.encode = encodeAoBlur;
   p.append(aoBlur);
 
@@ -176,9 +215,21 @@ Vector<PassDesc> Renderer::framePasses()
                {"depth_msaa", UseKind::Makes, multisampled},
                {"depth_main", UseKind::Makes, oneSample}};
   main.on = picture;
+  main.rate = PassRate::PerSample;
   main.encode = encodeMain;
   main.bundles = true;
   p.append(main);
+
+  /* Stage 5: the running sum of the samples' radiance, when there is more than one. */
+  PassDesc average;
+  average.name = "average";
+  average.rate = PassRate::PerSample;
+  average.uses = {{"radiance", UseKind::Needs},
+                  {"radiance_sum_0", UseKind::Makes},
+                  {"radiance_sum_1", UseKind::Makes}};
+  average.on = accumulated;
+  average.encode = encodeAverage;
+  p.append(average);
 
   /* Stage 3b: outlines and cavity as a factor the tone map multiplies by (passes/lines.cc). */
   PassDesc linesPass;
@@ -189,14 +240,28 @@ Vector<PassDesc> Renderer::framePasses()
                     {"face", UseKind::Reads},
                     {"factor", UseKind::Makes}};
   linesPass.on = lines;
+  linesPass.rate = PassRate::PerSample;
   linesPass.encode = encodeLines;
   p.append(linesPass);
 
+  /* Stage 5: the same for the lines' factor. */
+  PassDesc averageLines;
+  averageLines.name = "average_lines";
+  averageLines.rate = PassRate::PerSample;
+  averageLines.uses = {{"factor", UseKind::Needs}, {"factor_sum_0", UseKind::Makes}, {"factor_sum_1", UseKind::Makes}};
+  averageLines.on = linesAccumulated;
+  averageLines.encode = encodeAverageLines;
+  p.append(averageLines);
+
   PassDesc toneMap;
   toneMap.name = "tone_map";
-  toneMap.uses = {{"radiance", UseKind::Needs},
+  toneMap.uses = {{"radiance", UseKind::Needs, single},
+                  {"radiance_sum_0", UseKind::Needs, accumulated},
+                  {"radiance_sum_1", UseKind::Needs, accumulated},
                   {"back_mask", UseKind::Needs, backFaces},
-                  {"factor", UseKind::Needs, lines},
+                  {"factor", UseKind::Needs, linesSingle},
+                  {"factor_sum_0", UseKind::Needs, linesAccumulated},
+                  {"factor_sum_1", UseKind::Needs, linesAccumulated},
                   {"tone_mapped", UseKind::Makes},
                   {"display_soft", UseKind::Makes, sharpen},
                   {"display", UseKind::Makes, noSharpen}};
@@ -214,12 +279,24 @@ Vector<PassDesc> Renderer::framePasses()
   return p;
 }
 
-Vector<const char *> Renderer::outputNames(const OutputSet &o)
+const char *Renderer::sumTarget(const char *name, uint32_t sample)
+{
+  const bool radiance = strcmp(name, "radiance") == 0;
+  if (sample % 2 == 0) {
+    return radiance ? "radiance_sum_0" : "factor_sum_0";
+  }
+  return radiance ? "radiance_sum_1" : "factor_sum_1";
+}
+
+Vector<const char *> Renderer::outputNames(const OutputSet &o, uint32_t accumulate)
 {
   Vector<const char *> names;
+  /* With one sample there is no sum; render() refuses to be asked for it. */
+  const char *sum = sumTarget("radiance", accumulate - 1);
   const std::pair<bool, const char *> all[] = {
       {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"},
-      {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}, {o.factor, "factor"}};
+      {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}, {o.factor, "factor"}, {o.radiance, "radiance"},
+      {o.radianceSum && accumulate > 1, sum}};
   for (const auto &[asked, name] : all) {
     if (asked) {
       names.append(name);

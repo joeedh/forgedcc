@@ -55,6 +55,7 @@
 #include "forgedcc/render/ibl.h"
 #include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/lights/cube_shadow.h"
+#include "forgedcc/render/lights/samples.h"
 #include "forgedcc/render/pipeline/pass.h"
 #include "forgedcc/render/pipeline/records.h"
 #include "forgedcc/render/pipeline/targets.h"
@@ -86,6 +87,10 @@ struct OutputSet {
   /** `depth32float`: the sun's shadow map, shadowMapSize texels square, when the frame drew one (stage 4a; for the
    * tests and forgedcc_render_dump). */
   bool sunMap = false;
+  /** `rgba16float`: the main pass's radiance before the tone map; sample 0's when accumulating (stage 5). */
+  bool radiance = false;
+  /** `rgba32float`: the sum of the samples' radiance, to divide by the samples; needs accumulate above 1 (stage 5). */
+  bool radianceSum = false;
 };
 
 /** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
@@ -131,8 +136,18 @@ struct FrameSettings {
   /** Multiplies the radiance before the tone map. */
   float exposure = 1.0f;
   ToneMap toneMap = ToneMap::Aces;
-  /** Samples a pixel in the main pass: 1 or 4. The prepass always has one (`r32uint` can't be multisampled). */
+  /** Samples a pixel in the main pass: 1 or 4. The prepass always has one (`r32uint` can't be multisampled). With
+   * accumulate above 1 the main pass has one, whatever this says. */
   uint32_t samples = 4;
+  /**
+   * Samples averaged into the picture (stage 5): from 1 to kMaxAccumulate (lights/samples.h). Each moves the picture
+   * by less than a pixel and turns AO's directions, and the average of their radiance, and of the lines' factor, is
+   * tone-mapped. It replaces `samples`. Ids, depth, normals and the other data outputs are sample 0's, the same for
+   * any value. 1 is the ordinary frame.
+   */
+  uint32_t accumulate = 1;
+  /** The number of the first sample drawn: tests draw one sample alone with accumulate 1 and this. */
+  uint32_t firstSample = 0;
   /** How long to wait for pipelines still being made: a still image must be complete. */
   double pipelineWaitSeconds = 30.0;
   /** The sun's shadow map is this many texels square. */
@@ -184,6 +199,8 @@ struct RendererTuning {
    * plan's fallback, a slope bias, is on. */
   int32_t cubeDepthBias = 0;
   float cubeSlopeBias = -1.5f;
+  /** An accumulated call that takes longer than this carries a warning (stage 5; provisional). */
+  double slowCallSeconds = 10.0;
 };
 
 /** One row of the id table: an id in the id output, and the object it belongs to. */
@@ -254,6 +271,9 @@ struct FrameOutputs {
   gpu::Readback factor;
   /** `depth32float`: the sun's shadow map, when asked for and drawn. */
   gpu::Readback sunMap;
+  /** `rgba16float`: the radiance, sample 0's when accumulating; and `rgba32float`, the sum of the samples' (stage 5). */
+  gpu::Readback radiance;
+  gpu::Readback radianceSum;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
@@ -267,6 +287,8 @@ struct FrameOutputs {
   litestl::util::Vector<litestl::util::string> problems;
   /** The AO radius used, in scene units; 0 with AO off. */
   float aoRadius = 0.0f;
+  /** The samples averaged into the picture (FrameSettings::accumulate; stage 5). */
+  uint32_t samples = 1;
 };
 
 class Renderer {
@@ -296,9 +318,11 @@ public:
   /** The frame's passes and targets, in order (passes/frame.cc). No GPU is needed for them. */
   static litestl::util::Vector<pipeline::PassDesc> framePasses();
   static litestl::util::Vector<pipeline::TargetDesc> frameTargets();
-  /** The targets an OutputSet can read back, by name: "tone_mapped", "display", "depth", "normal", "id",
-   * "back_mask", "ao". */
-  static litestl::util::Vector<const char *> outputNames(const OutputSet &outputs);
+  /** The targets an OutputSet can read back, by name ("tone_mapped", "display", "depth" and so on), in a frame of
+   * @p accumulate samples. */
+  static litestl::util::Vector<const char *> outputNames(const OutputSet &outputs, uint32_t accumulate = 1);
+  /** The running sum of "radiance" or "factor" that sample @p sample writes (passes/average.cc; stage 5). */
+  static const char *sumTarget(const char *name, uint32_t sample);
 
   /** The environment's cubes and harmonics, as the last frame made them. */
   const EnvironmentLighting &environment() const
@@ -325,6 +349,9 @@ private:
   int pipelineFor(const ProgramKey &key);
   coredcc::Status pipelinesReady(double seconds);
   coredcc::Status makeShadowMap(uint32_t size);
+  /** The samples' submits, the copies of the outputs and their readbacks (stage 5). */
+  coredcc::Status submitSamples(pipeline::FrameContext &context, const FrameSettings &settings, bool sunShadow);
+  static coredcc::Status checkAccumulate(const FrameSettings &settings);
   /** Group 0 for the camera's passes, with the current shadow map and cubes. */
   coredcc::Status makeViewGroups();
   /* The passes (passes/). */
@@ -339,6 +366,12 @@ private:
   static void encodeAoBlur(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeLines(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeSharpen(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  /* The running sums of an accumulated frame (passes/average.cc, stage 5): their layout, module and pipelines. */
+  static void encodeAverage(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeAverageLines(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeAnyAverage(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool lines);
+  coredcc::Status initAverage();
+  void addAveragePipelines();
   /* Lines and sharpening (passes/lines.cc): their layouts, modules and stand-ins; their pipelines; their settings'
    * check; their uniform. */
   coredcc::Status initLines();
@@ -403,6 +436,10 @@ private:
   int aoPipeline_ = -1, aoBlurPipeline_ = -1;
   int linesPipeline_ = -1, postLinesPipeline_ = -1, sharpenPipeline_ = -1;
   gpu::FixedLayout linesLayout_, postLinesLayout_, sharpenLayout_;
+  /* Stage 5: [radiance, factor][sample 0, the others]. */
+  gpu::FixedLayout averageLayout_;
+  WGPUShaderModule averageModule_ = nullptr;
+  int averagePipelines_[2][2] = {{-1, -1}, {-1, -1}};
   /* The casters (stage 4a): group 0 the map's matrix, group 1 the cache's object group, made with mainLayout_'s
    * group 2, which is equal to it. */
   gpu::FixedLayout castLayout_;
@@ -459,7 +496,9 @@ private:
   uint32_t sessionModules_ = 0, sessions_ = 0, modulesMade_ = 0;
   /* Bumped whenever the view's bind groups are made again: bundles bind them. */
   uint64_t viewGeneration_ = 0;
-  pipeline::UniformRecord view_, post_;
+  /* The view's record a sample (stage 5), copied into its small buffer before each sample's passes. */
+  pipeline::UniformRecords view_;
+  pipeline::UniformRecord post_;
   EnvironmentLighting environment_;
   WGPUShaderModule meshModule_ = nullptr, postModule_ = nullptr, postMarkedModule_ = nullptr, iblModule_ = nullptr;
   WGPUShaderModule aoModule_ = nullptr, aoBlurModule_ = nullptr;

@@ -22,5 +22,9 @@ constexpr WGPUTextureFormat kFactorFormat = WGPUTextureFormat_R16Float;
 constexpr WGPUTextureFormat kMaskFormat = WGPUTextureFormat_R8Uint;
 /** AO and the linear depth it belongs to, at half size (stage 3a). */
 constexpr WGPUTextureFormat kAoFormat = WGPUTextureFormat_RG32Float;
+/* Stage 5: the running sums of an accumulated frame's radiance and lines' factor. A half-float sum would lose small
+ * steps after a few hundred samples; blending into these formats is optional, so two textures take turns. */
+constexpr WGPUTextureFormat kSumFormat = WGPUTextureFormat_RGBA32Float;
+constexpr WGPUTextureFormat kFactorSumFormat = WGPUTextureFormat_R32Float;
 
 } // namespace forgedcc::render
