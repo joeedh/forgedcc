@@ -20,6 +20,8 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 /* The brightest a light with a size is drawn: one whose size is next to nothing would overflow a float. */
 constexpr double kMostRadiance = 1e30;
+/* A light smaller than a micron across is drawn as one of a micron, in metres: its area would leave a float. */
+constexpr double kLeastSize = 1e-6;
 
 string text(const char *format, const char *a, const char *b = "")
 {
@@ -77,7 +79,6 @@ bool shapeOf(const renderkit::Light &l, const double *m, PointLight *p, const ch
   if (area) {
     const bool disc = renderkit::AreaShape(l.shape) == renderkit::AreaShape::Disc;
     const double w = l.width, h = disc ? l.width : l.height;
-    size = renderkit::lightArea(l);
     if (!(w > 0.0 && std::isfinite(w))) {
       *why = "An area light needs a width above 0. Use a point light for a light without a size.";
       return false;
@@ -86,14 +87,16 @@ bool shapeOf(const renderkit::Light &l, const double *m, PointLight *p, const ch
       *why = "An area light needs a height above 0. Use a point light for a light without a size.";
       return false;
     }
+    const double x = std::fmax(w, kLeastSize), y = std::fmax(h, kLeastSize);
+    size = disc ? kPi * 0.25 * x * x : x * y;
     p->shape = disc ? LightShape::Disc : LightShape::Rectangle;
-    p->right = toFloat(f.x * (0.5 * w));
-    p->up = toFloat(f.y * (0.5 * h));
+    p->right = toFloat(f.x * (0.5 * x));
+    p->up = toFloat(f.y * (0.5 * y));
   }
   else if (l.radius > 0.0f && std::isfinite(l.radius)) {
     p->shape = LightShape::Sphere;
-    p->radius = l.radius;
-    size = kPi * double(l.radius) * double(l.radius);
+    p->radius = float(std::fmax(double(l.radius), 0.5 * kLeastSize));
+    size = kPi * double(p->radius) * double(p->radius);
   }
   if (spot) {
     const double angle = std::isfinite(l.spotAngle) ? double(l.spotAngle) : 0.8;

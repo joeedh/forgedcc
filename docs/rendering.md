@@ -137,18 +137,43 @@ camera was framed, set by `lookFrom`, or the scene's.
   | Kind | Member | Unit | Default |
   |---|---|---|---|
   | sun | `illuminance` | lux | 100,000 (direct sunlight) |
-  | point | `luminousIntensity` | candela | 1,000 (a 100 W bulb is about 140) |
+  | point, spot | `luminousIntensity` | candela | 1,000 (a 100 W bulb is about 140) |
+  | area | `luminousIntensity`, or `luminance` with `brightnessIn` nits | candela, or nits | 1,000 cd |
   | environment | `luminance` | nits (cd/m²) | 5,000 (a clear sky) |
 
   Changing a light's `kind` keeps all three, so a sun turned into a point light and back keeps its lux.
+- **At most 16** point, area and spot lights together are drawn; a warning names each light left out.
 - **`intensity` still works** for reading and writing: `lights["Sun"].intensity` is the member for the light's kind.
   Undo puts back all three members. The catalog and the property window don't show it; use the members.
 - **Files saved before** (light payload version 1) had one `intensity`; it is read into the member for the light's
-  kind, and the picture is the same. Saved again, a file is version 2, which an older forgedcc keeps as a placeholder
-  and doesn't draw.
+  kind, and the picture is the same. Version 2 files, from before lights had sizes, draw the same picture too.
+  Saved again, a file is version 3, which an older forgedcc keeps as a placeholder and doesn't draw.
+
+## Area lights and spots
+- **An area light** (`kind` area) is a panel: `shape` rectangle, of `width` by `height`, or disc, with `width` as its
+  diameter. It shines from one side, along its object's −z, as a sun and a spot do. A new one is 1 m square and shines
+  down.
+- **Candela or nits:** `brightnessIn` says which member counts.
+  - In candela (the default), `luminousIntensity` is the light straight ahead of the panel, seen from far away. A larger
+    panel gives the same light, softer.
+  - In nits, `luminance` is how bright the panel's surface is. A larger panel gives more light.
+  - Changing `brightnessIn` converts by the panel's area, so the picture stays the same. Undo puts back the exact values.
+- **`radius`** makes a point light a sphere. Its candela stay, so only the highlights and the light nearby change.
+- **A spot** shines in a cone: `spotAngle` is the whole angle from edge to edge (0.8 radians, 46°), and `spotBlend` the
+  share of it, from the edge inwards, where the light fades (0.15; 0 is a sharp edge). `radius` works for it too.
+- **Lengths are in metres** for a script, whatever unit the scene shows.
+- **The object's scale changes neither size nor direction,** except that mirroring it along z turns the light round.
+- **What the picture shows:** the light on surfaces and the light's reflection in them. The panel or sphere itself isn't
+  drawn: put an object with an emissive material there to see one, and leave it out of the shadows.
+- **Highlights are approximate.** Diffuse light is within 0.3% of the exact value seen from above and within 7% at
+  grazing angles. A highlight keeps its shape best on smooth surfaces. On rough ones, single points at grazing angles are
+  off by up to about a third of a full highlight.
+- **No size:** a panel without a width or height is left out with the warning "An area light needs a width above 0. Use
+  a point light for a light without a size."
+- **`angle`,** a sun's width in the sky, is kept for the soft shadows to come; nothing draws it yet.
 
 ## Shadows
-- **Which lights cast:** the scene's sun and each of its point lights (up to 16), while the light's `castShadows` is
+- **Which lights cast:** the scene's sun and each of its point, area and spot lights (up to 16), while the light's `castShadows` is
   on, which is the default. The settings' sun casts while `sunShadowed` is on; the settings have no point lights.
 - **Older scenes with point lights look different** from stage 4b of the renderer's pipeline on: their point lights
   cast shadows now. A saved light keeps its `castShadows`, so one switched off stays off.
@@ -157,7 +182,7 @@ camera was framed, set by `lookFrom`, or the scene's.
   as the attachment `render.ObjectShadows`, copied with it and saved.
 - **A point light's cube** is fitted to the objects that cast: when the light stands well outside them, its faces'
   texels are spent on them, so a small part far away still gets sharp shadows. A light among them (a room's lamp)
-  gets a plain cube. `pointShadowSize` sets its faces' size. At 2048 a light's cube takes 16 times the memory of one
+  gets a plain cube. A spot's cube follows its cone when that is narrower. `pointShadowSize` sets its faces' size. At 2048 a light's cube takes 16 times the memory of one
   at 512: 100 MB against 6 MB.
 - **The warning** "The shadows of 'Lamp' are too coarse for small parts. Raise pointShadowSize to 2048, or move the
   light closer." comes when a texel is over a fiftieth of the smallest object in view, for at most 3 lights. The limit
@@ -172,8 +197,8 @@ camera was framed, set by `lookFrom`, or the scene's.
   are within about 0.015 of their true coverage on average and 0.05 at worst; a single sample is off by 0.2 on average.
 - **Data are sample 0's:** ids, depth, normals, faces, the back faces marked and AO's output are the same bytes for any
   `accumulate`, and `positionAt` and `faceAt` agree with a single frame.
-- **Shadows don't soften yet.** Lights have no size until a later stage, so their shadow maps are drawn once, in sample
-  0, and every sample uses them.
+- **Shadows don't soften yet,** not even those of lights with a size: they are cast from the light's centre. The shadow
+  maps are drawn once, in sample 0, and every sample uses them.
 - **The same bytes:** the samples follow fixed sequences, with no clock, so a document and its settings give the same
   picture in another process on the same adapter.
 - **How long:** a sample costs about half a single frame, since it has no multisampling. Measured at 512² with 100

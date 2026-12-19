@@ -2,7 +2,7 @@
  * bare Runtime with only the kit `render`:
  * - light_v1: tests/data/renderkit_lights_v1.coredcc, saved with payload version 1, loads with each light's value in
  *   the member for its kind and nothing left over. Saved again and loaded, it is the same. An `intensity` in a
- *   version 2 file stays unread.
+ *   later version's file stays unread.
  * - light_alias: `intensity` read, written, undone and redone for each kind and across a change of kind; undo puts
  *   all three members back even when the kind changed without undo in between. A watcher of `intensity` hears a
  *   write of the kind's member and its undo, and the other way round. A value out of range is clamped or refused
@@ -153,17 +153,17 @@ void testLightV1()
   }
   checkV1(*first, "version 1");
 
-  /* Saved again (version 2) and loaded: the same, and saving that gives the same bytes. */
+  /* Saved again (the version now) and loaded: the same, and saving that gives the same bytes. */
   const litestl::util::Vector<uint8_t> again = saved(*first);
-  std::unique_ptr<Bare> second = loaded(std::span<const uint8_t>(again.data(), size_t(again.size())), "version 2");
+  std::unique_ptr<Bare> second = loaded(std::span<const uint8_t>(again.data(), size_t(again.size())), "saved again");
   if (!second) {
     return;
   }
-  checkV1(*second, "version 2");
+  checkV1(*second, "saved again");
   const litestl::util::Vector<uint8_t> third = saved(*second);
   CHECK(third.size() == again.size() && memcmp(third.data(), again.data(), size_t(again.size())) == 0);
 
-  /* An `intensity` that a version 2 file holds (a later build's, say) isn't version 1's: it stays unread. */
+  /* An `intensity` that a file of a later version holds (a later build's, say) isn't version 1's: it stays unread. */
   renderkit::Light *sun = lightNamed(*second, "Sun");
   if (!sun) {
     return;
@@ -174,7 +174,7 @@ void testLightV1()
   sun->unread.append(std::move(stray));
   const litestl::util::Vector<uint8_t> withStray = saved(*second);
   std::unique_ptr<Bare> fourth =
-      loaded(std::span<const uint8_t>(withStray.data(), size_t(withStray.size())), "version 2 with an intensity");
+      loaded(std::span<const uint8_t>(withStray.data(), size_t(withStray.size())), "saved again with an intensity");
   const renderkit::Light *back = fourth ? lightNamed(*fourth, "Sun") : nullptr;
   if (back) {
     printf("the stray intensity: illuminance %g, %d unread ('%s')\n", back->illuminance, int(back->unread.size()),

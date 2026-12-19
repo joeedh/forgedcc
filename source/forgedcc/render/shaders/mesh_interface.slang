@@ -70,8 +70,9 @@ public VertexOut transformVertex(VertexIn i, uint instance)
 }
 
 // The program versions, each with what the ones before it draw. The plain one has no AO and no shadows but the sun's;
-// the full one has both; the sized one has lights with a size or a cone too (stage 6b). The version is a specialization constant, set when a pipeline is made
-// (render/pipeline/pipelines.cc), so a version's code holds nothing of a later one's.
+// the full one has both; the sized one has lights with a size or a cone too (stage 6b). The version is a
+// specialization constant, set when a pipeline is made (render/pipeline/pipelines.cc), so a version's code holds
+// nothing of a later one's.
 public static const int kPlain = 0;
 public static const int kFull = 1;
 public static const int kSized = 2;
