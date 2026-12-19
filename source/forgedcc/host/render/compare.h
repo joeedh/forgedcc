@@ -1,0 +1,71 @@
+#pragma once
+
+/** \file
+ * forgedcc::compareRenders (stage 3c of docs/plans/2026-12-17-renderer-pipeline-implementation.md): what changed
+ * between two renders of one camera, on the CPU, from what the two results hold.
+ *
+ * - **A pixel changed** when its object or its face is another one by name (not by number), its depth moved by more
+ *   than 1 part in 100,000, or its normal by more than 0.001 in some component. A face triangulated another way
+ *   moves the depth by about 3 parts in a million, so it is the same.
+ * - **A pixel only shaded** has none of those changes, but another color in the picture. Moving an object refits the
+ *   sun's shadow map, so such pixels can be anywhere; they are counted apart.
+ * - **Both results need** ids and depth; faces, normals and the picture are compared when both have them, and one
+ *   result with them and the other without is an error naming the setting.
+ * - **The camera must be the same,** to the bit: set the second render's with useCameraOf(first). Sheets are refused.
+ */
+
+#include "forgedcc/host/render/result.h"
+
+#include "coredcc/base/status.h"
+
+#include "litestl/binding/binding.h"
+#include "litestl/util/string.h"
+#include "litestl/util/vector.h"
+
+namespace forgedcc {
+
+/** What changed from one render to another (compareRenders). A failed comparison has only its status. */
+struct RenderDifference {
+  coredcc::Status status;
+  /** No pixel's object, face, depth or normal changed. Shaded pixels don't count. */
+  bool same = false;
+  /** The pixels whose object, face, depth or normal changed. */
+  int32_t changedPixels = 0;
+  /** Their bounds in pixels from the top left, inclusive; all −1 when none changed. */
+  int32_t left = -1;
+  int32_t top = -1;
+  int32_t right = -1;
+  int32_t bottom = -1;
+  /** The pixels where only the picture's color changed; 0 when the results have no picture. */
+  int32_t shadedPixels = 0;
+
+  /** The objects at the changed pixels, in either render, as pointer text, sorted. */
+  litestl::util::Vector<litestl::util::string> objects() const
+  {
+    return objectList;
+  }
+  /** The faces at the changed pixels, in either render, as faceAt gives them, sorted; empty without faces. */
+  litestl::util::Vector<litestl::util::string> faces() const
+  {
+    return faceList;
+  }
+  /** Writes a PNG: the later picture in grey, changed pixels in orange, pixels only shaded in blue. It needs the
+   * pictures. */
+  coredcc::Status writePicture(const litestl::util::string &path) const;
+
+  /* Not for scripts: the lists, and what writePicture draws (the later picture, and 0 / 1 changed / 2 shaded a
+   * pixel). */
+  litestl::util::Vector<litestl::util::string> objectList;
+  litestl::util::Vector<litestl::util::string> faceList;
+  int32_t width = 0;
+  int32_t height = 0;
+  litestl::util::Vector<uint32_t> picture;
+  litestl::util::Vector<uint8_t> kinds;
+
+  static const litestl::binding::types::Struct<RenderDifference> *defineBindings();
+};
+
+/** What changed from @p before to @p after: both rendered with one camera, neither a sheet. */
+RenderDifference compareRenders(const RenderResult &before, const RenderResult &after);
+
+} // namespace forgedcc

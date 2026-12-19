@@ -17,6 +17,7 @@
  * - camera_again: a framed render, then one with useCameraOf, are byte-identical; the same with a scene camera of
  *   EV100 9 and the scene's light (stage 2a).
  * - faces, preset: test_scene_inspect.cc (stage 3b).
+ * - compare_moved, compare_same, compare_triangulation, compare_refused: test_scene_compare.cc (stage 3c).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -558,6 +559,21 @@ int main(int argc, char **argv)
   }
   else if (strcmp(which, "faces") == 0) {
     sceneTests::testFaces();
+  }
+  else if (strcmp(which, "compare_moved") == 0) {
+    sceneTests::testCompareMoved();
+  }
+  else if (strcmp(which, "compare_same") == 0) {
+    sceneTests::testCompareSame();
+  }
+  else if (strcmp(which, "compare_triangulation") == 0) {
+    sceneTests::testCompareTriangulation();
+  }
+  else if (strcmp(which, "compare_tolerance") == 0) {
+    sceneTests::testCompareTolerance();
+  }
+  else if (strcmp(which, "compare_refused") == 0) {
+    sceneTests::testCompareRefused();
   }
   else if (strcmp(which, "preset") == 0) {
     sceneTests::testPreset();
