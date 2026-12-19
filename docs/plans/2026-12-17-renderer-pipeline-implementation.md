@@ -2065,6 +2065,8 @@ Built on branch `renderer-6b`, on master 5808099.
     table's 0.000 is the fit's alone, without the table's rounding and interpolation.
   - **The object's scale changes neither a light's size nor its direction,** except that mirroring along z turns it round, as
     it does a sun. The kit can't see the object, so scaling the size would have made `brightnessIn` change the picture.
+    The owner confirmed this (2026-12-19), and that the panel or sphere itself isn't drawn, only its light and
+    reflections.
   - A light smaller than a micron is drawn as one of a micron. By its candela it is the same light; its area would have
     left a float.
 - **Measured against the tolerances** (worst of both adapters):
@@ -2112,6 +2114,7 @@ Built on branch `renderer-6b`, on master 5808099.
     lights have too.
   - **This machine was about 2.3 times faster than on stage 4b's day,** when the same frame without lights took 46 ms and 16
     point lights 542. At that day's speed 16 rectangles would take about 550 ms, over the limit.
+  - **The owner accepted WARP's time as it is (2026-12-19),** at either speed.
   - No light was timed in 12 further rounds, since the first 4 left a doubt (19.4 ms before, 20.4 after).
   - The load was 8 to 100%; two single rounds (a sphere's at 361 ms and a spot's at 1,547) were hit by it, and the
     medians leave them out.
