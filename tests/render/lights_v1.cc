@@ -83,21 +83,38 @@ Status addLights(Context &ctx, bool memberNames)
   return set(ctx, "Studio", "image", PropValue::ofString("studio.hdr"));
 }
 
+Status setUnusedMembers(Context &ctx)
+{
+  static const char *const members[] = {"illuminance", "luminousIntensity", "luminance"};
+  /* Which of them each light of kNames uses. */
+  static const int used[] = {0, 1, 1, 2, 2};
+  for (int i = 0; i < 5; i++) {
+    for (int m = 0; m < 3; m++) {
+      if (m != used[i]) {
+        CDCC_TRY(set(ctx, kNames[i], members[m], PropValue::ofFloat(100.0 * (m + 1) + i + 1)));
+      }
+    }
+  }
+  return Status();
+}
+
 litestl::util::string describe(Context &ctx)
 {
   static const char *const kinds[] = {"sun", "point", "environment"};
   litestl::util::string text;
   for (const char *name : kNames) {
     const renderkit::Light *l = renderkit::lightOf(*ctx.library(), named(ctx, renderkit::kLightType, name));
-    char line[256];
+    char line[320];
     if (l == nullptr) {
       snprintf(line, sizeof(line), "%s: missing\n", name);
     }
     else {
       const char *kind = l->kind >= 0 && l->kind < 3 ? kinds[l->kind] : "?";
-      snprintf(line, sizeof(line), "%s: kind %s, color (%.9g, %.9g, %.9g), intensity %.9g, castShadows %s, image '%s'\n",
-               name, kind, l->color[0], l->color[1], l->color[2], renderkit::lightIntensity(*l), l->castShadows ? "true" : "false",
-               l->image.c_str());
+      snprintf(line, sizeof(line),
+               "%s: kind %s, color (%.9g, %.9g, %.9g), illuminance %.9g, luminousIntensity %.9g, luminance %.9g, "
+               "castShadows %s, image '%s'\n",
+               name, kind, l->color[0], l->color[1], l->color[2], l->illuminance, l->luminousIntensity, l->luminance,
+               l->castShadows ? "true" : "false", l->image.c_str());
     }
     text += line;
   }

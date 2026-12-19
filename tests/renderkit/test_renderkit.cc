@@ -6,10 +6,11 @@
  * Cases: kit, material, discard, save, assign, object_shadows, duplicate, light, light_v1 and light_alias
  * (test_light_units.cc), camera, network, nodes, newNetwork. Exits 0 on success, 1 on a failure.
  *
- *   forgedcc_renderkit_tests write_v1 <file>
+ *   forgedcc_renderkit_tests write_lights <file>
  *
- * wrote tests/data/renderkit_lights_v1.coredcc, once, before the light block changed (stage 6a of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md): the lights of tests/render/lights_v1.h alone. */
+ * wrote tests/data/renderkit_lights_v2.coredcc, once, before the light block changed (stage 6b of
+ * docs/plans/2026-12-17-renderer-pipeline-implementation.md): the lights of tests/render/lights_v1.h alone, with
+ * their unused members set too. An earlier build of this mode wrote renderkit_lights_v1.coredcc before stage 6a. */
 #include "../render/lights_v1.h"
 #include "bare.h"
 #include "light_units.h"
@@ -559,13 +560,14 @@ void testCamera()
 int main(int argc, char **argv)
 {
   const char *which = argc > 1 ? argv[1] : "";
-  if (strcmp(which, "write_v1") == 0 && argc > 2) {
+  if (strcmp(which, "write_lights") == 0 && argc > 2) {
     {
       Bare b;
-      if (!checkOk(lights_v1::addLights(b.ctx), "the lights") ||
+      if (!checkOk(lights_v1::addLights(b.ctx, true), "the lights") ||
+          !checkOk(lights_v1::setUnusedMembers(b.ctx), "their unused members") ||
           !checkOk(lights_v1::save(b.ctx, argv[2],
-                                   "renderkit_lights_v1.coredcc: written by forgedcc_renderkit_tests write_v1 on "
-                                   "2026-12-17, before stage 6a, in a bare Runtime with only the kit `render`. Lights: "
+                                   "renderkit_lights_v2.coredcc: written by forgedcc_renderkit_tests write_lights on "
+                                   "2026-12-19, before stage 6b, in a bare Runtime with only the kit `render`. Lights: "
                                    "Sun at (3, -4, 6) looking at the origin, Bulb at (1.5, -2, 2.5), Lamp at (-2, 1, "
                                    "2), Sky and Studio at the origin."),
                    "saving"))
