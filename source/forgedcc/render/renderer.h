@@ -77,6 +77,9 @@ struct OutputSet {
   bool face = false;
   /** `r16float`: what the pass `lines` multiplies the picture by (stage 3b); needs outline.on or cavity.on. */
   bool factor = false;
+  /** `depth32float`: the sun's shadow map, shadowMapSize texels square, when the frame drew one (stage 4a; for the
+   * tests and forgedcc_render_dump). */
+  bool sunMap = false;
 };
 
 /** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
@@ -228,6 +231,8 @@ struct FrameOutputs {
   gpu::Readback face;
   /** `r16float`: the lines' factor, when asked for. */
   gpu::Readback factor;
+  /** `depth32float`: the sun's shadow map, when asked for and drawn. */
+  gpu::Readback sunMap;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */

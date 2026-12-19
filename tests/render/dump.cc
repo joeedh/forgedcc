@@ -9,7 +9,7 @@
  * - 8 render worlds: the render tests' scene (scene.h) with the sun shadowed or not, 4 samples or 1, and the fixed
  *   material or a material program that mixes two surfaces across each object. Files `world<k>_<output>.bin`, the
  *   readback's bytes, and `world<k>_display.png` to look at; k's bits are shadowed (1), one sample (2) and the
- *   program (4).
+ *   program (4). The shadowed worlds also write `world<k>_sun_map.bin`, the sun's shadow map (stage 4a).
  * - two documents through forgedcc::render, as its output files: `scene_*`, tests/data/scene_lights_v1.coredcc
  *   (UberTopo boxes under the kit `render`'s lights, seen by its camera), and `network_*`, two boxes, one shaded by
  *   a shading network, under the settings' lights.
@@ -123,7 +123,7 @@ bool writeWorlds(const fs::path &dir, bool hardware)
       FrameSettings fs;
       fs.width = fs.height = 512;
       fs.samples = (k & 2) ? 1 : 4;
-      fs.outputs.depth = fs.outputs.normal = fs.outputs.id = true;
+      fs.outputs.depth = fs.outputs.normal = fs.outputs.id = fs.outputs.sunMap = true;
       if (k & 4) {
         for (int o = 0; o < int(w.objects.size()); o++) {
           RenderMaterial &m = w.objects[o].material;
@@ -150,6 +150,15 @@ bool writeWorlds(const fs::path &dir, bool hardware)
       const std::pair<const char *, const gpu::Readback *> outputs[] = {
           {"tone_mapped", &out.toneMapped}, {"display", &out.display}, {"depth", &out.depth},
           {"normal", &out.normal},          {"id", &out.id}};
+      if (w.lights.sun.shadowed) {
+        char file[64];
+        snprintf(file, sizeof(file), "world%d_sun_map.bin", k);
+        const bool whole = out.sunMap.data.size() == size_t(fs.shadowMapSize) * fs.shadowMapSize * 4;
+        if (!whole) {
+          printf("world %d: the sun's map has %d bytes\n", k, int(out.sunMap.data.size()));
+        }
+        ok = whole && writeFile(dir / file, out.sunMap.data.data(), size_t(out.sunMap.data.size())) && ok;
+      }
       for (const auto &[name, b] : outputs) {
         char file[64];
         snprintf(file, sizeof(file), "world%d_%s.bin", k, name);
