@@ -1886,10 +1886,12 @@ experiment can tell, and names its row in "Before building".
 7. One set of three highlight targets is enough for several lights at once (6c). It held in a simulation. **Open on the
    GPU:** B10.
 8. The fit holds up to k = 1,000 in floats: the relative positions, M, and the cube's depth. It held in a simulation, but
-   for a few grazing points.
+   for a few grazing points. **Held on the GPU (B7, 2026-12-18):** `cube_far`, at k = 1,000, has no wrong point on
+   either adapter, in metres or millimetres.
 9. 1.5 texels along the normal and half a texel of depth are enough, with the GPU's own rasterizer and no rasterizer bias,
-   on both adapters, for cube faces, seams and grazing light. **Open:** B7. The CPU simulation found it enough
-   away from grazing light. The GPU pictures had an extra bias, so they don't show it.
+   on both adapters, for cube faces, seams and grazing light. **Broke for grazing light (B7, 2026-12-18):** it is
+   enough for faces and seams, but light under about 9° shadows its own surface. The cubes' pipeline has the
+   fallback, a slope bias of −1.5, with which no deep point is wrong down to 0.36°.
 10. A receiver outside the fitted +Z face is never wrongly lit, because no caster stands between it and the light (4b).
 11. The mixed way for soft shadows is as good on the GPU, with half-float targets and the two limits, as in doubles (6c).
     **Open:** B10.

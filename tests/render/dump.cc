@@ -15,7 +15,8 @@
  *   a shading network, under the settings' lights.
  * `compare` says which files of <before> differ from <after>'s, or are missing there, and exits 1 if any do.
  * `groups <png> [warp|hardware]` draws 1,000 boxes and a floor under a shadowed sun, each object colored by the group
- * of casters that holds it (stage 4a), for people to look at.
+ * of casters that holds it (stage 4a), for people to look at. `lights <png> [warp|hardware]` draws 300 boxes on a floor
+ * under 6 colored point lights, each casting shadows through its cube (stage 4b).
  * `save-scene` wrote tests/data/scene_lights_v1.coredcc, once, before the light block changed (stage 6a): three
  * UberTopo boxes, the lights of lights_v1.h, and a camera at (5, -7, 4) looking at (0, 0, 0.5). */
 #include "harness.h"
@@ -37,6 +38,7 @@
 #include "coredcc/props/value.h"
 #include "coredcc/scene/commands.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -407,6 +409,61 @@ bool writeGroups(const char *png, bool hardware)
   return checkOk(output::writeDisplay(png, out.display), png);
 }
 
+/* 300 boxes on a field of 24 by 24 and a floor, under 6 colored point lights that cast shadows, and a dim environment. */
+bool writeLights(const char *png, bool hardware)
+{
+  gpu::Device dev;
+  if (!checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp), "the device")) {
+    return false;
+  }
+  Renderer r(dev);
+  if (!checkOk(r.init(), "the renderer")) {
+    return false;
+  }
+  RenderWorld w;
+  w.meshes.append(render::testing::makePlane(1, 16, 16));
+  w.meshes.append(render::testing::makeBox(2, float3(0.5f, 0.5f, 0.5f)));
+  w.objects.append(rtest::object(1, 1, Mat4d(), float3(0.8f, 0.8f, 0.8f), 0.0f, 0.8f));
+  uint64_t state = 0x9e3779b97f4a7c15ull;
+  auto next = [&state]() {
+    state = state * 6364136223846793005ull + 1442695040888963407ull;
+    return double(state >> 11) / double(1ull << 53);
+  };
+  for (uint32_t i = 0; i < 300; i++) {
+    const double x = -12 + 24 * next(), y = -12 + 24 * next(), size = 0.3 + 0.9 * next();
+    w.objects.append(rtest::object(10 + i, 2,
+                                   Mat4d::translation(double3(x, y, 0.5 * size)) *
+                                       Mat4d::scaling(double3(size, size, size * (1.0 + 2.0 * next()))),
+                                   float3(0.7f, 0.7f, 0.7f), 0.0f, 0.6f));
+  }
+  const float3 colors[] = {{1.0f, 0.45f, 0.3f}, {0.35f, 0.6f, 1.0f}, {0.5f, 1.0f, 0.45f},
+                           {1.0f, 0.85f, 0.4f}, {0.85f, 0.45f, 1.0f}, {0.4f, 1.0f, 0.95f}};
+  for (int i = 0; i < 6; i++) {
+    PointLight p;
+    const double a = 2.0 * 3.14159265358979 * i / 6.0;
+    p.position = double3(7.0 * std::cos(a), 7.0 * std::sin(a), 2.0 + 0.4 * i);
+    p.color = colors[i];
+    p.intensity = 25.0f;
+    p.shadowed = true;
+    w.lights.points.append(p);
+  }
+  w.camera.world = lookAt(double3(14, -22, 17), double3(0, 0, 0), double3(0, 0, 1));
+  w.camera.fovY = 0.8;
+  w.lights.sun.intensity = 0.0f;
+  w.lights.environment.color = float3(0.02f, 0.025f, 0.035f);
+  FrameSettings fs;
+  fs.width = 1024;
+  fs.height = 768;
+  RenderCache cache(dev);
+  FrameOutputs out;
+  if (!checkOk(r.render(cache, w, fs, &out), "the frame")) {
+    return false;
+  }
+  printf("%u shadowed lights, %u casters drawn into %u map(s)\n", out.counts.shadowedLights, out.counts.castersDrawn,
+         out.counts.shadowMaps);
+  return checkOk(output::writeDisplay(png, out.display), png);
+}
+
 int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IONBF, 0);
@@ -421,10 +478,15 @@ int main(int argc, char **argv)
     const bool hardware = argc > 3 && strcmp(argv[3], "hardware") == 0;
     return checkOk(gpu::loadLibraries(), "loading the GPU DLLs") && writeGroups(argv[2], hardware) ? 0 : 1;
   }
+  if (strcmp(mode, "lights") == 0 && argc > 2) {
+    const bool hardware = argc > 3 && strcmp(argv[3], "hardware") == 0;
+    return checkOk(gpu::loadLibraries(), "loading the GPU DLLs") && writeLights(argv[2], hardware) ? 0 : 1;
+  }
   if (strcmp(mode, "write") != 0 || argc < 3) {
     printf("usage: forgedcc_render_dump write <dir> [warp|hardware]\n"
            "       forgedcc_render_dump compare <before> <after>\n"
            "       forgedcc_render_dump groups <png> [warp|hardware]\n"
+           "       forgedcc_render_dump lights <png> [warp|hardware]\n"
            "       forgedcc_render_dump save-scene <file>\n");
     return 1;
   }
