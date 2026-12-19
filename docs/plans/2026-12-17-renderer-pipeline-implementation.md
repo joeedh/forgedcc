@@ -229,8 +229,8 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 | B2 | Experiment 5, with the fifth text (claims 13, 14) | 3a | The row of 3a's table. **Done (2026-12-18): the second row,** a specialization constant. See experiment 5. |
 | B3 | Ids, depths and normals from the prepass with faces, byte for byte against the plain one, on both adapters (claim 26) | 3b | Whether the two share one vertex shader |
 | B4 | The paths of 10,000 faces, timed (claim 21) | `faceAt` in 3b | Whether a result looks up all its faces at once or each when asked |
-| B5 | One pipeline with a bind group made from an equal layout (claim 4) | 4a | One object bind group or two |
-| B6 | The sun's map from today's shader and from `cast.slang`, byte for byte, on both adapters (claim 1) | 4a | Which vertex shader the casters use |
+| B5 | One pipeline with a bind group made from an equal layout (claim 4) | 4a | One object bind group or two. **Done (2026-12-18): one.** Dawn accepts the cache's object group, made with the main layout's group 2, as `castLayout_`'s group 1, on both adapters. See stage 4a's outcome. |
+| B6 | The sun's map from today's shader and from `cast.slang`, byte for byte, on both adapters (claim 1) | 4a | Which vertex shader the casters use. **Done (2026-12-18): `cast.slang`.** The four sun's maps of `forgedcc_render_dump` are byte for byte the same, as are all its pictures. See stage 4a's outcome. |
 | B7 | Experiment 4 again on the GPU: no rasterizer bias, points compared with rays, and light down to 1° above the surface (claims 8, 9) | 4b | The bias rule, and whether the cube's pipeline needs a slope bias of its own |
 | B8 | 64 samples at 4096² on both adapters (claim 28) | 5 | How many samples go into one submit, and how often to wait |
 | B9 | One sized light whose points lie on both sides of d = 1.5 r (claim 6) | 6c | Whether each sample has its own fit, or the light has one |
