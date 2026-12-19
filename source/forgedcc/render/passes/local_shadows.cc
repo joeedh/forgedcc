@@ -107,11 +107,12 @@ Status Renderer::makeCubes(uint32_t size, uint32_t cubes)
   return s;
 }
 
-void Renderer::fitCubes(const RenderWorld &world, RenderCache &cache, const ViewMatrices &v,
-                        const FrameSettings &settings, FrameOutputs *out)
+Status Renderer::fitCubes(const RenderWorld &world, RenderCache &cache, const ViewMatrices &v,
+                          const FrameSettings &settings, FrameOutputs *out)
 {
   out->cubes.clear();
-  cubeFaces_.clear();
+  cubeDraws_.clear();
+  castCubes_ = softCubes_ = 0;
   Bounds3d casters;
   for (const RenderCache::CastGroup &g : cache.castGroups()) {
     if (!g.bounds.empty()) {
@@ -120,36 +121,56 @@ void Renderer::fitCubes(const RenderWorld &world, RenderCache &cache, const View
     }
   }
   const int count = int(world.lights.points.size()) < kMaxPointLights ? int(world.lights.points.size()) : kMaxPointLights;
-  uint32_t cube = 0;
-  for (int i = 0; i < count; i++) {
+  /* Stage 6c: with soft shadows, each sample has its own point on each light with a size, and its own fit there. */
+  const bool soft = mainTargets_ > 1;
+  auto fitAt = [&](int i, uint32_t sample) {
     const PointLight &p = world.lights.points[i];
-    CubeShadow c;
+    CubeDraw d;
+    d.light = i;
+    d.place = lightPlace(p, i, soft ? settings.firstSample + sample : 0);
     if (settings.picture && p.shadowed && p.intensity > 0.0f) {
-      const float3 d = p.direction;
-      c = fitCube(p.position, casters, {double3(d[0], d[1], d[2]), 0.5 * double(p.spotAngle)});
+      const float3 axis = p.direction;
+      const CubeCone cone{double3(axis[0], axis[1], axis[2]), 0.5 * double(p.spotAngle)};
+      d.shadow = fitCube(d.place.position, casters, cone, tuning.fitCubes);
     }
-    out->cubes.append(c);
-    if (!c.valid) {
-      continue;
+    return d;
+  };
+  for (int i = 0; i < count; i++) {
+    CubeDraw d = fitAt(i, 0);
+    out->cubes.append(d.shadow);
+    if (d.shadow.valid) {
+      d.cube = castCubes_++;
+      softCubes_ += soft && world.lights.points[i].soft() ? 1 : 0;
+      cubeDraws_.append(d);
     }
-    for (int face = 0; face < 6; face++) {
-      CubeFace f;
-      f.layer = cube * 6 + uint32_t(face);
-      f.cull.origin = v.origin;
-      f.cull.viewProjection = c.faceViewProjection(face, v.origin);
-      GpuCast cast;
-      storeRows(cast.viewProj, f.cull.viewProjection);
-      out->counts.bytesUploaded += cubeCasts_.set(device_, int(cubeFaces_.size()), &cast);
-      cubeFaces_.append(f);
-    }
-    cube++;
   }
-  out->counts.shadowedLights = cube;
+  for (uint32_t sample = 1; softCubes_ > 0 && sample < settings.accumulate; sample++) {
+    for (uint32_t k = 0; k < castCubes_; k++) {
+      const int light = cubeDraws_[int(k)].light;
+      if (world.lights.points[light].soft()) {
+        CubeDraw d = fitAt(light, sample);
+        d.cube = k;
+        cubeDraws_.append(d);
+      }
+    }
+  }
+  const Status s = cubeCasts_.reserve(device_, 6 * uint32_t(cubeDraws_.size()));
+  if (!s.ok()) {
+    return s;
+  }
+  for (int k = 0; k < int(cubeDraws_.size()); k++) {
+    for (int face = 0; face < 6; face++) {
+      GpuCast cast;
+      storeRows(cast.viewProj, cubeDraws_[k].shadow.faceViewProjection(face, v.origin));
+      out->counts.bytesUploaded += cubeCasts_.set(device_, uint32_t(6 * k + face), &cast);
+    }
+  }
+  out->counts.shadowedLights = castCubes_;
 
   /* "Too coarse": a texel at the smallest caster in view is over a fiftieth of its longest side. */
   Bounds3d smallest;
-  if (cube == 0 || !smallestCaster(world, v, &smallest)) {
-    return;
+  if (castCubes_ == 0 || !smallestCaster(world, v, &smallest)) {
+    return Status();
   }
   const double3 centre = (smallest.min + smallest.max) * 0.5;
   int warned = 0;
@@ -167,28 +188,35 @@ void Renderer::fitCubes(const RenderWorld &world, RenderCache &cache, const View
     out->problems.append(string(text));
     warned++;
   }
+  return Status();
 }
 
 void Renderer::encodeLocalShadows(pipeline::FrameContext &c, WGPUCommandEncoder enc)
 {
   Renderer &r = c.renderer;
-  for (int k = 0; k < int(r.cubeFaces_.size()); k++) {
-    const CubeFace &f = r.cubeFaces_[k];
-    r.cubeCasts_.copyTo(enc, k);
-    WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
-    depth.view = r.cubeFaceViews_[f.layer];
-    depth.depthLoadOp = WGPULoadOp_Clear;
-    depth.depthStoreOp = WGPUStoreOp_Store;
-    depth.depthClearValue = 0.0f;
-    WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-    rp.label = {"cube face", WGPU_STRLEN};
-    rp.depthStencilAttachment = &depth;
-    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-    r.drawCasts(pass, c.cache, CastKind::Cube, f.cull, c.out);
-    wgpuRenderPassEncoderEnd(pass);
-    wgpuRenderPassEncoderRelease(pass);
+  const std::span<const CubeDraw> cubes = r.cubesOf(c.sample);
+  const uint32_t first = r.firstCubeOf(c.sample);
+  for (uint32_t k = 0; k < uint32_t(cubes.size()); k++) {
+    for (uint32_t face = 0; face < 6; face++) {
+      r.cubeCasts_.copyTo(enc, 6 * (first + k) + face);
+      ViewMatrices cull;
+      cull.origin = c.camera.origin;
+      cull.viewProjection = cubes[k].shadow.faceViewProjection(int(face), cull.origin);
+      WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+      depth.view = r.cubeFaceViews_[int(6 * cubes[k].cube + face)];
+      depth.depthLoadOp = WGPULoadOp_Clear;
+      depth.depthStoreOp = WGPUStoreOp_Store;
+      depth.depthClearValue = 0.0f;
+      WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+      rp.label = {"cube face", WGPU_STRLEN};
+      rp.depthStencilAttachment = &depth;
+      WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
+      r.drawCasts(pass, c.cache, CastKind::Cube, cull, c.out);
+      wgpuRenderPassEncoderEnd(pass);
+      wgpuRenderPassEncoderRelease(pass);
+    }
   }
-  c.out->counts.shadowMaps += uint32_t(r.cubeFaces_.size() / 6);
+  c.out->counts.shadowMaps += uint32_t(cubes.size());
 }
 
 } // namespace forgedcc::render

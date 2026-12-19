@@ -27,9 +27,10 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   }
   /* With back faces marked, the mask is bound too. That group is made each frame, as it holds two pooled textures. */
   WGPUTextureView mask = c.view("back_mask");
-  /* Stage 5: with accumulated samples, the last sample's sums; the post uniform divides them by the samples. */
+  /* Stage 5: with accumulated samples, the last sample's sums; the post uniform divides them by the samples. With soft
+   * shadows, the mean that the pass `combine` made (stage 6c). */
   const bool summed = c.accumulate > 1;
-  const char *hdr = summed ? Renderer::sumTarget("radiance", c.accumulate - 1) : "radiance";
+  const char *hdr = r.mainTargets_ > 1 ? "radiance_mean" : summed ? Renderer::sumTarget("radiance", c.accumulate - 1) : "radiance";
   WGPUTextureView factor = c.view(summed ? Renderer::sumTarget("factor", c.accumulate - 1) : "factor");
   WGPUBindGroup marked = nullptr;
   if (factor != nullptr) {

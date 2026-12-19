@@ -11,6 +11,7 @@ module mesh_interface;
 
 __exported import frame;
 __exported import lighting;
+import soft;
 
 [[vk::binding(0, 0)]] public ConstantBuffer<ViewData> view;
 [[vk::binding(1, 0)]] public Texture2D<float4> brdfLut;
@@ -76,6 +77,9 @@ public VertexOut transformVertex(VertexIn i, uint instance)
 public static const int kPlain = 0;
 public static const int kFull = 1;
 public static const int kSized = 2;
+// Not a value of the constant: what the second entry point, separateFragment, hands litAt in an accumulated frame with
+// soft shadows (stage 6c). The sized version, with the parts of Lit apart.
+public static const int kSeparate = 3;
 [vk::constant_id(0)] public const int kProgramVersion = 0;
 
 // What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, and
@@ -87,14 +91,15 @@ public struct Reaching
     public float lights[kMaxPointLights];
 };
 
-// What leaves a point towards the eye. `formula`, `shadowed` and `unshadowed` stay zero until the outputs that
-// need them (stage 6c).
+// What leaves a point towards the eye: all of it in `color`, but for kSeparate, where the other parts hold the
+// highlights of the lights that cast soft shadows (soft.slang, SoftLight).
 public struct Lit
 {
     public float3 color;
     public float3 formula;
     public float3 shadowed;
     public float3 unshadowed;
+    public float2 seen;
 };
 
 public Lit noLight()
@@ -104,6 +109,7 @@ public Lit noLight()
     l.formula = float3(0.0);
     l.shadowed = float3(0.0);
     l.unshadowed = float3(0.0);
+    l.seen = float2(0.0);
     return l;
 }
 
@@ -114,6 +120,7 @@ public Lit addLit(Lit sum, float w, Lit l)
     sum.formula += w * l.formula;
     sum.shadowed += w * l.shadowed;
     sum.unshadowed += w * l.unshadowed;
+    sum.seen += w * l.seen;
     return sum;
 }
 
@@ -122,6 +129,28 @@ public Lit addLit(Lit sum, float w, Lit l)
 public float4 oneTarget(Lit l)
 {
     return float4(min(l.color, 65000.0), 1.0);
+}
+
+// The main pass's four targets in an accumulated frame with soft shadows (stage 6c); the pass `combine` makes one of
+// their sums. Only the first can be below 0.
+public struct SeparateOut
+{
+    public float4 radiance : SV_Target0;
+    public float4 formula : SV_Target1;
+    public float4 shadowed : SV_Target2; // w: how much of the soft lights is visible in this sample
+    public float4 unshadowed : SV_Target3;
+};
+
+// Kept inside half floats. Where `unshadowed` would pass them, it and `shadowed` shrink alike, so their ratio stays.
+public SeparateOut fourTargets(Lit l)
+{
+    float3 shrink = min(float3(1.0), 65000.0 / max(l.unshadowed, float3(1.0)));
+    SeparateOut o;
+    o.radiance = float4(clamp(l.color, -65000.0, 65000.0), 1.0);
+    o.formula = float4(min(l.formula, 65000.0), 0.0);
+    o.shadowed = float4(l.shadowed * shrink, l.seen.y > 0.0 ? l.seen.x / l.seen.y : 1.0);
+    o.unshadowed = float4(l.unshadowed * shrink, 0.0);
+    return o;
 }
 
 // AO at the pixel centre @p pixel with linear depth @p depth, from the four nearest texels of the half-size
@@ -171,6 +200,12 @@ public Reaching reachingAt(FragmentIn i, int version)
         float3 n = normalize(i.normal);
         for (uint k = 0; k < view.counts.x; k++)
         {
+            // An accumulated frame looks up the point that this sample's cube was drawn from.
+            if (version == kSeparate && isSoft(view.points[k]))
+            {
+                r.lights[k] = sampleVisibility(view.points[k], localShadows, shadowSampler, i.position, n);
+                continue;
+            }
             // A surface facing away from the centre of a light with a size may still see part of it. The cube, drawn
             // from the centre, can't say which, so that light stays.
             if (version == kSized && view.points[k].position.w != kLightPoint &&
@@ -187,6 +222,15 @@ public Lit litBy(Surface s, Reaching r, int version)
 {
     Lit l = noLight();
     l.color = shadeLit(view, brdfLut, linearClamp, specularCube, areaTable, s, r.sun, r.ao, r.lights, version >= kFull,
-                       version == kSized);
+                       version >= kSized, version == kSeparate);
+    if (version == kSeparate)
+    {
+        SoftLight soft = softLights(view, brdfLut, linearClamp, areaTable, s, r.lights);
+        l.color += soft.color;
+        l.formula = soft.formula;
+        l.shadowed = soft.shadowed;
+        l.unshadowed = soft.unshadowed;
+        l.seen = soft.seen;
+    }
     return l;
 }

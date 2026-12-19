@@ -25,3 +25,34 @@ float4 averageFragment(float4 position : SV_Position) : SV_Target
     const int3 p = int3(int2(position.xy), 0);
     return previous.Load(p) + drawn.Load(p);
 }
+
+// Two sums at once, for soft shadows (stage 6c): `average` adds `formula` with the radiance, and `average_ratio` adds
+// `shadowed` and `unshadowed`. Four sums in one pass would pass WebGPU's 32 color bytes a sample.
+[[vk::binding(2, 0)]] Texture2D<float4> drawnSecond;
+[[vk::binding(3, 0)]] Texture2D<float4> previousSecond;
+
+struct TwoSums
+{
+    float4 first : SV_Target0;
+    float4 second : SV_Target1;
+};
+
+[shader("fragment")]
+TwoSums averageTwoFirstFragment(float4 position : SV_Position)
+{
+    const int3 p = int3(int2(position.xy), 0);
+    TwoSums s;
+    s.first = drawn.Load(p);
+    s.second = drawnSecond.Load(p);
+    return s;
+}
+
+[shader("fragment")]
+TwoSums averageTwoFragment(float4 position : SV_Position)
+{
+    const int3 p = int3(int2(position.xy), 0);
+    TwoSums s;
+    s.first = previous.Load(p) + drawn.Load(p);
+    s.second = previousSecond.Load(p) + drawnSecond.Load(p);
+    return s;
+}

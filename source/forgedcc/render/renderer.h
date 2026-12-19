@@ -25,6 +25,10 @@
  *   environment where nothing was drawn. The fragment shader runs once a pixel, at its centre;
  * - `prepass_faces` in the prepass's place when face numbers are drawn (stage 3b): the same, with each pixel's face
  *   number plus 1 (`r32uint`) from a third vertex buffer; its depths, normals and ids are the same bytes;
+ * - `average`, in an accumulated frame (stage 5, passes/average.cc): the running sum of the samples' radiance. With a
+ *   light that casts a soft shadow (stage 6c, shaders/soft.slang) `main` draws four targets, `average` and
+ *   `average_ratio` sum them, and `combine` makes one radiance of the sums; `sun_shadow` and `local_shadows` then
+ *   run in every sample, for a sun with an angle and for lights with a size, each from another point of the light;
  * - `lines`, with outlines or cavity (stage 3b, passes/lines.cc): a factor (`r16float`) from the prepass's outputs;
  * - `tone_map`: exposure and a tone map (ACES fitted, Reinhard for tests, or plain: clipped) into tone-mapped floats,
  *   and sRGB `rgba8unorm`, times the lines' factor when they ran;
@@ -55,6 +59,7 @@
 #include "forgedcc/render/ibl.h"
 #include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/lights/cube_shadow.h"
+#include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/lights/samples.h"
 #include "forgedcc/render/pipeline/pass.h"
 #include "forgedcc/render/pipeline/records.h"
@@ -87,10 +92,14 @@ struct OutputSet {
   /** `depth32float`: the sun's shadow map, shadowMapSize texels square, when the frame drew one (stage 4a; for the
    * tests and forgedcc_render_dump). */
   bool sunMap = false;
-  /** `rgba16float`: the main pass's radiance before the tone map; sample 0's when accumulating (stage 5). */
+  /** `rgba16float`: the main pass's radiance before the tone map; sample 0's when accumulating (stage 5). With soft
+   * shadows this and radianceSum hold only the pass's first target, shaders/soft.slang's `color`; see radianceMean. */
   bool radiance = false;
   /** `rgba32float`: the sum of the samples' radiance, to divide by the samples; needs accumulate above 1 (stage 5). */
   bool radianceSum = false;
+  /** `rgba16float`: the radiance the tone map reads in an accumulated frame with soft shadows, which it needs
+   * (stage 6c): a light with a size that casts. */
+  bool radianceMean = false;
 };
 
 /** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
@@ -200,6 +209,8 @@ struct RendererTuning {
    * plan's fallback, a slope bias, is on. */
   int32_t cubeDepthBias = 0;
   float cubeSlopeBias = -1.5f;
+  /** False gives every point light a plain cube, as one among the casters has: for tests of the fit (stage 6c). */
+  bool fitCubes = true;
   /** An accumulated call that takes longer than this carries a warning (stage 5; provisional). */
   double slowCallSeconds = 10.0;
 };
@@ -275,11 +286,14 @@ struct FrameOutputs {
   /** `rgba16float`: the radiance, sample 0's when accumulating; and `rgba32float`, the sum of the samples' (stage 5). */
   gpu::Readback radiance;
   gpu::Readback radianceSum;
+  /** `rgba16float`: the samples' mean with soft shadows, when asked for (stage 6c). */
+  gpu::Readback radianceMean;
   /** Every object drawn, in the world's order. */
   litestl::util::Vector<IdEntry> ids;
   /** The sun's shadow view; not valid when no shadow was drawn. */
   ShadowView shadow;
-  /** Each drawn point light's cube, in the world's order; not valid for a light that cast no shadow (stage 4b). */
+  /** Each drawn point light's cube, in the world's order; not valid for a light that cast no shadow (stage 4b). With
+   * soft shadows, sample 0's. */
   litestl::util::Vector<CubeShadow> cubes;
   /** The names of the passes that ran, in order. */
   litestl::util::Vector<const char *> passes;
@@ -327,7 +341,7 @@ public:
   /** The targets an OutputSet can read back, by name ("tone_mapped", "display", "depth" and so on), in a frame of
    * @p accumulate samples. */
   static litestl::util::Vector<const char *> outputNames(const OutputSet &outputs, uint32_t accumulate = 1);
-  /** The running sum of "radiance" or "factor" that sample @p sample writes (passes/average.cc; stage 5). */
+  /** The running sum of "radiance", "factor", "formula", "shadowed" or "unshadowed" that sample @p sample writes (passes/average.cc; stage 5). */
   static const char *sumTarget(const char *name, uint32_t sample);
 
   /** The environment's cubes and harmonics, as the last frame made them. */
@@ -349,7 +363,7 @@ private:
   coredcc::Status makeLut();
   /* pipeline/pipelines.cc */
   void makePipelines();
-  /** The main pass's pipeline with @p fragment's `mainFragment`, for @p key's samples and version. */
+  /** The main pass's pipeline with @p fragment's `mainFragment`, or `separateFragment` for 4 targets, for @p key's samples and version. */
   int addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key);
   /** The main pass's pipeline for @p key, made if there is none yet; -1 when its program has no module. */
   int pipelineFor(const ProgramKey &key);
@@ -357,6 +371,9 @@ private:
   coredcc::Status makeShadowMap(uint32_t size);
   /** The samples' submits, the copies of the outputs and their readbacks (stage 5). */
   coredcc::Status submitSamples(pipeline::FrameContext &context, const FrameSettings &settings, bool sunShadow);
+  /** The samples' view records and the sun's matrices (passes/samples.cc). */
+  coredcc::Status writeSamples(const RenderWorld &world, const ViewMatrices &v, const GpuView &view,
+                               const ShadowView &shadow, const FrameSettings &settings, FrameOutputs *out);
   static coredcc::Status checkAccumulate(const FrameSettings &settings);
   /** Group 0 for the camera's passes, with the current shadow map and cubes. */
   coredcc::Status makeViewGroups();
@@ -375,6 +392,12 @@ private:
   /* The running sums of an accumulated frame (passes/average.cc, stage 5): their layout, module and pipelines. */
   static void encodeAverage(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeAverageLines(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  /* Soft shadows' (stage 6c): two targets at once, and what makes one radiance of the sums. */
+  static void encodeAverageRatio(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeTwoSums(pipeline::FrameContext &c, WGPUCommandEncoder enc, const char *first, const char *second);
+  static void encodeCombine(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  coredcc::Status initCombine();
+  void addCombinePipelines();
   static void encodeAnyAverage(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool lines);
   coredcc::Status initAverage();
   void addAveragePipelines();
@@ -387,8 +410,8 @@ private:
    * grown to @p cubes cubes of @p size; the fits of a frame (FrameOutputs::cubes) and their faces' records. */
   coredcc::Status initCubes();
   coredcc::Status makeCubes(uint32_t size, uint32_t cubes);
-  void fitCubes(const RenderWorld &world, RenderCache &cache, const ViewMatrices &v, const FrameSettings &settings,
-                FrameOutputs *out);
+  coredcc::Status fitCubes(const RenderWorld &world, RenderCache &cache, const ViewMatrices &v,
+                           const FrameSettings &settings, FrameOutputs *out);
   static void encodeLocalShadows(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   void addCastPipelines();
   void addLinesPipelines();
@@ -423,7 +446,7 @@ private:
   /** Releases the programs in neither the last kUnusedRenders renders nor, once compiled, as many pictures. */
   void agePrograms();
   /** The main pass's pipeline for @p program in this frame's version: its own when ready, else the fixed material's. */
-  int mainPipelineFor(uint32_t program, bool msaa);
+  int mainPipelineFor(uint32_t program, PassKind kind);
   /** The pipeline made for @p key, or -1; makes none. */
   int findPipeline(const ProgramKey &key) const;
   /** @p key with the plain version when its program's code doesn't read the version. */
@@ -446,6 +469,10 @@ private:
   gpu::FixedLayout averageLayout_;
   WGPUShaderModule averageModule_ = nullptr;
   int averagePipelines_[2][2] = {{-1, -1}, {-1, -1}};
+  /* Stage 6c (passes/combine.cc): two targets at once, [sample 0, the others]; and `combine`. */
+  gpu::FixedLayout averageTwoLayout_, combineLayout_;
+  WGPUShaderModule averageTwoModule_ = nullptr, combineModule_ = nullptr;
+  int averageTwoPipelines_[2] = {-1, -1}, combinePipeline_ = -1, skySeparatePipeline_ = -1;
   /* The casters (stage 4a): group 0 the map's matrix, group 1 the cache's object group, made with mainLayout_'s
    * group 2, which is equal to it. */
   gpu::FixedLayout castLayout_;
@@ -453,9 +480,11 @@ private:
   int sunCastPipeline_ = -1;
   pipeline::UniformRecords sunCasts_;
   WGPUBindGroup sunCastGroup_ = nullptr;
+  /* This frame's sun's matrices: one, or one a sample when the sun has an angle (stage 6c). */
+  litestl::util::Vector<Mat4d> sunViews_;
   /*
    * The point lights' cubes (stage 4b): a record a face, 6 a light; the cube array, which grows and doesn't shrink,
-   * with a view a face for drawing; a 1×1 cube bound before it is made. This frame's faces, with their cull boxes.
+   * with a view a face for drawing; a 1×1 cube bound before it is made.
    */
   int cubeCastPipeline_ = -1;
   pipeline::UniformRecords cubeCasts_;
@@ -464,11 +493,26 @@ private:
   WGPUTextureView cubesView_ = nullptr, noCubeView_ = nullptr;
   litestl::util::Vector<WGPUTextureView> cubeFaceViews_;
   uint32_t cubeSize_ = 0, cubeCapacity_ = 0;
-  struct CubeFace {
-    uint32_t layer = 0;
-    ViewMatrices cull;
+  /* A cube to draw: its light's place in the list, its place in the cube array, and its fit at the light's point. */
+  struct CubeDraw {
+    int light = 0;
+    uint32_t cube = 0;
+    CubeShadow shadow;
+    LightPlace place;
   };
-  litestl::util::Vector<CubeFace> cubeFaces_;
+  /* This frame's: sample 0 draws every casting light's, castCubes_ of them, and each later sample the softCubes_ of
+   * the lights with a size (stage 6c), which follow sample by sample. Draw k's faces are records 6 k to 6 k + 5. */
+  litestl::util::Vector<CubeDraw> cubeDraws_;
+  uint32_t castCubes_ = 0, softCubes_ = 0;
+  uint32_t firstCubeOf(uint32_t sample) const
+  {
+    return sample == 0 ? 0 : castCubes_ + (sample - 1) * softCubes_;
+  }
+  std::span<const CubeDraw> cubesOf(uint32_t sample) const
+  {
+    const uint32_t from = firstCubeOf(sample);
+    return std::span<const CubeDraw>(cubeDraws_.data() + from, sample == 0 ? castCubes_ : softCubes_);
+  }
   WGPUShaderModule linesModule_ = nullptr, postLinesModule_ = nullptr, sharpenModule_ = nullptr;
   pipeline::UniformRecord lines_;
   /* 1×1 stand-ins: no back faces marked, for the tone map with lines; no face numbers, for lines without them. */
@@ -497,6 +541,8 @@ private:
   };
   litestl::util::Vector<KeyedPipeline> keyed_;
   ProgramVersion version_ = ProgramVersion::Plain;
+  /* The main pass's color targets in this frame: 1, or 4 with soft shadows (stage 6c). */
+  uint32_t mainTargets_ = 1;
   uint32_t nextProgram_ = 1;
   uint64_t renders_ = 0, pictures_ = 0;
   uint32_t sessionModules_ = 0, sessions_ = 0, modulesMade_ = 0;

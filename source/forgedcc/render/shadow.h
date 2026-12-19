@@ -42,4 +42,7 @@ bool boundsInView(const ViewMatrices &v, const Bounds3d &bounds);
 /** The shadow view of @p world's sun for the camera's view @p v, into a map @p mapSize texels square. */
 ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize);
 
+/** The same for light travelling along @p direction in place of the sun's own (stage 6c: a point of its disc). */
+ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction);
+
 } // namespace forgedcc::render

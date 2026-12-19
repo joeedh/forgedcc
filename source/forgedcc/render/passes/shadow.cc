@@ -36,7 +36,11 @@ Status Renderer::initCast()
 void Renderer::encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc)
 {
   Renderer &r = c.renderer;
-  r.sunCasts_.copyTo(enc, 0);
+  /* A sun with an angle has a matrix a sample (stage 6c). */
+  const uint32_t which = c.sample < r.sunViews_.size() ? c.sample : 0;
+  ViewMatrices cull = c.sun;
+  cull.viewProjection = r.sunViews_[int(which)];
+  r.sunCasts_.copyTo(enc, which);
   WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
   depth.view = r.shadowMapView_;
   depth.depthLoadOp = WGPULoadOp_Clear;
@@ -46,7 +50,7 @@ void Renderer::encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   rp.label = {"shadow", WGPU_STRLEN};
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
-  r.drawCasts(pass, c.cache, CastKind::Sun, c.sun, c.out);
+  r.drawCasts(pass, c.cache, CastKind::Sun, cull, c.out);
   c.out->counts.shadowMaps++;
   wgpuRenderPassEncoderEnd(pass);
   wgpuRenderPassEncoderRelease(pass);

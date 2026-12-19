@@ -148,6 +148,9 @@ Status RenderLights::validate() const
   if (!finite3(sun.color) || !std::isfinite(sun.intensity) || sun.intensity < 0.0f) {
     return invalid("the sun's color or intensity isn't finite and positive");
   }
+  if (!(sun.angle >= 0.0f && sun.angle <= 1.0f)) {
+    return invalid("the sun's angle is %g radians, outside 0 to 1", double(sun.angle));
+  }
   if (int(points.size()) > kMaxPointLights) {
     return invalid("%zu point lights, more than %d", points.size(), kMaxPointLights);
   }

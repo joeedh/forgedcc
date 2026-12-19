@@ -9,7 +9,6 @@
 #include "forgedcc/render/pipeline/plan.h"
 #include "forgedcc/render/view.h"
 
-#include <chrono>
 #include <cstdio>
 #include <cstring>
 
@@ -27,12 +26,11 @@ using namespace pipeline;
 namespace {
 
 constexpr uint32_t kLutSize = 128;
-/* Up to twelve outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy
+/* Stage 6c: above this many lights with a size times samples, the frame warns that it can be slow. */
+constexpr uint32_t kManySizedSamples = 256;
+/* Up to thirteen outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy
  * when every slot holds one not yet submitted. */
-constexpr int kReadbackSlots = 12;
-/* Stage 5: the process waits for every 8th sample's submit (experiment B8), each wait at most this long. */
-constexpr uint32_t kSamplesBetweenWaits = 8;
-constexpr double kSampleWaitSeconds = 300.0;
+constexpr int kReadbackSlots = 13;
 
 } // namespace
 
@@ -77,6 +75,8 @@ Renderer::~Renderer()
   release(sharpenModule_, wgpuShaderModuleRelease);
   release(castModule_, wgpuShaderModuleRelease);
   release(averageModule_, wgpuShaderModuleRelease);
+  release(averageTwoModule_, wgpuShaderModuleRelease);
+  release(combineModule_, wgpuShaderModuleRelease);
   release(sunCastGroup_, wgpuBindGroupRelease);
   release(noMaskView_, wgpuTextureViewRelease);
   release(noFaceView_, wgpuTextureViewRelease);
@@ -158,7 +158,8 @@ Status Renderer::init()
   if (s.ok()) {
     s = compileForLayout(device_, compiler_, "mesh",
                          {"meshVertex", "prepassFragment", "mainFragment", "skyVertex", "skyFragment",
-                          "backFaceFragment", "meshFaceVertex", "prepassFacesFragment"},
+                          "backFaceFragment", "meshFaceVertex", "prepassFacesFragment", "separateFragment",
+                          "skySeparateFragment"},
                          mainLayout_,
                          &meshModule_);
   }
@@ -191,6 +192,9 @@ Status Renderer::init()
   }
   if (s.ok()) {
     s = initAverage();
+  }
+  if (s.ok()) {
+    s = initCombine();
   }
   if (s.ok()) {
     s = environment_.init(compiler_);
@@ -242,7 +246,8 @@ Status Renderer::init()
   }
   if (s.ok()) {
     OutputSet all;
-    all.depth = all.normal = all.id = all.backMask = all.face = all.factor = all.radiance = all.radianceSum = true;
+    all.depth = all.normal = all.id = all.backMask = all.face = all.factor = true;
+    all.radiance = all.radianceSum = all.radianceMean = true;
     const Vector<const char *> outputs = outputNames(all, 2);
     usages_ = targetUsages(spanOf(passes_), spanOf(targets_), spanOf(outputs));
   }
@@ -386,18 +391,31 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   out->aoRadius = 0.0f;
   /* Stage 4b: a point light's shadow is in the full version only. Whether it casts is settled once the casters are
    * known (fitCubes); a light that turns out to have none still draws with the full version. */
-  bool pointShadows = false, sized = false;
+  bool pointShadows = false, sized = false, soft = false;
+  uint32_t withSize = 0;
   for (int i = 0; i < int(world.lights.points.size()) && i < kMaxPointLights; i++) {
     const PointLight &p = world.lights.points[i];
     pointShadows = pointShadows || (picture && p.shadowed && p.intensity > 0.0f);
     sized = sized || (picture && p.sized() && p.intensity > 0.0f);
+    soft = soft || (picture && accumulate > 1 && p.soft());
+    withSize += picture && p.shape != LightShape::Point && p.intensity > 0.0f ? 1 : 0;
+  }
+  /* Stage 6c: with soft shadows the main pass draws four targets, through pipelines of their own. */
+  mainTargets_ = soft ? 4 : 1;
+  if (accumulate > 1 && withSize * accumulate > kManySizedSamples) {
+    char buf[240];
+    snprintf(buf, sizeof(buf),
+             "%u light%s with a size and %u samples: every sample works each of them out, which can be slow. Lower "
+             "accumulate, or give fewer lights a size, to make it quicker.",
+             withSize, withSize > 1 ? "s" : "", accumulate);
+    out->problems.append(string(buf));
   }
   version_ = sized ? ProgramVersion::Sized : (ao || pointShadows ? ProgramVersion::Full : ProgramVersion::Plain);
   Vector<uint32_t> programs;
   programIds(world, picture, &programs);
   int fixed = -1;
   if (picture) {
-    fixed = pipelineFor({0, version_, msaa, 1});
+    fixed = pipelineFor({0, version_, msaa, mainTargets_});
     requestPrograms(world, msaa, version_, out);
   }
   agePrograms();
@@ -445,7 +463,11 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     checkPrograms(cache, msaa, out);
   }
   /* The view's group binds the cube array, so it is made, or grown, before any pass encodes a bundle. */
-  fitCubes(world, cache, v, settings, out);
+  s = fitCubes(world, cache, v, settings, out);
+  if (!s.ok()) {
+    device_.popErrorScopes("the frame").ignore();
+    return s;
+  }
   if (out->counts.shadowedLights > 0) {
     s = makeCubes(settings.pointShadowSize, out->counts.shadowedLights);
     if (s.ok() && viewGroupsStale_) {
@@ -476,22 +498,18 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
       out->problems.append(weak);
     }
   }
-  /* Stage 5: a record a sample, all written before the first submit. Only the matrices and AO's turn differ. */
-  for (uint32_t i = 0; i < accumulate; i++) {
-    const uint32_t number = settings.firstSample + i;
-    GpuView record = view;
-    if (number != 0) {
-      const PixelShift shift = pixelShift(number);
-      storeViewProjection(&record, shiftedView(v, shift.x, shift.y, settings.width, settings.height));
-      record.ao[3] = ao ? aoTurn(number) : 0.0f;
-    }
-    out->counts.bytesUploaded += view_.set(device_, i, &record);
+  s = writeSamples(world, v, view, shadow, settings, out);
+  if (!s.ok()) {
+    device_.popErrorScopes("the frame").ignore();
+    return s;
   }
 
   FrameInfo info;
   info.picture = picture;
   info.sunShadow = picture && shadow.valid;
   info.localShadows = picture && out->counts.shadowedLights > 0;
+  info.sunTurns = sunViews_.size() > 1;
+  info.softShadows = mainTargets_ > 1;
   info.backFaces = settings.backFaces;
   info.ao = ao;
   info.faces = faces;
@@ -516,16 +534,12 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   ViewMatrices fromSun = v;
   if (info.sunShadow) {
     fromSun.viewProjection = shadow.viewProjection;
-    /* The matrix as the camera's view would hold it, so the map's bytes are the ones meshVertex drew. */
-    const GpuView sunView = makeGpuView(fromSun, world.lights);
-    GpuCast cast;
-    memcpy(cast.viewProj, sunView.viewProj, sizeof(cast.viewProj));
-    out->counts.bytesUploaded += sunCasts_.set(device_, 0, &cast);
   }
   if (picture) {
-    /* The tone map reads the sums: the exposure, and the lines' factor, are divided by the samples. */
+    /* The tone map reads the sums: the exposure, and the lines' factor, are divided by the samples. With soft shadows
+     * the pass `combine` has divided the radiance already. */
     const float over = 1.0f / float(accumulate);
-    const GpuPost post = {{settings.exposure / float(accumulate), float(int(settings.toneMap)), over, 0.0f}};
+    const GpuPost post = {{info.softShadows ? settings.exposure : settings.exposure / float(accumulate), float(int(settings.toneMap)), over, 0.0f}};
     out->counts.bytesUploaded += post_.write(device_, &post);
   }
   if (lines || sharpen) {
@@ -545,146 +559,6 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   context.accumulate = accumulate;
   s = submitSamples(context, settings, info.sunShadow);
   return s;
-}
-
-/*
- * One submit a sample (stage 5). Sample 0's encoder also holds the passes before the samples and the copies of the
- * data outputs; the last one's the passes after them and the other copies. With one sample this is the frame of
- * before stage 5, with one more command: the copy of record 0 into the view's small buffer.
- */
-Status Renderer::submitSamples(FrameContext &context, const FrameSettings &settings, bool sunShadow)
-{
-  const FramePlan &plan = context.plan;
-  FrameOutputs *out = context.out;
-  const uint32_t n = context.accumulate;
-  const int from = plan.firstSample, to = plan.lastSample;
-  struct Copy {
-    const char *target;
-    gpu::Readback *into;
-    bool asked;
-    int ticket;
-  };
-  const OutputSet &want = settings.outputs;
-  Copy copies[] = {{"tone_mapped", &out->toneMapped, want.toneMapped, -1},
-                   {"display", &out->display, want.display, -1},
-                   {"depth", &out->depth, want.depth, -1},
-                   {"normal", &out->normal, want.normal, -1},
-                   {"id", &out->id, want.id, -1},
-                   {"back_mask", &out->backMask, want.backMask, -1},
-                   {"ao", &out->ao, want.ao, -1},
-                   {"face", &out->face, want.face, -1},
-                   {"factor", &out->factor, want.factor, -1},
-                   {"sun_map", &out->sunMap, want.sunMap && sunShadow, -1},
-                   {"radiance", &out->radiance, want.radiance, -1},
-                   {sumTarget("radiance", n - 1), &out->radianceSum, want.radianceSum && n > 1, -1}};
-  for (Copy &c : copies) {
-    *c.into = gpu::Readback();
-  }
-  Status copied, waited;
-  const auto started = std::chrono::steady_clock::now();
-  for (uint32_t i = 0; i < n && waited.ok(); i++) {
-    const bool first = i == 0, last = i + 1 == n;
-    context.sample = i;
-    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
-    view_.copyTo(enc, i);
-    for (int pos = 0; pos < int(plan.passes.size()); pos++) {
-      const bool inSamples = from >= 0 && pos >= from && pos <= to;
-      const bool before = from < 0 || pos < from;
-      if (inSamples ? (!first && plan.rates[pos] == PassRate::FirstSample) : !(before ? first : last)) {
-        continue;
-      }
-      const PassDesc &p = passes_[plan.passes[pos]];
-      context.position = pos;
-      p.encode(context, enc);
-      if (!inSamples || first) {
-        out->passes.append(p.name);
-      }
-    }
-    /* The data outputs at the end of sample 0, the rest at the end of the last: each into a ring slot. */
-    for (Copy &c : copies) {
-      const FramePlan::Life *life = plan.life(targetIndex(spanOf(targets_), c.target));
-      const bool early = life != nullptr && life->early;
-      if (!c.asked || !copied.ok() || (early ? !first : !last)) {
-        continue;
-      }
-      gpu::TextureRegion region;
-      region.texture = pool_.texture(targetIndex(spanOf(targets_), c.target));
-      if (strcmp(c.target, "sun_map") == 0) {
-        region.texture = shadowMap_; /* the renderer's own, not the pool's */
-      }
-      if (strcmp(c.target, "ao") == 0) {
-        region.texture = aoTexture_; /* the renderer's own, perhaps larger than this frame's */
-        region.width = aoWidth_;
-        region.height = aoHeight_;
-      }
-      Result<int> ticket = ring_.copy(enc, region);
-      if (ticket.ok()) {
-        c.ticket = ticket.value();
-      }
-      else {
-        copied = ticket.status();
-      }
-    }
-    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
-    wgpuQueueSubmit(device_.queue(), 1, &cmd);
-    wgpuCommandBufferRelease(cmd);
-    wgpuCommandEncoderRelease(enc);
-    ring_.submitted();
-    /* B8: waiting for every 8th submit keeps the GPU's queue short and costs nothing measurable. */
-    if (!last && (i + 1) % kSamplesBetweenWaits == 0) {
-      WGPUQueueWorkDoneCallbackInfo done = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
-      done.mode = WGPUCallbackMode_WaitAnyOnly;
-      done.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void *, void *) {};
-      waited = device_.wait(wgpuQueueOnSubmittedWorkDone(device_.queue(), done), "the samples", kSampleWaitSeconds);
-    }
-  }
-  Status s = device_.popErrorScopes("the frame");
-  if (s.ok()) {
-    s = waited;
-  }
-  if (s.ok()) {
-    s = copied;
-  }
-  /* Every ticket is taken, so no slot stays held after a failure. */
-  for (Copy &c : copies) {
-    if (c.ticket < 0) {
-      continue;
-    }
-    Status taken = ring_.take(c.ticket, c.into, kSampleWaitSeconds);
-    if (s.ok()) {
-      s = taken;
-    }
-  }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-  if (s.ok() && n > 1 && seconds > tuning.slowCallSeconds) {
-    char buf[320];
-    snprintf(buf, sizeof(buf),
-             "Accumulating %u samples at %ux%u took %.1f s, %.0f ms a sample. Lower accumulate, or the picture's "
-             "size, to make it quicker.",
-             n, settings.width, settings.height, seconds, 1000.0 * seconds / double(n));
-    out->problems.append(string(buf));
-  }
-  return s;
-}
-
-Status Renderer::checkAccumulate(const FrameSettings &settings)
-{
-  char buf[200];
-  if (settings.accumulate < 1 || settings.accumulate > kMaxAccumulate) {
-    snprintf(buf, sizeof(buf), "accumulate is %u: it goes from 1 (a single frame) to %u samples", settings.accumulate,
-             kMaxAccumulate);
-    return Status::error(StatusCode::InvalidArgument, buf);
-  }
-  if (settings.firstSample > (1u << 24)) {
-    snprintf(buf, sizeof(buf), "firstSample is %u: it goes from 0 to %u", settings.firstSample, 1u << 24);
-    return Status::error(StatusCode::InvalidArgument, buf);
-  }
-  if (settings.outputs.radianceSum && settings.accumulate == 1) {
-    return Status::error(StatusCode::InvalidArgument,
-                         "outputs.radianceSum is the sum of accumulated samples: set accumulate above 1, or read "
-                         "outputs.radiance");
-  }
-  return Status();
 }
 
 } // namespace forgedcc::render

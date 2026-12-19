@@ -35,6 +35,19 @@ float4 mainFragment(VertexOut i) : SV_Target
     return oneTarget(litAt(f, kProgramVersion));
 }
 
+// The same for an accumulated frame with soft shadows (stage 6c): the light in four parts.
+[shader("fragment")]
+SeparateOut separateFragment(VertexOut i)
+{
+    FragmentIn f;
+    f.clip = i.clip;
+    f.position = i.position;
+    f.normal = i.normal;
+    f.local = i.local;
+    f.slot = i.slot;
+    return fourTargets(litAt(f, kSeparate));
+}
+
 // The background: one triangle over the image at depth 0 (the far plane, reversed), drawn after
 // the meshes where nothing nearer is, showing the environment along each pixel's ray.
 struct SkyOut
@@ -53,14 +66,27 @@ SkyOut skyVertex(uint id : SV_VertexID)
     return o;
 }
 
-[shader("fragment")]
-float4 skyFragment(SkyOut i) : SV_Target
+float4 sky(SkyOut i)
 {
     // Two points on the pixel's ray, at depths 1 (the near plane) and 0.5: works for both projections.
     float4 a = mul(view.invViewProj, float4(i.ndc, 1.0, 1.0));
     float4 b = mul(view.invViewProj, float4(i.ndc, 0.5, 1.0));
     float3 d = normalize(b.xyz / b.w - a.xyz / a.w);
     return float4(environmentCube.SampleLevel(linearClamp, d, 0.0).rgb * view.environment.x, 1.0);
+}
+
+[shader("fragment")]
+float4 skyFragment(SkyOut i) : SV_Target
+{
+    return sky(i);
+}
+
+[shader("fragment")]
+SeparateOut skySeparateFragment(SkyOut i)
+{
+    SeparateOut o = fourTargets(noLight());
+    o.radiance = sky(i);
+    return o;
 }
 
 // The prepass's outputs (one sample: r32uint can't be multisampled).

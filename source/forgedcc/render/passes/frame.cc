@@ -97,6 +97,29 @@ bool linesSingle(const FrameInfo &i)
   return lines(i) && !accumulated(i);
 }
 
+/* Stage 6c: a light with a size casts a soft shadow, so the main pass draws four targets. */
+bool soft(const FrameInfo &i)
+{
+  return i.picture && i.softShadows;
+}
+
+bool summed(const FrameInfo &i)
+{
+  return accumulated(i) && !soft(i);
+}
+
+/* The sun's map and the lights' cubes are drawn in every sample when the light's point moves, else once, or in sample 0
+ * when the other's passes repeat before or after them. */
+PassRate sunRate(const FrameInfo &i)
+{
+  return i.sunTurns ? PassRate::PerSample : PassRate::Once;
+}
+
+PassRate cubesRate(const FrameInfo &i)
+{
+  return soft(i) ? PassRate::PerSample : sunShadow(i) && i.sunTurns ? PassRate::FirstSample : PassRate::Once;
+}
+
 /* Stage 5: the prepass runs in every sample when AO or lines read it, else in sample 0 only, for the data outputs. */
 PassRate prepassRate(const FrameInfo &i)
 {
@@ -119,6 +142,11 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"ao_raw", kAoFormat, 2});
   t.append({"ao", kAoFormat, 2, false, false});
   t.append({"radiance", kHdrFormat});
+  /* Stage 6c: the main pass's other targets with soft shadows, and the mean of all samples. */
+  t.append({"formula", kHdrFormat});
+  t.append({"shadowed", kHdrFormat});
+  t.append({"unshadowed", kHdrFormat});
+  t.append({"radiance_mean", kHdrFormat});
   t.append({"color_msaa", kHdrFormat, 1, true});
   t.append({"depth_msaa", kDepthFormat, 1, true});
   t.append({"depth_main", kDepthFormat});
@@ -129,6 +157,10 @@ Vector<TargetDesc> Renderer::frameTargets()
   /* Stage 5: the running sums, two of each that take turns (passes/average.cc). */
   t.append({"radiance_sum_0", kSumFormat, 1, false, true, true});
   t.append({"radiance_sum_1", kSumFormat, 1, false, true, true});
+  for (const char *sum : {"formula_sum_0", "formula_sum_1", "shadowed_sum_0", "shadowed_sum_1", "unshadowed_sum_0",
+                          "unshadowed_sum_1"}) {
+    t.append({sum, kSumFormat, 1, false, true, true});
+  }
   t.append({"factor_sum_0", kFactorSumFormat, 1, false, true, true});
   t.append({"factor_sum_1", kFactorSumFormat, 1, false, true, true});
   return t;
@@ -141,6 +173,7 @@ Vector<PassDesc> Renderer::framePasses()
   shadow.name = "sun_shadow";
   shadow.uses = {{"sun_map", UseKind::Makes}};
   shadow.on = sunShadow;
+  shadow.rateIn = sunRate;
   shadow.encode = encodeShadow;
   shadow.bundles = true;
   p.append(shadow);
@@ -150,6 +183,7 @@ Vector<PassDesc> Renderer::framePasses()
   local.name = "local_shadows";
   local.uses = {{"local_shadows", UseKind::Makes}};
   local.on = localShadows;
+  local.rateIn = cubesRate;
   local.encode = encodeLocalShadows;
   local.bundles = true;
   p.append(local);
@@ -211,6 +245,9 @@ Vector<PassDesc> Renderer::framePasses()
                {"local_shadows", UseKind::Reads},
                {"ao", UseKind::Reads},
                {"radiance", UseKind::Makes},
+               {"formula", UseKind::Makes, soft},
+               {"shadowed", UseKind::Makes, soft},
+               {"unshadowed", UseKind::Makes, soft},
                {"color_msaa", UseKind::Makes, multisampled},
                {"depth_msaa", UseKind::Makes, multisampled},
                {"depth_main", UseKind::Makes, oneSample}};
@@ -226,10 +263,24 @@ Vector<PassDesc> Renderer::framePasses()
   average.rate = PassRate::PerSample;
   average.uses = {{"radiance", UseKind::Needs},
                   {"radiance_sum_0", UseKind::Makes},
-                  {"radiance_sum_1", UseKind::Makes}};
+                  {"radiance_sum_1", UseKind::Makes},
+                  {"formula", UseKind::Needs, soft},
+                  {"formula_sum_0", UseKind::Makes, soft},
+                  {"formula_sum_1", UseKind::Makes, soft}};
   average.on = accumulated;
   average.encode = encodeAverage;
   p.append(average);
+
+  /* Stage 6c: the other two targets of soft shadows (passes/combine.cc). */
+  PassDesc ratio;
+  ratio.name = "average_ratio";
+  ratio.rate = PassRate::PerSample;
+  ratio.uses = {{"shadowed", UseKind::Needs},         {"unshadowed", UseKind::Needs},
+                {"shadowed_sum_0", UseKind::Makes},   {"shadowed_sum_1", UseKind::Makes},
+                {"unshadowed_sum_0", UseKind::Makes}, {"unshadowed_sum_1", UseKind::Makes}};
+  ratio.on = soft;
+  ratio.encode = encodeAverageRatio;
+  p.append(ratio);
 
   /* Stage 3b: outlines and cavity as a factor the tone map multiplies by (passes/lines.cc). */
   PassDesc linesPass;
@@ -253,11 +304,24 @@ Vector<PassDesc> Renderer::framePasses()
   averageLines.encode = encodeAverageLines;
   p.append(averageLines);
 
+  /* Stage 6c: the sums as one radiance. */
+  PassDesc combine;
+  combine.name = "combine";
+  for (const char *sum : {"radiance_sum_0", "radiance_sum_1", "formula_sum_0", "formula_sum_1", "shadowed_sum_0",
+                          "shadowed_sum_1", "unshadowed_sum_0", "unshadowed_sum_1"}) {
+    combine.uses.append({sum, UseKind::Needs});
+  }
+  combine.uses.append({"radiance_mean", UseKind::Makes});
+  combine.on = soft;
+  combine.encode = encodeCombine;
+  p.append(combine);
+
   PassDesc toneMap;
   toneMap.name = "tone_map";
   toneMap.uses = {{"radiance", UseKind::Needs, single},
-                  {"radiance_sum_0", UseKind::Needs, accumulated},
-                  {"radiance_sum_1", UseKind::Needs, accumulated},
+                  {"radiance_sum_0", UseKind::Needs, summed},
+                  {"radiance_sum_1", UseKind::Needs, summed},
+                  {"radiance_mean", UseKind::Needs, soft},
                   {"back_mask", UseKind::Needs, backFaces},
                   {"factor", UseKind::Needs, linesSingle},
                   {"factor_sum_0", UseKind::Needs, linesAccumulated},
@@ -281,11 +345,17 @@ Vector<PassDesc> Renderer::framePasses()
 
 const char *Renderer::sumTarget(const char *name, uint32_t sample)
 {
-  const bool radiance = strcmp(name, "radiance") == 0;
-  if (sample % 2 == 0) {
-    return radiance ? "radiance_sum_0" : "factor_sum_0";
+  static const char *const kSums[5][3] = {{"radiance", "radiance_sum_0", "radiance_sum_1"},
+                                          {"factor", "factor_sum_0", "factor_sum_1"},
+                                          {"formula", "formula_sum_0", "formula_sum_1"},
+                                          {"shadowed", "shadowed_sum_0", "shadowed_sum_1"},
+                                          {"unshadowed", "unshadowed_sum_0", "unshadowed_sum_1"}};
+  for (const auto &s : kSums) {
+    if (strcmp(s[0], name) == 0) {
+      return s[1 + sample % 2];
+    }
   }
-  return radiance ? "radiance_sum_1" : "factor_sum_1";
+  return "";
 }
 
 Vector<const char *> Renderer::outputNames(const OutputSet &o, uint32_t accumulate)
@@ -296,7 +366,7 @@ Vector<const char *> Renderer::outputNames(const OutputSet &o, uint32_t accumula
   const std::pair<bool, const char *> all[] = {
       {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"},
       {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}, {o.factor, "factor"}, {o.radiance, "radiance"},
-      {o.radianceSum && accumulate > 1, sum}};
+      {o.radianceSum && accumulate > 1, sum}, {o.radianceMean, "radiance_mean"}};
   for (const auto &[asked, name] : all) {
     if (asked) {
       names.append(name);

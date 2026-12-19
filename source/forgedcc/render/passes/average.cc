@@ -52,6 +52,10 @@ void Renderer::addAveragePipelines()
 
 void Renderer::encodeAverage(FrameContext &c, WGPUCommandEncoder enc)
 {
+  if (c.renderer.mainTargets_ > 1) {
+    encodeTwoSums(c, enc, "radiance", "formula"); /* soft shadows: passes/combine.cc */
+    return;
+  }
   encodeAnyAverage(c, enc, false);
 }
 

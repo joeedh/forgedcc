@@ -15,7 +15,7 @@ coredcc_napi_addon(forgedcc_napi OUTPUT_NAME forgedcc
 # meshes need no GPU.
 add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/view.cc render/shadow.cc render/gpu_data.cc
   render/environment.cc render/output/readable.cc render/lights/cast_groups.cc render/lights/cube_shadow.cc
-  render/lights/samples.cc render/testing/meshes.cc)
+  render/lights/samples.cc render/lights/light_points.cc render/testing/meshes.cc)
 target_include_directories(forgedcc_render PUBLIC "${PROJECT_SOURCE_DIR}/source")
 target_link_libraries(forgedcc_render PUBLIC coredcc_base)
 coredcc_target_flags(forgedcc_render)
@@ -49,7 +49,7 @@ if(FORGEDCC_GPU)
     render/pipeline/plan.cc render/pipeline/targets.cc render/pipeline/records.cc render/pipeline/pipelines.cc
     render/passes/frame.cc render/passes/lists.cc render/passes/shadow.cc render/passes/local_shadows.cc render/passes/prepass.cc
     render/passes/main.cc render/passes/tone_map.cc render/passes/back_faces.cc render/passes/ao.cc render/passes/lines.cc
-    render/passes/average.cc render/lights/area_table.cc
+    render/passes/average.cc render/passes/combine.cc render/passes/samples.cc render/lights/area_table.cc
     render/output/files.cc render/output/png.cc)
   # stb_image_write (third_party/stb), vendored: its one translation unit has warnings off.
   target_include_directories(forgedcc_renderer PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
@@ -61,7 +61,8 @@ if(FORGEDCC_GPU)
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang
     render/shaders/prefilter.slang render/shaders/ao.slang render/shaders/ao_blur.slang
     render/shaders/lines.slang render/shaders/sharpen.slang render/shaders/cast.slang
-    render/shaders/average.slang render/shaders/area.slang)
+    render/shaders/average.slang render/shaders/area.slang
+    render/shaders/soft.slang render/shaders/combine.slang)
   # The area lights' table, made by tools/fit_ltc (docs/building.md).
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_data FILES render/data/ggx_area_64.bin)
   target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu)

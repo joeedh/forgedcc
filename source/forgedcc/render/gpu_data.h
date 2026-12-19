@@ -7,6 +7,7 @@
 
 #include "forgedcc/render/environment.h"
 #include "forgedcc/render/lights/cube_shadow.h"
+#include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/shadow.h"
 
 #include <cstdint>
@@ -23,11 +24,12 @@ struct GpuLight {
   float radiance[4];
   /** Half the light's width; a spot: its direction. w: the cosine of its inner cone, -1 for a light that isn't a spot. */
   float right[4];
-  /** Half the light's height; a sphere's, also a spot's, x its radius. w: the cosine of its outer cone, -2 when none. */
+  /** Half the light's height; a sphere's, also a spot's, x its radius, and with soft shadows (stage 6c) y and z the
+   * normal at the sample's point as LightPlace has it. w: the cosine of its outer cone, -2 when none. */
   float up[4];
   /** The cube's matrix M by rows (lights/cube_shadow.h); w: near, 2 / (N k), 1 / (N k). */
   float toShadow[3][4];
-  /** The cube's origin, relative to the camera's origin; w: 2 / N, a texel's width on a face at distance 1. */
+  /** The cube's origin, the light's centre or the sample's point, relative to the camera's origin; w: 2 / N, a texel's width on a face at distance 1. */
   float shadowOrigin[4];
 };
 static_assert(sizeof(GpuLight) == 128, "GpuLight must match LightData in frame.slang");
@@ -85,6 +87,9 @@ void storeRows(float *dst, const Mat4d &m);
 /** @p v's matrix and its inverse into @p g: all an accumulated frame's samples change, with AO's turn (stage 5). */
 void storeViewProjection(GpuView *g, const ViewMatrices &v);
 
+/** The sun's shadow view in @p g, for a map @p mapSize square; nothing when it isn't valid. */
+void storeSunShadow(GpuView *g, const ShadowView &shadow, uint32_t mapSize);
+
 /** The view and lights, relative to @p v's origin, with the sun's @p shadow in a map @p mapSize square. */
 GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const ShadowView &shadow = ShadowView(),
                     uint32_t mapSize = 0);
@@ -99,6 +104,9 @@ void storeShading(GpuView *g, const RenderShading &s, const double3 &origin);
 
 /** Point light @p light's cube @p c, the cube array's cube @p cube, with faces @p size texels square (stage 4b). */
 void storeCube(GpuView *g, int light, const CubeShadow &c, uint32_t cube, const double3 &origin, uint32_t size);
+
+/** The normal at @p place on light @p light, for a sphere; nothing for another shape (stage 6c). */
+void storePlace(GpuView *g, int light, const LightPlace &place);
 
 /** One object, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart = 0);

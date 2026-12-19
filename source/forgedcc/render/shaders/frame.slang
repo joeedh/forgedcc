@@ -17,9 +17,9 @@ public struct LightData
     public float4 position;     // xyz, relative to the camera's origin; w: kLightPoint or another shape
     public float4 radiance;     // rgb: candela, or nits for a light with a size; w: its cube, or -1 for no shadow
     public float4 right;        // half its width; a spot: its direction; w: a spot's inner cosine, -1 for none
-    public float4 up;           // half its height; a sphere: x its radius; w: a spot's outer cosine, -2 for none
+    public float4 up;           // half its height; a sphere: x its radius, y and z soft.slang's; w: a spot's outer cosine, -2 for none
     public float4 toShadow[3];  // the cube's matrix M by rows; w: near, 2 / (N k), 1 / (N k)
-    public float4 shadowOrigin; // the cube's origin, relative to the camera's origin; w: 2 / N
+    public float4 shadowOrigin; // the cube's origin, relative to the camera's: the centre, or the sample's point; w: 2 / N
 };
 
 // Group 0, binding 0: the view and its lights.
@@ -30,7 +30,8 @@ public struct ViewData
     public float4 eye;           // xyz, relative to the camera's origin
     public float4 forward;       // xyz: the camera's view direction, unit
     public float4x4 shadowViewProj; // relative world to the sun's shadow map, reversed depth
-    public float4 shadow;        // x: 1 when the sun is shadowed; y: a texel's width in the map's uv
+    public float4 shadow;        // x: 1 when the sun is shadowed; y: a texel's width in the map's uv;
+                                 // z: 1 / the samples, in a frame with soft shadows (stage 6c)
     public float4 sunToward;     // xyz towards the sun, unit
     public float4 sunRadiance;   // rgb: color times intensity
     public float4 environment;   // x: the environment's intensity; y: the prefiltered cube's last level

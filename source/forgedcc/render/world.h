@@ -166,6 +166,9 @@ struct SunLight {
   /** Irradiance on a surface facing the sun, in the renderer's units. */
   float intensity = 3.0f;
   bool shadowed = true;
+  /** Its whole width in the sky, in radians, up to 1: an accumulated frame's shadow is as soft as that (stage 6c). Its
+   * shading is that of its centre, and a single frame's shadow is sharp. */
+  float angle = 0.0f;
 };
 
 /** What a light other than the sun looks like. A light with a shape other than Point has a size (stage 6b). */
@@ -200,6 +203,11 @@ struct PointLight {
   bool sized() const
   {
     return shape != LightShape::Point || spotAngle > 0.0f;
+  }
+  /** Whether an accumulated frame gives it a soft shadow (stage 6c). */
+  bool soft() const
+  {
+    return shape != LightShape::Point && shadowed && intensity > 0.0f;
   }
   /** Its radiant intensity straight ahead: a light's with a size, its radiance times the area seen from there. */
   double radiantIntensity() const;
