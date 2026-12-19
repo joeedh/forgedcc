@@ -319,6 +319,9 @@ private:
   /* Lines and sharpening (passes/lines.cc): their layouts, modules and stand-ins; their pipelines; their settings'
    * check; their uniform. */
   coredcc::Status initLines();
+  /** The casters' layout, module, pipeline and the sun's matrix with its group (passes/shadow.cc, stage 4a). */
+  coredcc::Status initCast();
+  void addCastPipelines();
   void addLinesPipelines();
   static coredcc::Status checkLines(const FrameSettings &settings);
   static GpuLines makeGpuLines(const FrameSettings &settings);
@@ -364,6 +367,13 @@ private:
   int aoPipeline_ = -1, aoBlurPipeline_ = -1;
   int linesPipeline_ = -1, postLinesPipeline_ = -1, sharpenPipeline_ = -1;
   gpu::FixedLayout linesLayout_, postLinesLayout_, sharpenLayout_;
+  /* The casters (stage 4a): group 0 the map's matrix, group 1 the cache's object group, made with mainLayout_'s
+   * group 2, which is equal to it. */
+  gpu::FixedLayout castLayout_;
+  WGPUShaderModule castModule_ = nullptr;
+  int sunCastPipeline_ = -1;
+  pipeline::UniformRecord sunCast_;
+  WGPUBindGroup sunCastGroup_ = nullptr;
   WGPUShaderModule linesModule_ = nullptr, postLinesModule_ = nullptr, sharpenModule_ = nullptr;
   pipeline::UniformRecord lines_;
   /* 1×1 stand-ins: no back faces marked, for the tone map with lines; no face numbers, for lines without them. */

@@ -41,13 +41,22 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
   }
   WGPURenderBundleEncoder enc = wgpuDeviceCreateRenderBundleEncoder(device_.device(), &d);
   wgpuRenderBundleEncoderSetPipeline(enc, pipelines_.render(pipeline));
-  wgpuRenderBundleEncoderSetBindGroup(enc, 0, kind == PassKind::Shadow ? shadowViewGroup_ : viewGroup_, 0, nullptr);
-  wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.valuesGroup(), 0, nullptr);
-  wgpuRenderBundleEncoderSetBindGroup(enc, 2, cache.objectGroup(), 0, nullptr);
+  const bool cast = kind == PassKind::Shadow;
+  if (cast) {
+    wgpuRenderBundleEncoderSetBindGroup(enc, 0, sunCastGroup_, 0, nullptr);
+    wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.objectGroup(), 0, nullptr);
+  }
+  else {
+    wgpuRenderBundleEncoderSetBindGroup(enc, 0, viewGroup_, 0, nullptr);
+    wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.valuesGroup(), 0, nullptr);
+    wgpuRenderBundleEncoderSetBindGroup(enc, 2, cache.objectGroup(), 0, nullptr);
+  }
   for (const RenderCache::DrawItem &item : list.items) {
     const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
     wgpuRenderBundleEncoderSetVertexBuffer(enc, 0, m->positions, 0, WGPU_WHOLE_SIZE);
-    wgpuRenderBundleEncoderSetVertexBuffer(enc, 1, m->normals, 0, WGPU_WHOLE_SIZE);
+    if (!cast) {
+      wgpuRenderBundleEncoderSetVertexBuffer(enc, 1, m->normals, 0, WGPU_WHOLE_SIZE);
+    }
     if (kind == PassKind::PrepassFaces) {
       wgpuRenderBundleEncoderSetVertexBuffer(enc, 2, m->faces, 0, WGPU_WHOLE_SIZE);
     }
@@ -75,7 +84,7 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
     }
     int pipeline;
     switch (kind) {
-      case PassKind::Shadow: pipeline = shadowPipeline_; break;
+      case PassKind::Shadow: pipeline = sunCastPipeline_; break;
       case PassKind::Prepass: pipeline = prepassPipeline_; break;
       case PassKind::PrepassFaces: pipeline = prepassFacesPipeline_; break;
       case PassKind::BackFaces: pipeline = backFacePipeline_; break;
