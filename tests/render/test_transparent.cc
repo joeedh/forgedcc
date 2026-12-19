@@ -6,7 +6,7 @@
  *   transparent picture is the opaque one; where a surface covers the whole pixel they are the same bytes, also
  *   with AO, lines, sharpening and back faces marked.
  * - transparent_lines: black outlines stay black in the edge's thinly covered pixels, and sharpening adds no fringe.
- * - transparent_none: an empty picture is 0 everywhere.
+ * - transparent_none: an empty picture is 0 everywhere, and so is the color where the 8-bit alpha rounds to 0.
  * - hdr_mean: FrameOutputs::hdr times its scale is the mean radiance on every path, and asking for it changes no byte
  *   of the picture.
  * - hdr_file: random radiance written as a Radiance `.hdr` from halves and from sums, and read back within 1% of each
@@ -292,30 +292,81 @@ void testLines(Renderer &r)
          brightest, white);
   CHECK(thin > 20 && brightest <= 0.01 && white > 1000);
 
-  /* A gray surface sharpened stays that gray to its edge. */
-  RenderWorld gray = w;
-  gray.objects[0].material.emission = float3(0.2f, 0.2f, 0.2f);
-  for (uint32_t n : {1u, 64u}) {
-    FrameSettings sharp = edgeSettings(n);
+  /* The sharpened picture against the same sum in C++ from the picture without it: a neighbour counts by its alpha, so
+   * the black of an empty pixel brightens nothing. A band darker than the rest, a pixel and a half wide, lies along the
+   * edge: on an even surface, keeping to the neighbours' range would hide the difference. */
+  RenderWorld band = w;
+  band.objects[0].material.emission = float3(0.2f, 0.2f, 0.2f);
+  RenderObject inner = band.objects[0];
+  inner.id = 10;
+  inner.source = 1010;
+  inner.world = inner.world * Mat4d::translation(double3(1.5 * 4.0 / kEdgeSize, 0.0, 0.01));
+  inner.material.emission = float3(0.3f, 0.3f, 0.3f);
+  band.objects.append(inner);
+  for (uint32_t n : {1u, 7u}) {
+    const FrameSettings soft = edgeSettings(n);
+    FrameSettings sharp = soft;
     sharp.sharpen.on = true;
     sharp.sharpen.strength = 1.0f;
-    FrameOutputs out;
-    if (!draw(r, gray, sharp, &out)) {
+    FrameOutputs before, after;
+    if (!draw(r, band, soft, &before) || !draw(r, band, sharp, &after)) {
       return;
     }
-    int lowest = 255, highest = 0;
-    for (uint32_t y = 0; y < kEdgeSize; y++) {
-      for (uint32_t x = 0; x < kEdgeSize; x++) {
-        const uint8_t *d = displayAt(out, x, y);
-        if (d[3] > 0) {
-          lowest = std::min(lowest, int(d[0]));
-          highest = std::max(highest, int(d[0]));
+    int edge = 0, alpha = 0, worst = 0;
+    for (uint32_t y = 1; y + 1 < kEdgeSize; y++) {
+      for (uint32_t x = 1; x + 1 < kEdgeSize; x++) {
+        const uint8_t *c = displayAt(before, x, y), *got = displayAt(after, x, y);
+        const uint8_t *around[4] = {displayAt(before, x - 1, y), displayAt(before, x + 1, y),
+                                    displayAt(before, x, y - 1), displayAt(before, x, y + 1)};
+        alpha += got[3] != c[3];
+        bool open = false;
+        for (int k = 0; k < 3; k++) {
+          double sum = 0.0, lo = c[k], hi = c[k];
+          for (const uint8_t *t : around) {
+            const double v = c[k] + (t[k] - c[k]) * (t[3] / 255.0);
+            open = open || t[3] < 255;
+            sum += v;
+            lo = std::min(lo, v);
+            hi = std::max(hi, v);
+          }
+          const double want = std::clamp(2.0 * c[k] - 0.25 * sum, lo, hi);
+          worst = std::max(worst, int(std::lround(std::fabs(got[k] - want))));
         }
+        edge += open && c[3] > 0;
       }
     }
-    printf("a gray surface sharpened, %u samples: from %d to %d\n", n == 1 ? 4u : n, lowest, highest);
-    CHECK(highest - lowest <= 1 && lowest > 100);
+    printf("sharpened, %u samples: off by %d of 255 at worst, %d pixels beside an open one; %d alphas changed\n",
+           n == 1 ? 4u : n, worst, edge, alpha);
+    CHECK(worst <= 1 && edge > 60 && alpha == 0);
   }
+}
+
+/* A strip 0.006 of a pixel wide, so that some pixels are covered in 1 of 1024 samples: their 8-bit alpha is 0. */
+void testThin(Renderer &r)
+{
+  std::vector<double> coverage;
+  RenderWorld w = edgeWorld(&coverage);
+  w.meshes[0] = testing::makePlane(1, 0.003f * 4.0f / float(kEdgeSize), 10.0f);
+  w.objects[0].world = Mat4d::rotation(double3(0, 0, 1), 20.0 * 3.14159265358979323846 / 180.0);
+  FrameSettings s = edgeSettings(1024);
+  s.outputs.hdr = true;
+  FrameOutputs out;
+  if (!draw(r, w, s, &out)) {
+    return;
+  }
+  int thin = 0, shown = 0, wrong = 0;
+  for (uint32_t y = 0; y < kEdgeSize; y++) {
+    for (uint32_t x = 0; x < kEdgeSize; x++) {
+      const double a = hdrAt(out, x, y, 3);
+      const uint8_t *d = displayAt(out, x, y);
+      thin += a > 0.0 && a < 0.5 / 255.0;
+      shown += d[3] > 0;
+      wrong += d[3] == 0 ? d[0] != 0 || d[1] != 0 || d[2] != 0 : d[0] != 255;
+    }
+  }
+  printf("a strip of 0.006 pixels: %d pixels covered by less than half of 1/255, %d by more; %d with a wrong color\n",
+         thin, shown, wrong);
+  CHECK(thin > 0 && shown > 0 && wrong == 0);
 }
 
 void testNone(Renderer &r)
@@ -424,8 +475,8 @@ void testFile()
           worst = std::max(worst, largest > 0.0 ? off / largest : off);
         }
       }
-      printf("%u wide, %u bytes a texel: off by %.3f%% of the largest channel at worst; %d pixels at the limit\n", width,
-             texel, worst * 100.0, int(limited));
+      printf("%u wide, %u bytes a texel: off by %.3f%% of the largest channel at worst; %d pixels at the limit\n",
+             width, texel, worst * 100.0, int(limited));
       CHECK(worst <= 0.01 && limited == 3);
     }
   }
@@ -449,6 +500,7 @@ bool runTransparentCase(const char *which, Renderer &r)
   }
   else if (strcmp(which, "transparent_none") == 0) {
     testNone(r);
+    testThin(r);
   }
   else if (strcmp(which, "hdr_mean") == 0) {
     testHdr(r);
