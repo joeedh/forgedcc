@@ -150,8 +150,14 @@ struct RenderSettings {
   litestl::util::string cameraFrom = "auto";
   /** "aces", "reinhard", or "plain": the exposed color clipped to 1, so a color comes back as it was given. */
   litestl::util::string toneMap = "aces";
-  /** 1 or 4. */
+  /** Samples a pixel in the main pass: 1 or 4. With accumulate above 1, the main pass has one. */
   int32_t samples = 4;
+  /**
+   * Samples averaged into the picture (stage 5), from 1 to 4096: each moves the picture by less than a pixel and
+   * turns AO's directions, which smooths edges, lines and AO. It replaces `samples`, and costs about one frame a
+   * sample. Ids, depth, normals and face numbers are the same for any value. 1 is the ordinary frame.
+   */
+  int32_t accumulate = 1;
   /** A point light's shadow cube has faces this many texels square, from 128 to 2048. Larger is sharper and slower;
    * a warning says when small parts need more. */
   int32_t pointShadowSize = 512;

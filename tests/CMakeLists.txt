@@ -61,6 +61,13 @@ coredcc_target_flags(forgedcc_cube_fit_tests)
 forgedcc_add_test(NAME render_cube_fit COMMAND forgedcc_cube_fit_tests cube_fit)
 set_tests_properties(render_cube_fit PROPERTIES LABELS render TIMEOUT 60)
 
+# The accumulated samples' sequences (renderer pipeline, stage 5): render/lights/samples.h and shiftedView. No GPU.
+add_executable(forgedcc_samples_tests render/test_samples.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_samples_tests PRIVATE forgedcc_render)
+coredcc_target_flags(forgedcc_samples_tests)
+forgedcc_add_test(NAME render_samples COMMAND forgedcc_samples_tests samples)
+set_tests_properties(render_samples PROPERTIES LABELS render TIMEOUT 60)
+
 # The extractor (C2 step 9): a document's scene as a render world. No GPU.
 add_executable(forgedcc_extract_tests render/test_extract.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_extract_tests PRIVATE forgedcc_host forgedcc_extract)
@@ -107,7 +114,7 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/solids.cc render/harness.cc
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/test_average.cc render/solids.cc render/harness.cc
     render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_render_tests)
@@ -176,7 +183,7 @@ if(FORGEDCC_GPU)
   add_executable(forgedcc_pipeline_tests render/test_pipeline.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_pipeline_tests PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_pipeline_tests)
-  foreach(_case plan combinations lives)
+  foreach(_case plan combinations lives samples)
     forgedcc_add_test(NAME pipeline_${_case} COMMAND forgedcc_pipeline_tests ${_case})
     set_tests_properties(pipeline_${_case} PROPERTIES LABELS render TIMEOUT 60)
   endforeach()
@@ -196,7 +203,8 @@ if(FORGEDCC_GPU)
     programs_own_constant
     outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod ao_settings
     faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
-    cube_faces cube_small cube_far cube_graze cube_above cube_room)
+    cube_faces cube_small cube_far cube_graze cube_above cube_room
+    average_exact average_one average_rules average_data average_edge average_again)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
@@ -209,4 +217,4 @@ forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_rend
   forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
-  forgedcc_cast_groups_tests forgedcc_cube_fit_tests)
+  forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests)

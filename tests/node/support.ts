@@ -83,6 +83,7 @@ export interface RenderSettings extends Disposable {
   faceColorsPath: string
   toneMap: string
   lightsFrom: string
+  accumulate: number
   usePreset(name: string): {ok(): boolean; message(): string} & Disposable
   hide(object: string): void
   isolate(object: string): void
@@ -101,6 +102,7 @@ export interface RenderResult extends Disposable {
   castersDrawn: number
   shadowMaps: number
   shadowedLights: number
+  samples: number
   bytesUploaded: number
   programsCompiled: number
   programsPending: number
