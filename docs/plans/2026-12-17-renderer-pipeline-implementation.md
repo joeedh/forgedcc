@@ -1907,6 +1907,75 @@ Built on branch `renderer-5`, on master f23ee3e and the docs commit c1d36b3.
 - `docs/rendering.md`: the units of each kind, and that `intensity` still works.
 - `docs/plans/2026-12-03-c3-neutral-blocks.md`: one line at the block's description that points here.
 
+### Outcome (2026-12-19)
+Built on branch `renderer-6a`, on master b07d461.
+- **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
+  stage, this one included. Claims 17 to 20 are about this stage; see "The coredcc behaviour relied on" below.
+- **The coredcc behaviour relied on,** checked by reading at coredcc 994f78e before building, and then by the tests:
+  - A write by path notifies only the member named: `api/resolve_write.cc`'s `writeAt` posts
+    `(owner, member name)` and then calls the member's update function.
+  - Undo and redo go through `core.property.set` (`command/set_property.cc`). With a `save`, they call its restore and
+    then `written()`, which posts and calls the update function; without one, `setStoredValue`, which is `writeAt`.
+  - `BlockReader::bag()` leaves an entry no def takes in `unread`, and `BlockReader::version()` gives the payload's
+    version (`lib/block_io.h`).
+  - A payload newer than the registered version makes the block a placeholder (`lib/io/fill.cc`, `why`).
+- **What was built:**
+  - `render.Light`: `illuminance` (100,000 lux), `luminousIntensity` (1,000 cd) and `luminance` (5,000 nits), each
+    with its unit family and the range 0 to 1e12, in place of `intensity`. `defaultIntensity` is gone;
+    `renderkit::lightIntensity` gives the member for a light's kind, which the extractor reads.
+  - Payload version 2. Reading version 1 takes `intensity` from `unread` into the member for the light's kind, and
+    only when `in.version()` is below 2. A value its def wouldn't have taken (not a number, or out of range) stays in
+    `unread`, as `bag()` would have left it.
+  - `intensity`: a Private member without storage, whose accessor reads and writes the kind's member and whose `save`
+    keeps all three.
+  - Update functions on `kind`, `intensity` and the three members that post a change of the whole block.
+- **Differences from the plan:**
+  - **The renderkit tests' harness moved to `tests/renderkit/bare.h`,** so the new cases could have a file of their
+    own: `test_renderkit.cc` was at 32.6 KB.
+  - **`forgedcc_renderkit_tests` links coredcc's `coredcc_bind`,** for the catalog check. The kit itself links
+    nothing new, and `renderkit_scan` passes.
+  - **The soft ranges** (for sliders) are mine: 0 to 200,000 lux, 0 to 100,000 cd and 0 to 100,000 nits.
+- **What a script or a saved file sees beyond the plan:**
+  - **The window shows units:** "lx", "cd" and "cd/m²" beside the three members.
+  - **A write of `kind`, `intensity` or one of the three members posts every aspect of the block,** through the
+    update function, besides the member's own post. Watchers re-read the block's paths, and graph kernels that follow
+    the block run again; nothing else changes.
+  - **The C++ `renderkit::defaultIntensity` is gone,** and `Light::intensity` with it. No host besides forgedcc uses
+    them.
+- **Tests,** all passing:
+  - `renderkit_light_v1`: `renderkit_lights_v1.coredcc` loads with no issue and no placeholder, each light's value in
+    its kind's member, the other two at their defaults, nothing unread, and `intensity` by path equal to the member.
+    Saved again (version 2) and loaded, it is the same, and saving that gives the same bytes. An `intensity` entry
+    in a version 2 file stays in `unread`, and the sun keeps its 50,000 lux.
+  - `renderkit_light_alias`: for each kind, `intensity` is its member, and a write, its undo and its redo change only
+    that member. Across a change of kind, each of three undos and redos gives all three members back. With the kind
+    changed without undo after a write of `intensity`, undoing that write still puts back all three; without the
+    `save`, it wrote 100,000 cd. Watchers of `intensity` and `illuminance` each hear a write of the other, its undo and
+    its redo; a watcher of `luminance` stays quiet. The catalog leaves `intensity` out and lists the three.
+  - **The tests can fail:** with the version check, the update functions and the `save` all removed, `light_v1`
+    failed on the stray `intensity` and `light_alias` 7 times.
+  - `scene_lights_v1` (WARP and the RTX 5050): `scene_lights_v1.coredcc` draws the same picture, depth and ids as the
+    same scene made now with the new members, and the same warning.
+  - `renderkit_light` reads `illuminance` where it read the C++ `intensity`. The tests that use `intensity` by path
+    (`extract_lights`, `scene_match`, `forgedcc_smoke` and others) are unchanged and pass.
+- **The review:**
+  - **Undo after a change of kind** is exact: above.
+  - **An `intensity` in a version 2 file** stays in `unread`: above.
+  - **An older forgedcc with a version 2 file,** tried: b07d461's `forgedcc_render_dump` drew a version 2 copy of
+    `scene_lights_v1.coredcc` with its boxes and camera, but "lights from settings": the five lights were placeholders.
+    Only `scene_display.png` differed from its picture of the version 1 file.
+  - **The catalog and the window:** both leave out Private members (`bind/catalog.cc`, and `bind/meta.cc`'s
+    `writeStruct`, which the window reads). The catalog is checked in `light_alias`.
+- **Pictures:** all 62 dump files are the same as stage 5's on both adapters, `scene_*` (the version 1 document)
+  among them.
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 676 of 676. coredcc's own
+  `extern/litestl` stayed uninitialized, and coredcc's submodule was clean afterwards.
+- **MSVC: not done yet.** The RelWithDebInfo build of the changed targets was stopped partway (167 of 473 steps, no
+  error by then) when the owner asked for every run to stop (2026-12-19).
+- **Docs:** `docs/rendering.md`'s "The scene's lights", the C5 row and the open item about units in
+  `docs/tasklist.md`, the line in `docs/plans/2026-12-03-c3-neutral-blocks.md`, `CLAUDE.md`'s "Layout", and
+  `docs/debugging.md`'s entry on a restored file that ninja didn't rebuild.
+
 ## Stage 6b: area, sphere and spot lights
 
 ### The block
