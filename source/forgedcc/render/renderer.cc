@@ -253,7 +253,8 @@ Status Renderer::makeShadowMap(uint32_t size)
   viewGroupsStale_ = true;
   device_.pushErrorScopes();
   shadowMap_ = makeTexture(device_, "shadow map", size, size, kDepthFormat,
-                           WGPUTextureUsage(WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding));
+                           WGPUTextureUsage(WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding |
+                                            WGPUTextureUsage_CopySrc));
   shadowMapView_ = wgpuTextureCreateView(shadowMap_, nullptr);
   Status s = device_.popErrorScopes("the shadow map");
   if (s.ok()) {
@@ -475,7 +476,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
                    {"back_mask", &out->backMask, want.backMask, -1},
                    {"ao", &out->ao, want.ao, -1},
                    {"face", &out->face, want.face, -1},
-                   {"factor", &out->factor, want.factor, -1}};
+                   {"factor", &out->factor, want.factor, -1},
+                   {"sun_map", &out->sunMap, want.sunMap && info.sunShadow, -1}};
   Status copied;
   for (Copy &c : copies) {
     *c.into = gpu::Readback();
@@ -484,6 +486,9 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     }
     gpu::TextureRegion region;
     region.texture = pool_.texture(targetIndex(spanOf(targets_), c.target));
+    if (strcmp(c.target, "sun_map") == 0) {
+      region.texture = shadowMap_; /* the renderer's own, not the pool's */
+    }
     if (strcmp(c.target, "ao") == 0) {
       region.texture = aoTexture_; /* the renderer's own, perhaps larger than this frame's */
       region.width = aoWidth_;
