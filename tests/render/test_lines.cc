@@ -6,6 +6,9 @@
  * - lines_smooth: a cylinder of 64 facets has lines only at its rims and its silhouette.
  * - lines_cavity: the factor is 1 on flat areas, above 1 on the part's convex edges, below 1 on its concave one.
  * - lines_sharpen: no pixel leaves the range of its 5 taps, the picture changes, and a flat picture doesn't.
+ * - lines_width: widths scale with the picture's height, with no cap below the checked range: a width of 8 is a line
+ *   of 16 pixels at a height of 1024 and of 32 at 2048, and the cavity marks as many pixels across a convex edge
+ *   (review of PR #19).
  * - post_plain: a background of radiance (0.8, 0.05, 0.05) comes back as its sRGB values, within 1 of 255. */
 #include "test_frame.h"
 
@@ -339,6 +342,75 @@ void testSharpen(Renderer &r)
   }
 }
 
+/* A box turned 45° about z, seen from the front with an orthographic camera 8 high: its two side faces meet at a
+ * vertical convex edge in the middle of the picture. Along the middle row: the outline's run in from the left
+ * silhouette, and the cavity's band over the edge (factor above 1). */
+void testWidth(Renderer &r)
+{
+  RenderWorld w;
+  w.meshes.append(solids::meshOf(21, solids::box({1, 1, 1}), {0, 0, 0}));
+  w.objects.append(object(21, 21, Mat4d::rotation(double3(0, 0, 1), kPi / 4), float3(0.7f, 0.7f, 0.7f), 0.0f, 0.6f));
+  w.camera.projection = Projection::Orthographic;
+  w.camera.orthoHeight = 8.0;
+  w.camera.world = lookAt(double3(0, -10, 0), double3(0, 0, 0), double3(0, 0, 1));
+  w.camera.nearClip = 1.0;
+  w.camera.farClip = 100.0;
+  for (uint32_t height : {1024u, 2048u}) {
+    const uint32_t width = height / 2;
+    const int expect = int(8 * height / 512);
+    int outlineRun = 0, cavityBand = 0, cavityFirst = -1, cavityLast = -1;
+    for (int pass = 0; pass < 2; pass++) {
+      RenderCache cache(r.device());
+      FrameSettings fs;
+      fs.width = width;
+      fs.height = height;
+      fs.outline.on = pass == 0;
+      fs.cavity.on = pass == 1;
+      fs.outline.width = fs.cavity.width = 8.0f;
+      fs.outputs.factor = fs.outputs.id = true;
+      FrameOutputs out;
+      if (!checkOk(r.render(cache, w, fs, &out), "a frame with wide lines")) {
+        return;
+      }
+      const uint32_t y = height / 2;
+      auto factor = [&](uint32_t x) {
+        uint16_t h;
+        memcpy(&h, &out.factor.data[int((size_t(y) * width + x) * 2)], 2);
+        return reference::halfToFloat(h);
+      };
+      auto id = [&](uint32_t x) {
+        uint32_t v;
+        memcpy(&v, &out.id.data[int((size_t(y) * width + x) * 4)], 4);
+        return v;
+      };
+      uint32_t x = 0;
+      while (x < width && id(x) == 0) {
+        x++;
+      }
+      if (pass == 0) {
+        for (; x < width && id(x) != 0 && factor(x) < 0.9f; x++) {
+          outlineRun++;
+        }
+      }
+      else {
+        for (; x < width; x++) {
+          if (id(x) != 0 && factor(x) > 1.01f) {
+            cavityBand++;
+            cavityFirst = cavityFirst < 0 ? int(x) : cavityFirst;
+            cavityLast = int(x);
+          }
+        }
+      }
+    }
+    // A pixel counts when its sample across the edge passes together(), which fails where the two lie about
+    // equally far from the edge (a 90° edge: from 0.24 to 0.76 of the width), so the band has a gap.
+    printf("height %u: a width of 8 draws an outline %d pixels wide (expected %d); the cavity marks %d pixels "
+           "(expected about %d) from x %d to %d\n",
+           height, outlineRun, expect, cavityBand, expect, cavityFirst, cavityLast);
+    CHECK(outlineRun == expect && std::abs(cavityBand - expect) <= 2);
+  }
+}
+
 void testPlain(Renderer &r)
 {
   RenderWorld w = makeScene();
@@ -374,7 +446,7 @@ bool runLinesCase(const char *which, Renderer &r)
     const char *name;
     void (*run)(Renderer &);
   } cases[] = {{"lines_outline", testOutline}, {"lines_smooth", testSmooth}, {"lines_cavity", testCavity},
-               {"lines_sharpen", testSharpen}, {"post_plain", testPlain}};
+               {"lines_sharpen", testSharpen}, {"lines_width", testWidth}, {"post_plain", testPlain}};
   for (const auto &c : cases) {
     if (strcmp(which, c.name) == 0) {
       c.run(r);

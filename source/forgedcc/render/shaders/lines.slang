@@ -16,7 +16,9 @@ struct LinesData
 [[vk::binding(4, 0)]] Texture2D<uint> idTexture;
 [[vk::binding(5, 0)]] Texture2D<uint> faceTexture;     // the face number plus 1; a 1×1 zero without faces
 
-static const int kMaxWidth = 8;
+// Widths arrive in pixels, already scaled by the picture's height / 512 and checked in C++ (at most 8 there), so
+// the largest is 8 × 16384 / 512 = 256. This only guards the loops; it never thins a valid width.
+static const int kMaxWidth = 256;
 
 [shader("vertex")]
 float4 fullscreenVertex(uint id : SV_VertexID) : SV_Position
@@ -99,9 +101,10 @@ float outlineAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
     {
         for (int i = 0; i < 8; i++)
         {
-            const Surface q = surfaceAt(pixel + dirs[i] * k, size, faceSize);
-            if (any(pixel + dirs[i] * k < int2(0, 0)) || any(pixel + dirs[i] * k >= size))
+            const int2 at = pixel + dirs[i] * k;
+            if (any(at < int2(0, 0)) || any(at >= size))
                 continue;
+            const Surface q = surfaceAt(at, size, faceSize);
             if (!q.hit)
             {
                 line = 1.0; // the silhouette, against the background

@@ -919,6 +919,8 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
   `world.h`.
 
 ## Stage 3b: faces, lines, and the two presets
+- **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
+  stage, this one included.
 
 ### Face ids
 - **The attribute** is coredcc's role `face` (`GeometryRole::Face`, coredcc `c5b229e`): one float a vertex, a whole number
@@ -1097,6 +1099,31 @@ and B3 came first, each before the part it decides; neither went against the pla
 - **Docs:** `docs/rendering.md` ("Faces", "Outlines, cavity and sharpening", "Presets", and the settings' and result's
   tables), `docs/color.md` (the plain tone map), `CLAUDE.md`'s "Layout", `docs/index.md`, the C5 row of
   `docs/tasklist.md`, one entry in `docs/debugging.md`, and the comments of `complex_source.cc` and `renderer.h`.
+- **PR #19's review (2026-12-18): widths stopped scaling above a height of 512.** `makeGpuLines` scales
+  `outline.width` and `cavity.width` by height / 512, but `lines.slang` then clamped them to 8 pixels, so at a height of
+  1024 or more any width above 8 × 512 / height came out thinner, without a word.
+  - **The fix:** the shader's cap is now 256 pixels, the largest valid width (8) at the largest height (16384). It only
+    bounds the loops; `checkLines` keeps the range. In `outlineAt` the bounds check now comes before `surfaceAt`.
+  - **`lines_width`** (WARP and the RTX 5050): a width of 8 draws an outline 16 pixels wide at a height of 1024 and 32
+    at 2048, and the cavity marks 16 and 32 pixels across a convex edge. The cavity's pixels spread over twice that,
+    since `together` refuses a pixel whose sample lies about as far across the edge as the pixel is from it.
+  - **The worst case costs** (`forgedcc_render_times 100 <adapter> 2048 --cores 3 --repeat 5 --outline --cavity
+    --line-width <w>`, which gained `--line-width`; CPU load 2%, 10.9 GB free). The unchanged frame's render, best
+    of 5:
+
+    | Run at 2048² | WARP | RTX 5050 |
+    |---|---|---|
+    | no lines | 191 ms | 23.1 ms |
+    | widths 1 (4 pixels) | 580 ms | 23.0 ms |
+    | widths 2 (8 pixels, what the old cap drew for any width from 2 up) | 920 ms | 23.8 ms |
+    | **widths 8 (32 pixels)** | **2,897 ms** (2,971 on a second run) | **30.5 ms** |
+    | widths 8 at 512² (8 pixels), for scale | 66 ms | 2.1 ms |
+
+    - On the RTX 5050 the worst case adds 7.5 ms to a 4-megapixel frame. On WARP it takes 2.3 s more than widths of 1:
+      the outline reads 8 × 32 neighbours a pixel. The cap's change is what the review asked for; whether to bound that
+      cost (fewer taps at large widths, say) is left to the owner.
+  - With the effects off, `forgedcc_render_dump` still gives all 58 files byte for byte the same as master's on both
+    adapters.
 
 
 ## Stage 3c: comparing two renders

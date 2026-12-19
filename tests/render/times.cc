@@ -1,7 +1,8 @@
 /* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
  *
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
- *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--png PATH]
+ *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
+ *                         [--line-width W] [--png PATH]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -14,7 +15,8 @@
  * with back faces marked (stage 2b), and `--ao` with ambient occlusion on, at the automatic radius (stage 3a).
  * Stage 3b: `--faces`, `--outline`, `--cavity` and `--sharpen` turn those on, and `--preset` applies a preset after the
  * other settings. `--part` draws the design's 200 mm part (doc_solids.h) instead of the boxes, from the prototype's
- * camera, the box count then ignored. `--png PATH` writes the picture of one more unchanged frame at the end. */
+ * camera, the box count then ignored. `--line-width W` sets outline.width and cavity.width. `--png PATH` writes the
+ * picture of one more unchanged frame at the end. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -72,6 +74,7 @@ int main(int argc, char **argv)
   int cores = 0, repeat = 0;
   bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false;
   const char *preset = nullptr, *png = nullptr;
+  double lineWidth = 1.0;
   const char *positional[3] = {nullptr, nullptr, nullptr};
   int count = 0;
   for (int i = 1; i < argc; i++) {
@@ -105,6 +108,9 @@ int main(int argc, char **argv)
     else if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc) {
       preset = argv[++i];
     }
+    else if (strcmp(argv[i], "--line-width") == 0 && i + 1 < argc) {
+      lineWidth = atof(argv[++i]);
+    }
     else if (strcmp(argv[i], "--png") == 0 && i + 1 < argc) {
       png = argv[++i];
     }
@@ -114,7 +120,7 @@ int main(int argc, char **argv)
   }
   if (count < 1 || atoi(positional[0]) < 1 || cores < 0 || cores > 63 || repeat < 0) {
     printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
-           "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--png PATH]\n");
+           "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH]\n");
     return 1;
   }
   const int boxes = part ? 1 : atoi(positional[0]);
@@ -158,6 +164,7 @@ int main(int argc, char **argv)
   settings.outline.on = outline;
   settings.cavity.on = cavity;
   settings.sharpen.on = sharpen;
+  settings.outline.width = settings.cavity.width = lineWidth;
   settings.lookFrom(eye[0], eye[1], eye[2], (grid.min[0] + grid.max[0]) * 0.5, (grid.min[1] + grid.max[1]) * 0.5,
                     (grid.min[2] + grid.max[2]) * 0.5);
   settings.nearClip = camera.nearClip;
