@@ -1124,6 +1124,10 @@ and B3 came first, each before the part it decides; neither went against the pla
       cost (fewer taps at large widths, say) is left to the owner.
   - With the effects off, `forgedcc_render_dump` still gives all 58 files byte for byte the same as master's on both
     adapters.
+  - `ctest -L render` passed on both adapters, and the suite (`node tools/s3.mjs native-clang-release --jobs 2`) 621 of
+    621 at the first run, with no retry; coredcc's own `extern/litestl` stayed uninitialized. In `native-msvc`,
+    `forgedcc.node`, the render tests and the times build with no warning from forgedcc's files, and `lines_width`,
+    `lines_outline` and `lines_cavity` pass there on both adapters.
 
 
 ## Stage 3c: comparing two renders
