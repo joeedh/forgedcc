@@ -405,7 +405,8 @@ struct Simulation {
     const FramePlan::Life *l = p.life(targetIndex(spanOf(f.targets), name));
     if (x >= 0 && !(l != nullptr && l->standIn) && holds[x] != targetIndex(spanOf(f.targets), name)) {
       if (errors++ < 2) {
-        printf("  '%s' reads '%s', but its texture holds '%s'\n", by, name, holds[x] < 0 ? "nothing" : f.targets[holds[x]].name);
+        printf("  '%s' reads '%s', but its texture holds '%s'\n", by, name,
+               holds[x] < 0 ? "nothing" : f.targets[holds[x]].name);
       }
     }
   }
@@ -503,40 +504,42 @@ void testSamples()
 
   /* Made-up lists: a target made before the samples and read in them lives to the last sample; one made in the
    * samples and read after them covers them all; a pass that runs once between the samples is refused. */
-  Vector<TargetDesc> t;
-  for (const char *n : {"x", "y", "z"}) {
-    t.append({n, WGPUTextureFormat_RGBA16Float});
+  {
+    Vector<TargetDesc> t;
+    for (const char *n : {"x", "y", "z"}) {
+      t.append({n, WGPUTextureFormat_RGBA16Float});
+    }
+    t.append({"out", WGPUTextureFormat_RGBA8Unorm});
+    auto rated = [](PassDesc d, PassRate r) {
+      d.rate = r;
+      return d;
+    };
+    Vector<PassDesc> made;
+    made.append(pass("before", {{"x", UseKind::Makes}}));
+    made.append(rated(pass("first", {{"x", UseKind::Needs}, {"y", UseKind::Makes}}), PassRate::PerSample));
+    made.append(rated(pass("second", {{"y", UseKind::Needs}, {"z", UseKind::Makes}}), PassRate::PerSample));
+    made.append(pass("after", {{"z", UseKind::Needs}, {"out", UseKind::Makes}}));
+    Vector<const char *> out;
+    out.append("out");
+    FrameInfo four;
+    four.accumulate = 4;
+    coredcc::Result<FramePlan> mp = planFrame(spanOf(made), spanOf(t), four, spanOf(out));
+    CHECK(mp.ok());
+    if (mp.ok()) {
+      const FramePlan::Life *x = mp->life(0), *y = mp->life(1), *z = mp->life(2);
+      printf("made-up: x from %d to %d, y from %d to %d, z from %d to %d\n", x->first, x->last, y->first, y->last,
+             z->first, z->last);
+      CHECK(x->first == 0 && x->last == 2 && y->first == 1 && y->last == 2 && z->first == 1 && z->last == 3);
+    }
+    four.accumulate = 1;
+    mp = planFrame(spanOf(made), spanOf(t), four, spanOf(out));
+    CHECK(mp.ok() && mp->life(0)->last == 1 && mp->life(2)->first == 2);
+    Vector<PassDesc> between;
+    between.append(rated(pass("first", {{"y", UseKind::Makes}}), PassRate::PerSample));
+    between.append(pass("middle", {{"y", UseKind::Needs}, {"z", UseKind::Makes}}));
+    between.append(rated(pass("last", {{"z", UseKind::Needs}, {"out", UseKind::Makes}}), PassRate::PerSample));
+    CHECK(says(planFrame(spanOf(between), spanOf(t), four, spanOf(out)).status(), {"'middle'", "once"}));
   }
-  t.append({"out", WGPUTextureFormat_RGBA8Unorm});
-  auto rated = [](PassDesc d, PassRate r) {
-    d.rate = r;
-    return d;
-  };
-  Vector<PassDesc> made;
-  made.append(pass("before", {{"x", UseKind::Makes}}));
-  made.append(rated(pass("first", {{"x", UseKind::Needs}, {"y", UseKind::Makes}}), PassRate::PerSample));
-  made.append(rated(pass("second", {{"y", UseKind::Needs}, {"z", UseKind::Makes}}), PassRate::PerSample));
-  made.append(pass("after", {{"z", UseKind::Needs}, {"out", UseKind::Makes}}));
-  Vector<const char *> out;
-  out.append("out");
-  FrameInfo four;
-  four.accumulate = 4;
-  coredcc::Result<FramePlan> mp = planFrame(spanOf(made), spanOf(t), four, spanOf(out));
-  CHECK(mp.ok());
-  if (mp.ok()) {
-    const FramePlan::Life *x = mp->life(0), *y = mp->life(1), *z = mp->life(2);
-    printf("made-up: x from %d to %d, y from %d to %d, z from %d to %d\n", x->first, x->last, y->first, y->last,
-           z->first, z->last);
-    CHECK(x->first == 0 && x->last == 2 && y->first == 1 && y->last == 2 && z->first == 1 && z->last == 3);
-  }
-  four.accumulate = 1;
-  mp = planFrame(spanOf(made), spanOf(t), four, spanOf(out));
-  CHECK(mp.ok() && mp->life(0)->last == 1 && mp->life(2)->first == 2);
-  Vector<PassDesc> between;
-  between.append(rated(pass("first", {{"y", UseKind::Makes}}), PassRate::PerSample));
-  between.append(pass("middle", {{"y", UseKind::Needs}, {"z", UseKind::Makes}}));
-  between.append(rated(pass("last", {{"z", UseKind::Needs}, {"out", UseKind::Makes}}), PassRate::PerSample));
-  CHECK(says(planFrame(spanOf(between), spanOf(t), four, spanOf(out)).status(), {"'middle'", "once"}));
 
   /* Every combination, simulated. */
   const char *const names[8] = {"display", "depth", "normal", "id", "back_mask", "face", "factor", "radiance"};
