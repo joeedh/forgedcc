@@ -275,9 +275,10 @@ struct Row {
   /* What the fits write when they change: the view once, the sun's record, and 6 records a cube. */
   uint64_t fitBytes(const ShadowView &sun, const Vector<CubeShadow> &cubes) const
   {
-    const bool s = fitChanged(sun);
+    const bool sunMoved = fitChanged(sun);
     const int c = cubesChanged(cubes);
-    return (s || c > 0 ? sizeof(GpuView) : 0) + (s ? sizeof(GpuCast) : 0) + uint64_t(c) * 6 * sizeof(GpuCast);
+    return (sunMoved || c > 0 ? sizeof(GpuView) : 0) + (sunMoved ? sizeof(GpuCast) : 0) +
+           uint64_t(c) * 6 * sizeof(GpuCast);
   }
 };
 

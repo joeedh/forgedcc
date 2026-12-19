@@ -272,8 +272,8 @@ Run smallPart(double distance, double unit, double plate = 10.0)
                     200000 * mm);
   RenderWorld &w = run.world;
   w.meshes.append(testing::makeBox(1, float3(float(plate * mm), float(plate * mm), float(1 * mm))));
-  w.meshes.append(testing::makeBox(2, float3(0.15 * mm, 6 * mm, 1 * mm)));
-  w.meshes.append(testing::makeBox(4, float3(3 * mm, 6 * mm, 0.25 * mm)));
+  w.meshes.append(testing::makeBox(2, float3(float(0.15 * mm), float(6 * mm), float(1 * mm))));
+  w.meshes.append(testing::makeBox(4, float3(float(3 * mm), float(6 * mm), float(0.25 * mm))));
   w.objects.append(grey(1, 1, Mat4d::translation(double3(0, 0, 1 * mm))));
   w.objects.append(grey(2, 2, Mat4d::translation(double3(-3 * mm, 0, 3 * mm))));
   w.objects.append(grey(4, 4, Mat4d::translation(double3(5 * mm, 0, 2.25 * mm))));

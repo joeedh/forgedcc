@@ -130,8 +130,8 @@ camera was framed, set by `lookFrom`, or the scene's.
 - Naming something that isn't an object in the scene is an error that names it.
 
 ## Shadows
-- **Which lights cast:** the sun drawn, and every point light of the scene, each while its `castShadows` is on (the
-  default). The settings' sun casts while `sunShadowed` is on; the settings have no point lights.
+- **Which lights cast:** the scene's sun and each of its point lights (up to 16), while the light's `castShadows` is
+  on, which is the default. The settings' sun casts while `sunShadowed` is on; the settings have no point lights.
 - **Older scenes with point lights look different** from stage 4b of the renderer's pipeline on: their point lights
   cast shadows now. A saved light keeps its `castShadows`, so one switched off stays off.
 - **Leaving an object out:** `render.object.setCastShadows(object, castShadows)` (undoable) leaves an object out of
@@ -139,8 +139,8 @@ camera was framed, set by `lookFrom`, or the scene's.
   as the attachment `render.ObjectShadows`, copied with it and saved.
 - **A point light's cube** is fitted to the objects that cast: when the light stands well outside them, its faces'
   texels are spent on them, so a small part far away still gets sharp shadows. A light among them (a room's lamp)
-  gets a plain cube. `pointShadowSize` sets its faces' size; at 2048 a light costs 16 times the memory and drawing
-  of 512.
+  gets a plain cube. `pointShadowSize` sets its faces' size. At 2048 a light's cube takes 16 times the memory of one
+  at 512: 100 MB against 6 MB.
 - **The warning** "The shadows of 'Lamp' are too coarse for small parts. Raise pointShadowSize to 2048, or move the
   light closer." comes when a texel is over a fiftieth of the smallest object in view, for at most 3 lights. The limit
   is provisional.
