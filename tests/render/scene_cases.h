@@ -20,7 +20,9 @@ void testCompareMoved();
 void testCompareSame();
 void testCompareTriangulation();
 void testCompareRefused();
-/** compare_tolerance, run by hand. */
 void testCompareTolerance();
+void testCompareSmallMove();
+void testCompareGrazing();
+void testCompareEdges();
 
 } // namespace sceneTests

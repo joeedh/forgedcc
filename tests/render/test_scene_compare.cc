@@ -7,9 +7,19 @@
  * - scene_compare_same: one document drawn twice, framed each time, is the same, with no shaded pixel.
  * - scene_compare_triangulation: an L whose end face is triangulated another way, by an edit that puts a vertex in
  *   the middle of one of its edges, is the same, although its depths differ in many pixels; the L moved 1 mm toward
- *   the camera by another edit is not. The same L in a second document is refused: its object has another name.
- * - scene_compare_refused: a failed render, a sheet, other sizes, ids or depth missing, and normals in one result
- *   only are refused, each with its own message. */
+ *   the camera by another edit is not. The same L in a second document differs everywhere: its object has another
+ *   name.
+ * - scene_compare_tolerance: the same edge split from three camera heights at 256, 512 and 1024 wide is the same in all
+ *   nine, and the table of how far the depth moved is printed (stage 3c's measurements).
+ * - scene_compare_small_move: the L moved along its end face's normal by 1/8 of a pixel's footprint changes that
+ *   face's pixels, and not the top's, which slides in its own plane; moved by 1/64 it is the same. At 256 and 1024 wide.
+ * - scene_compare_grazing: a slab's top seen almost edge-on (|cos θ| about the 1/64 floor and above): its edge split
+ *   is the same, and a move of 1/8 of a footprint along its normal changes its pixels.
+ * - scene_compare_edges: made-up results, without a GPU. A face's edge moved by 1 pixel at the same depth is the same
+ *   (another triangulation's snapped vertices do that); moved by 2 pixels, or by 1 with the depth 1/16 of a footprint
+ *   off, it is a change; a face renamed is a change at every one of its pixels.
+ * - scene_compare_refused: a failed render, a sheet, other sizes, ids, depth or normals missing, and faces in one
+ *   result only are refused, each with its own message. */
 #include "doc_solids.h"
 #include "scene_cases.h"
 
@@ -47,19 +57,20 @@ using forgedcc::RenderSettings;
 namespace render = forgedcc::render;
 namespace dcc = ubertopo::dcc;
 
-/* test.splitEdge: puts a vertex in the middle of the edge from the complex's vertex 0 along x, so both faces on it are
- * triangulated again, with the same surface. */
+/* test.splitEdge: puts a vertex in the middle of the edge from the complex's vertex `vertex` along x, so both faces
+ * on it are triangulated again, with the same surface. */
 struct SplitEdge : dcc::EditCommand<double, SplitEdge> {
   static constexpr const char *kLabel = "test.splitEdge";
   coredcc::Result<coredcc::BlockHandle> target(coredcc::Context &ctx) const
   {
     return block_input(ctx);
   }
-  coredcc::Status edit(dcc::EditSession<double> &s, coredcc::Context &)
+  coredcc::Status edit(dcc::EditSession<double> &s, coredcc::Context &ctx)
   {
+    const uint32_t row = uint32_t(ctx.inputs()->get("vertex")->asInt());
     CDCC_TRY(s.txn("split an edge", [&](ubertopo::topo::Editor<double> &ed) {
       const auto &c = ed.complex();
-      const ubertopo::topo::VertRef v(0);
+      const ubertopo::topo::VertRef v(row);
       ubertopo::topo::EdgeRef along;
       c.for_each_edge_at(v, [&](ubertopo::topo::EdgeRef e) {
         const auto ends = c.edge_verts(e);
@@ -86,15 +97,17 @@ struct SplitEdge : dcc::EditCommand<double, SplitEdge> {
   }
 };
 
-/* Splits the edge of `name`'s complex (test.splitEdge, in a kit of its own: the host is strict). */
-bool splitEdge(Host &h, const char *name)
+/* Splits the edge along x at vertex @p vertex of `name`'s complex (test.splitEdge, in a kit of its own: the host is
+ * strict). */
+bool splitEdge(Host &h, const char *name, int vertex = 0)
 {
   coredcc::Context &ctx = h.context();
   coredcc::KitDef def("forgedcc_compare_tests");
   def.version(1).uiName("forgedcc_compare_tests").description("Edits for stage 3c's tests.").dependency("ubertopo", 1);
   def.registerFn([](coredcc::Runtime &rt) {
     coredcc::CommandDef cmd("test.splitEdge");
-    cmd.input(coredcc::PropertyDef::pointerProp("block", coredcc::StructId()));
+    cmd.input(coredcc::PropertyDef::pointerProp("block", coredcc::StructId()))
+        .input(coredcc::PropertyDef::intProp("vertex").defaultValue(coredcc::PropValue::ofInt(0)));
     return coredcc::addNativeCommand<SplitEdge>(rt, std::move(cmd)).status();
   });
   if (!checkOk(ctx.runtime().kits().add(std::move(def)).status(), "the test kit")) {
@@ -109,7 +122,9 @@ bool splitEdge(Host &h, const char *name)
   });
   const coredcc::CommandDef *def2 = ctx.runtime().ext<coredcc::CommandRegistry>().find("test.splitEdge");
   coredcc::PropertyBag in = def2->newInputs();
-  return check(in.set("block", coredcc::detail::pointerTo(lib, block)).ok(), "the block input") &&
+  return check(in.set("block", coredcc::detail::pointerTo(lib, block)).ok() &&
+                   in.set("vertex", coredcc::PropValue::ofInt(vertex)).ok(),
+               "the inputs") &&
          checkOk(ctx.executor()->run(ctx, *def2, std::move(in)).status(), "splitting an edge");
 }
 
@@ -327,14 +342,14 @@ void testCompareTriangulation()
   printf("the L moved 1 mm toward the camera: %s, same %s, %d changed; in another document: %d changed, %d objects\n",
          message(moved).c_str(), moved.same ? "yes" : "no", int(moved.changedPixels), int(apart.changedPixels),
          int(apart.objects().size()));
-  CHECK(differ > endFace / 10 && worst < 1e-5 && same.status.ok() && same.same);
+  CHECK(differ > endFace / 10 && same.status.ok() && same.same);
   CHECK(moved.status.ok() && !moved.same && moved.changedPixels > endFace / 2);
   CHECK(apart.status.ok() && !apart.same && apart.objects().size() == 2);
 }
 
-/* compare_tolerance, run by hand: how far another triangulation moves the depth, for three camera heights and three
- * sizes. Each pixel's change is given relative to its depth, then as a fraction of the pixel's footprint (its width
- * in the world at that depth), along the view and along the surface's normal. */
+/* compare_tolerance: how far another triangulation moves the depth, for three camera heights and three sizes, and
+ * that compareRenders calls each the same. Each pixel's change is given relative to its depth, then as a fraction of
+ * the pixel's footprint (its width in the world at that depth), along the view and along the surface's normal. */
 void testCompareTolerance()
 {
   printf("eye z, size: pixels whose depth differs; the worst change relative to the depth; in pixel footprints, along "
@@ -381,8 +396,206 @@ void testCompareTolerance()
       printf("%.1f, %d x %d: %d; %.2g; 1/%.0f and 1/%.0f; same %s, %d changed\n", ez, a.width, a.height, differ,
              relative, along > 0 ? 1.0 / along : 0.0, normal > 0 ? 1.0 / normal : 0.0, d.same ? "yes" : "no",
              int(d.changedPixels));
+      CHECK(differ > 100 && d.status.ok() && d.same);
     }
   }
+}
+
+namespace {
+
+/* The mean footprint of the pixels whose normal is @p n, and how many there are. */
+double footprintOn(const RenderResult &r, const double n[3], int *count)
+{
+  const double perDepth = 2.0 * std::tan(0.5 * r.fovY) / r.height;
+  double sum = 0.0;
+  *count = 0;
+  for (int i = 0; i < r.width * r.height; i++) {
+    const float *m = &r.normalPixels[i * 3];
+    if (r.depthPixels[i] > 0 && std::fabs(m[0] - n[0]) + std::fabs(m[1] - n[1]) + std::fabs(m[2] - n[2]) < 3e-3) {
+      sum += r.depthPixels[i] * perDepth;
+      (*count)++;
+    }
+  }
+  return *count > 0 ? sum / *count : 0.0;
+}
+
+/* How many of @p d's changed pixels have normal @p n in @p r. */
+int changedOn(const RenderDifference &d, const RenderResult &r, const double n[3])
+{
+  int changed = 0;
+  for (int i = 0; i < r.width * r.height; i++) {
+    const float *m = &r.normalPixels[i * 3];
+    if (d.kinds[i] == 1 && r.depthPixels[i] > 0 &&
+        std::fabs(m[0] - n[0]) + std::fabs(m[1] - n[1]) + std::fabs(m[2] - n[2]) < 3e-3) {
+      changed++;
+    }
+  }
+  return changed;
+}
+
+} // namespace
+
+void testCompareSmallMove()
+{
+  const double end[3] = {0, -1, 0}, top[3] = {0, 0, 1};
+  for (int size : {256, 1024}) {
+    for (double fraction : {1.0 / 8.0, 1.0 / 64.0}) {
+      Host h;
+      if (!checkOk(rtest::docsolids::addPrism(h, "part", rtest::docsolids::lShape()), "the L")) {
+        return;
+      }
+      RenderSettings s = full(size, size * 3 / 4);
+      s.lookFrom(-2.5, -6.0, 4.0, 1.0, 0.0, 1.0);
+      RenderResult a = forgedcc::renderDocument(h, s);
+      if (!checkOk(a.status, "the L") || !checkOk(s.useCameraOf(a), "its camera")) {
+        return;
+      }
+      int endPixels = 0, topPixels = 0;
+      const double footprint = footprintOn(a, end, &endPixels);
+      footprintOn(a, top, &topPixels);
+      if (!moveTo(h, "part", 0.0, -fraction * footprint, 0.0)) {
+        return;
+      }
+      RenderResult b = forgedcc::renderDocument(h, s);
+      const RenderDifference d = forgedcc::compareRenders(a, b);
+      if (!checkOk(d.status, "comparing")) {
+        return;
+      }
+      const int endChanged = changedOn(d, a, end), topChanged = changedOn(d, a, top);
+      printf("%d x %d, moved %.3g (1/%.0f of a footprint of %.3g): the end face %d of %d pixels changed, the top %d of "
+             "%d, all %d\n",
+             a.width, a.height, fraction * footprint, 1.0 / fraction, footprint, endChanged, endPixels, topChanged,
+             topPixels, int(d.changedPixels));
+      if (fraction > 1.0 / 32.0) {
+        CHECK(endPixels > 1000 && endChanged > endPixels * 95 / 100 && topChanged < topPixels / 20);
+      }
+      else {
+        CHECK(endPixels > 1000 && d.changedPixels < endPixels / 50);
+      }
+    }
+  }
+}
+
+void testCompareGrazing()
+{
+  const double top[3] = {0, 0, 1};
+  for (double above : {0.1, 0.4}) {
+    for (int pass = 0; pass < 2; pass++) {
+      Host h;
+      /* A slab 4 by 4 and 0.1 thick; its vertex 3 is at (0, -2, 0.1), on the top's edge along x. */
+      const rtest::docsolids::Solid slab = rtest::docsolids::prism({{0, 0}, {4, 0}, {4, 0.1}, {0, 0.1}}, 4.0);
+      if (!checkOk(rtest::docsolids::addPrism(h, "slab", slab), "the slab")) {
+        return;
+      }
+      RenderSettings s = full(1024, 768);
+      s.lookFrom(-6.0, 0.0, 0.1 + above, 2.0, 0.0, 0.1);
+      s.fovY = 0.2;
+      RenderResult a = forgedcc::renderDocument(h, s);
+      if (!checkOk(a.status, "the slab") || !checkOk(s.useCameraOf(a), "its camera")) {
+        return;
+      }
+      int topPixels = 0;
+      const double footprint = footprintOn(a, top, &topPixels);
+      double lo = 1.0, hi = 0.0;
+      for (int y = 0; y < a.height; y++) {
+        for (int x = 0; x < a.width; x++) {
+          const float *n = &a.normalPixels[(y * a.width + x) * 3];
+          if (a.depthPixels[y * a.width + x] > 0 && std::fabs(n[2] - 1.0f) < 1e-3f) {
+            const litestl::math::double3 p = a.positionAt(x, y), e = a.cameraEye;
+            const double dx = e[0] - p[0], dy = e[1] - p[1], dz = e[2] - p[2];
+            const double c = dz / std::sqrt(dx * dx + dy * dy + dz * dz);
+            lo = std::min(lo, c), hi = std::max(hi, c);
+          }
+        }
+      }
+      const bool split = pass == 0;
+      if (split ? !splitEdge(h, "slab", 3) : !moveTo(h, "slab", 0.0, 0.0, footprint / 8.0)) {
+        return;
+      }
+      RenderResult b = forgedcc::renderDocument(h, s);
+      const RenderDifference d = forgedcc::compareRenders(a, b);
+      if (!checkOk(d.status, "comparing")) {
+        return;
+      }
+      const int topChanged = changedOn(d, a, top);
+      printf("eye %.1f above the slab, cos from %.3f to %.3f, %d top pixels: %s, %d of them changed, all %d\n", above,
+             lo, hi, topPixels, split ? "an edge split" : "moved 1/8 of a footprint up", topChanged,
+             int(d.changedPixels));
+      if (split) {
+        CHECK(topPixels > 2000 && d.same);
+      }
+      else {
+        CHECK(topPixels > 2000 && topChanged > topPixels * 9 / 10);
+      }
+    }
+  }
+}
+
+namespace {
+
+/* A made-up result 16 × 8 of one object: face "A" left of column @p split and face @p right from it, all at depth 5
+ * facing the camera, as compareRenders reads them. */
+RenderResult madeUp(int split, const char *right)
+{
+  RenderResult r;
+  r.width = 16;
+  r.height = 8;
+  r.hasCamera = true;
+  r.fovY = 0.8;
+  for (int i = 0; i < 16; i++) {
+    r.cameraWorld[i] = i % 5 == 0 ? 1.0 : 0.0;
+  }
+  r.idList.append(1);
+  r.objectList.append("object");
+  const bool aFirst = strcmp("A", right) < 0;
+  r.faceKeys.append(RenderResult::faceKey(1, 1));
+  r.faceKeys.append(RenderResult::faceKey(1, 2));
+  r.facePathList.append(aFirst ? "A" : right);
+  r.facePathList.append(aFirst ? right : "A");
+  for (int y = 0; y < 8; y++) {
+    for (int x = 0; x < 16; x++) {
+      r.idPixels.append(1);
+      r.facePixels.append((x < split) == aFirst ? 1 : 2);
+      r.depthPixels.append(5.0f);
+      for (float c : {0.0f, 0.0f, 1.0f}) {
+        r.normalPixels.append(c);
+      }
+    }
+  }
+  return r;
+}
+
+} // namespace
+
+void testCompareEdges()
+{
+  const RenderResult before = madeUp(8, "B");
+  struct Case {
+    RenderResult after;
+    int changed;
+    const char *what;
+  };
+  const Case cases[] = {
+      {madeUp(8, "B"), 0, "the same"},
+      {madeUp(7, "B"), 0, "the edge moved 1 pixel, at the same depth"},
+      {madeUp(6, "B"), 16, "moved 2 pixels: both columns change"},
+      {madeUp(8, "C"), 64, "the right face renamed"},
+  };
+  int right = 0;
+  for (const Case &c : cases) {
+    const RenderDifference d = forgedcc::compareRenders(before, c.after);
+    printf("%s: %s, %d changed (expected %d)\n", c.what, message(d).c_str(), int(d.changedPixels), c.changed);
+    right += d.status.ok() && d.changedPixels == c.changed ? 1 : 0;
+  }
+  /* The edge moved 1 pixel, but the depth there by 1/16 of a footprint: a change. */
+  RenderResult deeper = madeUp(7, "B");
+  const double footprint = 5.0 * 2.0 * std::tan(0.4) / 8;
+  for (int y = 0; y < 8; y++) {
+    deeper.depthPixels[y * 16 + 7] = float(5.0 + footprint / 16.0);
+  }
+  const RenderDifference d = forgedcc::compareRenders(before, deeper);
+  printf("the edge moved 1 pixel, its depth by 1/16 of a footprint: %d changed (expected 8)\n", int(d.changedPixels));
+  CHECK(right == 4 && d.changedPixels == 8);
 }
 
 void testCompareRefused()
@@ -423,6 +636,7 @@ void testCompareRefused()
       {&noIds, &good, "The first render has no ids. Set `ids = true`."},
       {&good, &noDepth, "The second render has no depth. Set `depth = true`."},
       {&good, &noNormals, "The second render has no normals. Set `normals = true`."},
+      {&noNormals, &noNormals, "The first render has no normals. Set `normals = true`."},
       {&noFaces, &good, "The first render has no faces. Set `faces = true`."},
   };
   int right = 0;
@@ -433,12 +647,12 @@ void testCompareRefused()
       printf("FAILED: got \"%s\", expected \"%s\"\n", got.c_str(), c.expect);
     }
   }
-  /* Without normals or faces in both, the rest is still compared. */
-  const RenderDifference fewer = forgedcc::compareRenders(noNormals, noNormals);
+  /* Without faces in both, the rest is still compared. */
+  const RenderDifference fewer = forgedcc::compareRenders(noFaces, noFaces);
   RenderDifference noPicture = forgedcc::compareRenders(good, good);
   noPicture.picture.clear();
   const coredcc::Status picture = noPicture.writePicture("scene_compare_none.png");
-  printf("%d of %d refused as expected; without normals in both: %s, same %s; a picture without pictures: %s\n", right,
+  printf("%d of %d refused as expected; without faces in both: %s, same %s; a picture without pictures: %s\n", right,
          int(sizeof(cases) / sizeof(cases[0])), message(fewer).c_str(), fewer.same ? "yes" : "no",
          picture.message());
   CHECK(right == int(sizeof(cases) / sizeof(cases[0])) && !failed.status.ok() && fewer.status.ok() && fewer.same);

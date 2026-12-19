@@ -105,7 +105,8 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
-      compare_moved compare_same compare_triangulation compare_refused)
+      compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
+      compare_edges compare_refused)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
