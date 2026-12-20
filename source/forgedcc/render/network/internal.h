@@ -47,11 +47,13 @@ int paramIndex(const FlatNode &n, const char *name);
 struct Layout {
   Vector<Vector<int>> inputAt;
   Vector<Vector<int>> paramAt;
+  /** By node: the binding of an Image Texture node's image, or -1 when it has none. */
+  Vector<int> imageAt;
 };
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */
 Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
 /** The body of `litAt`, after `b` (the material's first float4) is declared. */
-Result<string> emitBody(const FlatGraph &view, const Layout &layout);
+Result<string> emitBody(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images);
 
 } // namespace forgedcc::render::network::detail

@@ -42,6 +42,9 @@ int paramFloats(const FlatNode &n, const coredcc::FlatParam &p)
   if (strcmp(type, renderkit::kShaderColorRampNode) == 0 && strcmp(name, "stops") == 0) {
     return kRampFloat4s * 4;
   }
+  if (strcmp(type, renderkit::kShaderImageTextureNode) == 0 && strcmp(name, "blend") == 0) {
+    return 1;
+  }
   return 0;
 }
 
@@ -117,6 +120,28 @@ void writeRamp(const FlatNode &n, const PropValue &stops, float *out, Vector<str
   }
 }
 
+/* Box with Vector from Geometry's Position and Normal unlinked: the sides come from the mesh, the places from the world. */
+void noteAlignment(const FlatGraph &view, const FlatNode &n, Vector<string> *notes)
+{
+  const int projection = paramIndex(n, "projection");
+  if (projection >= 0 && n.params[projection].value.asEnum() != 0) {
+    return;
+  }
+  bool fromPosition = false, normalLinked = false;
+  for (const FlatInput &in : n.inputs) {
+    const bool linked = in.state == FlatInput::State::Linked;
+    if (strcmp(in.key.c_str(), "vector") == 0 && linked) {
+      fromPosition = strcmp(view.nodes[in.node].typeName.c_str(), renderkit::kShaderGeometryNode) == 0 && in.output == 0;
+    }
+    normalLinked = normalLinked || (strcmp(in.key.c_str(), "normal") == 0 && linked);
+  }
+  if (fromPosition && !normalLinked) {
+    notes->append(format("%s reads Geometry's Position with its own Normal, so the image streaks where an object is "
+                         "turned. Link Geometry's Normal to its Normal too.",
+                         describe(n).c_str()));
+  }
+}
+
 } // namespace
 
 Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
@@ -124,6 +149,7 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
   for (const FlatNode &n : view.nodes) {
     layout->inputAt.append(Vector<int>());
     layout->paramAt.append(Vector<int>());
+    layout->imageAt.append(-1);
     for (int k = 0; k < int(n.inputs.size()); k++) {
       layout->inputAt.last().append(-1);
     }
@@ -151,6 +177,24 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       const int floats = paramFloats(n, n.params[v.index]);
       where = floats > 0 ? packer.take(floats) : -1;
       layout->paramAt[v.node][v.index] = where;
+    }
+    else if (v.kind == FlatValue::Kind::Pointer && strcmp(n.typeName.c_str(), renderkit::kShaderImageTextureNode) == 0 &&
+             !v.target.isNull() && n.params[v.index].targetType == coredcc::TypeId::of(renderkit::kImageType))
+    {
+      /* Its two flags (RenderImage::flagsAt), 0 until the pixels are there: magenta. */
+      if (int(out->images.size()) == kMaxImages) {
+        return refused(format("its network has more than %d Image Texture nodes with an image", kMaxImages));
+      }
+      where = packer.take(2);
+      layout->imageAt[v.node] = int(out->images.size());
+      out->images.append({v.target, uint32_t(where)});
+      where = -1; /* nothing to write */
+    }
+    else if (v.kind == FlatValue::Kind::Pointer && strcmp(n.typeName.c_str(), renderkit::kShaderImageTextureNode) == 0) {
+      out->notes.append(format("%s has no image, so it gives magenta.", describe(n).c_str()));
+    }
+    if (strcmp(n.typeName.c_str(), renderkit::kShaderImageTextureNode) == 0 && v.kind == FlatValue::Kind::Pointer) {
+      noteAlignment(view, n, &out->notes);
     }
     at.append(where);
   }

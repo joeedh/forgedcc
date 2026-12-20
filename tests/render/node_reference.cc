@@ -273,4 +273,92 @@ void noiseTexture(V3 vector, float scale, float detail, float roughness, float *
             fbm(add(p, V3{-13.9f, 29.3f, 51.1f}), detail, roughness)};
 }
 
+/* ---- Image Texture (nodes.slang, "Image Texture") ---- */
+
+namespace {
+
+int address(int i, int n, int extension)
+{
+  return extension == 0 ? ((i % n) + n) % n : std::min(std::max(i, 0), n - 1);
+}
+
+V4 texel(const RefImage &image, int x, int y, int extension)
+{
+  return image.texels[size_t(address(y, image.height, extension) * image.width + address(x, image.width, extension))];
+}
+
+V4 lerp4(V4 a, V4 b, float t)
+{
+  return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
+}
+
+} // namespace
+
+V4 imageRead(const RefImage &image, float u, float v, int extension, bool closest, bool present, bool *edge)
+{
+  if (!present) {
+    return {1.0f, 0.0f, 1.0f, 1.0f};
+  }
+  const float margin = 0.001f;
+  if (extension == 2 && (u < -margin || v < -margin || u > 1.0f + margin || v > 1.0f + margin)) {
+    return {};
+  }
+  const float s = u * float(image.width), t = (1.0f - v) * float(image.height);
+  V4 c;
+  if (closest) {
+    const float fs = s - std::floor(s), ft = t - std::floor(t);
+    if (fs < 0.02f || fs > 0.98f || ft < 0.02f || ft > 0.98f) {
+      *edge = true;
+    }
+    c = texel(image, int(std::floor(s)), int(std::floor(t)), extension);
+  }
+  else {
+    const float x = s - 0.5f, y = t - 0.5f;
+    const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
+    const float fx = x - float(x0), fy = y - float(y0);
+    c = lerp4(lerp4(texel(image, x0, y0, extension), texel(image, x0 + 1, y0, extension), fx),
+              lerp4(texel(image, x0, y0 + 1, extension), texel(image, x0 + 1, y0 + 1, extension), fx), fy);
+  }
+  if (image.premultiplied) {
+    const float k = c.a > 0.0f ? 1.0f / c.a : 0.0f;
+    c = {c.r * k, c.g * k, c.b * k, c.a};
+  }
+  return c;
+}
+
+V3 boxWeights(V3 n, float blend)
+{
+  const V3 a{std::fabs(n.x), std::fabs(n.y), std::fabs(n.z)};
+  if (blend <= 0.0f) {
+    if (a.z * 1.001f >= a.x && a.z * 1.001f >= a.y) {
+      return {0.0f, 0.0f, 1.0f};
+    }
+    return a.x * 1.001f >= a.y ? V3{1.0f, 0.0f, 0.0f} : V3{0.0f, 1.0f, 0.0f};
+  }
+  const float largest = std::max(a.x, std::max(a.y, a.z));
+  if (largest <= 0.0f) {
+    return {0.0f, 0.0f, 1.0f};
+  }
+  const float k = 1.0f - std::min(blend, 1.0f);
+  const V3 w{std::max(a.x - k * largest, 0.0f), std::max(a.y - k * largest, 0.0f), std::max(a.z - k * largest, 0.0f)};
+  const float sum = w.x + w.y + w.z;
+  return {w.x / sum, w.y / sum, w.z / sum};
+}
+
+V4 imageBox(const RefImage &image, V3 p, V3 n, float blend, int extension, bool closest, bool present, bool *edge)
+{
+  const V3 w = boxWeights(n, blend);
+  V4 sum;
+  auto add = [&](float weight, float u, float v) {
+    if (weight > 0.0f) {
+      const V4 c = imageRead(image, u, v, extension, closest, present, edge);
+      sum = {sum.r + weight * c.r, sum.g + weight * c.g, sum.b + weight * c.b, sum.a + weight * c.a};
+    }
+  };
+  add(w.x, n.x >= 0.0f ? p.y : 1.0f - p.y, p.z);
+  add(w.y, n.y >= 0.0f ? 1.0f - p.x : p.x, p.z);
+  add(w.z, n.z >= 0.0f ? p.x : 1.0f - p.x, p.y);
+  return sum;
+}
+
 } // namespace nref

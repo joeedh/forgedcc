@@ -97,6 +97,10 @@ public:
 
   struct DrawList {
     uint32_t program = 0;
+    /** The generations of its images' textures (image_textures.h), 0 for magenta: a list per program and images. */
+    litestl::util::Vector<uint64_t> images;
+    /** Bind group 3 with them, made by the renderer after a sync; null for none (the stand-in). Owned. */
+    WGPUBindGroup imageGroup = nullptr;
     uint64_t version = 0;
     uint64_t signature = 0;
     litestl::util::Vector<DrawItem> items;
@@ -140,11 +144,12 @@ public:
    * keys the lists.
    */
   coredcc::Status sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
-                       const Layouts &layouts, SyncCounts *counts, bool faces = false);
+                       const Layouts &layouts, SyncCounts *counts, bool faces = false,
+                       std::span<const litestl::util::Vector<uint64_t>> images = {});
 
   /** A mesh's buffers after sync(); null for an unknown id. */
   const MeshBuffers *mesh(uint64_t id) const;
-  /** The lists after sync(), by program, in the order their programs first appear in the world. */
+  /** The lists after sync(), by program and images, in the order their programs first appear in the world. */
   litestl::util::Vector<DrawList> &lists()
   {
     return lists_;
@@ -186,7 +191,8 @@ private:
   coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);
   /* The drawn objects' world bounds, by the world's object index; empty for one that isn't drawn. */
   void syncBounds(const RenderWorld &world);
-  void syncLists(const RenderWorld &world, std::span<const uint32_t> programs);
+  void syncLists(const RenderWorld &world, std::span<const uint32_t> programs,
+                 std::span<const litestl::util::Vector<uint64_t>> images);
   void syncCasts(const RenderWorld &world);
 
   gpu::Device &device_;

@@ -35,7 +35,7 @@ constexpr int kReadbackSlots = 14;
 } // namespace
 
 Renderer::Renderer(gpu::Device &device)
-    : device_(device), pipelines_(device), ring_(device, kReadbackSlots), environment_(device), pool_(device)
+    : device_(device), pipelines_(device), ring_(device, kReadbackSlots), environment_(device), images_(device), pool_(device)
 {
 }
 
@@ -105,8 +105,7 @@ Status Renderer::init()
   }
 
   using namespace gpu;
-  s = mainLayout_.init(device_,
-                       {uniformEntry(0, 0, kVertexFragment, sizeof(GpuView)),
+  Vector<FixedEntry> mainEntries = {uniformEntry(0, 0, kVertexFragment, sizeof(GpuView)),
                         textureEntry(0, 1, WGPUTextureViewDimension_2D),
                         samplerEntry(0, 2),
                         textureEntry(0, 3, WGPUTextureViewDimension_2D, WGPUTextureSampleType_Depth),
@@ -118,8 +117,9 @@ Status Renderer::init()
                         textureEntry(0, 9, WGPUTextureViewDimension_2D),
                         textureEntry(0, 10, WGPUTextureViewDimension_2D, WGPUTextureSampleType_Depth),
                         storageBufferEntry(1, 0, true),
-                        storageBufferEntry(2, 0, true)},
-                       "main");
+                        storageBufferEntry(2, 0, true)};
+  ImageTextures::layoutEntries(&mainEntries);
+  s = mainLayout_.init(device_, mainEntries, "main");
   if (s.ok()) {
     s = postLayout_.init(device_,
                          {textureEntry(0, 0, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat,
@@ -201,6 +201,9 @@ Status Renderer::init()
   }
   if (s.ok()) {
     s = environment_.init(compiler_);
+  }
+  if (s.ok()) {
+    s = images_.init(compiler_, mainLayout_.group(3));
   }
   if (!s.ok()) {
     return s;
@@ -471,8 +474,24 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   device_.pushErrorScopes();
   const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
   SyncCounts synced;
-  s = cache.sync(world, v.origin, std::span<const uint32_t>(programs.data(), programs.size()),
-                 {mainLayout_.group(1), mainLayout_.group(2)}, &synced, faces);
+  /* Without the picture no image is read: the lists then have magenta, which only the main pass would show. */
+  Vector<Vector<uint64_t>> images;
+  if (picture) {
+    s = images_.prepare(world, &images, &out->counts.imagesUploaded);
+  }
+  if (s.ok()) {
+    s = cache.sync(world, v.origin, std::span<const uint32_t>(programs.data(), programs.size()),
+                   {mainLayout_.group(1), mainLayout_.group(2)}, &synced, faces,
+                   std::span<const Vector<uint64_t>>(images.data(), images.size()));
+  }
+  for (RenderCache::DrawList &l : cache.lists()) {
+    if (s.ok() && l.imageGroup == nullptr && l.images.size() > 0) {
+      l.imageGroup = images_.makeGroup(std::span<const uint64_t>(l.images.data(), l.images.size()));
+      if (l.imageGroup == nullptr) {
+        s = Status::error(StatusCode::Internal, "a list's image textures are gone");
+      }
+    }
+  }
   if (!s.ok()) {
     device_.popErrorScopes("the frame").ignore();
     return s;

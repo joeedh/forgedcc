@@ -30,6 +30,25 @@ template <typename T> void releaseBundles(T &l)
       b = RenderCache::Bundle();
     }
   }
+  if constexpr (requires { l.imageGroup; }) {
+    if (l.imageGroup != nullptr) {
+      wgpuBindGroupRelease(l.imageGroup);
+      l.imageGroup = nullptr;
+    }
+  }
+}
+
+bool same(const Vector<uint64_t> &a, const Vector<uint64_t> &b)
+{
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (int i = 0; i < int(a.size()); i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 struct Hasher {
@@ -96,11 +115,15 @@ void RenderCache::write(WGPUBuffer buffer, uint64_t offset, const void *data, ui
 }
 
 Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
-                         const Layouts &layouts, SyncCounts *counts, bool faces)
+                         const Layouts &layouts, SyncCounts *counts, bool faces,
+                         std::span<const Vector<uint64_t>> images)
 {
   *counts = SyncCounts();
   if (programs.size() != world.shaders.size()) {
     return Status::error(StatusCode::InvalidArgument, "the cache needs a program for each of the world's shaders");
+  }
+  if (images.size() != 0 && images.size() != world.shaders.size()) {
+    return Status::error(StatusCode::InvalidArgument, "the cache needs the images of each of the world's shaders");
   }
   Status s = syncMeshes(world, counts);
   if (s.ok() && faces) {
@@ -117,7 +140,7 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
   }
   if (s.ok()) {
     syncBounds(world);
-    syncLists(world, programs);
+    syncLists(world, programs, images);
     syncCasts(world);
   }
   return s;
@@ -409,8 +432,10 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
   return Status();
 }
 
-void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> programs)
+void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> programs,
+                            std::span<const Vector<uint64_t>> images)
 {
+  static const Vector<uint64_t> kNone;
   Vector<DrawList> next;
   for (const RenderObject &o : world.objects) {
     const MeshBuffers *m = mesh(o.mesh);
@@ -418,9 +443,11 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       continue;
     }
     const uint32_t program = o.material.shader >= 0 ? programs[size_t(o.material.shader)] : 0;
+    const Vector<uint64_t> &textures =
+        o.material.shader >= 0 && images.size() > 0 ? images[size_t(o.material.shader)] : kNone;
     DrawList *l = nullptr;
     for (DrawList &have : next) {
-      if (have.program == program) {
+      if (have.program == program && same(have.images, textures)) {
         l = &have;
       }
     }
@@ -428,6 +455,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       next.append(DrawList());
       l = &next.last();
       l->program = program;
+      l->images = textures;
     }
     l->items.append({*slots_.lookup_ptr(o.id), o.mesh, mirrors(o.world)});
     const Bounds3d &b = objectBounds_[int(&o - world.objects.data())];
@@ -439,6 +467,9 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
     h.add(l.program);
     h.add(objectGeneration_);
     h.add(valuesGeneration_);
+    for (uint64_t g : l.images) {
+      h.add(g);
+    }
     for (const DrawItem &item : l.items) {
       const MeshBuffers *m = mesh(item.mesh);
       h.add(uint64_t(item.mirrored) << 32 | item.slot);
@@ -446,13 +477,15 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       h.add(m->indexCount);
     }
     l.signature = h.h;
-    /* Keep the old list's bundles and version; a new signature is a new version. */
+    /* Keep the old list's bundles, group and version; a new signature is a new version. */
     for (DrawList &old : lists_) {
-      if (old.program == l.program) {
+      if (old.program == l.program && same(old.images, l.images)) {
         for (int k = 0; k < kPassKinds; k++) {
           l.bundles[k] = old.bundles[k];
           old.bundles[k] = Bundle();
         }
+        l.imageGroup = old.imageGroup;
+        old.imageGroup = nullptr;
         l.version = old.version + (old.signature != l.signature ? 1 : 0);
       }
     }

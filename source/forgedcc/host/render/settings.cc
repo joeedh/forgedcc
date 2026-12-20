@@ -310,6 +310,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, sunShadowed);
     BIND_STRUCT_MEMBER(st, environmentColor);
     BIND_STRUCT_MEMBER(st, environmentPath);
+    BIND_STRUCT_MEMBER(st, imageFolder);
     BIND_STRUCT_MEMBER(st, environmentIntensity);
     BIND_STRUCT_MEMBER(st, exposure);
     BIND_STRUCT_MEMBER(st, ev100);

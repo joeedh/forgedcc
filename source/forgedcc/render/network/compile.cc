@@ -61,7 +61,7 @@ Status compileView(const FlatGraph &view, CompiledNetwork *out)
   }
   Layout layout;
   CDCC_TRY(layOut(view, &layout, out));
-  Result<string> body = emitBody(view, layout);
+  Result<string> body = emitBody(view, layout, out->images);
   CDCC_TRY(body.status());
   out->source = format("// A shading network, compiled by forgedcc's compiler %d (render/network/compile.cc).\n"
                        "import nodes;\n\n"

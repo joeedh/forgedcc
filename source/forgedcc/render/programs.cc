@@ -204,10 +204,16 @@ int Renderer::mainPipelineFor(uint32_t program, PassKind kind)
 
 void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs *out)
 {
+  Vector<uint32_t> seen; /* a program in several lists, with other images, is reported once */
   for (const RenderCache::DrawList &l : cache.lists()) {
-    if (l.program == 0) {
+    bool again = false;
+    for (uint32_t p : seen) {
+      again = again || p == l.program;
+    }
+    if (l.program == 0 || again) {
       continue;
     }
+    seen.append(l.program);
     const Program *p = nullptr;
     for (const Program &have : programs_) {
       p = have.id == l.program ? &have : p;

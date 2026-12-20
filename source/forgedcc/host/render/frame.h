@@ -32,6 +32,9 @@ struct RenderState {
  */
 bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *r, render::FrameOutputs *out);
 
+/** Starts a call to render: its frames look at each image file once, so a sheet's tiles agree (images/files.h). */
+void beginRenderCall();
+
 /** Writes @p settings' files from @p out, and copies the pixels asked for into @p r. */
 void finishRender(const RenderSettings &settings, const render::FrameOutputs &out, RenderResult *r);
 

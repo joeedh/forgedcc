@@ -189,6 +189,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, objectsDrawn);
     BIND_STRUCT_MEMBER(st, objectsWritten);
     BIND_STRUCT_MEMBER(st, meshesUploaded);
+    BIND_STRUCT_MEMBER(st, imagesUploaded);
     BIND_STRUCT_MEMBER(st, bytesUploaded);
     BIND_STRUCT_MEMBER(st, lists);
     BIND_STRUCT_MEMBER(st, listsCulled);

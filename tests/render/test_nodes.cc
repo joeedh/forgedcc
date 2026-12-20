@@ -6,11 +6,13 @@
 #include "test_nodes.h"
 
 #include "node_reference.h"
+#include "images/writers.h"
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/extract/extract.h"
+#include "forgedcc/render/images/world_images.h"
 #include "forgedcc/render/network/compile.h"
 #include "forgedcc/render/renderer.h"
 
@@ -26,6 +28,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <process.h>
+#include <string>
+#include <vector>
 #include <functional>
 #include <memory>
 
@@ -101,11 +107,23 @@ struct Bench {
   GraphDef *net = nullptr;
   NodeId principled, output;
   bool lit = false;
+  /* Image Texture nodes (C4b): the files, their folder, warnings that may come, and the box's matrix if it is placed. */
+  render::images::ImageFiles files;
+  std::string folder;
+  std::vector<const char *> allowed;
+  bool placed = false;
+  render::Mat4d placement;
+  render::FrameCounts counts;
+  render::extract::ExtractCounts extracted;
 
   ~Bench()
   {
     cache.reset();
     renderer.reset();
+    if (!folder.empty()) {
+      std::error_code ec;
+      std::filesystem::remove_all(folder, ec);
+    }
   }
 
   bool start(bool hardware)
@@ -195,10 +213,24 @@ struct Bench {
     if (!checkOk(extractor.extract(host.context(), &world, &counts), "extracting")) {
       return false;
     }
-    for (const litestl::util::string &w : counts.warnings) {
-      printf("warning: %s\n", w.c_str());
+    if (placed) {
+      world.objects[0].world = placement;
     }
-    CHECK(counts.warnings.size() == 0 && world.shaders.size() == 1);
+    files.beginCall();
+    renderer->imageTextures().beginCall();
+    render::images::DecodeLimits limits;
+    render::images::loadWorldImages(files, folder.c_str(), limits, &world, &counts.warnings);
+    int unexpected = 0;
+    for (const litestl::util::string &w : counts.warnings) {
+      bool ok = false;
+      for (const char *a : allowed) {
+        ok = ok || strstr(w.c_str(), a) != nullptr;
+      }
+      printf("warning%s: %s\n", ok ? " (expected)" : "", w.c_str());
+      unexpected += ok ? 0 : 1;
+    }
+    extracted = counts;
+    CHECK(unexpected == 0 && world.shaders.size() == 1);
     world.camera = render::RenderCamera();
     world.camera.projection = render::Projection::Orthographic;
     world.camera.orthoHeight = 2.0;
@@ -222,6 +254,7 @@ struct Bench {
       printf("problem: %s\n", p.c_str());
     }
     CHECK(o.problems.size() == 0 && o.counts.programsFailed == 0);
+    this->counts = o.counts;
     out->rgb.resize(kSize * kSize * 3);
     for (uint32_t i = 0; i < kSize * kSize; i++) {
       for (int c = 0; c < 3; c++) {
@@ -237,7 +270,8 @@ struct Bench {
 
 /* Each pixel well inside the top face against @p expected of its world point, clamped to 0 to 1: the largest
  * difference beyond what the readback rounds. A NaN expected skips the pixel (one on a step of a function). */
-double compare(const Linear &img, double camX, const std::function<V3(V3)> &expected, const char *what)
+double compare(const Linear &img, double camX, const std::function<V3(V3)> &expected, const char *what,
+               double tolerance = kTolerance)
 {
   double worst = 0.0;
   int at[2] = {0, 0};
@@ -260,7 +294,7 @@ double compare(const Linear &img, double camX, const std::function<V3(V3)> &expe
     }
   }
   printf("%s: the largest difference from the reference, beyond the readback's rounding, is %.2e (pixel %d, %d)\n", what, worst, at[0], at[1]);
-  if (!(worst <= kTolerance)) {
+  if (!(worst <= tolerance)) {
     printf("FAILED: %s\n", what);
     failures++;
   }
@@ -499,6 +533,351 @@ void testMixShader(Bench &b)
   }
 }
 
+/* ---- Image Texture (C4b stage 2) ---- */
+
+/* A closest read is exact but for the sRGB decode on the GPU; a linear one has the filter's weights, which WebGPU leaves
+ * open (8 bits of a texel on some adapters). */
+constexpr double kClosest = 2e-3, kLinear = 1.5e-2;
+
+float fromSrgb(uint8_t c)
+{
+  const float v = float(c) / 255.0f;
+  return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+}
+
+/* An image of @p width × @p height with @p channels, as a PNG in the bench's folder, and as the GPU holds it. */
+nref::RefImage writePng(Bench &b, const char *name, int width, int height, int channels, const std::vector<uint8_t> &px,
+                        bool srgb)
+{
+  const imageTests::Bytes bytes = imageTests::png(width, height, channels, px.data());
+  FILE *f = fopen((b.folder + "/" + name).c_str(), "wb");
+  CHECK(f != nullptr && fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size());
+  if (f != nullptr) {
+    fclose(f);
+  }
+  nref::RefImage r;
+  r.width = width;
+  r.height = height;
+  for (int i = 0; i < width * height; i++) {
+    const uint8_t *p = &px[size_t(i * channels)];
+    auto c = [&](int k) { return srgb ? fromSrgb(p[k]) : float(p[k]) / 255.0f; };
+    const float a = channels == 4 ? float(p[3]) / 255.0f : 1.0f;
+    r.premultiplied = r.premultiplied || (srgb && a < 1.0f);
+    r.texels.push_back({c(0), c(1), c(2), a});
+  }
+  if (r.premultiplied) {
+    for (nref::V4 &t : r.texels) {
+      t = {t.r * t.a, t.g * t.a, t.b * t.a, t.a};
+    }
+  }
+  return r;
+}
+
+/* 4 × 4 texels, each its own color, as a 3-channel PNG. */
+std::vector<uint8_t> gridPixels()
+{
+  std::vector<uint8_t> px;
+  for (int row = 0; row < 4; row++) {
+    for (int col = 0; col < 4; col++) {
+      px.push_back(uint8_t(30 + 60 * col));
+      px.push_back(uint8_t(30 + 60 * row));
+      px.push_back(uint8_t(220 - 25 * (row + col)));
+    }
+  }
+  return px;
+}
+
+bool startImages(Bench &b, const char *test)
+{
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  /* Its own folder: the WARP and hardware runs of a case run beside each other. */
+  const fs::path dir = fs::temp_directory_path(ec) / (std::string("forgedcc_") + test + "_" + std::to_string(_getpid()));
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir, ec);
+  b.folder = dir.string();
+  return !ec;
+}
+
+BlockHandle openImage(Bench &b, const char *path, const char *name, const char *space = "srgb")
+{
+  const std::string text = std::string("render.image.open(path='") + path + "' name='" + name + "' colorSpace='" +
+                           space + "')";
+  checkOk(coredcc::invoke(b.host.context(), text.c_str()).status(), text.c_str());
+  return b.named(renderkit::kImageType, name);
+}
+
+void setImage(Bench &b, NodeId n, BlockHandle image)
+{
+  b.set(n, "image", coredcc::detail::pointerTo(*b.host.context().library(), image));
+}
+
+V3 rgbOf(nref::V4 c, bool edge)
+{
+  return edge ? V3{NAN, 0.0f, 0.0f} : V3{c.r, c.g, c.b};
+}
+
+/* Every extension and interpolation on the top face, whose own position is (x + 1, y + 1, 2); then Flat, Data, Alpha. */
+void testImage(Bench &b)
+{
+  if (!startImages(b, "image_nodes")) {
+    return;
+  }
+  const nref::RefImage grid = writePng(b, "grid.png", 4, 4, 3, gridPixels(), true);
+  const NodeId n = b.add(renderkit::kShaderImageTextureNode);
+  setImage(b, n, openImage(b, "grid.png", "Grid"));
+  b.link(n, "color", b.principled, "emission");
+  Linear img;
+  for (int extension = 0; extension < 3; extension++) {
+    for (int closest = 0; closest < 2; closest++) {
+      b.set(n, "extension", PropValue::ofEnum(extension));
+      b.set(n, "interpolation", PropValue::ofEnum(closest));
+      char what[64];
+      snprintf(what, sizeof(what), "box, extension %d, %s", extension, closest ? "closest" : "linear");
+      if (b.frame(0.0, &img)) {
+        compare(img, 0.0, [&](V3 w) {
+          bool edge = false;
+          const nref::V4 c = nref::imageBox(grid, {w.x + 1, w.y + 1, 2}, {0, 0, 1}, 0, extension, closest, true, &edge);
+          return rgbOf(c, edge);
+        }, what, closest ? kClosest : kLinear);
+      }
+    }
+  }
+  /* Flat with the object's position: the same as the top side. */
+  b.set(n, "extension", PropValue::ofEnum(0));
+  b.set(n, "interpolation", PropValue::ofEnum(1));
+  b.set(n, "projection", PropValue::ofEnum(1));
+  b.link(b.add(renderkit::kShaderGeometryNode), "objectPosition", n, "vector");
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, [&](V3 w) {
+      bool edge = false;
+      return rgbOf(nref::imageRead(grid, w.x + 1, w.y + 1, 0, true, true, &edge), edge);
+    }, "flat", kClosest);
+  }
+  /* The same file as data: its numbers as they are. */
+  const nref::RefImage data = writePng(b, "grid.png", 4, 4, 3, gridPixels(), false);
+  setImage(b, n, openImage(b, "grid.png", "Numbers", "data"));
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, [&](V3 w) {
+      bool edge = false;
+      return rgbOf(nref::imageRead(data, w.x + 1, w.y + 1, 0, true, true, &edge), edge);
+    }, "data", kClosest);
+  }
+  b.link(n, "alpha", b.principled, "emission");
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, [](V3) { return splat(1.0f); }, "alpha of an opaque image");
+  }
+}
+
+/* Each side of a cube from 0 to 1 (Vector Scale 0.5 of its own position), turned up in turn, mirrored, and turned about
+ * z: Clip, with an image whose corners differ, so a side the wrong way round or mirrored shows. */
+void testImageSides(Bench &b)
+{
+  if (!startImages(b, "image_sides")) {
+    return;
+  }
+  const std::vector<uint8_t> px = {230, 40, 40, 40, 200, 60, 50, 70, 220, 230, 210, 60};
+  const nref::RefImage corners = writePng(b, "corners.png", 2, 2, 3, px, true);
+  const NodeId n = b.add(renderkit::kShaderImageTextureNode), s = b.add(renderkit::kShaderVectorMathNode);
+  setImage(b, n, openImage(b, "corners.png", "Corners"));
+  b.set(n, "extension", PropValue::ofEnum(2));
+  b.set(n, "interpolation", PropValue::ofEnum(1));
+  b.set(s, "operation", PropValue::ofEnum(4));
+  b.literal(s, "scale", PropValue::ofFloat(0.5));
+  b.link(b.add(renderkit::kShaderGeometryNode), "objectPosition", s, "a");
+  b.link(s, "vector", n, "vector");
+  b.link(n, "color", b.principled, "emission");
+  using render::double3;
+  using render::Mat4d;
+  const double pi = 3.14159265358979323846, q = pi / 2;
+  struct Turn {
+    const char *what;
+    Mat4d m;
+  };
+  const Turn turns[] = {{"+z up", Mat4d()},
+                        {"+y up", Mat4d::rotation(double3(1, 0, 0), q)},
+                        {"-y up", Mat4d::rotation(double3(1, 0, 0), -q)},
+                        {"-x up", Mat4d::rotation(double3(0, 1, 0), q)},
+                        {"+x up", Mat4d::rotation(double3(0, 1, 0), -q)},
+                        {"-z up", Mat4d::rotation(double3(1, 0, 0), 2 * q)},
+                        {"+z up, turned 30 degrees", Mat4d::rotation(double3(0, 0, 1), pi / 6)},
+                        {"mirrored", Mat4d::scaling(double3(-1, 1, 1))},
+                        {"+x up, mirrored", Mat4d::rotation(double3(0, 1, 0), -q) * Mat4d::scaling(double3(1, -1, 1))}};
+  b.placed = true;
+  for (const Turn &t : turns) {
+    b.placement = t.m * Mat4d::translation(double3(-1, -1, -1));
+    /* The matrix is orthogonal: its inverse is its transpose (columns m[0..2], m[4..6], m[8..10]). */
+    auto back = [&](V3 w) {
+      const double *m = t.m.m;
+      return V3{float(m[0] * w.x + m[1] * w.y + m[2] * w.z), float(m[4] * w.x + m[5] * w.y + m[6] * w.z),
+                float(m[8] * w.x + m[9] * w.y + m[10] * w.z)};
+    };
+    Linear img;
+    if (b.frame(0.0, &img)) {
+      compare(img, 0.0, [&](V3 w) {
+        const V3 l = back(w), up = back(V3{0, 0, 1});
+        bool edge = false;
+        const nref::V4 c = nref::imageBox(corners, {(l.x + 1) * 0.5f, (l.y + 1) * 0.5f, (l.z + 1) * 0.5f}, up, 0, 2,
+                                          true, true, &edge);
+        return rgbOf(c, edge);
+      }, t.what, kClosest);
+    }
+  }
+}
+
+/* Box with a fixed slanted Normal: the three sides' weights at blend 0, 0.5 and 1. */
+void testImageBlend(Bench &b)
+{
+  if (!startImages(b, "image_blend")) {
+    return;
+  }
+  const nref::RefImage grid = writePng(b, "grid.png", 4, 4, 3, gridPixels(), true);
+  const NodeId n = b.add(renderkit::kShaderImageTextureNode), rgb = b.add(renderkit::kShaderRgbNode);
+  setImage(b, n, openImage(b, "grid.png", "Grid"));
+  b.set(rgb, "color", PropValue::ofVec3(0.6, 0.3, 0.75));
+  b.link(rgb, "color", n, "normal");
+  b.link(n, "color", b.principled, "emission");
+  for (float blend : {0.0f, 0.5f, 1.0f}) {
+    b.set(n, "blend", PropValue::ofFloat(blend));
+    Linear img;
+    char what[32];
+    snprintf(what, sizeof(what), "blend %g", double(blend));
+    if (b.frame(0.0, &img)) {
+      compare(img, 0.0, [&](V3 w) {
+        bool edge = false;
+        return rgbOf(nref::imageBox(grid, {w.x + 1, w.y + 1, 2}, {0.6f, 0.3f, 0.75f}, blend, 0, false, true, &edge),
+                     edge);
+      }, what, kLinear);
+    }
+  }
+}
+
+/* Magenta with a warning: no image, and a file that isn't there, which is read once it is. */
+void testImageMissing(Bench &b)
+{
+  if (!startImages(b, "image_missing")) {
+    return;
+  }
+  const NodeId n = b.add(renderkit::kShaderImageTextureNode);
+  b.link(n, "color", b.principled, "emission");
+  const auto magenta = [](V3) { return V3{1.0f, 0.0f, 1.0f}; };
+  Linear img;
+  b.allowed = {"has no image, so it gives magenta"};
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, magenta, "no image");
+  }
+  setImage(b, n, openImage(b, "later.png", "Later"));
+  b.allowed = {"couldn't be read, so it gives magenta"};
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, magenta, "a file that isn't there");
+    CHECK(b.extracted.warnings.size() == 1 && b.counts.imagesUploaded == 0);
+  }
+  const nref::RefImage grid = writePng(b, "later.png", 4, 4, 3, gridPixels(), true);
+  b.allowed.clear();
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, [&](V3 w) {
+      bool edge = false;
+      return rgbOf(nref::imageRead(grid, w.x + 1, w.y + 1, 0, false, true, &edge), edge);
+    }, "the file, once it is there", kLinear);
+    CHECK(b.counts.imagesUploaded == 1);
+  }
+}
+
+/* A transparent texel's hidden color doesn't reach its opaque neighbour, and Alpha is the image's. */
+void testImageTransparent(Bench &b)
+{
+  if (!startImages(b, "image_transparent")) {
+    return;
+  }
+  const std::vector<uint8_t> px = {255, 0, 0, 255, 0, 255, 0, 0, 0, 0, 255, 128, 255, 255, 255, 255};
+  const nref::RefImage image = writePng(b, "clear.png", 2, 2, 4, px, true);
+  CHECK(image.premultiplied);
+  const NodeId n = b.add(renderkit::kShaderImageTextureNode);
+  setImage(b, n, openImage(b, "clear.png", "Clear"));
+  b.link(n, "color", b.principled, "emission");
+  Linear img;
+  auto read = [&](V3 w) {
+    bool edge = false;
+    return nref::imageBox(image, {w.x + 1, w.y + 1, 2}, {0, 0, 1}, 0, 0, false, true, &edge);
+  };
+  if (b.frame(0.0, &img)) {
+    /* Not where alpha is small: dividing by it magnifies the filter's rounding. A hidden green would show above it. */
+    compare(img, 0.0, [&](V3 w) { return rgbOf(read(w), read(w).a < 0.25f); }, "color under transparency", kLinear);
+  }
+  b.link(n, "alpha", b.principled, "emission");
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, [&](V3 w) { return splat(read(w).a); }, "alpha", kLinear);
+  }
+}
+
+/* Two nodes on one image, mixed; one pointed at another image draws it without compiling; nothing is made again for an
+ * unchanged frame, and a changed file is read again. */
+void testImageKept(Bench &b)
+{
+  if (!startImages(b, "image_kept")) {
+    return;
+  }
+  const nref::RefImage grid = writePng(b, "grid.png", 4, 4, 3, gridPixels(), true);
+  std::vector<uint8_t> other = gridPixels();
+  std::reverse(other.begin(), other.end());
+  nref::RefImage second = writePng(b, "other.png", 4, 4, 3, other, true);
+  const BlockHandle a = openImage(b, "grid.png", "Grid"), c = openImage(b, "other.png", "Other");
+  const NodeId n1 = b.add(renderkit::kShaderImageTextureNode), n2 = b.add(renderkit::kShaderImageTextureNode);
+  const NodeId mix = b.add(renderkit::kShaderMixColorNode);
+  for (NodeId n : {n1, n2}) {
+    setImage(b, n, a);
+    b.set(n, "interpolation", PropValue::ofEnum(1));
+  }
+  b.literal(mix, "factor", PropValue::ofFloat(0.5));
+  b.link(n1, "color", mix, "a");
+  b.link(n2, "color", mix, "b");
+  b.link(mix, "color", b.principled, "emission");
+  auto mixed = [&](const nref::RefImage &x, const nref::RefImage &y) {
+    return [&x, &y](V3 w) {
+      bool edge = false;
+      const nref::V4 p = nref::imageRead(x, w.x + 1, w.y + 1, 0, true, true, &edge);
+      const nref::V4 q = nref::imageRead(y, w.x + 1, w.y + 1, 0, true, true, &edge);
+      return rgbOf({(p.r + q.r) / 2, (p.g + q.g) / 2, (p.b + q.b) / 2, 1}, edge);
+    };
+  };
+  Linear img;
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, mixed(grid, grid), "two nodes on one image", kClosest);
+    CHECK(b.counts.imagesUploaded == 1);
+  }
+  setImage(b, n2, c);
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, mixed(grid, second), "one pointed at another", kClosest);
+    CHECK(b.extracted.networksRefilled == 1 && b.extracted.networksCompiled == 0);
+    CHECK(b.counts.programsCompiled == 0 && b.counts.imagesUploaded == 1);
+  }
+  if (b.frame(0.0, &img)) {
+    CHECK(b.counts.imagesUploaded == 0 && b.counts.bundlesEncoded == 0 && b.counts.programsCompiled == 0);
+  }
+  /* A larger file in its place: read again. */
+  std::vector<uint8_t> big;
+  for (int row = 0; row < 8; row++) {
+    for (int col = 0; col < 8; col++) {
+      const uint8_t *t = &other[size_t((row / 2 * 4 + col / 2) * 3)];
+      big.insert(big.end(), t, t + 3);
+    }
+  }
+  second = writePng(b, "other.png", 8, 8, 3, big, true);
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, mixed(grid, second), "the file changed", kClosest);
+    CHECK(b.counts.imagesUploaded == 1);
+  }
+  /* Calls of other documents let go of both textures; this document's groups still name them, and must not be drawn. */
+  for (uint64_t i = 0; i <= render::ImageTextures::kUnusedCalls; i++) {
+    b.renderer->imageTextures().beginCall();
+  }
+  CHECK(b.renderer->imageTextures().count() == 0);
+  if (b.frame(0.0, &img)) {
+    compare(img, 0.0, mixed(grid, second), "after its textures were let go of", kClosest);
+    CHECK(b.counts.imagesUploaded == 2);
+  }
+}
+
 } // namespace
 
 int runNodeCase(const char *which, bool hardware)
@@ -510,7 +889,10 @@ int runNodeCase(const char *which, bool hardware)
   const Case cases[] = {{"nodes_geometry", testGeometry}, {"nodes_math", testMath},
                         {"nodes_vector", testVectorMath}, {"nodes_mixcolor", testMixColor},
                         {"nodes_ramp", testRamp},         {"nodes_noise", testNoise},
-                        {"nodes_values", testValues},     {"nodes_mix", testMixShader}};
+                        {"nodes_values", testValues},     {"nodes_mix", testMixShader},
+                        {"nodes_image", testImage},       {"nodes_image_sides", testImageSides},
+                        {"nodes_image_blend", testImageBlend}, {"nodes_image_missing", testImageMissing},
+                        {"nodes_image_transparent", testImageTransparent}, {"nodes_image_kept", testImageKept}};
   for (const Case &c : cases) {
     if (strcmp(c.name, which) == 0) {
       Bench b;

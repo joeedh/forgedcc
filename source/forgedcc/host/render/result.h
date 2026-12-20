@@ -25,6 +25,8 @@ struct RenderResult {
   int32_t objectsDrawn = 0;
   int32_t objectsWritten = 0;
   int32_t meshesUploaded = 0;
+  /** Image Texture nodes' images made into textures. */
+  int32_t imagesUploaded = 0;
   double bytesUploaded = 0.0;
   int32_t lists = 0;
   int32_t listsCulled = 0;

@@ -49,6 +49,8 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
   wgpuRenderBundleEncoderSetBindGroup(enc, 0, viewGroup_, 0, nullptr);
   wgpuRenderBundleEncoderSetBindGroup(enc, 1, cache.valuesGroup(), 0, nullptr);
   wgpuRenderBundleEncoderSetBindGroup(enc, 2, cache.objectGroup(), 0, nullptr);
+  wgpuRenderBundleEncoderSetBindGroup(enc, 3, list.imageGroup != nullptr ? list.imageGroup : images_.standIn(), 0,
+                                      nullptr);
   for (const RenderCache::DrawItem &item : list.items) {
     const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
     wgpuRenderBundleEncoderSetVertexBuffer(enc, 0, m->positions, 0, WGPU_WHOLE_SIZE);

@@ -52,6 +52,7 @@ void Renderer::encodeMain(pipeline::FrameContext &c, WGPUCommandEncoder enc)
     if (c.cache.objectGroup() != nullptr) {
       wgpuRenderPassEncoderSetBindGroup(pass, 2, c.cache.objectGroup(), 0, nullptr);
     }
+    wgpuRenderPassEncoderSetBindGroup(pass, 3, r.images_.standIn(), 0, nullptr);
     wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
   }
   wgpuRenderPassEncoderEnd(pass);
