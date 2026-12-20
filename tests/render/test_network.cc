@@ -447,6 +447,18 @@ void testKept()
   if (EXTRACTED_AS(e, 'c')) {
     CHECK(e.world.shaders[0].source == noisy && e.world.objects[0].material.shader == 0);
   }
+
+  /* An Image Texture can't be drawn yet (C4b stage 1): the material's own values and a warning, until it is gone. */
+  coredcc::Result<NodeId> image = d->addNode(renderkit::kShaderImageTextureNode);
+  checkOk(image.status(), "an Image Texture node");
+  checkOk(d->link({*image, "color"}, {p, "baseColor"}).status(), "its color into Base Color");
+  EXTRACTED_AS(e, 'c');
+  CHECK(e.world.objects[0].material.shader == -1 && warned(e, "can't be drawn in a shader"));
+  CHECK(e.world.objects[0].material.baseColor[0] == 1.0f && e.world.objects[0].material.baseColor[1] == 0.0f);
+  checkOk(d->removeNode(*image), "removing it");
+  if (EXTRACTED_AS(e, 'c')) {
+    CHECK(e.world.objects[0].material.shader == 0 && e.counts.warnings.size() == 0);
+  }
 }
 
 /* ---- on the GPU ---- */

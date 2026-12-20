@@ -225,6 +225,9 @@ Answered on 2026-12-20: yes to all four.
   - 1,600 files with random damage gave a picture or an error, and no crash. That is a sample, not a proof.
 - **Mips:** right for every size. With the old shader, the new test gives 0.02 in place of 0.5 at 1000×667. Both even, the code
   is as it was.
+- **Pictures:** the dump's files are the same with the old mip shader and the new one on the hardware adapter, and match the
+  saved hashes on WARP. (On hardware `scene_display.png` differs from its saved hash, as it did before this stage.)
+- **Tests:** the full suite passed with clang (25 minutes, 2 jobs). With MSVC, the image, kit, mip and environment tests passed.
 - **Not done here:** the limit on what all kept images take together, and letting go of unused ones. They come with the
   textures in stage 2.
 
