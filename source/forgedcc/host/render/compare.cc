@@ -108,6 +108,19 @@ Vector<int32_t> objectCodes(const RenderResult &r, const Vector<int32_t> &codes,
   return out;
 }
 
+/* Puts what a pixel shows of the cut (RenderResult::cutPixels) into its object code, so that a cut face and the rest of
+ * its object differ. 0, the background, stays 0. */
+Vector<int32_t> surfaceCodes(const RenderResult &r, const Vector<int32_t> &objects)
+{
+  Vector<int32_t> out;
+  out.resize(objects.size());
+  const bool cut = r.cutPixels.size() == objects.size();
+  for (int i = 0; i < int(objects.size()); i++) {
+    out[i] = objects[i] * 3 + (cut ? int32_t(r.cutPixels[i]) : 0);
+  }
+  return out;
+}
+
 /* Each pixel's face code, by the face's path; 0 for no face. A number with no path gets a code of its own. */
 Vector<int32_t> faceCodes(const RenderResult &r, const Vector<int32_t> &codes, int side)
 {
@@ -181,7 +194,7 @@ bool normalMoved(const float *a, const float *b)
  * depths agree to 1/32 of a footprint along the view, and each render's surface there is one of the other render's
  * 8 neighbours. Another triangulation snaps the edge's vertices to other places (stage 3c), which flips such pixels. */
 bool edgeMoved(const Pixels &p, int i, const RenderResult &before, const RenderResult &after,
-               const Vector<int32_t> objects[2], const Vector<int32_t> *faces)
+               const Vector<int32_t> *objects, const Vector<int32_t> *faces)
 {
   const bool samePair = objects[0][i] == objects[1][i] && (faces == nullptr || faces[0][i] == faces[1][i]);
   const float a = before.depthPixels[i], b = after.depthPixels[i];
@@ -296,6 +309,13 @@ RenderDifference compareRenders(const RenderResult &before, const RenderResult &
     }
   }
 
+  const bool cut = before.cutPixels.size() > 0 || after.cutPixels.size() > 0;
+  Vector<int32_t> surface[2];
+  for (int side = 0; cut && side < 2; side++) {
+    surface[side] = surfaceCodes(*r[side], objectPixel[side]);
+  }
+  const Vector<int32_t> *shown = cut ? surface : objectPixel;
+
   Vector<uint8_t> objectSeen, faceSeen;
   objectSeen.resize(objectTable.size());
   faceSeen.resize(faceTable.size());
@@ -304,10 +324,10 @@ RenderDifference compareRenders(const RenderResult &before, const RenderResult &
   d.kinds.resize(n);
   for (int i = 0; i < n; i++) {
     const float *normal = &before.normalPixels[i * 3];
-    bool changed = objectPixel[0][i] != objectPixel[1][i] || (faces && facePixel[0][i] != facePixel[1][i]);
+    bool changed = shown[0][i] != shown[1][i] || (faces && facePixel[0][i] != facePixel[1][i]);
     changed = changed || normalMoved(normal, &after.normalPixels[i * 3]);
     changed = changed || depthMoved(pixels, i, before.depthPixels[i], after.depthPixels[i], normal);
-    changed = changed && !edgeMoved(pixels, i, before, after, objectPixel, faces ? facePixel : nullptr);
+    changed = changed && !edgeMoved(pixels, i, before, after, shown, faces ? facePixel : nullptr);
     if (!changed) {
       const bool shaded = picture && before.displayPixels[i] != after.displayPixels[i];
       d.kinds[i] = shaded ? kShaded : kSame;

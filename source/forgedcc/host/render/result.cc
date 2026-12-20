@@ -41,6 +41,12 @@ litestl::util::string RenderResult::faceAt(int32_t x, int32_t y) const
   return at != last && *at == key ? facePathList[int(at - first)] : litestl::util::string();
 }
 
+bool RenderResult::isCut(int32_t x, int32_t y) const
+{
+  const bool inside = x >= 0 && y >= 0 && x < width && y < height;
+  return inside && cutPixels.size() == size_t(width) * height && cutPixels[y * width + x] != 0;
+}
+
 double RenderResult::colorAt(int32_t x, int32_t y) const
 {
   if (x < 0 || y < 0 || x >= width || y >= height || displayPixels.size() != size_t(width) * height) {
@@ -225,6 +231,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, renderMs);
     BIND_STRUCT_MEMBER(st, writeMs);
     BIND_STRUCT_MEMBER(st, totalMs);
+    BIND_STRUCT_MEMBER(st, cutMs);
     BIND_STRUCT_METHOD(st, ids, MARGS());
     BIND_STRUCT_METHOD(st, passes, MARGS());
     BIND_STRUCT_METHOD(st, warningCount, MARGS());
@@ -240,6 +247,9 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_METHOD(st, hit, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, tileAt, MARGS("x", "y"));
     BIND_STRUCT_METHOD(st, faceAt, MARGS("x", "y"));
+    BIND_STRUCT_METHOD(st, isCut, MARGS("x", "y"));
+    BIND_STRUCT_METHOD(st, cutAreas, MARGS());
+    BIND_STRUCT_METHOD(st, overlaps, MARGS());
   }
   return st;
 }

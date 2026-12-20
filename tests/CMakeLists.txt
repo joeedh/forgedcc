@@ -206,6 +206,20 @@ if(FORGEDCC_GPU)
     set_tests_properties(scene_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
 
+  # The cut view through forgedcc::render (docs/plans/2026-12-19-cut-view.md, stage 2), on WARP and the hardware adapter.
+  add_executable(forgedcc_cut_view_tests render/cut_view/test_cut_view.cc render/cut_view/parts.cc
+    render/cut_view/pictures.cc render/cut_view/test_cut_rays.cc render/cut_view/test_cut_result.cc
+    render/cut_view/test_cut_light.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_cut_view_tests PRIVATE forgedcc_host)
+  coredcc_target_flags(forgedcc_cut_view_tests)
+  forgedcc_gpu_runtime(forgedcc_cut_view_tests)
+  foreach(_case settings result warnings again sheet compare whole rays gaps far mirrored shadow look soft sky)
+    forgedcc_add_test(NAME cut_view_${_case} COMMAND forgedcc_cut_view_tests ${_case} warp)
+    forgedcc_add_test(NAME cut_view_${_case}_hw COMMAND forgedcc_cut_view_tests ${_case} hardware)
+    set_tests_properties(cut_view_${_case} cut_view_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)
+    set_tests_properties(cut_view_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
+  endforeach()
+
   # Shading networks drawn (C4 N4): `compile` without a GPU, the rest on WARP and on the hardware adapter.
   add_executable(forgedcc_network_tests render/test_network.cc render/test_nodes.cc render/node_reference.cc
     "${FORGEDCC_NO_DIALOGS}")
@@ -292,4 +306,4 @@ forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_rend
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_fit_ltc
-  forgedcc_area_table_tests)
+  forgedcc_area_table_tests forgedcc_cut_view_tests)

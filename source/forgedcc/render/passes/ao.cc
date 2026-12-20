@@ -65,7 +65,7 @@ float Renderer::aoRadius(const RenderWorld &world, const AoSettings &ao) const
   if (ao.radius > 0.0f) {
     return ao.radius;
   }
-  const Bounds3d b = world.bounds();
+  const Bounds3d b = world.sceneBounds();
   if (b.empty()) {
     return 1.0f;
   }
@@ -98,7 +98,7 @@ string Renderer::aoTooWeak(const RenderWorld &world) const
   const double3 &c0 = environment_.irradiance().c[0];
   const double environment = luminance(c0[0], c0[1], c0[2]) * 0.28209479177387814 * l.environment.intensity;
   double direct = l.sun.intensity * luminance(l.sun.color[0], l.sun.color[1], l.sun.color[2]);
-  const Bounds3d b = world.bounds();
+  const Bounds3d b = world.sceneBounds();
   if (!b.empty()) {
     const double3 centre = (b.min + b.max) * 0.5, size = b.max - b.min;
     const double nearest = std::max(0.01 * std::sqrt(size.dot(size)), 1e-6);

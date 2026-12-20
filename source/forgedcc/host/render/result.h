@@ -90,6 +90,8 @@ struct RenderResult {
   double renderMs = 0.0;
   double writeMs = 0.0;
   double totalMs = 0.0;
+  /** Cutting the scene (RenderSettings::cut), within totalMs; 0 without it. */
+  double cutMs = 0.0;
   /** Compiling those programs, within renderMs; their pipelines are made afterwards, also within it. */
   double compileMs = 0.0;
 
@@ -108,6 +110,9 @@ struct RenderResult {
    * faceKey(), sorted by key. The paths are looked up when the result is made: a number names a face only in the
    * version of the geometry it was drawn from. */
   litestl::util::Vector<uint32_t> facePixels;
+  /* Not for scripts: with RenderSettings::cut on, what each pixel shows: 0 no cut face, 1 a cut face, 2 an overlap. */
+  litestl::util::Vector<uint8_t> cutPixels;
+  litestl::util::Vector<litestl::util::string> cutAreaList, overlapList;
   litestl::util::Vector<uint64_t> faceKeys;
   litestl::util::Vector<litestl::util::string> facePathList;
   static uint64_t faceKey(uint32_t id, uint32_t facePlusOne)
@@ -177,6 +182,21 @@ struct RenderResult {
   /** The face at pixel (@p x, @p y) as pointer text, as `<data>.faces["<id>"] : ubertopo.Face`; "" for the
    * background, an object without faces, outside the image, or without RenderSettings::faces. */
   litestl::util::string faceAt(int32_t x, int32_t y) const;
+
+  /** Whether the pixel shows a cut face (RenderSettings::cut), an overlap's too; false without the cut. */
+  bool isCut(int32_t x, int32_t y) const;
+  /** One line for each object the plane cuts: the whole area of its cut face, in scene units squared, and the object, as
+   * "6.5 <object>". 0 for one that isn't filled. */
+  litestl::util::Vector<litestl::util::string> cutAreas() const
+  {
+    return cutAreaList;
+  }
+  /** One line for each two objects whose cut faces overlap: the area, in scene units squared, and both objects, as
+   * "0.25 <object> and <object>". */
+  litestl::util::Vector<litestl::util::string> overlaps() const
+  {
+    return overlapList;
+  }
 
   static const litestl::binding::types::Struct<RenderResult> *defineBindings();
 };

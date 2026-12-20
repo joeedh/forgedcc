@@ -74,6 +74,28 @@ struct RenderSharpenSettings {
   static const litestl::binding::types::Struct<RenderSharpenSettings> *defineBindings();
 };
 
+/**
+ * The cut view, RenderSettings::cut (docs/plans/2026-12-19-cut-view.md): a plane cuts the scene for one render. What is
+ * on one side is left out, also of the shadows, and closed solids show a filled face where they are cut. The camera's
+ * framing and AO's automatic radius stay those of the whole scene. RenderSettings::cutAt sets the plane by a view's name.
+ */
+struct RenderCutSettings {
+  /** Turns the ids on too (result.isCut reads them). */
+  bool on = false;
+  /** A point of the plane, in scene units. */
+  litestl::math::double3 point{0.0, 0.0, 0.0};
+  /** Points to the side that is left out. Needn't be unit length; zero is refused. */
+  litestl::math::double3 normal{0.0, -1.0, 0.0};
+  /** "settings": every cut face has `color`. "object": each has its object's own base color. */
+  litestl::util::string colorFrom = "settings";
+  /** The cut faces' color with colorFrom "settings": linear, from 0 to 1, matte. */
+  litestl::math::double3 color{0.8, 0.25, 0.1};
+  /** The color where the cut faces of two or more objects overlap, with either colorFrom. */
+  litestl::math::double3 overlapColor{1.0, 0.8, 0.0};
+
+  static const litestl::binding::types::Struct<RenderCutSettings> *defineBindings();
+};
+
 /** How to render. Made with `construct('forgedcc::RenderSettings')`; every member has a default. */
 struct RenderSettings {
   int32_t width = 512;
@@ -98,6 +120,8 @@ struct RenderSettings {
   litestl::util::string backFaces = "hidden";
   /** Ambient occlusion: `ao.on`, `ao.radius`, `ao.strength`. */
   RenderAoSettings ao;
+  /** Cuts the scene by a plane: see RenderCutSettings. */
+  RenderCutSettings cut;
   /**
    * Shadows from the environment (stage 7), with accumulate above 1: objects keep each other's diffuse light from the
    * sky, at any distance, where AO only guesses it from what is near. AO then darkens the sky's highlights alone. Each
@@ -221,6 +245,13 @@ struct RenderSettings {
    * false. An error when @p r has no camera (its render failed).
    */
   coredcc::Status useCameraOf(const RenderResult &r);
+
+  /**
+   * Turns the cut on, with the plane at @p at across the axis that the view @p side looks along, and leaves out what is
+   * in front of it there: cutAt("front", 0.5) leaves out y below 0.5, so the view `front` looks straight at the cut.
+   * @p side is front, back, left, right, top or bottom; anything else is an error and changes nothing.
+   */
+  coredcc::Status cutAt(const litestl::util::string &side, double at);
 
   /** Leaves @p object (pointer text) out of this render: the picture, the ids, the framing and the shadows. */
   void hide(const litestl::util::string &object)

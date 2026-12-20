@@ -5,6 +5,7 @@
  * render without its files, and the camera's placement. Not for scripts.
  */
 
+#include "forgedcc/host/render/cut.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/renderer.h"
@@ -21,6 +22,8 @@ struct RenderState {
   render::RenderCache *cache = nullptr;
   /* The environment image the world holds, by path. */
   litestl::util::string environmentPath;
+  /* The cut view's geometry, kept between renders. */
+  SceneCut cut;
 };
 
 /**
