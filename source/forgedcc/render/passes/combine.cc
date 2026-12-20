@@ -120,8 +120,8 @@ void Renderer::encodeCombine(FrameContext &c, WGPUCommandEncoder enc)
   color.clearValue = {0.0, 0.0, 0.0, 1.0};
   WGPUBindGroup group =
       makeGroup(r.device_, "combine", r.combineLayout_.group(0),
-                {viewEntry(0, c.view(sumTarget("radiance", last))), viewEntry(1, sum("formula")), viewEntry(2, sum("shadowed")),
-                 viewEntry(3, sum("unshadowed")),
+                {viewEntry(0, c.view(sumTarget("radiance", last))), viewEntry(1, sum("formula")),
+                 viewEntry(2, sum("shadowed")), viewEntry(3, sum("unshadowed")),
                  bufferEntry(4, r.post_.buffer())});
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   rp.label = {"combine", WGPU_STRLEN};

@@ -196,8 +196,8 @@ float3 sizedLight(Surface s, float3 v, LightData l, AreaLobe lobe, float3 streng
 // The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). With
 // @p full (the full program version), AO @p ao darkens the environment, and each other light is multiplied by its
 // visibility in @p lights. With @p sized, lights have their size and their cone; @p areaTable is read only then. With
-// @p separate, the lights that cast soft shadows are left to softLights. With @p mapped, AO leaves the environment's diffuse
-// light to blockedEnvironment.
+// @p separate, the lights that cast soft shadows are left to softLights. With
+// @p mapped, AO leaves the environment's diffuse light to blockedEnvironment.
 public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
                        TextureCube<float4> specularCube, Texture2D<float4> areaTable, Surface s, float sun, float ao,
                        float lights[kMaxPointLights], bool full, bool sized,
