@@ -71,7 +71,7 @@ Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a 
   Two runs on one machine give identical files.
   - `tests/data/render_dump/<adapter>/` keeps the display pictures and `sha256.txt`, the hashes of all 58 files, from
     the renderer before its pipeline (2026-12-17, this machine). `sha256sum -c` in a dump folder checks against it.
-- **`forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N]`** times forgedcc::render on a grid
+- **`forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--cut]`** times forgedcc::render on a grid
   of boxes. `--repeat` draws the unchanged frame N more times and prints the best and the median; `--cores` keeps the
   process on the first N cores. The rule: `100 warp 512 --cores 3 --repeat 15`, the old and new programs in turns,
   at least 4 rounds, with the machine's load written beside them. Copy the old program and its DLLs out of the build
