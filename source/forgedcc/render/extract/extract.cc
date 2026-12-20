@@ -263,6 +263,8 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       mesh->normals.clear();
       mesh->indices.clear();
       mesh->faces.clear();
+      mesh->sides.clear();
+      mesh->spaces.clear();
       mesh->changedVertices.clear();
       mesh->changedIndices.clear();
       GeometrySource::BuildCounts built;

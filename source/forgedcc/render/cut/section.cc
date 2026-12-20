@@ -21,9 +21,11 @@ bool same(const float3 &a, const float3 &b)
   return a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
 }
 
-void trace(const ClosedMesh &mesh, const Vector<uint32_t> &triangles, const Vector<double> &depth, double tolerance,
-           Vector<Segment> *out)
+/* @p closed: `triangles` are the mesh's closed ones, so the segments get their spaces. */
+void trace(const ClosedMesh &mesh, const Vector<uint32_t> &triangles, bool closed, const Vector<double> &depth,
+           double tolerance, Vector<Segment> *out)
 {
+  int repeat = 0;
   for (int t = 0; t < int(triangles.size()); t += 3) {
     CutEnd v[3];
     bool in[3];
@@ -49,7 +51,17 @@ void trace(const ClosedMesh &mesh, const Vector<uint32_t> &triangles, const Vect
     }
     if (!same(s.a, s.b)) {
       s.normal = (wide(v[1].point) - wide(v[0].point)).cross(wide(v[2].point) - wide(v[0].point));
+      const uint32_t at = uint32_t(t / 3);
+      s.spaces = closed && mesh.marked ? mesh.spaces.data()[at] : WallSpaces();
       out->append(s);
+      while (closed && repeat < int(mesh.repeats.size()) && mesh.repeats[repeat].triangle < at) {
+        repeat++;
+      }
+      for (int i = repeat; closed && i < int(mesh.repeats.size()) && mesh.repeats[i].triangle == at; i++) {
+        s.spaces = mesh.repeats[i].spaces;
+        s.repeated = true;
+        out->append(s);
+      }
     }
   }
 }
@@ -91,9 +103,9 @@ Section traceSection(const ClosedMesh &mesh, const CutPlane &plane, double toler
   for (const float3 &p : mesh.points) {
     depth.append(plane.depth(wide(p)));
   }
-  trace(mesh, mesh.triangles, depth, tolerance, &s.segments);
+  trace(mesh, mesh.triangles, true, depth, tolerance, &s.segments);
   Vector<Segment> open;
-  trace(mesh, mesh.open, depth, tolerance, &open);
+  trace(mesh, mesh.open, false, depth, tolerance, &open);
   s.cutsOpen = open.size() > 0;
   s.openRing = hasRing(open);
   return s;
@@ -141,7 +153,7 @@ void FaceBuilder::triangle(uint32_t a, uint32_t b, uint32_t c)
   }
 }
 
-bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, RenderMesh *out)
+bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, RenderMesh *out, bool *emptied)
 {
   /* Dropping the normal's largest axis keeps the floats as they are, so points on one line stay on one line. */
   int drop = 0;
@@ -161,13 +173,18 @@ bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane 
   Vector<Piece> pieces;
   pieces.ensure_capacity(section.segments.size());
   for (const Segment &s : section.segments) {
-    pieces.append(turned ? Piece{flat(s.b), flat(s.a)} : Piece{flat(s.a), flat(s.b)});
+    pieces.append({flat(turned ? s.b : s.a), flat(turned ? s.a : s.b), 0, 0.0, s.spaces, s.repeated});
   }
   const Arrangement r = arrange(std::span<const Piece>(pieces.data(), pieces.size()));
   if (!r.ok) {
     return false;
   }
-  const CellOwners owners = ownersOf(r, 1, outsideOf(mesh, plane, toFrame));
+  const uint8_t marked = mesh.marked;
+  const OutsideTest outside = outsideOf(mesh, plane, toFrame);
+  const CellOwners owners = ownersOf(r, 1, outside, std::span<const uint8_t>(&marked, 1));
+  if (emptied != nullptr) {
+    *emptied = mesh.marked && owners.objects.size() == 0 && ownersOf(r, 1, outside).objects.size() > 0;
+  }
   Vector<uint32_t> endAt; /* a segment's end at the point: twice the segment, and one more for its second end */
   endAt.resize(r.givenPoints);
   for (uint32_t i = 0; i < uint32_t(r.ends.size()); i++) {

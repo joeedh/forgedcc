@@ -20,6 +20,18 @@ struct Count {
   int enclosed = 0;
 };
 
+/* How often one of an object's spaces (WallSpaces' number) holds a cell, or what that changes by. */
+struct Held {
+  int object = 0;
+  int space = 0;
+  int times = 0;
+
+  bool before(const Held &o) const
+  {
+    return object != o.object ? object < o.object : space < o.space;
+  }
+};
+
 double2 pointOf(const Arrangement &r, uint32_t i)
 {
   return r.points.data()[i];
@@ -164,13 +176,115 @@ Vector<Count> stepsOf(const Arrangement &r, int objects, Vector<int> *signs)
   return steps;
 }
 
+/* For each border, what its marked objects' spaces change by from its right to its left, in order. An object whose
+ * spaces aren't closed along the section has none, and isn't marked any more. */
+struct HeldSteps {
+  Vector<Held> all;
+  Vector<uint32_t> first; /* by border, and one more */
+};
+
+HeldSteps heldStepsOf(const Arrangement &r, Vector<uint8_t> *marked)
+{
+  HeldSteps s;
+  KeyTable<2> nodes(r.walls.size());
+  Vector<int> flow;
+  auto add = [&](const Wall &w, uint32_t point, int space, int by) {
+    const uint32_t i = nodes.add({{uint64_t(uint32_t(w.object)) << 32 | point, uint64_t(uint32_t(space))}});
+    if (i == flow.size()) {
+      flow.append(0);
+    }
+    flow.data()[i] += by;
+  };
+  for (const Wall &w : r.walls) {
+    for (const int side : {1, -1}) {
+      const int space = side > 0 ? w.spaces.behind : w.spaces.front;
+      if (space >= 0 && (*marked)[w.object]) {
+        add(w, w.a, space, side * w.times);
+        add(w, w.b, space, -side * w.times);
+      }
+    }
+  }
+  for (uint32_t i = 0; i < nodes.size(); i++) {
+    if (flow.data()[i] != 0) {
+      (*marked)[int(nodes.key(i).word[0] >> 32)] = 0;
+    }
+  }
+  Vector<Held> here;
+  for (const Border &e : r.borders) {
+    s.first.append(uint32_t(s.all.size()));
+    here.clear();
+    for (uint32_t i = e.first; i < e.first + e.count; i++) {
+      const Wall &w = r.walls[i];
+      if ((*marked)[w.object] && w.spaces.behind >= 0) {
+        here.append({w.object, w.spaces.behind, w.times});
+      }
+      if ((*marked)[w.object] && w.spaces.front >= 0) {
+        here.append({w.object, w.spaces.front, -w.times});
+      }
+    }
+    std::sort(here.begin(), here.end(), [](const Held &a, const Held &b) { return a.before(b); });
+    for (int i = 0, end; i < int(here.size()); i = end) {
+      Held h = here[i];
+      for (end = i + 1; end < int(here.size()) && !here[i].before(here[end]); end++) {
+        h.times += here[end].times;
+      }
+      if (h.times != 0) {
+        s.all.append(h);
+      }
+    }
+  }
+  s.first.append(uint32_t(s.all.size()));
+  return s;
+}
+
 /* The counts of every cell, each cell's in ascending order of object. */
 struct Counts {
   Vector<Count> all;
   Vector<uint32_t> first, count; /* by cell */
+  /* The same for the marked objects' spaces; empty when there are none. */
+  Vector<Held> held;
+  Vector<uint32_t> heldFirst, heldCount;
+
+  /* Whether a solid space of the object holds the cell (1), else whether an unknown one does (0), else -1. */
+  int holds(int cell, int object) const
+  {
+    int best = -1;
+    for (uint32_t i = heldFirst[cell]; i < heldFirst[cell] + heldCount[cell]; i++) {
+      if (held[i].object == object && held[i].times > 0) {
+        best = std::max(best, (held[i].space & 1) != 0 ? 0 : 1);
+      }
+    }
+    return best;
+  }
 };
 
-Counts countsOf(const Arrangement &r, const Vector<Count> &steps)
+/* Appends to k's held the spaces that hold cell @p to, reached from @p from over border @p border. */
+void carryHeld(const HeldSteps &steps, int from, int to, uint32_t border, int way, Counts *k)
+{
+  const uint32_t begin = uint32_t(k->held.size());
+  uint32_t a = k->heldFirst[from], s = steps.first[border];
+  const uint32_t aEnd = a + k->heldCount[from], sEnd = steps.first[border + 1];
+  while (a < aEnd || s < sEnd) {
+    Held x;
+    if (s == sEnd || (a < aEnd && !steps.all[s].before(k->held[a]))) {
+      x = k->held[a++];
+      if (s < sEnd && !x.before(steps.all[s])) {
+        x.times += way * steps.all[s++].times;
+      }
+    }
+    else {
+      x = steps.all[s++];
+      x.times *= way;
+    }
+    if (x.times != 0) {
+      k->held.append(x);
+    }
+  }
+  k->heldFirst[to] = begin;
+  k->heldCount[to] = uint32_t(k->held.size()) - begin;
+}
+
+Counts countsOf(const Arrangement &r, const Vector<Count> &steps, const HeldSteps &held)
 {
   Vector<uint32_t> first, at; /* each cell's borders */
   first.resize(size_t(r.cells) + 1);
@@ -193,6 +307,8 @@ Counts countsOf(const Arrangement &r, const Vector<Count> &steps)
   seen.resize(size_t(r.cells));
   k.first.resize(size_t(r.cells));
   k.count.resize(size_t(r.cells));
+  k.heldFirst.resize(size_t(r.cells));
+  k.heldCount.resize(size_t(r.cells));
   seen[r.outer] = 1;
   stack.append(r.outer);
   while (stack.size() > 0) {
@@ -226,13 +342,17 @@ Counts countsOf(const Arrangement &r, const Vector<Count> &steps)
       }
       k.first[to] = begin;
       k.count[to] = uint32_t(k.all.size()) - begin;
+      if (held.all.size() > 0) {
+        carryHeld(held, c, to, at[i], way, &k);
+      }
     }
   }
   return k;
 }
 
-/* Clears `enclosed` where a ray from the cell meets nothing of the object. */
-void openCells(const Arrangement &r, const Vector<int> &signs, const OutsideTest &outside, Counts *k)
+/* Clears `enclosed` where a ray from the cell meets nothing of the object. Not asked where its spaces decide. */
+void openCells(const Arrangement &r, const Vector<int> &signs, const Vector<uint8_t> &marked, const OutsideTest &outside,
+               Counts *k)
 {
   struct Query {
     int object;
@@ -246,7 +366,9 @@ void openCells(const Arrangement &r, const Vector<int> &signs, const OutsideTest
     for (uint32_t i = k->first[c]; i < k->first[c] + k->count[c]; i++) {
       const Count &x = k->all[i];
       const int rest = signs[x.object] * x.balanced;
-      if (x.enclosed > 0 && rest <= 0 && rest + x.enclosed > 0) {
+      if (x.enclosed > 0 && rest <= 0 && rest + x.enclosed > 0 &&
+          (!marked[x.object] || k->holds(c, x.object) == 0))
+      {
         queries.append({x.object, i, double2(double(c), 0.0)});
       }
     }
@@ -291,7 +413,7 @@ void openCells(const Arrangement &r, const Vector<int> &signs, const OutsideTest
 
 } // namespace
 
-CellOwners ownersOf(const Arrangement &r, int objects, const OutsideTest &outside)
+CellOwners ownersOf(const Arrangement &r, int objects, const OutsideTest &outside, std::span<const uint8_t> given)
 {
   CellOwners owners;
   if (r.cells == 0) {
@@ -300,15 +422,37 @@ CellOwners ownersOf(const Arrangement &r, int objects, const OutsideTest &outsid
   }
   Vector<int> signs;
   const Vector<Count> steps = stepsOf(r, objects, &signs);
-  Counts k = countsOf(r, steps);
-  openCells(r, signs, outside, &k);
+  Vector<uint8_t> marked;
+  marked.resize(size_t(objects));
+  bool any = false;
+  for (int o = 0; o < int(given.size()); o++) {
+    marked[o] = given[size_t(o)];
+    any = any || marked[o] != 0;
+  }
+  const HeldSteps held = any ? heldStepsOf(r, &marked) : HeldSteps();
+  Counts k = countsOf(r, steps, held);
+  openCells(r, signs, marked, outside, &k);
   for (int c = 0; c < r.cells; c++) {
     owners.first.append(uint32_t(owners.objects.size()));
+    const uint32_t from = uint32_t(owners.objects.size());
     for (uint32_t i = k.first[c]; i < k.first[c] + k.count[c]; i++) {
       const Count &x = k.all[i];
-      if (signs[x.object] * x.balanced + x.enclosed > 0) {
+      if (signs[x.object] * x.balanced + x.enclosed > 0 && (!marked[x.object] || k.holds(c, x.object) >= 0)) {
         owners.objects.append(x.object);
       }
+    }
+    /* Solid spaces also fill cells where the faces' counts cancel. */
+    const uint32_t byFaces = uint32_t(owners.objects.size());
+    for (uint32_t i = k.heldFirst[c]; i < k.heldFirst[c] + k.heldCount[c]; i++) {
+      const Held &h = k.held[i];
+      if (h.times > 0 && (h.space & 1) == 0 &&
+          std::find(owners.objects.begin() + from, owners.objects.end(), h.object) == owners.objects.end())
+      {
+        owners.objects.append(h.object);
+      }
+    }
+    if (owners.objects.size() > byFaces) {
+      std::sort(owners.objects.begin() + from, owners.objects.end());
     }
   }
   owners.first.append(uint32_t(owners.objects.size()));

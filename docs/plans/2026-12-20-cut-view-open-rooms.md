@@ -1,8 +1,8 @@
 # The cut view leaves rooms open
 
-Status: **draft 2** (2026-12-20). Draft 1 was pressure-tested by reading, and draft 2 is what came of it. Nothing is built.
-Draft 2's method is new, so it needs a prototype and a second test before it is built. It waits for UberTopo's part ("For
-ubertopo-1").
+Status: **draft 3, built** (2026-12-20, branch `open-rooms`). The owner said to go on with it on 2026-12-20, once UberTopo had
+its part (`6f8becc`). The prototype changed draft 2's method ("What the prototype changed"); a second pressure test is under
+way.
 
 - **Read at:** forgedcc `179f9b9`, UberTopo `7d1fa3c`, coredcc `994f78e`.
 - **Extends** [the cut view](2026-12-19-cut-view.md). "Step 3" and "step 4" there are its steps.
@@ -17,13 +17,13 @@ ubertopo-1").
 ## What is missing
 | # | What | Where | State |
 |---|---|---|---|
-| 1 | A command that marks a space, with undo | UberTopo | requested below |
-| 2 | A way to say which space is meant | UberTopo | requested below |
-| 3 | The pin at `7d1fa3c` or later | forgedcc | this plan |
+| 1 | A command that marks a space, with undo | UberTopo | done in `6f8becc`: `ubertopo.complex.setOccupancy` |
+| 2 | A way to say which space is meant | UberTopo | done: a face and a side |
+| 3 | The pin at `6f8becc` | forgedcc | this plan |
 | 4 | The marks in the render mesh | forgedcc | this plan |
 | 5 | The cut reads them | forgedcc | this plan |
 
-**Without 1 and 2 no user sees a difference.** Nothing that makes geometry in a document states a mark:
+**Without 1 and 2 no user sees a difference.** Nothing else that makes geometry in a document states a mark:
 - UberTopo's `dcc/` doesn't mention occupancy, and its commands make an object, set a property or drag.
 - forgedcc's `addBox` and `addSolid` state nothing. They are test helpers.
 - UberTopo's Booleans state marks, but a document can't hold a CSG tree or its result.
@@ -33,6 +33,8 @@ the strategy already (§7, and §14's Track B, steps 2 and 4). The extractor rea
 `Lattice` result also needs a conversion or a second source. None of that is in this plan.
 
 ## For ubertopo-1
+**Done** in UberTopo `6f8becc` (2026-12-20), with the marks readable as a face's `occupancyFront` and `occupancyBack`.
+
 The owner agreed on 2026-12-20 to ask for this. It is a request: the names are only examples, and the design is yours.
 
 **1. A command that says whether a space is solid or empty,** for a script or an agent on a document's complex.
@@ -58,35 +60,42 @@ vocabulary, and the cut will use their marks without a change.
 mesh. It needs the complex's version to move when a mark changes, which it does today.
 
 ## The method
-1. **Extractor:** `RenderMesh` gets `sides`, empty or one byte a vertex, as `faces` is: what is behind the face (2 bits) and
-   in front of it (2 bits). Only the cut reads it.
-   - Empty when the complex has no marks, and while `regions_dirty` is set: the outside reads Empty even then.
-   - Cleared with the mesh's other arrays, and its size checked in `RenderMesh::validate`.
-2. **Two numbers for each triangle:**
-   - `solid` is 1 if Solid is behind it, less 1 if Solid is in front;
-   - `unknown` is the same for Unknown.
-3. **The numbers follow the triangles:**
-   - A triangle split at T-junctions gives its numbers to every piece.
-   - A repeated triangle that is dropped adds its numbers to the one kept, negated if it is wound the other way.
-4. **Walls add them, and cells sum them,** as they do `balanced` now. They are negated where a wall's ends are swapped.
-5. **A cell is filled** when `solid` is above 0, or when `unknown` is above 0 and today's rule fills it.
-   - A region's boundary is closed, so the sum doesn't depend on the way into a cell.
-   - Solids that cross in one mesh give 2 where they share, and 1 in the bore of a pipe through a block.
-6. **If an object's numbers don't balance** at every point of its section, a wall was lost. It is then judged by its faces
-   alone, as now.
-7. **The warning about a mesh that isn't closed:**
+1. **Extractor:** `RenderMesh` gets `sides`, two numbers a vertex: the space behind its face and the one in front. `spaces`
+   says by number what is known of each: Solid, Empty or Unknown. Only the cut reads them.
+   - A space is a UberTopo region. Both arrays are empty when the complex has no marks, and while `regions_dirty` is set: the
+     outside reads Empty even then.
+   - `RenderMesh::validate` checks their sizes and numbers.
+2. **Each wall of the section knows the spaces on its two sides.** Empty ones are dropped, as they never fill anything, and a
+   wall with the same space on both sides says nothing.
+   - A triangle split at T-junctions gives its spaces to every piece.
+   - A repeated triangle that is dropped leaves its spaces with the one kept, turned round if it is wound the other way.
+3. **Each space is counted by itself** from cell to cell, as `balanced` is: up on going from its outside to its inside.
+   - A space's boundary is closed, so the count doesn't depend on the way into a cell.
+4. **A cell is filled** when a solid space counts above 0 there, or when an unknown one does and today's rule fills it.
+5. **If a space isn't closed** along the section, a wall was lost. The object is then judged by its faces alone, as now.
+6. **The warning about a mesh that isn't closed:**
    - An open ring still warns.
    - "Open triangles are cut and nothing is filled" doesn't, when the faces alone would have filled a cell and the marks left
      it empty.
 
-A mesh without `sides` takes today's path. The rays to the outside are needed only where `unknown` isn't 0.
+A mesh without `spaces` takes today's path. The rays to the outside are needed only where an unknown space decides.
 
-## Claims to test
-- The sums give the right cells. They are reasoned, not tried.
-- Meshes without marks give byte for byte what they give now, in the same time.
-- `.f.region` is right whenever the regions aren't dirty.
-- Rounding rarely makes walls of a marked model fail to balance.
-- The same cell gets the same answer alone and in a group of overlapping objects.
+### What the prototype changed
+- **Draft 2 added all spaces up in one sum, which is wrong for solids that cross in one mesh.** UberTopo asks one corner
+  whether one solid is inside the other. A bar with one end in a block can count as inside it, and then the sum is 0 where the
+  bar sticks out. Counted each by itself, the block gives 0 or less there and the bar 1, so it is filled.
+- **The cut looks up its kept meshes in tables now.** It searched lists, and the larger records made that slower: the same cut
+  again of 3,000 meshes went from 12 to 20 ms. With the tables it takes 5.
+
+## Claims tested
+| Claim | Result |
+|---|---|
+| The counts give the right cells | 1,279 random Booleans at 460,440 points: none wrong (2 without the marks). 200 models of 2 to 6 crossing solids, some unmarked, at 96,000 points: none wrong |
+| Meshes without marks take the same time | Yes, within the noise of 4 runs in turns; 3,000 meshes are faster (above) |
+| Meshes without marks give what they gave | All earlier cut tests pass unchanged |
+| `.f.region` is right whenever the regions aren't dirty | No counterexample in these tests |
+| Rounding rarely makes a marked model's walls fail to close | Not counted. No point was wrong, but the faces alone are nearly always right in those models too, so a failure could have passed unseen |
+| The same cell gets the same answer alone and in a group | Yes, for a marked block with an overlapping box, also turned and mirrored |
 
 ## Tests
 - A house with thick walls, with its rooms Empty: the rooms stay open and the walls are filled, with exact areas. The same
@@ -101,6 +110,11 @@ A mesh without `sides` takes today's path. The rays to the outside are needed on
 - From a document, through the new command: marked, drawn, undone, saved and loaded.
 
 ## Known limits
+- **Finding the room's face takes care.** A room that the faces alone fill has faces that look out of the room. They aren't
+  drawn from inside it: a camera there looks through them, and `faceAt` can name another room's face. From inside the wall in
+  front of the room they are seen, and the room is behind them (`side='BACK'`).
+  - Reading `occupancyFront` and `occupancyBack` after marking doesn't show a mix-up, but the cut does.
+  - Marking by a point in the room would avoid this. It isn't asked for yet.
 - A face that can't be triangulated is left out. Its room then isn't closed and can be filled, as today.
 - The ground under an open terrain sheet is part of the outside, so it isn't filled.
 

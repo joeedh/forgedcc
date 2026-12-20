@@ -71,6 +71,14 @@ Status RenderMesh::validate() const
       return invalid("mesh %llu: index %d is %u, past its %u vertices", mid, i, indices[i], n);
     }
   }
+  if (sides.size() != (spaces.size() > 0 ? size_t(n) * 2 : 0)) {
+    return invalid("mesh %llu: %zu side numbers for %u vertices", mid, sides.size(), n);
+  }
+  for (uint32_t s : sides) {
+    if (s >= spaces.size()) {
+      return invalid("mesh %llu: a side's space is %u, of %zu", mid, s, spaces.size());
+    }
+  }
   for (uint32_t v = 0; v < n; v++) {
     const float3 p = position(v);
     const float3 nv = normal(v);

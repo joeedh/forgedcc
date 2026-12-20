@@ -163,7 +163,11 @@ public:
       auto toFrame = [&](const double2 &p) { return inverse_[o].point(frame_.point(p)); };
       outsideOf(*f.closed, f.plane, toFrame)(0, points, open);
     };
-    owners_ = ownersOf(r_, int(group_.size()), outside);
+    Vector<uint8_t> marked;
+    for (const FaceInput &f : group_) {
+      marked.append(f.closed->marked);
+    }
+    owners_ = ownersOf(r_, int(group_.size()), outside, std::span<const uint8_t>(marked.data(), marked.size()));
     findOverlaps(&out.overlaps);
     if (out.overlaps.size() > 0) {
       buildFaces(&out);
@@ -215,7 +219,7 @@ bool GroupSplitter::arrangeAll()
       const double sine = std::sqrt(c.dot(c) / std::fmax(facing.dot(facing), 1e-300));
       const float3 &a = mirrored ? s.b : s.a, &b = mirrored ? s.a : s.b;
       pieces.append({frame_.flat(f.world.point(wide(a))), frame_.flat(f.world.point(wide(b))), o,
-                     error / std::fmax(sine, 1e-9)});
+                     error / std::fmax(sine, 1e-9), s.spaces, s.repeated});
       corners.append(a);
       corners.append(b);
     }

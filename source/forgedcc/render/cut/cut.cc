@@ -80,8 +80,15 @@ const RenderMesh *WorldCut::find(uint64_t id) const
   return nullptr;
 }
 
+const RenderMesh *WorldCut::kept(uint64_t id) const
+{
+  const uint32_t i = places_.meshes.lookup({{id}});
+  return i == kNoIndex ? nullptr : &meshes[int(i)];
+}
+
 void WorldCut::clear()
 {
+  places_ = Places();
   meshes.clear();
   sources_.clear();
   clipped_.clear();
@@ -96,6 +103,7 @@ uint64_t WorldCut::keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *
   } while (world.findMesh(lastId_) != nullptr); /* a source's id can be a hash */
   mesh.id = lastId_;
   mesh.version = 1;
+  places_.meshes.add({{lastId_}});
   meshes.append(static_cast<RenderMesh &&>(mesh));
   out->made++;
   return lastId_;
@@ -103,11 +111,10 @@ uint64_t WorldCut::keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *
 
 int WorldCut::sourceOf(const RenderMesh &mesh)
 {
-  for (int i = 0; i < int(sources_.size()); i++) {
-    if (sources_[i].mesh == mesh.id && sources_[i].version == mesh.version) {
-      sources_[i].used = true;
-      return i;
-    }
+  const uint32_t at = places_.sources.add({{mesh.id, mesh.version}});
+  if (at < uint32_t(sources_.size())) {
+    sources_[int(at)].used = true;
+    return int(at);
   }
   Source s;
   s.mesh = mesh.id;
@@ -126,14 +133,14 @@ int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, con
                                  std::bit_cast<uint64_t>(local.normal[1]), std::bit_cast<uint64_t>(local.normal[2]),
                                  std::bit_cast<uint64_t>(local.distance),
                                  uint64_t(flat)}};
-  for (int i = 0; i < int(clipped_.size()); i++) {
-    if (clipped_[i].key == key) {
-      clipped_[i].used = true;
-      if (clipped_[i].source >= 0) {
-        sources_[clipped_[i].source].used = true;
-      }
-      return i;
+  const uint32_t at = places_.clipped.add(key);
+  if (at < uint32_t(clipped_.size())) {
+    Clipped &have = clipped_[int(at)];
+    have.used = true;
+    if (have.source >= 0) {
+      sources_[have.source].used = true;
     }
+    return int(at);
   }
   Clipped c;
   c.key = key;
@@ -145,12 +152,13 @@ int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, con
     c.source = sourceOf(mesh);
     const Source &s = sources_[c.source];
     RenderMesh face;
+    bool emptied = false;
     if (!flat) { /* a flattened object has no inside */
       c.section = traceSection(s.closed, local, s.tolerance);
-      c.crossing = !fillSection(c.section, s.closed, local, &face);
+      c.crossing = !fillSection(c.section, s.closed, local, &face, &emptied);
     }
     const bool filled = face.indices.size() > 0;
-    c.open = c.section.openRing || (c.section.cutsOpen && !c.crossing && !filled);
+    c.open = c.section.openRing || (c.section.cutsOpen && !c.crossing && !filled && !emptied);
     if (filled) {
       c.face = keep(static_cast<RenderMesh &&>(face), world, out);
     }
@@ -176,10 +184,16 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
       return Status::error(StatusCode::InvalidArgument, text);
     }
   }
+  places_ = Places();
+  for (const RenderMesh &m : meshes) {
+    places_.meshes.add({{m.id}});
+  }
   for (Source &s : sources_) {
+    places_.sources.add({{s.mesh, s.version}});
     s.used = false;
   }
   for (Clipped &c : clipped_) {
+    places_.clipped.add(c.key);
     c.used = false;
   }
   for (Group &g : groups_) {
@@ -220,7 +234,7 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
     r.open = c.open;
     r.crossing = c.crossing;
     if (c.face != 0) {
-      r.area = worldArea(*find(c.face), o.world, plane.normal);
+      r.area = worldArea(*kept(c.face), o.world, plane.normal);
       clippedOf.last() = at;
     }
   }
@@ -237,7 +251,7 @@ void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const
     if (clippedOf[i] >= 0) {
       const Clipped &c = clipped_[clippedOf[i]];
       const Source &s = sources_[c.source];
-      inputs.append({i, world.objects[i].world, c.plane, &c.section, &s.closed, find(c.face), s.error});
+      inputs.append({i, world.objects[i].world, c.plane, &c.section, &s.closed, kept(c.face), s.error});
       members.append({i, c.face, world.objects[i].world});
     }
   }
@@ -252,7 +266,7 @@ void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const
     for (int p : places) {
       in.append(inputs[p]);
       in.last().object = int(in.size()) - 1;
-      in.last().face = find(members[p].face); /* the last group's meshes may have moved it */
+      in.last().face = kept(members[p].face); /* the last group's meshes may have moved it */
       of.append(members[p]);
     }
     const Group &g = groupFor(plane, std::span<const FaceInput>(in.data(), in.size()), of, world, out);

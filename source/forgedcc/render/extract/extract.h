@@ -43,7 +43,8 @@ public:
     uint32_t unnumbered = 0;
   };
   /**
-   * Fills @p mesh's positions, normals, indices and faces, in the data's space. Each face number is one that
+   * Fills @p mesh's positions, normals, indices and faces, in the data's space, and `sides` and `spaces` if something
+   * is known of its spaces. Each face number is one that
    * faceRef() turns into a pointer, for this version of the block.
    */
   virtual coredcc::Status build(const coredcc::Library &lib, coredcc::BlockHandle block, RenderMesh *mesh,

@@ -10,6 +10,7 @@
 #include "ubertopo/dcc/complex_api.h"
 #include "ubertopo/dcc/complex_block.h"
 #include "ubertopo/topo/face_tess.h"
+#include "ubertopo/topo/occupancy.h"
 
 #include "litestl/util/alloc.h"
 
@@ -25,6 +26,9 @@ namespace topo = ubertopo::topo;
 namespace geom = ubertopo::geom;
 
 namespace {
+
+static_assert(int(SpaceMark::Unknown) == int(topo::Occupancy::Unknown) &&
+              int(SpaceMark::Solid) == int(topo::Occupancy::Solid) && int(SpaceMark::Empty) == int(topo::Occupancy::Empty));
 
 class ComplexSource : public GeometrySource {
 public:
@@ -53,6 +57,11 @@ public:
     topo::Skeleton<double> sk(k);
     topo::FaceTess<double> tess;
     *counts = BuildCounts();
+    /* The regions as spaces. Not while they are dirty: `.f.region` is out of date then, and can name the outside. */
+    const bool marked = !k.regions_dirty && topo::occupancy_column(k) != nullptr;
+    for (uint32_t r = 0; marked && r < uint32_t(k.regions.capacity()); r++) {
+      mesh->spaces.append(SpaceMark(topo::occupancy(k, topo::RegionRef(r))));
+    }
     k.faces.for_each_live([&](uint32_t f) {
       if (tess.build(k, topo::FaceRef(f), sk) != topo::TessStatus::Ok || tess.triangles().empty()) {
         counts->skipped++;
@@ -87,6 +96,9 @@ public:
           mesh->normals.append(float(n[c] / len));
         }
         mesh->faces.append(numbered ? float(f) : -1.0f);
+        for (uint32_t side = 2; marked && side-- > 0;) { /* behind, then in front */
+          mesh->sides.append(k.region(topo::FaceRef(f), side).i);
+        }
       }
       for (const geom::Triangle &t : tess.triangles()) {
         for (int i = 0; i < 3; i++) {
