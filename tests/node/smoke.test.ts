@@ -490,6 +490,21 @@ test('render: a named view, hiding, back faces and a sheet', {skip: gpu}, () => 
   using tooMany = renderer()(host, inspect)
   assert.ok(!tooMany.status.ok() && /accumulate is 5000/.test(tooMany.status.message()))
 
+  /* The cut view: both boxes cut at y = 0.5, each face 1 × 1, and a wrong color source. */
+  using cutting = settings(96, 64)
+  cutting.view = 'front'
+  using placed = cutting.cutAt('front', 0.5)
+  assert.ok(placed.ok() && cutting.cut.on && cutting.cut.colorFrom === 'settings')
+  assert.deepEqual(values(cutting.cut.normal), [0, -1, 0])
+  using cut = rendered(renderer()(host, cutting))
+  assert.deepEqual(Array.from(cut.cutAreas()), [1, 2].map((id) => `1 ${cut.objectOf(id)}`))
+  assert.ok(cut.isCut(24, 32) && !cut.isCut(48, 32) && cut.idAt(24, 32) === 1 && cut.overlaps().length === 0)
+  using notThere = cutting.cutAt('iso', 0)
+  assert.match(notThere.message(), /front, back, left, right, top or bottom/)
+  cutting.cut.colorFrom = 'mine'
+  using colorless = renderer()(host, cutting)
+  assert.ok(!colorless.status.ok() && /cut\.colorFrom is "mine"/.test(colorless.status.message()))
+
   s.view = 'side'
   using wrong = renderer()(host, s)
   assert.ok(!wrong.status.ok() && /front, back, left, right, top, bottom or iso/.test(wrong.status.message()))

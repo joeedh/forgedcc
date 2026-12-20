@@ -141,7 +141,9 @@ void testShadow()
   const std::vector<Part> parts = {box("Floor", {-3, -2.5, -0.3}, {3, 2.5, 0}),
                                    tray("Case", {-1.2, -0.8, 0}, {1.2, 0.8, 0.9}, 0.12),
                                    box("Post", {1.5, -0.6, 0}, {1.9, 0.5, 1.2}),
-                                   hollow("Tank", {-2.2, -0.5, 0.1}, {-1.5, 0.6, 1.0}, 0.1)};
+                                   hollow("Tank", {-2.2, -0.5, 0.1}, {-1.5, 0.6, 1.0}, 0.1),
+                                   /* Wholly left out by both planes. */
+                                   box("Hood", {-1.0, -1.9, 1.0}, {0.8, -1.2, 1.5})};
   Host h;
   if (!addAll(h, parts)) {
     return;

@@ -4,6 +4,7 @@
  *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
  *                         [--line-width W] [--png PATH] [--lights N] [--samples N] [--point-shadow-size N]
  *                         [--accumulate N] [--light-kind point|spot|sphere|rectangle|disc] [--sky]
+ *                         [--cut]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -21,7 +22,8 @@
  * which then light the scene alone, each casting shadows from stage 4b on; `--samples` and `--point-shadow-size` set
  * those settings, and `--accumulate` the samples averaged (stage 5). `--light-kind` makes the lights spots, spheres of
  * 0.2, or panels of 0.6 across that shine down (stage 6b). `--sky` turns on shadows from the environment (stage 7), and
- * at the end the process prints its peak memory. */
+ * at the end the process prints its peak memory. `--cut` cuts all the boxes at the end (docs/plans/2026-12-19-cut-view.md):
+ * for the first time, with the plane at 20 other heights, and the last of them 20 times again. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -80,7 +82,8 @@ int main(int argc, char **argv)
   /* The options first, then the positional arguments. */
   int cores = 0, repeat = 0, lights = 0, samples = 0, pointShadowSize = 0, accumulate = 1;
   std::string lightKind = "point";
-  bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false, sky = false;
+  bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false, sky = false,
+       cut = false;
   const char *preset = nullptr, *png = nullptr;
   double lineWidth = 1.0;
   const char *positional[3] = {nullptr, nullptr, nullptr};
@@ -112,6 +115,9 @@ int main(int argc, char **argv)
     }
     else if (strcmp(argv[i], "--sky") == 0) {
       sky = true;
+    }
+    else if (strcmp(argv[i], "--cut") == 0) {
+      cut = true;
     }
     else if (strcmp(argv[i], "--part") == 0) {
       part = true;
@@ -148,7 +154,7 @@ int main(int argc, char **argv)
     printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
            "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH] "
            "[--lights N] [--samples N] [--point-shadow-size N] [--accumulate N] [--light-kind "
-           "point|spot|sphere|rectangle|disc] [--sky]\n");
+           "point|spot|sphere|rectangle|disc] [--sky] [--cut]\n");
     return 1;
   }
   const int boxes = part ? 1 : atoi(positional[0]);
@@ -293,6 +299,30 @@ int main(int argc, char **argv)
   }
   RenderResult after = renderDocument(host, settings);
   print("moved one", after);
+  if (cut) {
+    std::vector<double> cuts[2], renders[2], totals[2];
+    auto at = [&](double height) {
+      const coredcc::Status set = settings.cutAt("top", height);
+      return set.ok() ? renderDocument(host, settings) : RenderResult();
+    };
+    const RenderResult first = at(0.4);
+    print("first cut", first);
+    for (int k = 0; k < 2; k++) {
+      for (int i = 0; i < 20; i++) {
+        const RenderResult r = at(k == 0 ? 0.41 + 0.01 * i : 0.6);
+        cuts[k].push_back(r.cutMs), renders[k].push_back(r.renderMs), totals[k].push_back(r.totalMs);
+        if (k == 1 && i == 1) {
+          print("again", r);
+        }
+      }
+    }
+    printf("the first cut: %.2f ms of it cutting, %d objects cut\n", first.cutMs, int(first.cutAreas().size()));
+    for (int k = 0; k < 2; k++) {
+      printf("%s: medians: cutting %.2f, render %.2f, total %.2f ms\n", k == 0 ? "the plane moved" : "the same again",
+             median(cuts[k]), median(renders[k]), median(totals[k]));
+    }
+    settings.cut.on = false;
+  }
   if (png != nullptr) {
     settings.displayPath = png;
     const RenderResult picture = renderDocument(host, settings);

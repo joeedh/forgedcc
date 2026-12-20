@@ -173,6 +173,17 @@ bool paint(Host &h, const char *object, double r, double g, double b)
   return CHECK(ok) && checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), "giving the material");
 }
 
+bool addNetwork(Host &h, const char *object)
+{
+  coredcc::Context &ctx = h.context();
+  const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(renderkit::kNewNetworkCommand);
+  coredcc::PropertyBag in = def->newInputs();
+  const std::string material = std::string(object) + " paint";
+  const coredcc::BlockHandle m = named(h, renderkit::kMaterialType, material.c_str());
+  return CHECK(in.set("material", coredcc::detail::pointerTo(*ctx.library(), m)).ok()) &&
+         checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), "a network");
+}
+
 namespace {
 
 struct Span {

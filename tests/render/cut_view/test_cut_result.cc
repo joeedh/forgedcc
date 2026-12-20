@@ -190,13 +190,19 @@ void testResult()
   CHECK(one == other && one[0] > 1.4 * one[1] && one[1] > one[2]);
   CHECK(both[0] > 100 && both[1] > 100 && both[2] < 0.6 * both[1] && color(own, ox, oy) == both);
   CHECK(blue[2] > 1.5 * blue[1] && green[1] > 1.5 * green[2] && green[1] > 1.5 * green[0]);
+  /* A material with a network gives its own base color field. */
+  if (addNetwork(h, "A")) {
+    const RenderResult network = draw(h, s, "a network");
+    CHECK(network.networksCompiled == 1 && color(network, ax, ay) == blue);
+  }
   /* A hidden object isn't cut, and an overlap with it is none. */
   s.hide(string(nameA.c_str()));
   const RenderResult alone = draw(h, s, "A hidden");
   CHECK(alone.cutAreas().size() == 1 && ("0.5 " + nameB) == alone.cutAreas()[0].c_str() && alone.overlaps().size() == 0 &&
         count(alone, 2) == 0 && alone.ids().size() == 1);
-  /* Without the picture. */
+  /* Without the picture; and with nothing asked for but the cut, which turns the ids on. */
   s.showAll();
+  s.faces = false;
   s.picture = false;
   const RenderResult data = draw(h, s, "no picture");
   CHECK(data.cutPixels.size() == r.cutPixels.size() &&

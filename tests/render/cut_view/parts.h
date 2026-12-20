@@ -56,6 +56,8 @@ bool add(Host &h, const Part &p);
 bool addAll(Host &h, const std::vector<Part> &parts);
 /** The object of that name as pointer text, as results name it. */
 std::string objectNamed(Host &h, const char *name);
+/** Gives the object's paint a shading network, which is then what the picture shows of it. */
+bool addNetwork(Host &h, const char *object);
 /** A new material of one color, given to the object. */
 bool paint(Host &h, const char *object, double r, double g, double b);
 
