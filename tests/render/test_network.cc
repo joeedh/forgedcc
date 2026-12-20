@@ -448,16 +448,42 @@ void testKept()
     CHECK(e.world.shaders[0].source == noisy && e.world.objects[0].material.shader == 0);
   }
 
-  /* An Image Texture can't be drawn yet (C4b stage 1): the material's own values and a warning, until it is gone. */
+  /* An Image Texture without an image is drawn magenta, with a note, and reads no texture (C4b stage 2). */
   coredcc::Result<NodeId> image = d->addNode(renderkit::kShaderImageTextureNode);
   checkOk(image.status(), "an Image Texture node");
   checkOk(d->link({*image, "color"}, {p, "baseColor"}).status(), "its color into Base Color");
   EXTRACTED_AS(e, 'c');
-  CHECK(e.world.objects[0].material.shader == -1 && warned(e, "can't be drawn in a shader"));
-  CHECK(e.world.objects[0].material.baseColor[0] == 1.0f && e.world.objects[0].material.baseColor[1] == 0.0f);
+  CHECK(e.world.objects[0].material.shader == 0 && warned(e, "has no image, so it gives magenta"));
+  CHECK(e.world.shaders[0].images.size() == 0 && strstr(e.world.shaders[0].source.c_str(), "image0") == nullptr);
   checkOk(d->removeNode(*image), "removing it");
   if (EXTRACTED_AS(e, 'c')) {
     CHECK(e.world.objects[0].material.shader == 0 && e.counts.warnings.size() == 0);
+  }
+  /* At most 8 nodes with an image (group 3's textures): 9 in a chain are refused, 8 are drawn. */
+  coredcc::Context &ctx = h.context();
+  if (checkOk(coredcc::invoke(ctx, "render.image.open(path='chain.png' name='Chain')").status(), "an image")) {
+    BlockHandle chain;
+    ctx.library()->forEach([&](BlockHandle h, const coredcc::Datablock &blk) {
+      chain = blk.type() == coredcc::TypeId::of(renderkit::kImageType) ? h : chain;
+    });
+    NodeId first, last;
+    for (int k = 0; k < 9; k++) {
+      coredcc::Result<NodeId> node = d->addNode(renderkit::kShaderImageTextureNode);
+      checkOk(node.status(), "an image node");
+      checkOk(d->setParam(*node, "image", coredcc::detail::pointerTo(*ctx.library(), chain)), "its image");
+      if (!last.isNull()) {
+        checkOk(d->link({last, "color"}, {*node, "vector"}).status(), "chained");
+      }
+      first = first.isNull() ? *node : first;
+      last = *node;
+    }
+    checkOk(d->link({last, "color"}, {p, "baseColor"}).status(), "the last into Base Color");
+    EXTRACTED_AS(e, 'c');
+    CHECK(e.world.objects[0].material.shader == -1 && warned(e, "more than 8 Image Texture nodes"));
+    checkOk(d->removeNode(first), "removing the first");
+    if (EXTRACTED_AS(e, 'c')) {
+      CHECK(e.world.objects[0].material.shader == 0 && e.world.shaders[0].images.size() == 8);
+    }
   }
 }
 

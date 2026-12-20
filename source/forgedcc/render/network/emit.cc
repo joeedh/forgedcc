@@ -19,7 +19,8 @@ bool is(const FlatNode &n, const char *type)
 
 class Emitter {
 public:
-  Emitter(const FlatGraph &view, const Layout &layout) : view_(view), layout_(layout)
+  Emitter(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images)
+      : view_(view), layout_(layout), images_(images)
   {
     for (int i = 0; i < int(view.nodes.size()); i++) {
       closures_.append(Vector<Lobe>());
@@ -99,6 +100,9 @@ private:
     if (is(n, renderkit::kShaderNoiseNode)) {
       return noise(i);
     }
+    if (is(n, renderkit::kShaderImageTextureNode)) {
+      return image(i);
+    }
     if (is(n, renderkit::kShaderValueNode) || is(n, renderkit::kShaderRgbNode)) {
       const bool rgb = is(n, renderkit::kShaderRgbNode);
       const int at = layout_.paramAt[i][paramIndex(n, rgb ? "color" : "value")];
@@ -163,6 +167,68 @@ private:
     line(format("float3 n%d_1 = z%d.rgb;", i, i));
     return Status();
   }
+
+  /* Its Vector and Normal, the derivatives of Vector right after it is worked out (litAt is straight-line code), and
+   * the image read with them (nodes.slang). Without an image, magenta; layOut says why. */
+  Status image(int i)
+  {
+    const FlatNode &n = view_.nodes[i];
+    const int binding = layout_.imageAt[i];
+    if (binding < 0) {
+      line(format("float3 n%d_0 = float3(1.0, 0.0, 1.0);", i));
+      line(format("float n%d_1 = 1.0;", i));
+      return Status();
+    }
+    const bool box = code(n, "projection") == 0;
+    const FlatInput *vector = inputNamed(n, "vector"), *normal = inputNamed(n, "normal");
+    string v = "i.local";
+    if (vector != nullptr && vector->state != FlatInput::State::Value) {
+      Result<string> e = input(i, "vector");
+      CDCC_TRY(e.status());
+      v = *e;
+    }
+    else if (!box) {
+      return refused(format("%s projects Flat with nothing linked to Vector; that needs UVs, which come later. Link a "
+                            "Vector, or use Box", describe(n).c_str()));
+    }
+    line(format("float3 v%d = %s;", i, v.c_str()));
+    line(format("float3 dx%d = ddx(v%d);", i, i));
+    line(format("float3 dy%d = ddy(v%d);", i, i));
+    const int64_t extension = code(n, "extension"), closest = code(n, "interpolation") == 1 ? 1 : 0;
+    const int sampler = (extension == 0 ? 0 : 2) + int(closest);
+    const string flags = readValues(int(images_[binding].flagsAt), 2);
+    if (box) {
+      string nn = format("objectNormal(i)");
+      if (normal != nullptr && normal->state != FlatInput::State::Value) {
+        Result<string> e = input(i, "normal");
+        CDCC_TRY(e.status());
+        nn = *e;
+      }
+      Result<string> blend = paramValue(i, "blend");
+      CDCC_TRY(blend.status());
+      line(format("float4 t%d = imageBox(image%d, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s);", i, binding,
+                  kSamplers[sampler], i, nn.c_str(), i, i, blend->c_str(), (long long)extension, flags.c_str()));
+    }
+    else {
+      line(format("float4 t%d = imageFlat(image%d, %s, v%d.xy, dx%d.xy, dy%d.xy, %lld, %s);", i, binding,
+                  kSamplers[sampler], i, i, i, (long long)extension, flags.c_str()));
+    }
+    line(format("float3 n%d_0 = t%d.rgb;", i, i));
+    line(format("float n%d_1 = t%d.a;", i, i));
+    return Status();
+  }
+
+  Result<string> paramValue(int i, const char *name)
+  {
+    const FlatNode &n = view_.nodes[i];
+    const int k = paramIndex(n, name);
+    if (k < 0 || layout_.paramAt[i][k] < 0) {
+      return refused(format("%s has no value '%s'", describe(n).c_str(), name));
+    }
+    return readValues(layout_.paramAt[i][k], 1);
+  }
+
+  static constexpr const char *kSamplers[4] = {"imageRepeat", "imageRepeatClosest", "imageClamp", "imageClampClosest"};
 
   Status mixShader(int i)
   {
@@ -289,6 +355,7 @@ private:
 
   const FlatGraph &view_;
   const Layout &layout_;
+  const Vector<NetworkImage> &images_;
   string text_;
   /* Per node of the view: the lobes of its closure output (Principled, Mix Shader). */
   Vector<Vector<Lobe>> closures_;
@@ -296,9 +363,9 @@ private:
 
 } // namespace
 
-Result<string> emitBody(const FlatGraph &view, const Layout &layout)
+Result<string> emitBody(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images)
 {
-  Emitter e(view, layout);
+  Emitter e(view, layout, images);
   return e.run();
 }
 

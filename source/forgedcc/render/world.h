@@ -268,6 +268,25 @@ struct RenderShading {
  * renderer appends the entry points that call it (render/programs.cc), and finds programs by their text alone, so
  * materials and documents with the same text share one.
  */
+namespace images {
+struct DecodedImage;
+}
+
+/** An image an Image Texture node reads (C4b): its file, and once read, its pixels. */
+struct RenderImage {
+  /** As the image block has it: UTF-8, relative to the folder the render is given. */
+  litestl::util::string path;
+  /** renderkit's ImageColorSpace. */
+  int32_t colorSpace = 0;
+  /** Where the node's two flags start in RenderShader::values: whether the pixels are there (else it is magenta), and
+   * whether their color is multiplied by alpha. Set with the pixels (images/world_images.h). */
+  uint32_t flagsAt = 0;
+  /** The pixels for this call, not owned; null until read, and when the file can't be read. */
+  const images::DecodedImage *pixels = nullptr;
+  /** ImageFiles' generation of the pixels: a file read again has another. */
+  uint64_t generation = 0;
+};
+
 struct RenderShader {
   litestl::util::string source;
   /**
@@ -275,6 +294,8 @@ struct RenderShader {
    * `float4`s, so a multiple of 4 floats.
    */
   litestl::util::Vector<float> values;
+  /** One for each Image Texture node that has an image, in the order of their bindings, `image0` on. */
+  litestl::util::Vector<RenderImage> images;
 };
 
 struct RenderWorld {

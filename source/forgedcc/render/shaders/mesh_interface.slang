@@ -1,5 +1,5 @@
 // What every mesh program shares (C4, docs/plans/2026-12-13-c4-shading-networks.md §6): the bindings of
-// groups 0 to 2, the vertex shader's outputs and transform, and the lighting every material calls.
+// groups 0 to 3, the vertex shader's outputs and transform, and the lighting every material calls.
 // mesh.slang and every generated material program import it, so their interfaces match. Bindings by
 // frequency: group 0 the view, group 1 the document's material values, group 2 the objects.
 //
@@ -31,6 +31,20 @@ import soft;
 // A float4 each; an object's material starts at its ObjectData.id.y. The fixed material doesn't read it.
 [[vk::binding(0, 1)]] public StructuredBuffer<float4> materialValues;
 [[vk::binding(0, 2)]] public StructuredBuffer<ObjectData> objects;
+// Group 3: what Image Texture nodes read (C4b, render/image_textures.h). The samplers repeat or clamp, linear or closest
+// (the nearest texel of the nearest level); each node of a network has its own texture.
+[[vk::binding(0, 3)]] public SamplerState imageRepeat;
+[[vk::binding(1, 3)]] public SamplerState imageRepeatClosest;
+[[vk::binding(2, 3)]] public SamplerState imageClamp;
+[[vk::binding(3, 3)]] public SamplerState imageClampClosest;
+[[vk::binding(4, 3)]] public Texture2D<float4> image0;
+[[vk::binding(5, 3)]] public Texture2D<float4> image1;
+[[vk::binding(6, 3)]] public Texture2D<float4> image2;
+[[vk::binding(7, 3)]] public Texture2D<float4> image3;
+[[vk::binding(8, 3)]] public Texture2D<float4> image4;
+[[vk::binding(9, 3)]] public Texture2D<float4> image5;
+[[vk::binding(10, 3)]] public Texture2D<float4> image6;
+[[vk::binding(11, 3)]] public Texture2D<float4> image7;
 
 public struct VertexIn
 {

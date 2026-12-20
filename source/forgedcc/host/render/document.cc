@@ -11,6 +11,7 @@
 #include "forgedcc/render/extract/camera.h"
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/extract/lights.h"
+#include "forgedcc/render/images/world_images.h"
 #include "forgedcc/render/output/files.h"
 #include "forgedcc/render/output/readable.h"
 #include "forgedcc/render/renderer.h"
@@ -52,6 +53,8 @@ constexpr double kInspectionLight = 0.6;
 struct ProcessRenderer {
   gpu::Device device;
   render::Renderer *renderer = nullptr;
+  /* Image Texture nodes' files, looked at once a call (images/files.h). */
+  render::images::ImageFiles files;
   Status started;
   string adapter;
   /* How much of Dawn's log the last render took. */
@@ -346,6 +349,15 @@ void destroyRenderState(RenderState *state)
   }
 }
 
+void beginRenderCall()
+{
+  ProcessRenderer *p = processRenderer();
+  p->files.beginCall();
+  if (p->started.ok()) {
+    p->renderer->imageTextures().beginCall();
+  }
+}
+
 bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, render::FrameOutputs *frame)
 {
   const auto start = std::chrono::steady_clock::now();
@@ -447,6 +459,11 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
       return false;
     }
   }
+  if (fs.picture) {
+    render::images::DecodeLimits limits;
+    limits.maxSide = p->device.limits().maxTextureDimension2D;
+    render::images::loadWorldImages(p->files, settings.imageFolder.c_str(), limits, &st->world, &r.warningList);
+  }
   const auto drawn = std::chrono::steady_clock::now();
   r.status = p->renderer->render(*st->cache, st->world, fs, &out);
   r.renderMs = millisecondsSince(drawn);
@@ -478,6 +495,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   r.objectsDrawn = std::max(int32_t(c.objectsDrawn) - int32_t(faces), 0);
   r.objectsWritten = int32_t(c.objectsWritten);
   r.meshesUploaded = int32_t(c.meshesUploaded);
+  r.imagesUploaded = int32_t(c.imagesUploaded);
   r.bytesUploaded = double(c.bytesUploaded);
   r.lists = int32_t(c.lists);
   r.listsCulled = int32_t(c.listsCulled);
@@ -557,6 +575,7 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
 {
   RenderResult r;
   render::FrameOutputs out;
+  beginRenderCall();
   if (renderFrame(h, settings, &r, &out)) {
     finishRender(settings, out, &r);
   }

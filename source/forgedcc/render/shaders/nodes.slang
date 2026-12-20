@@ -252,3 +252,83 @@ public float4 noiseTexture(float3 vector, float scale, float detail, float rough
     return float4(factor, fbm(p + float3(37.1, 11.3, 5.7), detail, roughness),
                   fbm(p + float3(-13.9, 29.3, 51.1), detail, roughness), factor);
 }
+
+// ---- Image Texture (C4b, docs/plans/2026-12-20-c4b-image-textures.md §2) ----
+
+// The surface's normal in its object's own space: the transpose of the object's matrix times the world normal.
+public float3 objectNormal(FragmentIn i)
+{
+    return mul(float4(normalize(i.normal), 0.0), objects[i.slot].model).xyz; // n as a row: Mᵀn
+}
+
+// A thousandth: at 4 samples a pixel's centre can lie just outside its face.
+static const float kClipMargin = 0.001;
+
+// The image at (u, v), v up from its lower left corner, with the derivatives of (u, v). flags: whether the pixels are
+// there, else magenta; whether their color is multiplied by alpha, which is divided out. Extension 2 is Clip.
+public float4 imageRead(Texture2D<float4> t, SamplerState s, float2 uv, float2 dx, float2 dy, int extension, float2 flags)
+{
+    if (flags.x < 0.5) {
+        return float4(1.0, 0.0, 1.0, 1.0);
+    }
+    if (extension == 2 && (any(uv < -kClipMargin) || any(uv > 1.0 + kClipMargin))) {
+        return float4(0.0);
+    }
+    float4 c = t.SampleGrad(s, float2(uv.x, 1.0 - uv.y), float2(dx.x, -dx.y), float2(dy.x, -dy.y));
+    if (flags.y > 0.5) {
+        c.rgb = c.a > 0.0 ? c.rgb / c.a : float3(0.0);
+    }
+    return c;
+}
+
+public float4 imageFlat(Texture2D<float4> t, SamplerState s, float2 uv, float2 dx, float2 dy, int extension,
+                        float2 flags)
+{
+    return imageRead(t, s, uv, dx, dy, extension, flags);
+}
+
+// How much each axis's sides count. Blend 0: one side, z before x before y unless the other is larger by more than a
+// thousandth, so a 45° face doesn't change side from pixel to pixel. Above 0, a side counts once its share of the
+// normal passes (1 − blend) of the largest; 1 weighs them by the normal.
+public float3 boxWeights(float3 n, float blend)
+{
+    float3 a = abs(n);
+    if (blend <= 0.0) {
+        if (a.z * 1.001 >= a.x && a.z * 1.001 >= a.y) {
+            return float3(0.0, 0.0, 1.0);
+        }
+        return a.x * 1.001 >= a.y ? float3(1.0, 0.0, 0.0) : float3(0.0, 1.0, 0.0);
+    }
+    float largest = max(a.x, max(a.y, a.z));
+    if (largest <= 0.0) {
+        return float3(0.0, 0.0, 1.0);
+    }
+    float3 w = max(a - (1.0 - min(blend, 1.0)) * largest, float3(0.0));
+    return w / (w.x + w.y + w.z);
+}
+
+// Box: the image along x, y and z, each surface from the sides it faces. Where each side reads, with p the Vector:
+// −y (x, z), +y (1 − x, z), +x (y, z), −x (1 − y, z), +z (x, y), −z (1 − x, y). So +z is up on the four walls and no side
+// is mirrored from outside.
+public float4 imageBox(Texture2D<float4> t, SamplerState s, float3 p, float3 n, float3 dx, float3 dy, float blend,
+                       int extension, float2 flags)
+{
+    float3 w = boxWeights(n, blend);
+    float4 sum = float4(0.0);
+    if (w.x > 0.0) {
+        float f = n.x >= 0.0 ? 1.0 : -1.0;
+        sum += w.x * imageRead(t, s, float2(n.x >= 0.0 ? p.y : 1.0 - p.y, p.z), float2(f * dx.y, dx.z),
+                               float2(f * dy.y, dy.z), extension, flags);
+    }
+    if (w.y > 0.0) {
+        float f = n.y >= 0.0 ? -1.0 : 1.0;
+        sum += w.y * imageRead(t, s, float2(n.y >= 0.0 ? 1.0 - p.x : p.x, p.z), float2(f * dx.x, dx.z),
+                               float2(f * dy.x, dy.z), extension, flags);
+    }
+    if (w.z > 0.0) {
+        float f = n.z >= 0.0 ? 1.0 : -1.0;
+        sum += w.z * imageRead(t, s, float2(n.z >= 0.0 ? p.x : 1.0 - p.x, p.y), float2(f * dx.x, dx.y),
+                               float2(f * dy.x, dy.y), extension, flags);
+    }
+    return sum;
+}

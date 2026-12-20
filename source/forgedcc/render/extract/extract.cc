@@ -89,6 +89,17 @@ struct Networks {
       RenderShader sh;
       sh.source = k.kept.compiled.source;
       sh.values = k.kept.compiled.values;
+      /* A changed path or color space changes no network, so the blocks are read every time. A deleted one has no
+       * path: the image is then magenta, with a warning (images/world_images.h). */
+      for (const network::NetworkImage &ni : k.kept.compiled.images) {
+        RenderImage image;
+        image.flagsAt = ni.flagsAt;
+        if (const renderkit::Image *block = renderkit::imageOf(lib, lib.find(ni.block))) {
+          image.path = block->path;
+          image.colorSpace = block->colorSpace;
+        }
+        sh.images.append(std::move(image));
+      }
       world->shaders.append(std::move(sh));
       e.shader = int32_t(world->shaders.size()) - 1;
       e.notes = k.kept.compiled.notes;

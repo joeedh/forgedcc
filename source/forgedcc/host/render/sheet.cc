@@ -128,6 +128,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
   const int rows = (n + cols - 1) / cols;
   render::FrameOutputs all;
   gpu::Readback cut;
+  beginRenderCall();
   for (int i = 0; i < n; i++) {
     RenderSettings one = settings;
     one.view = names[i];

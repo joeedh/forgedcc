@@ -163,6 +163,9 @@ struct RenderSettings {
   litestl::math::double3 environmentColor{0.05, 0.05, 0.05};
   /** A Radiance `.hdr` file, equirectangular with +z at the top; "" for the constant color. */
   litestl::util::string environmentPath;
+  /** Where Image Texture nodes' relative paths start. Empty refuses them, with a warning: a document doesn't know its
+   * own folder. */
+  litestl::util::string imageFolder;
   double environmentIntensity = 1.0;
 
   /** Multiplies the picture after it is lit, in the settings' relative light units (as in C2). */

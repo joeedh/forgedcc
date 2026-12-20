@@ -24,15 +24,27 @@
 namespace forgedcc::render::network {
 
 /** Written into every program's text, so a new compiler gives new text, and so a new program. */
-inline constexpr int kCompilerVersion = 3;
+inline constexpr int kCompilerVersion = 4;
 /** The most Principled nodes one output may draw (§4). */
 inline constexpr int kMaxLobes = 8;
+/** The most Image Texture nodes with an image one network may have: the textures of group 3 (C4b §4). */
+inline constexpr int kMaxImages = 8;
+
+/** An Image Texture node's image: binding `image<i>` for the i-th of CompiledNetwork::images. */
+struct NetworkImage {
+  /** The render.Image block; looked up every frame, as a changed path changes no network. */
+  coredcc::BlockId block;
+  /** Where its flags start in the values (RenderImage::flagsAt). */
+  uint32_t flagsAt = 0;
+};
 
 struct CompiledNetwork {
   /** A module that imports `nodes` and defines `litAt`. */
   litestl::util::string source;
   /** What it reads from its object's first float4 on: whole float4s. */
   litestl::util::Vector<float> values;
+  /** Its Image Texture nodes with an image, in the view's order. Filled with the values, so a refill gets new blocks. */
+  litestl::util::Vector<NetworkImage> images;
   /** What was drawn other than as asked, the network still drawn: several active outputs, say. */
   litestl::util::Vector<litestl::util::string> notes;
 };
