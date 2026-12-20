@@ -10,10 +10,15 @@
  * An object fills a cell when its sum there is above 0. If all its components are balanced and it is inside out as a
  * whole, its signs are turned round first.
  *
- * In a marked object (RenderMesh::spaces) the walls also count how often each space holds a cell. The object fills the
- * cell when a solid space does, or when an unknown one does and the rule above fills it. Each space is counted alone:
- * of two solids that cross, UberTopo may take one to be inside the other, and their sum would be 0 outside that one.
- * If a space isn't closed along the section, a wall was lost, and for that object only the rule above counts.
+ * In a marked object (RenderMesh::spaces) the walls also count how often each space holds a cell:
+ * - The object fills the cell when a solid space holds it, or when an unknown one does and the rule above fills it. Each
+ *   space is counted alone: of two solids that cross, UberTopo may take one to be inside the other, and their sum would be
+ *   0 outside that one.
+ * - An empty space that holds the cell too doesn't change that: a beam through a room is filled. So a room that UberTopo
+ *   took to be inside a solid that it only crosses is filled, as the walls round it then seem to hold it. The counts are
+ *   the same as the beam's.
+ * - A space that isn't closed along the section lost a wall. It is left out, and where no other space holds a cell, the
+ *   rule above decides.
  *
  * The counts are carried from cell to cell, so a cell costs only as much as the objects that reach it.
  */
@@ -29,6 +34,8 @@ struct CellOwners {
   litestl::util::Vector<int> objects;
   /** For each cell, where its run begins in `objects`; one more entry ends the last. */
   litestl::util::Vector<uint32_t> first;
+  /** By object: 1 when one of its spaces isn't closed along the section. */
+  litestl::util::Vector<uint8_t> lost;
 
   std::span<const int> of(int cell) const
   {

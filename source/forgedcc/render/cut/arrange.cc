@@ -27,7 +27,12 @@ public:
       const uint32_t a = pointAt(p.a), b = pointAt(p.b);
       r.ends.append(a);
       r.ends.append(b);
-      addWall({a, b, p.object, 0, p.repeated ? 0 : 1, 0, p.limit, p.spaces, 1});
+      if (!p.spacesOnly) {
+        addWall({a, b, p.object, 0, 1, 0, p.limit, {}, 0});
+      }
+      if (p.spaces.any()) {
+        addWall({a, b, p.object, 0, 0, 0, p.limit, p.spaces, 1});
+      }
     }
     r.givenPoints = uint32_t(r.points.size());
   }

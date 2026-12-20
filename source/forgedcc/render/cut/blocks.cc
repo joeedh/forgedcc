@@ -13,9 +13,14 @@ int splitIntoParts(Vector<Wall> *walls)
 {
   const uint32_t n = uint32_t(walls->size());
   KeyTable<1> nodes(n);
-  Vector<uint32_t> ends; /* two nodes per wall */
+  Vector<uint32_t> ends, of; /* two nodes per wall that counts, and its place */
   ends.ensure_capacity(size_t(n) * 2);
-  for (const Wall &w : *walls) {
+  for (uint32_t i = 0; i < n; i++) {
+    const Wall &w = (*walls)[i];
+    if (w.spaces.any()) {
+      continue;
+    }
+    of.append(i);
     ends.append(nodes.add({{uint64_t(uint32_t(w.object)) << 32 | w.a}}));
     ends.append(nodes.add({{uint64_t(uint32_t(w.object)) << 32 | w.b}}));
   }
@@ -78,7 +83,7 @@ int splitIntoParts(Vector<Wall> *walls)
       if (low[v] >= seen[up]) {
         for (uint32_t w = kNoIndex; w != through;) {
           w = open.pop_back();
-          (*walls)[w].part = parts;
+          (*walls)[of[w]].part = parts;
         }
         parts++;
       }

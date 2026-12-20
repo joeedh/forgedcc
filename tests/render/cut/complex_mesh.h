@@ -24,7 +24,7 @@ template <geom::CoordType C> RenderMesh meshOf(const topo::Complex<C> &k)
   RenderMesh m;
   topo::Skeleton<C> skeleton(k);
   topo::FaceTess<C> tess;
-  const bool marked = !k.regions_dirty && topo::occupancy_column(k) != nullptr;
+  const bool marked = !k.regions_dirty && topo::occupancy_column(k) != nullptr; /* the extractor rebuilds dirty ones */
   for (uint32_t r = 0; marked && r < uint32_t(k.regions.capacity()); r++) {
     m.spaces.append(SpaceMark(topo::occupancy(k, topo::RegionRef(r))));
   }

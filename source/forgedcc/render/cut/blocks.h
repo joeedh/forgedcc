@@ -9,7 +9,7 @@
 
 namespace forgedcc::render::cut {
 
-/** Sets `part` of each of @p walls, which are merged: at most one between two points for an object. Returns how many there are. */
+/** Sets `part` of each of @p walls without spaces, which are merged: at most one between two points for an object. Returns how many there are. */
 int splitIntoParts(litestl::util::Vector<Wall> *walls);
 
 } // namespace forgedcc::render::cut

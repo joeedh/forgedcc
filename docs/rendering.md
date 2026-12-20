@@ -205,19 +205,23 @@ face where they are cut. The document doesn't change.
 - **The values are checked with the cut off too.** A bad one is refused with its name, as "cut.normal is (0, 0, 0): give the
   direction to the side to leave out, as (0, -1, 0). It needn't be unit length."
 
-**Rooms that stay open.** A space marked `EMPTY` is never filled, and one marked `SOLID` always is, if its walls are closed. A
-space without a mark is judged by its faces.
+**Rooms that stay open.** A space marked `EMPTY` stays open and one marked `SOLID` is filled. A space without a mark is judged
+by its faces.
+- **Where a solid and an empty space cross,** the solid is filled. Join or subtract such solids first: where a room only
+  crosses a solid, the room can be filled although it is marked.
+- **A missing wall** gives a warning, as "A wall of 'House' is missing where it is cut", since a room can then be filled.
 - **Mark a space** by a face on its border: `ubertopo.complex.setOccupancy(face='<face>' side='BACK' value='EMPTY')`, with the
   face as `faceAt` gives it. `FRONT` is the side the face's normal points to. It is one undo step, and `UNKNOWN` takes a mark
-  back. The marks are saved with the document.
+  back. The marks are saved with the document, and stay when the model is edited. The outside can't be marked.
 - **To find a face of a room that is filled,** look at the room from inside the wall in front of it, with `lookFrom`. Such a
   room's faces point away from the room, so it is at their `BACK`. From inside the room they can't be seen: you would look
   through them and get another face.
-- **Check with another cut.** `cutAreas()` falls by the room's area.
+- **Check with another cut** through the room: its area in `cutAreas()` is smaller.
 
 **What to keep in mind**
 - **No overlap in the picture doesn't mean there is none.** A cut shows one only where the plane passes through it.
-- **A mesh must be closed to be filled.** One missing triangle leaves the solid unfilled, with a warning.
+- **A mesh must be closed to be filled.** One missing triangle leaves the solid unfilled. The warning comes only when nothing
+  else of the object is filled, or when its spaces are marked.
 - **A room inside thick walls can be filled** as if it were solid, until you mark it as empty: "Rooms that stay open", below.
 - **Parts that only touch** aren't reported. An overlap must be wider than the error of 32-bit positions.
 - **Along an overlap's corners** a pixel can show a quarter of what is behind it: 3 pixels in about 158,000 in the tests.

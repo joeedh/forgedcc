@@ -126,7 +126,7 @@ foreach(_case known random touching long copies)
   set_tests_properties(render_cut_overlap_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()
 # Spaces marked solid, empty or not at all (docs/plans/2026-12-20-cut-view-open-rooms.md).
-foreach(_case rooms crossing repeated warnings group csg bad)
+foreach(_case rooms crossing nested repeated lost warnings group csg bad)
   forgedcc_add_test(NAME render_cut_spaces_${_case} COMMAND forgedcc_cut_spaces_tests ${_case})
   set_tests_properties(render_cut_spaces_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()

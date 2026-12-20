@@ -3,8 +3,9 @@
 #include "parts.h"
 
 #include "coredcc/api/library_io.h"
+#include "coredcc/api/resolve.h"
 #include "coredcc/command/executor.h"
-#include "coredcc/command/history.h"
+#include "coredcc/command/set_property.h"
 #include "coredcc/lib/library.h"
 
 #include "litestl/util/alloc.h"
@@ -16,7 +17,7 @@ namespace cutview {
 
 namespace {
 
-/* A block of 6 × 4 × 4 with two rooms, all faces looking out of their own box: by its faces alone, the cut fills both. */
+/* A block of 6 × 4 × 4 with two rooms, in triangles so that a corner can be moved, all faces looking out of their own box: by its faces alone, the cut fills both. */
 bool addHouse(Host &h)
 {
   litestl::util::Vector<double> xyz;
@@ -30,10 +31,11 @@ bool addHouse(Host &h)
       }
     }
     for (const auto &side : sides) {
-      for (uint32_t v : side) {
-        loops.append(b * 8 + v);
+      for (int v : {0, 1, 2, 0, 2, 3}) {
+        loops.append(b * 8 + side[v]);
       }
-      sizes.append(4);
+      sizes.append(3);
+      sizes.append(3);
     }
   }
   return checkOk(forgedcc::addSolid(h, "House", xyz, loops, sizes, 0, 0, 0), "the house");
@@ -101,6 +103,18 @@ void testRooms()
   CHECK(near(areaOf(h, "undone", &filled), 24.0) && filled);
   CHECK(checkOk(ctx.executor()->redo(ctx), "redo"));
   CHECK(near(areaOf(h, "done again", &filled), 20.0) && !filled);
+
+  /* Moving a corner leaves UberTopo's regions out of date; the marks still count. */
+  const char *corner = "complexes[\"House\"].verts[0].co";
+  const coredcc::Result<coredcc::PropValue> was = coredcc::getValue(ctx, corner);
+  if (checkOk(was.status(), corner)) {
+    const coredcc::PropValue to =
+        coredcc::PropValue::ofVec3(was->component(0) - 0.01, was->component(1), was->component(2) - 0.01);
+    CHECK(checkOk(coredcc::setValueUndo(ctx, corner, to), "moving a corner"));
+    const double moved = areaOf(h, "a corner moved", &filled);
+    CHECK(moved > 19.9 && moved < 20.1 && !near(moved, 20.0) && !filled);
+    CHECK(checkOk(ctx.executor()->undo(ctx), "undo") && near(areaOf(h, "moved back", &filled), 20.0) && !filled);
+  }
 
   coredcc::Result<litestl::util::Vector<uint8_t>> bytes = coredcc::saveLibrary(*ctx.library());
   if (!checkOk(bytes.status(), "saving")) {

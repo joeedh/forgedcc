@@ -131,8 +131,10 @@ Vector<Count> stepsOf(const Arrangement &r, int objects, Vector<int> *signs)
     flow.data()[i] += by;
   };
   for (const Wall &w : r.walls) {
-    add(w, w.a, w.left - w.right);
-    add(w, w.b, w.right - w.left);
+    if (!w.spaces.any()) {
+      add(w, w.a, w.left - w.right);
+      add(w, w.b, w.right - w.left);
+    }
   }
   Vector<uint8_t> uneven, hasUneven, passed;
   uneven.resize(size_t(r.parts));
@@ -148,6 +150,9 @@ Vector<Count> stepsOf(const Arrangement &r, int objects, Vector<int> *signs)
   area.resize(size_t(objects));
   for (uint32_t i = 0; i < n; i++) {
     const Wall &w = r.walls[i];
+    if (w.spaces.any()) {
+      continue;
+    }
     const double2 a = pointOf(r, w.a), b = pointOf(r, w.b);
     area[w.object] += (w.left - w.right) * (a[0] * b[1] - a[1] * b[0]);
     if (uneven[w.part]) {
@@ -171,21 +176,26 @@ Vector<Count> stepsOf(const Arrangement &r, int objects, Vector<int> *signs)
   for (uint32_t i = 0; i < n; i++) {
     const Wall &w = r.walls[i];
     const int p = passed[i];
-    steps.append({w.object, uneven[w.part] ? 0 : w.left - w.right, (p & 1) - (p >> 1)});
+    const bool balanced = !w.spaces.any() && !uneven[w.part];
+    steps.append({w.object, balanced ? w.left - w.right : 0, (p & 1) - (p >> 1)});
   }
   return steps;
 }
 
-/* For each border, what its marked objects' spaces change by from its right to its left, in order. An object whose
- * spaces aren't closed along the section has none, and isn't marked any more. */
+/* For each border, what its marked objects' spaces change by from its right to its left, in order. Spaces that aren't
+ * closed along the section are left out, and their objects are in `lost`. */
 struct HeldSteps {
   Vector<Held> all;
   Vector<uint32_t> first; /* by border, and one more */
 };
 
-HeldSteps heldStepsOf(const Arrangement &r, Vector<uint8_t> *marked)
+HeldSteps heldStepsOf(const Arrangement &r, const Vector<uint8_t> &marked, Vector<uint8_t> *lost)
 {
   HeldSteps s;
+  KeyTable<1> lostSpaces;
+  auto spaceKey = [](int object, int space) {
+    return KeyTable<1>::Key{{uint64_t(uint32_t(object)) << 32 | uint32_t(space)}};
+  };
   KeyTable<2> nodes(r.walls.size());
   Vector<int> flow;
   auto add = [&](const Wall &w, uint32_t point, int space, int by) {
@@ -198,7 +208,7 @@ HeldSteps heldStepsOf(const Arrangement &r, Vector<uint8_t> *marked)
   for (const Wall &w : r.walls) {
     for (const int side : {1, -1}) {
       const int space = side > 0 ? w.spaces.behind : w.spaces.front;
-      if (space >= 0 && (*marked)[w.object]) {
+      if (space >= 0 && marked[w.object]) {
         add(w, w.a, space, side * w.times);
         add(w, w.b, space, -side * w.times);
       }
@@ -206,7 +216,9 @@ HeldSteps heldStepsOf(const Arrangement &r, Vector<uint8_t> *marked)
   }
   for (uint32_t i = 0; i < nodes.size(); i++) {
     if (flow.data()[i] != 0) {
-      (*marked)[int(nodes.key(i).word[0] >> 32)] = 0;
+      const int object = int(nodes.key(i).word[0] >> 32);
+      (*lost)[object] = 1;
+      lostSpaces.add(spaceKey(object, int(nodes.key(i).word[1])));
     }
   }
   Vector<Held> here;
@@ -215,11 +227,13 @@ HeldSteps heldStepsOf(const Arrangement &r, Vector<uint8_t> *marked)
     here.clear();
     for (uint32_t i = e.first; i < e.first + e.count; i++) {
       const Wall &w = r.walls[i];
-      if ((*marked)[w.object] && w.spaces.behind >= 0) {
-        here.append({w.object, w.spaces.behind, w.times});
-      }
-      if ((*marked)[w.object] && w.spaces.front >= 0) {
-        here.append({w.object, w.spaces.front, -w.times});
+      for (const int side : {1, -1}) {
+        const int space = side > 0 ? w.spaces.behind : w.spaces.front;
+        if (space >= 0 && marked[w.object] &&
+            (lostSpaces.size() == 0 || lostSpaces.lookup(spaceKey(w.object, space)) == kNoIndex))
+        {
+          here.append({w.object, space, side * w.times});
+        }
       }
     }
     std::sort(here.begin(), here.end(), [](const Held &a, const Held &b) { return a.before(b); });
@@ -244,17 +258,27 @@ struct Counts {
   /* The same for the marked objects' spaces; empty when there are none. */
   Vector<Held> held;
   Vector<uint32_t> heldFirst, heldCount;
+  Vector<uint8_t> marked, lost; /* by object */
 
-  /* Whether a solid space of the object holds the cell (1), else whether an unknown one does (0), else -1. */
-  int holds(int cell, int object) const
+  /* What is known of the object's spaces says about a cell (cells.h). */
+  enum class Says { Open, Filled, AsFaces };
+  Says says(int cell, int object) const
   {
-    int best = -1;
+    if (!marked[object]) {
+      return Says::AsFaces;
+    }
+    bool solid = false, empty = false, unknown = false;
     for (uint32_t i = heldFirst[cell]; i < heldFirst[cell] + heldCount[cell]; i++) {
-      if (held[i].object == object && held[i].times > 0) {
-        best = std::max(best, (held[i].space & 1) != 0 ? 0 : 1);
+      const Held &h = held[i];
+      if (h.object == object) {
+        const SpaceMark m = SpaceMark(h.space & 3);
+        const bool in = h.times > 0;
+        solid = solid || (in && m == SpaceMark::Solid);
+        empty = empty || (in && m == SpaceMark::Empty);
+        unknown = unknown || (in && m == SpaceMark::Unknown);
       }
     }
-    return best;
+    return solid ? Says::Filled : unknown || (lost[object] && !empty) ? Says::AsFaces : Says::Open;
   }
 };
 
@@ -351,8 +375,7 @@ Counts countsOf(const Arrangement &r, const Vector<Count> &steps, const HeldStep
 }
 
 /* Clears `enclosed` where a ray from the cell meets nothing of the object. Not asked where its spaces decide. */
-void openCells(const Arrangement &r, const Vector<int> &signs, const Vector<uint8_t> &marked, const OutsideTest &outside,
-               Counts *k)
+void openCells(const Arrangement &r, const Vector<int> &signs, const OutsideTest &outside, Counts *k)
 {
   struct Query {
     int object;
@@ -367,7 +390,7 @@ void openCells(const Arrangement &r, const Vector<int> &signs, const Vector<uint
       const Count &x = k->all[i];
       const int rest = signs[x.object] * x.balanced;
       if (x.enclosed > 0 && rest <= 0 && rest + x.enclosed > 0 &&
-          (!marked[x.object] || k->holds(c, x.object) == 0))
+          k->says(c, x.object) == Counts::Says::AsFaces)
       {
         queries.append({x.object, i, double2(double(c), 0.0)});
       }
@@ -424,35 +447,36 @@ CellOwners ownersOf(const Arrangement &r, int objects, const OutsideTest &outsid
   const Vector<Count> steps = stepsOf(r, objects, &signs);
   Vector<uint8_t> marked;
   marked.resize(size_t(objects));
+  owners.lost.resize(size_t(objects));
   bool any = false;
   for (int o = 0; o < int(given.size()); o++) {
     marked[o] = given[size_t(o)];
     any = any || marked[o] != 0;
   }
-  const HeldSteps held = any ? heldStepsOf(r, &marked) : HeldSteps();
+  const HeldSteps held = any ? heldStepsOf(r, marked, &owners.lost) : HeldSteps();
   Counts k = countsOf(r, steps, held);
-  openCells(r, signs, marked, outside, &k);
+  k.marked = marked;
+  k.lost = owners.lost;
+  openCells(r, signs, outside, &k);
   for (int c = 0; c < r.cells; c++) {
     owners.first.append(uint32_t(owners.objects.size()));
-    const uint32_t from = uint32_t(owners.objects.size());
-    for (uint32_t i = k.first[c]; i < k.first[c] + k.count[c]; i++) {
-      const Count &x = k.all[i];
-      if (signs[x.object] * x.balanced + x.enclosed > 0 && (!marked[x.object] || k.holds(c, x.object) >= 0)) {
-        owners.objects.append(x.object);
+    /* Both lists are in ascending order of object. A solid space also fills cells where the faces' counts cancel. */
+    uint32_t i = k.first[c], h = k.heldFirst[c];
+    const uint32_t end = i + k.count[c], heldEnd = h + k.heldCount[c];
+    while (i < end || h < heldEnd) {
+      const int object = std::min(i < end ? k.all[i].object : INT32_MAX, h < heldEnd ? k.held[h].object : INT32_MAX);
+      bool byFaces = false;
+      if (i < end && k.all[i].object == object) {
+        byFaces = signs[object] * k.all[i].balanced + k.all[i].enclosed > 0;
+        i++;
       }
-    }
-    /* Solid spaces also fill cells where the faces' counts cancel. */
-    const uint32_t byFaces = uint32_t(owners.objects.size());
-    for (uint32_t i = k.heldFirst[c]; i < k.heldFirst[c] + k.heldCount[c]; i++) {
-      const Held &h = k.held[i];
-      if (h.times > 0 && (h.space & 1) == 0 &&
-          std::find(owners.objects.begin() + from, owners.objects.end(), h.object) == owners.objects.end())
-      {
-        owners.objects.append(h.object);
+      while (h < heldEnd && k.held[h].object == object) {
+        h++;
       }
-    }
-    if (owners.objects.size() > byFaces) {
-      std::sort(owners.objects.begin() + from, owners.objects.end());
+      const Counts::Says s = k.says(c, object);
+      if (s == Counts::Says::Filled || (s == Counts::Says::AsFaces && byFaces)) {
+        owners.objects.append(object);
+      }
     }
   }
   owners.first.append(uint32_t(owners.objects.size()));

@@ -37,6 +37,10 @@ struct CutObject {
   double area = 0.0;
   /** It is cut where it isn't a closed solid, and isn't filled there. */
   bool open = false;
+  /** A space of the mesh isn't closed where it is cut, as a wall is missing, so what is filled may be wrong there. */
+  bool wallLost = false;
+  /** RenderMesh::spacesLost. */
+  bool spacesLost = false;
   /** Its section's segments still crossed after the last round, so it isn't filled. */
   bool crossing = false;
   /** It meets other cut faces, but they couldn't be triangulated together: overlaps may be missing. */
@@ -97,7 +101,7 @@ private:
     PlaneSide side = PlaneSide::Crossing;
     uint64_t mesh = 0, face = 0;
     Section section;
-    bool open = false, crossing = false, used = true;
+    bool open = false, wallLost = false, crossing = false, used = true;
   };
   struct Member {
     int object = 0;

@@ -219,7 +219,7 @@ bool GroupSplitter::arrangeAll()
       const double sine = std::sqrt(c.dot(c) / std::fmax(facing.dot(facing), 1e-300));
       const float3 &a = mirrored ? s.b : s.a, &b = mirrored ? s.a : s.b;
       pieces.append({frame_.flat(f.world.point(wide(a))), frame_.flat(f.world.point(wide(b))), o,
-                     error / std::fmax(sine, 1e-9), s.spaces, s.repeated});
+                     error / std::fmax(sine, 1e-9), s.spaces, s.spacesOnly});
       corners.append(a);
       corners.append(b);
     }

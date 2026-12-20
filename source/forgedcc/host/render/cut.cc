@@ -120,7 +120,7 @@ Status checkCut(const RenderCutSettings &s)
 Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const render::Bounds3d &bounds, bool marked,
                            const CutNames &name)
 {
-  Vector<int> open, crossing, unknown;
+  Vector<int> open, wallLost, spacesLost, crossing, unknown;
   int seen = 0, left = 0, crossed = 0;
   for (int i = 0; i < int(cut.objects.size()); i++) {
     const CutObject &o = cut.objects[i];
@@ -129,6 +129,12 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
     crossed += o.state == CutState::Cut;
     if (o.open) {
       open.append(i);
+    }
+    if (o.wallLost) {
+      wallLost.append(i);
+    }
+    if (o.spacesLost) {
+      spacesLost.append(i);
     }
     if (o.crossing) {
       crossing.append(i);
@@ -160,6 +166,15 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
                (marked              ? ""
                 : open.size() == 1 ? " Set backFaces to \"marked\" to see its inside."
                                    : " Set backFaces to \"marked\" to see their insides."));
+  }
+  if (wallLost.size() > 0) {
+    out.append(string("A wall of ") + listed(wallLost, name) +
+               " is missing where it is cut, so a room marked as empty may be filled, or a solid left open. Repair the "
+               "model's faces.");
+  }
+  if (spacesLost.size() > 0) {
+    out.append(string("The spaces of ") + listed(spacesLost, name) +
+               " can't be worked out since its last change, so the cut ignores which are marked as solid or empty.");
   }
   if (crossing.size() > 0) {
     out.append(string("The cut's outline of ") + listed(crossing, name) +

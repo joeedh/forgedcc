@@ -11,10 +11,12 @@
 #include "ubertopo/dcc/complex_block.h"
 #include "ubertopo/topo/face_tess.h"
 #include "ubertopo/topo/occupancy.h"
+#include "ubertopo/topo/regions.h"
 
 #include "litestl/util/alloc.h"
 
 #include <cmath>
+#include <optional>
 
 namespace forgedcc::render::extract {
 
@@ -57,10 +59,18 @@ public:
     topo::Skeleton<double> sk(k);
     topo::FaceTess<double> tess;
     *counts = BuildCounts();
-    /* The regions as spaces. Not while they are dirty: `.f.region` is out of date then, and can name the outside. */
-    const bool marked = !k.regions_dirty && topo::occupancy_column(k) != nullptr;
-    for (uint32_t r = 0; marked && r < uint32_t(k.regions.capacity()); r++) {
-      mesh->spaces.append(SpaceMark(topo::occupancy(k, topo::RegionRef(r))));
+    /* The regions as spaces. An edit leaves them dirty, and `.f.region` out of date: then they come from a copy. */
+    bool marked = topo::occupancy_column(k) != nullptr;
+    std::optional<topo::Complex<double>> rebuilt;
+    if (marked && k.regions_dirty) {
+      rebuilt.emplace(k);
+      topo::RegionReport report;
+      marked = topo::build_regions(*rebuilt, report);
+      mesh->spacesLost = !marked;
+    }
+    const topo::Complex<double> &spaces = rebuilt ? *rebuilt : k;
+    for (uint32_t r = 0; marked && r < uint32_t(spaces.regions.capacity()); r++) {
+      mesh->spaces.append(SpaceMark(topo::occupancy(spaces, topo::RegionRef(r))));
     }
     k.faces.for_each_live([&](uint32_t f) {
       if (tess.build(k, topo::FaceRef(f), sk) != topo::TessStatus::Ok || tess.triangles().empty()) {
@@ -97,7 +107,7 @@ public:
         }
         mesh->faces.append(numbered ? float(f) : -1.0f);
         for (uint32_t side = 2; marked && side-- > 0;) { /* behind, then in front */
-          mesh->sides.append(k.region(topo::FaceRef(f), side).i);
+          mesh->sides.append(spaces.region(topo::FaceRef(f), side).i);
         }
       }
       for (const geom::Triangle &t : tess.triangles()) {
