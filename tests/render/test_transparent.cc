@@ -485,6 +485,40 @@ void testFile()
   CHECK(!output::writeHdr("hdr_file.hdr", none, 1.0f, &limited).ok());
 }
 
+/* FNV-1a over the bytes of transparent frames with AO and outlines: one sample, 16, and 16 with a soft shadow. Run by
+ * hand on two builds, to see that a change leaves these frames alone. */
+uint64_t hashOfFrames(Renderer &r)
+{
+  uint64_t h = 0xcbf29ce484222325ull;
+  for (int kind = 0; kind < 3; kind++) {
+    RenderWorld w = makeScene();
+    if (kind == 2) {
+      PointLight ball;
+      ball.position = double3(1.0, -1.5, 3.0);
+      ball.shape = LightShape::Sphere;
+      ball.radius = 0.3f;
+      ball.intensity = 20.0f;
+      ball.shadowed = true;
+      w.lights.points.append(ball);
+    }
+    FrameSettings s;
+    s.width = s.height = kFrame;
+    s.accumulate = kind == 0 ? 1 : 16;
+    s.transparent = s.ao.on = s.outline.on = true;
+    s.outputs.hdr = true;
+    FrameOutputs out;
+    if (!draw(r, w, s, &out)) {
+      return 0;
+    }
+    for (const gpu::Readback *b : {&out.display, &out.toneMapped, &out.hdr}) {
+      for (size_t i = 0; i < b->data.size(); i++) {
+        h = (h ^ b->data[int(i)]) * 0x100000001b3ull;
+      }
+    }
+  }
+  return h;
+}
+
 } // namespace
 
 bool runTransparentCase(const char *which, Renderer &r)
@@ -507,6 +541,9 @@ bool runTransparentCase(const char *which, Renderer &r)
   }
   else if (strcmp(which, "hdr_file") == 0) {
     testFile();
+  }
+  else if (strcmp(which, "transparent_hash") == 0) {
+    printf("hash %016llx\n", (unsigned long long)hashOfFrames(r));
   }
   else {
     return false;
