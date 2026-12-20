@@ -22,8 +22,7 @@ using namespace pipeline;
 
 namespace {
 
-/* Stage 5: the process waits for every 8th sample's submit (experiment B8), each wait at most this long. */
-constexpr uint32_t kSamplesBetweenWaits = 8;
+/* Stage 5: the process waits for some samples' submits (SampleClock::waitsAfter), each wait at most this long. */
 constexpr double kSampleWaitSeconds = 300.0;
 
 } // namespace
@@ -129,6 +128,7 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
     *c.into = gpu::Readback();
   }
   Status copied, waited;
+  SampleClock clock(n);
   const auto started = std::chrono::steady_clock::now();
   for (uint32_t i = 0; i < n && waited.ok(); i++) {
     const bool first = i == 0, last = i + 1 == n;
@@ -180,11 +180,12 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
     wgpuCommandEncoderRelease(enc);
     ring_.submitted();
     /* B8: waiting for every 8th submit keeps the GPU's queue short and costs nothing measurable. */
-    if (!last && (i + 1) % kSamplesBetweenWaits == 0) {
+    if (clock.waitsAfter(i)) {
       WGPUQueueWorkDoneCallbackInfo done = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
       done.mode = WGPUCallbackMode_WaitAnyOnly;
       done.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void *, void *) {};
       waited = device_.wait(wgpuQueueOnSubmittedWorkDone(device_.queue(), done), "the samples", kSampleWaitSeconds);
+      clock.waited(i, std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
     }
   }
   Status s = device_.popErrorScopes("the frame");
@@ -204,12 +205,13 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
       s = taken;
     }
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-  if (s.ok() && n > 1 && seconds > tuning.slowCallSeconds) {
+  /* Without what the driver compiled at the first draws, which fewer samples wouldn't make quicker. */
+  const double seconds = clock.perSample() * double(n);
+  if (s.ok() && seconds > tuning.slowCallSeconds) {
     char buf[320];
     snprintf(buf, sizeof(buf),
-             "Accumulating %u samples at %ux%u took %.1f s, %.0f ms a sample. Lower accumulate, or the picture's "
-             "size, to make it quicker.",
+             "Accumulating %u samples at %ux%u takes about %.1f s, %.0f ms a sample. Lower accumulate, or the "
+             "picture's size, to make it quicker.",
              n, settings.width, settings.height, seconds, 1000.0 * seconds / double(n));
     out->problems.append(string(buf));
   }

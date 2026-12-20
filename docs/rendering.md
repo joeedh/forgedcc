@@ -251,8 +251,10 @@ camera was framed, set by `lookFrom`, or the scene's.
 - **How long:** a sample costs about half a single frame, since it has no multisampling. Measured at 512² with 100
   boxes, 64 samples take 0.6 s on WARP (0.87 s with a shadowed point light) and 7.5 ms on an RTX 5050. At 4096² with
   1,000 boxes and AO, 64 samples take 16.6 s on WARP and 1.3 s on the RTX 5050.
-- **The warning** "Accumulating 64 samples at 4096x4096 took 16.6 s, 260 ms a sample. Lower accumulate, or the
-  picture's size, to make it quicker." comes when a call takes over 10 s. The limit is provisional.
+- **The warning** "Accumulating 64 samples at 4096x4096 takes about 16.6 s, 260 ms a sample. Lower accumulate, or the
+  picture's size, to make it quicker." comes when the samples take over 10 s. The limit is provisional. The first call of
+  a kind can take longer than it says: the graphics driver compiles shaders at their first draw, which isn't counted, as
+  fewer samples wouldn't shorten it.
 - **Memory:** the sums take 32 bytes a pixel, 40 with outlines or cavity, and the multisampled targets (48 bytes a
   pixel) are not made. The default frame's targets take 48 bytes a pixel accumulated, against 68 for a single frame.
 

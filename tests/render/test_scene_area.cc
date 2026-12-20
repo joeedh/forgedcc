@@ -236,12 +236,17 @@ void testAreaSoft()
     check(ids == 0, "the ids are a single frame's");
     if (!sun) {
       const RenderResult slow = draw(h, "300 samples", 300);
-      bool found = false;
-      for (const litestl::util::string &w : slow.warningList) {
-        printf("%s\n", w.c_str());
-        found = found || strstr(w.c_str(), "1 light with a size and 300 samples") != nullptr;
-      }
-      check(found && soft.warningList.size() == 0, "the warning at 300 samples, and none at 32");
+      /* Only the warning about the size: the one about a slow call depends on the machine. */
+      auto warned = [](const RenderResult &r, const char *what, const char *text) {
+        bool found = false;
+        for (const litestl::util::string &w : r.warningList) {
+          printf("%s: %s\n", what, w.c_str());
+          found = found || strstr(w.c_str(), text) != nullptr;
+        }
+        return found;
+      };
+      check(warned(slow, "300 samples", "1 light with a size and 300 samples"), "the warning at 300 samples");
+      check(!warned(soft, "32 samples", "with a size and"), "no warning about the size at 32");
     }
   }
 }

@@ -31,4 +31,24 @@ float aoTurn(uint32_t sample)
   return float(fraction(double(sample) * kGoldenInverse));
 }
 
+bool SampleClock::waitsAfter(uint32_t i) const
+{
+  return i > 0 && i + 1 < samples_ && (i == 1 || i + 2 == samples_ || (i + 1) % 8 == 0);
+}
+
+void SampleClock::waited(uint32_t i, double seconds)
+{
+  if (waits_++ == 0) {
+    first_ = i;
+    from_ = seconds;
+  }
+  last_ = i;
+  to_ = seconds;
+}
+
+double SampleClock::perSample() const
+{
+  return last_ > first_ ? (to_ - from_) / double(last_ - first_) : 0.0;
+}
+
 } // namespace forgedcc::render

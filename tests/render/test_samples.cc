@@ -337,6 +337,45 @@ void testEnvironmentPoints()
   CHECK(far.toward.dot(want) > std::cos(0.01) && far.light[0] > 0.0 && far.light[0] < 1.0);
 }
 
+/* A call whose first draws take @p first seconds and its last sample @p last, as compiling shaders does, and every
+ * other sample @p each: what the clock makes of one sample. */
+double timed(uint32_t n, double first, double each, double last, int *waits)
+{
+  SampleClock clock(n);
+  double now = 0.0;
+  *waits = 0;
+  for (uint32_t i = 0; i < n; i++) {
+    now += i == 0 ? first : i + 1 == n ? last : each;
+    if (clock.waitsAfter(i)) {
+      clock.waited(i, now);
+      ++*waits;
+    }
+  }
+  return clock.perSample();
+}
+
+void testClock()
+{
+  int waits = 0;
+  for (uint32_t n : {4u, 5u, 9u, 10u, 17u, 32u, 300u}) {
+    const double quick = timed(n, 0.002, 0.002, 0.002, &waits), compiled = timed(n, 34.0, 0.002, 5.0, &waits);
+    CHECK(std::fabs(quick - 0.002) < 1e-9 && std::fabs(compiled - 0.002) < 1e-9);
+    CHECK(waits <= int(n / 8) + 2);
+  }
+  /* A slow call is slow at any number of samples that has a middle. */
+  CHECK(std::fabs(timed(64, 1.0, 0.25, 1.0, &waits) - 0.25) < 1e-9);
+  /* No middle: nothing is claimed. */
+  for (uint32_t n : {1u, 2u, 3u}) {
+    CHECK(timed(n, 34.0, 34.0, 34.0, &waits) == 0.0);
+  }
+  /* The GPU's queue never holds more than 8 samples. */
+  const SampleClock clock(300);
+  for (uint32_t i = 0, since = 0; i + 1 < 300; i++) {
+    since = clock.waitsAfter(i) ? 0 : since + 1;
+    CHECK(since < 8);
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -351,6 +390,7 @@ int main(int argc, char **argv)
   testShiftedView();
   testLightPoints();
   testEnvironmentPoints();
+  testClock();
   printf(failures ? "%d failed\n" : "passed\n", failures);
   return failures ? 1 : 0;
 }
