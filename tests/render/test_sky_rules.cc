@@ -5,7 +5,7 @@
  *   nothing; the same object casting does.
  * - sky_surfaces: shading normals turned away from the geometry's, an open sheet from behind, a mirror.
  * - sky_stale: a repeated call writes nothing, and after any change of the environment or the settings a frame is the
- *   one that a new renderer state would draw.
+ *   one that a new renderer draws.
  * - sky_odd: black, constant and huge environments give finite light from 0 up.
  * - sky_output: one sample ignores the setting; data outputs, alpha and the radiance for an `.hdr` are what they were.
  * - sky_again: the same bytes in another process. */
@@ -256,17 +256,16 @@ void testStale(Renderer &r)
   FrameOutputs out;
   auto step = [&](const char *what) {
     FrameOutputs fresh;
+    /* A renderer of its own: r's directions, if stale, would be so in both frames. */
+    Renderer newOne(r.device());
     RenderCache other(r.device());
-    /* A frame under another sky between the two, so that nothing can be left from the first. */
-    RenderWorld between = world(even(0.3f));
-    if (!checkOk(r.render(cache, w, s, &out), what) || !checkOk(r.render(other, between, s, &fresh), what) ||
-        !checkOk(r.render(other, w, s, &fresh), what)) {
+    if (!checkOk(newOne.init(), what) || !checkOk(r.render(cache, w, s, &out), what) ||
+        !checkOk(newOne.render(other, w, s, &fresh), what)) {
       return;
     }
     const bool equal = same(out.hdr, fresh.hdr) && same(out.display, fresh.display);
-    /* Twice: the other cache's skies made the view's group anew, which the first call's bundles then bind. */
     FrameOutputs again;
-    const bool drawn = checkOk(r.render(cache, w, s, &again), what) && checkOk(r.render(cache, w, s, &again), what);
+    const bool drawn = checkOk(r.render(cache, w, s, &again), what);
     printf("stale: %-28s the same as from new: %s; the next call writes %llu bytes and %u bundles\n", what,
            equal ? "yes" : "no", (unsigned long long)again.counts.bytesUploaded, again.counts.bundlesEncoded);
     CHECK(equal && drawn && same(again.display, out.display));

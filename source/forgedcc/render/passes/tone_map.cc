@@ -14,7 +14,10 @@ constexpr uint64_t kPostGroup = 1;
 
 const char *Renderer::toneMapSource(uint32_t accumulate) const
 {
-  return mainTargets_ > 1 || environmentShadows_ ? "radiance_mean" : accumulate > 1 ? sumTarget("radiance", accumulate - 1) : "radiance";
+  if (mainTargets_ > 1 || environmentShadows_) {
+    return "radiance_mean";
+  }
+  return accumulate > 1 ? sumTarget("radiance", accumulate - 1) : "radiance";
 }
 
 void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
