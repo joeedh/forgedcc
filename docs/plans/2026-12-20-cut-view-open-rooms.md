@@ -163,6 +163,9 @@ closed boxes, turned, mirrored and far off, and for 600 pairs of objects. No cra
 
 Each has a test in `test_cut_spaces.cc` or `test_cut_rooms.cc`.
 
+After the fixes: the full suite passed (850 of 850) on the branch rebased onto master with C4b stage 1, the MSVC build has no
+warnings, and the 62 reference pictures are unchanged on WARP and hardware.
+
 ## Pressure test
 A fresh agent read draft 1 against the code, 2026-12-20. It built nothing.
 
