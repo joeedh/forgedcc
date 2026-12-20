@@ -56,7 +56,8 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
     if (kind == PassKind::PrepassFaces) {
       wgpuRenderBundleEncoderSetVertexBuffer(enc, 2, m->faces, 0, WGPU_WHOLE_SIZE);
     }
-    wgpuRenderBundleEncoderSetIndexBuffer(enc, m->indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+    wgpuRenderBundleEncoderSetIndexBuffer(enc, item.mirrored ? m->turned : m->indices, WGPUIndexFormat_Uint32, 0,
+                                          WGPU_WHOLE_SIZE);
     wgpuRenderBundleEncoderDrawIndexed(enc, m->indexCount, 1, 0, 0, item.slot);
   }
   WGPURenderBundleDescriptor bd = WGPU_RENDER_BUNDLE_DESCRIPTOR_INIT;

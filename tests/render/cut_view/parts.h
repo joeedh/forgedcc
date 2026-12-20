@@ -85,8 +85,6 @@ struct Compared {
   int pixels = 0;
   /** Pixels whose neighbourhood of 3 by 3 rays agrees, and those of them that show something else. */
   int inside = 0, wrong = 0;
-  /** Of the wrong ones, those where a cut face should show. */
-  int cutWrong = 0;
   /** The others that show what none of their 9 rays meet: gaps, and surfaces that come through. */
   int stray = 0;
   /** Pixels of cut faces inside; and how far a pixel's position is at most from the surface the ray meets, along its

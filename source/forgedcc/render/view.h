@@ -37,6 +37,9 @@ ViewMatrices shiftedView(const ViewMatrices &v, double x, double y, uint32_t wid
 /** @p world with @p origin taken from its translation. */
 Mat4d relativeTo(const Mat4d &world, const double3 &origin);
 
+/** Whether @p m mirrors (a negative determinant), which turns a mesh's triangles round: an odd number of negative
+ * scales, as (−1, 1, 1). */
+bool mirrors(const Mat4d &m);
 /** The inverse transpose of @p m's upper 3×3, in a 4×4 with no translation: it carries normals. */
 Mat4d normalMatrix(const Mat4d &m);
 

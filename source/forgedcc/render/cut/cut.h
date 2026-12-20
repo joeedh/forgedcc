@@ -131,7 +131,7 @@ private:
 
   uint64_t keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out);
   int sourceOf(const RenderMesh &mesh);
-  int clip(const RenderMesh &mesh, const CutPlane &local, double determinant, const RenderWorld &world, CutResult *out);
+  int clip(const RenderMesh &mesh, const CutPlane &local, bool flat, const RenderWorld &world, CutResult *out);
   void shareFaces(const RenderWorld &world, const CutPlane &plane, const litestl::util::Vector<int> &clippedOf,
                   CutResult *out);
   static bool same(const litestl::util::Vector<Member> &a, const litestl::util::Vector<Member> &b);

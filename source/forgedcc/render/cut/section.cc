@@ -141,7 +141,7 @@ void FaceBuilder::triangle(uint32_t a, uint32_t b, uint32_t c)
   }
 }
 
-bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, bool mirrored, RenderMesh *out)
+bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, RenderMesh *out)
 {
   /* Dropping the normal's largest axis keeps the floats as they are, so points on one line stay on one line. */
   int drop = 0;
@@ -189,7 +189,7 @@ bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane 
     if (owners.of(r.cellOf.data()[t]).size() > 0) {
       const uint32_t *p = r.triangles.data() + t * 3;
       const uint32_t a = corner(p[0]), b = corner(p[1]), c = corner(p[2]);
-      if (turned != mirrored) {
+      if (turned) {
         builder.triangle(a, c, b);
       }
       else {

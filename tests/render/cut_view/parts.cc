@@ -369,7 +369,6 @@ Compared compare(Host &host, const RenderResult &r, const std::vector<Part> &par
         continue;
       }
       c.inside++;
-      c.cutWrong += hit.kind != 0 && (part != hit.part || kind != hit.kind);
       c.wrong += part != hit.part || kind != hit.kind || r.isCut(x, y) != (hit.kind != 0);
       if (hit.part < 0 || part != hit.part) {
         continue;

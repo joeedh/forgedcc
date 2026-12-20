@@ -273,7 +273,7 @@ if(FORGEDCC_GPU)
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
     rules_cast rules_lights programs_equal programs_share programs_values programs_release programs_sessions
     programs_own_constant
-    outputs_kept picture_off pool back_faces ao_plane ao_corner ao_direct ao_rod ao_settings
+    outputs_kept picture_off pool back_faces mirrored ao_plane ao_corner ao_direct ao_rod ao_settings
     faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
     cube_faces cube_small cube_far cube_graze cube_above cube_room
     average_exact average_one average_rules average_data average_edge average_again

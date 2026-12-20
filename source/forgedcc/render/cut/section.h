@@ -49,9 +49,9 @@ private:
 
 /**
  * The cut face in @p out, empty when nothing is filled: its corners have the bits of the section's, and it faces where
- * the plane's normal points to. @p mirrored: the object's matrix mirrors, so its triangles go round the other way.
+ * the plane's normal points to, in the mesh's frame: the renderer turns the triangles of a mirrored object itself.
  * False when segments still crossed after the last round.
  */
-bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, bool mirrored, RenderMesh *out);
+bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, RenderMesh *out);
 
 } // namespace forgedcc::render::cut

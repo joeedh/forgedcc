@@ -1,5 +1,7 @@
 #include "cut_cases.h"
 
+#include "forgedcc/render/view.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -243,7 +245,8 @@ int Scene::add(const RenderMesh &mesh, const Mat4d &matrix)
 
 namespace {
 
-/* A flat mesh's area in the world, seen from the normal. Above 0 only if its triangles face that way. */
+/* A cut face's area as drawn, seen from the normal. Above 0 only if its triangles face that way; the renderer turns
+ * those of a mirrored object round. */
 double areaOf(const RenderMesh &m, const Mat4d &world, const double3 &normal, double *least)
 {
   double sum = 0.0;
@@ -252,7 +255,7 @@ double areaOf(const RenderMesh &m, const Mat4d &world, const double3 &normal, do
     for (int i = 0; i < 3; i++) {
       p[i] = world.direction(wide(m.position(m.indices[t + i])) - wide(m.position(0)));
     }
-    const double a = 0.5 * (p[1] - p[0]).cross(p[2] - p[0]).dot(normal);
+    const double a = (forgedcc::render::mirrors(world) ? -0.5 : 0.5) * (p[1] - p[0]).cross(p[2] - p[0]).dot(normal);
     sum += a;
     *least = std::fmin(*least, a);
   }
@@ -370,6 +373,9 @@ void Cover::add(const RenderMesh &mesh, const Mat4d &world)
     for (int i = 0; i < 3; i++) {
       const double3 d = world.point(wide(mesh.position(mesh.indices[t + i]))) - origin;
       p[size_t(i)] = double2(d.dot(u), d.dot(v));
+    }
+    if (forgedcc::render::mirrors(world)) {
+      std::swap(p[1], p[2]); /* as the renderer does */
     }
     triangles.push_back(p);
   }
