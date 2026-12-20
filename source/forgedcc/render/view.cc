@@ -80,6 +80,11 @@ Mat4d relativeTo(const Mat4d &world, const double3 &origin)
   return r;
 }
 
+bool mirrors(const Mat4d &m)
+{
+  return column(m, 0).dot(column(m, 1).cross(column(m, 2))) < 0.0;
+}
+
 Mat4d normalMatrix(const Mat4d &m)
 {
   /* The inverse transpose is the cofactor matrix over the determinant. */

@@ -135,7 +135,7 @@ int main()
     });
     const double fill = medianOf(5, [&] {
       RenderMesh face;
-      (void)cut::fillSection(section, closed, plane, false, &face);
+      (void)cut::fillSection(section, closed, plane, &face);
     });
     Vector<cut::Piece> pieces;
     for (const cut::Segment &g : section.segments) {

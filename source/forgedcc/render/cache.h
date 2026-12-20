@@ -8,6 +8,9 @@
  * What a frame's sync() does, and what makes a list's bundles stale:
  * - **Meshes** keep their buffers across versions. A new version uploads its changed ranges (all of it when
  *   none are given). A mesh that outgrows its buffers gets new ones, with a new generation.
+ * - **Mirrored objects:** a matrix that mirrors turns the triangles round, and the passes cull by which way they go.
+ *   So such an object is drawn with a second index buffer, each triangle the other way round. The shadow maps draw
+ *   both sides and don't need it.
  * - **Objects** keep a slot from frame to frame, by id; a removed object's slot is reused. Each slot's
  *   GpuObject is kept on the CPU, and only slots whose bytes changed are written. The GPU's matrices are
  *   relative to the camera's origin, so moving the origin rewrites every slot, and turning the camera
@@ -69,6 +72,10 @@ public:
      * (stage 3b), written again when the mesh's version moved, and kept. */
     WGPUBuffer faces = nullptr;
     uint64_t facesVersion = 0;
+    /** The indices with each triangle the other way round, for objects whose matrix mirrors: made in the first frame
+     * that draws one, written again when the mesh's version moved, and kept. */
+    WGPUBuffer turned = nullptr;
+    uint64_t turnedVersion = 0;
     uint32_t indexCount = 0;
     uint32_t vertexCapacity = 0;
     uint32_t indexCapacity = 0;
@@ -77,6 +84,8 @@ public:
   struct DrawItem {
     uint32_t slot = 0;
     uint64_t mesh = 0;
+    /** The object's matrix mirrors: drawn with MeshBuffers::turned. */
+    bool mirrored = false;
   };
 
   struct Bundle {
@@ -170,6 +179,8 @@ private:
   coredcc::Status syncMeshes(const RenderWorld &world, SyncCounts *counts);
   /* The face buffers of meshes whose numbers aren't on the GPU yet for their version. */
   void syncFaces(const RenderWorld &world, SyncCounts *counts);
+  /* The turned indices of the meshes that mirrored objects draw, likewise. */
+  void syncTurned(const RenderWorld &world, SyncCounts *counts);
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                               SyncCounts *counts);
   coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);

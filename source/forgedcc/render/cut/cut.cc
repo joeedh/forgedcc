@@ -1,5 +1,7 @@
 #include "forgedcc/render/cut/cut.h"
 
+#include "forgedcc/render/view.h"
+
 #include "litestl/util/map.h"
 
 #include <bit>
@@ -41,7 +43,7 @@ bool samePlane(const CutPlane &a, const CutPlane &b)
          a.distance == b.distance;
 }
 
-/* A flat mesh's area once it is in the world, seen from @p normal. */
+/* A cut face's area once it is in the world, seen from @p normal; a matrix that mirrors turns its triangles round. */
 double worldArea(const RenderMesh &mesh, const Mat4d &world, const double3 &normal)
 {
   double twice = 0.0;
@@ -51,7 +53,7 @@ double worldArea(const RenderMesh &mesh, const Mat4d &world, const double3 &norm
     const double3 c = world.direction(wide(mesh.position(mesh.indices[t + 2])) - a);
     twice += b.cross(c).dot(normal);
   }
-  return 0.5 * twice;
+  return mirrors(world) ? -0.5 * twice : 0.5 * twice;
 }
 
 /* Keeps the entries that were used, in their order. */
@@ -117,13 +119,13 @@ int WorldCut::sourceOf(const RenderMesh &mesh)
   return int(sources_.size()) - 1;
 }
 
-int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, double determinant, const RenderWorld &world,
-                   CutResult *out)
+/* @p flat: the object's matrix flattens it. */
+int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, const RenderWorld &world, CutResult *out)
 {
   const KeyTable<7>::Key key = {{mesh.id, mesh.version, std::bit_cast<uint64_t>(local.normal[0]),
                                  std::bit_cast<uint64_t>(local.normal[1]), std::bit_cast<uint64_t>(local.normal[2]),
                                  std::bit_cast<uint64_t>(local.distance),
-                                 determinant < 0.0 ? 1u : determinant > 0.0 ? 2u : 0u}};
+                                 uint64_t(flat)}};
   for (int i = 0; i < int(clipped_.size()); i++) {
     if (clipped_[i].key == key) {
       clipped_[i].used = true;
@@ -143,9 +145,9 @@ int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, double determi
     c.source = sourceOf(mesh);
     const Source &s = sources_[c.source];
     RenderMesh face;
-    if (determinant != 0.0) { /* a flattened object has no inside */
+    if (!flat) { /* a flattened object has no inside */
       c.section = traceSection(s.closed, local, s.tolerance);
-      c.crossing = !fillSection(c.section, s.closed, local, determinant < 0.0, &face);
+      c.crossing = !fillSection(c.section, s.closed, local, &face);
     }
     const bool filled = face.indices.size() > 0;
     c.open = c.section.openRing || (c.section.cutsOpen && !c.crossing && !filled);
@@ -203,7 +205,7 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
     else {
       side = sideOf(mesh, local, snapTolerance(mesh));
       if (side == PlaneSide::Crossing) {
-        at = clip(mesh, local, determinantOf(o.world), world, out);
+        at = clip(mesh, local, determinantOf(o.world) == 0.0, world, out);
         side = clipped_[at].side;
       }
     }

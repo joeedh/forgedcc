@@ -1,5 +1,7 @@
 #include "forgedcc/render/cache.h"
 
+#include "forgedcc/render/view.h"
+
 #include <cstdio>
 #include <cstring>
 
@@ -69,7 +71,8 @@ void RenderCache::destroy(MeshBuffers &m)
   destroyBuffer(m.normals);
   destroyBuffer(m.indices);
   destroyBuffer(m.faces);
-  m.facesVersion = 0;
+  destroyBuffer(m.turned);
+  m.facesVersion = m.turnedVersion = 0;
   m.vertexCapacity = m.indexCapacity = 0;
 }
 
@@ -102,6 +105,9 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
   Status s = syncMeshes(world, counts);
   if (s.ok() && faces) {
     syncFaces(world, counts);
+  }
+  if (s.ok()) {
+    syncTurned(world, counts);
   }
   if (s.ok()) {
     s = syncValues(world, layouts.values, counts);
@@ -270,6 +276,33 @@ void RenderCache::syncFaces(const RenderWorld &world, SyncCounts *counts)
   }
 }
 
+void RenderCache::syncTurned(const RenderWorld &world, SyncCounts *counts)
+{
+  Vector<uint32_t> turned;
+  for (const RenderObject &o : world.objects) {
+    const int *at = meshIndex_.lookup_ptr(o.mesh);
+    if (at == nullptr || !o.visible || !mirrors(o.world)) {
+      continue;
+    }
+    MeshBuffers &b = meshes_[*at];
+    if (b.positions == nullptr || (b.turned != nullptr && b.turnedVersion == b.version)) {
+      continue;
+    }
+    if (b.turned == nullptr) {
+      b.turned = makeBuffer("mesh indices, turned", WGPUBufferUsage_Index, uint64_t(b.indexCapacity) * 4);
+    }
+    /* The first corner stays first: the prepass takes a triangle's face number from it. */
+    turned = world.findMesh(o.mesh)->indices;
+    for (int t = 0; t + 2 < int(turned.size()); t += 3) {
+      const uint32_t second = turned[t + 1];
+      turned[t + 1] = turned[t + 2];
+      turned[t + 2] = second;
+    }
+    write(b.turned, 0, turned.data(), uint64_t(turned.size()) * 4, counts);
+    b.turnedVersion = b.version;
+  }
+}
+
 Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                                 SyncCounts *counts)
 {
@@ -396,7 +429,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       l = &next.last();
       l->program = program;
     }
-    l->items.append({*slots_.lookup_ptr(o.id), o.mesh});
+    l->items.append({*slots_.lookup_ptr(o.id), o.mesh, mirrors(o.world)});
     const Bounds3d &b = objectBounds_[int(&o - world.objects.data())];
     l->bounds.add(b.min);
     l->bounds.add(b.max);
@@ -408,7 +441,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
     h.add(valuesGeneration_);
     for (const DrawItem &item : l.items) {
       const MeshBuffers *m = mesh(item.mesh);
-      h.add(item.slot);
+      h.add(uint64_t(item.mirrored) << 32 | item.slot);
       h.add(m->generation);
       h.add(m->indexCount);
     }

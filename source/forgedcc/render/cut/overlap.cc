@@ -1,6 +1,7 @@
 #include "forgedcc/render/cut/overlap.h"
 
 #include "forgedcc/render/cut/key_table.h"
+#include "forgedcc/render/view.h"
 
 #include "litestl/math/predicates.h"
 
@@ -181,6 +182,8 @@ private:
   Vector<float3> ownCornerAt_;
   /* For each cell of a counted overlap, its first member; else -1. */
   Vector<int> sharedBy_;
+  /* By member: whether its matrix mirrors. */
+  Vector<uint8_t> mirrored_;
   /* By member: whether it is in a counted overlap. */
   Vector<uint8_t> overlaps_;
 
@@ -200,8 +203,8 @@ bool GroupSplitter::arrangeAll()
     Mat4d inverse;
     f.world.inverted(&inverse);
     inverse_.append(inverse);
-    const double3 x = f.world.direction({1, 0, 0}), y = f.world.direction({0, 1, 0}), z = f.world.direction({0, 0, 1});
-    const bool mirrored = x.cross(y).dot(z) < 0.0;
+    const bool mirrored = mirrors(f.world);
+    mirrored_.append(mirrored);
     const double error = f.error * largestColumn(f.world);
     for (const Segment &s : f.section->segments) {
       double3 facing; /* the triangle's normal in the world */
@@ -327,7 +330,8 @@ void GroupSplitter::buildFace(int member, std::span<const int> triangles, Render
   for (int t : triangles) {
     const uint32_t *p = r_.triangles.data() + t * 3;
     const uint32_t a = corner(p[0]), b = corner(p[1]), c = corner(p[2]);
-    builder.triangle(a, b, c);
+    /* Round the normal in the world; in a mirrored object's frame that is the other way. */
+    builder.triangle(a, mirrored_[member] ? c : b, mirrored_[member] ? b : c);
   }
   out->computeBounds();
 }

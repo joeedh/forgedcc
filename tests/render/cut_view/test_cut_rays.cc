@@ -209,8 +209,7 @@ void testFar()
   }
 }
 
-/* A mirrored object's cut face shows. What the rest of it shows is printed and not judged: a mirrored object is drawn
- * inside out, cut or not, which is a fault of its own (docs/plans/2026-12-19-cut-view.md, "What can go wrong"). */
+/* Mirrored objects, whole and cut, against rays. */
 void testMirrored()
 {
   std::vector<Part> parts = {tray("Case", {-1.2, -0.8, 0}, {1.0, 0.8, 0.9}, 0.12),
@@ -226,13 +225,13 @@ void testMirrored()
   s.picture = false;
   const Compared whole = compare(h, draw(h, s, "mirrored, whole"), parts, nullptr);
   print("mirrored, whole", whole);
+  CHECK(whole.inside > 1000 && whole.wrong == 0 && whole.stray == 0 && whole.worst < 1.0 / 32 && whole.worstNormal < 1e-3);
   const Plane planes[] = {{{0, 0.05, 0}, {0, -1, 0}}, {{0.1, 0, 0.5}, {0.3, -2, 0.4}}};
   for (const Plane &p : planes) {
     setPlane(&s, p);
     const Compared c = compare(h, draw(h, s, "mirrored, cut"), parts, &p);
     print("mirrored, cut", c);
-    printf("cut faces that should show and don't: %d\n", c.cutWrong);
-    CHECK(c.cut > 300 && c.cutWrong == 0);
+    CHECK(c.cut > 300 && c.wrong == 0 && c.stray == 0 && c.worst < 1.0 / 32 && c.worstNormal < 1e-3);
   }
 }
 

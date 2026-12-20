@@ -238,6 +238,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** more samples don't shrink the error. Draw the same view with a map twice as large and see
   whether it does.
 
+### An object with a negative scale is drawn inside out, almost black
+- **Symptom:** a mirrored object shows its far sides instead of its near ones, and `backFaces` "marked" marks a closed solid.
+- **Cause:** a matrix with a negative determinant turns every triangle round, and the pipelines cull by which way they go.
+- **Fix:** the cache draws such an object with a second index buffer, each triangle the other way round
+  (`RenderCache::syncTurned`). The shadow maps draw both sides and never needed it.
+- **How to spot it next time:** the test `render_mirrored` compares every output with a mesh made already mirrored. Code
+  that makes a mesh winds it for the mesh's own frame and leaves mirroring to the renderer.
+
 ### forgedcc_smoke times out in esbuild on CI
 - **Symptom:** `spawnSync … ETIMEDOUT: …/esbuild-wasm/bin/esbuild (limit 60 s)` after `== suite`, and the test fails at
   about 65 s. Seen twice on CI (runs 50532637405 and 50557884272), never here.

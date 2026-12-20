@@ -415,7 +415,7 @@ void kept()
   c.again(s.world, planeAt({0, 0, 50}, {0, 0, 1}));
   CHECK(c.cut.meshes.size() == 0 && c.r.made == 0);
 
-  /* Two objects with one mesh share what is made, and a mirrored one has its own. */
+  /* Objects with one mesh share what is made, a mirrored one too when the plane is at the same place in its mesh. */
   Scene t;
   t.add(boxMesh({0, 0, 0}, {1, 1, 1}));
   for (const Mat4d &m : {Mat4d::translation({3, 0, 0}), Mat4d::scaling({-1, 1, 1})}) {
@@ -425,8 +425,8 @@ void kept()
     t.world.objects.append(o);
   }
   const Cut shared(t.world, kMiddle);
-  CHECK(shared.r.made == 4 && shared.r.objects[0].face == shared.r.objects[1].face);
-  CHECK(shared.r.objects[2].face != shared.r.objects[0].face);
+  CHECK(shared.r.made == 2 && shared.r.objects[0].face == shared.r.objects[1].face);
+  CHECK(shared.r.objects[2].face == shared.r.objects[0].face);
   CHECK_NEAR(shared.r.objects[2].area, 1.0, 1e-6);
 }
 

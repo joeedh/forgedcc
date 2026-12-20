@@ -211,7 +211,6 @@ face where they are cut. The document doesn't change.
 - **A room inside thick walls can be filled** as if it were solid: the model doesn't say which spaces are air.
 - **Parts that only touch** aren't reported. An overlap must be wider than the error of 32-bit positions.
 - **Along an overlap's corners** a pixel can show a quarter of what is behind it: 3 pixels in about 158,000 in the tests.
-- **A mirrored object** (a negative scale) is drawn inside out, cut or not. Its cut face is right.
 
 **The warnings** name up to 3 objects each and count the rest:
 - "'Lid' isn't a closed solid, so its cut face isn't filled. Set backFaces to "marked" to see its inside."
