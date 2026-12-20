@@ -35,6 +35,8 @@ struct HdrImage {
  * orientation (`-Y height +X width`). The header's `EXPOSURE` is ignored, as most readers do.
  */
 coredcc::Result<HdrImage> readHdr(const uint8_t *data, size_t size);
+/** The size in a `.hdr` file's header, without reading its pixels. */
+coredcc::Status readHdrSize(const uint8_t *data, size_t size, uint32_t *width, uint32_t *height);
 /** readHdr() on the file at @p path (UTF-8). */
 coredcc::Result<HdrImage> readHdrFile(const char *path);
 

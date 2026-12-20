@@ -30,7 +30,7 @@ target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit coredc
 target_compile_definitions(forgedcc_renderkit_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
 coredcc_target_flags(forgedcc_renderkit_tests)
 foreach(_case kit material discard save assign object_shadows duplicate light light_v1 light_alias light_v2 light_area camera network nodes
-    newNetwork)
+    newNetwork image)
   forgedcc_add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
   set_tests_properties(renderkit_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
 endforeach()
@@ -147,6 +147,20 @@ foreach(_case hdr sh fit prepare)
   forgedcc_add_test(NAME environment_${_case} COMMAND forgedcc_environment_tests ${_case})
   set_tests_properties(environment_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
+
+# Image files as pixels (C4b stage 1): render/images/. No GPU. Its files go to the temporary folder, in one
+# place, so paths and kept don't run beside each other.
+add_executable(forgedcc_image_tests render/images/test_images.cc render/images/writers.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_image_tests PRIVATE forgedcc_render)
+target_include_directories(forgedcc_image_tests PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
+set_source_files_properties(render/images/writers.cc PROPERTIES COMPILE_OPTIONS "/W0;/WX-"
+  COMPILE_DEFINITIONS "_CRT_SECURE_NO_WARNINGS")
+coredcc_target_flags(forgedcc_image_tests)
+foreach(_case formats colors refused paths kept)
+  forgedcc_add_test(NAME images_${_case} COMMAND forgedcc_image_tests ${_case})
+  set_tests_properties(images_${_case} PROPERTIES LABELS render TIMEOUT 120)
+endforeach()
+set_tests_properties(images_paths images_kept PROPERTIES RESOURCE_LOCK image_test_files)
 
 # forgedcc's gpu/ code (C2 step 1, docs/plans/2026-12-01-c2-offscreen-pbr.md): each case on WARP,
 # and again on the hardware adapter, which exits 77 (skipped) on a machine without one.
@@ -302,7 +316,7 @@ endif()
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
-  forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests
+  forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests forgedcc_image_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_fit_ltc

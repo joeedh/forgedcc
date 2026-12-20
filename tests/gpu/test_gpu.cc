@@ -381,6 +381,44 @@ void testMips(Device &dev, ShaderCompiler &slang)
   }
   release(board);
 
+  /* Sizes that aren't powers of two: half black and half white along each axis, whose mean is 0.5 at the last level. A
+   * level that drops an odd row or column gives 0.02 at 1000. Rounding to halves adds up over the levels. */
+  const uint32_t odd[][2] = {{1000, 667}, {667, 1000}, {1023, 1}, {1, 1023}, {3, 3}, {64, 5}};
+  for (const auto &size : odd) {
+    const uint32_t w = size[0], h = size[1], count = mipLevelCount(w, h);
+    for (const bool across : {true, false}) {
+      const uint32_t along = across ? w : h;
+      if (along < 3) {
+        continue;
+      }
+      WGPUTexture split = makeTexture(dev, WGPUTextureFormat_RGBA16Float, w, h, 1, count, render);
+      Vector<uint16_t> pixels;
+      pixels.resize(size_t(w) * h * 4);
+      for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+          const uint32_t at = (across ? x : y) * 2 + 1;
+          const uint16_t v = at < along ? 0 : at == along ? 0x3800 : 0x3c00;
+          for (int k = 0; k < 4; k++) {
+            pixels[int((size_t(y) * w + x) * 4) + k] = v;
+          }
+        }
+      }
+      checkOk(uploadTexture(dev, {split}, pixels.data(), pixels.size() * 2), "the split image");
+      enc = wgpuDeviceCreateCommandEncoder(dev.device(), nullptr);
+      checkOk(mips.generate(enc, split), "the split image's mips");
+      submit(dev, enc);
+      Result<Readback> mean = readBack(dev, {split, count - 1});
+      if (checkOk(mean.status(), "the split image's last level")) {
+        const int v = reinterpret_cast<const uint16_t *>(mean.value().data.data())[0];
+        if (mean.value().width != 1 || mean.value().height != 1 || v < 0x3800 - 24 || v > 0x3800 + 12) {
+          printf("FAILED: %ux%u, split %s: the last level is 0x%04x, not 0x3800\n", w, h, across ? "across" : "down", v);
+          failures++;
+        }
+      }
+      release(split);
+    }
+  }
+
   /* A texture that can't be rendered to is refused. */
   WGPUTexture plain = makeTexture(dev, WGPUTextureFormat_RGBA16Float, 8, 8, 1, 4);
   enc = wgpuDeviceCreateCommandEncoder(dev.device(), nullptr);
