@@ -191,6 +191,30 @@ void testRules(Renderer &r)
   }
 }
 
+/* The warning about a slow call, with the limit at nothing: it comes from 4 samples on, and never for fewer, whose
+ * time may be all compiling. How fast the machine is doesn't matter. */
+void slowWarning(Renderer &r)
+{
+  const RenderWorld w = makeScene();
+  RenderCache cache(r.device());
+  const double was = r.tuning.slowCallSeconds;
+  for (double limit : {0.0, 1e9}) {
+    r.tuning.slowCallSeconds = limit;
+    for (uint32_t n : {1u, 3u, 4u, 12u}) {
+      FrameSettings fs = aoSettings();
+      fs.accumulate = n;
+      FrameOutputs out;
+      bool warned = false;
+      CHECK(draw(r, cache, w, fs, &out));
+      for (const auto &p : out.problems) {
+        warned = warned || strstr(p.c_str(), "Accumulating") != nullptr;
+      }
+      CHECK(warned == (limit == 0.0 && n >= 4));
+    }
+  }
+  r.tuning.slowCallSeconds = was;
+}
+
 void testData(Renderer &r)
 {
   const RenderWorld w = makeScene();
@@ -354,6 +378,7 @@ bool runAverageCase(const char *which, Renderer &r, bool hardware)
   }
   else if (strcmp(which, "average_rules") == 0) {
     testRules(r);
+    slowWarning(r);
   }
   else if (strcmp(which, "average_data") == 0) {
     testData(r);

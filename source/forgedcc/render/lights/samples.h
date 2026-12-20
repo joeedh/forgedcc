@@ -33,4 +33,27 @@ PixelShift pixelShift(uint32_t sample);
  */
 float aoTurn(uint32_t sample);
 
+/**
+ * What a sample of an accumulated call costs once the shaders run, for its warning. The graphics driver compiles a
+ * shader at the first draw with it, which can take longer than all the samples, and a later call doesn't pay it again.
+ * So only the samples in the middle count: after the first two, which between them draw with every pipeline of the
+ * samples, and before the last, which also runs the passes after them. The frame waits for the GPU after the samples
+ * waitsAfter() names, and gives the time then.
+ */
+class SampleClock {
+public:
+  explicit SampleClock(uint32_t samples) : samples_(samples) {}
+  /** Whether the frame waits for sample @p i (from 0): the second, every 8th (experiment B8), the last but one. */
+  bool waitsAfter(uint32_t i) const;
+  /** The GPU is done with sample @p i, at @p seconds on any clock. */
+  void waited(uint32_t i, double seconds);
+  /** The seconds a sample took in the middle; 0 with fewer than 4 samples, where there is no middle. */
+  double perSample() const;
+
+private:
+  uint32_t samples_;
+  uint32_t waits_ = 0, first_ = 0, last_ = 0;
+  double from_ = 0.0, to_ = 0.0;
+};
+
 } // namespace forgedcc::render
