@@ -40,6 +40,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `toneMap` | "aces" | "aces", "reinhard" or "plain": the exposed color clipped to 1 (`docs/color.md`) |
 | `samples` | 4 | Samples a pixel, 1 or 4. With `accumulate` above 1 the main pass takes one |
 | `accumulate` | 1 | Samples averaged into the picture: 1 to 4096. See "Accumulated frames" below |
+| `environmentShadows` | false | With `accumulate` above 1: objects keep each other's light from the environment. See "Shadows from the environment" below |
 | `pointShadowSize` | 512 | A point light's shadow cube's faces, in texels square: 128 to 2048. See "Shadows" below |
 | `transparent` | false | Leave the background out: the picture gets an alpha channel. See "A transparent background" below |
 | `displayPath` | "" | The picture as an sRGB PNG |
@@ -285,6 +286,42 @@ centre.
 - **The warning** "16 lights with a size and 64 samples: every sample works each of them out, which can be slow. Lower
   accumulate, or give fewer lights a size, to make it quicker." comes when lights times samples is over 256.
 
+## Shadows from the environment
+`settings.environmentShadows = true`, with `accumulate` above 1: objects darken each other's diffuse light from the
+environment, at any distance.
+- **How:** each sample picks one direction into the environment, a bright part more often than a dark one, and draws a
+  shadow map along it. The diffuse light is the environment's, less what the samples found blocked.
+- **AO and this:** AO guesses from what is near a point how much of the sky it sees. These shadows measure it, so AO no
+  longer darkens the diffuse light. It still darkens the environment's highlights, which have no shadows of their own.
+- **How many samples:** 64 show the shadows with faint steps in them, and 256 are smooth. The error next to a block on a
+  floor under an even sky, as a share of the open floor's light:
+
+  | Samples | A typical point (rms) | The worst point |
+  |---|---|---|
+  | 16 | 0.04 | 0.23 |
+  | 64 | 0.018 | 0.10 |
+  | 256 | 0.006 | 0.03 |
+
+- **No noise without a shadow:** a surface that nothing stands over is as it was without the setting.
+- **A sun in the environment's picture** casts a shadow, as sharp as the sun is small there. Pictures wider than 1,024
+  columns are halved for this until they fit, so a smaller sun counts as 0.35° to 0.7° wide. The diffuse light itself comes
+  from nine harmonics, as without the setting. So where all of a small sun is blocked, a few percent of its light can be
+  left, or be missing from other lights there.
+- **A thin sheet,** one without thickness, lets light through to a shading normal that leans away from it, as it does the
+  sun's.
+- **Objects left out of shadows** (`render.object.setCastShadows`) are left out of these too.
+- **In a single frame** it does nothing. The warning "environmentShadows does nothing in a single frame. Set accumulate to
+  64 or more to see shadows from the environment." comes when the script set it, not when the preset "studio" did.
+- **Cost:** for each sample, at 512², about 3 ms with 100 boxes and 10 ms with 1,000 on WARP, and 0.04 and 0.5 ms on an
+  RTX 5050. So the whole frame takes, without and with the setting:
+
+  | Boxes | Samples | WARP | RTX 5050 |
+  |---|---|---|---|
+  | 100 | 64 | 0.60 s, 0.79 s | 7 ms, 10 ms |
+  | 100 | 256 | 2.4 s, 3.0 s | 26 ms, 37 ms |
+  | 1,000 | 64 | 1.3 s, 1.9 s | 28 ms, 61 ms |
+  | 1,000 | 256 | 4.9 s, 7.5 s | 100 ms, 234 ms |
+
 ## Sheets
 `forgedcc::renderSheet(host, settings, views)` draws several named views into one picture: `views` is a list such as
 `"front, top, right, iso"`. From TypeScript it is `fd.renderSheet(host, s, views)`.
@@ -371,8 +408,10 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
 | Preset | Sets | For |
 |---|---|---|
 | "inspect" | `ao.on`, `outline.on`, `cavity.on`, `faces`, `ids`; `toneMap` "plain"; `lightsFrom` "inspection" | Looking at a part's shape: every face and edge readable, flat even light, true colors |
-| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3 | A picture to show people, under the scene's or the settings' lights |
+| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3; `environmentShadows` | A picture to show people, under the scene's or the settings' lights |
 
+- **"studio" and `accumulate`:** the preset leaves `accumulate` alone. In a single frame its `environmentShadows` does
+  nothing, and no warning says so. With `accumulate` above 1 the picture has shadows from the environment.
 - Another name is an error: `There is no preset "bright": use "inspect" or "studio".`
 - A preset can't guess a path: give `idColorsPath` or `faceColorsPath` for those pictures.
 - **The inspection lights** (`lightsFrom` "inspection") are an even white environment of 0.7 and a light of 0.6

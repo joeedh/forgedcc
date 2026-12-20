@@ -2414,6 +2414,84 @@ floor's irradiance.
     shadow.
   - The sun's bias needs no change near the horizon or from below the floor.
 
+### Outcome (2026-12-19)
+Built on branch `renderer-7`, on master f140430.
+- **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
+  stage, this one included. B11, above, tested its method before the build.
+- **What was built:**
+  - `settings.environmentShadows`, off by default and on in the preset "studio".
+  - `lights/environment_points`: each sample's direction, by the picture's brightness.
+  - The pass `environment_shadow`: in every sample, the casters along that direction into a map of 2,048 texels a side,
+    through the sun's pipeline and bias (`fitShadowAlong`).
+  - The main pass takes the blocked light from the environment's diffuse light, through pipelines of their own
+    (`ProgramKey::environment`). `combine` makes the mean and cuts it at 0 once, as for soft shadows.
+- **Differences from the plan:**
+  - **Directions come from the picture itself,** not from a 64 × 32 copy. So there is no limit on one direction's light,
+    and no note about what a limit took (B11).
+  - **A single frame ignores the setting.** The warning comes only when the script set it, not when the preset did, so
+    "studio" with one sample keeps its picture byte for byte and gives no note.
+  - **Against a sun and against rays:** the 5% for the bright spot holds against a sun from there. Against rays the whole
+    error reaches 0.066, of which the nine harmonics' own error is most. Without it the worst is 0.047.
+- **Found by the suite:** the setting's specialization constant first had id 1, which a material's program may use for a
+  constant of its own; such a program then failed to compile (`programs_own_constant`). It has id 65,535 now, the last
+  that WebGPU allows, and the test also draws such a program, and one that never calls `litBy`, with the setting on.
+- **Measured** (shares of the open floor's light, 256 samples unless given; the same on both adapters within 0.001):
+
+  | Check | Bound | Measured |
+  |---|---|---|
+  | `sky_even`: a block on a floor against rays, worst of floor and block | 0.05 | 0.027 |
+  | The same with 16 and 64 samples, worst | none | 0.23 and 0.099 |
+  | `sky_gradient`: the same under a gradient, worst | 0.05 | 0.036 |
+  | `sky_spot`: a spot 2° wide against a sun from there, worst | 0.05 | 0.028 |
+  | `sky_spot`: against rays, without the harmonics' error, worst | 0.05 | 0.047 |
+  | `sky_open`: an open floor with the setting against without, largest change | a half float's last bit | 0.00094 |
+  | `sky_ao`: what AO changes in the diffuse light, with the setting / without | 0 / more | 0.0006 / 0.19 |
+  | `sky_soft`: the light taken, with and without a soft light in the frame | the same | within 0.0015 |
+  | `sky_below`: a block's sides lit from under the floor, worst against rays | 0.05 | 0.036 |
+  | `sky_stale`: after each of 12 changes, against a new renderer | the same bytes | the same |
+  | A repeated call | 0 bytes | 0 bytes |
+
+- **The tests can fail.** Thirteen changes to the code were each noticed: AO counted twice, nothing ever blocked, no cosine, a
+  direction turned over, the sun's fit (which needs a sun), the mean not cut at 0, old directions kept after the picture
+  changed, the intensity left out, the maps' matrices written over the sun's, no slope bias, the radiance scaled as a sum,
+  the alpha divided twice, and a light without its direction's color. Old directions first went unnoticed: `sky_stale`
+  compared with a new cache on the same renderer, whose directions were as old. It now makes a new renderer for each step.
+- **Pictures:** with the setting off, all 62 dump files are the same as before on both adapters, and so are the hashes of
+  accumulated, soft-shadow and transparent frames against a build of the sources before this stage.
+  With more than one sample, "studio" pictures change by design. `C:\dev\artifacts` has
+  `stage7-sky-off-on-64-256_forgedcc_forgedcc-1_2026-12-19.png` and
+  `stage7-studio-before-after_forgedcc_forgedcc-1_2026-12-19.png`.
+- **The default frame's time** (100 boxes, 512², two copies of the old program and the new one in turns):
+
+  | | Rounds | Before | New against before | The old program's two copies apart |
+  |---|---|---|---|---|
+  | WARP | 36 | 19.83 ms | +0.20 ms (1.0%), standard error 0.12 | 0.06 ms |
+  | RTX 5050 | 20 | 2.12 ms | +0.01 ms, standard error 0.02 | 0.01 ms |
+
+  Neither is clearly more than chance. Both tables were measured before the specialization constant's id changed, which
+  changes no other code.
+
+- **The setting's time** (512², no lights with a size, the whole frame):
+
+  | Boxes | Samples | WARP, off | WARP, on | RTX 5050, off | RTX 5050, on |
+  |---|---|---|---|---|---|
+  | 100 | 64 | 0.60 s | 0.79 s | 7.3 ms | 9.9 ms |
+  | 100 | 256 | 2.35 s | 3.04 s | 26 ms | 37 ms |
+  | 1,000 | 64 | 1.29 s | 1.91 s | 28 ms | 61 ms |
+  | 1,000 | 256 | 4.91 s | 7.48 s | 100 ms | 234 ms |
+
+  - **For each sample:** about 2.8 ms with 100 boxes and 10 ms with 1,000 on WARP; 0.04 and 0.52 ms on the RTX 5050.
+
+- **Memory:** the map is 16 MB (2,048², 4 bytes a texel), kept once it is made, and the mean is one more target of 8 bytes a
+  pixel. The process's peak on WARP goes from 480 to 540 MB with 100 boxes, and from 1.31 to 1.72 GB with 1,000. It is the
+  same with 64 and 256 samples. On the RTX 5050 it grows by 20 MB at most; the GPU's own memory isn't in that number.
+- **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`): 778 of 778, with no retry. coredcc's own
+  `extern/litestl` stayed uninitialized.
+- **MSVC** (`native-msvc`, RelWithDebInfo): no warning from forgedcc's own files. 339 of 339 of the render, GPU and kit cases built there pass on
+  both adapters (the three `s2_*` tests weren't built), and the dump on WARP matches clang's 62 files.
+- **Docs:** `docs/rendering.md` ("Shadows from the environment"), `CLAUDE.md`, `docs/debugging.md` and the C5 row of
+  `docs/tasklist.md`.
+
 ## What these stages leave ready
 - **For the cut view:** `visible`, the pass list, the back faces' pass kind and named views. The clip is left to its plan.
 - **For scattering:** `litAt`, which can give the diffuse light apart from the rest; the tail, which can add entry points;
