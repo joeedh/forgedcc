@@ -26,6 +26,8 @@ import soft;
 [[vk::binding(8, 0)]] public DepthTextureCubeArray localShadows;
 // The lobe's shape for lights with a size (stage 6b, area.slang).
 [[vk::binding(9, 0)]] public Texture2D<float4> areaTable;
+// The map along the sample's direction into the environment (stage 7).
+[[vk::binding(10, 0)]] public DepthTexture2D environmentShadow;
 // A float4 each; an object's material starts at its ObjectData.id.y. The fixed material doesn't read it.
 [[vk::binding(0, 1)]] public StructuredBuffer<float4> materialValues;
 [[vk::binding(0, 2)]] public StructuredBuffer<ObjectData> objects;
@@ -81,13 +83,17 @@ public static const int kSized = 2;
 // soft shadows (stage 6c). The sized version, with the parts of Lit apart.
 public static const int kSeparate = 3;
 [vk::constant_id(0)] public const int kProgramVersion = 0;
+// 1 in an accumulated frame with shadows from the environment (stage 7), whatever the version. Set the same way.
+[vk::constant_id(1)] public const int kEnvironmentShadows = 0;
 
-// What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, and
-// each point light's visibility (1 for a light that casts no shadow, and in the plain version).
+// What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, whether the
+// sample's direction into the environment is open (1 without kEnvironmentShadows), and each point light's visibility
+// (1 for a light that casts no shadow, and in the plain version).
 public struct Reaching
 {
     public float sun;
     public float ao;
+    public float environment;
     public float lights[kMaxPointLights];
 };
 
@@ -125,9 +131,12 @@ public Lit addLit(Lit sum, float w, Lit l)
 }
 
 // The main pass's color. Clamped below the half float's largest value (65504): a mirror-like metal's specular
-// peak under a sun overflows it, and an infinity becomes NaN in the tone map (C3 §3.2).
+// peak under a sun overflows it, and an infinity becomes NaN in the tone map (C3 §3.2). With shadows from the
+// environment a sample can be below 0; the pass `combine` cuts the mean there.
 public float4 oneTarget(Lit l)
 {
+    if (kEnvironmentShadows != 0)
+        return float4(clamp(l.color, -65000.0, 65000.0), 1.0);
     return float4(min(l.color, 65000.0), 1.0);
 }
 
@@ -191,6 +200,9 @@ public Reaching reachingAt(FragmentIn i, int version)
     Reaching r;
     r.sun = sunVisibility(view, shadowMap, shadowSampler, i.position);
     r.ao = 1.0;
+    r.environment = 1.0;
+    if (kEnvironmentShadows != 0)
+        r.environment = environmentVisibility(view, environmentShadow, shadowSampler, i.position);
     for (uint k = 0; k < kMaxPointLights; k++)
         r.lights[k] = 1.0;
     if (version >= kFull && view.ao.z != 0.0)
@@ -222,7 +234,9 @@ public Lit litBy(Surface s, Reaching r, int version)
 {
     Lit l = noLight();
     l.color = shadeLit(view, brdfLut, linearClamp, specularCube, areaTable, s, r.sun, r.ao, r.lights, version >= kFull,
-                       version >= kSized, version == kSeparate);
+                       version >= kSized, version == kSeparate, kEnvironmentShadows != 0);
+    if (kEnvironmentShadows != 0)
+        l.color -= blockedEnvironment(view, s, r.environment);
     if (version == kSeparate)
     {
         SoftLight soft = softLights(view, brdfLut, linearClamp, areaTable, s, r.lights);

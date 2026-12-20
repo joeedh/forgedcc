@@ -153,11 +153,13 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
       continue;
     }
     /* Only the version, samples and targets this frame draws with; the others when a frame needs them. A version not
-     * drawn before counts as one made, and so do the four targets of soft shadows. */
-    const ProgramKey key = keyFor({p->id, version, samples, mainTargets_});
+     * drawn before counts as one made, and so do the four targets of soft shadows and
+     * the shadows from the environment. */
+    const ProgramKey key = keyFor({p->id, version, samples, mainTargets_, environmentShadows_});
     bool seen = false;
     for (const KeyedPipeline &k : keyed_) {
-      seen = seen || (k.key.program == key.program && k.key.version == key.version && k.key.targets == key.targets);
+      seen = seen || (k.key.program == key.program && k.key.version == key.version && k.key.targets == key.targets &&
+                      k.key.environment == key.environment);
     }
     if (!seen && !counted) {
       out->counts.programsCompiled++;
@@ -193,11 +195,11 @@ ProgramStats Renderer::programStats() const
 int Renderer::mainPipelineFor(uint32_t program, PassKind kind)
 {
   const uint32_t samples = kind == PassKind::MainMsaa ? 4 : 1, targets = kind == PassKind::MainSeparate ? 4 : 1;
-  const int own = program == 0 ? -1 : findPipeline({program, version_, samples, targets});
+  const int own = program == 0 ? -1 : findPipeline({program, version_, samples, targets, environmentShadows_});
   if (own >= 0 && pipelines_.state(own) == gpu::PipelineState::Ready) {
     return own;
   }
-  return findPipeline({0, version_, samples, targets});
+  return findPipeline({0, version_, samples, targets, environmentShadows_});
 }
 
 void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs *out)
@@ -210,7 +212,7 @@ void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs 
     for (const Program &have : programs_) {
       p = have.id == l.program ? &have : p;
     }
-    const int pipeline = p == nullptr ? -1 : findPipeline({p->id, version_, samples, mainTargets_});
+    const int pipeline = p == nullptr ? -1 : findPipeline({p->id, version_, samples, mainTargets_, environmentShadows_});
     string problem;
     if (p == nullptr || p->module == nullptr) {
       problem = string("A material's program failed, so its objects are drawn with the fixed material: ") +

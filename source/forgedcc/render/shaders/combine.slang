@@ -1,5 +1,7 @@
 // The pass `combine` (stage 6c of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "The passes"): the four
-// sums of an accumulated frame with soft shadows as one radiance, the samples' mean, which the tone map reads.
+// sums of an accumulated frame with soft shadows as one radiance, the samples' mean, which the tone map reads. With
+// shadows from the environment alone (stage 7) there is only the first sum, and the others are 1×1 stand-ins whose
+// color is 0, inside and outside them.
 
 struct PostData
 {
@@ -31,7 +33,7 @@ float4 combineFragment(float4 position : SV_Position) : SV_Target
     // Never above 1: what is visible was added to both sums.
     const float3 factor = select(all > 0.0, lit.rgb / max(all, float3(1e-30)), float3(share));
     const float3 mean = (color.rgb + formula.Load(p).rgb * factor) * post.settings.z;
-    // One sample can be below 0, where the light it found blocked is more than the whole light's (litBy); the mean is
-    // cut here, once.
+    // One sample can be below 0, where the light it found blocked is more than the whole light's (litBy): a light
+    // with a size's, or the environment's. The mean is cut here, once.
     return float4(clamp(mean, 0.0, 65000.0), color.a * post.settings.z);
 }

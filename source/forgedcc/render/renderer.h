@@ -29,6 +29,10 @@
  *   light that casts a soft shadow (stage 6c, shaders/soft.slang) `main` draws four targets, `average` and
  *   `average_ratio` sum them, and `combine` makes one radiance of the sums; `sun_shadow` and `local_shadows` then
  *   run in every sample, for a sun with an angle and for lights with a size, each from another point of the light;
+ * - `environment_shadow`, in an accumulated frame with FrameSettings::environmentShadows (stage 7, passes/shadow.cc):
+ *   in every sample the casters along another direction into the environment (lights/environment_points.h), into a map
+ *   of the renderer's own. `main` takes the light found blocked from the environment's diffuse light, and `combine`
+ *   makes the mean;
  * - `lines`, with outlines or cavity (stage 3b, passes/lines.cc): a factor (`r16float`) from the prepass's outputs;
  * - `tone_map`: exposure and a tone map (ACES fitted, Reinhard for tests, or plain: clipped) into tone-mapped floats,
  *   and sRGB `rgba8unorm`, times the lines' factor when they ran;
@@ -59,6 +63,7 @@
 #include "forgedcc/render/ibl.h"
 #include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/lights/cube_shadow.h"
+#include "forgedcc/render/lights/environment_points.h"
 #include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/lights/samples.h"
 #include "forgedcc/render/pipeline/pass.h"
@@ -181,6 +186,13 @@ struct FrameSettings {
   bool backFaces = false;
   /** AO darkens the environment's light (never the sun's, a point light's or emission). */
   AoSettings ao;
+  /**
+   * Shadows from the environment (stage 7), with accumulate above 1: the objects' shadow maps along the samples'
+   * directions darken its diffuse light in AO's place, and AO still darkens its highlights. A single frame ignores it.
+   */
+  bool environmentShadows = false;
+  /** Their map is this many texels square, as the sun's (B11: at 1024 light leaks under walls on a wide floor). */
+  uint32_t environmentShadowSize = 2048;
   /** Stage 3b: outlines draw face numbers, so `prepass_faces` runs in the prepass's place. */
   OutlineSettings outline;
   CavitySettings cavity;
@@ -198,12 +210,14 @@ struct FrameSettings {
  * lights with a size or a cone in the sized one. mesh_interface.slang has the same numbers. */
 enum class ProgramVersion : uint32_t { Plain = 0, Full = 1, Sized = 2 };
 
-/** What a main pass's pipeline is made for: a program (0 the fixed material), its version, samples and targets. */
+/** What a main pass's pipeline is made for: a program (0 the fixed material), its version, samples and targets, and
+ * whether the environment casts shadows (stage 7). */
 struct ProgramKey {
   uint32_t program = 0;
   ProgramVersion version = ProgramVersion::Plain;
   uint32_t samples = 1;
   uint32_t targets = 1;
+  bool environment = false;
   bool operator==(const ProgramKey &) const = default;
 };
 
@@ -383,7 +397,9 @@ private:
   /** The main pass's pipeline for @p key, made if there is none yet; -1 when its program has no module. */
   int pipelineFor(const ProgramKey &key);
   coredcc::Status pipelinesReady(double seconds);
-  coredcc::Status makeShadowMap(uint32_t size);
+  /** A depth texture @p size texels square in @p map and @p view, unless it has that size, @p have, already. */
+  coredcc::Status makeShadowMap(const char *label, uint32_t size, WGPUTexture *map, WGPUTextureView *view,
+                                uint32_t *have);
   /** The samples' submits, the copies of the outputs and their readbacks (stage 5). */
   coredcc::Status submitSamples(pipeline::FrameContext &context, const FrameSettings &settings, bool sunShadow);
   /** The samples' view records and the sun's matrices (passes/samples.cc). */
@@ -394,6 +410,9 @@ private:
   coredcc::Status makeViewGroups();
   /* The passes (passes/). */
   static void encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeEnvironmentShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  void encodeSunMap(pipeline::FrameContext &c, WGPUCommandEncoder enc, const char *label, WGPUTextureView map,
+                    uint32_t record, const Mat4d *seen);
   static void encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodePrepassFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeAnyPrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool faces);
@@ -580,6 +599,14 @@ private:
   uint32_t shadowMapSize_ = 0;
   WGPUTexture shadowMap_ = nullptr, noShadow_ = nullptr;
   WGPUTextureView shadowMapView_ = nullptr, noShadowView_ = nullptr;
+  /* Stage 7, in a frame with shadows from the environment: its map; its directions, of environment_'s build number
+   * environmentPointsOf_; the samples' matrices, whose records in sunCasts_ start at environmentCasts_. */
+  bool environmentShadows_ = false;
+  WGPUTexture environmentMap_ = nullptr;
+  WGPUTextureView environmentMapView_ = nullptr;
+  uint32_t environmentMapSize_ = 0, environmentPointsOf_ = 0, environmentCasts_ = 1;
+  EnvironmentPoints environmentPoints_;
+  litestl::util::Vector<Mat4d> environmentViews_;
   /* AO's texture, which grows and doesn't shrink, and a 1×1 stand-in bound until it is made; the size in use. */
   WGPUTexture aoTexture_ = nullptr, noAo_ = nullptr;
   WGPUTextureView aoView_ = nullptr, noAoView_ = nullptr;

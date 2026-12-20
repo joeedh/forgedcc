@@ -131,6 +131,16 @@ void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint3
   }
 }
 
+void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float intensity, const ShadowView &shadow)
+{
+  const double3 d = place.toward, e = place.light * double(intensity);
+  store3(g->environmentToward, float3(float(d[0]), float(d[1]), float(d[2])), shadow.valid ? 1.0f : 0.0f);
+  store3(g->environmentLight, float3(float(e[0]), float(e[1]), float(e[2])), 0.0f);
+  if (shadow.valid) {
+    storeRows(g->environmentViewProj, shadow.viewProjection);
+  }
+}
+
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart)
 {
   GpuObject g;

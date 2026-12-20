@@ -406,6 +406,12 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     return false;
   }
 
+  if (settings.picture && settings.environmentShadows && settings.accumulate == 1 &&
+      !settings.environmentShadowsFromPreset)
+  {
+    r.warningList.append(string("environmentShadows does nothing in a single frame. Set accumulate to 64 or more to see "
+                                "shadows from the environment."));
+  }
   const auto drawn = std::chrono::steady_clock::now();
   r.status = p->renderer->render(*st->cache, st->world, fs, &out);
   r.renderMs = millisecondsSince(drawn);

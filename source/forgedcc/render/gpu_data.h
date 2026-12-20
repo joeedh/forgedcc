@@ -7,6 +7,7 @@
 
 #include "forgedcc/render/environment.h"
 #include "forgedcc/render/lights/cube_shadow.h"
+#include "forgedcc/render/lights/environment_points.h"
 #include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/shadow.h"
 
@@ -53,8 +54,13 @@ struct GpuView {
   /** Radius, strength, 1 when on, and the sample's turn; the texture's size in use, and one over its whole size. */
   float ao[4];
   float aoSize[4];
+  /** Stage 7: the map of the sample's direction into the environment; that direction, w 1 when the map is drawn; and
+   * the irradiance on a surface facing it. All 0 without FrameSettings::environmentShadows. */
+  float environmentViewProj[16];
+  float environmentToward[4];
+  float environmentLight[4];
 };
-static_assert(sizeof(GpuView) == 2560, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 2656, "GpuView must match ViewData in frame.slang");
 
 /** A shadow map's matrix, for render/shaders/cast.slang (stage 4a): ViewData's first field alone. */
 struct GpuCast {
@@ -108,6 +114,9 @@ void storeCube(GpuView *g, int light, const CubeShadow &c, uint32_t cube, const 
 
 /** The normal at @p place on light @p light, for a sphere; nothing for another shape (stage 6c). */
 void storePlace(GpuView *g, int light, const LightPlace &place);
+
+/** The sample's direction into the environment, its light times @p intensity, and its map (stage 7). */
+void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float intensity, const ShadowView &shadow);
 
 /** One object, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart = 0);

@@ -99,6 +99,7 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->ao.on = s.ao.on;
   fs->ao.radius = float(s.ao.radius);
   fs->ao.strength = float(s.ao.strength);
+  fs->environmentShadows = s.environmentShadows;
   /* Their ranges are checked by the renderer, whose messages name these fields (render/passes/lines.cc). */
   fs->outline.on = s.outline.on;
   fs->outline.strength = float(s.outline.strength);
@@ -128,6 +129,8 @@ Status RenderSettings::usePreset(const string &name)
   if (name == string("studio")) {
     ao.on = sharpen.on = true;
     sharpen.strength = 0.3;
+    environmentShadowsFromPreset = !environmentShadows;
+    environmentShadows = true;
     return Status();
   }
   return Status::error(StatusCode::InvalidArgument,
@@ -243,6 +246,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, frameOn);
     BIND_STRUCT_MEMBER(st, backFaces);
     BIND_STRUCT_MEMBER(st, ao);
+    BIND_STRUCT_MEMBER(st, environmentShadows);
     BIND_STRUCT_MEMBER(st, outline);
     BIND_STRUCT_MEMBER(st, cavity);
     BIND_STRUCT_MEMBER(st, sharpen);

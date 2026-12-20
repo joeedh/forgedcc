@@ -2,7 +2,10 @@
 
 /* What forgedcc_scene_tests' files share: test_scene.cc has main and the checks. The stage 3b cases are in
  * test_scene_inspect.cc, stage 3c's in test_scene_compare.cc, stage 4b's in test_scene_shadows.cc, stage 6a's in
- * test_scene_lights.cc, stage 6b's there and in test_scene_area.cc, and stage 6d's in test_scene_hdr.cc. */
+ * test_scene_lights.cc, stage 6b's there and in test_scene_area.cc, stage 6d's in test_scene_hdr.cc, and stage 7's in
+ * test_scene_sky.cc. */
+
+#include "forgedcc/host/host.h"
 
 #include "coredcc/base/status.h"
 
@@ -12,6 +15,9 @@ namespace sceneTests {
 bool checkOk(const coredcc::Status &s, const char *what);
 /** Counts a failure when @p ok is false, printing @p what; returns @p ok. */
 bool check(bool ok, const char *what);
+
+/** Sets whether @p object casts shadows, by its command (test_scene_shadows.cc); counts a failure if it fails. */
+bool setCastShadows(forgedcc::Host &h, const char *object, bool casts);
 
 /** scene_faces and scene_preset (test_scene_inspect.cc). */
 void testFaces();
@@ -38,5 +44,7 @@ void testAreaSoft();
 /** scene_hdr and scene_transparent (test_scene_hdr.cc, stage 6d). */
 void testHdr();
 void testTransparent();
+/** scene_sky (test_scene_sky.cc, stage 7). */
+void testSky();
 
 } // namespace sceneTests

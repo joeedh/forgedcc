@@ -98,6 +98,12 @@ struct RenderSettings {
   litestl::util::string backFaces = "hidden";
   /** Ambient occlusion: `ao.on`, `ao.radius`, `ao.strength`. */
   RenderAoSettings ao;
+  /**
+   * Shadows from the environment (stage 7), with accumulate above 1: objects keep each other's diffuse light from the
+   * sky, at any distance, where AO only guesses it from what is near. AO then darkens the sky's highlights alone. Each
+   * sample draws the shadows from one direction, so take 64 samples or more. A single frame ignores it.
+   */
+  bool environmentShadows = false;
   /** Outlines, cavity and sharpening (stage 3b). usePreset("inspect") and usePreset("studio") set them together. */
   RenderOutlineSettings outline;
   RenderCavitySettings cavity;
@@ -230,7 +236,8 @@ struct RenderSettings {
    * Sets several fields at once, and nothing else:
    * - "inspect", for looking at a part's shape: ao, outline, cavity, faces and ids on, toneMap "plain" and
    *   lightsFrom "inspection". Give idColorsPath or faceColorsPath yourself for their pictures.
-   * - "studio", for a picture to show: ao on, and light sharpening (sharpen.on, strength 0.3).
+   * - "studio", for a picture to show: ao on, light sharpening (sharpen.on, strength 0.3), and environmentShadows,
+   *   which does nothing until accumulate is above 1.
    * Any other name is an error.
    */
   coredcc::Status usePreset(const litestl::util::string &name);
@@ -241,6 +248,8 @@ struct RenderSettings {
     hidden.clear();
     isolated.clear();
   }
+  /* Not for scripts: environmentShadows came from a preset, so a single frame needs no note that it does nothing. */
+  bool environmentShadowsFromPreset = false;
   /* Not for scripts: what hide and isolate gathered. */
   litestl::util::Vector<litestl::util::string> hidden, isolated;
 

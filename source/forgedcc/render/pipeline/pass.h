@@ -41,6 +41,8 @@ struct FrameInfo {
    * size casts, so the main pass draws four targets and that light's cube is drawn in each sample. */
   bool sunTurns = false;
   bool softShadows = false;
+  /** Stage 7, with accumulate above 1: each sample draws a map along a direction into the environment. */
+  bool environmentShadows = false;
   /** The main pass's samples a pixel: 1 or 4. */
   uint32_t samples = 4;
   /** Back faces are marked: the pass `back_faces` runs, and the tone map paints its mask (stage 2b). */

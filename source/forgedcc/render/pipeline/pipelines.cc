@@ -67,13 +67,19 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key)
   frag.targets = colors;
   /* The version, mesh_interface.slang's kProgramVersion, by its id. The plain one is its default, and sets none:
    * a program whose code doesn't read the version has no such constant. separateFragment has one version (stage 6c). */
-  WGPUConstantEntry version = WGPU_CONSTANT_ENTRY_INIT;
-  version.key = {"0", WGPU_STRLEN};
-  version.value = double(uint32_t(key.version));
+  WGPUConstantEntry constants[2] = {WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT};
   if (key.version != ProgramVersion::Plain && key.targets == 1) {
+    constants[0].key = {"0", WGPU_STRLEN};
+    constants[0].value = double(uint32_t(key.version));
     frag.constantCount = 1;
-    frag.constants = &version;
   }
+  /* Stage 7: kEnvironmentShadows, by its id, in both entry points. */
+  if (key.environment) {
+    constants[frag.constantCount].key = {"1", WGPU_STRLEN};
+    constants[frag.constantCount].value = 1.0;
+    frag.constantCount++;
+  }
+  frag.constants = frag.constantCount > 0 ? constants : nullptr;
   desc.fragment = &frag;
   return pipelines_.addRender(desc);
 }
@@ -84,6 +90,7 @@ ProgramKey Renderer::keyFor(const ProgramKey &asked) const
   for (const Program &p : programs_) {
     if (p.id == key.program && !p.versioned) {
       key.version = ProgramVersion::Plain;
+      key.environment = false;
     }
   }
   return key;
