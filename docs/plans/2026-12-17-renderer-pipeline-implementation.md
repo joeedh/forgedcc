@@ -235,10 +235,11 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 | B8 | 64 samples at 4096² on both adapters (claim 28) | 5 | How many samples go into one submit, and how often to wait. **Done (2026-12-19): one sample a submit, a wait every 8th,** as the stage has it. No way of submitting failed or grew the process's memory, on either adapter, and waiting every 8th submit cost nothing measurable against waiting only at the end. See stage 5's outcome. |
 | B9 | One sized light whose points lie on both sides of d = 1.5 r (claim 6) | 6c | Whether each sample has its own fit, or the light has one **Done (2026-12-19): each sample has its own fit.** With 34 of 64 points fitted and 30 not, the error is 0.0133 (rms), the same as with the fit off, on both adapters. See stage 6c's outcome. |
 | B10 | Two panels, one blocked, with four half-float targets, and a light almost touching a surface. Also the time of the averaging passes (claims 7, 11, 12) | 6c | Whether lights share the three highlight targets; the limits on a sample's light **Done (2026-12-19): all lights share the three targets, and both limits stay.** Two panels are within `soft_panel`'s limits, and a panel 1 cm over a floor leaves no dark pixel at 64 samples. The averaging passes take 3.7 ms a sample at 512² on WARP. See stage 6c's outcome. |
+| B11 | Stage 7's method against rays, in C++ first and then on both adapters: the error at 16, 64 and 256 samples, the 64 × 32 copy and the limit, the sequence of directions, and the map's size and bias (added 2026-12-19) | 7 | Whether the stage is built as planned. **Done (2026-12-19): the method holds; the copy and the limit don't.** Directions come from the picture itself, so no limit is needed. The map has 2,048 texels a side. See "B11" in stage 7. |
 
 - **B1 to B7 are small programs** on the library as it is. B2 is the one whose compile ran out of memory. B3, B5 and B6
   fit into one program.
-- **B8 to B10 need the code of the stage before them.** They are the first step of their stage.
+- **B8 to B11 need the code of the stage before them.** They are the first step of their stage.
 - **Frame times (claim 27) aren't an experiment.** Every pull request measures them.
 - **If an answer is no,** the stage's text says what is built instead.
 
@@ -2359,7 +2360,7 @@ Built on branch `renderer-6d`, on master 382ef40.
 - **Docs:** `docs/color.md`, `docs/rendering.md` ("The `.hdr` file", "A transparent background"), `CLAUDE.md`,
   `third_party/stb/README.md` and the C5 row of `docs/tasklist.md`.
 ## Stage 7: shadows from the environment
-*Provisional as a whole.*
+*Provisional as a whole. B11, below, replaced the 64 × 32 copy and the limit of 10 times the mean.*
 - `settings.environmentShadows` (false; on in `studio`). It needs N > 1, and says so if N is 1.
 - Each sample picks a direction with a chance in proportion to the environment's brightness, and draws a second map of the
   sun's kind along it, with `fitShadow`. The map is bound as `environmentShadow` (10).
@@ -2372,6 +2373,46 @@ Built on branch `renderer-6d`, on master 382ef40.
   matches a sun from there within 5%; a repeated call writes 0 bytes.
 - **Docs:** `docs/rendering.md` gains `environmentShadows`. `docs/tasklist.md` marks C5's stages as done, with the cut
   view and scattering as what is left.
+
+### B11: the experiment (2026-12-19)
+A unit block on a floor, in C++ with exact rays, then the built stage on both adapters. Errors are shares of the open
+floor's irradiance.
+- **The method holds.** The blocked light's error, rms over the floor and the worst point at 256 samples:
+
+  | Sky | 16 | 64 | 256 | 1,024 | Worst at 256 |
+  |---|---|---|---|---|---|
+  | Even | 0.0815 | 0.0285 | 0.0089 | 0.0041 | 0.034 |
+  | One spot, 2° wide | 0.0339 | 0.0110 | 0.0036 | 0.0024 | 0.033 |
+  | Gradient | 0.0550 | 0.0201 | 0.0076 | 0.0035 | 0.036 |
+  | Gradient with a sun | 0.0260 | 0.0108 | 0.0049 | 0.0035 | 0.078 |
+
+- **The 64 × 32 copy and the limit fail for concentrated light.**
+  - The limit takes nothing from the even and the gradient sky, 8.1% from the spot, 26.7% from the gradient with a sun,
+    and 59.3% when one texel holds the light. The worst errors are then 0.10 to 0.74.
+  - Without the limit, with the copy's own light, the spot's light spreads over 5.6°, a texel of the copy. At 1,024
+    samples the error is 0.022 (worst 0.257); from a copy of 128 × 64 0.007 (0.087), of 256 × 128 0.003 (0.031).
+  - **Instead, directions come from the picture itself,** halved only until it is at most 1,024 columns wide. Every
+    direction then carries the same light, so a bright texel makes no noise. There is nothing to limit and no note to give.
+- **The sequence is Halton (2, 3),** the light points'. Halton (5, 7) and Sobol are no better, each with or without a shift
+  of its own.
+  - R2 in step with the pixel's shift stalls: 0.0104 against 0.0041 at 1,024 samples under the even sky.
+  - Sharing the light points' sequence can't bias the picture: the mean of the lights and the mean of the environment
+    are added, never multiplied.
+- **The nine harmonics' own error,** which the light has without the setting too, is up to 0.05 of the open floor's light
+  under the spot and 0.017 under the gradient.
+- **The map:** worst error at 256 samples without the harmonics' error, on the RTX 5050, with a floor of 8 m and of 40 m:
+
+  | Map | Even, 8 m | Even, 40 m | Spot, 8 m | Spot, 40 m |
+  |---|---|---|---|---|
+  | 512 | 0.025 | 0.487 | 0.177 | 0.568 |
+  | 1,024 | 0.026 | 0.411 | 0.088 | 0.267 |
+  | 2,048 | 0.027 | 0.036 | 0.047 | 0.218 |
+  | 4,096 | 0.029 | 0.026 | 0.023 | 0.026 |
+
+  - At 1,024 texels, light leaks in under the block's walls on the 40 m floor. At 2,048, the sun's own size, it doesn't.
+  - What is left under the spot are points next to the shadow's edge, which a texel puts on its wrong side, as in a sun's
+    shadow.
+  - The sun's bias needs no change near the horizon or from below the floor.
 
 ## What these stages leave ready
 - **For the cut view:** `visible`, the pass list, the back faces' pass kind and named views. The clip is left to its plan.
