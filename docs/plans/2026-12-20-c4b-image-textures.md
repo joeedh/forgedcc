@@ -1,6 +1,7 @@
 # C4b: image textures
 
-Status: **draft 1** (2026-12-20), not pressure-tested yet. Nothing is built.
+Status: **draft 2** (2026-12-20). Draft 1 was pressure-tested by reading; "Pressure test" says what broke. Nothing is built.
+Waits for the owner's answers ("Questions for the owner").
 
 - **Read at:** forgedcc `f91c05b`, coredcc `994f78e`, UberTopo `665da5a`.
 - **Extends** [C4, shading networks](2026-12-13-c4-shading-networks.md), which left out images and UVs.
@@ -23,7 +24,8 @@ such as roughness. It works on a plain box or building without any UV unwrapping
 - **The vertex shader already passes the mesh's own position** (`FragmentIn::local`).
 - **Bind groups:** 0 to 2 are used, and WebGPU promises 4. Group 0 has 8 textures, and 16 a stage are promised.
 - **Lists:** one per program. A list's bundle binds groups 0 to 2 once.
-- **Textures:** `uploadTexture` and `MipGenerator` exist.
+- **Textures:** `uploadTexture` and `MipGenerator` exist. `MipGenerator` is right only for sizes that are powers of two: at
+  other sizes a level drops the last row and column of the one above. Its only use so far, the environment's cube, is one.
 - **Readers:** forgedcc reads Radiance `.hdr` files. It has no PNG or JPEG reader.
 - **Paths:** coredcc has the `FilePath` subtype. A document doesn't know where it was saved.
 
@@ -34,109 +36,166 @@ such as roughness. It works on a plain box or building without any UV unwrapping
   - `path`: a file, UTF-8, subtype `FilePath`. A relative path is taken from the render's `imageFolder`.
   - `colorSpace`: `SRGB`, `LINEAR` (linear Rec. 709) or `DATA` (not a color).
 - **The file is the image.** Pixels aren't in the document, as strategy §6 wants. A moved file is a missing image.
-- **Command `render.image.open`:** takes `path`, `colorSpace` and an optional `name`, and gives the block. It only makes the
-  block. The kit reads no files, so a missing file is reported by the render.
-- **`AUTO` isn't offered:** whether a picture is a color or data can't be seen in the file. The default is `SRGB` for 8-bit
-  and 16-bit files. A `.hdr` file holds linear values, so `SRGB` on one is drawn as linear, with a note.
+- **Command `render.image.open`:** takes `path`, an optional `colorSpace` and an optional `name`, and gives the block.
+  - The block is kept (`FakeUser`) until it is deleted, as a new material is. Otherwise one not linked yet could be purged.
+  - Without `colorSpace` it is `SRGB`, or `LINEAR` for a path that ends in `.hdr`. The kit reads no files, so it goes by the
+    name. It can't tell data from color, and its description says to set `DATA` for roughness and the like.
+  - A missing file is reported by the render, not by the command.
+- **The document's `images`** lists them, as `materials` does.
 
 ### 2. The node
 **`render.shader.imageTexture`** (Image Texture):
 
 | | |
 |---|---|
-| Input | Vector (vec3) |
+| Inputs | Vector (vec3), Normal (vec3) |
 | Outputs | Color (color), Alpha (float) |
 | Param `image` | pointer to a `render.Image` |
 | Param `projection` (*code*) | `BOX` (default) or `FLAT` |
 | Param `extension` (*code*) | `REPEAT` (default), `EXTEND` (the edge pixels go on), `CLIP` (black, alpha 0) |
-| Param `interpolation` (*code*) | `LINEAR` (default) or `CLOSEST` |
+| Param `interpolation` (*code*) | `LINEAR` (default), or `CLOSEST` (the nearest texel of the nearest mip level) |
 | Param `blend` (value) | 0 to 1, how softly `BOX` goes from one side to the next; 0 is a hard edge |
 
-- **`BOX`:** the image is projected along the mesh's x, y and z axes, and each surface takes the side it faces. One image
-  covers 1 unit of Vector. Vector Math's Scale changes that.
-  - Unlinked, Vector is the mesh's own position. So a box needs one node and no UVs.
-  - The side is chosen by the normal in the mesh's own frame: the transpose of the object's matrix times the world normal.
-  - On the four walls +z is up in the image. No side is mirrored when seen from outside.
-  - An object's scale stretches the image with it.
-- **`FLAT`:** x and y of Vector are the place in the image. Unlinked, it is the mesh's active UV set (stage 4). Until then
-  an unlinked `FLAT` is reported and the material draws its own values.
+- **`BOX`** projects the image along the x, y and z axes, and each surface takes the side it faces. One image covers 1 unit of
+  Vector. Vector Math's Scale changes that.
+  - Unlinked, Vector and Normal are the mesh's own position and normal. So a box needs one node and no UVs.
+  - The mesh's own normal is the transpose of the object's matrix times the world normal.
+  - **To line an image up across objects,** link Geometry's Position to Vector and its Normal to Normal. Position alone takes
+    the sides from the mesh and the places from the world, which streaks on a turned object. The compiler gives a note when
+    Vector comes from Position and Normal has no link.
+- **Where each side reads,** with (x, y, z) the Vector:
+
+  | Side | u | v |
+  |---|---|---|
+  | −y | x | z |
+  | +y | 1 − x | z |
+  | +x | y | z |
+  | −x | 1 − y | z |
+  | +z | x | y |
+  | −z | 1 − x | y |
+
+  - So +z is up on the four walls, no side is mirrored from outside, and a cube from 0 to 1 shows the whole image on every
+    side, also with `CLIP`.
+  - An object with a negative scale shows the image mirrored, as it shows its shape.
+  - An object's scale stretches the image.
+- **Equal sides:** a 45° face would change side from pixel to pixel. z wins over x, and x over y, unless the other is larger
+  by more than 1/1000.
+- **`FLAT`:** x and y of Vector are u and v. Unlinked, it is the mesh's active UV set (stage 4). Until then the compiler
+  reports an unlinked `FLAT`, and the material draws its own values.
 - **v goes up,** as in Blender: (0, 0) is the image's lower left corner.
-- **Color is straight,** not multiplied by alpha.
+- **Color is straight,** not multiplied by alpha. Filtering and mips work on color times alpha and divide after, so colors
+  hidden under transparent pixels don't show at edges.
+- **`CLIP`** has a margin of a thousandth, because at 4 samples a pixel's centre can lie just outside its face.
 - **A `DATA` image in Color** gives its numbers as they are. Linked to a float, coredcc's cast takes the luminance, which is
   the value itself for a grey image.
+- **Nothing to show:** with no image set, a deleted one, or a file that can't be read, the node gives magenta with alpha 1
+  everywhere, and a warning says which of the three it is.
 
 ### 3. Reading files
-- **`stb_image.h`** is vendored next to `stb_image_write.h`: PNG, JPEG, TGA and BMP. `.hdr` keeps forgedcc's reader.
-- The header is read first. An image above the adapter's largest texture, or above 256 MiB on the GPU with mips, is refused
-  before any pixel is decoded.
-- **Kept by the process,** by full path and color space, with the file's size and time. Each render asks the file system for
-  those two, and reads the file again when one changed.
-- A file that can't be read leaves the last good picture out: the material draws magenta where the image would be, and the
-  render's `warnings` name the image, the path and the reason.
+- **`stb_image.h`** is vendored next to `stb_image_write.h`, with its version recorded: PNG, JPEG and BMP. `.hdr` keeps
+  forgedcc's reader. TGA is left out, since it can't be recognized by its contents.
+- **The file is read once into memory,** at most 256 MiB, and both the header and the pixels come from those bytes. So it
+  can't change between the check and the decoding.
+- **The header is checked first:** each side at most the adapter's largest texture, and at most 400 MiB on the GPU with
+  mips (an 8-bit image of 8192² takes 341). `readHdr` gets a header-only half, as it makes room for the whole image from
+  the header today.
+- **The decoder's memory is capped** through `STBI_MALLOC`, since a small PNG can unpack to gigabytes.
+- **`.hdr` values are limited to 65,504,** the largest half float. Above it they would be infinite.
+- **Kept by the process,** by full path and color space, with the file's size and time. A call to `forgedcc::render` or
+  `renderSheet` looks at each file once, so a sheet's tiles agree. A changed file is read again.
+- **Paths:** made absolute and normalized first, so two spellings share one entry. Network paths (`\\server\…`) are refused:
+  opening a document shouldn't contact a server it names. A JPEG's orientation tag is ignored, and the guide says so.
+- **Only renders that draw the picture read images;** ids and depth alone don't.
 
 ### 4. On the GPU
 - **Formats:** 8-bit `SRGB` is `rgba8unorm-srgb`; 8-bit `LINEAR` and `DATA` are `rgba8unorm`; 16-bit and `.hdr` files are
-  `rgba16float`, with 16-bit `SRGB` decoded on the CPU. So filtering and mips work on linear values.
-- **Mips:** always the full chain, by `MipGenerator`. Filtering between levels, no anisotropy, so both adapters agree.
-- **Group 3:** 4 samplers (repeat or clamp, linear or closest) and 8 textures. With group 0's, that is 16 textures.
-  - The main layout gets the group for every program. A list without images binds a stand-in group.
-  - A network may use at most 8 different images. With more, the material draws its own values, with a warning.
-- **Lists** are keyed by the program and its images, so two materials with the same network text and other images share a
-  program and not a list. Swapping an image compiles nothing.
-- **A texture no render used for 8 renders** is destroyed, as programs are.
+  `rgba16float`, with 16-bit `SRGB` decoded on the CPU. So filtering and mips work on linear values. 16-bit `DATA` keeps
+  about 11 bits.
+- **Mips:** always the full chain. `MipGenerator` learns odd sizes first: up to 3 texels an axis, weighted by their area. Its
+  result for powers of two stays the same.
+- **No anisotropy,** so both adapters agree better. Surfaces seen at a flat angle are blurred.
+- **Group 3:** 4 samplers (repeat or clamp, linear or closest), and 8 textures. With group 0's 8 and the 2 that the pipeline
+  plan keeps free, that needs 18 a stage. Both adapters here give 48. On an adapter with fewer, the group has fewer textures.
+- **Everything on the main layout binds group 3:** the lists in all their passes, and the sky, which binds its groups by hand
+  (`passes/main.cc`). Where nothing reads images it is a stand-in. The casters have a layout of their own.
+- **Lists are keyed by the program and its textures.** `syncLists` matches by program alone today, both to group objects and to
+  take over old bundles, and `checkPrograms` reports once a list. Both change, so a failed program is still one warning.
+- **Each texture has a generation that is never used again,** and the list's signature holds the generations. The renderer is
+  shared by documents and their bundles aren't. Without it, a document could draw an old bundle whose texture another document
+  had aged out or reloaded.
+- **Keeping:** a texture that 8 calls didn't use is destroyed; a sheet is one call. Together, textures that the current call
+  doesn't use may hold 512 MiB, and the oldest go first.
 
 ### 5. The compiler and the extractor
-- `CompiledNetwork` gets `images`: the blocks the text reads, in binding order. Two nodes with one image share a binding.
-- The text says `imageBox(imageTexture2, imageSampler0, ...)`; which image it is isn't in the text.
-- **Derivatives are taken once, at the top of `litAt`,** and the sampling is `SampleGrad`. So no sampling needs uniform
-  control flow, and box mapping has no seams from derivatives at a side's edge.
+- `CompiledNetwork` gets `images`, one for each image node in the view's order. **Each node has its own binding,** also when
+  two name one image; they then share the texture on the GPU.
+  - Which image a node names isn't in the structure hash. With shared bindings, pointing one of two nodes at another image
+    would keep the old text, and draw the wrong picture.
+  - `images` is filled where the values are, so a kept text gets the new images (`updateNetwork`, "Refilled").
+- A network may have as many image nodes as the group has textures, 8 here. With more, the material draws its own values, with
+  a warning.
+- **Derivatives are taken of each node's own Vector, right after it is worked out,** and the sampling is `SampleGrad`. `litAt` is
+  straight-line code, so that is allowed there. Box mapping takes them before it picks a side, so a side's edge has no seam.
 - `RenderShader` gets the images. The extractor looks at each image block every frame, since a changed path or color space
   doesn't change the network.
-- `nodes.slang` gets the projections. `node_reference.cc` gets the same in C++.
+- `nodes.slang` gets the projections, and `node_reference.cc` the same in C++. `kCompilerVersion` goes up.
 
 ### 6. UVs (stage 4)
 - **`render.shader.uvMap`** (UV Map): param `set` (a name, *code*; "" is the active one), output UV (vec3, z is 0).
-- `RenderMesh` gets `uvs`, empty or two floats a vertex, for each set a network asks for. A vertex without a UV gets 0, 0 and
-  the render says how many there were.
-- The vertex buffer is made in the first frame that needs it, as `faces` is. Programs that read UVs have a vertex shader of
-  their own, so the others stay as they are.
-- A complex's UVs are on its coedges. `T(f)` knows each corner's coedge. A curved edge's inner points need the UV between
-  its ends.
+- `RenderMesh` gets `uvs`, two floats a vertex for each set a network asks for. An unset UV is stored as NaN; it becomes 0, 0,
+  and the render says how many there were.
+- The vertex buffer is made in the first frame that needs it, as `faces` is. Programs that read UVs have their own vertex
+  shader, their own `FragmentIn` and entry points (`kTail`, `programs.cc`), and bundles with the extra buffer. The others stay
+  as they are.
+- A complex's UVs are on its coedges, and `FacePoints` has the coedge of each point on a loop. Points inside a sampled surface
+  have none: their UV needs a rule, which stage 4 decides with UberTopo.
 - The cut view must carry UVs to the vertices it makes.
+- **What changes then:** an unlinked `FLAT`, which was a warning, becomes a picture. Nothing else changes its meaning.
+
+## Known limits
+- **Cut faces** are drawn with the material's own values, not its network, so a cut brick wall shows its base color there.
+- **Far from a mesh's own origin** textures get blocky: at 10,000 units a float's step is about 0.001.
+- **Vector linked to a group's unlinked input** is one point, so the image is one color. Noise does the same.
 
 ## Stages
 | Stage | What | Waits for |
 |---|---|---|
-| 1 | The block, the command, the node type (no drawing); reading files, without a GPU | nothing |
-| 2 | Textures, group 3, lists by images; `BOX` and `FLAT` with a linked Vector; warnings | 1 |
+| 1 | The block, the command, the node type (no drawing); reading files, without a GPU; mips for every size | nothing |
+| 2 | Textures, group 3, lists by textures; `BOX`, and `FLAT` with a linked Vector; warnings | 1 |
 | 3 | The guide, a script test, a picture of a brick building, times | 2 |
 | 4 | UVs | a way to make UVs in a document: UberTopo's, or a glTF import |
 
 Stages 1 to 3 are useful alone. Stage 4 is planned here so that the node doesn't change its meaning later.
 
 ## Tests
-- **Kit:** open, undo, save and load; a network with an image keeps the image alive; the kit's source scan still passes.
-- **Reading:** each file type and bit depth against known pixels; grey and palette PNGs; a cut-off file, a file that says it is
-  65535², an empty file, a path that isn't ASCII.
-- **Shading, on WARP and hardware, against `node_reference.cc`:** each projection, extension and interpolation; all six
-  sides with an image whose corners differ; a turned, scaled and mirrored object; blend 0, 0.5 and 1.
-- **Color:** a sRGB image of one value gives the radiance of the same linear `baseColor`; a `DATA` image isn't converted.
-- **Mips:** a fine checker seen from far away is its linear mean.
-- **Keeping:** swapping images compiles nothing; an unchanged frame uploads nothing and encodes nothing; a changed file is read
-  again; a missing one is magenta with a warning.
-- **Unchanged:** the 62 dump files are byte for byte the same. Frame times with no image in the scene stay the same.
+- **Kit:** open, undo, save and load; a network with an image keeps it alive; a purge keeps an opened image nothing uses; the
+  source scan also refuses file access and `stb` in the kit.
+- **Reading:** each file type and bit depth against known pixels; grey and palette PNGs; a path that isn't ASCII; two spellings
+  of one path. Refused, with bounded memory: a cut-off file, an empty one, a PNG and a `.hdr` whose header says 65535², a small
+  PNG that unpacks to gigabytes, a network path.
+- **Mips:** an image half black and half white, at 1000×667 and 1023×1, has 0.5 at its last level. A checker wouldn't show the
+  fault.
+- **Shading, on WARP and hardware, against `node_reference.cc`,** at exact texel centres and whole levels, else with a stated
+  tolerance, since WebGPU leaves the filter's exact weights open:
+  - each projection, extension and interpolation, and blend 0, 0.5 and 1;
+  - all six sides of a cube from 0 to 1 with an image whose corners differ, with `CLIP`;
+  - turned, unevenly scaled, and mirrored (the image mirrored too); a 45° wedge, turned;
+  - world Position and Normal across two objects; `CLIP` at 4 samples, where no dark line may show at the silhouette.
+- **Color:** a sRGB image of one value gives the radiance of the same linear `baseColor`; a `DATA` image isn't converted; a `.hdr`
+  above 65,504 gives no infinity; a hidden color under transparent pixels doesn't reach an edge.
+- **Two nodes on one image, then one of them pointed at another:** the pixels are right, and nothing compiles.
+- **Two documents on one renderer:** a texture aged out, or a file changed, by the second; the first then draws correctly,
+  without a GPU error.
+- **Keeping:** an unchanged frame uploads and encodes nothing; a changed file is read again; each of the three kinds of missing
+  image is magenta with its warning; a failed program with 10 image sets gives one warning.
+- **Unchanged:** the dump's files are byte for byte what they were, written again just before the work starts. Frame times
+  without images stay the same.
 
-## Claims this plan depends on
-1. A pointer param on a node type of kind `render.shader` keeps its block alive, saves and loads, and can be set by a script.
-2. A change of which image a param names is seen by `updateNetwork`, without a compile.
-3. A change inside an image block doesn't reach the network, so the extractor must look itself.
-4. Group 3 is free in the main pass, and 16 textures a stage are enough on every adapter, with none missing from the count.
-5. A bind group that some programs don't read costs nothing that can be measured, and changes no pixel.
-6. `SampleGrad` compiles through Slang to WGSL that Dawn accepts in generated programs.
-7. The normal in the mesh's own frame can be had in the fragment shader from `ObjectData`.
-8. `FragmentIn::local` is the mesh's own position in every case, cut meshes too.
-9. `MipGenerator` works for `rgba8unorm-srgb` and for sizes that aren't powers of two.
-10. `stb_image.h` builds without exceptions, and is safe enough on damaged files after the size check.
+## Claims still open
+Reading couldn't settle these. Stage 2 starts by trying 1 and 2.
+1. `SampleGrad` and derivatives compile through Slang to WGSL that Dawn accepts in generated programs.
+2. A fourth bind group changes no pixel and no time that can be measured in scenes without images.
+3. The cap on `stb_image`'s memory makes it fail cleanly on every damaged file in the tests.
 
 ## Questions for the owner
 1. **Images stay files beside the document.** Recommended. Packing them needs the project file around the library, which
@@ -146,3 +205,28 @@ Stages 1 to 3 are useful alone. Stage 4 is planned here so that the node doesn't
    Recommended.
 4. **`imageFolder` is a setting of the render,** since a document doesn't know its own folder. Without it, relative paths are
    refused with a warning.
+
+## Pressure test
+A fresh agent read draft 1 (`ae67651`) against the code, 2026-12-20. It built nothing; one small script checked the mips.
+
+| Claim of draft 1 | Result |
+|---|---|
+| A pointer param keeps its block alive and can be set | Survived; an opened image that isn't linked isn't kept |
+| `updateNetwork` sees another image without a compile | **Broke:** it does, but with shared bindings the kept text is wrong |
+| A change inside the image doesn't reach the network | Survived |
+| Group 3 is free and 16 textures are enough | **Half broke:** the group is free; 16 leaves none of the 2 to keep free |
+| An unread group changes nothing | Open; the sky would have failed without it |
+| `SampleGrad` works through Slang and Dawn | Open |
+| The mesh's own normal from `ObjectData` | Survived, also turned, mirrored and unevenly scaled |
+| `local` is the mesh's own position, cut meshes too | Survived |
+| `MipGenerator` for sRGB and any size | **Broke** for sizes that aren't powers of two: the last level of a half black, half white image of 1000 is 0.02 |
+| `stb_image` is safe after a size check | **Doubtful:** the header doesn't limit what it unpacks |
+
+**What changed:**
+- A binding for each node; generations for textures; lists matched by their textures; group 3 bound for the sky too.
+- Mips for every size; derivatives of each node's own Vector, where draft 1 took them before Vector existed.
+- The table of sides, the rule for equal sides, the Normal input, the margin of `CLIP`.
+- Reading from one buffer with capped memory, the `.hdr` limit, network paths, one look at each file a call, a memory limit for
+  everything kept.
+- What is drawn with no image, the default color space, the block kept after it is opened, and the known limits.
+- Tests that would have missed their fault: the mips, the swap, and a single document.
