@@ -265,6 +265,11 @@ Bounds3d RenderWorld::bounds() const
   return all;
 }
 
+Bounds3d RenderWorld::sceneBounds() const
+{
+  return whole.empty() ? bounds() : whole;
+}
+
 Bounds3d worldBounds(const Bounds3f &local, const Mat4d &world)
 {
   if (local.empty()) {

@@ -260,6 +260,33 @@ void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extracto
   r->facePathList = static_cast<litestl::util::Vector<litestl::util::string> &&>(paths);
 }
 
+/* What the result says about the cut: the areas, the overlaps and the warnings. The world is whole again. */
+void describeCut(coredcc::Context &ctx, const RenderState &st, bool marked, RenderResult *r)
+{
+  const render::cut::CutResult &cut = st.cut.result;
+  auto object = [&](int place) { return st.extractor.objectOf(st.world.objects[place].id); };
+  char area[40];
+  for (int i = 0; i < int(cut.objects.size()); i++) {
+    if (cut.objects[i].state == render::cut::CutState::Cut) {
+      snprintf(area, sizeof(area), "%.6g ", cut.objects[i].area);
+      r->cutAreaList.append(string(area) + objectText(ctx, object(i)));
+    }
+  }
+  for (const render::cut::Overlap &l : cut.overlaps) {
+    snprintf(area, sizeof(area), "%.6g ", l.area);
+    r->overlapList.append(string(area) + objectText(ctx, object(l.first)) + " and " +
+                          objectText(ctx, object(l.second)));
+  }
+  const coredcc::Library &lib = *ctx.library();
+  auto name = [&](int place) {
+    const coredcc::BlockHandle h = object(place);
+    return lib.get(h) ? string(lib.get(h)->name().c_str()) : string();
+  };
+  for (const string &w : cutWarnings(cut, st.cut.plane, st.world.bounds(), marked, name)) {
+    r->warningList.append(w);
+  }
+}
+
 Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out, RenderResult *r)
 {
   namespace o = render::output;
@@ -412,9 +439,19 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     r.warningList.append(string("environmentShadows does nothing in a single frame. Set accumulate to 64 or more to see "
                                 "shadows from the environment."));
   }
+  if (settings.cut.on) {
+    const auto cutting = std::chrono::steady_clock::now();
+    r.status = st->cut.apply(settings.cut, &st->world);
+    r.cutMs = millisecondsSince(cutting);
+    if (!r.status.ok()) {
+      return false;
+    }
+  }
   const auto drawn = std::chrono::steady_clock::now();
   r.status = p->renderer->render(*st->cache, st->world, fs, &out);
   r.renderMs = millisecondsSince(drawn);
+  /* Before anything else reads the world: the camera's target comes from the whole scene. */
+  st->cut.restore(&st->world);
   for (const string &problem : out.problems) {
     r.warningList.append(problem);
   }
@@ -432,7 +469,13 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   r.width = settings.width;
   r.height = settings.height;
   const render::FrameCounts &c = out.counts;
-  r.objectsDrawn = int32_t(c.objectsDrawn);
+  int faces = 0;
+  if (settings.cut.on) {
+    r.cutPixels = takeCutBits(&out, &faces);
+    describeCut(ctx, *st, settings.backFaces == string("marked"), &r);
+  }
+  /* A cut object once, without its faces. With lists left out this can count too few, never below 0. */
+  r.objectsDrawn = std::max(int32_t(c.objectsDrawn) - int32_t(faces), 0);
   r.objectsWritten = int32_t(c.objectsWritten);
   r.meshesUploaded = int32_t(c.meshesUploaded);
   r.bytesUploaded = double(c.bytesUploaded);
@@ -526,6 +569,7 @@ void addRenderBindings(litestl::binding::BindingManager *mgr)
   mgr->add(litestl::binding::Bind<RenderOutlineSettings>());
   mgr->add(litestl::binding::Bind<RenderCavitySettings>());
   mgr->add(litestl::binding::Bind<RenderSharpenSettings>());
+  mgr->add(litestl::binding::Bind<RenderCutSettings>());
   mgr->add(litestl::binding::Bind<RenderSettings>());
   mgr->add(litestl::binding::Bind<RenderResult>());
   mgr->add(litestl::binding::Bind<RenderDifference>());

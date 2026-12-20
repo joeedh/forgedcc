@@ -62,6 +62,27 @@ void place(const gpu::Readback &tile, int col, int row, int cols, int rows, gpu:
   }
 }
 
+/* A result's cut pixels as a readback, for place(). */
+gpu::Readback cutOf(RenderResult &&r)
+{
+  gpu::Readback b;
+  b.width = uint32_t(r.width);
+  b.height = uint32_t(r.height);
+  b.bytesPerTexel = 1;
+  b.data = static_cast<Vector<uint8_t> &&>(r.cutPixels);
+  return b;
+}
+
+bool has(const Vector<string> &lines, const string &line)
+{
+  for (const string &l : lines) {
+    if (l == line) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* Adds @p tile's faces to @p sheet's table, which is sorted by key; a key in both names one face. */
 void mergeFaces(const RenderResult &tile, RenderResult *sheet)
 {
@@ -106,6 +127,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
   const int cols = n <= 3 ? n : int(std::ceil(std::sqrt(double(n))));
   const int rows = (n + cols - 1) / cols;
   render::FrameOutputs all;
+  gpu::Readback cut;
   for (int i = 0; i < n; i++) {
     RenderSettings one = settings;
     one.view = names[i];
@@ -126,6 +148,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     {
       place(*from, col, row, cols, rows, to);
     }
+    place(cutOf(static_cast<RenderResult &&>(r)), col, row, cols, rows, &cut);
     all.hdrScale = out.hdrScale; /* the same in every tile: they differ in their cameras only */
     RenderResult::Tile t;
     t.view = names[i];
@@ -159,8 +182,12 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
       sheet.renderMs += r.renderMs;
       sheet.totalMs += r.totalMs;
       sheet.compileMs += r.compileMs;
+      sheet.cutMs += r.cutMs;
       for (const string &w : r.warningList) {
-        sheet.warningList.append(w);
+        /* Every tile has the same cut, so it would say the same again. */
+        if (!settings.cut.on || !has(sheet.warningList, w)) {
+          sheet.warningList.append(w);
+        }
       }
       mergeFaces(r, &sheet);
     }
@@ -179,6 +206,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
   sheet.hasCamera = false;
   sheet.width = settings.width * cols;
   sheet.height = settings.height * rows;
+  sheet.cutPixels = static_cast<Vector<uint8_t> &&>(cut.data);
   finishRender(settings, all, &sheet);
   return sheet;
 }

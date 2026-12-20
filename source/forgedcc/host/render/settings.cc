@@ -1,11 +1,13 @@
 /* forgedcc::render's settings (host/render/settings.h): their check and their binding. */
 #include "forgedcc/host/render/settings.h"
 
+#include "forgedcc/host/render/cut.h"
 #include "forgedcc/render/renderer.h"
 #include "forgedcc/render/view.h"
 
 #include "litestl/util/alloc.h"
 
+#include <cmath>
 #include <cstdio>
 
 namespace forgedcc {
@@ -71,6 +73,7 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   if (!(s.backFaces == string("hidden") || s.backFaces == string("marked"))) {
     return Status::error(StatusCode::InvalidArgument, "backFaces must be \"hidden\" or \"marked\".");
   }
+  CDCC_TRY(checkCut(s.cut));
   fs->width = uint32_t(s.width);
   fs->height = uint32_t(s.height);
   fs->exposure = float(s.exposure);
@@ -114,7 +117,7 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->outputs.backMask = fs->backFaces;
   fs->outputs.face = s.faces || s.faceColorsPath.size() > 0;
   fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0 ||
-                   fs->outputs.face;
+                   fs->outputs.face || s.cut.on;
   return Status();
 }
 
@@ -168,6 +171,47 @@ Status RenderSettings::useCameraOf(const RenderResult &r)
   exactTarget = target;
   exactUp = up;
   return Status();
+}
+
+Status RenderSettings::cutAt(const string &side, double at)
+{
+  render::NamedView view;
+  if (!render::namedView(side.c_str(), &view) || view == render::NamedView::Iso) {
+    return Status::error(StatusCode::InvalidArgument,
+                         (string("cutAt's side is \"") + side +
+                          "\": it must be front, back, left, right, top or bottom. For another plane, set cut.point and "
+                          "cut.normal.")
+                             .c_str());
+  }
+  if (!std::isfinite(at)) {
+    return Status::error(StatusCode::InvalidArgument,
+                         "cutAt's place isn't a finite number: give where the plane crosses the axis, in scene units.");
+  }
+  litestl::math::double3 up;
+  render::namedViewAxes(view, &cut.normal, &up);
+  for (int i = 0; i < 3; i++) {
+    cut.point[i] = cut.normal[i] != 0.0 ? at : 0.0;
+  }
+  cut.on = true;
+  return Status();
+}
+
+const lbt::Struct<RenderCutSettings> *RenderCutSettings::defineBindings()
+{
+  static lbt::Struct<RenderCutSettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderCutSettings>("forgedcc::RenderCutSettings", sizeof(RenderCutSettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, on);
+    BIND_STRUCT_MEMBER(st, point);
+    BIND_STRUCT_MEMBER(st, normal);
+    BIND_STRUCT_MEMBER(st, colorFrom);
+    BIND_STRUCT_MEMBER(st, color);
+    BIND_STRUCT_MEMBER(st, overlapColor);
+  }
+  return st;
 }
 
 const lbt::Struct<RenderAoSettings> *RenderAoSettings::defineBindings()
@@ -246,6 +290,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, frameOn);
     BIND_STRUCT_MEMBER(st, backFaces);
     BIND_STRUCT_MEMBER(st, ao);
+    BIND_STRUCT_MEMBER(st, cut);
     BIND_STRUCT_MEMBER(st, environmentShadows);
     BIND_STRUCT_MEMBER(st, outline);
     BIND_STRUCT_MEMBER(st, cavity);
@@ -290,6 +335,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, faceColorsPath);
     BIND_STRUCT_METHOD(st, lookFrom, MARGS("ex", "ey", "ez", "tx", "ty", "tz"));
     BIND_STRUCT_METHOD(st, useCameraOf, MARGS("r"));
+    BIND_STRUCT_METHOD(st, cutAt, MARGS("side", "at"));
     BIND_STRUCT_METHOD(st, hide, MARGS("object"));
     BIND_STRUCT_METHOD(st, isolate, MARGS("object"));
     BIND_STRUCT_METHOD(st, showAll, MARGS());

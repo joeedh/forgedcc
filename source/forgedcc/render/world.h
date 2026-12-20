@@ -272,6 +272,9 @@ struct RenderWorld {
   RenderShading shading;
   /** The materials' programs, each referred to by RenderMaterial::shader. */
   litestl::util::Vector<RenderShader> shaders;
+  /** The scene's bounds when only a part of it is in the world (the cut view), so that what is sized by them stays as
+   * the part changes; else empty. */
+  Bounds3d whole;
 
   const RenderMesh *findMesh(uint64_t id) const;
   /**
@@ -281,6 +284,8 @@ struct RenderWorld {
   coredcc::Status validate() const;
   /** The union of the visible objects' world bounds; empty when there are none. */
   Bounds3d bounds() const;
+  /** `whole`, or bounds() without it. */
+  Bounds3d sceneBounds() const;
 };
 
 /** @p local through @p world: the smallest box holding the transformed box (exact, by Arvo's method). */
