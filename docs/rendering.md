@@ -303,6 +303,7 @@ face where they are cut. The document doesn't change.
   picture's size, to make it quicker." comes when the samples take over 10 s. The limit is provisional. The first call of
   a kind can take longer than it says: the graphics driver compiles shaders at their first draw, which isn't counted, as
   fewer samples wouldn't shorten it.
+  With 2 or 3 samples it never comes, as with a single frame: too few to tell drawing from that compiling.
 - **Memory:** the sums take 32 bytes a pixel, 40 with outlines or cavity, and the multisampled targets (48 bytes a
   pixel) are not made. The default frame's targets take 48 bytes a pixel accumulated, against 68 for a single frame.
 
