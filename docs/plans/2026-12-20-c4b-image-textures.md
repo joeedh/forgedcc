@@ -231,6 +231,46 @@ Answered on 2026-12-20: yes to all four.
 - **Not done here:** the limit on what all kept images take together, and letting go of unused ones. They come with the
   textures in stage 2.
 
+### Stage 2 (2026-12-20, branch `image-textures-2`)
+- **The node is drawn.** Box with its six sides and its blend, and Flat with a linked Vector. Each node takes the
+  derivatives of its own Vector and reads with `SampleGrad`.
+- **The open claims:**
+  - Claim 1 holds: Slang's `ddx`, `ddy` and `SampleGrad` in a generated program compile to WGSL that Dawn accepts.
+  - Claim 2 holds for pixels: the dump's 62 files are the same as stage 1's on WARP and on the hardware adapter. Times are level too. The best of 4 runs
+    of an unchanged frame, master against this branch, alternated with nothing else running: 400 boxes on hardware
+    18.6 to 24.5 ms against 18.6 to 20.1 ms, and 100 boxes on WARP 37.96 to 38.54 ms against 37.89 to 38.40 ms. The
+    cold frame's render is the same.
+- **Where the files are read:** `images/world_images.h` fills each shader's images for a picture, once a call, through the
+  process's `ImageFiles`. The host calls it, and so do the tests. The renderer's `ImageTextures` (`image_textures.h`) makes
+  the textures, keeps them, and makes each list's group 3.
+- **Two flags a node, in the values:** whether the pixels are there (else magenta) and whether the color is multiplied by
+  alpha. The compiler leaves room for them and the loader sets them, so a file that can't be read, or one that gains
+  transparency, changes no program.
+- **Changed from the plan:**
+  - Group 3 always has 8 textures. WebGPU's least `maxSampledTexturesPerShaderStage` is 16, and group 0 takes 8, so no
+    adapter has fewer.
+  - A node without an image is magenta in its program's text, with a note, and reads no texture. Whether a node has an
+    image is in the structure key, so this costs nothing. A deleted image is magenta with a warning.
+  - The blend's weights are this plan's own: a side counts once its part of the normal passes (1 − blend) of the largest,
+    and the weights are then made to sum to 1. At 0 it is the rule of equal sides.
+  - `renderer.h` was at the size limit, so the frame's settings and outputs moved to `frame_settings.h`.
+- **A known cost:** a render without the picture reads no image, so its lists have magenta, which only the main pass would
+  show. Going between renders with and without the picture therefore makes the lists and their bundles again.
+- **Tests:** `nodes_image*` on WARP and hardware, against `node_reference.cc`:
+  - each extension and interpolation on Box, then Flat, Data and Alpha;
+  - the six sides of a cube from 0 to 1 with Clip, turned up in turn, turned 30° about z, and mirrored;
+  - blend 0, 0.5 and 1 with a slanted Normal;
+  - no image, and a missing file that is read once it is there;
+  - colors hidden under transparent pixels, judged where alpha is at least 0.25 (below that, dividing by alpha magnifies the
+    filter's rounding);
+  - two nodes on one image, one pointed at another (refilled, nothing compiled), an unchanged frame (nothing uploaded or
+    encoded), a changed file, and a document drawing after other calls let go of its textures;
+  - `network_kept`: nine nodes with an image are refused and eight are drawn.
+- **Checks:** the full suite passed with clang (862 of 862); with MSVC the build has no warnings and the network and
+  extractor tests pass; the dump's 62 files are the same as stage 1's on WARP and hardware.
+- **Not tested yet,** for stage 3: Clip at 4 samples along a silhouette, a failed program with several image sets giving
+  one warning (written, not tested), and 16-bit and `.hdr` images through the shader.
+
 ## Pressure test
 A fresh agent read draft 1 (`ae67651`) against the code, 2026-12-20. It built nothing; one small script checked the mips.
 

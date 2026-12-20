@@ -75,7 +75,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `arrange.h` crossing segments split and triangulated into cells, `blocks.h` the parts they form, `cells.h` which objects fill a cell, `key_table.h` a flat hash that numbers keys.
   `RenderMesh::spaces` (UberTopo's regions, marked solid or empty) leaves rooms open: `cells.h`, `test_cut_spaces.cc`, and `cut_view/test_cut_rooms.cc` from a document.
   `tests/render/cut/`: its tests (`ctest -R render_cut`), against exact areas, solid angles and what a CSG tree says; `times.cc`, `forgedcc_cut_times`, its times, run by hand.
-  `render/images/`: image files as a texture's pixels, without a GPU (C4b: `decode.h`, `files.h` with the process's files, `stb_decode.h`), tested by `tests/render/images/`;
+  `render/images/`: image files as a texture's pixels, without a GPU (C4b: `decode.h`, `files.h` with the process's files, `stb_decode.h`, `world_images.h` a world's images read for a picture), tested by `tests/render/images/`;
+  `render/image_textures.h` their textures on the GPU and bind group 3, `render/frame_settings.h` a frame's settings and outputs (out of `renderer.h`); the Image Texture node's tests are `nodes_image*` in `tests/render/test_nodes.cc`;
   `render/output/`: the output files (PNG and `.hdr` through `third_party/stb`, PFM, raw ids).
 - `source/forgedcc/host/render_api.h`: `forgedcc::render`, `forgedcc::renderSheet` and `forgedcc::compareRenders` for scripts (`docs/rendering.md`), which includes
   `host/render/`: `settings.h` (with `useCameraOf`, `hide`, `isolate`), `result.h` (pixels, ids and their colors, positions, the camera

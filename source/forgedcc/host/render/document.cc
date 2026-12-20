@@ -61,9 +61,12 @@ struct ProcessRenderer {
   int logSeen = 0;
 };
 
+/* Made by processRenderer(), and only there, so that the first render's start time counts its making. */
+ProcessRenderer *theRenderer = nullptr;
+
 ProcessRenderer *processRenderer()
 {
-  static ProcessRenderer *p = nullptr;
+  ProcessRenderer *&p = theRenderer;
   if (p != nullptr) {
     return p;
   }
@@ -351,7 +354,10 @@ void destroyRenderState(RenderState *state)
 
 void beginRenderCall()
 {
-  ProcessRenderer *p = processRenderer();
+  ProcessRenderer *p = theRenderer; /* none yet: nothing is kept */
+  if (p == nullptr) {
+    return;
+  }
   p->files.beginCall();
   if (p->started.ok()) {
     p->renderer->imageTextures().beginCall();
