@@ -303,6 +303,42 @@ void testOwnConstant(Renderer &r)
          againstFixed, againstPlain, plain.counts.programsFailed + viaFull.counts.programsFailed);
   CHECK(plain.counts.programsFailed == 0 && viaFull.counts.programsFailed == 0);
   CHECK(againstFixed == 0 && againstPlain == 0);
+
+  /* With shadows from the environment (stage 7), whose constant has the last id, and a soft light, whose frames use the
+   * second entry point. Also a program that never calls litBy, so its own code doesn't read that constant. */
+  std::string bare = fixedProgram(1).c_str();
+  const std::string from = "    return litBy(s, reachingAt(i, version), version);";
+  bare.replace(bare.find(from), from.size(), "    Lit l = noLight();\n    l.color = s.baseColor;\n    return l;");
+  for (bool soft : {false, true}) {
+    RenderWorld sky = makeScene(), own = makeScene(), flat = makeScene();
+    useProgram(own, 2, ownConstantProgram(1));
+    useProgram(flat, 2, litestl::util::string(bare.c_str()));
+    for (RenderWorld *each : {&sky, &own, &flat}) {
+      if (soft) {
+        PointLight ball;
+        ball.position = double3(1.5, -1.5, 2.5);
+        ball.shape = LightShape::Sphere;
+        ball.radius = 0.3f;
+        ball.intensity = 6.0f;
+        ball.shadowed = true;
+        each->lights.points.append(ball);
+      }
+    }
+    FrameSettings s = settings();
+    s.accumulate = 4;
+    s.environmentShadows = true;
+    RenderCache c(r.device()), d(r.device()), e(r.device());
+    FrameOutputs viaSky, viaOwn, viaFlat;
+    if (!checkOk(r.render(c, sky, s, &viaSky), "the fixed material") || !checkOk(r.render(d, own, s, &viaOwn), "own") ||
+        !checkOk(r.render(e, flat, s, &viaFlat), "a program without litBy")) {
+      return;
+    }
+    const int apart = maxDiff(viaSky.display, viaOwn.display);
+    printf("with shadows from the environment%s: own constant %d from the fixed material; %u and %u failed\n",
+           soft ? " and a soft light" : "", apart, viaOwn.counts.programsFailed, viaFlat.counts.programsFailed);
+    CHECK(viaOwn.counts.programsFailed == 0 && viaFlat.counts.programsFailed == 0);
+    CHECK(soft || apart == 0);
+  }
 }
 
 } // namespace

@@ -84,7 +84,8 @@ public static const int kSized = 2;
 public static const int kSeparate = 3;
 [vk::constant_id(0)] public const int kProgramVersion = 0;
 // 1 in an accumulated frame with shadows from the environment (stage 7), whatever the version. Set the same way.
-[vk::constant_id(1)] public const int kEnvironmentShadows = 0;
+// Its id is the last that WebGPU allows, so that a material's program can have constants of its own from 1 up.
+[vk::constant_id(65535)] public const int kEnvironmentShadows = 0;
 
 // What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, whether the
 // sample's direction into the environment is open (1 without kEnvironmentShadows), and each point light's visibility
