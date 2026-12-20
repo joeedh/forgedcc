@@ -4,6 +4,8 @@
  *   forgedcc_cut_tests box|clip|cells|inside|open|junctions|placed|kept|errors */
 #include "cut_cases.h"
 
+#include "forgedcc/render/cut/arrange.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -458,6 +460,12 @@ void errors()
   s.world.objects[0].world = Mat4d::scaling({1, 1, 0});
   CHECK(cut.cut(s.world, kMiddle, &r).ok() && r.objects[0].state == CutState::Whole);
   CHECK(cut.cut(s.world, planeAt({0, 0, -1}, {0, 0, 1}), &r).ok() && r.objects[0].state == CutState::LeftOut);
+  /* Two segments that cross need a round of splitting. Without one, the answer is that it can't be done. */
+  namespace fc = forgedcc::render::cut;
+  const fc::Piece pieces[] = {{double2(0, 0), double2(1, 1)}, {double2(0, 1), double2(1, 0)}};
+  CHECK(!fc::arrange(pieces, 0).ok);
+  const fc::Arrangement split = fc::arrange(pieces);
+  CHECK(split.ok && split.rounds == 1 && split.crossings == 1 && split.walls.size() == 4);
   /* An empty mesh, and an empty world. */
   Scene e;
   e.add(RenderMesh());
