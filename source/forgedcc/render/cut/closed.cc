@@ -157,8 +157,7 @@ private:
 WallSpaces spacesOf(const RenderMesh &mesh, uint32_t vertex)
 {
   auto code = [&](uint32_t space) {
-    const SpaceMark m = mesh.spaces.data()[space];
-    return m == SpaceMark::Empty ? -1 : int(space * 2 + (m == SpaceMark::Unknown ? 1 : 0));
+    return space == 0 ? -1 : int(space * 4 + uint32_t(mesh.spaces.data()[space]));
   };
   const WallSpaces w{code(mesh.sides.data()[vertex * 2]), code(mesh.sides.data()[vertex * 2 + 1])};
   return w.behind == w.front ? WallSpaces() : w;
@@ -223,8 +222,7 @@ ClosedMesh closedPart(const RenderMesh &mesh, double tolerance)
   }
   KeyTable<2> seen(mesh.triangleCount());
   Vector<uint32_t> triangles;
-  Vector<WallSpaces> spaces;
-  Vector<ClosedMesh::Repeated> repeats;
+  Vector<ClosedMesh::Wall> walls;
   r.marked = mesh.spaces.size() > 0;
   triangles.ensure_capacity(mesh.indices.size());
   for (uint32_t t = 0; t < mesh.triangleCount(); t++) {
@@ -242,68 +240,51 @@ ClosedMesh closedPart(const RenderMesh &mesh, double tolerance)
     if (kept != before) {
       r.repeated++;
       if (w.any()) {
-        repeats.append({kept, sameWay(triangles.data() + size_t(kept) * 3, v) ? w : w.turned()});
+        walls.append({kept, sameWay(triangles.data() + size_t(kept) * 3, v) ? w : w.turned()});
       }
       continue;
     }
     for (uint32_t x : v) {
       triangles.append(x);
     }
-    if (r.marked) {
-      spaces.append(w);
+    if (w.any()) {
+      walls.append({kept, w});
     }
   }
-  std::stable_sort(repeats.begin(), repeats.end(),
-                   [](const auto &a, const auto &b) { return a.triangle < b.triangle; });
-  /* Moves the spaces along when triangle t becomes the triangles from first[t] to first[t + 1]. */
-  auto carry = [&](const Vector<uint32_t> &first) {
-    Vector<WallSpaces> of;
-    Vector<ClosedMesh::Repeated> again;
-    int next = 0;
-    for (uint32_t t = 0; t < uint32_t(spaces.size()); t++) {
-      int end = next;
-      while (end < int(repeats.size()) && repeats[end].triangle == t) {
-        end++;
-      }
-      for (uint32_t p = first.data()[t]; p < first.data()[t + 1]; p++) {
-        of.append(spaces.data()[t]);
-        for (int i = next; i < end; i++) {
-          again.append({p, repeats[i].spaces});
-        }
-      }
-      next = end;
-    }
-    spaces = static_cast<Vector<WallSpaces> &&>(of);
-    repeats = static_cast<Vector<ClosedMesh::Repeated> &&>(again);
-  };
+  std::stable_sort(walls.begin(), walls.end(), [](const auto &a, const auto &b) { return a.triangle < b.triangle; });
   Edges edges(triangles);
   JunctionSplitter splitter(r.points, edges, tolerance);
   if (splitter.any()) {
-    Vector<uint32_t> pieces, first;
-    first.append(0);
+    Vector<uint32_t> pieces;
+    Vector<ClosedMesh::Wall> wallPieces;
+    int wall = 0;
     for (uint32_t t = 0; t < uint32_t(triangles.size() / 3); t++) {
+      const uint32_t before = uint32_t(pieces.size() / 3);
       r.splits += splitter.split(t, triangles.data() + t * 3, &pieces);
-      first.append(uint32_t(pieces.size() / 3));
+      for (; wall < int(walls.size()) && walls[wall].triangle == t; wall++) {
+        for (uint32_t p = before; p < uint32_t(pieces.size() / 3); p++) {
+          wallPieces.append({p, walls[wall].spaces});
+        }
+      }
     }
     if (r.splits > 0) {
-      carry(first);
+      walls = static_cast<Vector<ClosedMesh::Wall> &&>(wallPieces);
+      std::stable_sort(walls.begin(), walls.end(), [](const auto &a, const auto &b) { return a.triangle < b.triangle; });
       triangles = static_cast<Vector<uint32_t> &&>(pieces);
       edges = Edges(triangles);
     }
   }
   const Vector<uint8_t> stays = peel(edges, uint32_t(triangles.size() / 3));
-  for (uint32_t i = 0; i < uint32_t(triangles.size()); i++) {
-    (stays.data()[i / 3] ? r.triangles : r.open).append(triangles.data()[i]);
-  }
-  if (r.marked) {
-    Vector<uint32_t> first;
-    first.append(0);
-    for (uint32_t t = 0; t < uint32_t(stays.size()); t++) {
-      first.append(first.last() + stays.data()[t]);
+  int wall = 0;
+  for (uint32_t t = 0; t < uint32_t(stays.size()); t++) {
+    const bool stay = stays.data()[t] != 0;
+    Vector<uint32_t> &to = stay ? r.triangles : r.open;
+    for (; wall < int(walls.size()) && walls[wall].triangle == t; wall++) {
+      (stay ? r.walls : r.openWalls).append({uint32_t(to.size() / 3), walls[wall].spaces});
     }
-    carry(first);
-    r.spaces = static_cast<Vector<WallSpaces> &&>(spaces);
-    r.repeats = static_cast<Vector<ClosedMesh::Repeated> &&>(repeats);
+    for (int i = 0; i < 3; i++) {
+      to.append(triangles.data()[t * 3 + uint32_t(i)]);
+    }
   }
   return r;
 }

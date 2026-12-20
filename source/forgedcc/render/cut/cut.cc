@@ -152,13 +152,15 @@ int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, con
     c.source = sourceOf(mesh);
     const Source &s = sources_[c.source];
     RenderMesh face;
-    bool emptied = false;
+    FillNotes notes;
     if (!flat) { /* a flattened object has no inside */
       c.section = traceSection(s.closed, local, s.tolerance);
-      c.crossing = !fillSection(c.section, s.closed, local, &face, &emptied);
+      c.crossing = !fillSection(c.section, s.closed, local, &face, &notes);
     }
     const bool filled = face.indices.size() > 0;
-    c.open = c.section.openRing || (c.section.cutsOpen && !c.crossing && !filled && !emptied);
+    c.open = c.section.openRing ||
+             (!c.crossing && !filled && ((c.section.cutsOpen && !notes.emptied) || notes.lost));
+    c.wallLost = notes.lost && !c.open;
     if (filled) {
       c.face = keep(static_cast<RenderMesh &&>(face), world, out);
     }
@@ -232,6 +234,8 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
     r.mesh = c.mesh;
     r.face = c.face;
     r.open = c.open;
+    r.wallLost = c.wallLost;
+    r.spacesLost = mesh.spacesLost;
     r.crossing = c.crossing;
     if (c.face != 0) {
       r.area = worldArea(*kept(c.face), o.world, plane.normal);

@@ -80,12 +80,14 @@ struct RenderMesh {
   litestl::util::Vector<float> faces;
   /**
    * Both empty, or which space is behind and in front of each vertex's face (two numbers a vertex), and by number what
-   * is known of each space. A space is a closed part of the mesh's surroundings, as UberTopo's regions. Front is where
-   * the face's normal points to. A triangle's three vertices agree. Only the cut view reads them
+   * is known of each space. A space is a closed part of the mesh's surroundings, as UberTopo's regions; 0 is the outside.
+   * Front is where the face's normal points to. A triangle's three vertices agree. Only the cut view reads them
    * (docs/plans/2026-12-20-cut-view-open-rooms.md).
    */
   litestl::util::Vector<uint32_t> sides;
   litestl::util::Vector<SpaceMark> spaces;
+  /** Something is known of its spaces, but not which ones they are now: `spaces` is empty. */
+  bool spacesLost = false;
   /** Of `positions`, in the mesh's frame: computeBounds() sets it. */
   Bounds3f bounds;
   /** What changed since the last version, in vertices and in indices. Both empty means all of it. */

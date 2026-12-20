@@ -18,13 +18,13 @@ struct Segment {
   /** The triangle's, not unit length. */
   double3 normal;
   WallSpaces spaces = {};
-  /** Piece::repeated. */
-  bool repeated = false;
+  /** Piece::spacesOnly. */
+  bool spacesOnly = false;
 };
 
 struct Section {
   litestl::util::Vector<Segment> segments;
-  /** Whether the plane also cuts triangles that were peeled off as open. */
+  /** Whether the plane also cuts triangles that were peeled off as open and aren't known to be between two spaces. */
   bool cutsOpen = false;
   /** Whether those make a ring by themselves: a box without its lid, cut below the rim. */
   bool openRing = false;
@@ -50,13 +50,19 @@ private:
   litestl::util::Vector<uint32_t> vertexOf_;
 };
 
+struct FillNotes {
+  /** Nothing is filled, but only because of what is known of the mesh's spaces. */
+  bool emptied = false;
+  /** A space isn't closed along the section (CellOwners::lost). */
+  bool lost = false;
+};
+
 /**
  * The cut face in @p out, empty when nothing is filled: its corners have the bits of the section's, and it faces where
  * the plane's normal points to, in the mesh's frame: the renderer turns the triangles of a mirrored object itself.
- * False when segments still crossed after the last round. @p emptied, if given: whether nothing is filled only because
- * of what is known of the mesh's spaces.
+ * False when segments still crossed after the last round.
  */
 bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, RenderMesh *out,
-                 bool *emptied = nullptr);
+                 FillNotes *notes = nullptr);
 
 } // namespace forgedcc::render::cut

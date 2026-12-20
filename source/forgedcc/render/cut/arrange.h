@@ -31,11 +31,12 @@ struct Piece {
   double limit = 0.0;
   /** On its left (behind) and its right (in front). */
   WallSpaces spaces = {};
-  /** Of a triangle that was dropped because it came before: only its spaces count. */
-  bool repeated = false;
+  /** Only its spaces count: it isn't in the closed mesh, or was dropped from it because it came before. */
+  bool spacesOnly = false;
 };
 
-/** One object's segments between two points a < b, all those of one component and with the same spaces together. */
+/** One object's segments between two points a < b, all those of one component together; or their spaces, all the same ones
+ * together. A wall with spaces has left, right and part 0: where a solid is by its faces doesn't depend on it. */
 struct Wall {
   uint32_t a = 0, b = 0;
   int object = 0;
