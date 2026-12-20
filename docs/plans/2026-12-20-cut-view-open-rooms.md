@@ -1,8 +1,8 @@
 # The cut view leaves rooms open
 
 Status: **draft 3, built** (2026-12-20, branch `open-rooms`). The owner said to go on with it on 2026-12-20, once UberTopo had
-its part (`6f8becc`). The prototype changed draft 2's method ("What the prototype changed"); a second pressure test is under
-way.
+its part (`6f8becc`). The prototype changed draft 2's method ("What the prototype changed"), and a
+second pressure test found faults that are corrected ("Second pressure test").
 
 - **Read at:** forgedcc `179f9b9`, UberTopo `7d1fa3c`, coredcc `994f78e`.
 - **Extends** [the cut view](2026-12-19-cut-view.md). "Step 3" and "step 4" there are its steps.
@@ -59,24 +59,49 @@ vocabulary, and the cut will use their marks without a change.
 **What forgedcc does with it:** it reads `topo::occupancy()` for the two regions of each face (`.f.region`) when it extracts a
 mesh. It needs the complex's version to move when a mark changes, which it does today.
 
+### Second request: mark a space by a point in it
+The owner agreed on 2026-12-20 to ask for this too. It is a request again: the names are examples, and the design is yours.
+
+**Why:** a face is hard to find for just the rooms that need a mark.
+- The cut wrongly fills a room whose faces look out of it. Back faces aren't drawn, so from inside the room a camera sees
+  through them, and `faceAt` gives a face of something behind. In our first test that marked the neighbouring room, and
+  nothing said so.
+- The way round it is a camera inside the wall in front of the room, and then the space *behind* the face it sees.
+- A point in the room is easy to give: a script knows the room's size, or has a position from a render.
+
+**What is asked:**
+- The same marking as `setOccupancy`, with a complex and a point in place of a face and a side. One more command, or another
+  input of the one there is.
+- The point is in the complex's own coordinates or in the world's, through an object. Whichever it is, the description should
+  say so. A script mostly has world positions.
+- Refused, with nothing changed: a point in the outside, and one on a face or too near to one to tell.
+- Solids that cross: a point can lie in several spaces at once. Refusing it, with a message that says so, is enough.
+- If it is cheap, the answer says which space was marked, for example by its volume or one of its faces, so that a script can
+  check it.
+
+**For your information, not a request:** `region_nesting_impl.h` asks one corner of a shell which solid holds it, among those
+whose bounds do. A room that only crosses an L-shaped solid can so become a hole in the L ("Known limits"). The test `nested`
+in `tests/render/cut/test_cut_spaces.cc` has such a model.
+
 ## The method
 1. **Extractor:** `RenderMesh` gets `sides`, two numbers a vertex: the space behind its face and the one in front. `spaces`
    says by number what is known of each: Solid, Empty or Unknown. Only the cut reads them.
-   - A space is a UberTopo region. Both arrays are empty when the complex has no marks, and while `regions_dirty` is set: the
-     outside reads Empty even then.
+   - A space is a UberTopo region, and 0 is the outside. Both arrays are empty when the complex has no marks.
+   - Moving a vertex leaves the regions out of date. They are then built on a copy. If that fails, the mesh says so
+     (`spacesLost`), and the cut warns.
    - `RenderMesh::validate` checks their sizes and numbers.
-2. **Each wall of the section knows the spaces on its two sides.** Empty ones are dropped, as they never fill anything, and a
-   wall with the same space on both sides says nothing.
+2. **Each wall of the section knows the spaces on its two sides.** One with the same space on both sides says nothing.
    - A triangle split at T-junctions gives its spaces to every piece.
    - A repeated triangle that is dropped leaves its spaces with the one kept, turned round if it is wound the other way.
+   - Triangles that were peeled off as open count too, for the spaces only. So a room without its ceiling is still right
+     where the cut doesn't pass the gap.
 3. **Each space is counted by itself** from cell to cell, as `balanced` is: up on going from its outside to its inside.
    - A space's boundary is closed, so the count doesn't depend on the way into a cell.
 4. **A cell is filled** when a solid space counts above 0 there, or when an unknown one does and today's rule fills it.
-5. **If a space isn't closed** along the section, a wall was lost. The object is then judged by its faces alone, as now.
-6. **The warning about a mesh that isn't closed:**
-   - An open ring still warns.
-   - "Open triangles are cut and nothing is filled" doesn't, when the faces alone would have filled a cell and the marks left
-     it empty.
+5. **If a space isn't closed** along the section, the cut passes a missing wall. That space is left out, and cells that no
+   other space holds are judged by the faces, with a warning.
+6. **The warning about a mesh that isn't closed** stays for open triangles that aren't between two spaces, as a box without its
+   lid, and comes also when a space isn't closed and nothing is filled. It doesn't come when only the marks left a cell empty.
 
 A mesh without `spaces` takes today's path. The rays to the outside are needed only where an unknown space decides.
 
@@ -93,8 +118,8 @@ A mesh without `spaces` takes today's path. The rays to the outside are needed o
 | The counts give the right cells | 1,279 random Booleans at 460,440 points: none wrong (2 without the marks). 200 models of 2 to 6 crossing solids, some unmarked, at 96,000 points: none wrong |
 | Meshes without marks take the same time | Yes, within the noise of 4 runs in turns; 3,000 meshes are faster (above) |
 | Meshes without marks give what they gave | All earlier cut tests pass unchanged |
-| `.f.region` is right whenever the regions aren't dirty | No counterexample in these tests |
-| Rounding rarely makes a marked model's walls fail to close | Not counted. No point was wrong, but the faces alone are nearly always right in those models too, so a failure could have passed unseen |
+| `.f.region` is right whenever the regions aren't dirty | Not for solids that cross ("Known limits") |
+| Rounding rarely makes a marked model's walls fail to close | Never in 30,000 planes, up to 4 million units from the origin (second pressure test) |
 | The same cell gets the same answer alone and in a group | Yes, for a marked block with an overlapping box, also turned and mirrored |
 
 ## Tests
@@ -110,13 +135,33 @@ A mesh without `spaces` takes today's path. The rays to the outside are needed o
 - From a document, through the new command: marked, drawn, undone, saved and loaded.
 
 ## Known limits
+- **A room that crosses a solid can be taken to be inside it.** UberTopo asks one corner of the room, among the solids whose
+  bounds hold it. If the solid is an L round that corner, the room is filled although it is marked, without a warning. A beam
+  through a room gives the same counts and must be filled, so the cut can't tell. Solids joined by a Boolean don't cross.
+- **Solid wins.** An empty box that crosses a solid's wall, instead of being cut out of it, doesn't open the wall.
 - **Finding the room's face takes care.** A room that the faces alone fill has faces that look out of the room. They aren't
   drawn from inside it: a camera there looks through them, and `faceAt` can name another room's face. From inside the wall in
   front of the room they are seen, and the room is behind them (`side='BACK'`).
   - Reading `occupancyFront` and `occupancyBack` after marking doesn't show a mix-up, but the cut does.
-  - Marking by a point in the room would avoid this. It isn't asked for yet.
+  - Marking by a point in the room would avoid this: asked of UberTopo ("Second request").
 - A face that can't be triangulated is left out. Its room then isn't closed and can be filled, as today.
 - The ground under an open terrain sheet is part of the outside, so it isn't filled.
+
+## Second pressure test
+A fresh agent attacked the prototype with programs of its own, 2026-12-20. The counts held at 937,819 points of 3,909 models of
+closed boxes, turned, mirrored and far off, and for 600 pairs of objects. No crash. It broke what is round them:
+
+| Fault | Now |
+|---|---|
+| Moving one vertex switched all marks off, silently: 12 became 16 | the regions are built on a copy |
+| A room with a missing face was filled, often without a warning | right where the cut doesn't pass the gap, else a warning |
+| One missing face undid the marks of all rooms of the object | only that space is left out |
+| A solid with a missing face went unreported when anything else was filled | a warning |
+| A room crossed by an L was filled | a known limit. A sum over the spaces was tried, and it opened beams through rooms |
+| An empty box across a wall doesn't open it | a known limit |
+| The test of crossing solids never reached the wrong nesting | the test `nested`, with an L |
+
+Each has a test in `test_cut_spaces.cc` or `test_cut_rooms.cc`.
 
 ## Pressure test
 A fresh agent read draft 1 against the code, 2026-12-20. It built nothing.
