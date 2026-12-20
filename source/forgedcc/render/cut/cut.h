@@ -122,12 +122,19 @@ private:
   litestl::util::Vector<Source> sources_;
   litestl::util::Vector<Clipped> clipped_;
   litestl::util::Vector<Group> groups_;
+  /* Which faces met in the last call, by place in its members. */
+  struct {
+    CutPlane plane;
+    litestl::util::Vector<Member> members;
+    litestl::util::Vector<litestl::util::Vector<int>> places;
+  } met_;
 
   uint64_t keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out);
   int sourceOf(const RenderMesh &mesh);
   int clip(const RenderMesh &mesh, const CutPlane &local, double determinant, const RenderWorld &world, CutResult *out);
   void shareFaces(const RenderWorld &world, const CutPlane &plane, const litestl::util::Vector<int> &clippedOf,
                   CutResult *out);
+  static bool same(const litestl::util::Vector<Member> &a, const litestl::util::Vector<Member> &b);
   const Group &groupFor(const CutPlane &plane, std::span<const FaceInput> inputs,
                         const litestl::util::Vector<Member> &members, const RenderWorld &world, CutResult *out);
   void dropUnused();
