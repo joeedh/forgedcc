@@ -1,0 +1,57 @@
+#pragma once
+
+/** \file
+ * One mesh's section by a plane, and its cut face (docs/plans/2026-12-19-cut-view.md, "Steps", 4 and 5), in the mesh's
+ * own frame.
+ */
+
+#include "forgedcc/render/cut/cells.h"
+#include "forgedcc/render/cut/closed.h"
+
+#include <functional>
+
+namespace forgedcc::render::cut {
+
+/** Where the plane cuts one triangle. The solid is on the left of a → b, seen from where the plane's normal points to. */
+struct Segment {
+  float3 a, b;
+  /** The triangle's, not unit length. */
+  double3 normal;
+};
+
+struct Section {
+  litestl::util::Vector<Segment> segments;
+  /** Whether the plane also cuts triangles that were peeled off as open. */
+  bool cutsOpen = false;
+  /** Whether those make a ring by themselves: a box without its lid, cut below the rim. */
+  bool openRing = false;
+};
+
+Section traceSection(const ClosedMesh &mesh, const CutPlane &plane, double tolerance);
+
+/** An OutsideTest for one mesh, whose plane coordinates @p toFrame turns into points of the mesh's frame. */
+OutsideTest outsideOf(const ClosedMesh &mesh, const CutPlane &plane, std::function<double3(const double2 &)> toFrame);
+
+/** Triangles with one normal, built corner by corner. */
+class FaceBuilder {
+public:
+  FaceBuilder(RenderMesh *out, const double3 &normal);
+  /** The vertex for corner number @p key, at @p point if it is new. */
+  uint32_t corner(uint32_t key, const std::function<float3()> &point);
+  /** Triangles with two corners at one vertex are left out. */
+  void triangle(uint32_t a, uint32_t b, uint32_t c);
+
+private:
+  RenderMesh *out_;
+  float3 normal_;
+  litestl::util::Vector<uint32_t> vertexOf_;
+};
+
+/**
+ * The cut face in @p out, empty when nothing is filled: its corners have the bits of the section's, and it faces where
+ * the plane's normal points to. @p mirrored: the object's matrix mirrors, so its triangles go round the other way.
+ * False when segments still crossed after the last round.
+ */
+bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, bool mirrored, RenderMesh *out);
+
+} // namespace forgedcc::render::cut

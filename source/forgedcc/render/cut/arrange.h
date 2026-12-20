@@ -1,0 +1,75 @@
+#pragma once
+
+/** \file
+ * The segments of one or more sections as one triangulation, whose cells the segments divide (docs/plans/
+ * 2026-12-19-cut-view.md, "Steps", 5). UberTopo's geom/cdt triangulates, with exact predicates.
+ *
+ * Points stay doubles throughout: rounding them between rounds made near-copies cross for ever.
+ */
+
+#include "litestl/math/vector.h"
+#include "litestl/util/vector.h"
+
+#include <cstdint>
+#include <span>
+
+namespace forgedcc::render::cut {
+
+using litestl::math::double2;
+
+/** How often crossing segments are split before giving up. One round was enough in every test. */
+inline constexpr int kMaxRounds = 4;
+
+/** A segment of an object's section, in the plane's two coordinates. The solid is on the left of a → b. */
+struct Piece {
+  double2 a, b;
+  /** The object, 0 and up. */
+  int object = 0;
+  /** How wide an overlap along it must be to count (overlap.h). 0 where overlaps aren't looked for. */
+  double limit = 0.0;
+};
+
+/** One object's segments between two points a < b, all those of one component together. */
+struct Wall {
+  uint32_t a = 0, b = 0;
+  int object = 0;
+  /** The component, numbered over all objects: parts that hang together at one point only are components of their own,
+   * found before crossings are split. */
+  int part = 0;
+  /** How many segments have the solid on the left and on the right of a → b. */
+  int left = 0, right = 0;
+  double limit = 0.0;
+};
+
+/** The walls between two points: `count` of them from `first`, and the cells on the left and right of a → b. */
+struct Border {
+  uint32_t a = 0, b = 0;
+  uint32_t first = 0, count = 0;
+  int left = 0, right = 0;
+};
+
+struct Arrangement {
+  /** False when segments still crossed after kMaxRounds, or the triangulator gave up. Nothing else is then set. */
+  bool ok = true;
+  int rounds = 0;
+  int crossings = 0;
+  /** The pieces' own ends come first, then the crossings. */
+  litestl::util::Vector<double2> points;
+  uint32_t givenPoints = 0;
+  /** Two points for each piece: its a and b. */
+  litestl::util::Vector<uint32_t> ends;
+  litestl::util::Vector<Wall> walls;
+  litestl::util::Vector<Border> borders;
+  /** How many components there are. */
+  int parts = 0;
+  /** Three points per triangle, counter-clockwise, and each one's cell. The outer cell's triangles are included. */
+  litestl::util::Vector<uint32_t> triangles;
+  litestl::util::Vector<int> cellOf;
+  int cells = 0;
+  /** The cell that reaches to infinity. */
+  int outer = -1;
+};
+
+Arrangement arrange(std::span<const Piece> pieces, int maxRounds = kMaxRounds);
+
+} // namespace forgedcc::render::cut

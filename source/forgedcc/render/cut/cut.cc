@@ -1,0 +1,335 @@
+#include "forgedcc/render/cut/cut.h"
+
+#include "litestl/util/map.h"
+
+#include <bit>
+#include <cmath>
+#include <cstdio>
+
+namespace forgedcc::render::cut {
+
+using coredcc::Status;
+using coredcc::StatusCode;
+using litestl::util::Map;
+using litestl::util::Vector;
+
+namespace {
+
+double3 wide(const float3 &p)
+{
+  return double3(p[0], p[1], p[2]);
+}
+
+double determinantOf(const Mat4d &m)
+{
+  return m.direction({1, 0, 0}).cross(m.direction({0, 1, 0})).dot(m.direction({0, 0, 1}));
+}
+
+bool sameMatrix(const Mat4d &a, const Mat4d &b)
+{
+  for (int i = 0; i < 16; i++) {
+    if (a.m[i] != b.m[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool samePlane(const CutPlane &a, const CutPlane &b)
+{
+  return a.normal[0] == b.normal[0] && a.normal[1] == b.normal[1] && a.normal[2] == b.normal[2] &&
+         a.distance == b.distance;
+}
+
+/* A flat mesh's area once it is in the world, seen from @p normal. */
+double worldArea(const RenderMesh &mesh, const Mat4d &world, const double3 &normal)
+{
+  double twice = 0.0;
+  for (int t = 0; t < int(mesh.indices.size()); t += 3) {
+    const double3 a = wide(mesh.position(mesh.indices[t]));
+    const double3 b = world.direction(wide(mesh.position(mesh.indices[t + 1])) - a);
+    const double3 c = world.direction(wide(mesh.position(mesh.indices[t + 2])) - a);
+    twice += b.cross(c).dot(normal);
+  }
+  return 0.5 * twice;
+}
+
+/* Keeps the entries that were used, in their order. */
+template <typename T> void dropUnusedOf(Vector<T> *v)
+{
+  Vector<T> kept;
+  for (T &x : *v) {
+    if (x.used) {
+      kept.append(static_cast<T &&>(x));
+    }
+  }
+  *v = static_cast<Vector<T> &&>(kept);
+}
+
+} // namespace
+
+const RenderMesh *WorldCut::find(uint64_t id) const
+{
+  for (const RenderMesh &m : meshes) {
+    if (m.id == id) {
+      return &m;
+    }
+  }
+  return nullptr;
+}
+
+void WorldCut::clear()
+{
+  meshes.clear();
+  sources_.clear();
+  clipped_.clear();
+  groups_.clear();
+}
+
+uint64_t WorldCut::keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out)
+{
+  do {
+    lastId_++;
+  } while (world.findMesh(lastId_) != nullptr); /* a source's id can be a hash */
+  mesh.id = lastId_;
+  mesh.version = 1;
+  meshes.append(static_cast<RenderMesh &&>(mesh));
+  out->made++;
+  return lastId_;
+}
+
+int WorldCut::sourceOf(const RenderMesh &mesh)
+{
+  for (int i = 0; i < int(sources_.size()); i++) {
+    if (sources_[i].mesh == mesh.id && sources_[i].version == mesh.version) {
+      sources_[i].used = true;
+      return i;
+    }
+  }
+  Source s;
+  s.mesh = mesh.id;
+  s.version = mesh.version;
+  s.tolerance = snapTolerance(mesh);
+  s.error = 8.0 * floatStep(mesh);
+  s.closed = closedPart(mesh, s.tolerance);
+  sources_.append(static_cast<Source &&>(s));
+  return int(sources_.size()) - 1;
+}
+
+int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, double determinant, const RenderWorld &world,
+                   CutResult *out)
+{
+  const KeyTable<7>::Key key = {{mesh.id, mesh.version, std::bit_cast<uint64_t>(local.normal[0]),
+                                 std::bit_cast<uint64_t>(local.normal[1]), std::bit_cast<uint64_t>(local.normal[2]),
+                                 std::bit_cast<uint64_t>(local.distance),
+                                 determinant < 0.0 ? 1u : determinant > 0.0 ? 2u : 0u}};
+  for (int i = 0; i < int(clipped_.size()); i++) {
+    if (clipped_[i].key == key) {
+      clipped_[i].used = true;
+      if (clipped_[i].source >= 0) {
+        sources_[clipped_[i].source].used = true;
+      }
+      return i;
+    }
+  }
+  Clipped c;
+  c.key = key;
+  c.plane = local;
+  RenderMesh kept;
+  c.side = clipMesh(mesh, local, snapTolerance(mesh), &kept);
+  if (c.side == PlaneSide::Crossing) {
+    c.mesh = keep(static_cast<RenderMesh &&>(kept), world, out);
+    c.source = sourceOf(mesh);
+    const Source &s = sources_[c.source];
+    RenderMesh face;
+    if (determinant != 0.0) { /* a flattened object has no inside */
+      c.section = traceSection(s.closed, local, s.tolerance);
+      c.crossing = !fillSection(c.section, s.closed, local, determinant < 0.0, &face);
+    }
+    const bool filled = face.indices.size() > 0;
+    c.open = c.section.openRing || (c.section.cutsOpen && !c.crossing && !filled);
+    if (filled) {
+      c.face = keep(static_cast<RenderMesh &&>(face), world, out);
+    }
+  }
+  clipped_.append(static_cast<Clipped &&>(c));
+  return int(clipped_.size()) - 1;
+}
+
+Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult *out)
+{
+  *out = CutResult();
+  if (!(std::fabs(plane.normal.dot(plane.normal) - 1.0) < 1e-9) || !std::isfinite(plane.distance)) {
+    return Status::error(StatusCode::InvalidArgument, "the cut's plane isn't finite, or its normal isn't unit length");
+  }
+  Map<uint64_t, const RenderMesh *> byId;
+  for (const RenderMesh &m : world.meshes) {
+    byId.insert(m.id, &m);
+  }
+  for (const RenderObject &o : world.objects) {
+    if (o.visible && (!byId.contains(o.mesh) || !o.world.finite())) {
+      char text[96];
+      snprintf(text, sizeof(text), "object %u can't be cut: its mesh is missing or its matrix isn't finite", o.id);
+      return Status::error(StatusCode::InvalidArgument, text);
+    }
+  }
+  for (Source &s : sources_) {
+    s.used = false;
+  }
+  for (Clipped &c : clipped_) {
+    c.used = false;
+  }
+  for (Group &g : groups_) {
+    g.used = false;
+  }
+  Vector<int> clippedOf; /* by object: its entry in clipped_ if it has a cut face, else -1 */
+  for (const RenderObject &o : world.objects) {
+    clippedOf.append(-1);
+    out->objects.append(CutObject());
+    CutObject &r = out->objects.last();
+    if (!o.visible) {
+      r.state = CutState::Hidden;
+      continue;
+    }
+    const RenderMesh &mesh = **byId.lookup_ptr(o.mesh);
+    CutPlane local;
+    PlaneSide side;
+    int at = -1;
+    if (!planeInFrame(plane, o.world, &local)) {
+      /* Flattened onto a plane parallel to the cut: all of it is on one side. */
+      side = plane.depth(o.world.point({0, 0, 0})) > 0.0 ? PlaneSide::Kept : PlaneSide::LeftOut;
+    }
+    else {
+      side = sideOf(mesh, local, snapTolerance(mesh));
+      if (side == PlaneSide::Crossing) {
+        at = clip(mesh, local, determinantOf(o.world), world, out);
+        side = clipped_[at].side;
+      }
+    }
+    if (side != PlaneSide::Crossing) {
+      r.state = side == PlaneSide::Kept ? CutState::Whole : CutState::LeftOut;
+      continue;
+    }
+    const Clipped &c = clipped_[at];
+    r.state = CutState::Cut;
+    r.mesh = c.mesh;
+    r.face = c.face;
+    r.open = c.open;
+    r.crossing = c.crossing;
+    if (c.face != 0) {
+      r.area = worldArea(*find(c.face), o.world, plane.normal);
+      clippedOf.last() = at;
+    }
+  }
+  shareFaces(world, plane, clippedOf, out);
+  dropUnused();
+  return Status();
+}
+
+void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const Vector<int> &clippedOf, CutResult *out)
+{
+  Vector<FaceInput> inputs;
+  Vector<Member> members;
+  for (int i = 0; i < int(clippedOf.size()); i++) {
+    if (clippedOf[i] >= 0) {
+      const Clipped &c = clipped_[clippedOf[i]];
+      const Source &s = sources_[c.source];
+      inputs.append({i, world.objects[i].world, c.plane, &c.section, &s.closed, find(c.face), s.error});
+      members.append({i, c.face, world.objects[i].world});
+    }
+  }
+  for (const Vector<int> &places : facesThatMeet(std::span<const FaceInput>(inputs.data(), inputs.size()), plane)) {
+    Vector<FaceInput> in;
+    Vector<Member> of;
+    for (int p : places) {
+      in.append(inputs[p]);
+      in.last().object = int(in.size()) - 1;
+      in.last().face = find(members[p].face); /* the last group's meshes may have moved it */
+      of.append(members[p]);
+    }
+    const Group &g = groupFor(plane, std::span<const FaceInput>(in.data(), in.size()), of, world, out);
+    for (const Member &m : of) {
+      out->objects[m.object].overlapsUnknown = !g.ok;
+    }
+    for (const Overlap &o : g.overlaps) {
+      out->overlaps.append({of[o.first].object, of[o.second].object, o.area});
+    }
+    for (const Named &f : g.faces) {
+      out->objects[of[f.place].object].face = f.mesh;
+    }
+    for (const Named &f : g.shared) {
+      out->shared.append({of[f.place].object, f.mesh});
+    }
+  }
+  out->overlaps.sort([](const Overlap &a, const Overlap &b) -> int32_t {
+    return a.first != b.first ? a.first - b.first : a.second - b.second;
+  });
+  out->shared.sort([](const CutShared &a, const CutShared &b) -> int32_t { return a.object - b.object; });
+}
+
+const WorldCut::Group &WorldCut::groupFor(const CutPlane &plane, std::span<const FaceInput> inputs,
+                                          const Vector<Member> &members, const RenderWorld &world, CutResult *out)
+{
+  for (Group &g : groups_) {
+    bool same = !g.used && samePlane(g.plane, plane) && g.members.size() == members.size();
+    for (int i = 0; i < int(members.size()) && same; i++) {
+      same = g.members[i].face == members[i].face && sameMatrix(g.members[i].world, members[i].world);
+    }
+    if (same) {
+      g.used = true;
+      return g;
+    }
+  }
+  GroupFaces split = splitOverlaps(inputs, plane);
+  Group g;
+  g.plane = plane;
+  g.members = members;
+  g.ok = split.ok;
+  g.overlaps = split.overlaps;
+  for (SplitFace &f : split.faces) {
+    const bool empty = f.mesh.indices.size() == 0;
+    g.faces.append({f.object, empty ? 0 : keep(static_cast<RenderMesh &&>(f.mesh), world, out)});
+  }
+  for (SplitFace &f : split.shared) {
+    if (f.mesh.indices.size() > 0) {
+      g.shared.append({f.object, keep(static_cast<RenderMesh &&>(f.mesh), world, out)});
+    }
+  }
+  groups_.append(static_cast<Group &&>(g));
+  return groups_.last();
+}
+
+void WorldCut::dropUnused()
+{
+  /* Sources are named by place. */
+  Vector<int> place;
+  int next = 0;
+  for (const Source &s : sources_) {
+    place.append(s.used ? next++ : -1);
+  }
+  dropUnusedOf(&sources_);
+  dropUnusedOf(&clipped_);
+  dropUnusedOf(&groups_);
+  Map<uint64_t, int> used;
+  for (Clipped &c : clipped_) {
+    c.source = c.source < 0 ? -1 : place[c.source];
+    used.add_overwrite(c.mesh, 0);
+    used.add_overwrite(c.face, 0);
+  }
+  for (const Group &g : groups_) {
+    for (const Vector<Named> *list : {&g.faces, &g.shared}) {
+      for (const Named &f : *list) {
+        used.add_overwrite(f.mesh, 0);
+      }
+    }
+  }
+  Vector<RenderMesh> kept;
+  for (RenderMesh &m : meshes) {
+    if (used.contains(m.id)) {
+      kept.append(static_cast<RenderMesh &&>(m));
+    }
+  }
+  meshes = static_cast<Vector<RenderMesh> &&>(kept);
+}
+
+} // namespace forgedcc::render::cut
