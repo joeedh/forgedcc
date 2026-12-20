@@ -2350,7 +2350,8 @@ Built on branch `renderer-6d`, on master 382ef40.
   | RTX 5050 | 20 | 2.46 ms | 0.00 ms, standard error 0.02 | 0.03 ms |
 
   The cost on WARP is probably the tone map's, which now tests for transparency in each pixel. A pipeline of its own for
-  each of the tone map's three versions might avoid it; it wasn't built or measured.
+  each of the tone map's three versions might avoid it; it wasn't built or measured. The owner accepted the
+  cost (2026-12-19).
 - **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 752 of 752. coredcc's own
   `extern/litestl` stayed uninitialized.
 - **MSVC** (`native-msvc`, RelWithDebInfo): no warning from forgedcc's own files, and no fix was needed. 313 of 313 of the
