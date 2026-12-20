@@ -153,6 +153,24 @@ private:
   }
 };
 
+/* The spaces of a vertex's face, in a marked mesh. */
+WallSpaces spacesOf(const RenderMesh &mesh, uint32_t vertex)
+{
+  auto code = [&](uint32_t space) {
+    const SpaceMark m = mesh.spaces.data()[space];
+    return m == SpaceMark::Empty ? -1 : int(space * 2 + (m == SpaceMark::Unknown ? 1 : 0));
+  };
+  const WallSpaces w{code(mesh.sides.data()[vertex * 2]), code(mesh.sides.data()[vertex * 2 + 1])};
+  return w.behind == w.front ? WallSpaces() : w;
+}
+
+/* Whether two triangles of the same three points go round the same way. */
+bool sameWay(const uint32_t a[3], const uint32_t b[3])
+{
+  const int at = b[0] == a[0] ? 0 : b[1] == a[0] ? 1 : 2;
+  return b[(at + 1) % 3] == a[1];
+}
+
 /* Peels triangles with an edge of their own. Returns 1 for each that stays. */
 Vector<uint8_t> peel(Edges &edges, uint32_t count)
 {
@@ -205,6 +223,9 @@ ClosedMesh closedPart(const RenderMesh &mesh, double tolerance)
   }
   KeyTable<2> seen(mesh.triangleCount());
   Vector<uint32_t> triangles;
+  Vector<WallSpaces> spaces;
+  Vector<ClosedMesh::Repeated> repeats;
+  r.marked = mesh.spaces.size() > 0;
   triangles.ensure_capacity(mesh.indices.size());
   for (uint32_t t = 0; t < mesh.triangleCount(); t++) {
     uint32_t v[3], s[3];
@@ -216,22 +237,56 @@ ClosedMesh closedPart(const RenderMesh &mesh, double tolerance)
       continue; /* no area: it joins nothing */
     }
     const uint32_t before = seen.size();
-    if (seen.add({{uint64_t(s[0]) << 32 | s[1], s[2]}}) != before) {
+    const uint32_t kept = seen.add({{uint64_t(s[0]) << 32 | s[1], s[2]}});
+    const WallSpaces w = r.marked ? spacesOf(mesh, mesh.indices.data()[t * 3]) : WallSpaces();
+    if (kept != before) {
       r.repeated++;
+      if (w.any()) {
+        repeats.append({kept, sameWay(triangles.data() + size_t(kept) * 3, v) ? w : w.turned()});
+      }
       continue;
     }
     for (uint32_t x : v) {
       triangles.append(x);
     }
+    if (r.marked) {
+      spaces.append(w);
+    }
   }
+  std::stable_sort(repeats.begin(), repeats.end(),
+                   [](const auto &a, const auto &b) { return a.triangle < b.triangle; });
+  /* Moves the spaces along when triangle t becomes the triangles from first[t] to first[t + 1]. */
+  auto carry = [&](const Vector<uint32_t> &first) {
+    Vector<WallSpaces> of;
+    Vector<ClosedMesh::Repeated> again;
+    int next = 0;
+    for (uint32_t t = 0; t < uint32_t(spaces.size()); t++) {
+      int end = next;
+      while (end < int(repeats.size()) && repeats[end].triangle == t) {
+        end++;
+      }
+      for (uint32_t p = first.data()[t]; p < first.data()[t + 1]; p++) {
+        of.append(spaces.data()[t]);
+        for (int i = next; i < end; i++) {
+          again.append({p, repeats[i].spaces});
+        }
+      }
+      next = end;
+    }
+    spaces = static_cast<Vector<WallSpaces> &&>(of);
+    repeats = static_cast<Vector<ClosedMesh::Repeated> &&>(again);
+  };
   Edges edges(triangles);
   JunctionSplitter splitter(r.points, edges, tolerance);
   if (splitter.any()) {
-    Vector<uint32_t> pieces;
+    Vector<uint32_t> pieces, first;
+    first.append(0);
     for (uint32_t t = 0; t < uint32_t(triangles.size() / 3); t++) {
       r.splits += splitter.split(t, triangles.data() + t * 3, &pieces);
+      first.append(uint32_t(pieces.size() / 3));
     }
     if (r.splits > 0) {
+      carry(first);
       triangles = static_cast<Vector<uint32_t> &&>(pieces);
       edges = Edges(triangles);
     }
@@ -239,6 +294,16 @@ ClosedMesh closedPart(const RenderMesh &mesh, double tolerance)
   const Vector<uint8_t> stays = peel(edges, uint32_t(triangles.size() / 3));
   for (uint32_t i = 0; i < uint32_t(triangles.size()); i++) {
     (stays.data()[i / 3] ? r.triangles : r.open).append(triangles.data()[i]);
+  }
+  if (r.marked) {
+    Vector<uint32_t> first;
+    first.append(0);
+    for (uint32_t t = 0; t < uint32_t(stays.size()); t++) {
+      first.append(first.last() + stays.data()[t]);
+    }
+    carry(first);
+    r.spaces = static_cast<Vector<WallSpaces> &&>(spaces);
+    r.repeats = static_cast<Vector<ClosedMesh::Repeated> &&>(repeats);
   }
   return r;
 }

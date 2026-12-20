@@ -10,6 +10,11 @@
  * An object fills a cell when its sum there is above 0. If all its components are balanced and it is inside out as a
  * whole, its signs are turned round first.
  *
+ * In a marked object (RenderMesh::spaces) the walls also count how often each space holds a cell. The object fills the
+ * cell when a solid space does, or when an unknown one does and the rule above fills it. Each space is counted alone:
+ * of two solids that cross, UberTopo may take one to be inside the other, and their sum would be 0 outside that one.
+ * If a space isn't closed along the section, a wall was lost, and for that object only the rule above counts.
+ *
  * The counts are carried from cell to cell, so a cell costs only as much as the objects that reach it.
  */
 
@@ -35,7 +40,8 @@ struct CellOwners {
 using OutsideTest =
     std::function<void(int object, std::span<const double2> points, litestl::util::Vector<uint8_t> *open)>;
 
-/** @p arrangement must be ok. */
-CellOwners ownersOf(const Arrangement &arrangement, int objects, const OutsideTest &outside);
+/** @p arrangement must be ok. @p marked: empty, or 1 for each marked object. */
+CellOwners ownersOf(const Arrangement &arrangement, int objects, const OutsideTest &outside,
+                    std::span<const uint8_t> marked = {});
 
 } // namespace forgedcc::render::cut

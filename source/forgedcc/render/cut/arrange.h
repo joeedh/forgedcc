@@ -7,6 +7,8 @@
  * Points stay doubles throughout: rounding them between rounds made near-copies cross for ever.
  */
 
+#include "forgedcc/render/cut/closed.h"
+
 #include "litestl/math/vector.h"
 #include "litestl/util/vector.h"
 
@@ -27,9 +29,13 @@ struct Piece {
   int object = 0;
   /** How wide an overlap along it must be to count (overlap.h). 0 where overlaps aren't looked for. */
   double limit = 0.0;
+  /** On its left (behind) and its right (in front). */
+  WallSpaces spaces = {};
+  /** Of a triangle that was dropped because it came before: only its spaces count. */
+  bool repeated = false;
 };
 
-/** One object's segments between two points a < b, all those of one component together. */
+/** One object's segments between two points a < b, all those of one component and with the same spaces together. */
 struct Wall {
   uint32_t a = 0, b = 0;
   int object = 0;
@@ -39,6 +45,9 @@ struct Wall {
   /** How many segments have the solid on the left and on the right of a → b. */
   int left = 0, right = 0;
   double limit = 0.0;
+  /** On the left of a → b (behind) and on its right, and how many segments have them. */
+  WallSpaces spaces = {};
+  int times = 0;
 };
 
 /** The walls between two points: `count` of them from `first`, and the cells on the left and right of a → b. */

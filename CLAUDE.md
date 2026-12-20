@@ -73,6 +73,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `render/cut/`: the cut view's geometry, without a GPU (`forgedcc_cut`; `host/render/cut.cc` uses it): `cut.h` is the entry point (`WorldCut`, a render world and a plane in, meshes, areas and overlaps out, kept between calls),
   `clip.h` the plane and the kept triangles, `closed.h` what is left after open triangles are peeled off, `section.h` the segments and the filled face, `overlap.h` faces that meet, filled together,
   `arrange.h` crossing segments split and triangulated into cells, `blocks.h` the parts they form, `cells.h` which objects fill a cell, `key_table.h` a flat hash that numbers keys.
+  `RenderMesh::spaces` (UberTopo's regions, marked solid or empty) leaves rooms open: `cells.h`, `test_cut_spaces.cc`, and `cut_view/test_cut_rooms.cc` from a document.
   `tests/render/cut/`: its tests (`ctest -R render_cut`), against exact areas, solid angles and what a CSG tree says; `times.cc`, `forgedcc_cut_times`, its times, run by hand.
   `render/images/`: image files as a texture's pixels, without a GPU (C4b: `decode.h`, `files.h` with the process's files, `stb_decode.h`), tested by `tests/render/images/`;
   `render/output/`: the output files (PNG and `.hdr` through `third_party/stb`, PFM, raw ids).

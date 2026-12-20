@@ -99,7 +99,7 @@ endforeach()
 set_tests_properties(render_extract_face_paths PROPERTIES RUN_SERIAL TRUE)
 
 # The cut view's geometry (docs/plans/2026-12-19-cut-view.md, stage 1): render/cut/. No GPU.
-foreach(_exe cut cut_overlap cut_random cut_times)
+foreach(_exe cut cut_overlap cut_random cut_spaces cut_times)
   set(_source render/cut/test_${_exe}.cc)
   if(_exe STREQUAL "cut_times")
     set(_source render/cut/times.cc) # run by hand
@@ -112,7 +112,7 @@ foreach(_exe cut cut_overlap cut_random cut_times)
   forgedcc_test_targets(forgedcc_${_exe})
 endforeach()
 # UberTopo's own generators of complexes and its CSG.
-foreach(_exe forgedcc_cut_random_tests forgedcc_cut_times)
+foreach(_exe forgedcc_cut_random_tests forgedcc_cut_spaces_tests forgedcc_cut_times)
   target_include_directories(${_exe} SYSTEM PRIVATE
     "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
   target_link_libraries(${_exe} PRIVATE ubertopo_csg)
@@ -124,6 +124,11 @@ endforeach()
 foreach(_case known random touching long copies)
   forgedcc_add_test(NAME render_cut_overlap_${_case} COMMAND forgedcc_cut_overlap_tests ${_case})
   set_tests_properties(render_cut_overlap_${_case} PROPERTIES LABELS render TIMEOUT 180)
+endforeach()
+# Spaces marked solid, empty or not at all (docs/plans/2026-12-20-cut-view-open-rooms.md).
+foreach(_case rooms crossing repeated warnings group csg bad)
+  forgedcc_add_test(NAME render_cut_spaces_${_case} COMMAND forgedcc_cut_spaces_tests ${_case})
+  set_tests_properties(render_cut_spaces_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()
 foreach(_case turned prisms complexes csg)
   forgedcc_add_test(NAME render_cut_random_${_case} COMMAND forgedcc_cut_random_tests ${_case})
@@ -223,11 +228,11 @@ if(FORGEDCC_GPU)
   # The cut view through forgedcc::render (docs/plans/2026-12-19-cut-view.md, stage 2), on WARP and the hardware adapter.
   add_executable(forgedcc_cut_view_tests render/cut_view/test_cut_view.cc render/cut_view/parts.cc
     render/cut_view/pictures.cc render/cut_view/test_cut_rays.cc render/cut_view/test_cut_result.cc
-    render/cut_view/test_cut_light.cc "${FORGEDCC_NO_DIALOGS}")
+    render/cut_view/test_cut_light.cc render/cut_view/test_cut_rooms.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_cut_view_tests PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_cut_view_tests)
   forgedcc_gpu_runtime(forgedcc_cut_view_tests)
-  foreach(_case settings result warnings again sheet compare whole rays gaps far mirrored shadow look soft sky)
+  foreach(_case settings result warnings again sheet compare whole rays gaps far mirrored shadow look soft sky rooms)
     forgedcc_add_test(NAME cut_view_${_case} COMMAND forgedcc_cut_view_tests ${_case} warp)
     forgedcc_add_test(NAME cut_view_${_case}_hw COMMAND forgedcc_cut_view_tests ${_case} hardware)
     set_tests_properties(cut_view_${_case} cut_view_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)

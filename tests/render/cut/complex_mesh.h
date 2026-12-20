@@ -8,6 +8,7 @@
 
 #include "support/topo_fixtures.h"
 #include "ubertopo/topo/face_tess.h"
+#include "ubertopo/topo/occupancy.h"
 
 #include <cmath>
 
@@ -23,6 +24,10 @@ template <geom::CoordType C> RenderMesh meshOf(const topo::Complex<C> &k)
   RenderMesh m;
   topo::Skeleton<C> skeleton(k);
   topo::FaceTess<C> tess;
+  const bool marked = !k.regions_dirty && topo::occupancy_column(k) != nullptr;
+  for (uint32_t r = 0; marked && r < uint32_t(k.regions.capacity()); r++) {
+    m.spaces.append(SpaceMark(topo::occupancy(k, topo::RegionRef(r))));
+  }
   k.faces.for_each_live([&](uint32_t f) {
     CHECK(tess.build(k, topo::FaceRef(f), skeleton) == topo::TessStatus::Ok);
     double3 n(0, 0, 0);
@@ -38,6 +43,10 @@ template <geom::CoordType C> RenderMesh meshOf(const topo::Complex<C> &k)
       for (int i = 0; i < 3; i++) {
         m.positions.append(float(p[i]));
         m.normals.append(float(n[i] / length));
+      }
+      if (marked) {
+        m.sides.append(k.region(topo::FaceRef(f), 1).i);
+        m.sides.append(k.region(topo::FaceRef(f), 0).i);
       }
     }
     for (const geom::Triangle &t : tess.triangles()) {

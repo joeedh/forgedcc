@@ -23,7 +23,8 @@ int main(int argc, char **argv)
                {"again", cutview::testAgain},       {"sheet", cutview::testSheet},   {"compare", cutview::testCompare},
                {"whole", cutview::testWhole},       {"rays", cutview::testRays},     {"gaps", cutview::testGaps},
                {"far", cutview::testFar},           {"mirrored", cutview::testMirrored}, {"shadow", cutview::testShadow},
-               {"look", cutview::testLook},         {"soft", cutview::testSoft},     {"sky", cutview::testSky}};
+               {"look", cutview::testLook},         {"soft", cutview::testSoft},     {"sky", cutview::testSky},
+               {"rooms", cutview::testRooms}};
   const bool pictures = argc > 2 && strcmp(argv[1], "pictures") == 0;
   const int at = pictures ? 3 : 2;
   const bool hardware = argc > at && strcmp(argv[at], "hardware") == 0;

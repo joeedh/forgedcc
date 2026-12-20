@@ -27,7 +27,7 @@ public:
       const uint32_t a = pointAt(p.a), b = pointAt(p.b);
       r.ends.append(a);
       r.ends.append(b);
-      addWall({a, b, p.object, 0, 1, 0, p.limit});
+      addWall({a, b, p.object, 0, p.repeated ? 0 : 1, 0, p.limit, p.spaces, 1});
     }
     r.givenPoints = uint32_t(r.points.size());
   }
@@ -66,6 +66,7 @@ private:
     if (w.a > w.b) {
       std::swap(w.a, w.b);
       std::swap(w.left, w.right);
+      w.spaces = w.spaces.turned();
     }
     if (w.a != w.b) {
       r.walls.append(w);
@@ -75,10 +76,12 @@ private:
   void mergeWalls()
   {
     auto same = [](const Wall &x, const Wall &y) {
-      return x.a == y.a && x.b == y.b && x.object == y.object && x.part == y.part;
+      return x.a == y.a && x.b == y.b && x.object == y.object && x.part == y.part && x.spaces == y.spaces;
     };
     std::sort(r.walls.begin(), r.walls.end(), [](const Wall &x, const Wall &y) {
-      return x.a != y.a ? x.a < y.a : x.b != y.b ? x.b < y.b : x.object != y.object ? x.object < y.object : x.part < y.part;
+      return x.a != y.a ? x.a < y.a : x.b != y.b ? x.b < y.b : x.object != y.object ? x.object < y.object :
+             x.part != y.part ? x.part < y.part :
+             x.spaces.behind != y.spaces.behind ? x.spaces.behind < y.spaces.behind : x.spaces.front < y.spaces.front;
     });
     size_t kept = 0;
     Wall *w = r.walls.data();
@@ -86,6 +89,7 @@ private:
       if (kept > 0 && same(w[kept - 1], w[i])) {
         w[kept - 1].left += w[i].left;
         w[kept - 1].right += w[i].right;
+        w[kept - 1].times += w[i].times;
         w[kept - 1].limit = std::fmax(w[kept - 1].limit, w[i].limit);
       }
       else {

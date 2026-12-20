@@ -205,10 +205,20 @@ face where they are cut. The document doesn't change.
 - **The values are checked with the cut off too.** A bad one is refused with its name, as "cut.normal is (0, 0, 0): give the
   direction to the side to leave out, as (0, -1, 0). It needn't be unit length."
 
+**Rooms that stay open.** A space marked `EMPTY` is never filled, and one marked `SOLID` always is, if its walls are closed. A
+space without a mark is judged by its faces.
+- **Mark a space** by a face on its border: `ubertopo.complex.setOccupancy(face='<face>' side='BACK' value='EMPTY')`, with the
+  face as `faceAt` gives it. `FRONT` is the side the face's normal points to. It is one undo step, and `UNKNOWN` takes a mark
+  back. The marks are saved with the document.
+- **To find a face of a room that is filled,** look at the room from inside the wall in front of it, with `lookFrom`. Such a
+  room's faces point away from the room, so it is at their `BACK`. From inside the room they can't be seen: you would look
+  through them and get another face.
+- **Check with another cut.** `cutAreas()` falls by the room's area.
+
 **What to keep in mind**
 - **No overlap in the picture doesn't mean there is none.** A cut shows one only where the plane passes through it.
 - **A mesh must be closed to be filled.** One missing triangle leaves the solid unfilled, with a warning.
-- **A room inside thick walls can be filled** as if it were solid: the model doesn't say which spaces are air.
+- **A room inside thick walls can be filled** as if it were solid, until you mark it as empty: "Rooms that stay open", below.
 - **Parts that only touch** aren't reported. An overlap must be wider than the error of 32-bit positions.
 - **Along an overlap's corners** a pixel can show a quarter of what is behind it: 3 pixels in about 158,000 in the tests.
 

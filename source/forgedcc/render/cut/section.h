@@ -17,6 +17,9 @@ struct Segment {
   float3 a, b;
   /** The triangle's, not unit length. */
   double3 normal;
+  WallSpaces spaces = {};
+  /** Piece::repeated. */
+  bool repeated = false;
 };
 
 struct Section {
@@ -50,8 +53,10 @@ private:
 /**
  * The cut face in @p out, empty when nothing is filled: its corners have the bits of the section's, and it faces where
  * the plane's normal points to, in the mesh's frame: the renderer turns the triangles of a mirrored object itself.
- * False when segments still crossed after the last round.
+ * False when segments still crossed after the last round. @p emptied, if given: whether nothing is filled only because
+ * of what is known of the mesh's spaces.
  */
-bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, RenderMesh *out);
+bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane &plane, RenderMesh *out,
+                 bool *emptied = nullptr);
 
 } // namespace forgedcc::render::cut

@@ -59,6 +59,9 @@ struct Range {
 /** The largest face number, coredcc's kGeometryMaxFace: one more is still exact as a float. */
 inline constexpr float kMaxFaceNumber = 16777215.0f;
 
+/** What is known of a space. UberTopo's topo::Occupancy has the same values. */
+enum class SpaceMark : uint8_t { Unknown = 0, Solid = 1, Empty = 2 };
+
 struct RenderMesh {
   /** Nonzero, unique in the world. */
   uint64_t id = 0;
@@ -75,6 +78,14 @@ struct RenderMesh {
    * kMaxFaceNumber, or -1 for none (coredcc's GeometryRole::Face). A triangle's three vertices have one number.
    */
   litestl::util::Vector<float> faces;
+  /**
+   * Both empty, or which space is behind and in front of each vertex's face (two numbers a vertex), and by number what
+   * is known of each space. A space is a closed part of the mesh's surroundings, as UberTopo's regions. Front is where
+   * the face's normal points to. A triangle's three vertices agree. Only the cut view reads them
+   * (docs/plans/2026-12-20-cut-view-open-rooms.md).
+   */
+  litestl::util::Vector<uint32_t> sides;
+  litestl::util::Vector<SpaceMark> spaces;
   /** Of `positions`, in the mesh's frame: computeBounds() sets it. */
   Bounds3f bounds;
   /** What changed since the last version, in vertices and in indices. Both empty means all of it. */

@@ -16,11 +16,39 @@
 
 namespace forgedcc::render::cut {
 
+/**
+ * The spaces on both sides of a wall, as twice the space's number and 1 more if nothing is known of it; -1 for a space
+ * that is known to be empty, and for both when they are the same: only solid and unknown spaces can fill a cell.
+ */
+struct WallSpaces {
+  int behind = -1, front = -1;
+
+  WallSpaces turned() const
+  {
+    return {front, behind};
+  }
+  bool any() const
+  {
+    return behind >= 0 || front >= 0;
+  }
+  bool operator==(const WallSpaces &) const = default;
+};
+
 struct ClosedMesh {
   /** Each position once. */
   litestl::util::Vector<float3> points;
   /** Three points per triangle: what is left after peeling. */
   litestl::util::Vector<uint32_t> triangles;
+  /** Whether the mesh has `spaces`. */
+  bool marked = false;
+  /** One for each of `triangles`, or empty when the mesh isn't marked. */
+  litestl::util::Vector<WallSpaces> spaces;
+  /** Those of dropped triangles, by the triangle that was kept, in ascending order, as seen from its front. */
+  struct Repeated {
+    uint32_t triangle = 0;
+    WallSpaces spaces;
+  };
+  litestl::util::Vector<Repeated> repeats;
   /** Three per triangle that was peeled off. */
   litestl::util::Vector<uint32_t> open;
   /** Triangles dropped because they came before, and edges split at T-junctions. */

@@ -118,6 +118,14 @@ private:
     bool used = true;
   };
 
+  /* Where each is in its list, by key: places_.meshes by id, .sources by mesh and version, .clipped by Clipped::key. Made
+   * again by each call. A key's number in its table is its place. */
+  struct Places {
+    KeyTable<1> meshes;
+    KeyTable<2> sources;
+    KeyTable<7> clipped;
+  } places_;
+
   uint64_t lastId_ = uint64_t(1) << 63;
   litestl::util::Vector<Source> sources_;
   litestl::util::Vector<Clipped> clipped_;
@@ -129,6 +137,8 @@ private:
     litestl::util::Vector<litestl::util::Vector<int>> places;
   } met_;
 
+  /* find(), through places_: for use within a call. */
+  const RenderMesh *kept(uint64_t id) const;
   uint64_t keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out);
   int sourceOf(const RenderMesh &mesh);
   int clip(const RenderMesh &mesh, const CutPlane &local, bool flat, const RenderWorld &world, CutResult *out);
