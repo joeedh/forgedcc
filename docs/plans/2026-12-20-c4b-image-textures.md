@@ -1,7 +1,7 @@
 # C4b: image textures
 
-Status: **draft 2** (2026-12-20). Draft 1 was pressure-tested by reading; "Pressure test" says what broke. Nothing is built.
-Waits for the owner's answers ("Questions for the owner").
+Status: **approved by the owner** (2026-12-20, draft 2, with all four recommendations below). Draft 1 was pressure-tested by
+reading; "Pressure test" says what broke. **Stage 1 is built** ("Results").
 
 - **Read at:** forgedcc `f91c05b`, coredcc `994f78e`, UberTopo `665da5a`.
 - **Extends** [C4, shading networks](2026-12-13-c4-shading-networks.md), which left out images and UVs.
@@ -84,7 +84,8 @@ such as roughness. It works on a plain box or building without any UV unwrapping
   reports an unlinked `FLAT`, and the material draws its own values.
 - **v goes up,** as in Blender: (0, 0) is the image's lower left corner.
 - **Color is straight,** not multiplied by alpha. Filtering and mips work on color times alpha and divide after, so colors
-  hidden under transparent pixels don't show at edges.
+  hidden under transparent pixels don't show at edges. Not for a `DATA` image, whose alpha is just a fourth number: there,
+  multiplying would lose the other three (stage 1).
 - **`CLIP`** has a margin of a thousandth, because at 4 samples a pixel's centre can lie just outside its face.
 - **A `DATA` image in Color** gives its numbers as they are. Linked to a float, coredcc's cast takes the luminance, which is
   the value itself for a grey image.
@@ -109,8 +110,10 @@ such as roughness. It works on a plain box or building without any UV unwrapping
 
 ### 4. On the GPU
 - **Formats:** 8-bit `SRGB` is `rgba8unorm-srgb`; 8-bit `LINEAR` and `DATA` are `rgba8unorm`; 16-bit and `.hdr` files are
-  `rgba16float`, with 16-bit `SRGB` decoded on the CPU. So filtering and mips work on linear values. 16-bit `DATA` keeps
-  about 11 bits.
+  `rgba16float`, with 16-bit `SRGB` decoded on the CPU. So filtering and mips work on linear values.
+  - 16-bit `DATA` keeps about 11 bits.
+  - An 8-bit color image with transparency is `rgba16float` too, because 8 bits are too few once the color is multiplied by a
+    small alpha. It takes twice the memory (stage 1).
 - **Mips:** always the full chain. `MipGenerator` learns odd sizes first: up to 3 texels an axis, weighted by their area. Its
   result for powers of two stays the same.
 - **No anisotropy,** so both adapters agree better. Surfaces seen at a flat angle are blurred.
@@ -198,6 +201,8 @@ Reading couldn't settle these. Stage 2 starts by trying 1 and 2.
 3. The cap on `stb_image`'s memory makes it fail cleanly on every damaged file in the tests.
 
 ## Questions for the owner
+Answered on 2026-12-20: yes to all four.
+
 1. **Images stay files beside the document.** Recommended. Packing them needs the project file around the library, which
    doesn't exist yet.
 2. **Box mapping is the node's default,** where Blender's is flat with UVs. Recommended, because nothing here has UVs.
@@ -205,6 +210,23 @@ Reading couldn't settle these. Stage 2 starts by trying 1 and 2.
    Recommended.
 4. **`imageFolder` is a setting of the render,** since a document doesn't know its own folder. Without it, relative paths are
    refused with a warning.
+
+## Results
+
+### Stage 1 (2026-12-20, branch `image-textures-1`)
+- **Kit:** `render.Image`, `render.image.open`, the document's `images`, and the node type. Nothing draws the node yet: a
+  network with one draws the material's own values, with a warning.
+  - The command's `colorSpace` has a fourth choice, `fromName`, which is its default. A block never holds it.
+- **Reading:** `render/images/`. `decode.h` turns a file's bytes into a texture's pixels, `files.h` finds and keeps files, and
+  `stb_decode.h` is `stb_image` with its memory counted.
+  - A file of 2.5 MiB that unpacks to 256 MiB is refused, with at most 15 MiB held.
+  - `stb_image` gives a partial picture for a cut-off JPEG, zeros for a cut-off BMP, and accepts a PNG without its last bytes.
+    So each format's end is checked first.
+  - 1,600 files with random damage gave a picture or an error, and no crash. That is a sample, not a proof.
+- **Mips:** right for every size. With the old shader, the new test gives 0.02 in place of 0.5 at 1000×667. Both even, the code
+  is as it was.
+- **Not done here:** the limit on what all kept images take together, and letting go of unused ones. They come with the
+  textures in stage 2.
 
 ## Pressure test
 A fresh agent read draft 1 (`ae67651`) against the code, 2026-12-20. It built nothing; one small script checked the mips.
