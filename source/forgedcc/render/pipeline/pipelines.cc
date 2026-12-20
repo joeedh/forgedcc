@@ -75,7 +75,7 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key)
   }
   /* Stage 7: kEnvironmentShadows, by its id, in both entry points. */
   if (key.environment) {
-    constants[frag.constantCount].key = {"1", WGPU_STRLEN};
+    constants[frag.constantCount].key = {"65535", WGPU_STRLEN};
     constants[frag.constantCount].value = 1.0;
     frag.constantCount++;
   }
