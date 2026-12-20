@@ -129,7 +129,7 @@ Status RenderSettings::usePreset(const string &name)
   if (name == string("studio")) {
     ao.on = sharpen.on = true;
     sharpen.strength = 0.3;
-    environmentShadowsFromPreset = !environmentShadows;
+    environmentShadowsFromPreset = environmentShadowsFromPreset || !environmentShadows;
     environmentShadows = true;
     return Status();
   }
