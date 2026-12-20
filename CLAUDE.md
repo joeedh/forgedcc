@@ -74,6 +74,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `clip.h` the plane and the kept triangles, `closed.h` what is left after open triangles are peeled off, `section.h` the segments and the filled face, `overlap.h` faces that meet, filled together,
   `arrange.h` crossing segments split and triangulated into cells, `blocks.h` the parts they form, `cells.h` which objects fill a cell, `key_table.h` a flat hash that numbers keys.
   `tests/render/cut/`: its tests (`ctest -R render_cut`), against exact areas, solid angles and what a CSG tree says; `times.cc`, `forgedcc_cut_times`, its times, run by hand.
+  `render/images/`: image files as a texture's pixels, without a GPU (C4b: `decode.h`, `files.h` with the process's files, `stb_decode.h`), tested by `tests/render/images/`;
   `render/output/`: the output files (PNG and `.hdr` through `third_party/stb`, PFM, raw ids).
 - `source/forgedcc/host/render_api.h`: `forgedcc::render`, `forgedcc::renderSheet` and `forgedcc::compareRenders` for scripts (`docs/rendering.md`), which includes
   `host/render/`: `settings.h` (with `useCameraOf`, `hide`, `isolate`), `result.h` (pixels, ids and their colors, positions, the camera
@@ -83,14 +84,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   views, hiding and sheets through `forgedcc::render`; `tests/render/test_scene_compare.cc`: comparing renders; `test_scene_shadows.cc`: lights and objects left out of shadows.
   `tests/render/cut_view/` (`ctest -R cut_view`): the cut view through `forgedcc::render`, against rays through solids that `parts.h` describes as boxes less boxes, and against models made already cut; `pictures.cc` draws pictures for people, by hand.
   `render/output/readable.h`: id colors, the depth as grey and the back faces' 2×2 rule, without a GPU (`tests/render/test_output.cc`). `tests/render/test_extract.cc`: the extractor, without a GPU. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++.
-- `kits/renderkit/`: the kit `render` (C3): neutral material, light and camera blocks that need only coredcc, so
+- `kits/renderkit/`: the kit `render` (C3): neutral material, image, light and camera blocks that need only coredcc, so
   another host can load them; the attachments `render.MaterialSlot` and `render.ObjectShadows` (an object left out of
   shadows, `render.object.setCastShadows`). A light has a member for each kind's unit (`illuminance`, `luminousIntensity`,
   `luminance`; payload version 3), sizes for panels, spheres and spots, and `intensity`, without storage, for scripts (`src/light.cc`). Its own include root;
   `tests/renderkit/` runs it in a bare coredcc Runtime (`bare.h`, the harness; `test_light_units.cc` the light's
   units, version 1 files and `intensity`, `test_light_area.cc` version 2 files, `brightnessIn` and its undo) and scans its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
   in `host.cc` and is strict: a registration outside a kit is refused.
-- `third_party/stb/`: `stb_image_write.h`, vendored, for PNG and Radiance `.hdr` output only.
+- `third_party/stb/`: `stb_image_write.h` (PNG and `.hdr` output) and `stb_image.h` (reading PNG, JPEG and BMP), vendored.
 - `tests/data/`: saved documents with a text of their values (lights written before the light block changes), and
   `render_dump/`, the dump's pictures and hashes from the renderer before its pipeline.
 - `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, and `network.test.ts` a shading network made by script (`support.ts` is what the suites share).
