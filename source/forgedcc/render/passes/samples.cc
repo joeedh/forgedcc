@@ -1,6 +1,7 @@
 /* A frame's samples (renderer.h): what each one's records hold, and their submits. Stage 5 of
  * docs/plans/2026-12-17-renderer-pipeline-implementation.md made them; from stage 6c on, each also has its own points
- * on the sun's disc and on the lights with a size, so their shadows are soft. */
+ * on the sun's disc and on the lights with a size, so their shadows are soft, and from stage 7 on a direction into the
+ * environment. */
 #include "forgedcc/render/renderer.h"
 
 #include "forgedcc/render/lights/light_points.h"
@@ -30,7 +31,8 @@ constexpr double kSampleWaitSeconds = 300.0;
 /*
  * A view's record a sample and the sun's matrices, all written before the first submit. A record is @p view but for
  * its matrices and AO's turn; from stage 6c on also for the sun's map when the sun has an angle, and for the cubes
- * and points of the lights that cast soft shadows.
+ * and points of the lights that cast soft shadows; from stage 7 on for the direction into the environment and its map,
+ * whose matrices follow the sun's in sunCasts_.
  */
 Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, const GpuView &view,
                               const ShadowView &shadow, const FrameSettings &settings, FrameOutputs *out)
@@ -38,7 +40,9 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
   const uint32_t n = settings.accumulate;
   const bool turns = settings.picture && n > 1 && shadow.valid && world.lights.sun.angle > 0.0f;
   sunViews_.clear();
-  Status s = sunCasts_.reserve(device_, turns ? n : 1);
+  environmentViews_.clear();
+  environmentCasts_ = turns ? n : 1;
+  Status s = sunCasts_.reserve(device_, environmentCasts_ + (environmentShadows_ ? n : 0));
   if (!s.ok()) {
     return s;
   }
@@ -60,6 +64,18 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
       GpuCast cast;
       storeRows(cast.viewProj, seen.viewProjection);
       out->counts.bytesUploaded += sunCasts_.set(device_, i, &cast);
+    }
+    if (environmentShadows_) {
+      const EnvironmentPlace place = environmentPoints_.place(number);
+      const float3 along(-float(place.toward[0]), -float(place.toward[1]), -float(place.toward[2]));
+      const ShadowView seen = fitShadowAlong(world, v, environmentMapSize_, along);
+      storeEnvironmentPlace(&record, place, world.lights.environment.intensity, seen);
+      if (seen.valid) {
+        environmentViews_.append(seen.viewProjection);
+        GpuCast cast;
+        storeRows(cast.viewProj, seen.viewProjection);
+        out->counts.bytesUploaded += sunCasts_.set(device_, environmentCasts_ + i, &cast);
+      }
     }
     if (mainTargets_ > 1) {
       record.shadow[2] = 1.0f / float(n);
@@ -107,7 +123,8 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
                    {"radiance_mean", &out->radianceMean, want.radianceMean, -1},
                    {sumTarget("radiance", n - 1), &out->radianceSum, want.radianceSum && n > 1, -1},
                    {toneMapSource(n), &out->hdr, want.hdr, -1}};
-  out->hdrScale = mainTargets_ > 1 ? 1.0f : 1.0f / float(n); /* the sums, not their mean, without soft shadows */
+  /* The sums, not their mean, where no pass `combine` ran. */
+  out->hdrScale = mainTargets_ > 1 || environmentShadows_ ? 1.0f : 1.0f / float(n);
   for (Copy &c : copies) {
     *c.into = gpu::Readback();
   }

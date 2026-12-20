@@ -55,10 +55,11 @@ public float specularOcclusion(float NoV, float ao, float roughness)
 }
 
 // The environment by the split sum: the prefiltered cube's level for the roughness, along the
-// reflection, and the irradiance through Lambert. With @p occluded, AO @p ao darkens the diffuse part,
-// and the highlight by specularOcclusion.
+// reflection, and the irradiance through Lambert. With @p occluded, AO @p ao darkens the highlight by
+// specularOcclusion, and the diffuse part unless @p mapped: then shadow maps darken that (blockedEnvironment).
 public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
-                               TextureCube<float4> specularCube, Surface s, float3 v, float ao, bool occluded)
+                               TextureCube<float4> specularCube, Surface s, float3 v, float ao, bool occluded,
+                               bool mapped)
 {
     float NoV = saturate(dot(s.normal, v));
     float2 ab = lut.SampleLevel(linearClamp, float2(NoV, s.roughness), 0.0).rg;
@@ -69,9 +70,28 @@ public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerStat
     if (occluded)
     {
         specular *= specularOcclusion(NoV, ao, s.roughness);
-        diffuse *= ao;
+        if (!mapped)
+            diffuse *= ao;
     }
     return specular + diffuse;
+}
+
+// Whether the sample's direction into the environment reaches @p position, from 0 to 1: one comparison with the map
+// drawn along it (stage 7). The samples' mean smooths it, so it needs no filter.
+public float environmentVisibility(ViewData view, DepthTexture2D map, SamplerComparisonState s, float3 position)
+{
+    if (view.environmentToward.w == 0.0)
+        return 1.0;
+    float4 p = mul(view.environmentViewProj, float4(position, 1.0));
+    return map.SampleCmpLevelZero(s, float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), p.z);
+}
+
+// The environment's diffuse light that the sample finds blocked: what environmentLight gave too much, if the whole
+// environment shone from the sample's direction. Over the samples its mean is the blocked directions' light.
+public float3 blockedEnvironment(ViewData view, Surface s, float visible)
+{
+    float cosine = saturate(dot(s.normal, view.environmentToward.xyz));
+    return view.environmentLight.rgb * (cosine * (1.0 - visible)) * (1.0 - s.metallic) * s.baseColor * (1.0 / kPi);
 }
 
 // How much of the sun reaches a point, from 0 to 1: 3×3 taps a texel apart, each a bilinear
@@ -176,14 +196,15 @@ float3 sizedLight(Surface s, float3 v, LightData l, AreaLobe lobe, float3 streng
 // The radiance leaving the surface towards the eye, with `sun` the sun's visibility there (sunVisibility). With
 // @p full (the full program version), AO @p ao darkens the environment, and each other light is multiplied by its
 // visibility in @p lights. With @p sized, lights have their size and their cone; @p areaTable is read only then. With
-// @p separate, the lights that cast soft shadows are left to softLights.
+// @p separate, the lights that cast soft shadows are left to softLights. With @p mapped, AO leaves the environment's diffuse
+// light to blockedEnvironment.
 public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
                        TextureCube<float4> specularCube, Texture2D<float4> areaTable, Surface s, float sun, float ao,
                        float lights[kMaxPointLights], bool full, bool sized,
-                       bool separate)
+                       bool separate, bool mapped)
 {
     float3 v = normalize(view.eye.xyz - s.position);
-    float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v, ao, full);
+    float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v, ao, full, mapped);
     color += directLight(s, v, view.sunToward.xyz, view.sunRadiance.rgb * sun);
     AreaLobe lobe;
     float3 strength = float3(0.0);

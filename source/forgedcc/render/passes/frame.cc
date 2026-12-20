@@ -103,9 +103,21 @@ bool soft(const FrameInfo &i)
   return i.picture && i.softShadows;
 }
 
+/* Stage 7: shadows from the environment. */
+bool environmentShadows(const FrameInfo &i)
+{
+  return i.picture && i.environmentShadows;
+}
+
+/* A sample can be below 0 in either, so `combine` makes the mean and cuts it once. */
+bool combined(const FrameInfo &i)
+{
+  return soft(i) || environmentShadows(i);
+}
+
 bool summed(const FrameInfo &i)
 {
-  return accumulated(i) && !soft(i);
+  return accumulated(i) && !combined(i);
 }
 
 /* The sun's map and the lights' cubes are drawn in every sample when the light's point moves, else once, or in sample 0
@@ -133,6 +145,7 @@ Vector<TargetDesc> Renderer::frameTargets()
   Vector<TargetDesc> t;
   t.append({"sun_map", kDepthFormat, 1, false, false});
   t.append({"local_shadows", kDepthFormat, 1, false, false});
+  t.append({"environment_map", kDepthFormat, 1, false, false});
   t.append({"prepass_depth", kDepthFormat});
   t.append({"depth", kLinearDepthFormat});
   t.append({"normal", kHdrFormat});
@@ -187,6 +200,16 @@ Vector<PassDesc> Renderer::framePasses()
   local.encode = encodeLocalShadows;
   local.bundles = true;
   p.append(local);
+
+  /* Stage 7: each sample's map along its direction into the environment, into a texture of the renderer's own. */
+  PassDesc sky;
+  sky.name = "environment_shadow";
+  sky.uses = {{"environment_map", UseKind::Makes}};
+  sky.on = environmentShadows;
+  sky.rate = PassRate::PerSample;
+  sky.encode = encodeEnvironmentShadow;
+  sky.bundles = true;
+  p.append(sky);
 
   PassDesc prepass;
   prepass.name = "prepass";
@@ -243,6 +266,7 @@ Vector<PassDesc> Renderer::framePasses()
   main.name = "main";
   main.uses = {{"sun_map", UseKind::Reads},
                {"local_shadows", UseKind::Reads},
+               {"environment_map", UseKind::Reads},
                {"ao", UseKind::Reads},
                {"radiance", UseKind::Makes},
                {"formula", UseKind::Makes, soft},
@@ -304,15 +328,16 @@ Vector<PassDesc> Renderer::framePasses()
   averageLines.encode = encodeAverageLines;
   p.append(averageLines);
 
-  /* Stage 6c: the sums as one radiance. */
+  /* Stage 6c: the sums as one radiance; from stage 7 on also the one sum of a frame without soft shadows. */
   PassDesc combine;
   combine.name = "combine";
-  for (const char *sum : {"radiance_sum_0", "radiance_sum_1", "formula_sum_0", "formula_sum_1", "shadowed_sum_0",
-                          "shadowed_sum_1", "unshadowed_sum_0", "unshadowed_sum_1"}) {
-    combine.uses.append({sum, UseKind::Needs});
+  combine.uses = {{"radiance_sum_0", UseKind::Needs}, {"radiance_sum_1", UseKind::Needs}};
+  for (const char *sum : {"formula_sum_0", "formula_sum_1", "shadowed_sum_0", "shadowed_sum_1", "unshadowed_sum_0",
+                          "unshadowed_sum_1"}) {
+    combine.uses.append({sum, UseKind::Needs, soft});
   }
   combine.uses.append({"radiance_mean", UseKind::Makes});
-  combine.on = soft;
+  combine.on = combined;
   combine.encode = encodeCombine;
   p.append(combine);
 
@@ -321,7 +346,7 @@ Vector<PassDesc> Renderer::framePasses()
   toneMap.uses = {{"radiance", UseKind::Needs, single},
                   {"radiance_sum_0", UseKind::Needs, summed},
                   {"radiance_sum_1", UseKind::Needs, summed},
-                  {"radiance_mean", UseKind::Needs, soft},
+                  {"radiance_mean", UseKind::Needs, combined},
                   {"back_mask", UseKind::Needs, backFaces},
                   {"factor", UseKind::Needs, linesSingle},
                   {"factor_sum_0", UseKind::Needs, linesAccumulated},

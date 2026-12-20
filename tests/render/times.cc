@@ -3,7 +3,7 @@
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
  *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
  *                         [--line-width W] [--png PATH] [--lights N] [--samples N] [--point-shadow-size N]
- *                         [--accumulate N] [--light-kind point|spot|sphere|rectangle|disc]
+ *                         [--accumulate N] [--light-kind point|spot|sphere|rectangle|disc] [--sky]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -20,7 +20,8 @@
  * picture of one more unchanged frame at the end. `--lights N` adds N point lights of the kit `render` over the grid,
  * which then light the scene alone, each casting shadows from stage 4b on; `--samples` and `--point-shadow-size` set
  * those settings, and `--accumulate` the samples averaged (stage 5). `--light-kind` makes the lights spots, spheres of
- * 0.2, or panels of 0.6 across that shine down (stage 6b). */
+ * 0.2, or panels of 0.6 across that shine down (stage 6b). `--sky` turns on shadows from the environment (stage 7), and
+ * at the end the process prints its peak memory. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -49,6 +50,7 @@
 #    define NOMINMAX
 #  endif
 #  include <windows.h>
+#  include <psapi.h>
 #endif
 #include <vector>
 
@@ -78,7 +80,7 @@ int main(int argc, char **argv)
   /* The options first, then the positional arguments. */
   int cores = 0, repeat = 0, lights = 0, samples = 0, pointShadowSize = 0, accumulate = 1;
   std::string lightKind = "point";
-  bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false;
+  bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false, sky = false;
   const char *preset = nullptr, *png = nullptr;
   double lineWidth = 1.0;
   const char *positional[3] = {nullptr, nullptr, nullptr};
@@ -107,6 +109,9 @@ int main(int argc, char **argv)
     }
     else if (strcmp(argv[i], "--sharpen") == 0) {
       sharpen = true;
+    }
+    else if (strcmp(argv[i], "--sky") == 0) {
+      sky = true;
     }
     else if (strcmp(argv[i], "--part") == 0) {
       part = true;
@@ -143,7 +148,7 @@ int main(int argc, char **argv)
     printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
            "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH] "
            "[--lights N] [--samples N] [--point-shadow-size N] [--accumulate N] [--light-kind "
-           "point|spot|sphere|rectangle|disc]\n");
+           "point|spot|sphere|rectangle|disc] [--sky]\n");
     return 1;
   }
   const int boxes = part ? 1 : atoi(positional[0]);
@@ -223,6 +228,7 @@ int main(int argc, char **argv)
     settings.pointShadowSize = pointShadowSize;
   }
   settings.accumulate = accumulate;
+  settings.environmentShadows = sky;
   settings.lookFrom(eye[0], eye[1], eye[2], (grid.min[0] + grid.max[0]) * 0.5, (grid.min[1] + grid.max[1]) * 0.5,
                     (grid.min[2] + grid.max[2]) * 0.5);
   settings.nearClip = camera.nearClip;
@@ -292,6 +298,12 @@ int main(int argc, char **argv)
     const RenderResult picture = renderDocument(host, settings);
     printf("%s: %s\n", png, picture.status.ok() ? "written" : picture.status.message());
   }
+#ifdef _WIN32
+  PROCESS_MEMORY_COUNTERS memory = {};
+  if (K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory))) {
+    printf("peak memory: %.0f MB committed\n", double(memory.PeakPagefileUsage) / (1 << 20));
+  }
+#endif
   const bool ok = same.status.ok() && after.status.ok() && after.objectsWritten == 1 && same.objectsWritten == 0;
   if (!ok) {
     printf("unexpected: the unchanged frame wrote %d objects, the moved one %d\n", same.objectsWritten,

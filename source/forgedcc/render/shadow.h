@@ -45,4 +45,7 @@ ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t m
 /** The same for light travelling along @p direction in place of the sun's own (stage 6c: a point of its disc). */
 ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction);
 
+/** The same for any light travelling along @p direction, whatever the world's sun is (stage 7: the environment's). */
+ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction);
+
 } // namespace forgedcc::render

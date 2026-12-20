@@ -96,9 +96,14 @@ ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t m
 
 ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction)
 {
-  ShadowView s;
   const SunLight &sun = world.lights.sun;
-  if (!sun.shadowed || sun.intensity <= 0.0f || mapSize <= 2 * uint32_t(kShadowMarginTexels)) {
+  return sun.shadowed && sun.intensity > 0.0f ? fitShadowAlong(world, v, mapSize, direction) : ShadowView();
+}
+
+ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction)
+{
+  ShadowView s;
+  if (mapSize <= 2 * uint32_t(kShadowMarginTexels)) {
     return s;
   }
   const LightFrame frame = lightFrame(direction);

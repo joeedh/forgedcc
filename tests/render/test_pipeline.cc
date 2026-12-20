@@ -537,6 +537,23 @@ void testSamples()
   soft.sunTurns = true;
   p = plan(f, soft, {"display"});
   CHECK(p.ok() && p->rates[0] == PassRate::PerSample && p->rates[1] == PassRate::PerSample);
+  /* Shadows from the environment (stage 7): a map in every sample. Alone, one target, one sum and `combine`. */
+  soft.environmentShadows = true;
+  p = plan(f, soft, {"display"});
+  CHECK(p.ok() && ran(f, *p) == "sun_shadow local_shadows environment_shadow main average average_ratio combine tone_map");
+  {
+    FrameInfo sky;
+    sky.environmentShadows = sky.sunShadow = sky.localShadows = sky.ao = true;
+    sky.accumulate = 64;
+    sky.samples = 1;
+    p = plan(f, sky, {"display", "depth"});
+    CHECK(p.ok() && ran(f, *p) == "sun_shadow local_shadows environment_shadow prepass ao ao_blur main average combine tone_map");
+    CHECK(p.ok() && p->rates[0] == PassRate::Once && p->rates[1] == PassRate::Once && p->rates[2] == PassRate::PerSample);
+    sky.picture = false;
+    p = plan(f, sky, {"depth"});
+    CHECK(p.ok() && ran(f, *p) == "prepass");
+  }
+  soft.environmentShadows = false;
   soft.softShadows = false;
   p = plan(f, soft, {"display"});
   CHECK(p.ok() && ran(f, *p) == "sun_shadow local_shadows main average tone_map");
@@ -584,7 +601,7 @@ void testSamples()
   /* Every combination, simulated. */
   const char *const names[8] = {"display", "depth", "normal", "id", "back_mask", "face", "factor", "radiance"};
   int frames = 0, refused = 0, errors = 0;
-  for (int bits = 0; bits < 256; bits++) {
+  for (int bits = 0; bits < 512; bits++) {
     FrameInfo in;
     in.sunShadow = (bits & 1) != 0;
     in.backFaces = (bits & 2) != 0;
@@ -594,6 +611,7 @@ void testSamples()
     in.sharpen = (bits & 32) != 0;
     in.softShadows = in.localShadows = (bits & 64) != 0;
     in.sunTurns = (bits & 128) != 0;
+    in.environmentShadows = (bits & 256) != 0;
     in.samples = 1;
     for (int set = 1; set < 256; set++) {
       for (uint32_t n : {2u, 3u}) {

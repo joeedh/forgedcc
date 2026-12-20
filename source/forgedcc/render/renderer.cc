@@ -44,6 +44,8 @@ Renderer::~Renderer()
   release(viewGroup_, wgpuBindGroupRelease);
   release(shadowMapView_, wgpuTextureViewRelease);
   release(noShadowView_, wgpuTextureViewRelease);
+  release(environmentMapView_, wgpuTextureViewRelease);
+  destroyTexture(environmentMap_);
   destroyTexture(shadowMap_);
   destroyTexture(noShadow_);
   release(aoView_, wgpuTextureViewRelease);
@@ -114,6 +116,7 @@ Status Renderer::init()
                         textureEntry(0, 7, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
                         textureEntry(0, 8, WGPUTextureViewDimension_CubeArray, WGPUTextureSampleType_Depth),
                         textureEntry(0, 9, WGPUTextureViewDimension_2D),
+                        textureEntry(0, 10, WGPUTextureViewDimension_2D, WGPUTextureSampleType_Depth),
                         storageBufferEntry(1, 0, true),
                         storageBufferEntry(2, 0, true)},
                        "main");
@@ -271,31 +274,33 @@ Status Renderer::makeViewGroups()
   viewGroup_ = makeGroup(device_, "view", mainLayout_.group(0),
                          {bufferEntry(0, view_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                           viewEntry(3, map), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
-                          viewEntry(6, sky), viewEntry(7, ao), viewEntry(8, cubes), viewEntry(9, areaTableView_)});
+                          viewEntry(6, sky), viewEntry(7, ao), viewEntry(8, cubes), viewEntry(9, areaTableView_),
+                          viewEntry(10, environmentMapView_ != nullptr ? environmentMapView_ : noShadowView_)});
   Status s = device_.popErrorScopes("the view's bind groups");
   viewGroupsStale_ = !s.ok();
   viewGeneration_++;
   return s;
 }
 
-Status Renderer::makeShadowMap(uint32_t size)
+Status Renderer::makeShadowMap(const char *label, uint32_t size, WGPUTexture *map, WGPUTextureView *view,
+                               uint32_t *have)
 {
-  if (size == shadowMapSize_) {
+  if (size == *have) {
     return Status();
   }
   release(viewGroup_, wgpuBindGroupRelease);
-  release(shadowMapView_, wgpuTextureViewRelease);
-  destroyTexture(shadowMap_);
-  shadowMapSize_ = 0;
+  release(*view, wgpuTextureViewRelease);
+  destroyTexture(*map);
+  *have = 0;
   viewGroupsStale_ = true;
   device_.pushErrorScopes();
-  shadowMap_ = makeTexture(device_, "shadow map", size, size, kDepthFormat,
-                           WGPUTextureUsage(WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding |
-                                            WGPUTextureUsage_CopySrc));
-  shadowMapView_ = wgpuTextureCreateView(shadowMap_, nullptr);
-  Status s = device_.popErrorScopes("the shadow map");
+  *map = makeTexture(device_, label, size, size, kDepthFormat,
+                     WGPUTextureUsage(WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding |
+                                      WGPUTextureUsage_CopySrc));
+  *view = wgpuTextureCreateView(*map, nullptr);
+  Status s = device_.popErrorScopes(label);
   if (s.ok()) {
-    shadowMapSize_ = size;
+    *have = size;
   }
   return s;
 }
@@ -345,6 +350,12 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   if (settings.shadowMapSize < 16 || settings.shadowMapSize > maxSize) {
     char buf[128];
     snprintf(buf, sizeof(buf), "a shadow map of %u texels: it goes from 16 to %u", settings.shadowMapSize, maxSize);
+    return Status::error(StatusCode::InvalidArgument, buf);
+  }
+  if (settings.environmentShadowSize < 16 || settings.environmentShadowSize > maxSize) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "an environment shadow map of %u texels: it goes from 16 to %u",
+             settings.environmentShadowSize, maxSize);
     return Status::error(StatusCode::InvalidArgument, buf);
   }
   if (settings.pointShadowSize < 128 || settings.pointShadowSize > 2048 || settings.pointShadowSize > maxSize) {
@@ -403,6 +414,9 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   }
   /* Stage 6c: with soft shadows the main pass draws four targets, through pipelines of their own. */
   mainTargets_ = soft ? 4 : 1;
+  /* Stage 7: one sample would be one direction's shadow, so a single frame has none. */
+  environmentShadows_ = picture && accumulate > 1 && settings.environmentShadows &&
+                        world.lights.environment.intensity > 0.0f;
   if (accumulate > 1 && withSize * accumulate > kManySizedSamples) {
     char buf[240];
     snprintf(buf, sizeof(buf),
@@ -416,7 +430,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   programIds(world, picture, &programs);
   int fixed = -1;
   if (picture) {
-    fixed = pipelineFor({0, version_, msaa, mainTargets_});
+    fixed = pipelineFor({0, version_, msaa, mainTargets_, environmentShadows_});
     requestPrograms(world, msaa, version_, out);
   }
   agePrograms();
@@ -430,11 +444,19 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   /* Without the picture, group 0 keeps what it has: the stand-ins until the first picture. */
   bool environmentChanged = false;
   if (s.ok() && picture) {
-    s = makeShadowMap(settings.shadowMapSize);
+    s = makeShadowMap("the shadow map", settings.shadowMapSize, &shadowMap_, &shadowMapView_, &shadowMapSize_);
+  }
+  if (s.ok() && environmentShadows_) {
+    s = makeShadowMap("the environment's shadow map", settings.environmentShadowSize, &environmentMap_,
+                      &environmentMapView_, &environmentMapSize_);
   }
   if (s.ok() && picture) {
     s = environment_.update(world.lights.environment, settings.environmentSize, settings.specularSize,
                             &environmentChanged);
+  }
+  if (s.ok() && environmentShadows_ && environmentPointsOf_ != environment_.builds()) {
+    environmentPoints_.build(world.lights.environment);
+    environmentPointsOf_ = environment_.builds();
   }
   if (s.ok() && (environmentChanged || viewGroupsStale_)) {
     s = makeViewGroups();
@@ -511,6 +533,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   info.localShadows = picture && out->counts.shadowedLights > 0;
   info.sunTurns = sunViews_.size() > 1;
   info.softShadows = mainTargets_ > 1;
+  info.environmentShadows = environmentShadows_;
+  const bool combined = info.softShadows || info.environmentShadows;
   info.backFaces = settings.backFaces;
   info.ao = ao;
   info.faces = faces;
@@ -541,11 +565,11 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   }
   if (picture) {
     /* The tone map reads the sums: the exposure, and the lines' factor, are divided by the samples. With soft shadows
-     * the pass `combine` has divided the radiance already. */
+     * or shadows from the environment, the pass `combine` has divided the radiance already. */
     const float over = 1.0f / float(accumulate);
-    const float exposure = info.softShadows ? settings.exposure : settings.exposure / float(accumulate);
+    const float exposure = combined ? settings.exposure : settings.exposure / float(accumulate);
     /* Stage 6d: the alpha of those sums, or of what is no sum, as the pixel's coverage. */
-    const float coverage = !settings.transparent ? 0.0f : info.softShadows ? 1.0f : over;
+    const float coverage = !settings.transparent ? 0.0f : combined ? 1.0f : over;
     const GpuPost post = {{exposure, float(int(settings.toneMap)), over, coverage}};
     out->counts.bytesUploaded += post_.write(device_, &post);
   }

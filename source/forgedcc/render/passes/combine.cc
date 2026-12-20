@@ -111,6 +111,8 @@ void Renderer::encodeCombine(FrameContext &c, WGPUCommandEncoder enc)
 {
   Renderer &r = c.renderer;
   const uint32_t last = c.accumulate - 1;
+  /* Without soft shadows there is one sum: noAo_ stands in for the others, a texel whose red, green and blue are 0. */
+  auto sum = [&](const char *of) { return r.mainTargets_ > 1 ? c.view(sumTarget(of, last)) : r.noAoView_; };
   WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
   color.view = c.view("radiance_mean");
   color.loadOp = WGPULoadOp_Clear;
@@ -118,8 +120,8 @@ void Renderer::encodeCombine(FrameContext &c, WGPUCommandEncoder enc)
   color.clearValue = {0.0, 0.0, 0.0, 1.0};
   WGPUBindGroup group =
       makeGroup(r.device_, "combine", r.combineLayout_.group(0),
-                {viewEntry(0, c.view(sumTarget("radiance", last))), viewEntry(1, c.view(sumTarget("formula", last))),
-                 viewEntry(2, c.view(sumTarget("shadowed", last))), viewEntry(3, c.view(sumTarget("unshadowed", last))),
+                {viewEntry(0, c.view(sumTarget("radiance", last))), viewEntry(1, sum("formula")), viewEntry(2, sum("shadowed")),
+                 viewEntry(3, sum("unshadowed")),
                  bufferEntry(4, r.post_.buffer())});
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   rp.label = {"combine", WGPU_STRLEN};

@@ -17,6 +17,7 @@
 #include "scene.h"
 #include "test_area.h"
 #include "test_soft.h"
+#include "test_sky.h"
 #include "test_transparent.h"
 #include "test_average.h"
 #include "test_cubes.h"
@@ -511,10 +512,11 @@ int main(int argc, char **argv)
              !runCastRulesCase(which, r) && !runProgramCase(which, r) && !runFrameCase(which, r) &&
              !runAoCase(which, r) && !runFaceCase(which, r) && !runLinesCase(which, r) && !runCubeCase(which, r) &&
              !runAverageCase(which, r, hardware) && !runAreaCase(which, r) &&
-             !runSoftCase(which, r, hardware) && !runTransparentCase(which, r)) {
-      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s [warp|hardware]\n",
+             !runSoftCase(which, r, hardware) && !runTransparentCase(which, r) && !runSkyCase(which, r, hardware)) {
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s [warp|hardware]\n",
              kIblCases, kPostCases, kRulesCases, kCastRulesCases, kProgramCases, kFrameCases, kAoCases, kFaceCases,
-             kLinesCases, kCubeCases, kAverageCases, kAreaCases, kSoftCases, kTransparentCases);
+             kLinesCases, kCubeCases, kAverageCases, kAreaCases, kSoftCases, kTransparentCases,
+             kSkyCases);
       return 1;
     }
   }

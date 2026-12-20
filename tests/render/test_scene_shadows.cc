@@ -49,6 +49,8 @@ bool run(Host &h, const char *invocation)
   return checkOk(coredcc::invoke(h.context(), invocation).status(), invocation);
 }
 
+} // namespace
+
 bool setCastShadows(Host &h, const char *object, bool casts)
 {
   coredcc::Context &ctx = h.context();
@@ -59,6 +61,8 @@ bool setCastShadows(Host &h, const char *object, bool casts)
   CDCC_CHECK(in.set("castShadows", coredcc::PropValue::ofBool(casts)).ok(), "the flag");
   return checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), "render.object.setCastShadows");
 }
+
+namespace {
 
 /* Where the segment from @p p along @p d (to length @p len) meets the box grown by @p grow on every side. */
 bool meetsBox(const double3 &p, const double3 &d, double len, double grow)

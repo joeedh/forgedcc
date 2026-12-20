@@ -42,6 +42,9 @@ public struct ViewData
     public float4 shading;       // x: the materials' exposure; yzw: the luminance weights over their sum
     public float4 ao;            // x: the radius in scene units; y: the strength; z: 1 when on; w: the sample's turn
     public float4 aoSize;        // xy: the AO texture's width and height in use; zw: one over the texture's
+    public float4x4 environmentViewProj; // stage 7: relative world to the map of environmentToward, reversed depth
+    public float4 environmentToward;     // xyz: the sample's direction into the environment, unit; w: 1 with a map
+    public float4 environmentLight;      // rgb: the irradiance on a surface facing it, the intensity included
 };
 
 // AO's texels (half size) whose linear depth differs from the point's by more than this fraction are left out, by the

@@ -1,8 +1,9 @@
 /* The sequences of an accumulated frame's samples without a GPU (stage 5 of
  * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "What moves"): render/lights/samples.h's shifts and AO
- * turns, and view.h's shiftedView.
+ * turns, view.h's shiftedView, light_points.h's places and environment_points.h's directions.
  *
  *   forgedcc_samples_tests samples */
+#include "forgedcc/render/lights/environment_points.h"
 #include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/lights/samples.h"
 #include "forgedcc/render/view.h"
@@ -248,6 +249,94 @@ void testLightPoints()
   }
 }
 
+/* Stage 7's directions into the environment: each carries the whole environment's brightness, and the mean of any
+ * surface's light over the samples is its light from the picture, also with one very bright texel. */
+void testEnvironmentPoints()
+{
+  constexpr double kPi = 3.14159265358979323846;
+  Environment e;
+  e.kind = EnvironmentKind::Image;
+  e.width = 64;
+  e.height = 32;
+  const double3 normals[3] = {double3(0, 0, 1), double3(0.6, -0.8, 0), double3(0, 0.6, -0.8)};
+  double light[3][3] = {}, all[3] = {};
+  for (uint32_t i = 0; i < e.width * e.height; i++) {
+    const uint32_t c = i % e.width, r = i / e.width;
+    float texel[3] = {0.2f + 0.01f * float(c), r < 16 ? 1.0f : 0.0f, 0.5f};
+    if (c == 40 && r == 9) {
+      texel[0] = 4000.0f; /* red, so that the color of the light differs between directions */
+    }
+    constexpr int kFine = 8;
+    const double angle = 2.0 * kPi / e.width * (std::cos(kPi * r / e.height) - std::cos(kPi * (r + 1) / e.height));
+    for (int f = 0; f < kFine * kFine; f++) {
+      const double turn = 2.0 * kPi * ((c + (f % kFine + 0.5) / kFine) / e.width - 0.5);
+      const double z = std::cos(kPi * (r + (f / kFine + 0.5) / kFine) / e.height), flat = std::sqrt(1.0 - z * z);
+      const double3 d(flat * std::cos(turn), flat * std::sin(turn), z);
+      for (int k = 0; k < 3; k++) {
+        all[k] += texel[k] * angle / (kFine * kFine);
+        for (int n = 0; n < 3; n++) {
+          light[n][k] += texel[k] * std::max(0.0, d.dot(normals[n])) * angle / (kFine * kFine);
+        }
+      }
+    }
+    for (float v : texel) {
+      e.image.append(v);
+    }
+  }
+  EnvironmentPoints points;
+  points.build(e);
+  const double whole = all[0] + all[1] + all[2];
+  constexpr uint32_t kSamples = 4096;
+  double mean[3][3] = {}, unit = 0.0, bright = 0.0, most = 0.0;
+  for (uint32_t i = 0; i < kSamples; i++) {
+    const EnvironmentPlace p = points.place(i);
+    unit = std::max(unit, std::fabs(p.toward.dot(p.toward) - 1.0));
+    bright = std::max(bright, std::fabs((p.light[0] + p.light[1] + p.light[2]) / whole - 1.0));
+    for (int n = 0; n < 3; n++) {
+      for (int k = 0; k < 3; k++) {
+        mean[n][k] += p.light[k] * std::max(0.0, p.toward.dot(normals[n])) / kSamples;
+      }
+    }
+  }
+  for (int n = 0; n < 3; n++) {
+    for (int k = 0; k < 3; k++) {
+      most = std::max(most, std::fabs(mean[n][k] - light[n][k]) / whole);
+    }
+  }
+  printf("samples: directions into a picture: each has the whole's brightness within %.1e; %u of them give three surfaces "
+         "their light within %.4f of it\n", bright, kSamples, most);
+  CHECK(unit < 1e-12 && bright < 1e-6 && most < 0.002);
+
+  /* A constant color: even over the sphere, so its mean direction is nowhere. Then black, and a picture too large. */
+  Environment constant;
+  constant.color = float3(2.0f, 1.0f, 0.0f);
+  points.build(constant);
+  double3 middle(0, 0, 0);
+  for (uint32_t i = 0; i < 1024; i++) {
+    middle = middle + points.place(i).toward / 1024.0;
+  }
+  const EnvironmentPlace first = points.place(0);
+  CHECK(std::sqrt(middle.dot(middle)) < 0.005 && std::fabs(first.light[0] - 8.0 * kPi) < 1e-9 &&
+        std::fabs(first.light[1] - 4.0 * kPi) < 1e-9 && first.light[2] == 0.0);
+  constant.color = float3(0.0f, 0.0f, 0.0f);
+  points.build(constant);
+  const EnvironmentPlace dark = points.place(3);
+  CHECK(dark.light.dot(dark.light) == 0.0 && dark.toward.dot(dark.toward) == 1.0);
+  e.width = 3000;
+  e.height = 1501;
+  e.image.clear();
+  e.image.resize(size_t(e.width) * e.height * 3);
+  e.image[int((size_t(400) * e.width + 700) * 3)] = 1e30f;
+  points.build(e);
+  const double3 want(std::sin(kPi * 400.5 / 1501) * std::cos(2.0 * kPi * (700.5 / 3000 - 0.5)),
+                     std::sin(kPi * 400.5 / 1501) * std::sin(2.0 * kPi * (700.5 / 3000 - 0.5)),
+                     std::cos(kPi * 400.5 / 1501));
+  const EnvironmentPlace far = points.place(77);
+  printf("samples: the one bright texel of a large picture, found %.4f radians away, with %g\n",
+         std::acos(std::min(1.0, far.toward.dot(want))), far.light[0]);
+  CHECK(far.toward.dot(want) > std::cos(0.01) && far.light[0] > 0.0 && far.light[0] < 1.0);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -261,6 +350,7 @@ int main(int argc, char **argv)
   testTurns();
   testShiftedView();
   testLightPoints();
+  testEnvironmentPoints();
   printf(failures ? "%d failed\n" : "passed\n", failures);
   return failures ? 1 : 0;
 }
