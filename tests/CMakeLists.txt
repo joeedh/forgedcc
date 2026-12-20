@@ -247,6 +247,11 @@ if(FORGEDCC_GPU)
   foreach(_case cube_faces cube_small cube_far cube_graze cube_above cube_room)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES TIMEOUT 600)
   endforeach()
+  # So do the soft shadow and sky cases, over many samples: at most 28 s here, up to 180 s there.
+  foreach(_case soft_panel soft_low soft_many soft_odd soft_near soft_switch soft_sun sky_stale sky_open sky_soft
+    sky_spot sky_odd sky_even sky_gradient)
+    set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES TIMEOUT 600)
+  endforeach()
 endif()
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).

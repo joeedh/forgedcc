@@ -47,10 +47,13 @@ const tools = {
 /* Seconds: a preparing step takes a few, the suite up to 40 on CI. */
 const stepLimit = 60
 const suiteLimit = Number(process.env.FORGEDCC_SMOKE_LIMIT ?? 150)
-const run = (args) => {
-  const r = spawnSync(process.execPath, args, {stdio: 'inherit', timeout: stepLimit * 1000})
-  if (r.error) console.error(`${r.error.message}: ${args[0]} (limit ${stepLimit} s)`)
-  return r.status ?? 1
+const run = (args, tries = 1) => {
+  for (let i = 1; ; i++) {
+    const r = spawnSync(process.execPath, args, {stdio: 'inherit', timeout: stepLimit * 1000})
+    if (r.error) console.error(`${r.error.message}: ${args[0]} (limit ${stepLimit} s)`)
+    if (r.error?.code !== 'ETIMEDOUT' || i >= tries) return r.status ?? 1
+    console.error(`trying it again (${i + 1} of ${tries})`)
+  }
 }
 if (!existsSync(tools.tsc) || !existsSync(tools.esbuild)) {
   console.error(`skipped: missing dev dependencies; run "npm ci" in ${here}`)
@@ -62,12 +65,16 @@ const aliases = [
   `--alias:coredcc-script=${script}`,
   `--alias:coredcc-gen=${gen}`,
 ]
+/* Twice: esbuild-wasm sometimes gets stuck on CI (docs/debugging.md, "forgedcc_smoke times out in esbuild"). */
 const bundle = (entry, outfile) =>
-  run([
-    tools.esbuild,
-    entry, '--bundle', '--platform=node', '--format=esm', '--target=node20',
-    ...aliases, `--outfile=${outfile}`, '--log-level=warning',
-  ])
+  run(
+    [
+      tools.esbuild,
+      entry, '--bundle', '--platform=node', '--format=esm', '--target=node20',
+      ...aliases, `--outfile=${outfile}`, '--log-level=warning',
+    ],
+    2
+  )
 
 console.log('== generating the bindings TS')
 const genBundle = join(out, 'gen.mjs')
