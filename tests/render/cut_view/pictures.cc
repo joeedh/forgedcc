@@ -51,7 +51,8 @@ void drawPictures(const char *dir)
   {
     /* The fault of mirrored objects, uncut: the second tray has a scale of -1 in x. */
     Host h;
-    Part plain = tray("Plain", {-1, -0.8, 0}, {1, 0.8, 0.9}, 0.12), mirrored = tray("Mirrored", {-1, -0.8, 0}, {1, 0.8, 0.9}, 0.12);
+    Part plain = tray("Plain", {-1, -0.8, 0}, {1, 0.8, 0.9}, 0.12),
+         mirrored = tray("Mirrored", {-1, -0.8, 0}, {1, 0.8, 0.9}, 0.12);
     plain.move = double3(-1.3, 0, 0), mirrored.move = double3(1.3, 0, 0);
     mirrored.scale = double3(-1, 1, 1);
     if (!add(h, plain) || !add(h, mirrored)) {
