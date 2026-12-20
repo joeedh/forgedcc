@@ -315,7 +315,8 @@ void testAgain()
     double at, red;
   };
   for (const Step &step : {Step{"cut", true, 0.0, 0.8}, {"off", false, 0.0, 0.8}, {"on again", true, 0.0, 0.8},
-                           {"the plane moved", true, 0.3, 0.8}, {"another color", true, 0.3, 0.2}, {"off at the end", false, 0.3, 0.2}})
+                           {"the plane moved", true, 0.3, 0.8}, {"another color", true, 0.3, 0.2},
+                           {"off at the end", false, 0.3, 0.2}})
   {
     CHECK(s.cutAt("front", step.at).ok());
     s.cut.on = step.on;
@@ -343,7 +344,8 @@ void testAgain()
 void testSheet()
 {
   Host h;
-  if (!addAll(h, {tray("Case", {-1.2, -0.8, 0}, {1.2, 0.8, 0.9}, 0.12), box("Block", {-0.5, -0.5, 0.05}, {0.2, 0.5, 0.5})})) {
+  if (!addAll(h, {tray("Case", {-1.2, -0.8, 0}, {1.2, 0.8, 0.9}, 0.12),
+                  box("Block", {-0.5, -0.5, 0.05}, {0.2, 0.5, 0.5})})) {
     return;
   }
   RenderSettings s = dataSettings(96, 72);

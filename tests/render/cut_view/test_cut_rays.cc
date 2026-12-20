@@ -213,7 +213,8 @@ void testFar()
  * inside out, cut or not, which is a fault of its own (docs/plans/2026-12-19-cut-view.md, "What can go wrong"). */
 void testMirrored()
 {
-  std::vector<Part> parts = {tray("Case", {-1.2, -0.8, 0}, {1.0, 0.8, 0.9}, 0.12), box("Block", {-0.5, -0.5, 0.2}, {0.2, 0.5, 0.6})};
+  std::vector<Part> parts = {tray("Case", {-1.2, -0.8, 0}, {1.0, 0.8, 0.9}, 0.12),
+                             box("Block", {-0.5, -0.5, 0.2}, {0.2, 0.5, 0.6})};
   for (Part &p : parts) {
     p.scale = double3(-1, 1, 1);
   }

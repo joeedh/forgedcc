@@ -243,8 +243,8 @@ void testSoft()
   compareLooks(whole, cut, {{"16 samples", [](RenderSettings *s) { s->accumulate = 16; }}});
   /* A panel, whose shadow is soft when accumulated. */
   for (Host *h : {&whole, &cut}) {
-    checkOk(coredcc::invoke(h->context(), "render.light.newObject(name='Lamp' kind='area' location=(0.4, -0.6, 2.5))").status(),
-            "a panel");
+    const char *panel = "render.light.newObject(name='Lamp' kind='area' location=(0.4, -0.6, 2.5))";
+    checkOk(coredcc::invoke(h->context(), panel).status(), panel);
   }
   compareLooks(whole, cut, {{"a panel's soft shadow", [](RenderSettings *s) {
                                s->accumulate = 16;
