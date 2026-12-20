@@ -108,6 +108,11 @@ int main()
   report("100 boxes apart", boxes(100, 1.6, 0.1).world, aslant, 41);
   report("100 boxes that overlap their neighbours", boxes(100, 0.9, 0.1).world, aslant, 41);
   report("400 boxes that overlap their neighbours", boxes(400, 0.9, 0.1).world, aslant, 11);
+  Scene many;
+  for (int i = 0; i < 3000; i++) { /* meshes of their own, all cut */
+    many.add(boxMesh({0, 0, 0}, {1, 1, 1}), Mat4d::translation({(i % 60) * 1.6, (i / 60) * 1.6, 0}));
+  }
+  report("3000 boxes apart, level", many.world, planeAt({0, 0, 0.5}, {0, 0, 1}), 5);
   const RenderMesh sphere = ball(158), holes = plate(32, 24);
   for (const RenderMesh *m : {&sphere, &holes}) {
     const bool round = m == &sphere;

@@ -84,6 +84,7 @@ void WorldCut::clear()
   sources_.clear();
   clipped_.clear();
   groups_.clear();
+  met_ = {};
 }
 
 uint64_t WorldCut::keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out)
@@ -238,7 +239,12 @@ void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const
       members.append({i, c.face, world.objects[i].world});
     }
   }
-  for (const Vector<int> &places : facesThatMeet(std::span<const FaceInput>(inputs.data(), inputs.size()), plane)) {
+  if (!samePlane(met_.plane, plane) || !same(met_.members, members)) {
+    met_.places = facesThatMeet(std::span<const FaceInput>(inputs.data(), inputs.size()), plane);
+    met_.plane = plane;
+    met_.members = members;
+  }
+  for (const Vector<int> &places : met_.places) {
     Vector<FaceInput> in;
     Vector<Member> of;
     for (int p : places) {
@@ -267,15 +273,25 @@ void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const
   out->shared.sort([](const CutShared &a, const CutShared &b) -> int32_t { return a.object - b.object; });
 }
 
+/* Faces and matrices only: the objects may have moved up or down in the world. */
+bool WorldCut::same(const Vector<Member> &a, const Vector<Member> &b)
+{
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (int i = 0; i < int(a.size()); i++) {
+    if (a[i].face != b[i].face || !sameMatrix(a[i].world, b[i].world)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const WorldCut::Group &WorldCut::groupFor(const CutPlane &plane, std::span<const FaceInput> inputs,
                                           const Vector<Member> &members, const RenderWorld &world, CutResult *out)
 {
   for (Group &g : groups_) {
-    bool same = !g.used && samePlane(g.plane, plane) && g.members.size() == members.size();
-    for (int i = 0; i < int(members.size()) && same; i++) {
-      same = g.members[i].face == members[i].face && sameMatrix(g.members[i].world, members[i].world);
-    }
-    if (same) {
+    if (!g.used && samePlane(g.plane, plane) && same(g.members, members)) {
       g.used = true;
       return g;
     }
