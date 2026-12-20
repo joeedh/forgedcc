@@ -175,8 +175,8 @@ Status RenderSettings::useCameraOf(const RenderResult &r)
 
 Status RenderSettings::cutAt(const string &side, double at)
 {
-  render::NamedView view;
-  if (!render::namedView(side.c_str(), &view) || view == render::NamedView::Iso) {
+  render::NamedView from;
+  if (!render::namedView(side.c_str(), &from) || from == render::NamedView::Iso) {
     return Status::error(StatusCode::InvalidArgument,
                          (string("cutAt's side is \"") + side +
                           "\": it must be front, back, left, right, top or bottom. For another plane, set cut.point and "
@@ -187,8 +187,8 @@ Status RenderSettings::cutAt(const string &side, double at)
     return Status::error(StatusCode::InvalidArgument,
                          "cutAt's place isn't a finite number: give where the plane crosses the axis, in scene units.");
   }
-  litestl::math::double3 up;
-  render::namedViewAxes(view, &cut.normal, &up);
+  litestl::math::double3 unusedUp;
+  render::namedViewAxes(from, &cut.normal, &unusedUp);
   for (int i = 0; i < 3; i++) {
     cut.point[i] = cut.normal[i] != 0.0 ? at : 0.0;
   }

@@ -22,6 +22,8 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `view` | "" | A named view: `front`, `back`, `left`, `right`, `top`, `bottom` or `iso`. See "Views" below |
 | `frameOn` | "" | An object to frame instead of the whole scene, as pointer text |
 | `backFaces` | "hidden" | "marked" draws back faces pure magenta where they are seen. See "Back faces" below |
+| `cut.on`, `.point`, `.normal` | false, origin, (0, −1, 0) | Cuts the scene by a plane: what `cut.normal` points to is left out. See "Cutting" below |
+| `cut.colorFrom`, `.color`, `.overlapColor` | "settings", (0.8, 0.25, 0.1), (1, 0.8, 0) | The cut faces' colors: one for all, or with "object" each object's own; and the color of overlaps |
 | `ao.on`, `ao.radius`, `ao.strength` | false, 0, 1 | Ambient occlusion. See "Ambient occlusion" below |
 | `outline.on`, `.strength`, `.width`, `.smoothAngle` | false, 0.85, 1, 0.35 | Outlines. See "Outlines, cavity and sharpening" below |
 | `cavity.on`, `.ridge`, `.valley`, `.width` | false, 0.5, 0.7, 1 | Convex edges lighter, concave ones darker |
@@ -57,6 +59,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 - `lookFrom(ex, ey, ez, tx, ty, tz)` sets the eye and target, turns `frameAll` off and sets `cameraFrom` to "settings".
 - `useCameraOf(result)` takes the camera a result was drawn with: see "The same view again" below.
 - `hide(object)`, `isolate(object)` and `showAll()` choose the objects drawn: see "Hiding" below.
+- `cutAt(side, at)` turns the cut on and places it by a view's name: see "Cutting" below.
 - `usePreset(name)` sets several fields at once: "inspect" or "studio". See "Presets" below.
 
 ## Result
@@ -64,7 +67,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 |---|---|
 | `status`, `adapter`, `width`, `height` | Whether it worked, on which adapter, at what size |
 | counts: `objectsDrawn`, `bundlesEncoded`, `meshesBuilt`, `castGroups`, `castersDrawn`, `shadowMaps`, `shadowedLights`, … | What the frame did (`result.h` lists them all); the last four are the groups of objects the shadow maps draw, the objects drawn times the maps and cube faces that drew them, the maps (the sun's and each point light's cube), and the point lights that cast shadows |
-| `startMs`, `extractMs`, `renderMs`, `writeMs`, `totalMs`, `compileMs` | Its times, in milliseconds |
+| `startMs`, `extractMs`, `renderMs`, `writeMs`, `totalMs`, `compileMs`, `cutMs` | Its times, in milliseconds |
 | `lightsFrom`, `cameraFrom`, `lights`, `cameras` | Whose lights and camera were used; the scene's lights and cameras |
 | `passes()` | The passes that ran, in order |
 | `warningCount()`, `warning(i)` | The frame's problems and Dawn's log, one sentence each |
@@ -84,6 +87,8 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `aoRadius` | With `ao.on`: the radius used, in scene units; 0 otherwise |
 | `samples` | The samples averaged into the picture: `accumulate` |
 | `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
+| `isCut(x, y)` | With `cut.on`: whether the pixel shows a cut face |
+| `cutAreas()`, `overlaps()` | With `cut.on`: the area of each object's cut face, and the overlaps between them. See "Cutting" below |
 | `faceAt(x, y)` | With `faces`: the face there as pointer text; "" for the background or an object without faces |
 
 - **Pixels** are counted from the top left. A double3 from the result holds its values in `vec`.
@@ -172,6 +177,49 @@ camera was framed, set by `lookFrom`, or the scene's.
   `coredcc::sceneObjects` and `objectOf` write it.
 - A hidden object stays in the document and in the renderer's memory, so drawing it again uploads nothing.
 - Naming something that isn't an object in the scene is an error that names it.
+
+## Cutting
+A plane cuts the scene for one render, to look inside it. What is on one side is left out, and closed solids show a filled
+face where they are cut. The document doesn't change.
+- **`settings.cutAt("front", 0.5)`** leaves out what is in front of y = 0.5 and turns the cut on. The view `front` then
+  looks straight at the cut. `side` is `front`, `back`, `left`, `right`, `top` or `bottom`.
+- **Any other plane:** set `cut.on`, `cut.point` and `cut.normal`. The side the normal points to is left out. It needn't be
+  unit length.
+- **Colors** are linear, from 0 to 1, and matte. With `cut.colorFrom` "object" each cut face has its object's base color. A
+  material made by a shading network gives its own base color field, not the network's color.
+- **What the result says:**
+  - `isCut(x, y)`: whether the pixel shows a cut face. The cut turns the ids on for this.
+  - `cutAreas()`: one line for each object the plane cuts, its whole area in scene units squared and the object, as
+    `0.36 @block(…) : coredcc.Object`. The area is 0 for one that isn't filled.
+  - `overlaps()`: one line for each two objects whose cut faces overlap, as `0.105 <object> and <object>`.
+  - `idAt` and `objectOf` give a cut face its object. Where two overlap they give the one first in the id table. `faceAt`
+    gives "" on a cut face, which is no face of the model.
+  - `compareRenders` counts a pixel as changed when only one of the two renders shows a cut face there.
+- **The camera stays.** Framing, `cameraTarget` and AO's automatic radius are those of the whole scene, so pictures at
+  several places of the plane match.
+- **Shadows:** the part left out casts none. Light falls into the opened solid, and cut faces block it.
+- **Lines:** outlines go round a cut face. Cavity doesn't reach its edges, since it stays within one id.
+- **Touching parts** have one color with `colorFrom` "settings", so without outlines you can't tell them apart on the cut.
+  Use outlines, or `colorFrom` "object".
+- **Sheets** cut every tile by the same plane. Hidden objects aren't cut.
+- **The values are checked with the cut off too.** A bad one is refused with its name, as "cut.normal is (0, 0, 0): give the
+  direction to the side to leave out, as (0, -1, 0). It needn't be unit length."
+
+**What to keep in mind**
+- **No overlap in the picture doesn't mean there is none.** A cut shows one only where the plane passes through it.
+- **A mesh must be closed to be filled.** One missing triangle leaves the solid unfilled, with a warning.
+- **A room inside thick walls can be filled** as if it were solid: the model doesn't say which spaces are air.
+- **Parts that only touch** aren't reported. An overlap must be wider than the error of 32-bit positions.
+- **Along an overlap's corners** a pixel can show a quarter of what is behind it: 3 pixels in about 158,000 in the tests.
+- **A mirrored object** (a negative scale) is drawn inside out, cut or not. Its cut face is right.
+
+**The warnings** name up to 3 objects each and count the rest:
+- "'Lid' isn't a closed solid, so its cut face isn't filled. Set backFaces to "marked" to see its inside."
+- "The cut leaves nothing out: the plane doesn't reach the scene." or "The cut leaves nothing to draw: the whole scene is on
+  the side that cut.normal points to." Both say how far to move the plane.
+- "The cut's outline of 'Lid' crosses itself, so its cut face isn't filled. Move the cut a little."
+- "The cut faces of 'Lid' and 'Pin' couldn't be compared with those they meet, so overlaps may be missing and their colors
+  mixed. Move the cut a little."
 
 ## The scene's lights
 - **Each kind has its own member, in its own unit:**
