@@ -24,6 +24,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [The renderer's pipeline](plans/2026-12-17-renderer-pipeline.md): the approved high-level design: a configurable list of passes, AO, cavity, sharpening, scattering, point and area light shadows, accumulated frames.
 - [Building the renderer's pipeline](plans/2026-12-17-renderer-pipeline-implementation.md): the implementation plan for that design: experiments with numbers, the stages as pull requests, GPU layouts, settings, tests.
 - [The cut view](plans/2026-12-19-cut-view.md): a plane cuts the scene for one render; solids show filled cut faces, with areas and overlaps. Built.
+- [The cut view leaves rooms open](plans/2026-12-20-cut-view-open-rooms.md): spaces marked empty aren't filled. Draft 2; waits for UberTopo's command to mark a space.
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.
 - [Tests only in RelWithDebInfo](plans/2026-12-16-tests-only-in-relwithdebinfo.md): the build policy that keeps the build folder small; Debug builds no tests but `test_dcc_guard`.
 
