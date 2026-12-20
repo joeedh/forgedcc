@@ -228,3 +228,12 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Fix:** the test allows one step of the larger value (`test_area.cc`).
 - **How to spot it next time:** errors only where a large value is subtracted. Compare the error with the half float's
   step, value / 1024.
+
+### Shadows from the environment leave light under a block's walls, on a wide floor only
+- **Symptom:** while stage 7 was written, `sky_even` passed with a floor of 8 m and failed with one of 40 m: points at the
+  foot of the block's walls were up to 0.41 of the open floor's light off, however many samples there were.
+- **Cause:** the map's size, not the method. A map of 1,024 texels over 40 m has texels 4 to 6 cm wide, and the bias
+  grows with them, so the foot of a wall counts as lit.
+- **Fix:** the map has 2,048 texels a side, as the sun's (`FrameSettings::environmentShadowSize`).
+- **How to spot it next time:** more samples don't shrink the error. Draw the same view with a map twice as large and see
+  whether it does.
