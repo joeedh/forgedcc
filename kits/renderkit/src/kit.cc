@@ -17,6 +17,7 @@ Status registerAll(Runtime &rt)
   if (!clients.isRegistered(ClientId::of(kClient))) {
     CDCC_TRY(clients.add(kClient).status());
   }
+  CDCC_TRY(detail::registerImage(rt));
   CDCC_TRY(detail::registerNetwork(rt));
   CDCC_TRY(detail::registerMaterial(rt));
   CDCC_TRY(detail::registerSlot(rt));
@@ -46,6 +47,10 @@ void addRootMembers(ApiStruct &root)
                          .uiName("Materials")
                          .description("The document's materials, by name."),
                      detail::materialsAccessor());
+  root.addCollection(PropertyDef::collectionProp("images", StructId::of(kImageStruct))
+                         .uiName("Images")
+                         .description("The document's image files, by name."),
+                     detail::blocksAccessor(TypeId::of(kImageType), StructId::of(kImageStruct)));
   root.addCollection(PropertyDef::collectionProp("lights", StructId::of(kLightStruct))
                          .uiName("Lights")
                          .description("The document's lights, by name: the data their objects place."),

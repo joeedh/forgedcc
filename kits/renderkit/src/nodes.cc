@@ -201,6 +201,36 @@ Status addInputNodes(Runtime &rt)
       .output("color", "color", "Color");
   CDCC_TRY(add(rt, std::move(noise)));
 
+  NodeTypeDef image(kShaderImageTextureNode);
+  image.uiName("Image Texture")
+      .input(vector("vector", "Vector",
+                    "Where to read the image. Unlinked, the surface's Object Position. With Box, one image covers 1 unit."))
+      .input(vector("normal", "Normal", "For Box: which side a surface faces. Unlinked, its normal in the object's own "
+                                        "space. Link Geometry's Normal when Vector is its Position."))
+      .param(PropertyDef::pointerProp("image", StructId::of(kImageStruct))
+                 .uiName("Image")
+                 .description("Open one with render.image.open."))
+      .param(PropertyDef::enumProp("projection")
+                 .item("BOX", 0, "Box", "From the six sides, so nothing has to be unwrapped.")
+                 .item("FLAT", 1, "Flat", "Vector's x and y are the place in the image; (0, 0) is its lower left corner.")
+                 .defaultValue(PropValue::ofEnum(0))
+                 .uiName("Projection"))
+      .param(PropertyDef::enumProp("extension")
+                 .item("REPEAT", 0, "Repeat")
+                 .item("EXTEND", 1, "Extend", "The edge's pixels go on.")
+                 .item("CLIP", 2, "Clip", "Black and transparent outside the image.")
+                 .defaultValue(PropValue::ofEnum(0))
+                 .uiName("Outside the Image"))
+      .param(PropertyDef::enumProp("interpolation")
+                 .item("LINEAR", 0, "Linear", "Smooth between pixels.")
+                 .item("CLOSEST", 1, "Closest", "Hard-edged pixels.")
+                 .defaultValue(PropValue::ofEnum(0))
+                 .uiName("Interpolation"))
+      .valueParam(factor("blend", "Blend", 0.0, "For Box: how softly one side goes over into the next. 0 is a hard edge."))
+      .output("color", "color", "Color")
+      .output("alpha", "float", "Alpha");
+  CDCC_TRY(add(rt, std::move(image)));
+
   NodeTypeDef value(kShaderValueNode);
   value.uiName("Value")
       .valueParam(number("value", "Value", 0.5, ""))

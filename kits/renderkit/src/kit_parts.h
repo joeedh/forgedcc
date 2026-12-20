@@ -11,6 +11,8 @@ namespace renderkit::detail {
 coredcc::Status registerNetwork(coredcc::Runtime &rt);
 /** The shader node types (nodes.cc); registerNetwork calls it. */
 coredcc::Status registerNodes(coredcc::Runtime &rt);
+/** The image block and its command; before registerNetwork, whose Image Texture node points at one. */
+coredcc::Status registerImage(coredcc::Runtime &rt);
 coredcc::Status registerMaterial(coredcc::Runtime &rt);
 coredcc::Status registerSlot(coredcc::Runtime &rt);
 coredcc::Status registerObjectShadows(coredcc::Runtime &rt);

@@ -4,7 +4,7 @@
  *   forgedcc_renderkit_tests <case>
  *
  * Cases: kit, material, discard, save, assign, object_shadows, duplicate, light, light_v1 and light_alias
- * (test_light_units.cc), light_v2 and light_area (test_light_area.cc), camera, network, nodes, newNetwork. Exits 0 on success, 1 on a failure.
+ * (test_light_units.cc), light_v2 and light_area (test_light_area.cc), camera, network, nodes, newNetwork, image. Exits 0 on success, 1 on a failure.
  *
  *   forgedcc_renderkit_tests write_lights <file>
  *
@@ -192,7 +192,7 @@ void testNodes()
                          renderkit::kShaderVectorMathNode, renderkit::kShaderMixColorNode,
                          renderkit::kShaderColorRampNode,  renderkit::kShaderGeometryNode,
                          renderkit::kShaderNoiseNode,      renderkit::kShaderValueNode,
-                         renderkit::kShaderRgbNode};
+                         renderkit::kShaderRgbNode,        renderkit::kShaderImageTextureNode};
   for (const char *name : types) {
     const NodeType *t = b.rt.ext<NodeTypeRegistry>().find(name);
     CHECK(t != nullptr && strcmp(t->kind.c_str(), renderkit::kShaderKind) == 0 && !t->kernel);
@@ -290,6 +290,77 @@ void testNewNetwork()
   CHECK(outputWith(*d, true) == second->value && outputWith(*d, false) == output);
   checkOk(b.history.undo(b.ctx), "undoing that");
   CHECK(outputWith(*d, true) == output && outputWith(*d, false) == second->value);
+}
+
+/* render.image.open and a network's image (C4b stage 1): the color space from the name or as asked, the name, undo, what
+ * a purge keeps, and the link saved and loaded. */
+void testImage()
+{
+  litestl::util::Vector<uint8_t> bytes;
+  {
+    Bare b;
+    auto open = [&](const char *call) { return checkOk(invoke(b.ctx, call).status(), call); };
+    auto space = [&](const char *name) {
+      const renderkit::Image *m = renderkit::imageOf(b.lib, b.named(renderkit::kImageType, name));
+      return m ? m->colorSpace : -2;
+    };
+    if (!open("render.image.open(path='walls/bricks.png')") || !open("render.image.open(path='C:\\\\sky\\\\Dusk.HDR')") ||
+        !open("render.image.open(path='rough.png' colorSpace='data' name='Rough')"))
+    {
+      return;
+    }
+    CHECK(space("bricks.png") == int32_t(renderkit::ImageColorSpace::Srgb));
+    CHECK(space("Dusk.HDR") == int32_t(renderkit::ImageColorSpace::Linear));
+    CHECK(space("Rough") == int32_t(renderkit::ImageColorSpace::Data));
+    CHECK(!invoke(b.ctx, "render.image.open(path='')").ok());
+
+    Result<PropValue> path = getValue(b.ctx, "images[\"Rough\"].path");
+    CHECK(path.ok() && strcmp(path->asString().c_str(), "rough.png") == 0);
+    checkOk(setValueUndo(b.ctx, "images[\"Rough\"].path", PropValue::ofString("other.png")), "changing the path");
+    checkOk(b.history.undo(b.ctx), "undoing it");
+    CHECK(strcmp(getValue(b.ctx, "images[\"Rough\"].path")->asString().c_str(), "rough.png") == 0);
+    checkOk(b.history.undo(b.ctx), "undoing the third image");
+    CHECK(!b.named(renderkit::kImageType, "Rough"));
+    checkOk(b.history.redo(b.ctx), "redoing it");
+    CHECK(bool(b.named(renderkit::kImageType, "Rough")));
+
+    /* A node points at one; the flag that keeps an opened image goes, and the network's link keeps it. */
+    const BlockHandle bricks = b.named(renderkit::kImageType, "bricks.png");
+    Result<BlockHandle> net = newGraph(b.lib, "Net", renderkit::kShaderKind);
+    if (!checkOk(net.status(), "a network")) {
+      return;
+    }
+    b.lib.setFlag(*net, BlockFlags::FakeUser, true);
+    GraphDef *def = graphDefOf(b.lib, *net);
+    Result<NodeId> node = def->addNode(renderkit::kShaderImageTextureNode);
+    if (!checkOk(node.status(), "an image node") ||
+        !checkOk(def->setParam(*node, "image", coredcc::detail::pointerTo(b.lib, bricks)), "its image"))
+    {
+      return;
+    }
+    CHECK(b.lib.get(bricks)->hasFlag(BlockFlags::FakeUser));
+    b.lib.setFlag(bricks, BlockFlags::FakeUser, false);
+    Result<litestl::util::Vector<uint8_t>> saved = saveLibrary(b.lib);
+    if (!checkOk(saved.status(), "saving")) {
+      return;
+    }
+    bytes = std::move(saved).value();
+  }
+  Bare b(false);
+  if (!checkOk(loadLibrary(b.ctx, std::span<const uint8_t>(bytes.data(), size_t(bytes.size()))).status(), "loading")) {
+    return;
+  }
+  const BlockHandle bricks = b.named(renderkit::kImageType, "bricks.png");
+  const GraphDef *def = graphDefOf(b.lib, b.named(kGraphDefType, "Net"));
+  CHECK(bool(bricks) && bool(b.named(renderkit::kImageType, "Rough")) && def != nullptr);
+  int linked = 0;
+  if (def != nullptr && bricks) {
+    def->forEachNode([&](const GraphNode &n) {
+      const BlockId target = n.blockTarget("image");
+      linked += b.lib.find(target) == bricks ? 1 : 0;
+    });
+  }
+  CHECK(linked == 1);
 }
 
 /* Assigned to an object, changed, undone and redone; refused for a block that isn't an object or object data; a
@@ -640,9 +711,12 @@ int main(int argc, char **argv)
   else if (strcmp(which, "newNetwork") == 0) {
     testNewNetwork();
   }
+  else if (strcmp(which, "image") == 0) {
+    testImage();
+  }
   else {
     printf("usage: forgedcc_renderkit_tests "
-           "kit|material|discard|save|assign|duplicate|light|light_v1|light_alias|light_v2|light_area|camera|network|nodes|newNetwork\n");
+           "kit|material|discard|save|assign|duplicate|light|light_v1|light_alias|light_v2|light_area|camera|network|nodes|newNetwork|image\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

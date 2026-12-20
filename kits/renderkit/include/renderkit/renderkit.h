@@ -33,6 +33,9 @@ inline constexpr const char *kAssignMaterialCommand = "render.material.assign";
 inline constexpr const char *kObjectShadowsType = "render.ObjectShadows";
 inline constexpr const char *kObjectShadowsStruct = "render.ObjectShadows";
 inline constexpr const char *kSetCastShadowsCommand = "render.object.setCastShadows";
+inline constexpr const char *kImageType = "render.Image";
+inline constexpr const char *kImageStruct = "render.Image";
+inline constexpr const char *kOpenImageCommand = "render.image.open";
 inline constexpr const char *kLightType = "render.Light";
 inline constexpr const char *kLightStruct = "render.Light";
 inline constexpr const char *kNewLightObjectCommand = "render.light.newObject";
@@ -56,6 +59,7 @@ inline constexpr const char *kShaderMixColorNode = "render.shader.mixColor";
 inline constexpr const char *kShaderColorRampNode = "render.shader.colorRamp";
 inline constexpr const char *kShaderGeometryNode = "render.shader.geometry";
 inline constexpr const char *kShaderNoiseNode = "render.shader.noise";
+inline constexpr const char *kShaderImageTextureNode = "render.shader.imageTexture";
 inline constexpr const char *kShaderValueNode = "render.shader.value";
 inline constexpr const char *kShaderRgbNode = "render.shader.rgb";
 /** A Color Ramp's most stops. */
@@ -83,6 +87,25 @@ struct Material {
   coredcc::BagRefs refs{coredcc::RefKind::OptStrong};
 
   /** Entries a file had that this build doesn't know: kept and written back. */
+  litestl::util::Vector<coredcc::BlockEntry> unread;
+};
+
+/** What an image file's numbers mean. */
+enum class ImageColorSpace : int32_t {
+  /** Colors with the sRGB curve and primaries. */
+  Srgb = 0,
+  /** Linear Rec. 709. */
+  Linear = 1,
+  /** Not colors: roughness, masks. Used as they are. */
+  Data = 2,
+};
+
+/** An image file (C4b): where it is, not its pixels. A host reads it when it draws. */
+struct Image {
+  /** UTF-8. A relative path starts at the folder the host is given for images. */
+  litestl::util::string path;
+  int32_t colorSpace = int32_t(ImageColorSpace::Srgb);
+
   litestl::util::Vector<coredcc::BlockEntry> unread;
 };
 
@@ -194,6 +217,9 @@ coredcc::KitDef kit();
 
 /** Adds `materials` (by name) to a host's root struct. Call before registering the root. */
 void addRootMembers(coredcc::ApiStruct &root);
+
+/** The image of a Live render.Image block; null for any other handle. */
+const Image *imageOf(const coredcc::Library &lib, coredcc::BlockHandle h);
 
 /** The material of a Live block of type render.Material, or null for any other block. */
 const Material *materialOf(const coredcc::Library &lib, coredcc::BlockHandle h);

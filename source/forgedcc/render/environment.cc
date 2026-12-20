@@ -117,6 +117,56 @@ Status readScanline(Reader &r, uint32_t width, uint32_t row, uint8_t *rgbe)
   return Status();
 }
 
+/* A .hdr file's header: @p r is left at the first scanline. */
+Status readHeader(Reader &r, uint32_t *outWidth, uint32_t *outHeight)
+{
+  const char *text;
+  size_t length;
+  if (!r.line(&text, &length) || !startsWith(text, length, "#?")) {
+    return Status::error(StatusCode::InvalidArgument, "not a Radiance .hdr file: it doesn't start with #?");
+  }
+  for (;;) {
+    if (!r.line(&text, &length)) {
+      return Status::error(StatusCode::InvalidArgument, "the header doesn't end");
+    }
+    if (length == 0 || (length == 1 && text[0] == '\r')) {
+      break;
+    }
+    if (startsWith(text, length, "FORMAT=")) {
+      const char *value = text + 7;
+      size_t n = length - 7;
+      while (n > 0 && (value[n - 1] == '\r' || value[n - 1] == ' ')) {
+        n--;
+      }
+      if (!(n == 15 && memcmp(value, "32-bit_rle_rgbe", 15) == 0)) {
+        return failure(StatusCode::Unsupported, "the pixel format is %.*s; only 32-bit_rle_rgbe is read", int(n),
+                       value);
+      }
+    }
+  }
+  if (!r.line(&text, &length) || length >= 64) {
+    return Status::error(StatusCode::InvalidArgument, "the size line is missing");
+  }
+  char line[64];
+  memcpy(line, text, length);
+  line[length] = '\0';
+  char ya[3], xa[3];
+  unsigned height = 0, width = 0;
+  if (sscanf(line, "%2s %u %2s %u", ya, &height, xa, &width) != 4) {
+    return failure(StatusCode::InvalidArgument, "the size line \"%s\" can't be read", line);
+  }
+  if (strcmp(ya, "-Y") != 0 || strcmp(xa, "+X") != 0) {
+    return failure(StatusCode::Unsupported, "the orientation %s %s isn't read; only -Y and +X", ya, xa);
+  }
+  if (width == 0 || height == 0 || width > kMaxSide || height > kMaxSide) {
+    return failure(StatusCode::InvalidArgument, "an image of %ux%u: each side goes from 1 to %u", width, height,
+                   kMaxSide);
+  }
+  *outWidth = width;
+  *outHeight = height;
+  return Status();
+}
+
 /* Spherical harmonics, without the cosine's convolution, of unit @p n. */
 void basis(const double3 &n, double y[9])
 {
@@ -161,49 +211,11 @@ PhiIntegrals phiIntegrals(double phi)
 Result<HdrImage> readHdr(const uint8_t *data, size_t size)
 {
   Reader r{data, size};
-  const char *text;
-  size_t length;
-  if (!r.line(&text, &length) || !startsWith(text, length, "#?")) {
-    return Status::error(StatusCode::InvalidArgument, "not a Radiance .hdr file: it doesn't start with #?");
+  uint32_t width = 0, height = 0;
+  Status header = readHeader(r, &width, &height);
+  if (!header.ok()) {
+    return header;
   }
-  for (;;) {
-    if (!r.line(&text, &length)) {
-      return Status::error(StatusCode::InvalidArgument, "the header doesn't end");
-    }
-    if (length == 0 || (length == 1 && text[0] == '\r')) {
-      break;
-    }
-    if (startsWith(text, length, "FORMAT=")) {
-      const char *value = text + 7;
-      size_t n = length - 7;
-      while (n > 0 && (value[n - 1] == '\r' || value[n - 1] == ' ')) {
-        n--;
-      }
-      if (!(n == 15 && memcmp(value, "32-bit_rle_rgbe", 15) == 0)) {
-        return failure(StatusCode::Unsupported, "the pixel format is %.*s; only 32-bit_rle_rgbe is read", int(n),
-                       value);
-      }
-    }
-  }
-  if (!r.line(&text, &length) || length >= 64) {
-    return Status::error(StatusCode::InvalidArgument, "the size line is missing");
-  }
-  char line[64];
-  memcpy(line, text, length);
-  line[length] = '\0';
-  char ya[3], xa[3];
-  unsigned height = 0, width = 0;
-  if (sscanf(line, "%2s %u %2s %u", ya, &height, xa, &width) != 4) {
-    return failure(StatusCode::InvalidArgument, "the size line \"%s\" can't be read", line);
-  }
-  if (strcmp(ya, "-Y") != 0 || strcmp(xa, "+X") != 0) {
-    return failure(StatusCode::Unsupported, "the orientation %s %s isn't read; only -Y and +X", ya, xa);
-  }
-  if (width == 0 || height == 0 || width > kMaxSide || height > kMaxSide) {
-    return failure(StatusCode::InvalidArgument, "an image of %ux%u: each side goes from 1 to %u", width, height,
-                   kMaxSide);
-  }
-
   HdrImage image;
   image.width = width;
   image.height = height;
@@ -225,6 +237,12 @@ Result<HdrImage> readHdr(const uint8_t *data, size_t size)
     }
   }
   return image;
+}
+
+Status readHdrSize(const uint8_t *data, size_t size, uint32_t *width, uint32_t *height)
+{
+  Reader r{data, size};
+  return readHeader(r, width, height);
 }
 
 Result<HdrImage> readHdrFile(const char *path)
