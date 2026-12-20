@@ -79,6 +79,7 @@ export interface RenderSettings extends Disposable {
   backFaces: string
   environmentIntensity: number
   ao: {on: boolean; radius: number; strength: number}
+  cut: {on: boolean; point: Double3; normal: Double3; colorFrom: string; color: Double3; overlapColor: Double3}
   outline: {on: boolean; strength: number; width: number; smoothAngle: number}
   cavity: {on: boolean; ridge: number; valley: number; width: number}
   sharpen: {on: boolean; strength: number}
@@ -89,6 +90,7 @@ export interface RenderSettings extends Disposable {
   lightsFrom: string
   accumulate: number
   usePreset(name: string): {ok(): boolean; message(): string} & Disposable
+  cutAt(side: string, at: number): {ok(): boolean; message(): string} & Disposable
   hide(object: string): void
   isolate(object: string): void
   showAll(): void
@@ -150,6 +152,9 @@ export interface RenderResult extends Disposable {
   aoRadius: number
   tileAt(x: number, y: number): string
   faceAt(x: number, y: number): string
+  isCut(x: number, y: number): boolean
+  cutAreas(): ArrayLike<string>
+  overlaps(): ArrayLike<string>
   passes(): ArrayLike<string>
   warningCount(): number
   warning(i: number): string

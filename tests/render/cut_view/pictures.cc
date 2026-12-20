@@ -38,9 +38,31 @@ void drawPictures(const char *dir)
     t.height = 600;
     checkOk(t.usePreset("studio"), "usePreset");
     t.accumulate = 64;
+    /* From the front, so that it shines into the opened case. */
+    t.sunDirection = double3(0.45, 0.8, -0.65);
+    t.sunIntensity = 2.0;
+    t.sunShadowed = true;
+    t.environmentColor = double3(0.75, 0.85, 1.0);
+    t.environmentIntensity = 0.9;
     checkOk(t.cutAt("front", 0.0), "cutAt");
     t.displayPath = (at + "box-cut-studio" + end).c_str();
     printWarnings("studio", draw(h, t, "cut, studio"));
+  }
+  {
+    /* The fault of mirrored objects, uncut: the second tray has a scale of -1 in x. */
+    Host h;
+    Part plain = tray("Plain", {-1, -0.8, 0}, {1, 0.8, 0.9}, 0.12), mirrored = tray("Mirrored", {-1, -0.8, 0}, {1, 0.8, 0.9}, 0.12);
+    plain.move = double3(-1.3, 0, 0), mirrored.move = double3(1.3, 0, 0);
+    mirrored.scale = double3(-1, 1, 1);
+    if (!add(h, plain) || !add(h, mirrored)) {
+      return;
+    }
+    RenderSettings s;
+    s.width = 800;
+    s.height = 400;
+    checkOk(s.usePreset("inspect"), "usePreset");
+    s.displayPath = (at + "mirrored-uncut" + end).c_str();
+    draw(h, s, "mirrored");
   }
   Host h;
   if (!add(h, box("Pin", {-0.35, -0.35, 0.3}, {0.35, 0.35, 1.6})) ||
