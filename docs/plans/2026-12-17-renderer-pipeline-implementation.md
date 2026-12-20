@@ -1,6 +1,7 @@
 # Building the renderer's pipeline
 
-- **State:** draft 2, 2026-12-17, with the results of a pressure test folded in (last section). Nothing here is built.
+- **State:** draft 2, 2026-12-17, with the results of a pressure test folded in (last section). **Every stage is built and merged**
+  (2026-12-20); each has an Outcome.
 - **Builds:** the approved design, [The renderer's pipeline](2026-12-17-renderer-pipeline.md) ("the design"), stages 1
   to 7 of its "Rough order". The cut view (8) and scattering (9) get plans of their own.
 - **Read at:** forgedcc `3da3559`, coredcc `a1b0e39` (the role `face` at `c5b229e`), Dawn `0f88ff9`, Slang 2026.23.
@@ -2427,7 +2428,7 @@ Built on branch `renderer-7`, on master f140430.
     (`ProgramKey::environment`). `combine` makes the mean and cuts it at 0 once, as for soft shadows.
 - **Differences from the plan:**
   - **Directions come from the picture itself,** not from a 64 × 32 copy. So there is no limit on one direction's light,
-    and no note about what a limit took (B11).
+    and no note about what a limit took (B11). The owner accepted this (2026-12-20).
   - **A single frame ignores the setting.** The warning comes only when the script set it, not when the preset did, so
     "studio" with one sample keeps its picture byte for byte and gives no note.
   - **Against a sun and against rays:** the 5% for the bright spot holds against a sun from there. Against rays the whole
@@ -2458,7 +2459,7 @@ Built on branch `renderer-7`, on master f140430.
   compared with a new cache on the same renderer, whose directions were as old. It now makes a new renderer for each step.
 - **Pictures:** with the setting off, all 62 dump files are the same as before on both adapters, and so are the hashes of
   accumulated, soft-shadow and transparent frames against a build of the sources before this stage.
-  With more than one sample, "studio" pictures change by design. `C:\dev\artifacts` has
+  With more than one sample, "studio" pictures change by design, which the owner accepted (2026-12-20). `C:\dev\artifacts` has
   `stage7-sky-off-on-64-256_forgedcc_forgedcc-1_2026-12-19.png` and
   `stage7-studio-before-after_forgedcc_forgedcc-1_2026-12-19.png`.
 - **The default frame's time** (100 boxes, 512², two copies of the old program and the new one in turns):
@@ -2491,6 +2492,10 @@ Built on branch `renderer-7`, on master f140430.
   both adapters (the three `s2_*` tests weren't built), and the dump on WARP matches clang's 62 files.
 - **Docs:** `docs/rendering.md` ("Shadows from the environment"), `CLAUDE.md`, `docs/debugging.md` and the C5 row of
   `docs/tasklist.md`.
+
+- **From PR #29's review, for the next change here:** `environmentViews_` gets an entry only for a valid view, and is
+  indexed by the sample. That is safe while a view's validity doesn't depend on its direction. `renderer.h` is close
+  to 35 KB, so split it before adding to it.
 
 ## What these stages leave ready
 - **For the cut view:** `visible`, the pass list, the back faces' pass kind and named views. The clip is left to its plan.

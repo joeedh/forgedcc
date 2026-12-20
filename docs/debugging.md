@@ -237,3 +237,13 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Fix:** the map has 2,048 texels a side, as the sun's (`FrameSettings::environmentShadowSize`).
 - **How to spot it next time:** more samples don't shrink the error. Draw the same view with a map twice as large and see
   whether it does.
+
+### forgedcc_smoke times out in esbuild on CI
+- **Symptom:** `spawnSync … ETIMEDOUT: …/esbuild-wasm/bin/esbuild (limit 60 s)` after `== suite`, and the test fails at
+  about 65 s. Seen twice on CI (runs 50532637405 and 50557884272), never here.
+- **Cause:** not known. It is stuck, not slow: the steps before it took 4 s together, and esbuild takes a few seconds in
+  runs that pass.
+- **Fix:** `tests/node/run.mjs` runs a bundling step that timed out once more. esbuild only writes its own output file,
+  so a second run is safe.
+- **How to spot it next time:** the log says "trying it again (2 of 2)". If that gets common, look at esbuild-wasm's
+  version and Node's.
