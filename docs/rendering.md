@@ -35,6 +35,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `nearClip`, `farClip` | 0.1, 1000 | `frameAll` sets both |
 | `sunDirection`, `sunColor`, `sunIntensity`, `sunShadowed` | | The settings' sun, in relative units |
 | `environmentColor`, `environmentPath`, `environmentIntensity` | | The settings' environment; a path names a Radiance `.hdr` |
+| `imageFolder` | "" | Where Image Texture nodes' relative paths start. Empty refuses relative paths, with a warning, since a document doesn't know its own folder |
 | `exposure` | 1 | Multiplies the picture under the settings' lights |
 | `ev100` | 15 | The exposure for photometric values (the scene's lights, a material's emission) |
 | `lightsFrom` | "auto" | "auto", "scene", "settings" or "inspection" (see "Presets" below) |

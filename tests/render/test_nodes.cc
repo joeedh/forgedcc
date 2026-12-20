@@ -209,8 +209,8 @@ struct Bench {
   /* The top face from (camX, 0, 5); without lights unless `lit`. */
   bool frame(double camX, Linear *out)
   {
-    render::extract::ExtractCounts counts;
-    if (!checkOk(extractor.extract(host.context(), &world, &counts), "extracting")) {
+    render::extract::ExtractCounts found;
+    if (!checkOk(extractor.extract(host.context(), &world, &found), "extracting")) {
       return false;
     }
     if (placed) {
@@ -219,9 +219,9 @@ struct Bench {
     files.beginCall();
     renderer->imageTextures().beginCall();
     render::images::DecodeLimits limits;
-    render::images::loadWorldImages(files, folder.c_str(), limits, &world, &counts.warnings);
+    render::images::loadWorldImages(files, folder.c_str(), limits, &world, &found.warnings);
     int unexpected = 0;
-    for (const litestl::util::string &w : counts.warnings) {
+    for (const litestl::util::string &w : found.warnings) {
       bool ok = false;
       for (const char *a : allowed) {
         ok = ok || strstr(w.c_str(), a) != nullptr;
@@ -229,7 +229,7 @@ struct Bench {
       printf("warning%s: %s\n", ok ? " (expected)" : "", w.c_str());
       unexpected += ok ? 0 : 1;
     }
-    extracted = counts;
+    extracted = found;
     CHECK(unexpected == 0 && world.shaders.size() == 1);
     world.camera = render::RenderCamera();
     world.camera.projection = render::Projection::Orthographic;
