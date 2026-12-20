@@ -1,0 +1,327 @@
+#include "forgedcc/render/cut/arrange.h"
+
+#include "forgedcc/render/cut/blocks.h"
+#include "forgedcc/render/cut/key_table.h"
+
+#include "litestl/math/predicates.h"
+#include "ubertopo/geom/cdt/cdt.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+
+namespace forgedcc::render::cut {
+
+using litestl::math::pred::orient2d;
+using litestl::util::Vector;
+namespace cdt = ubertopo::geom::cdt;
+
+namespace {
+
+class Arranger {
+public:
+  explicit Arranger(std::span<const Piece> pieces) : welded_(pieces.size())
+  {
+    r.ends.ensure_capacity(pieces.size() * 2);
+    for (const Piece &p : pieces) {
+      const uint32_t a = pointAt(p.a), b = pointAt(p.b);
+      r.ends.append(a);
+      r.ends.append(b);
+      addWall({a, b, p.object, 0, 1, 0, p.limit});
+    }
+    r.givenPoints = uint32_t(r.points.size());
+  }
+  Arrangement run(int maxRounds)
+  {
+    mergeWalls();
+    r.parts = splitIntoParts(&r.walls);
+    mergeWalls();
+    while (splitCrossings()) {
+      if (r.rounds == maxRounds) {
+        r.ok = false;
+        return static_cast<Arrangement &&>(r);
+      }
+      r.rounds++;
+      mergeWalls();
+    }
+    r.ok = triangulate();
+    return static_cast<Arrangement &&>(r);
+  }
+
+private:
+  Arrangement r;
+  KeyTable<2> welded_;
+
+  uint32_t pointAt(double2 p)
+  {
+    p = p + double2(0.0, 0.0); /* -0 as 0 */
+    const uint32_t i = welded_.add({{std::bit_cast<uint64_t>(p[0]), std::bit_cast<uint64_t>(p[1])}});
+    if (i == r.points.size()) {
+      r.points.append(p);
+    }
+    return i;
+  }
+  void addWall(Wall w)
+  {
+    if (w.a > w.b) {
+      std::swap(w.a, w.b);
+      std::swap(w.left, w.right);
+    }
+    if (w.a != w.b) {
+      r.walls.append(w);
+    }
+  }
+  /* Sorts the walls, makes one of those with the same ends, object and part, and lists the borders. */
+  void mergeWalls()
+  {
+    auto same = [](const Wall &x, const Wall &y) {
+      return x.a == y.a && x.b == y.b && x.object == y.object && x.part == y.part;
+    };
+    std::sort(r.walls.begin(), r.walls.end(), [](const Wall &x, const Wall &y) {
+      return x.a != y.a ? x.a < y.a : x.b != y.b ? x.b < y.b : x.object != y.object ? x.object < y.object : x.part < y.part;
+    });
+    size_t kept = 0;
+    Wall *w = r.walls.data();
+    for (size_t i = 0; i < r.walls.size(); i++) {
+      if (kept > 0 && same(w[kept - 1], w[i])) {
+        w[kept - 1].left += w[i].left;
+        w[kept - 1].right += w[i].right;
+        w[kept - 1].limit = std::fmax(w[kept - 1].limit, w[i].limit);
+      }
+      else {
+        w[kept++] = w[i];
+      }
+    }
+    r.walls.resize(kept);
+    r.borders.clear();
+    for (uint32_t i = 0; i < uint32_t(kept); i++) {
+      if (i == 0 || w[i - 1].a != w[i].a || w[i - 1].b != w[i].b) {
+        r.borders.append({w[i].a, w[i].b, i, 0, 0, 0});
+      }
+      r.borders.last().count++;
+    }
+  }
+  /* Splits borders where they cross or where one ends on another. False when none did. */
+  bool splitCrossings();
+  bool triangulate();
+};
+
+bool Arranger::splitCrossings()
+{
+  struct Box {
+    double2 low, high;
+    uint32_t border;
+  };
+  struct Split {
+    uint32_t border;
+    double along;
+    uint32_t point;
+  };
+  const uint32_t n = uint32_t(r.borders.size());
+  Vector<Box> boxes;
+  Vector<Split> splits;
+  boxes.ensure_capacity(n);
+  for (uint32_t i = 0; i < n; i++) {
+    const double2 a = r.points[r.borders[i].a], b = r.points[r.borders[i].b];
+    boxes.append({double2(std::fmin(a[0], b[0]), std::fmin(a[1], b[1])),
+                  double2(std::fmax(a[0], b[0]), std::fmax(a[1], b[1])), i});
+  }
+  std::sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.low[0] < b.low[0]; });
+  auto put = [&](uint32_t border, uint32_t point) {
+    const Border &e = r.borders[border];
+    if (point != e.a && point != e.b) {
+      const double2 a = r.points[e.a], d = r.points[e.b] - a;
+      splits.append({border, (r.points[point] - a).dot(d), point});
+    }
+  };
+  auto within = [](const Box &b, const double2 &p) {
+    return b.low[0] <= p[0] && p[0] <= b.high[0] && b.low[1] <= p[1] && p[1] <= b.high[1];
+  };
+  for (uint32_t i = 0; i < n; i++) {
+    const Box &s = boxes.data()[i];
+    for (uint32_t j = i + 1; j < n && boxes.data()[j].low[0] <= s.high[0]; j++) {
+      const Box &t = boxes.data()[j];
+      if (s.low[1] > t.high[1] || t.low[1] > s.high[1]) {
+        continue;
+      }
+      const Border es = r.borders[s.border], et = r.borders[t.border];
+      const double2 a = r.points[es.a], b = r.points[es.b], c = r.points[et.a], d = r.points[et.b];
+      const int oc = orient2d(a, b, c), od = orient2d(a, b, d), oa = orient2d(c, d, a), ob = orient2d(c, d, b);
+      if (oc == 0 && within(s, c)) {
+        put(s.border, et.a);
+      }
+      if (od == 0 && within(s, d)) {
+        put(s.border, et.b);
+      }
+      if (oa == 0 && within(t, a)) {
+        put(t.border, es.a);
+      }
+      if (ob == 0 && within(t, b)) {
+        put(t.border, es.b);
+      }
+      if (oc * od < 0 && oa * ob < 0) {
+        r.crossings++;
+        const double2 e = b - a, f = d - c, w = c - a;
+        double k = (w[0] * f[1] - w[1] * f[0]) / (e[0] * f[1] - e[1] * f[0]);
+        k = std::isfinite(k) ? std::fmin(std::fmax(k, 0.0), 1.0) : 0.5;
+        const uint32_t at = pointAt(a + e * k);
+        put(s.border, at);
+        put(t.border, at);
+      }
+    }
+  }
+  if (splits.size() == 0) {
+    return false;
+  }
+  std::sort(splits.begin(), splits.end(), [](const Split &x, const Split &y) {
+    return x.border != y.border ? x.border < y.border : x.along != y.along ? x.along < y.along : x.point < y.point;
+  });
+  Vector<Wall> old = static_cast<Vector<Wall> &&>(r.walls);
+  r.walls = Vector<Wall>();
+  int next = 0;
+  for (uint32_t i = 0; i < n; i++) {
+    const Border e = r.borders[i];
+    int last = next;
+    while (last < int(splits.size()) && splits[last].border == i) {
+      last++;
+    }
+    for (uint32_t k = e.first; k < e.first + e.count; k++) {
+      Wall w = old[k];
+      uint32_t from = e.a;
+      for (int s = next; s <= last; s++) {
+        w.a = from;
+        w.b = s < last ? splits[s].point : e.b;
+        from = w.b;
+        addWall(w);
+      }
+    }
+    next = last;
+  }
+  return true;
+}
+
+/* The points along a Morton curve, so that each is inserted near the last one: three times as fast on a section with
+ * many points. */
+Vector<uint32_t> mortonOrder(const Vector<double2> &points)
+{
+  struct Keyed {
+    uint32_t code, point;
+  };
+  double2 low = points[0], high = points[0];
+  for (const double2 &p : points) {
+    low = double2(std::fmin(low[0], p[0]), std::fmin(low[1], p[1]));
+    high = double2(std::fmax(high[0], p[0]), std::fmax(high[1], p[1]));
+  }
+  const double side = std::fmax(high[0] - low[0], high[1] - low[1]);
+  auto spread = [](uint32_t v) {
+    v = (v | v << 8) & 0x00ff00ffu;
+    v = (v | v << 4) & 0x0f0f0f0fu;
+    v = (v | v << 2) & 0x33333333u;
+    return (v | v << 1) & 0x55555555u;
+  };
+  Vector<Keyed> keyed;
+  keyed.ensure_capacity(points.size());
+  for (uint32_t i = 0; i < uint32_t(points.size()); i++) {
+    const double2 q = side > 0.0 ? (points.data()[i] - low) * (65535.0 / side) : double2(0.0, 0.0);
+    keyed.append({spread(uint32_t(q[0])) | spread(uint32_t(q[1])) << 1, i});
+  }
+  std::sort(keyed.begin(), keyed.end(), [](const Keyed &a, const Keyed &b) {
+    return a.code != b.code ? a.code < b.code : a.point < b.point;
+  });
+  Vector<uint32_t> order;
+  order.ensure_capacity(points.size());
+  for (const Keyed &k : keyed) {
+    order.append(k.point);
+  }
+  return order;
+}
+
+bool Arranger::triangulate()
+{
+  const uint32_t n = uint32_t(r.points.size());
+  if (n < 3) {
+    r.borders.clear();
+    return true;
+  }
+  Vector<uint32_t> rank, sorted;
+  rank.resize(n);
+  sorted.resize(n);
+  for (uint32_t i = 0; i < n; i++) {
+    sorted.data()[i] = i;
+  }
+  const double2 *p = r.points.data();
+  std::sort(sorted.begin(), sorted.end(), [&](uint32_t a, uint32_t b) {
+    return p[a][0] != p[b][0] ? p[a][0] < p[b][0] : p[a][1] < p[b][1];
+  });
+  for (uint32_t i = 0; i < n; i++) {
+    rank.data()[sorted.data()[i]] = i;
+  }
+  const Vector<uint32_t> order = mortonOrder(r.points);
+  cdt::Triangulation<double> tr(std::span<const double2>(p, n), std::span<const uint32_t>(rank.data(), n));
+  const uint32_t used = tr.init(std::span<const uint32_t>(order.data(), n));
+  if (used == 0) {
+    r.borders.clear(); /* all on one line */
+    return true;
+  }
+  for (uint32_t k = used; k < n; k++) {
+    if (!tr.insert(order.data()[k], order.data()[k - 1])) {
+      return false;
+    }
+  }
+  cdt::Constrainer<double> constrainer(tr);
+  for (const Border &e : r.borders) {
+    if (constrainer.insert(e.a, e.b) != cdt::ConstrainResult::Ok) {
+      return false;
+    }
+  }
+  const uint32_t count = uint32_t(tr.tris.size());
+  Vector<int> cell;
+  Vector<uint32_t> stack;
+  cell.resize(count);
+  for (int &c : cell) {
+    c = -1;
+  }
+  for (uint32_t t = 0; t < count; t++) {
+    if (tr.tris[t].dead || cell[t] >= 0) {
+      continue;
+    }
+    cell[t] = r.cells;
+    stack.append(t);
+    while (stack.size() > 0) {
+      const uint32_t x = stack.pop_back();
+      const cdt::Tri &tri = tr.tris[x];
+      if (tr.is_ghost(tri)) {
+        r.outer = r.cells;
+      }
+      else {
+        for (uint32_t v : tri.v) {
+          r.triangles.append(v);
+        }
+        r.cellOf.append(r.cells);
+      }
+      for (int i = 0; i < 3; i++) {
+        const uint32_t nb = tri.n[i];
+        if (nb != cdt::kNone && !(tri.cons & (1u << i)) && cell[nb] < 0) {
+          cell[nb] = r.cells;
+          stack.append(nb);
+        }
+      }
+    }
+    r.cells++;
+  }
+  for (Border &e : r.borders) {
+    uint32_t slot;
+    e.left = cell[constrainer.find_edge(e.a, e.b, &slot)];
+    e.right = cell[constrainer.find_edge(e.b, e.a, &slot)];
+  }
+  return true;
+}
+
+} // namespace
+
+Arrangement arrange(std::span<const Piece> pieces, int maxRounds)
+{
+  return Arranger(pieces).run(maxRounds);
+}
+
+} // namespace forgedcc::render::cut

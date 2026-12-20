@@ -21,6 +21,12 @@ target_include_directories(forgedcc_render PUBLIC "${PROJECT_SOURCE_DIR}/source"
 target_link_libraries(forgedcc_render PUBLIC coredcc_base)
 coredcc_target_flags(forgedcc_render)
 
+# The cut view's geometry (docs/plans/2026-12-19-cut-view.md, stage 1), on UberTopo's triangulator. No GPU.
+add_library(forgedcc_cut STATIC render/cut/clip.cc render/cut/closed.cc render/cut/arrange.cc render/cut/blocks.cc
+  render/cut/cells.cc render/cut/section.cc render/cut/overlap.cc render/cut/cut.cc)
+target_link_libraries(forgedcc_cut PUBLIC forgedcc_render ubertopo_geom)
+coredcc_target_flags(forgedcc_cut)
+
 # The extractor (C2): the render world from a document's scene, with the complex's geometry source.
 add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/lights.cc render/extract/camera.cc
   render/extract/complex_source.cc render/network/compile.cc

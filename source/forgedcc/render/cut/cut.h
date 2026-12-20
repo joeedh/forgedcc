@@ -1,0 +1,136 @@
+#pragma once
+
+/** \file
+ * Cutting a render world by a plane (docs/plans/2026-12-19-cut-view.md): the part on the plane's side is left out, and
+ * closed solids get a face where they are cut. On the CPU, with no GPU and no change to the world.
+ *
+ * WorldCut keeps what it made, by the source mesh, its version and the plane in the mesh's frame. The same call again
+ * makes no mesh and gives the same ids, so nothing is uploaded again. What a call doesn't use is dropped.
+ *
+ * A cut object's faces are separate meshes in the object's own frame, so each is drawn with the object's matrix.
+ */
+
+#include "forgedcc/render/cut/key_table.h"
+#include "forgedcc/render/cut/overlap.h"
+
+namespace forgedcc::render::cut {
+
+enum class CutState : int32_t {
+  /** RenderObject::visible is false: not looked at. */
+  Hidden,
+  /** Wholly on the kept side: drawn with its own mesh. */
+  Whole,
+  /** Wholly on the side left out. */
+  LeftOut,
+  /** Drawn with `mesh`, and `face` if it has one. */
+  Cut,
+};
+
+/** What the cut did to one object. Mesh ids are WorldCut's; 0 is none. */
+struct CutObject {
+  CutState state = CutState::Whole;
+  /** The part that is kept. */
+  uint64_t mesh = 0;
+  /** The cut face, without what is shared with other objects. 0 when nothing is filled, or all of it is shared. */
+  uint64_t face = 0;
+  /** The whole cut face's area in the world, with what is shared. */
+  double area = 0.0;
+  /** It is cut where it isn't a closed solid, and isn't filled there. */
+  bool open = false;
+  /** Its section's segments still crossed after the last round, so it isn't filled. */
+  bool crossing = false;
+  /** It meets other cut faces, but they couldn't be triangulated together: overlaps may be missing. */
+  bool overlapsUnknown = false;
+};
+
+/** The overlaps of which an object is the first: one mesh, in its frame. */
+struct CutShared {
+  int object = 0;
+  uint64_t mesh = 0;
+};
+
+struct CutResult {
+  /** One for each of the world's objects, in their order. */
+  litestl::util::Vector<CutObject> objects;
+  /** By their places in the world's objects, in ascending order. */
+  litestl::util::Vector<Overlap> overlaps;
+  litestl::util::Vector<CutShared> shared;
+  /** Meshes made by this call; 0 when all were kept from the last one. */
+  int made = 0;
+};
+
+class WorldCut {
+public:
+  WorldCut() = default;
+  WorldCut(const WorldCut &) = delete;
+  WorldCut &operator=(const WorldCut &) = delete;
+
+  /**
+   * Cuts the visible objects of @p world. An error when the plane isn't valid (planeThrough) or an object's mesh is
+   * missing or its matrix isn't finite; what was kept is then unchanged.
+   */
+  coredcc::Status cut(const RenderWorld &world, const CutPlane &plane, CutResult *out);
+
+  /**
+   * The meshes the last result names, and whole cut faces that were split since. A caller may move them into a world to
+   * draw them, but must put them back, in any order, before the next call. Their ids have the top bit set.
+   */
+  litestl::util::Vector<RenderMesh> meshes;
+  /** By id, or null. */
+  const RenderMesh *find(uint64_t id) const;
+  /** Drops everything. */
+  void clear();
+
+private:
+  /* A source mesh's closed part. */
+  struct Source {
+    uint64_t mesh = 0, version = 0;
+    double tolerance = 0.0, error = 0.0;
+    ClosedMesh closed;
+    bool used = true;
+  };
+  /* A source cut by a plane in its frame. */
+  struct Clipped {
+    KeyTable<7>::Key key = {};
+    int source = -1;
+    CutPlane plane;
+    PlaneSide side = PlaneSide::Crossing;
+    uint64_t mesh = 0, face = 0;
+    Section section;
+    bool open = false, crossing = false, used = true;
+  };
+  struct Member {
+    int object = 0;
+    uint64_t face = 0;
+    Mat4d world;
+  };
+  struct Named {
+    int place = 0; /* in the group */
+    uint64_t mesh = 0;
+  };
+  /* Objects whose faces meet, triangulated together. */
+  struct Group {
+    CutPlane plane;
+    litestl::util::Vector<Member> members;
+    bool ok = true;
+    litestl::util::Vector<Overlap> overlaps; /* by place in the group */
+    litestl::util::Vector<Named> faces, shared;
+    bool used = true;
+  };
+
+  uint64_t lastId_ = uint64_t(1) << 63;
+  litestl::util::Vector<Source> sources_;
+  litestl::util::Vector<Clipped> clipped_;
+  litestl::util::Vector<Group> groups_;
+
+  uint64_t keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out);
+  int sourceOf(const RenderMesh &mesh);
+  int clip(const RenderMesh &mesh, const CutPlane &local, double determinant, const RenderWorld &world, CutResult *out);
+  void shareFaces(const RenderWorld &world, const CutPlane &plane, const litestl::util::Vector<int> &clippedOf,
+                  CutResult *out);
+  const Group &groupFor(const CutPlane &plane, std::span<const FaceInput> inputs,
+                        const litestl::util::Vector<Member> &members, const RenderWorld &world, CutResult *out);
+  void dropUnused();
+};
+
+} // namespace forgedcc::render::cut

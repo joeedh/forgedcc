@@ -98,6 +98,38 @@ endforeach()
 # A timing check: alone, so the long tests beside it on CI don't decide it.
 set_tests_properties(render_extract_face_paths PROPERTIES RUN_SERIAL TRUE)
 
+# The cut view's geometry (docs/plans/2026-12-19-cut-view.md, stage 1): render/cut/. No GPU.
+foreach(_exe cut cut_overlap cut_random cut_times)
+  set(_source render/cut/test_${_exe}.cc)
+  if(_exe STREQUAL "cut_times")
+    set(_source render/cut/times.cc) # run by hand
+  else()
+    set(_exe ${_exe}_tests)
+  endif()
+  add_executable(forgedcc_${_exe} ${_source} render/cut/cut_cases.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_${_exe} PRIVATE forgedcc_cut)
+  coredcc_target_flags(forgedcc_${_exe})
+  forgedcc_test_targets(forgedcc_${_exe})
+endforeach()
+# UberTopo's own generators of complexes and its CSG.
+foreach(_exe forgedcc_cut_random_tests forgedcc_cut_times)
+  target_include_directories(${_exe} SYSTEM PRIVATE
+    "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
+  target_link_libraries(${_exe} PRIVATE ubertopo_csg)
+endforeach()
+foreach(_case box clip cells inside open junctions placed kept errors)
+  forgedcc_add_test(NAME render_cut_${_case} COMMAND forgedcc_cut_tests ${_case})
+  set_tests_properties(render_cut_${_case} PROPERTIES LABELS render TIMEOUT 180)
+endforeach()
+foreach(_case known random touching long copies)
+  forgedcc_add_test(NAME render_cut_overlap_${_case} COMMAND forgedcc_cut_overlap_tests ${_case})
+  set_tests_properties(render_cut_overlap_${_case} PROPERTIES LABELS render TIMEOUT 180)
+endforeach()
+foreach(_case turned prisms complexes csg)
+  forgedcc_add_test(NAME render_cut_random_${_case} COMMAND forgedcc_cut_random_tests ${_case})
+  set_tests_properties(render_cut_random_${_case} PROPERTIES LABELS render TIMEOUT 180)
+endforeach()
+
 # The readable outputs (renderer pipeline, stage 2a): id colors and the depth as grey. No GPU.
 add_executable(forgedcc_output_tests render/test_output.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_output_tests PRIVATE forgedcc_render)

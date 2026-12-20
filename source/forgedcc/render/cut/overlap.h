@@ -1,0 +1,61 @@
+#pragma once
+
+/** \file
+ * Overlaps between the cut faces of objects (docs/plans/2026-12-19-cut-view.md, "Overlaps").
+ *
+ * Objects whose cut faces meet are triangulated again together, in the world, so that no two faces lie on top of each
+ * other: a cell of one object is that object's face, and a cell of two or more is an overlap.
+ *
+ * An overlap counts when the largest circle in one of its triangles is wider than the meshes' floats can be off:
+ * 8 float steps of the mesh's largest coordinate, times the matrix's scale, over the sine of the angle between the cut
+ * triangle and the plane. Narrower ones belong to the first object, and the faces stay as they were if all are.
+ */
+
+#include "forgedcc/render/cut/section.h"
+
+namespace forgedcc::render::cut {
+
+/** An object with a cut face. What it points to must stay while it is used. */
+struct FaceInput {
+  /** Its number in the result; the lower one of an overlap is its first. */
+  int object = 0;
+  Mat4d world;
+  /** The plane in the mesh's frame. */
+  CutPlane plane;
+  const Section *section = nullptr;
+  const ClosedMesh *closed = nullptr;
+  const RenderMesh *face = nullptr;
+  /** 8 float steps of the mesh's largest coordinate, in its frame. */
+  double error = 0.0;
+};
+
+/** Two objects whose cut faces overlap, first < second, and the overlap's area in the world. */
+struct Overlap {
+  int first = 0;
+  int second = 0;
+  double area = 0.0;
+};
+
+/** A face made by triangulating a group together, in the frame of its object. */
+struct SplitFace {
+  int object = 0;
+  RenderMesh mesh;
+};
+
+struct GroupFaces {
+  /** False when segments still crossed after the last round: the overlaps aren't known. */
+  bool ok = true;
+  litestl::util::Vector<Overlap> overlaps;
+  /** The faces of the objects that overlap, without the overlaps. One with no triangles lies wholly in overlaps. */
+  litestl::util::Vector<SplitFace> faces;
+  /** The overlaps' faces, one for each first object. */
+  litestl::util::Vector<SplitFace> shared;
+};
+
+/** Groups of @p faces that meet, by their places in it; each group has two or more, in ascending order. */
+litestl::util::Vector<litestl::util::Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPlane &plane);
+
+/** One group's faces split at their overlaps. @p group in ascending order of object. */
+GroupFaces splitOverlaps(std::span<const FaceInput> group, const CutPlane &plane);
+
+} // namespace forgedcc::render::cut
