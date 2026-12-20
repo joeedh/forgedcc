@@ -47,6 +47,22 @@ void known()
   CHECK_NEAR(d.ownArea(t.world, 0), 1.5, 2e-6);
   CHECK_NEAR(d.ownArea(t.world, 1), 16 - 3.75 - 0.75, 2e-5);
 
+  /* Mirrored, with a wall between two cells and a cavity in one: the cavity stays empty in the faces made again. */
+  Solids cells;
+  cells.box({0, 0, 0}, {4, 4, 1});
+  cells.box({4, 0, 0}, {8, 4, 1});
+  cells.box({1, 1, 0.125}, {3, 3, 0.875}, true);
+  for (double x : {1.0, -1.0}) {
+    Scene m;
+    m.add(cells.mesh(), Mat4d::scaling({x, 1, 1}));
+    m.add(boxMesh({x * 8 - 0.5, 1, 0}, {x * 8 + 0.5, 2, 1}));
+    const Cut e(m.world, kMiddle);
+    CHECK(e.r.overlaps.size() == 1);
+    CHECK_NEAR(e.r.objects[0].area, 28.0, 2.8e-5);
+    CHECK_NEAR(e.ownArea(m.world, 0), 27.5, 2.8e-5);
+    CHECK_NEAR(e.sharedArea(m.world, 0), 0.5, 1e-6);
+  }
+
   /* A lid on a box: cut across both, two faces; cut where they touch, the box is filled and the lid gone. */
   Scene l;
   l.add(boxMesh({0, 0, 0}, {2, 2, 1}));

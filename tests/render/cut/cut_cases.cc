@@ -11,6 +11,13 @@ constexpr double kPi = 3.14159265358979323846;
 
 int failures = 0;
 
+/* The check that came nearest to its limit, printed at the end of a case. */
+struct {
+  double share = 0.0, off = 0.0, within = 0.0;
+  const char *what = "";
+  int line = 0;
+} closest;
+
 void check(bool ok, const char *what, const char *file, int line)
 {
   if (!ok) {
@@ -24,7 +31,11 @@ void check(bool ok, const char *what, const char *file, int line)
 
 void checkNear(double got, double expected, double within, const char *what, const char *file, int line)
 {
-  if (!(std::fabs(got - expected) <= within)) {
+  const double off = std::fabs(got - expected);
+  if (off > closest.share * within) {
+    closest = {off / within, off, within, what, line};
+  }
+  if (!(off <= within)) {
     char text[320];
     snprintf(text, sizeof(text), "%s: %.12g, not %.12g within %g", what, got, expected, within);
     check(false, text, file, line);
@@ -487,6 +498,9 @@ int runCase(int argc, char **argv, const Case *cases, int count)
     if (strcmp(name, cases[i].name) == 0) {
       cases[i].run();
       printf("%s: %s (%d failures)\n", name, failures == 0 ? "passed" : "FAILED", failures);
+      if (closest.line > 0) {
+        printf("  nearest to its limit: %g of %g, line %d: %s\n", closest.off, closest.within, closest.line, closest.what);
+      }
       return failures == 0 ? 0 : 1;
     }
   }
