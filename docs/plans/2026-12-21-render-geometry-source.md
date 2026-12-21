@@ -148,6 +148,8 @@ Built on 2026-12-21, on UberTopo `40f74ca`.
 - **Pictures:** the dump's 62 files are the same on WARP and on hardware. So are the script suites' 9, with the unwrapped shapes.
 - **Tests:** the 187 that use the extractor pass on the final code. The other render, cut and GPU tests passed on the build before
   the last two fixes, which touch only the extractor. The full local run was on the pin, before this change.
+- **After the pins moved** to UberTopo `662d1ba` and coredcc `868c6cf`, 218 of 218 affected tests pass: the extractor, cut view,
+  scene, network, image and smoke tests. The full suite was not run on them locally.
 - **The cut view's bug** was real: without the fix, `cut_view_hidden_edit` finds the area 1.125 where 0.5625 is right.
 
 **Times,** in ms. For the boxes, the medians of 15 runs of each version in turn. For the quads, the medians of 8.
