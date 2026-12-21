@@ -9,6 +9,7 @@
 #include "uv_layouts.h"
 
 #include "forgedcc/render/cut/cut.h"
+#include "forgedcc/render/extract/complex_facts.h"
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/extract/read_mesh.h"
 
@@ -309,6 +310,15 @@ void testBlocks()
     if (CHECK(m != nullptr && m->vertexCount() == 3 && m->faces.size() == 3)) {
       CHECK(m->faces[0] == -1.0f && m->spaces.size() == 0 && !m->spacesLost && std::fabs(m->normal(1)[2] - 1.0f) < 1e-6f);
       CHECK(d.extractor.faceRef(*d.host.context().library(), h, 0).isNull());
+      /* Each reader of a complex's facts refuses it; UberTopo's complex_block checks the type (it once cast it unchecked). */
+      const coredcc::Library &lib = *d.host.context().library();
+      CHECK(extract::faceRef(lib, h, a->current, 0).isNull() && extract::faceRef(lib, h, b->current, 0).isNull());
+      extract::FaceFacts facts;
+      litestl::util::Vector<litestl::util::string> names;
+      RenderMesh spaces;
+      spaces.faces = {0.0f};
+      extract::readSpaces(lib, h, &spaces);
+      CHECK(!extract::readFaceFacts(lib, h, {}, &facts) && !extract::readUvNames(lib, h, &names) && spaces.sides.size() == 0);
     }
   }
   CHECK(d.extract() && d.counts.meshesBuilt == 0 && a->fills == 1);
