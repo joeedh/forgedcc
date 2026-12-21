@@ -147,6 +147,52 @@ A mesh without `spaces` takes today's path. The rays to the outside are needed o
 - A face that can't be triangulated is left out. Its room then isn't closed and can be filled, as today.
 - The ground under an open terrain sheet is part of the outside, so it isn't filled.
 
+## Marking by a point (2026-12-20)
+UberTopo built the second request as `ubertopo.complex.setOccupancyAt` (UberTopo `6598c83`, its plan
+`docs/plans/2026-12-20-occupancy-at-point.md`). The owner approved using it here on 2026-12-20.
+
+**The command, as ubertopo-1 describes it:**
+- Inputs: `object` (a scene object whose data is a complex), `point` (world coordinates, through the object's world matrix
+  at the scene's time), `value` (`UNKNOWN`, `SOLID`, `EMPTY`).
+- Outputs: `face` and `side`, the same form `setOccupancy` takes, so a script can check which space it marked.
+- One undo step. Each refusal changes nothing. It refuses a point that is outside, on a face, too near one (about
+  2^-40 of the coordinates' size), claimed by more than one space, or beside a face without triangles.
+- In a wrongly nested model (the test `nested`), a point in both the L and the room marks the room, without a refusal.
+
+**What forgedcc changes:**
+1. **The pin:** UberTopo `0993fae` to `6598c83`. coredcc stays at `d4f718a`, its tag.
+2. **No renderer code.** The cut reads the marks, whichever command made them.
+3. **Tests,** in `tests/render/cut_view/test_cut_rooms.cc`, on the same house (a block of 6 × 4 × 4, rooms 1 to 3 and
+   4 to 5 in x, 1 to 3 in y and z, every face looking out of its own box), each in a fresh document, since marking a room
+   that already has the mark changes nothing and adds no undo step. The cut is at y = 2, so the section is x by z:
+   - The first room marked `EMPTY` by its middle, (2, 2, 2): the area goes from 24 to 20 and the room is open. The outputs
+     are the `BACK` of the room's −x face, and `occupancyBack` reads `EMPTY`.
+   - The second room by (4.5, 2, 2): the area goes to 18 (the room is 1 by 2 in the section), and its own pixel is open.
+   - Refused, each with its message and the area unchanged: outside, (−1, 2, 2); on a face, at an edge (1, 2, 2) and
+     inside a triangle (1, 1.5, 2.5); not finite, through `inf`. (NaN is refused by coredcc before the command runs.)
+   - Undone twice: back to 24; redone. Saved and loaded: still 18.
+   - The house placed away from the origin (its object at (10, −3, 1)), in its own document: (12, −1, 3) marks the first
+     room, with the cut at y = −1.
+   - A corner moved, so UberTopo's regions are out of date: the second room marked then, about 18 within 0.1.
+4. **The guide** (`docs/rendering.md`, "Cutting"): marking by a point first, by a face second. The care needed to find a
+   face from inside the wall moves to the second.
+5. **Known limits:** "Finding the room's face takes care" becomes a note on `setOccupancy` only.
+
+**Claims this depends on:**
+- forgedcc's solids are made by `ubertopo.complex.newObject`, so their frame origin is in the object's matrix
+  (`host/box.cc`).
+- The extractor sees a mark made by `setOccupancyAt` exactly as one made by `setOccupancy`, including after undo, with no
+  stale cache.
+- The middle of a room is in exactly one space, also in the house whose faces all look out of their own boxes.
+
+**Pressure test** (a fresh agent, reading only, 2026-12-20):
+- Survived: the frame origin is in the matrix (`box.cc` makes objects through `newObject`); (2, 2, 2) is in the first room
+  only, its answer the `BACK` of the −x face; the refusals of (−1, 2, 2) and (1, 2, 2); the extractor sees the mark through
+  `Complex::version()`, since both commands share `apply_occupancy`; a moved corner; save and load.
+- Broke, and changed above: the second room leaves 18, not 16; the moved house isn't cut at y = 2; NaN never reaches the
+  command; marking in the document of the face test would change nothing, so undo would undo something else.
+- Added: a point inside a triangle, since (1, 2, 2) is on an edge; the second room's own pixel; refusals checked by message.
+
 ## Second pressure test
 A fresh agent attacked the prototype with programs of its own, 2026-12-20. The counts held at 937,819 points of 3,909 models of
 closed boxes, turned, mirrored and far off, and for 600 pairs of objects. No crash. It broke what is round them:
