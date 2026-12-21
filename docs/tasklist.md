@@ -29,7 +29,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - **Unwrapping without stretch** (`c8030cb`): two flat charts merge only into a flat one. The house in
     `tests/node/uv.test.ts` gets 4 charts by default, where it had 2 stretched ones. The guide no longer asks for `maxAngle`.
   - **A smaller triangle cache** (`0c1de7d`): a box's takes 2.8 KiB, where it took 84.2 (measured by ubertopo-1).
-- `complex_block` and `complex_ref` now return null for a block of another type, so `extract/complex_facts.cc` no longer checks.
+- `complex_block` and `complex_ref` now return null for a block of another type, and `render_face_ref` reads the block through
+  `complex_block`, so `extract/complex_facts.cc` no longer checks. `render_read_mesh_blocks` calls its four readers on another kind.
 - Checked with clang: 105 of 105 affected tests (extractor, cut, cut view, UV and scene tests, the smoke test). UberTopo's push
   CI passed. Not run here: the full suite and any MSVC build, which CI covers.
 
