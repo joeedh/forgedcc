@@ -8,6 +8,8 @@
  *   else its data's, else the default; C3, docs/plans/2026-12-03-c3-neutral-blocks.md §3.4).
  * - Meshes: one per data block, made by its geometry source, and made again only when the source's version of
  *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh.
+ * - UV sets: a mesh has those its objects' materials read, so the materials come first. One asked for that it lacks makes
+ *   the mesh again.
  * - Ids: each object keeps the id it was first given, from 1, for the life of the extractor; ids are not reused.
  *   The source of a RenderObject is its object's handle (`computeHash()`).
  * - Camera and lights are left as they are: the caller sets them (C3 gives them blocks).
@@ -21,6 +23,8 @@
 #include "coredcc/props/ref.h"
 
 #include "litestl/util/map.h"
+
+#include <span>
 
 namespace forgedcc::render::extract {
 
@@ -41,13 +45,28 @@ public:
     uint32_t skipped = 0;
     /** Faces drawn without a number, since theirs is past kMaxFaceNumber. */
     uint32_t unnumbered = 0;
+    /** Faces drawn. */
+    uint32_t faces = 0;
+    /** What came of each UV set asked for, in the order asked. */
+    struct Uvs {
+      /** Whether the data has a set of the name. */
+      bool found = false;
+      /** Faces with a corner that has no UV, and faces whose points aren't all corners: 0, 0 all over them. */
+      uint32_t unset = 0;
+      uint32_t inner = 0;
+    };
+    litestl::util::Vector<Uvs> uvs;
+    /** The names of the data's own sets, when one asked for isn't among them. */
+    litestl::util::Vector<litestl::util::string> uvNames;
   };
   /**
    * Fills @p mesh's positions, normals, indices and faces, in the data's space, and `sides` and `spaces` if something
    * is known of its spaces. Each face number is one that
-   * faceRef() turns into a pointer, for this version of the block.
+   * faceRef() turns into a pointer, for this version of the block. `uvSets` gets an entry for each of @p uvSets, all
+   * 0, 0 for a set the data doesn't have.
    */
-  virtual coredcc::Status build(const coredcc::Library &lib, coredcc::BlockHandle block, RenderMesh *mesh,
+  virtual coredcc::Status build(const coredcc::Library &lib, coredcc::BlockHandle block,
+                                std::span<const litestl::util::string> uvSets, RenderMesh *mesh,
                                 BuildCounts *counts) = 0;
   /**
    * A pointer to face @p number of @p block, as of the version build() saw; null when there is no such face.
@@ -137,7 +156,27 @@ private:
     GeometrySource *source = nullptr;
     uint64_t sourceVersion = 0;
     uint64_t version = 0;
+    /* The UV sets on the mesh, and for each what to warn of while it is asked for: said in every extract, not only in
+     * the one that built the mesh. */
+    struct UvSet {
+      litestl::util::string name;
+      litestl::util::Vector<litestl::util::string> warnings;
+    };
+    litestl::util::Vector<UvSet> uvSets;
   };
+  /* An object to draw, and what the first pass found of it. */
+  struct Drawn {
+    size_t index = 0;
+    GeometrySource *source = nullptr;
+    RenderMaterial material;
+  };
+  /* The UV sets the drawn objects' shaders ask of one mesh. */
+  struct Asked {
+    litestl::util::Vector<litestl::util::string> names;
+    litestl::util::string object;
+  };
+  coredcc::Status buildMesh(const coredcc::Library &lib, coredcc::BlockHandle data, GeometrySource *source,
+                            const Asked &asked, RenderWorld *world, ExtractCounts *counts);
 
   litestl::util::Vector<GeometrySource *> sources_;
   /* By the data block's handle (computeHash()). */

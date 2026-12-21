@@ -60,6 +60,14 @@ struct SyncCounts {
 
 class RenderCache {
 public:
+  /** A UV set of a mesh, a float2 a vertex. */
+  struct UvBuffer {
+    litestl::util::string name;
+    WGPUBuffer buffer = nullptr;
+    /** The mesh's version it was written for. */
+    uint64_t version = 0;
+  };
+
   struct MeshBuffers {
     uint64_t id = 0;
     uint64_t version = 0;
@@ -72,6 +80,19 @@ public:
      * (stage 3b), written again when the mesh's version moved, and kept. */
     WGPUBuffer faces = nullptr;
     uint64_t facesVersion = 0;
+    /** The sets drawn so far: each made in the first picture that draws it, written again when the mesh's version moved,
+     * and kept while the mesh has the set. */
+    litestl::util::Vector<UvBuffer> uvs;
+    /** The buffer of a set; null for one not drawn yet. */
+    WGPUBuffer uvSet(const litestl::util::string &name) const
+    {
+      for (const UvBuffer &u : uvs) {
+        if (u.name == name) {
+          return u.buffer;
+        }
+      }
+      return nullptr;
+    }
     /** The indices with each triangle the other way round, for objects whose matrix mirrors: made in the first frame
      * that draws one, written again when the mesh's version moved, and kept. */
     WGPUBuffer turned = nullptr;
@@ -99,6 +120,8 @@ public:
     uint32_t program = 0;
     /** The generations of its images' textures (image_textures.h), 0 for magenta: a list per program and images. */
     litestl::util::Vector<uint64_t> images;
+    /** The UV sets its program reads, at vertex buffers 2 on: a list per program and sets too. */
+    litestl::util::Vector<litestl::util::string> uvSets;
     /** Bind group 3 with them, made by the renderer after a sync; null for none (the stand-in). Owned. */
     WGPUBindGroup imageGroup = nullptr;
     uint64_t version = 0;
@@ -141,7 +164,7 @@ public:
   /**
    * Brings the copies up to @p world: meshes, the material values, the objects relative to @p origin, and the
    * lists. @p programs has the program of each of the world's shaders (0 for the fixed material's), which
-   * keys the lists.
+   * keys the lists. @p images has the images of each, for a picture; without them no UVs go to the GPU either.
    */
   coredcc::Status sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
                        const Layouts &layouts, SyncCounts *counts, bool faces = false,
@@ -149,7 +172,7 @@ public:
 
   /** A mesh's buffers after sync(); null for an unknown id. */
   const MeshBuffers *mesh(uint64_t id) const;
-  /** The lists after sync(), by program and images, in the order their programs first appear in the world. */
+  /** The lists after sync(), by program, images and UV sets, in the order their programs first appear in the world. */
   litestl::util::Vector<DrawList> &lists()
   {
     return lists_;
@@ -184,6 +207,8 @@ private:
   coredcc::Status syncMeshes(const RenderWorld &world, SyncCounts *counts);
   /* The face buffers of meshes whose numbers aren't on the GPU yet for their version. */
   void syncFaces(const RenderWorld &world, SyncCounts *counts);
+  /* The UV sets that drawn objects' shaders read, likewise. */
+  void syncUvs(const RenderWorld &world, SyncCounts *counts);
   /* The turned indices of the meshes that mirrored objects draw, likewise. */
   void syncTurned(const RenderWorld &world, SyncCounts *counts);
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,

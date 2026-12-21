@@ -117,6 +117,9 @@ struct Bench {
   /* The view's height (the top face is 2 across) and the samples a pixel. */
   double viewHeight = 2.0;
   uint32_t samples = 1;
+  /* More than 1: that many accumulated samples with a panel too dim to see, whose soft shadow has the main pass write four
+   * targets (separateFragment). */
+  uint32_t accumulate = 1;
 
   ~Bench()
   {
@@ -233,6 +236,12 @@ struct Bench {
     }
     extracted = found;
     CHECK(unexpected == 0 && world.shaders.size() == 1);
+    return draw(camX, out);
+  }
+
+  /* `world` as it is, seen so. */
+  bool draw(double camX, Linear *out)
+  {
     world.camera = render::RenderCamera();
     world.camera.projection = render::Projection::Orthographic;
     world.camera.orthoHeight = viewHeight;
@@ -241,7 +250,16 @@ struct Bench {
     world.lights.sun.intensity = lit ? 3.0f : 0.0f;
     world.lights.sun.direction = render::float3(-0.3f, -0.4f, -1.0f);
     world.lights.environment.color = lit ? render::float3(0.2f, 0.25f, 0.3f) : render::float3(0.0f, 0.0f, 0.0f);
+    if (accumulate > 1) {
+      render::PointLight panel;
+      panel.shape = render::LightShape::Rectangle;
+      panel.position = render::double3(0.0, 0.0, 4.0);
+      panel.intensity = 1e-7f;
+      panel.shadowed = true;
+      world.lights.points.append(panel);
+    }
     render::FrameSettings fs;
+    fs.accumulate = accumulate;
     fs.width = fs.height = kSize;
     fs.samples = samples;
     fs.toneMap = render::ToneMap::Reinhard;

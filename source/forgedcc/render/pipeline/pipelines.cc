@@ -20,31 +20,32 @@ constexpr float kShadowSlopeBias = -3.0f;
 
 } // namespace
 
-int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key)
+int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, uint32_t uvSets)
 {
   char label[112];
   snprintf(label, sizeof(label), "main: program %u, %s, %u sample%s%s", key.program,
            key.version == ProgramVersion::Plain ? "plain" : (key.version == ProgramVersion::Full ? "full" : "sized"),
            key.samples, key.samples > 1 ? "s" : "", key.targets > 1 ? ", soft shadows" : "");
-  WGPUVertexAttribute attributes[2];
-  WGPUVertexBufferLayout buffers[2];
-  for (uint32_t i = 0; i < 2; i++) {
+  /* Positions, normals, then a buffer a UV set. */
+  WGPUVertexAttribute attributes[2 + kMaxUvSets];
+  WGPUVertexBufferLayout buffers[2 + kMaxUvSets];
+  for (uint32_t i = 0; i < 2 + uvSets; i++) {
     attributes[i] = WGPU_VERTEX_ATTRIBUTE_INIT;
-    attributes[i].format = WGPUVertexFormat_Float32x3;
+    attributes[i].format = i < 2 ? WGPUVertexFormat_Float32x3 : WGPUVertexFormat_Float32x2;
     attributes[i].offset = 0;
     attributes[i].shaderLocation = i;
     buffers[i] = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
     buffers[i].stepMode = WGPUVertexStepMode_Vertex;
-    buffers[i].arrayStride = 12;
+    buffers[i].arrayStride = i < 2 ? 12 : 8;
     buffers[i].attributeCount = 1;
     buffers[i].attributes = &attributes[i];
   }
   WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
   desc.label = {label, WGPU_STRLEN};
   desc.layout = mainLayout_.pipelineLayout();
-  desc.vertex.module = meshModule_;
-  desc.vertex.entryPoint = {"meshVertex", WGPU_STRLEN};
-  desc.vertex.bufferCount = 2;
+  desc.vertex.module = uvSets > 0 ? fragment : meshModule_; /* programs.cc, withEntryPoints */
+  desc.vertex.entryPoint = {uvSets > 0 ? "uvVertex" : "meshVertex", WGPU_STRLEN};
+  desc.vertex.bufferCount = 2 + uvSets;
   desc.vertex.buffers = buffers;
   desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
   desc.primitive.frontFace = WGPUFrontFace_CCW;
@@ -114,14 +115,18 @@ int Renderer::pipelineFor(const ProgramKey &asked)
     return have;
   }
   WGPUShaderModule module = asked.program == 0 ? meshModule_ : nullptr;
+  uint32_t uvSets = 0;
   for (const Program &p : programs_) {
-    module = p.id == asked.program && asked.program != 0 ? p.module : module;
+    if (p.id == asked.program && asked.program != 0) {
+      module = p.module;
+      uvSets = p.uvSets;
+    }
   }
   if (module == nullptr) {
     return -1;
   }
   const ProgramKey key = keyFor(asked);
-  const int made = addMainPipeline(module, key);
+  const int made = addMainPipeline(module, key, uvSets);
   keyed_.append({key, made});
   return made;
 }

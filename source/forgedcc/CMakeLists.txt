@@ -36,7 +36,7 @@ coredcc_target_flags(forgedcc_cut)
 add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/lights.cc render/extract/camera.cc
   render/extract/complex_source.cc render/network/compile.cc
   render/network/common.cc render/network/layout.cc render/network/emit.cc)
-target_link_libraries(forgedcc_extract PUBLIC forgedcc_render ubertopo_dcc forgedcc_renderkit)
+target_link_libraries(forgedcc_extract PUBLIC forgedcc_render ubertopo_dcc ubertopo_uv forgedcc_renderkit)
 coredcc_target_flags(forgedcc_extract)
 
 # The GPU code (S2, docs/plans/2026-12-01-s2-slang-wgsl-dawn.md): Dawn behind webgpu.h in

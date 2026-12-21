@@ -75,6 +75,15 @@ void clip()
   Scene s;
   s.add(boxMesh({0, 0, 0}, {1, 1, 1}));
   s.add(ball(24), Mat4d::translation({0, 3, 0.5}));
+  /* UVs that are linear in the place, so that a new vertex's are known. */
+  const auto uvAt = [](const float3 &p) { return litestl::math::float2(0.5f * p[0] - 0.25f * p[2], p[1] + 2.0f * p[2]); };
+  s.world.meshes[0].uvSets.append(RenderUvSet());
+  s.world.meshes[0].uvSets[0].name = "Map";
+  for (uint32_t v = 0; v < s.world.meshes[0].vertexCount(); v++) {
+    const litestl::math::float2 t = uvAt(s.world.meshes[0].position(v));
+    s.world.meshes[0].uvSets[0].uvs.append(t[0]);
+    s.world.meshes[0].uvSets[0].uvs.append(t[1]);
+  }
   const RenderMesh box = s.world.meshes[0];
   const Cut c(s.world, planeAt({0, 0, 0.4}, {0.2, 0.1, 1}));
   const RenderMesh *half = c.cut.find(c.r.objects[0].mesh);
@@ -91,6 +100,12 @@ void clip()
     }
     const float3 n = (half->position(b) - half->position(a)).cross(half->position(d) - half->position(a));
     CHECK(n.dot(box.normal(first)) > 0.0f);
+  }
+  const RenderUvSet *uvs = half != nullptr ? half->findUvSet("Map") : nullptr;
+  CHECK(uvs != nullptr && uvs->uvs.size() == size_t(half->vertexCount()) * 2 && half->validate().ok());
+  for (uint32_t v = 0; uvs != nullptr && v < half->vertexCount(); v++) {
+    const litestl::math::float2 t = uvAt(half->position(v));
+    CHECK(std::fabs(uvs->uvs[int(v * 2)] - t[0]) < 1e-6f && std::fabs(uvs->uvs[int(v * 2 + 1)] - t[1]) < 1e-6f);
   }
   /* On a ball the normal is the position, at the new points too. */
   const RenderMesh *cap = c.cut.find(c.r.objects[1].mesh);

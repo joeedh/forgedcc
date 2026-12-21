@@ -22,6 +22,7 @@ using coredcc::BlockHandle;
 using coredcc::Library;
 using coredcc::Status;
 using coredcc::StatusCode;
+using litestl::util::string;
 using litestl::util::Vector;
 
 float exposureScale(double ev100)
@@ -100,6 +101,7 @@ struct Networks {
         }
         sh.images.append(std::move(image));
       }
+      sh.uvSets = k.kept.compiled.uvSets;
       world->shaders.append(std::move(sh));
       e.shader = int32_t(world->shaders.size()) - 1;
       e.notes = k.kept.compiled.notes;
@@ -154,6 +156,54 @@ RenderMaterial materialFor(const Library &lib, BlockHandle block, ExtractCounts 
     for (const litestl::util::string &note : e.notes) {
       warn(counts, name, note.c_str());
     }
+  }
+  return out;
+}
+
+/* A mesh keeps UV sets nobody asks for any more, up to this many in all, so that going back to one builds nothing. */
+constexpr size_t kKeptUvSets = 8;
+/* The names a warning lists. */
+constexpr int kListedUvSets = 8;
+
+bool has(const Vector<string> &names, const string &name)
+{
+  for (const string &n : names) {
+    if (n == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* What a person should know of UV set @p name, asked for by @p object's material. */
+Vector<string> uvWarnings(const string &object, const string &name, const GeometrySource::BuildCounts &built,
+                          const GeometrySource::BuildCounts::Uvs &uvs)
+{
+  Vector<string> out;
+  const string who = string("'") + object + "'";
+  if (!uvs.found) {
+    string text = who + " has no UV set '" + name + "', so images placed by it show one color.";
+    for (int i = 0; i < int(built.uvNames.size()) && i < kListedUvSets; i++) {
+      text += string(i == 0 ? " It has '" : ", '") + built.uvNames[i] + "'";
+    }
+    if (built.uvNames.size() == 0) {
+      text += " It has none.";
+    }
+    else {
+      text += int(built.uvNames.size()) > kListedUvSets ? " and more." : ".";
+    }
+    out.append(text);
+    return out;
+  }
+  char count[48];
+  if (uvs.unset > 0) {
+    snprintf(count, sizeof(count), "%u of %u faces of ", uvs.unset, built.faces);
+    out.append(string(count) + who + " have no UVs in the set '" + name + "', so images placed by it show one color there.");
+  }
+  if (uvs.inner > 0) {
+    snprintf(count, sizeof(count), "%u of %u faces of ", uvs.inner, built.faces);
+    out.append(string(count) + who + " are curved or have points inside. Their UVs in the set '" + name +
+               "' can't be drawn yet, so images placed by it show one color there. Use Box for them.");
   }
   return out;
 }
@@ -218,6 +268,8 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
 
   litestl::util::Map<uint64_t, int> used;
   litestl::util::Map<uint64_t, RenderMaterial> materials;
+  litestl::util::Map<uint64_t, Asked> asked;
+  Vector<Drawn> drawn;
   Networks networks;
   networks.kept = &networks_;
   networks.extract = ++extracts_;
@@ -253,52 +305,41 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       continue;
     }
 
-    /* The data's mesh, made again when its source's version moved. */
+    /* Each material is converted, and reported, once a frame. */
+    const BlockHandle material = renderkit::assignedMaterial(lib, handles[int(i)], e.data);
+    const RenderMaterial *seen = materials.lookup_ptr(material.computeHash());
+    if (seen == nullptr) {
+      materials.insert(material.computeHash(), materialFor(lib, material, counts, networks, world));
+      seen = materials.lookup_ptr(material.computeHash());
+    }
+    drawn.append({i, source, *seen});
     const uint64_t meshId = e.data.computeHash();
-    MeshEntry *entry = meshes_.lookup_ptr(meshId);
-    const uint64_t version = source->version(lib, e.data);
-    RenderMesh *mesh = const_cast<RenderMesh *>(world->findMesh(meshId));
-    if (!used.contains(meshId) &&
-        (mesh == nullptr || entry == nullptr || entry->source != source || entry->sourceVersion != version))
-    {
-      if (entry == nullptr) {
-        meshes_.insert(meshId, MeshEntry());
-        entry = meshes_.lookup_ptr(meshId);
+    if (asked.lookup_ptr(meshId) == nullptr) {
+      asked.insert(meshId, Asked());
+    }
+    Asked &of = *asked.lookup_ptr(meshId);
+    if (seen->shader >= 0 && world->shaders[seen->shader].uvSets.size() > 0) {
+      if (of.names.size() == 0) {
+        of.object = lib.get(handles[int(i)])->name();
       }
-      if (mesh == nullptr) {
-        world->meshes.append(RenderMesh());
-        mesh = &world->meshes.last();
-        mesh->id = meshId;
+      for (const string &name : world->shaders[seen->shader].uvSets) {
+        if (!has(of.names, name)) {
+          of.names.append(name);
+        }
       }
-      mesh->positions.clear();
-      mesh->normals.clear();
-      mesh->indices.clear();
-      mesh->faces.clear();
-      mesh->sides.clear();
-      mesh->spaces.clear();
-      mesh->spacesLost = false;
-      mesh->changedVertices.clear();
-      mesh->changedIndices.clear();
-      GeometrySource::BuildCounts built;
-      CDCC_TRY(source->build(lib, e.data, mesh, &built));
-      mesh->computeBounds();
-      mesh->version = ++entry->version;
-      entry->source = source;
-      entry->sourceVersion = version;
-      counts->meshesBuilt++;
-      counts->facesSkipped += built.skipped;
-      counts->facesUnnumbered += built.unnumbered;
-      if (built.unnumbered > 0) {
-        char text[192];
-        snprintf(text, sizeof(text),
-                 "%u faces of one object's data are past face number %.0f and have none: faceAt says \"\" there.",
-                 built.unnumbered, double(kMaxFaceNumber));
-        counts->warnings.append(litestl::util::string(text));
-      }
+    }
+  }
+
+  for (const Drawn &d : drawn) {
+    const coredcc::ObjectEval &e = results[d.index];
+    const BlockHandle object = handles[int(d.index)];
+    const uint64_t meshId = e.data.computeHash();
+    if (!used.contains(meshId)) {
+      CDCC_TRY(buildMesh(lib, e.data, d.source, *asked.lookup_ptr(meshId), world, counts));
     }
     used.insert(meshId, 0);
 
-    const uint64_t objectKey = handles[int(i)].computeHash();
+    const uint64_t objectKey = object.computeHash();
     const uint32_t *have = ids_.lookup_ptr(objectKey);
     uint32_t id;
     if (have != nullptr) {
@@ -315,15 +356,8 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     o.mesh = meshId;
     o.world = Mat4d::fromColumns(static_cast<const double *>(e.dataWorld()));
     o.source = objectKey;
-    o.castsShadows = renderkit::castsShadows(lib, handles[int(i)]);
-    /* Each material is converted, and reported, once a frame. */
-    const BlockHandle material = renderkit::assignedMaterial(lib, handles[int(i)], e.data);
-    const RenderMaterial *seen = materials.lookup_ptr(material.computeHash());
-    if (seen == nullptr) {
-      materials.insert(material.computeHash(), materialFor(lib, material, counts, networks, world));
-      seen = materials.lookup_ptr(material.computeHash());
-    }
-    o.material = *seen;
+    o.castsShadows = renderkit::castsShadows(lib, object);
+    o.material = d.material;
     world->objects.append(o);
     counts->objects++;
   }
@@ -345,6 +379,72 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   }
   for (const uint64_t key : stale) {
     networks_.remove(key);
+  }
+  return Status();
+}
+
+Status Extractor::buildMesh(const Library &lib, BlockHandle data, GeometrySource *source, const Asked &asked,
+                            RenderWorld *world, ExtractCounts *counts)
+{
+  const uint64_t meshId = data.computeHash();
+  if (meshes_.lookup_ptr(meshId) == nullptr) {
+    meshes_.insert(meshId, MeshEntry());
+  }
+  MeshEntry &entry = *meshes_.lookup_ptr(meshId);
+  const uint64_t version = source->version(lib, data);
+  RenderMesh *mesh = const_cast<RenderMesh *>(world->findMesh(meshId));
+  const bool current = mesh != nullptr && entry.source == source && entry.sourceVersion == version;
+  bool lacks = false;
+  for (const string &name : asked.names) {
+    lacks = lacks || mesh == nullptr || mesh->findUvSet(name) == nullptr;
+  }
+  if (!current || lacks) {
+    Vector<string> sets = asked.names;
+    for (int i = 0; current && i < int(entry.uvSets.size()) && sets.size() < kKeptUvSets; i++) {
+      if (!has(sets, entry.uvSets[i].name)) {
+        sets.append(entry.uvSets[i].name);
+      }
+    }
+    if (mesh == nullptr) {
+      world->meshes.append(RenderMesh());
+      mesh = &world->meshes.last();
+      mesh->id = meshId;
+    }
+    mesh->positions.clear();
+    mesh->normals.clear();
+    mesh->indices.clear();
+    mesh->faces.clear();
+    mesh->sides.clear();
+    mesh->spaces.clear();
+    mesh->uvSets.clear();
+    mesh->spacesLost = false;
+    mesh->changedVertices.clear();
+    mesh->changedIndices.clear();
+    GeometrySource::BuildCounts built;
+    CDCC_TRY(source->build(lib, data, std::span<const string>(sets.data(), sets.size()), mesh, &built));
+    mesh->computeBounds();
+    mesh->version = ++entry.version;
+    entry.source = source;
+    entry.sourceVersion = version;
+    entry.uvSets.clear();
+    for (int i = 0; i < int(sets.size()); i++) {
+      entry.uvSets.append({sets[i], uvWarnings(asked.object, sets[i], built, built.uvs[i])});
+    }
+    counts->meshesBuilt++;
+    counts->facesSkipped += built.skipped;
+    counts->facesUnnumbered += built.unnumbered;
+    if (built.unnumbered > 0) {
+      char text[192];
+      snprintf(text, sizeof(text),
+               "%u faces of one object's data are past face number %.0f and have none: faceAt says \"\" there.",
+               built.unnumbered, double(kMaxFaceNumber));
+      counts->warnings.append(string(text));
+    }
+  }
+  for (const MeshEntry::UvSet &set : entry.uvSets) {
+    for (int i = 0; has(asked.names, set.name) && i < int(set.warnings.size()); i++) {
+      counts->warnings.append(set.warnings[i]);
+    }
   }
   return Status();
 }

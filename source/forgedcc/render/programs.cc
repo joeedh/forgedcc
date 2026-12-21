@@ -28,30 +28,53 @@ constexpr uint64_t kUnusedRenders = 8;
 /* The program version's specialization constant (mesh_interface.slang) as Slang writes it in WGSL. */
 const char *const kVersionOverride = "@id(0) override kProgramVersion_0";
 
-/* What every program's text gets before it is compiled: its entry points, which call its litAt. */
-const char *const kTail = "\n// The entry points, appended by the renderer (render/programs.cc).\n"
-                          "[shader(\"fragment\")]\n"
-                          "float4 mainFragment(VertexOut i) : SV_Target\n"
-                          "{\n"
-                          "    FragmentIn f;\n"
-                          "    f.clip = i.clip;\n"
-                          "    f.position = i.position;\n"
-                          "    f.normal = i.normal;\n"
-                          "    f.local = i.local;\n"
-                          "    f.slot = i.slot;\n"
-                          "    return oneTarget(litAt(f, kProgramVersion));\n"
-                          "}\n"
-                          "[shader(\"fragment\")]\n"
-                          "SeparateOut separateFragment(VertexOut i)\n"
-                          "{\n"
-                          "    FragmentIn f;\n"
-                          "    f.clip = i.clip;\n"
-                          "    f.position = i.position;\n"
-                          "    f.normal = i.normal;\n"
-                          "    f.local = i.local;\n"
-                          "    f.slot = i.slot;\n"
-                          "    return fourTargets(litAt(f, kSeparate));\n"
-                          "}\n";
+/* What every program's text gets before it is compiled: its entry points, which call its litAt. One that reads UV sets
+ * has its own vertex shader too, with a buffer a set, and copies the fragment's UVs into the text's `uv0` and on. */
+string withEntryPoints(const string &source, uint32_t uvSets)
+{
+  char line[96];
+  string text = source + "\n// The entry points, appended by the renderer (render/programs.cc).\n";
+  string copies = "    FragmentIn f;\n"
+                  "    f.clip = i.clip;\n"
+                  "    f.position = i.position;\n"
+                  "    f.normal = i.normal;\n"
+                  "    f.local = i.local;\n"
+                  "    f.slot = i.slot;\n";
+  const char *input = "VertexOut";
+  if (uvSets > 0) {
+    input = "UvVertexOut";
+    /* The locations are written out, as the pipeline's buffers are set by them. The UVs' semantics have a letter: Slang
+     * adds a number at a semantic's end to the location (docs/debugging.md). */
+    string in = "struct UvVertexIn\n{\n    [[vk::location(0)]] float3 position : POSITION;\n"
+                "    [[vk::location(1)]] float3 normal : NORMAL;\n";
+    string out = "struct UvVertexOut\n{\n    float4 clip : SV_Position;\n"
+                 "    [[vk::location(0)]] float3 position : RELATIVE_POSITION;\n"
+                 "    [[vk::location(1)]] float3 normal : NORMAL;\n"
+                 "    [[vk::location(2)]] float3 local : LOCAL_POSITION;\n"
+                 "    [[vk::location(3)]] nointerpolation uint slot : SLOT;\n";
+    string vertex = "[shader(\"vertex\")]\nUvVertexOut uvVertex(UvVertexIn i, uint instance : SV_InstanceID)\n{\n"
+                    "    FragmentIn t = placeVertex(i.position, i.normal, instance);\n    UvVertexOut r;\n"
+                    "    r.clip = t.clip;\n"
+                    "    r.position = t.position;\n    r.normal = t.normal;\n    r.local = t.local;\n"
+                    "    r.slot = t.slot;\n";
+    for (uint32_t k = 0; k < uvSets; k++) {
+      snprintf(line, sizeof(line), "    [[vk::location(%u)]] float2 uv%u : UV_%c;\n", 2 + k, k, int('A' + k));
+      in += line;
+      snprintf(line, sizeof(line), "    [[vk::location(%u)]] float2 uv%u : UV_%c;\n", 4 + k, k, int('A' + k));
+      out += line;
+      snprintf(line, sizeof(line), "    r.uv%u = i.uv%u;\n", k, k);
+      vertex += line;
+      snprintf(line, sizeof(line), "    uv%u = i.uv%u;\n", k, k);
+      copies += line;
+    }
+    text += in + "};\n" + out + "};\n" + vertex + "    return r;\n}\n";
+  }
+  text += string("[shader(\"fragment\")]\nfloat4 mainFragment(") + input + " i) : SV_Target\n{\n" + copies +
+          "    return oneTarget(litAt(f, kProgramVersion));\n}\n";
+  text += string("[shader(\"fragment\")]\nSeparateOut separateFragment(") + input + " i)\n{\n" + copies +
+          "    return fourTargets(litAt(f, kSeparate));\n}\n";
+  return text;
+}
 
 uint64_t hashText(const string &text)
 {
@@ -87,7 +110,7 @@ void Renderer::programIds(const RenderWorld &world, bool picture, Vector<uint32_
     const uint64_t hash = hashText(shader.source);
     Program *p = nullptr;
     for (Program &have : programs_) {
-      if (have.hash == hash && have.source == shader.source) {
+      if (have.hash == hash && have.uvSets == shader.uvSets.size() && have.source == shader.source) {
         p = &have;
       }
     }
@@ -96,6 +119,7 @@ void Renderer::programIds(const RenderWorld &world, bool picture, Vector<uint32_
       made.id = nextProgram_++;
       made.hash = hash;
       made.source = shader.source;
+      made.uvSets = uint32_t(shader.uvSets.size());
       programs_.append(made);
       p = &programs_.last();
     }
@@ -114,7 +138,7 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
     const uint64_t hash = hashText(shader.source);
     Program *p = nullptr;
     for (Program &have : programs_) {
-      if (have.hash == hash && have.source == shader.source) {
+      if (have.hash == hash && have.uvSets == shader.uvSets.size() && have.source == shader.source) {
         p = &have;
       }
     }
@@ -134,10 +158,13 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
       char name[32];
       snprintf(name, sizeof(name), "material_%u", modulesMade_++);
       sessionModules_++;
-      const string text = shader.source + kTail;
+      const string text = withEntryPoints(shader.source, p->uvSets);
       string wgsl;
-      Status s = gpu::compileSourceForLayout(device_, compiler_, name, text.c_str(),
-                                             {"mainFragment", "separateFragment"}, mainLayout_,
+      Vector<const char *> entryPoints({"mainFragment", "separateFragment"});
+      if (p->uvSets > 0) {
+        entryPoints.append("uvVertex");
+      }
+      Status s = gpu::compileSourceForLayout(device_, compiler_, name, text.c_str(), entryPoints, mainLayout_,
                                              gpu::SessionKind::Generated, &p->module, &wgsl);
       if (!s.ok()) {
         p->error = s.message();

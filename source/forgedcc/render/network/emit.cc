@@ -97,6 +97,10 @@ private:
       line(format("float3 n%d_2 = i.local;", i));
       return Status();
     }
+    if (is(n, renderkit::kShaderUvMapNode)) {
+      line(format("float3 n%d_0 = float3(uv%d, 0.0);", i, layout_.uvAt[i]));
+      return Status();
+    }
     if (is(n, renderkit::kShaderNoiseNode)) {
       return noise(i);
     }
@@ -188,8 +192,8 @@ private:
       v = *e;
     }
     else if (!box) {
-      return refused(format("%s projects Flat with nothing linked to Vector; that needs UVs, which come later. Link a "
-                            "Vector, or use Box", describe(n).c_str()));
+      return refused(format("%s projects Flat with nothing linked to Vector. Link a UV Map node that names one of the "
+                            "model's UV sets, or use Box", describe(n).c_str()));
     }
     line(format("float3 v%d = %s;", i, v.c_str()));
     line(format("float3 dx%d = ddx(v%d);", i, i));

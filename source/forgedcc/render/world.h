@@ -59,6 +59,16 @@ struct Range {
 /** The largest face number, coredcc's kGeometryMaxFace: one more is still exact as a float. */
 inline constexpr float kMaxFaceNumber = 16777215.0f;
 
+/** The most UV sets one shader may read: a vertex buffer each. */
+inline constexpr int kMaxUvSets = 4;
+
+/** One of a mesh's UV sets: u, v per vertex, 0, 0 where the model has none. */
+struct RenderUvSet {
+  /** The name shaders ask for it by (RenderShader::uvSets). */
+  litestl::util::string name;
+  litestl::util::Vector<float> uvs;
+};
+
 /** What is known of a space. UberTopo's topo::Occupancy has the same values. */
 enum class SpaceMark : uint8_t { Unknown = 0, Solid = 1, Empty = 2 };
 
@@ -86,6 +96,8 @@ struct RenderMesh {
    */
   litestl::util::Vector<uint32_t> sides;
   litestl::util::Vector<SpaceMark> spaces;
+  /** The UV sets that shaders asked for, and perhaps others; each name once. */
+  litestl::util::Vector<RenderUvSet> uvSets;
   /** Something is known of its spaces, but not which ones they are now: `spaces` is empty. */
   bool spacesLost = false;
   /** Of `positions`, in the mesh's frame: computeBounds() sets it. */
@@ -110,10 +122,11 @@ struct RenderMesh {
   {
     return float3(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
   }
+  const RenderUvSet *findUvSet(const litestl::util::string &name) const;
   void computeBounds();
   /**
    * Checks the arrays agree: whole vertices and triangles, a normal per position, indices in
-   * range, finite unit normals, finite positions inside `bounds`, changed ranges inside the arrays.
+   * range, finite unit normals, two finite floats per vertex in each UV set, finite positions inside `bounds`, changed ranges inside the arrays.
    */
   coredcc::Status validate() const;
 };
@@ -296,6 +309,9 @@ struct RenderShader {
   litestl::util::Vector<float> values;
   /** One for each Image Texture node that has an image, in the order of their bindings, `image0` on. */
   litestl::util::Vector<RenderImage> images;
+  /** The UV sets it reads, at most kMaxUvSets, each name once: its text declares `static float2 uv0;` and on, which its
+   * entry points fill. Every mesh drawn with it has them. */
+  litestl::util::Vector<litestl::util::string> uvSets;
 };
 
 struct RenderWorld {
@@ -313,7 +329,7 @@ struct RenderWorld {
   const RenderMesh *findMesh(uint64_t id) const;
   /**
    * Checks every mesh, material, the camera and the lights, and that ids are nonzero and unique
-   * and that each object's mesh exists and its matrix is finite.
+   * and that each object's mesh exists, with the UV sets its shader reads, and its matrix is finite.
    */
   coredcc::Status validate() const;
   /** The union of the visible objects' world bounds; empty when there are none. */

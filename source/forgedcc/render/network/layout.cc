@@ -3,6 +3,8 @@
  * so two views with one structure key get one layout: C4 N7 refills a program from values() without compiling. */
 #include "forgedcc/render/network/internal.h"
 
+#include "forgedcc/render/world.h"
+
 #include "coredcc/graph/socket_type.h"
 
 #include <cstring>
@@ -142,6 +144,28 @@ void noteAlignment(const FlatGraph &view, const FlatNode &n, Vector<string> *not
   }
 }
 
+/* The UV set a UV Map node names, numbered by name in the order the nodes ask. */
+Status layOutUvMap(const FlatNode &n, int *at, Vector<string> *sets)
+{
+  const int k = paramIndex(n, "set");
+  const string name = k < 0 ? string() : string(n.params[k].value.asString());
+  if (name.size() == 0) {
+    return refused(format("%s names no UV set. Give its \"set\" the name of one of the model's", describe(n).c_str()));
+  }
+  for (int i = 0; i < int(sets->size()); i++) {
+    if ((*sets)[i] == name) {
+      *at = i;
+      return Status();
+    }
+  }
+  if (int(sets->size()) == kMaxUvSets) {
+    return refused(format("its network reads more than %d UV sets", kMaxUvSets));
+  }
+  *at = int(sets->size());
+  sets->append(name);
+  return Status();
+}
+
 } // namespace
 
 Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
@@ -150,6 +174,10 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
     layout->inputAt.append(Vector<int>());
     layout->paramAt.append(Vector<int>());
     layout->imageAt.append(-1);
+    layout->uvAt.append(-1);
+    if (strcmp(n.typeName.c_str(), renderkit::kShaderUvMapNode) == 0) {
+      CDCC_TRY(layOutUvMap(n, &layout->uvAt.last(), &out->uvSets));
+    }
     for (int k = 0; k < int(n.inputs.size()); k++) {
       layout->inputAt.last().append(-1);
     }
