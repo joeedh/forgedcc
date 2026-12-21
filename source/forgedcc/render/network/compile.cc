@@ -63,12 +63,17 @@ Status compileView(const FlatGraph &view, CompiledNetwork *out)
   CDCC_TRY(layOut(view, &layout, out));
   Result<string> body = emitBody(view, layout, out->images);
   CDCC_TRY(body.status());
+  string uvs;
+  for (int i = 0; i < int(out->uvSets.size()); i++) {
+    uvs += format("static float2 uv%d;\n", i);
+  }
   out->source = format("// A shading network, compiled by forgedcc's compiler %d (render/network/compile.cc).\n"
-                       "import nodes;\n\n"
-                       "Lit litAt(FragmentIn i, int version)\n"
-                       "{\n"
-                       "    uint b = objects[i.slot].id.y;\n",
+                       "import nodes;\n\n",
                        kCompilerVersion) +
+                uvs +
+                format(                       "Lit litAt(FragmentIn i, int version)\n"
+                       "{\n"
+                       "    uint b = objects[i.slot].id.y;\n") +
                 *body + "}\n";
   return Status();
 }

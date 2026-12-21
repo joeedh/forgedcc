@@ -277,3 +277,16 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   `<build>/test-folders/<name>`.
 - **How to spot it next time:** two tests that started together and use the same path. Files written to a fixed name in
   the temporary folder can still collide; add the process id to the name, or a `RESOURCE_LOCK`.
+
+### A material's own vertex shader: "'@location(0)' appears multiple times", or UVs from the wrong set
+- **Symptom:** Dawn refuses the WGSL of a generated program with "'@location(0)' appears multiple times". With that fixed, a
+  program with two UV sets draws, without any error, the second set where it asks for the first, and 0, 0 for the second.
+- **Cause:** two of Slang's rules.
+  - A struct with semantics (`VertexIn`, `VertexOut`) that no entry point of the module takes gets location 0 for every field.
+    The vertex shader used them as locals to call `transformVertex`.
+  - A number at the end of a semantic is added to the location, even to one written out: `[[vk::location(5)]] ... : UV1`
+    is at 6.
+- **Fix:** the program calls `placeVertex`, which takes and returns no semantics (`mesh_interface.slang`), and its semantics end
+  in letters, `UV_A` on (`programs.cc`, `withEntryPoints`).
+- **How to spot it next time:** `network_nodes_uv` reads up to four sets at once and compares each. A test with one set, or
+  with two equal ones, passes with the second fault.

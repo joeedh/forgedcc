@@ -49,6 +49,8 @@ struct Layout {
   Vector<Vector<int>> paramAt;
   /** By node: the binding of an Image Texture node's image, or -1 when it has none. */
   Vector<int> imageAt;
+  /** By node: which of CompiledNetwork::uvSets a UV Map node reads, or -1. */
+  Vector<int> uvAt;
 };
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */

@@ -143,7 +143,7 @@ private:
   /* pipeline/pipelines.cc */
   void makePipelines();
   /** The main pass's pipeline with @p fragment's `mainFragment`, or `separateFragment` for 4 targets, for @p key's samples and version. */
-  int addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key);
+  int addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, uint32_t uvSets);
   /** The main pass's pipeline for @p key, made if there is none yet; -1 when its program has no module. */
   int pipelineFor(const ProgramKey &key);
   coredcc::Status pipelinesReady(double seconds);
@@ -311,6 +311,7 @@ private:
     uint32_t id = 0;
     uint64_t hash = 0;
     litestl::util::string source;
+    uint32_t uvSets = 0; /* how many it reads */
     WGPUShaderModule module = nullptr;
     litestl::util::string error;
     bool compiled = false, versioned = false;

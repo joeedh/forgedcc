@@ -45,6 +45,9 @@ struct CompiledNetwork {
   litestl::util::Vector<float> values;
   /** Its Image Texture nodes with an image, in the view's order. Filled with the values, so a refill gets new blocks. */
   litestl::util::Vector<NetworkImage> images;
+  /** The names of the UV sets it reads, each once: `uv0` on in the text, which has no names, so that networks which differ
+   * only in them share a program. */
+  litestl::util::Vector<litestl::util::string> uvSets;
   /** What was drawn other than as asked, the network still drawn: several active outputs, say. */
   litestl::util::Vector<litestl::util::string> notes;
 };

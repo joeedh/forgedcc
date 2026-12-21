@@ -38,13 +38,13 @@ template <typename T> void releaseBundles(T &l)
   }
 }
 
-bool same(const Vector<uint64_t> &a, const Vector<uint64_t> &b)
+template <typename T> bool same(const Vector<T> &a, const Vector<T> &b)
 {
   if (a.size() != b.size()) {
     return false;
   }
   for (int i = 0; i < int(a.size()); i++) {
-    if (a[i] != b[i]) {
+    if (!(a[i] == b[i])) {
       return false;
     }
   }
@@ -91,6 +91,10 @@ void RenderCache::destroy(MeshBuffers &m)
   destroyBuffer(m.indices);
   destroyBuffer(m.faces);
   destroyBuffer(m.turned);
+  for (UvBuffer &u : m.uvs) {
+    destroyBuffer(u.buffer);
+  }
+  m.uvs.clear();
   m.facesVersion = m.turnedVersion = 0;
   m.vertexCapacity = m.indexCapacity = 0;
 }
@@ -131,6 +135,9 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
   }
   if (s.ok()) {
     syncTurned(world, counts);
+  }
+  if (s.ok() && images.size() > 0) {
+    syncUvs(world, counts);
   }
   if (s.ok()) {
     s = syncValues(world, layouts.values, counts);
@@ -232,6 +239,13 @@ Status RenderCache::syncMeshes(const RenderWorld &world, SyncCounts *counts)
     MeshBuffers &b = meshes_[*at];
     b.version = m.version;
     b.indexCount = uint32_t(m.indices.size());
+    /* No shader reads a set its mesh lacks (RenderWorld::validate), so no list of this sync binds one that goes here. */
+    for (int k = int(b.uvs.size()) - 1; k >= 0; k--) {
+      if (m.findUvSet(b.uvs[k].name) == nullptr) {
+        destroyBuffer(b.uvs[k].buffer);
+        b.uvs.remove_at(k);
+      }
+    }
     counts->meshesUploaded++;
     const uint32_t vertices = m.vertexCount(), indices = uint32_t(m.indices.size());
     const bool whole = m.changedVertices.size() == 0 && m.changedIndices.size() == 0;
@@ -296,6 +310,35 @@ void RenderCache::syncFaces(const RenderWorld &world, SyncCounts *counts)
     }
     write(b.faces, 0, data, uint64_t(vertices) * 4, counts);
     b.facesVersion = m.version;
+  }
+}
+
+void RenderCache::syncUvs(const RenderWorld &world, SyncCounts *counts)
+{
+  for (const RenderObject &o : world.objects) {
+    const int *at = meshIndex_.lookup_ptr(o.mesh);
+    if (at == nullptr || !o.visible || o.material.shader < 0 || meshes_[*at].positions == nullptr) {
+      continue;
+    }
+    MeshBuffers &b = meshes_[*at];
+    for (const litestl::util::string &name : world.shaders[o.material.shader].uvSets) {
+      UvBuffer *u = nullptr;
+      for (UvBuffer &have : b.uvs) {
+        u = have.name == name ? &have : u;
+      }
+      if (u == nullptr) {
+        b.uvs.append(UvBuffer());
+        u = &b.uvs.last();
+        u->name = name;
+        u->buffer = makeBuffer("mesh UVs", WGPUBufferUsage_Vertex, uint64_t(b.vertexCapacity) * 8);
+      }
+      else if (u->version == b.version) {
+        continue;
+      }
+      const RenderUvSet *set = world.findMesh(o.mesh)->findUvSet(name);
+      write(u->buffer, 0, set->uvs.data(), uint64_t(set->uvs.size()) * 4, counts);
+      u->version = b.version;
+    }
   }
 }
 
@@ -436,6 +479,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
                             std::span<const Vector<uint64_t>> images)
 {
   static const Vector<uint64_t> kNone;
+  static const Vector<litestl::util::string> kNoSets;
   Vector<DrawList> next;
   for (const RenderObject &o : world.objects) {
     const MeshBuffers *m = mesh(o.mesh);
@@ -445,9 +489,11 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
     const uint32_t program = o.material.shader >= 0 ? programs[size_t(o.material.shader)] : 0;
     const Vector<uint64_t> &textures =
         o.material.shader >= 0 && images.size() > 0 ? images[size_t(o.material.shader)] : kNone;
+    const Vector<litestl::util::string> &uvSets =
+        o.material.shader >= 0 ? world.shaders[o.material.shader].uvSets : kNoSets;
     DrawList *l = nullptr;
     for (DrawList &have : next) {
-      if (have.program == program && same(have.images, textures)) {
+      if (have.program == program && same(have.images, textures) && same(have.uvSets, uvSets)) {
         l = &have;
       }
     }
@@ -456,6 +502,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       l = &next.last();
       l->program = program;
       l->images = textures;
+      l->uvSets = uvSets;
     }
     l->items.append({*slots_.lookup_ptr(o.id), o.mesh, mirrors(o.world)});
     const Bounds3d &b = objectBounds_[int(&o - world.objects.data())];
@@ -479,7 +526,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
     l.signature = h.h;
     /* Keep the old list's bundles, group and version; a new signature is a new version. */
     for (DrawList &old : lists_) {
-      if (old.program == l.program && same(old.images, l.images)) {
+      if (old.program == l.program && same(old.images, l.images) && same(old.uvSets, l.uvSets)) {
         for (int k = 0; k < kPassKinds; k++) {
           l.bundles[k] = old.bundles[k];
           old.bundles[k] = Bundle();

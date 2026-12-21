@@ -7,3 +7,6 @@ int runNodeCase(const char *which, bool hardware);
 
 /** The Image Texture cases (test_image_nodes.cc), as runNodeCase. */
 int runImageNodeCase(const char *which, bool hardware);
+
+/** The UV Map cases (test_uv_nodes.cc), as runNodeCase. */
+int runUvNodeCase(const char *which, bool hardware);

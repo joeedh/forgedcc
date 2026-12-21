@@ -12,6 +12,7 @@
 #include "ubertopo/topo/face_tess.h"
 #include "ubertopo/topo/occupancy.h"
 #include "ubertopo/topo/regions.h"
+#include "ubertopo/uv/layout.h"
 
 #include "litestl/util/alloc.h"
 
@@ -26,11 +27,34 @@ using coredcc::Status;
 namespace dcc = ubertopo::dcc;
 namespace topo = ubertopo::topo;
 namespace geom = ubertopo::geom;
+namespace uv = ubertopo::uv;
+using litestl::util::string;
 
 namespace {
 
 static_assert(int(SpaceMark::Unknown) == int(topo::Occupancy::Unknown) &&
               int(SpaceMark::Solid) == int(topo::Occupancy::Solid) && int(SpaceMark::Empty) == int(topo::Occupancy::Empty));
+
+/* The UVs of one face's points, whose coedges are @p owner: each point is a corner if it is the first of its coedge's run.
+ * A face with another kind of point, or a corner without a UV, gets 0, 0 all over (coredcc docs/render-geometry.md). */
+template <typename Owners>
+void appendUvs(const Owners &owner, const uv::LayoutView &layout, litestl::util::Vector<float> *out,
+               GeometrySource::BuildCounts::Uvs *counts)
+{
+  const int n = int(owner.size());
+  bool corners = true, set = true;
+  for (int i = 0; layout && i < n; i++) {
+    corners = corners && uint32_t(owner[i]) != topo::NONE && (i == 0 || owner[i] != owner[i - 1]);
+    set = set && corners && layout.has_uv(uint32_t(owner[i]));
+  }
+  counts->inner += corners ? 0 : 1;
+  counts->unset += corners && !set ? 1 : 0;
+  for (int i = 0; i < n; i++) {
+    const bool drawn = layout && corners && set;
+    out->append(drawn ? layout.uv(uint32_t(owner[i]))[0] : 0.0f);
+    out->append(drawn ? layout.uv(uint32_t(owner[i]))[1] : 0.0f);
+  }
+}
 
 class ComplexSource : public GeometrySource {
 public:
@@ -53,12 +77,26 @@ public:
     return blockOf(lib, block)->complex().version();
   }
 
-  Status build(const Library &lib, BlockHandle block, RenderMesh *mesh, BuildCounts *counts) override
+  Status build(const Library &lib, BlockHandle block, std::span<const string> uvSets, RenderMesh *mesh,
+               BuildCounts *counts) override
   {
     const topo::Complex<double> &k = blockOf(lib, block)->complex();
     topo::Skeleton<double> sk(k);
     topo::FaceTess<double> tess;
     *counts = BuildCounts();
+    litestl::util::Vector<uv::LayoutView> layouts;
+    bool missing = false;
+    for (const string &name : uvSets) {
+      layouts.append(uv::LayoutView::of(k, std::string_view(name.c_str(), name.size())));
+      mesh->uvSets.append(RenderUvSet());
+      mesh->uvSets.last().name = name;
+      counts->uvs.append(BuildCounts::Uvs());
+      counts->uvs.last().found = bool(layouts.last());
+      missing = missing || !layouts.last();
+    }
+    if (missing) {
+      counts->uvNames = uv::layouts(k);
+    }
     /* The regions as spaces. An edit leaves them dirty, and `.f.region` out of date: then they come from a copy. */
     bool marked = topo::occupancy_column(k) != nullptr;
     std::optional<topo::Complex<double>> rebuilt;
@@ -109,6 +147,10 @@ public:
         for (uint32_t side = 2; marked && side-- > 0;) { /* behind, then in front */
           mesh->sides.append(spaces.region(topo::FaceRef(f), side).i);
         }
+      }
+      counts->faces++;
+      for (int s = 0; s < int(layouts.size()); s++) {
+        appendUvs(tess.points().owner, layouts[s], &mesh->uvSets[s].uvs, &counts->uvs[s]);
       }
       for (const geom::Triangle &t : tess.triangles()) {
         for (int i = 0; i < 3; i++) {

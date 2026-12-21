@@ -515,8 +515,9 @@ settings.imageFolder = 'C:/textures'           // where relative paths start
   - `BOX`, the default, projects from the six sides of a box, so nothing has to be unwrapped. One image covers 1 unit.
     Each surface takes the side its normal points along most; `blend` (0 to 1) mixes neighbouring sides near the edges.
     At exactly 45°, z wins over x and x over y.
-  - `FLAT` reads at Vector's x and y, with (0, 0) the image's lower left corner. It needs something linked to Vector,
-    since documents have no UVs yet.
+  - `FLAT` reads at Vector's x and y, with (0, 0) the image's lower left corner. It needs something linked to Vector:
+    a UV Map node (`render.shader.uvMap`), whose `set` names one of the model's UV sets. No script command makes UV sets
+    yet.
 - **Vector:** unlinked, the surface's position in its object's own space, so the image moves with the object. Link
   Geometry's Position for world space, so neighbouring objects line up, and link its Normal to Normal too. Otherwise the
   sides would be picked by the object's own normal.

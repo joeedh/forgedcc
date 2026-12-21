@@ -95,6 +95,16 @@ foreach(_case mesh versions objects materials lights reading faces face_paths)
   forgedcc_add_test(NAME render_extract_${_case} COMMAND forgedcc_extract_tests ${_case})
   set_tests_properties(render_extract_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
+# UV sets (C4b stage 4a), written through UberTopo's test access.
+add_executable(forgedcc_extract_uvs_tests render/test_extract_uvs.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_extract_uvs_tests PRIVATE forgedcc_host forgedcc_extract)
+target_include_directories(forgedcc_extract_uvs_tests SYSTEM PRIVATE
+  "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
+coredcc_target_flags(forgedcc_extract_uvs_tests)
+foreach(_case corners shapes missing shared edits refused)
+  forgedcc_add_test(NAME render_extract_uvs_${_case} COMMAND forgedcc_extract_uvs_tests ${_case})
+  set_tests_properties(render_extract_uvs_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()
 # A timing check: alone, so the long tests beside it on CI don't decide it.
 set_tests_properties(render_extract_face_paths PROPERTIES RUN_SERIAL TRUE)
 
@@ -228,12 +238,14 @@ if(FORGEDCC_GPU)
   # The cut view through forgedcc::render (docs/plans/2026-12-19-cut-view.md, stage 2), on WARP and the hardware adapter.
   add_executable(forgedcc_cut_view_tests render/cut_view/test_cut_view.cc render/cut_view/parts.cc
     render/cut_view/pictures.cc render/cut_view/test_cut_rays.cc render/cut_view/test_cut_result.cc
-    render/cut_view/test_cut_light.cc render/cut_view/test_cut_rooms.cc "${FORGEDCC_NO_DIALOGS}")
+    render/cut_view/test_cut_light.cc render/cut_view/test_cut_rooms.cc render/cut_view/test_cut_uvs.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_cut_view_tests PRIVATE forgedcc_host)
+  target_include_directories(forgedcc_cut_view_tests SYSTEM PRIVATE
+    "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
   coredcc_target_flags(forgedcc_cut_view_tests)
   forgedcc_gpu_runtime(forgedcc_cut_view_tests)
   foreach(_case settings result warnings again sheet compare whole rays gaps far mirrored shadow look soft sky rooms
-                rooms_by_point)
+                rooms_by_point uvs)
     forgedcc_add_test(NAME cut_view_${_case} COMMAND forgedcc_cut_view_tests ${_case} warp)
     forgedcc_add_test(NAME cut_view_${_case}_hw COMMAND forgedcc_cut_view_tests ${_case} hardware)
     set_tests_properties(cut_view_${_case} cut_view_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)
@@ -241,10 +253,13 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # Shading networks drawn (C4 N4): `compile` without a GPU, the rest on WARP and on the hardware adapter.
-  add_executable(forgedcc_network_tests render/test_network.cc render/test_nodes.cc render/test_image_nodes.cc render/node_reference.cc
+  add_executable(forgedcc_network_tests render/test_network.cc render/test_nodes.cc render/test_image_nodes.cc render/test_uv_nodes.cc render/node_reference.cc
     render/images/writers.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_network_tests PRIVATE forgedcc_host)
   target_include_directories(forgedcc_network_tests PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
+  # UberTopo's test access, which writes UV layouts.
+  target_include_directories(forgedcc_network_tests SYSTEM PRIVATE
+    "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
   coredcc_target_flags(forgedcc_network_tests)
   forgedcc_gpu_runtime(forgedcc_network_tests)
   forgedcc_add_test(NAME network_compile COMMAND forgedcc_network_tests compile)
@@ -252,7 +267,7 @@ if(FORGEDCC_GPU)
   set_tests_properties(network_compile network_kept PROPERTIES LABELS render TIMEOUT 60)
   foreach(_case equal soft clamped casts group black versions nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
     nodes_noise nodes_values nodes_mix nodes_image nodes_image_sides nodes_image_blend nodes_image_missing
-    nodes_image_transparent nodes_image_kept nodes_image_range nodes_image_clip_edge)
+    nodes_image_transparent nodes_image_kept nodes_image_range nodes_image_clip_edge nodes_uv nodes_uv_image nodes_uv_shared nodes_uv_soft)
     forgedcc_add_test(NAME network_${_case} COMMAND forgedcc_network_tests ${_case} warp)
     forgedcc_add_test(NAME network_${_case}_hw COMMAND forgedcc_network_tests ${_case} hardware)
     set_tests_properties(network_${_case} network_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
@@ -324,7 +339,7 @@ endif()
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
-  forgedcc_extract_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests forgedcc_image_tests
+  forgedcc_extract_tests forgedcc_extract_uvs_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests forgedcc_image_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_fit_ltc

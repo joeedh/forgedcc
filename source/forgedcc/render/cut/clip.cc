@@ -132,6 +132,10 @@ PlaneSide clipMesh(const RenderMesh &mesh, const CutPlane &plane, double toleran
 {
   const uint32_t n = mesh.vertexCount();
   const bool faces = mesh.faces.size() == n;
+  for (const RenderUvSet &s : mesh.uvSets) {
+    out->uvSets.append(RenderUvSet());
+    out->uvSets.last().name = s.name;
+  }
   Vector<double> depth;
   Vector<uint32_t> at; /* the vertex in out, or kNoIndex */
   depth.resize(n);
@@ -140,7 +144,8 @@ PlaneSide clipMesh(const RenderMesh &mesh, const CutPlane &plane, double toleran
     depth.data()[v] = plane.depth(wide(mesh.position(v)));
     at.data()[v] = kNoIndex;
   }
-  auto append = [&](const float3 &p, const float3 &normal, uint32_t from) {
+  /* A vertex a share `t` of the way from `from` to `to`; the caller has worked out its place and normal. */
+  auto append = [&](const float3 &p, const float3 &normal, uint32_t from, uint32_t to, double t) {
     const uint32_t id = out->vertexCount();
     for (int i = 0; i < 3; i++) {
       out->positions.append(p[i]);
@@ -149,12 +154,18 @@ PlaneSide clipMesh(const RenderMesh &mesh, const CutPlane &plane, double toleran
     if (faces) {
       out->faces.append(mesh.faces[int(from)]);
     }
+    for (int s = 0; s < int(mesh.uvSets.size()); s++) {
+      const float *a = mesh.uvSets[s].uvs.data() + size_t(from) * 2, *b = mesh.uvSets[s].uvs.data() + size_t(to) * 2;
+      for (int c = 0; c < 2; c++) {
+        out->uvSets[s].uvs.append(float(a[c] + t * (double(b[c]) - a[c])));
+      }
+    }
     return id;
   };
   auto keep = [&](uint32_t v) {
     uint32_t &id = at.data()[v];
     if (id == kNoIndex) {
-      id = append(mesh.position(v), mesh.normal(v), v);
+      id = append(mesh.position(v), mesh.normal(v), v, v, 0.0);
     }
     return id;
   };
@@ -174,7 +185,7 @@ PlaneSide clipMesh(const RenderMesh &mesh, const CutPlane &plane, double toleran
     for (int i = 0; i < 3 && length > 1e-6; i++) {
       unit[i] = float(normal[i] / length);
     }
-    return append(p, unit, a);
+    return append(p, unit, a, b, t);
   };
   bool changed = false;
   for (int t = 0; t < int(mesh.indices.size()); t += 3) {

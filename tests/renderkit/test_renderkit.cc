@@ -191,7 +191,8 @@ void testNodes()
                          renderkit::kShaderMixNode,        renderkit::kShaderMathNode,
                          renderkit::kShaderVectorMathNode, renderkit::kShaderMixColorNode,
                          renderkit::kShaderColorRampNode,  renderkit::kShaderGeometryNode,
-                         renderkit::kShaderNoiseNode,      renderkit::kShaderValueNode,
+                         renderkit::kShaderNoiseNode,      renderkit::kShaderUvMapNode,
+                         renderkit::kShaderValueNode,
                          renderkit::kShaderRgbNode,        renderkit::kShaderImageTextureNode};
   for (const char *name : types) {
     const NodeType *t = b.rt.ext<NodeTypeRegistry>().find(name);

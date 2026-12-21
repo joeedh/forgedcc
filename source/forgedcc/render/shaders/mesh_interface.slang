@@ -73,16 +73,30 @@ public struct FragmentIn
     public uint slot;
 };
 
-public VertexOut transformVertex(VertexIn i, uint instance)
+// A vertex drawn. A material program's own vertex shader (render/programs.cc) calls this one: VertexIn and VertexOut in
+// a module whose entry points don't take them make WGSL in which every field has location 0.
+public FragmentIn placeVertex(float3 position, float3 normal, uint instance)
 {
     ObjectData o = objects[instance];
-    float4 p = mul(o.model, float4(i.position, 1.0));
-    VertexOut r;
+    float4 p = mul(o.model, float4(position, 1.0));
+    FragmentIn r;
     r.clip = mul(view.viewProj, p);
     r.position = p.xyz;
-    r.normal = mul(o.normalMatrix, float4(i.normal, 0.0)).xyz;
-    r.local = i.position;
+    r.normal = mul(o.normalMatrix, float4(normal, 0.0)).xyz;
+    r.local = position;
     r.slot = instance;
+    return r;
+}
+
+public VertexOut transformVertex(VertexIn i, uint instance)
+{
+    FragmentIn p = placeVertex(i.position, i.normal, instance);
+    VertexOut r;
+    r.clip = p.clip;
+    r.position = p.position;
+    r.normal = p.normal;
+    r.local = p.local;
+    r.slot = p.slot;
     return r;
 }
 

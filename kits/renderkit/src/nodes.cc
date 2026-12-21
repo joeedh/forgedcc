@@ -231,6 +231,15 @@ Status addInputNodes(Runtime &rt)
       .output("alpha", "float", "Alpha");
   CDCC_TRY(add(rt, std::move(image)));
 
+  /* `set` is a plain param: it picks the attribute the program reads (coredcc graph/node_type.h, valueParam). */
+  NodeTypeDef uvMap(kShaderUvMapNode);
+  uvMap.uiName("UV Map")
+      .param(PropertyDef::stringProp("set")
+                 .uiName("UV Set")
+                 .description("The name of one of the model's UV sets."))
+      .output("uv", "vec3", "UV");
+  CDCC_TRY(add(rt, std::move(uvMap)));
+
   NodeTypeDef value(kShaderValueNode);
   value.uiName("Value")
       .valueParam(number("value", "Value", 0.5, ""))

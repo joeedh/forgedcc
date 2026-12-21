@@ -53,6 +53,16 @@ void RenderMesh::computeBounds()
   }
 }
 
+const RenderUvSet *RenderMesh::findUvSet(const litestl::util::string &name) const
+{
+  for (const RenderUvSet &s : uvSets) {
+    if (s.name == name) {
+      return &s;
+    }
+  }
+  return nullptr;
+}
+
 Status RenderMesh::validate() const
 {
   const unsigned long long mid = id;
@@ -90,6 +100,19 @@ Status RenderMesh::validate() const
     }
     if (!bounds.contains(p)) {
       return invalid("mesh %llu: vertex %u is outside its bounds (call computeBounds)", mid, v);
+    }
+  }
+  for (const RenderUvSet &s : uvSets) {
+    if (s.uvs.size() != size_t(n) * 2) {
+      return invalid("mesh %llu: UV set '%s' has %zu floats for %u vertices", mid, s.name.c_str(), s.uvs.size(), n);
+    }
+    for (float f : s.uvs) {
+      if (!std::isfinite(f)) {
+        return invalid("mesh %llu: UV set '%s' isn't finite", mid, s.name.c_str());
+      }
+    }
+    if (findUvSet(s.name) != &s) {
+      return invalid("mesh %llu: two UV sets are called '%s'", mid, s.name.c_str());
     }
   }
   if (!inside(changedVertices, n) || !inside(changedIndices, indices.size())) {
@@ -243,10 +266,19 @@ Status RenderWorld::validate() const
     if (o.material.shader < -1 || o.material.shader >= int32_t(shaders.size())) {
       return invalid("object %u's shader %d isn't in the world", o.id, int(o.material.shader));
     }
+    for (int k = 0; o.material.shader >= 0 && k < int(shaders[o.material.shader].uvSets.size()); k++) {
+      const litestl::util::string &set = shaders[o.material.shader].uvSets[k];
+      if (findMesh(o.mesh)->findUvSet(set) == nullptr) {
+        return invalid("object %u's mesh lacks the UV set '%s' that its shader reads", o.id, set.c_str());
+      }
+    }
   }
   for (int i = 0; i < int(shaders.size()); i++) {
     if (shaders[i].values.size() % 4 != 0) {
       return invalid("shader %d has %d values: they are whole float4s", i, int(shaders[i].values.size()));
+    }
+    if (shaders[i].uvSets.size() > kMaxUvSets) {
+      return invalid("shader %d reads %d UV sets: at most %d", i, int(shaders[i].uvSets.size()), kMaxUvSets);
     }
   }
   Status s = camera.validate();

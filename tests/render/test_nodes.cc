@@ -262,5 +262,6 @@ int runNodeCase(const char *which, bool hardware)
       return failures;
     }
   }
-  return runImageNodeCase(which, hardware);
+  const int image = runImageNodeCase(which, hardware);
+  return image >= 0 ? image : runUvNodeCase(which, hardware);
 }
