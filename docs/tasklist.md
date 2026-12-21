@@ -19,13 +19,18 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C5 | [The cut view leaves rooms open](plans/2026-12-20-cut-view-open-rooms.md) | §8 | UberTopo's command to mark a space | built (2026-12-20, branch `open-rooms`, draft 3), pressure-tested twice |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with a path.ux fix still open: [path.ux#30](https://github.com/joeedh/path.ux/pull/30); not a design task ("Visual design" below) |
 
-## UberTopo `40f74ca`, litestl `da28365` (pinned 2026-12-21, the masters)
-- UberTopo `53fdbeb` to `40f74ca` (3 commits): the commands `ubertopo.complex.listLayouts`, `deleteLayout` and `renameLayout`.
-- litestl `1091b54` to `da28365` (5 commits): `AttrGroup::rename`, which those need, and a guard for the stack in the N-API
-  addon: script calls are refused before V8 runs out of it.
-- coredcc `d4f718a` unchanged, still UberTopo's `UBERTOPO_COREDCC_TAG` exactly.
-- Checked with the full local run (`tools/s3.mjs native-clang-release --full`, 2026-12-21): 891 of 891 tests passed,
-  the long ones included. UberTopo's own CI passed on `40f74ca`.
+## UberTopo `662d1ba`, coredcc `868c6cf`, litestl `818e036` (pinned 2026-12-21)
+- UberTopo `53fdbeb` to `662d1ba` (4 commits, its master): the commands `ubertopo.complex.listLayouts`, `deleteLayout` and
+  `renameLayout`, then the move of its coredcc and litestl.
+- litestl `1091b54` to `818e036` (7 commits): `AttrGroup::rename`, which those commands need, and a guard for the stack in
+  the N-API addon: script calls are refused before V8 runs out of it.
+- coredcc `d4f718a` to `868c6cf` (15 commits), UberTopo's `UBERTOPO_COREDCC_TAG` exactly: its own guard on calls into scripts,
+  smaller frames for script commands, and the fix for the crash that `testapp_napi` sometimes had.
+- The first try, UberTopo `40f74ca` with litestl `da28365` and coredcc `d4f718a`, passed the full local run (891 of 891)
+  but failed coredcc's `testapp_napi` on CI's MSVC preset: that test didn't know the new guard's message.
+- Checked at these commits: the image builds, and 117 of 117 affected tests pass with clang (coredcc's command, bind, props,
+  API and N-API tests with `testapp_napi`, and forgedcc's smoke, host, kit and extractor tests). UberTopo's push CI passed.
+  Not run here: the rest of the suite (the owner stopped the full run, 2026-12-21) and any MSVC build, which CI covers.
 
 ## UberTopo `53fdbeb` (pinned 2026-12-21, its master)
 - For C4b stage 4b, which needs a way for a script to make UVs.
@@ -343,9 +348,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - Why: with litestl `da28365` and coredcc `d4f718a`, coredcc's `testapp_napi` fails on CI's MSVC preset (890 of 891; found by
     forgedcc-ci-monitor). litestl's new stack guard refuses the call with "too little stack left to call into a script", and
     the test at `d4f718a` takes only V8's own "Maximum call stack size exceeded". Clang passes, on CI and here.
-  - coredcc `868c6cf` changes that test and makes a script command's frames smaller. It has litestl at `818e036`, two commits
-    after `da28365`. Not built with UberTopo or forgedcc yet.
-  - The pin of `40f74ca` (PR #46) waits for this.
+  - coredcc `868c6cf` changes that test and makes a script command's frames smaller.
+  - Done in UberTopo `662d1ba` (ubertopo-1, 2026-12-21) and pinned: see "UberTopo `662d1ba`" above.
 - **For ubertopo-1 (2026-12-16): `UT_TESTS_SHARED` under a multi-config generator.** The owner wants forgedcc's
   tests on the shared test libraries. With `UT_TESTS_SHARED` on, forgedcc's configure (Ninja Multi-Config) fails
   at generate in `source/ubertopo/tests/CMakeLists.txt:403`: `file(GENERATE OUTPUT
@@ -407,9 +411,9 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `d4f718a` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` at `40f74ca` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold |
-| UberTopo | `40f74ca` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry |
-| litestl | `da28365` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is `1bc7694`, which it contains |
+| coredcc | `868c6cf` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` at `662d1ba` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
+| UberTopo | `662d1ba` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry |
+| litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 ## For the next coredcc pin
