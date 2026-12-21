@@ -245,7 +245,7 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_cut_view_tests)
   forgedcc_gpu_runtime(forgedcc_cut_view_tests)
   foreach(_case settings result warnings again sheet compare whole rays gaps far mirrored shadow look soft sky rooms
-                rooms_by_point uvs)
+                rooms_by_point uvs hidden_edit)
     forgedcc_add_test(NAME cut_view_${_case} COMMAND forgedcc_cut_view_tests ${_case} warp)
     forgedcc_add_test(NAME cut_view_${_case}_hw COMMAND forgedcc_cut_view_tests ${_case} hardware)
     set_tests_properties(cut_view_${_case} cut_view_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)

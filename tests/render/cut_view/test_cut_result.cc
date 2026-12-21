@@ -5,6 +5,11 @@
 #include "forgedcc/host/render/cut.h"
 #include "forgedcc/render/output/readable.h"
 
+#include "coredcc/api/resolve.h"
+#include "coredcc/command/set_property.h"
+#include "coredcc/lib/library.h"
+#include "coredcc/scene/object.h"
+
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -338,6 +343,56 @@ void testAgain()
   s.cut.on = false;
   const RenderResult last = draw(h, s, "after a refused render");
   CHECK(memcmp(last.displayPixels.data(), first.displayPixels.data(), last.displayPixels.size() * 4) == 0);
+}
+
+/* An object hidden, edited and shown again, with a render without the cut while it is hidden: the cut then shows its new
+ * shape. A tetrahedron, so that its top can move and its faces stay flat. */
+void testHiddenEdit()
+{
+  Host h;
+  litestl::util::Vector<double> xyz;
+  litestl::util::Vector<uint32_t> loops, sizes;
+  for (double v : {0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0}) {
+    xyz.append(v);
+  }
+  for (uint32_t v : {0u, 2u, 1u, 0u, 1u, 3u, 1u, 2u, 3u, 2u, 0u, 3u}) {
+    loops.append(v);
+  }
+  for (int f = 0; f < 4; f++) {
+    sizes.append(3);
+  }
+  if (!checkOk(forgedcc::addSolid(h, "Tent", xyz, loops, sizes, 0, 0, 0), "the tent") ||
+      !add(h, box("Floor", {-1, -1, -1}, {3, 3, -0.5})))
+  {
+    return;
+  }
+  coredcc::Context &ctx = h.context();
+  coredcc::BlockHandle tent;
+  ctx.library()->forEach([&](coredcc::BlockHandle b, const coredcc::Datablock &d) {
+    tent = d.type() == coredcc::TypeId::of(coredcc::kObjectType) && strcmp(d.name().c_str(), "Tent") == 0 ? b : tent;
+  });
+  const std::string name = objectNamed(h, "Tent");
+  /* The section at y = 0.5 is a right triangle with sides 1.5 and 3/4 of the top's height. */
+  RenderSettings s = dataSettings(64, 48);
+  CHECK(s.cutAt("front", 0.5).ok());
+  auto area = [&](const char *what) {
+    s.cut.on = true;
+    const RenderResult r = draw(h, s, what);
+    double found = -1.0;
+    for (const string &line : r.cutAreas()) {
+      found = strstr(line.c_str(), name.c_str()) != nullptr ? atof(line.c_str()) : found;
+    }
+    printf("%s: %g\n", what, found);
+    return found;
+  };
+  CHECK(std::fabs(area("the tent") - 0.5 * 1.5 * 1.5) < 1e-5);
+  CHECK(checkOk(coredcc::writeFlags(ctx, tent, coredcc::ObjectFlags::Hidden), "hiding it"));
+  s.cut.on = false;
+  draw(h, s, "hidden, without the cut");
+  CHECK(checkOk(coredcc::setValueUndo(ctx, "complexes[\"Tent\"].verts[3].co", coredcc::PropValue::ofVec3(0.0, 0.0, 1.0)),
+                "lowering its top"));
+  CHECK(checkOk(coredcc::writeFlags(ctx, tent, coredcc::ObjectFlags::None), "showing it"));
+  CHECK(std::fabs(area("the tent, lowered") - 0.5 * 1.5 * 0.75) < 1e-5);
 }
 
 /* A sheet cuts each tile alike, and says each warning once. */

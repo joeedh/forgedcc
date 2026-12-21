@@ -278,6 +278,15 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** two tests that started together and use the same path. Files written to a fixed name in
   the temporary folder can still collide; add the process id to the name, or a `RESOURCE_LOCK`.
 
+### A cut shows an object's old shape after it was hidden, edited and shown again
+- **Symptom:** the cut face has the area and outline from before the edit, although the picture without a cut is right. It takes
+  this order: a render with the cut, the object hidden, a render without the cut, the edit, the object shown, the cut again.
+- **Cause:** the extractor forgot a mesh that no object used, and numbered its versions from 1 again when it came back. The cut
+  view finds closed parts by mesh and version, and lets go of unused ones only in renders with a cut.
+- **Fix:** one count of versions for all of an extractor's meshes, so none is given twice.
+- **How to spot it next time:** a cache keyed by an id and a version is only as good as the promise that the pair never comes
+  back. Look for a count that lives in something that can be dropped. `cut_view_hidden_edit` checks this one.
+
 ### A material's own vertex shader: "'@location(0)' appears multiple times", or UVs from the wrong set
 - **Symptom:** Dawn refuses the WGSL of a generated program with "'@location(0)' appears multiple times". With that fixed, a
   program with two UV sets draws, without any error, the second set where it asks for the first, and 0, 0 for the second.
