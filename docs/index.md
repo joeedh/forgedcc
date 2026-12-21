@@ -26,6 +26,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [The cut view](plans/2026-12-19-cut-view.md): a plane cuts the scene for one render; solids show filled cut faces, with areas and overlaps. Built.
 - [The cut view leaves rooms open](plans/2026-12-20-cut-view-open-rooms.md): spaces marked empty aren't filled. Built.
 - [C4b: image textures](plans/2026-12-20-c4b-image-textures.md): image files on materials, with box mapping first. Stages 1 to 3 built: reading files, Box and Flat projections drawn, and the guide (rendering.md, "Image textures"). Stage 4: UV sets, the UV Map node, and a model unwrapped by script (rendering.md, "UVs").
+- [Drawing through coredcc's render geometry](plans/2026-12-21-render-geometry-source.md): the extractor asks any block for its triangles, in place of its own reader of complexes. A draft.
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.
 - [Tests only in RelWithDebInfo](plans/2026-12-16-tests-only-in-relwithdebinfo.md): the build policy that keeps the build folder small; Debug builds no tests but `test_dcc_guard`.
 
