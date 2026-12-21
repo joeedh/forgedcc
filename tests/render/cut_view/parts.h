@@ -114,6 +114,7 @@ void testSettings();
 void testResult();
 void testWarnings();
 void testAgain();
+void testHiddenEdit();
 void testSheet();
 void testCompare();
 void testWhole();

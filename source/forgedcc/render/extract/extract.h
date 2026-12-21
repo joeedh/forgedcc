@@ -155,7 +155,6 @@ private:
   struct MeshEntry {
     GeometrySource *source = nullptr;
     uint64_t sourceVersion = 0;
-    uint64_t version = 0;
     /* The UV sets on the mesh, and for each what to warn of while it is asked for: said in every extract, not only in
      * the one that built the mesh. */
     struct UvSet {
@@ -187,6 +186,9 @@ private:
   /* By id: the data block's handle, as of the last extract. */
   litestl::util::Map<uint32_t, uint64_t> data_;
   uint32_t nextId_ = 1;
+  /* The last version given to any mesh. One count for all, since a mesh whose objects were all hidden comes back under
+   * its old id, and the cut view may still hold what it made of it (docs/debugging.md, "A cut shows"). */
+  uint64_t lastVersion_ = 0;
   /* By the network's handle; dropped when an extract doesn't draw it. */
   litestl::util::Map<uint64_t, KeptEntry> networks_;
   uint64_t extracts_ = 0;

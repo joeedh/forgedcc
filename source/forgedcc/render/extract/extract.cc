@@ -423,7 +423,7 @@ Status Extractor::buildMesh(const Library &lib, BlockHandle data, GeometrySource
     GeometrySource::BuildCounts built;
     CDCC_TRY(source->build(lib, data, std::span<const string>(sets.data(), sets.size()), mesh, &built));
     mesh->computeBounds();
-    mesh->version = ++entry.version;
+    mesh->version = ++lastVersion_;
     entry.source = source;
     entry.sourceVersion = version;
     entry.uvSets.clear();
