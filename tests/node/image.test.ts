@@ -68,6 +68,28 @@ const bricks = (tint = 1) => {
   return png(size, size, rgb)
 }
 
+/**
+ * Gives @p materialName a network: Geometry's world Position and Normal into a Box image, into Base Color. Returns the
+ * image node's path.
+ */
+const imageNetwork = (ctx: cdcc.Context, material: cdcc.Ref, materialName: string) => {
+  cdcc.invoke(ctx, `render.material.newNetwork(material='${material.text}')`)
+  const net = `materials["${materialName}"].network`
+  const count = cdcc.get(ctx, `${net}.nodes.length`) as number
+  const types = Array.from({length: count}, (_, i) => ({
+    id: Number(cdcc.get(ctx, `${net}.nodes[${i}].id`)),
+    type: cdcc.get(ctx, `${net}.nodes[${i}].type`) as string,
+  }))
+  const principled = types.find((n) => n.type === 'render.shader.principled')!.id
+  const geometry = cdcc.addGraphNode(ctx, net, 'render.shader.geometry', -600, 0)
+  const image = cdcc.addGraphNode(ctx, net, 'render.shader.imageTexture', -300, 0)
+  cdcc.addGraphLink(ctx, net, geometry, 'position', image, 'vector')
+  cdcc.addGraphLink(ctx, net, geometry, 'normal', image, 'normal')
+  cdcc.addGraphLink(ctx, net, image, 'color', principled, 'baseColor')
+  assert.deepEqual(cdcc.graphDiagnostics(ctx, net), [])
+  return `${net}.nodes[#${image}]`
+}
+
 /* How many pixels differ between two renders. */
 const differing = (a: RenderResult, b: RenderResult) => {
   let n = 0
@@ -114,21 +136,7 @@ test('render: a brick house by script, its image by a path relative to imageFold
   const cam = made("render.camera.newObject(name='Cam' location=(-2.6, -5.2, 3.4))").object
   cdcc.invoke(ctx, `render.lookAt(object='${cam.text}' target=(2.0, 1.5, 0.9))`)
 
-  /* The brick's network: Geometry's world Position and Normal into a Box image, into Base Color. */
-  made(`render.material.newNetwork(material='${brick.text}')`)
-  const net = 'materials["Brick"].network'
-  const count = cdcc.get(ctx, `${net}.nodes.length`) as number
-  const types = Array.from({length: count}, (_, i) => ({
-    id: Number(cdcc.get(ctx, `${net}.nodes[${i}].id`)),
-    type: cdcc.get(ctx, `${net}.nodes[${i}].type`) as string,
-  }))
-  const principled = types.find((n) => n.type === 'render.shader.principled')!.id
-  const geometry = cdcc.addGraphNode(ctx, net, 'render.shader.geometry', -600, 0)
-  const image = cdcc.addGraphNode(ctx, net, 'render.shader.imageTexture', -300, 0)
-  cdcc.addGraphLink(ctx, net, geometry, 'position', image, 'vector')
-  cdcc.addGraphLink(ctx, net, geometry, 'normal', image, 'normal')
-  cdcc.addGraphLink(ctx, net, image, 'color', principled, 'baseColor')
-  const at = `${net}.nodes[#${image}]`
+  const at = imageNetwork(ctx, brick, 'Brick')
   cdcc.set(ctx, `${at}.params.blend`, 0.1)
 
   const dir = mkdtempSync(join(tmpdir(), 'forgedcc-image-'))
@@ -136,7 +144,6 @@ test('render: a brick house by script, its image by a path relative to imageFold
   writeFileSync(join(dir, 'red bricks.png'), bricks(1.5))
   const opened = made("render.image.open(path='bricks.png' name='Bricks' colorSpace='srgb')").image
   cdcc.set(ctx, `${at}.params.image`, opened)
-  assert.deepEqual(cdcc.graphDiagnostics(ctx, net), [])
 
   using s = settings(768, 512)
   s.cameraFrom = 'scene'
@@ -175,5 +182,54 @@ test('render: a brick house by script, its image by a path relative to imageFold
     `first ${first.totalMs.toFixed(1)} ms (compile ${first.compileMs.toFixed(1)}); unchanged ${same.totalMs.toFixed(1)} ` +
       `ms; another image ${redder.totalMs.toFixed(1)} ms; adapter ${first.adapter}`,
   )
+  rmSync(dir, {recursive: true, force: true})
+})
+
+/**
+ * Two documents on one renderer. The first's texture is let go of while the second renders, and then the file they share
+ * changes through the second. The first then draws the new file, with no error: its old group named a texture that is
+ * gone, and textures are known by generations that are never reused.
+ */
+test('render: two documents share an image file; one is let go of, then changed, by the other', {skip: gpu}, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-image-'))
+  writeFileSync(join(dir, 'bricks.png'), bricks())
+  writeFileSync(join(dir, 'other.png'), bricks(0.5))
+  const document = (session: ReturnType<typeof open>, file: string) => {
+    const ctx = session.ctx
+    const host = hostOf(ctx)
+    ok(fd.addBoxAt(host, 'Wall', 1, 0, 0, 0))
+    const m = (cdcc.invoke(ctx, "render.material.new(name='Brick')") as Record<string, cdcc.Ref>).material
+    const object = cdcc.get(ctx, 'scene.objects[0]') as cdcc.Ref
+    cdcc.invoke(ctx, `render.material.assign(target='${object.text}' material='${m.text}')`)
+    const at = imageNetwork(ctx, m, 'Brick')
+    const image = (cdcc.invoke(ctx, `render.image.open(path='${file}' name='Bricks')`) as Record<string, cdcc.Ref>).image
+    cdcc.set(ctx, `${at}.params.image`, image)
+    return {host, at}
+  }
+  using a = open()
+  using b = open()
+  const first = document(a, 'bricks.png').host
+  const {host: second, at: secondImage} = document(b, 'other.png')
+  using s = settings(128, 128)
+  s.ids = false
+  s.imageFolder = dir
+  using before = rendered(renderer()(first, s))
+  assert.equal(before.imagesUploaded, 1)
+  /* Calls that don't use bricks.png: past the 8 a texture is kept unused. */
+  for (let i = 0; i < 9; i++) rendered(renderer()(second, s))[Symbol.dispose]()
+  using again = rendered(renderer()(first, s))
+  assert.equal(again.imagesUploaded, 1, 'let go of, so uploaded again')
+  assert.equal(differing(before, again), 0)
+
+  /* bricks.png changes, and the second document is the first to read it again. */
+  writeFileSync(join(dir, 'bricks.png'), bricks(1.8))
+  const point = (cdcc.invoke(b.ctx, "render.image.open(path='bricks.png' name='Changed')") as Record<string, cdcc.Ref>)
+    .image
+  cdcc.set(b.ctx, `${secondImage}.params.image`, point)
+  using seen = rendered(renderer()(second, s))
+  assert.equal(seen.imagesUploaded, 1)
+  using after = rendered(renderer()(first, s))
+  assert.equal(after.imagesUploaded, 0, 'the second read it already')
+  assert.ok(differing(before, after) > 1000, 'the first draws the changed file')
   rmSync(dir, {recursive: true, force: true})
 })

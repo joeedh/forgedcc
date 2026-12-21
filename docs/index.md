@@ -25,7 +25,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [Building the renderer's pipeline](plans/2026-12-17-renderer-pipeline-implementation.md): the implementation plan for that design: experiments with numbers, the stages as pull requests, GPU layouts, settings, tests.
 - [The cut view](plans/2026-12-19-cut-view.md): a plane cuts the scene for one render; solids show filled cut faces, with areas and overlaps. Built.
 - [The cut view leaves rooms open](plans/2026-12-20-cut-view-open-rooms.md): spaces marked empty aren't filled. Built.
-- [C4b: image textures](plans/2026-12-20-c4b-image-textures.md): image files on materials, with box mapping first, since documents have no UVs. Stages 1 and 2 built: reading files, and Box and Flat projections drawn.
+- [C4b: image textures](plans/2026-12-20-c4b-image-textures.md): image files on materials, with box mapping first, since documents have no UVs. Stages 1 to 3 built: reading files, Box and Flat projections drawn, and the guide (rendering.md, "Image textures").
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.
 - [Tests only in RelWithDebInfo](plans/2026-12-16-tests-only-in-relwithdebinfo.md): the build policy that keeps the build folder small; Debug builds no tests but `test_dcc_guard`.
 
