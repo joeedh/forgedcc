@@ -1,6 +1,6 @@
 # Drawing through coredcc's render geometry
 
-**Draft 2 of 2026-12-21,** after a pressure test (below). Not approved yet. The owner asked for this plan on 2026-12-21.
+**Built 2026-12-21** ("Outcome" at the end), from draft 2, which followed a pressure test (below) and which the owner approved.
 Checked against forgedcc's master after #45, UberTopo `53fdbeb` and coredcc `d4f718a`.
 
 ## What it is
@@ -115,8 +115,9 @@ One PR, in commits: the cut view's bug; the new reader beside the old one, compa
 warnings; the old reader and the comparison removed, with what it compared kept as tests of the new one; docs.
 
 ## For ubertopo-1
-To be asked once the owner approves this plan. Not needed to build it.
+Sent on 2026-12-21. Not needed for this.
 - **Smaller first pages in `TessCache`** for small complexes: a box takes a 64 KiB page and a table page of about 20 KiB.
+- **Edits are slow on a face with many sides:** see "Outcome".
 
 ## Pressure test
 A fresh agent, 2026-12-21, on draft 1. It read the code, ran single existing tests and worked the line shader's formula through.
@@ -138,4 +139,34 @@ I checked the tolerances, the name lookup and the page size in the code. The res
 or a drag (by reading); the cut view with varying normals; the cost of `render_report`; UV set names with a colon; two documents
 on one renderer.
 
-**Not checked:** anything of the new code, its times, AO on coarse smooth faces, and what Dawn does after refusing a buffer.
+**Not checked** by the pressure test: anything of the new code, its times, AO on coarse smooth faces, and what Dawn does after refusing a buffer.
+
+## Outcome
+Built on 2026-12-21, on UberTopo `40f74ca`.
+
+- **Old and new readers:** equal on 13 shapes and states, before the old one was removed.
+- **Pictures:** the dump's 62 files are the same on WARP and on hardware. So are the script suites' 9, with the unwrapped shapes.
+- **Tests:** the 187 that use the extractor pass on the final code. The other render, cut and GPU tests passed on the build before
+  the last two fixes, which touch only the extractor. The full local run was on the pin, before this change.
+- **The cut view's bug** was real: without the fix, `cut_view_hidden_edit` finds the area 1.125 where 0.5625 is right.
+
+**Times,** in ms. For the boxes, the medians of 15 runs of each version in turn. For the quads, the medians of 8.
+
+| | Old reader | New reader |
+|---|---|---|
+| 1,000 boxes, a new extractor | 20.3 | 17.9 |
+| 1,000 boxes, nothing changed | 3.5 | 3.2 |
+| 1,000 boxes, after 50 were edited | 4.9 | 4.5 |
+| 10,000 quads, a new extractor | 14.5 | 6.0 |
+| 10,000 quads, after an edit | 11.8 | 6.5 |
+
+- The first version looked 13% to 28% slower on repeated extracts, in 8 runs. It asked coredcc for the capability twice for each
+  object; now it asks once.
+- **Memory:** a peak of 971 MB before and 972 MB after, for 1,000 boxes (`forgedcc_render_times 1000 warp 256`, one run each). The
+  84 MB expected didn't show in the peak. Why wasn't looked into.
+
+**Found on the way**
+- **UberTopo's `complex_block` and `render_face_ref` don't check a block's type.** Another kind of block was read as a complex, and
+  crashed. `complex_facts.cc` checks the type first (`complexOf`).
+- **Editing a complex that has a face with many sides is slow.** Setting a side face's `weight` on a cylinder took 0.4 s with
+  1,000 sides and 35 s with 9,998. Extracting the second took 0.2 s.
