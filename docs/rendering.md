@@ -516,8 +516,8 @@ settings.imageFolder = 'C:/textures'           // where relative paths start
     Each surface takes the side its normal points along most; `blend` (0 to 1) mixes neighbouring sides near the edges.
     At exactly 45°, z wins over x and x over y.
   - `FLAT` reads at Vector's x and y, with (0, 0) the image's lower left corner. It needs something linked to Vector:
-    a UV Map node (`render.shader.uvMap`), whose `set` names one of the model's UV sets. No script command makes UV sets
-    yet.
+    a UV Map node (`render.shader.uvMap`), whose `set` names one of the model's UV sets
+    ("UVs" below).
 - **Vector:** unlinked, the surface's position in its object's own space, so the image moves with the object. Link
   Geometry's Position for world space, so neighbouring objects line up, and link its Normal to Normal too. Otherwise the
   sides would be picked by the object's own normal.
@@ -529,6 +529,44 @@ settings.imageFolder = 'C:/textures'           // where relative paths start
   refused, and the material draws its own fields.
 - **Not drawn by the network:** cut faces. They have the cut's color, or with `cut.colorFrom` "object" the material's own base
   color.
+
+### UVs
+A UV set says where on an image each corner of a face lies. A script makes one by unwrapping the model, and a UV Map node
+reads it by name. `tests/node/uv.test.ts` does both.
+
+```ts
+const report = cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='UVMap' resolution=1024 maxAngle=0.5)`)
+const uvMap = cdcc.addGraphNode(ctx, network, 'render.shader.uvMap', -600, 0)
+cdcc.set(ctx, `${network}.nodes[#${uvMap}].params.set`, 'UVMap')
+cdcc.addGraphLink(ctx, network, uvMap, 'uv', image, 'vector')      // image: the Image Texture node's id
+cdcc.set(ctx, `${network}.nodes[#${image}].params.projection`, 'FLAT')
+```
+
+- **`BOX` or UVs?** Use `BOX` for a material that repeats, such as bricks or wood: it needs no UVs. Use UVs for an image made
+  for one model, such as a painted or baked one.
+- **The command** cuts the model into charts, lays them flat and packs them. `block` is the object's data
+  (`scene.objects[0].data`). It is one undo step. Running it again replaces the set's UVs, and with the default charting its
+  seams too.
+- **`maxAngle`** is how far a face may turn from its chart's direction, in radians: 1.31 (75°) by default. That joins a wall and a
+  roof, or three sides of a box, into one chart, which stretches the image. For shapes with flat sides, 0.5 gives each side a
+  chart of its own without stretching, at the cost of more seams.
+- **`resolution`** is the image's size in pixels. Give the real one, since `padding` is counted in the same pixels.
+- **`padding`** is the least gap between charts, 4 by default. Color from one chart can reach another across it, because a
+  filtered pixel reads a little past its face's edge.
+  - 4 is meant for a model seen at about one image pixel for each picture pixel.
+  - A model seen smaller reads smaller mipmaps, which reach further. As a rule, allow 5 for each image pixel that a picture
+    pixel covers: 20 for a 1024 image on a model that shows it at 256. This is an estimate, not a measurement.
+  - When painting an image, continue each chart's color into the gap around it.
+- **What it reports:** `charts`, `faces` (those in a chart), `excluded` (faces in none), `unplaced` (charts that didn't fit) and
+  `texelDensity`, the image pixels for each unit of the model's own space.
+- **Keep to one page,** the default. With more pages, `REPEAT` draws the same image on all of them, and `PLAIN` or `LIGHTMAP`
+  pages lie over each other. The node can't tell pages apart.
+- **Time:** the command can't be stopped. A model with many long, thin strips can take minutes.
+- **Editing the model keeps its UVs.** Moving a corner stretches the image. Unwrap again to undo the stretch.
+- **Faces without UVs** read (0, 0) all over, so they show one color, and a warning says how many there are. So do faces with
+  curved edges, whose inner points have no UVs. A set the model doesn't have is named in a warning, with those it has.
+- **Limits:** a material can read four UV sets. An empty `set` is refused.
+- **The cut view** keeps the image in place on the faces it cuts.
 
 ## Comparing two renders
 `forgedcc::compareRenders(before, after)` (`fd.compareRenders` from TypeScript) says what an edit changed. It returns

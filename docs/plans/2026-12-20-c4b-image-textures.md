@@ -211,7 +211,7 @@ UberTopo's `uv::create_layout` and column writes make layouts in C++, so none of
 | Stage | What | Waits for |
 |---|---|---|
 | 4a | The node, extractor, renderer and cut, tested with layouts made in C++ | built 2026-12-20 |
-| 4b | The guide (with the margin between charts that 4 samples need), a script test and a picture, with a model unwrapped by script | UberTopo's unwrap command |
+| 4b | The guide (with the margin between charts that 4 samples need), a script test and a picture, with a model unwrapped by script | built 2026-12-21 |
 
 #### Pressure test
 A fresh agent, reading only, 2026-12-20, on draft 2.
@@ -248,6 +248,16 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
   alone. The new tests also pass built with MSVC.
 - **Frame times without UVs:** no large slowdown on WARP or hardware. The machine was busy (CPU 67 to 100%), so a difference
   of a few percent isn't ruled out.
+
+#### What stage 4b found
+- **Tests:** `tests/node/uv.test.ts`, in `forgedcc_smoke`. An image that holds its own coordinates shows each pixel's UV. On each
+  face, UVs are as far apart as the points, by the command's `texelDensity`, to 0.0102 on WARP. No face is mirrored. Undo and redo
+  take the UVs away and back.
+- **The command's default angle stretches shapes with flat sides.** At 75° a box corner's three sides share a chart. The grid
+  bent across the house's front wall in the first picture. The guide gives `maxAngle` 0.5 for such shapes.
+- **`forgedcc::addSolid` is bound for scripts,** for shapes other than cubes. A script can't taper a cube by moving its corners
+  one at a time: UberTopo refuses the first move, which bends a flat face.
+- **The margin between charts** in the guide is an estimate, not a measurement.
 
 #### For ubertopo-1
 The owner agreed on 2026-12-20 to ask for these now, ahead of UberTopo's current order. The names are examples, and the design
