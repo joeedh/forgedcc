@@ -547,9 +547,10 @@ cdcc.set(ctx, `${network}.nodes[#${image}].params.projection`, 'FLAT')
 - **The command** cuts the model into charts, lays them flat and packs them. `block` is the object's data
   (`scene.objects[0].data`). It is one undo step. Running it again replaces the set's UVs, and with the default charting its
   seams too.
-- **`maxAngle`** is how far a face may turn from its chart's direction, in radians: 1.31 (75°) by default. That joins a wall and a
-  roof, or three sides of a box, into one chart, which stretches the image. For shapes with flat sides, 0.5 gives each side a
-  chart of its own without stretching, at the cost of more seams.
+- **`maxAngle`** is how far a face may turn from its chart's direction, in radians: 1.31 (75°) by default. On some shapes
+  with flat sides, such as a house with a gable roof, the command then merges walls and roof into one chart and stretches the
+  image. For those, 0.5 gives each side a chart of its own without stretching, at the cost of more seams. A plain box is fine
+  either way.
 - **`resolution`** is the image's size in pixels. Give the real one, since `padding` is counted in the same pixels.
 - **`padding`** is the least gap between charts, 4 by default. Color from one chart can reach another across it, because a
   filtered pixel reads a little past its face's edge.

@@ -253,8 +253,9 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
 - **Tests:** `tests/node/uv.test.ts`, in `forgedcc_smoke`. An image that holds its own coordinates shows each pixel's UV. On each
   face, UVs are as far apart as the points, by the command's `texelDensity`, to 0.0102 on WARP. No face is mirrored. Undo and redo
   take the UVs away and back.
-- **The command's default angle stretches shapes with flat sides.** At 75° a box corner's three sides share a chart. The grid
-  bent across the house's front wall in the first picture. The guide gives `maxAngle` 0.5 for such shapes.
+- **The command's defaults stretch some shapes with flat sides.** The grid bent across the house's front wall in the first
+  picture. ubertopo-1 reproduced it: charting makes 5 charts without stretch, and a later pass merges them into 2, one of them
+  stretched up to 1.34:1. A plain box isn't affected. The guide gives `maxAngle` 0.5 for such shapes, which avoids it.
 - **`forgedcc::addSolid` is bound for scripts,** for shapes other than cubes. A script can't taper a cube by moving its corners
   one at a time: UberTopo refuses the first move, which bends a flat face.
 - **The margin between charts** in the guide is an estimate, not a measurement.
