@@ -1,6 +1,7 @@
 # Subsurface scattering
 
-- **State:** draft 2, 2026-12-21, after a pressure test (last section). Nothing is built.
+- **State:** draft 2, 2026-12-21, after a pressure test (last section). The owner answered its questions the same day
+  ("Questions for the owner"). Nothing is built.
 - **What it is:** the implementation plan for item 9 of the renderer's pipeline, "Scattering". The high-level design
   ([the pipeline design](2026-12-17-renderer-pipeline.md), "Subsurface scattering") was approved by the owner on
   2026-12-17. This plan says how to build it on today's code, and what to measure first.
@@ -76,10 +77,12 @@ These come from the approved design and aren't reopened here.
   as with `w = 0`, which is the design's first test.
 - **Today's sums stay as they are** when `w = 0`. The split subtracts `w` times the diffuse term from today's
   expression, rather than rewriting `(diffuse + specular) × radiance × NoL` as two products, which would change rounding.
-- **The base color is applied before the blur** ("pre-scatter"). Pass 1 writes the diffuse light with its color in it,
-  so color from one pixel bleeds into its neighbours. This is what the design's two targets allow. Applying the color
-  after the blur keeps texture detail sharp but needs a third target with the base color (see "Questions for the
-  owner").
+- **The base color, before or after the blur: both are built** (owner, 2026-12-21), as `settings.scatter.colorAfter`.
+  - Before ("pre-scatter"): pass 1 writes the diffuse light with its color in it, so color bleeds between neighbouring
+    pixels and fine texture softens. Two targets.
+  - After: pass 1 writes the light without the color and a third target with `w` times the base color; the blur's result
+    is multiplied by the centre's color. Texture stays sharp. 8 more bytes a pixel (40 with MSAA), only when chosen.
+  - B16 compares them, and the owner's default is picked from its pictures.
 - **Mixed surfaces:** a network that mixes Principled nodes sums each lobe's scattering light, `Σ m w D`, and its
   distances weighted by the same share, `Σ m w d`, over `Σ m w` (`m` the lobe's mix weight). A 50/50 mix of a scattering
   and a plain lobe therefore scatters half the light, over the scattering lobe's own distances.
@@ -165,12 +168,12 @@ These come from the approved design and aren't reopened here.
   does for the rest.
 
 ### Settings and results
-- `settings.scatter.on`, false by default. Nothing else at first.
+- `settings.scatter.on`, false by default, and `settings.scatter.colorAfter` (see "The light that scatters").
 - **Counts:** `result.scatterObjects`, the objects drawn by `scatter_light`. A script that turned scattering on and sees
   0 knows that no material scatters.
 - **A warning** when scattering is on and a scattering material's largest distance is under half a pixel at its
   depth, since the blur then shows nothing there.
-- **Presets:** neither `studio` nor `inspect` turns it on in this plan (see "Questions for the owner").
+- **Presets:** `studio` turns it on (owner, 2026-12-21); `inspect` doesn't.
 - **Data outputs** (ids, depth, normals, faces, positions) don't change. `radiance` and `radianceMean` include the
   scattered light.
 
@@ -207,7 +210,7 @@ Experiments, each with what it decides. B1 to B11 were the pipeline's.
 | B18 | The fixed material's main pass with the new branch and read, every effect off, on WARP | that the fixed material stays within 3% of today's time; else the branch moves into a specialization constant |
 | B14 | A plane seen at 15°, 45° and 80° from its normal, evenly lit: the tangent-plane disc against a screen-space disc | that the tangent plane is needed, and that normalizing keeps the plane's light within 1% |
 | B15 | Additive blending into `radiance` (`rgba16float`) on WARP | the output path. Fallback: `scatter_blur` writes a new target that the next pass reads in place of `radiance` |
-| B16 | The pre-scatter color on a checker texture, against applying the color after the blur | the owner's answer to the first question, with pictures |
+| B16 | Both color modes on a checker texture and a textured face-like shape, pushed to the artifact viewer | the default of `colorAfter`, picked from the pictures |
 
 ## Testing
 On WARP and the hardware adapter, as every render test.
@@ -245,14 +248,13 @@ On WARP and the hardware adapter, as every render test.
 - Nothing is needed.
 
 ## Questions for the owner
-1. **The base color before or after the blur?** Before (this plan) bleeds color between neighbouring pixels, so fine
-   texture such as pores softens. After keeps texture sharp and costs one more target, about 8 bytes a pixel, only
-   while scattering. B16 will show both. **Recommendation:** before, as the design planned, unless B16's pictures show
-   the smearing clearly.
-2. **Should `studio` turn scattering on?** It costs nothing when no material scatters (`FrameInfo.scatter`), so `studio`
-   pictures of today's documents wouldn't change. **Recommendation:** yes.
-3. **Defaults:** Blender's radius (1.0, 0.2, 0.1) and scale 5 cm. **Recommendation:** keep them, and let B17 set the
-   mapping so that they look like Blender's.
+Answered by the owner, 2026-12-21:
+1. **The base color before or after the blur?** "Do both and compare, then pick one for the default." Both are built
+   (`settings.scatter.colorAfter`), and B16's pictures decide the default.
+2. **Should `studio` turn scattering on?** Yes. It costs nothing when no material scatters (`FrameInfo.scatter`), so
+   `studio` pictures of today's documents don't change.
+3. **Defaults:** Blender's radius (1.0, 0.2, 0.1) and scale 5 cm, if B17 shows they look reasonably like Blender's with
+   the chosen mapping. If they don't, B17 proposes others.
 
 ## Claims to falsify
 Draft 1's, as the pressure test took them (its results are in the last section).
