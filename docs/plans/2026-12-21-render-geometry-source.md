@@ -169,6 +169,7 @@ Built on 2026-12-21, on UberTopo `40f74ca`.
 
 **Found on the way**
 - **UberTopo's `complex_block` and `render_face_ref` don't check a block's type.** Another kind of block was read as a complex, and
-  crashed. `complex_facts.cc` checks the type first (`complexOf`).
+  crashed. `complex_facts.cc` checked the type first (`complexOf`) until UberTopo's `0c1de7d` was pinned, which checks it itself.
 - **Editing a complex that has a face with many sides is slow.** Setting a side face's `weight` on a cylinder took 0.4 s with
   1,000 sides and 35 s with 9,998. Extracting the second took 0.2 s.
+  - Fixed in UberTopo `42bcb42`, pinned with `0c1de7d`: 35 ms for the first edit with 9,998 sides, 0.1 to 0.3 ms for the next.

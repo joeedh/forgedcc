@@ -20,6 +20,19 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C5 | [Drawing through coredcc's render geometry](plans/2026-12-21-render-geometry-source.md) | §8 | UberTopo's B3 | built (2026-12-21, branch `render-geometry-source`), pressure-tested: any data block with render geometry is drawn, and `complex_source.cc` is gone |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `0c1de7d` (pinned 2026-12-21, its master)
+- UberTopo `662d1ba` to `0c1de7d` (6 commits); coredcc `868c6cf` and litestl `818e036` unchanged. The owner asked for its three
+  changes in one pin:
+  - **Faster edits** (`42bcb42`): a complex's edits check what they touched, not all of it. So a fault that was already elsewhere
+    is no longer reported by an edit; `topo::validate(k, ValidateLevel::Global)` finds it.
+    Setting a face's `weight` on a cylinder with 9,998 sides took 35 s; now 35 ms the first time and 0.1 to 0.3 ms after.
+  - **Unwrapping without stretch** (`c8030cb`): two flat charts merge only into a flat one. The house in
+    `tests/node/uv.test.ts` gets 4 charts by default, where it had 2 stretched ones. The guide no longer asks for `maxAngle`.
+  - **A smaller triangle cache** (`0c1de7d`): a box's takes 2.8 KiB, where it took 84.2 (measured by ubertopo-1).
+- `complex_block` and `complex_ref` now return null for a block of another type, so `extract/complex_facts.cc` no longer checks.
+- Checked with clang: 105 of 105 affected tests (extractor, cut, cut view, UV and scene tests, the smoke test). UberTopo's push
+  CI passed. Not run here: the full suite and any MSVC build, which CI covers.
+
 ## UberTopo `662d1ba`, coredcc `868c6cf`, litestl `818e036` (pinned 2026-12-21)
 - UberTopo `53fdbeb` to `662d1ba` (4 commits, its master): the commands `ubertopo.complex.listLayouts`, `deleteLayout` and
   `renameLayout`, then the move of its coredcc and litestl.
@@ -413,8 +426,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `868c6cf` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` at `662d1ba` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
-| UberTopo | `662d1ba` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry |
+| coredcc | `868c6cf` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` at `0c1de7d` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
+| UberTopo | `0c1de7d` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 

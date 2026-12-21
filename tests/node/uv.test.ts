@@ -245,8 +245,10 @@ test('render: three shapes unwrapped by script, with a test grid', {skip: gpu}, 
     const object = cdcc.get(ctx, `scene.objects[${i}]`) as cdcc.Ref
     cdcc.invoke(ctx, `render.material.assign(target='${object.text}' material='${material.text}')`)
     const block = cdcc.get(ctx, `scene.objects[${i}].data`) as cdcc.Ref
-    const report = cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='UVMap' resolution=1024 maxAngle=0.5)`)
-    assert.equal(Number((report as Record<string, number>).faces), shape[1].length, JSON.stringify(report))
+    const report = cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='UVMap' resolution=1024)`) as Record<string, number>
+    /* By the command's defaults, flat charts merge only into flat ones: the house keeps 4, where it had 2 stretched ones. */
+    assert.equal(report.faces, shape[1].length, JSON.stringify(report))
+    if (name === 'House') assert.equal(report.charts, 4, JSON.stringify(report))
   })
   const {object: sun} = cdcc.invoke(ctx, "render.light.newObject(name='Sun' kind='sun' location=(-2.0, -5.0, 6.0))") as Made
   cdcc.invoke(ctx, `render.lookAt(object='${sun.text}' target=(2.0, 0.5, 0.0))`)

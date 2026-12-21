@@ -255,7 +255,8 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
   take the UVs away and back.
 - **The command's defaults stretch some shapes with flat sides.** The grid bent across the house's front wall in the first
   picture. ubertopo-1 reproduced it: charting makes 5 charts without stretch, and a later pass merges them into 2, one of them
-  stretched up to 1.34:1. A plain box isn't affected. The guide gives `maxAngle` 0.5 for such shapes, which avoids it.
+  stretched up to 1.34:1. A plain box isn't affected. `maxAngle` 0.5 avoided it.
+  - Fixed in UberTopo `c8030cb`, pinned with `0c1de7d` (2026-12-21): the house gets 4 charts by default, without stretch.
 - **`forgedcc::addSolid` is bound for scripts,** for shapes other than cubes. A script can't taper a cube by moving its corners
   one at a time: UberTopo refuses the first move, which bends a flat face.
 - **The margin between charts** in the guide is an estimate, not a measurement.
