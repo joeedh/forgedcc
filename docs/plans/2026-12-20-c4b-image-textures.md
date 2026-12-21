@@ -144,8 +144,8 @@ such as roughness. It works on a plain box or building without any UV unwrapping
 - `nodes.slang` gets the projections, and `node_reference.cc` the same in C++. `kCompilerVersion` goes up.
 
 ### 6. UVs (stage 4)
-**Draft 3 of 2026-12-20,** after a pressure test (below). The owner approved the requests to UberTopo that day, not yet this
-design. Checked at UberTopo `6598c83` and coredcc `d4f718a`.
+**Draft 3 of 2026-12-20,** after a pressure test (below). The owner approved the requests to UberTopo and then this design
+that day. Stage 4a is built ("What stage 4a found", below). Checked at UberTopo `6598c83` and coredcc `d4f718a`.
 
 #### What a user gets
 - **A node `render.shader.uvMap`** (UV Map): param `set`, the name of one of the model's layouts; output `uv` (vec3, z is 0).
@@ -179,13 +179,13 @@ design. Checked at UberTopo `6598c83` and coredcc `d4f718a`.
 - **Names:** `uvMap` takes the layout's own name. UberTopo's source will call it `uv:<name>`, as ubertopo-1 confirmed.
 
 #### Renderer
-- **One vertex buffer a set,** at slots 2 to 5, made when a picture first draws with it. They are freed only with the mesh's other
-  buffers, so no bundle holds one that is gone.
-- **The main pass's vertex shader has an entry point for each count of sets,** 0 to 4. A `Program` keeps its count, and the
-  pipeline takes its buffers and entry point from it.
+- **One vertex buffer a set,** at slots 2 to 5, made when a picture first draws with it. One is freed when its mesh no longer has
+  the set. No list can hold it then, since `validate()` has every mesh carry the sets its shaders read.
+- **A program with sets has a vertex shader of its own,** appended with its other entry points for its count of sets, 1 to 4. A
+  `Program` keeps its count, and the pipeline takes its buffers and vertex entry point from it. Programs without sets still use
+  `meshVertex`.
 - **`FragmentIn` and `litAt` stay as they are,** since every program shares them. A program with sets declares module-level
-  variables `uv0` and on, and the entry points appended to it copy the interpolated values there first. This is tried through
-  Slang and Dawn before anything else, with `separateFragment` too.
+  variables `uv0` and on, and its entry points copy the interpolated values there first.
 - **Lists are keyed by program, images and set names,** since the names pick the buffers.
 - `RenderWorld::validate()` checks that each set has two finite floats a vertex, and that a mesh has every set its shaders ask for.
 - The prepass, back faces and shadow maps don't read UVs.
@@ -210,7 +210,7 @@ UberTopo's `uv::create_layout` and column writes make layouts in C++, so none of
 #### Stages
 | Stage | What | Waits for |
 |---|---|---|
-| 4a | The node, extractor, renderer and cut, tested with layouts made in C++ | the owner's approval |
+| 4a | The node, extractor, renderer and cut, tested with layouts made in C++ | built 2026-12-20 |
 | 4b | The guide (with the margin between charts that 4 samples need), a script test and a picture, with a model unwrapped by script | UberTopo's unwrap command |
 
 #### Pressure test
@@ -229,7 +229,18 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
 | A mesh without a set that its list needs would fail the frame | an entry for every asked set, and `validate()` |
 | A second pass for UVs, with a corner kept for every vertex of every mesh | materials first, then one build |
 
-- **Not tried:** the entry points through Slang and Dawn. Stage 4a starts with it.
+- **Not tried:** the entry points through Slang and Dawn. Stage 4a started with it, and found two faults.
+
+#### What stage 4a found
+- **The vertex shader moved into the program.** Draft 3 had an entry point for each count of sets in `mesh.slang`. Appending it
+  to the program leaves `mesh.slang` alone and keeps the two ends of the interface in one text.
+- **Two of Slang's rules broke the first programs** (`docs/debugging.md`, "A material's own vertex shader"). The second drew the
+  wrong set without any error, and only a test with two different sets shows it.
+- **`placeVertex`** in `mesh_interface.slang` is the transform without semantics; `transformVertex` calls it. The dump's 62 files
+  stayed the same, on WARP and hardware.
+- **A mesh keeps up to 8 sets** when another is asked for. A build for an edit drops the ones nobody asks for.
+- **The tests write layouts through UberTopo's test access** (`dcc_test_access.h`), which has undo and redo too.
+- **Tests:** `render_extract_uvs_*`, `network_nodes_uv*`, `render_cut_clip` and `cut_view_uvs`.
 
 #### For ubertopo-1
 The owner agreed on 2026-12-20 to ask for these now, ahead of UberTopo's current order. The names are examples, and the design
