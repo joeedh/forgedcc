@@ -129,4 +129,28 @@ inline Solid cylinder(int facets, double r, double length)
   return prism(q, length);
 }
 
+/** An open sheet of @p n by @p n unit quads, bent a little so that its faces aren't one plane. */
+inline Solid quadSheet(int n)
+{
+  Solid s;
+  for (int y = 0; y <= n; y++) {
+    for (int x = 0; x <= n; x++) {
+      s.xyz.append(x);
+      s.xyz.append(y);
+      s.xyz.append(0.01 * x * x);
+    }
+  }
+  const uint32_t w = uint32_t(n) + 1;
+  for (uint32_t y = 0; y < uint32_t(n); y++) {
+    for (uint32_t x = 0; x < uint32_t(n); x++) {
+      const uint32_t v = y * w + x;
+      for (uint32_t c : {v, v + 1, v + w + 1, v + w}) {
+        s.loops.append(c);
+      }
+      s.sizes.append(4);
+    }
+  }
+  return s;
+}
+
 } // namespace rtest::docsolids
