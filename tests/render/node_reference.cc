@@ -299,8 +299,12 @@ V4 imageRead(const RefImage &image, float u, float v, int extension, bool closes
   if (!present) {
     return {1.0f, 0.0f, 1.0f, 1.0f};
   }
-  const float margin = 0.001f;
+  /* The shader's margin adds a pixel's change in (u, v), which isn't known here: within 0.05 outside, it's an edge. */
+  const float margin = 0.001f, near = 0.05f;
   if (extension == 2 && (u < -margin || v < -margin || u > 1.0f + margin || v > 1.0f + margin)) {
+    if (u > -near && v > -near && u < 1.0f + near && v < 1.0f + near) {
+      *edge = true;
+    }
     return {};
   }
   const float s = u * float(image.width), t = (1.0f - v) * float(image.height);

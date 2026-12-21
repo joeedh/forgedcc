@@ -89,6 +89,7 @@ export interface RenderSettings extends Disposable {
   toneMap: string
   lightsFrom: string
   accumulate: number
+  imageFolder: string
   usePreset(name: string): {ok(): boolean; message(): string} & Disposable
   cutAt(side: string, at: number): {ok(): boolean; message(): string} & Disposable
   hide(object: string): void
@@ -117,6 +118,7 @@ export interface RenderResult extends Disposable {
   networksKept: number
   networksRefilled: number
   networksCompiled: number
+  imagesUploaded: number
   extractMs: number
   renderMs: number
   totalMs: number
