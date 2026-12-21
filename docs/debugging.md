@@ -255,3 +255,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   so a second run is safe.
 - **How to spot it next time:** the log says "trying it again (2 of 2)". If that gets common, look at esbuild-wasm's
   version and Node's.
+
+### The node tests crash at once under MSVC, but pass under clang
+- **Symptom:** ctest reports `SEGFAULT` for every `nodes_image*` case built with MSVC, within a second or two, while the clang
+  build passes. Run alone, the exit code is `-1073741571` (`0xC00000FD`), and the crash report says "stack: 1020 KB used of
+  1024 KB", in a frame that is not deep (registering the shader nodes).
+- **Cause:** MSVC reserves the locals of every block in the function's frame when it is entered, even in branches that don't
+  run. After stage 3 split the node tests, `runNodeCase` and `runImageNodeCase` each held a `Bench` in a loop's branch. The
+  call from one to the other held two, which nearly filled the main thread's 1 MB.
+- **Fix:** each runner makes its `Bench` with `std::make_unique`.
+- **How to spot it next time:** a crash in an ordinary place under MSVC only, with "stack: … used of 1024 KB" near the
+  limit. Look for large objects declared on the stack along the call chain, not for deep recursion.
