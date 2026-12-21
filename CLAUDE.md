@@ -115,6 +115,7 @@ Details: `docs/building.md`. Through `tools\devshell.cmd` (VS 18; from Git Bash 
 - Test: `tools\devshell.cmd ctest --preset native-clang-release`. One test: `-R forgedcc_smoke`.
   `native-clang-debug` runs only `test_dcc_guard`.
 - Everything, judged (a test that didn't run fails): `node tools/s3.mjs native-clang-release`.
+  It and the `-release` test presets leave out the tests labelled `long`. When a pin moves, add `--full` (preset: `native-clang-release-full`).
 
 ## Default rules
 

@@ -45,8 +45,10 @@
       "execution": {"noTestsAction": "error", "jobs": 4}
     },
     {"name": "native-clang-debug", "inherits": "test-base", "configurePreset": "native-clang", "configuration": "Debug", "filter": {"include": {"name": "^test_dcc_guard$"}}},
-    {"name": "native-clang-release", "inherits": "test-base", "configurePreset": "native-clang", "configuration": "RelWithDebInfo"},
+    {"name": "native-clang-release", "inherits": "test-base", "configurePreset": "native-clang", "configuration": "RelWithDebInfo", "filter": {"exclude": {"label": "^long$"}}},
+    {"name": "native-clang-release-full", "inherits": "test-base", "configurePreset": "native-clang", "configuration": "RelWithDebInfo"},
     {"name": "native-msvc-debug", "inherits": "test-base", "configurePreset": "native-msvc", "configuration": "Debug", "filter": {"include": {"name": "^test_dcc_guard$"}}},
-    {"name": "native-msvc-release", "inherits": "test-base", "configurePreset": "native-msvc", "configuration": "RelWithDebInfo"}
+    {"name": "native-msvc-release", "inherits": "test-base", "configurePreset": "native-msvc", "configuration": "RelWithDebInfo", "filter": {"exclude": {"label": "^long$"}}},
+    {"name": "native-msvc-release-full", "inherits": "test-base", "configurePreset": "native-msvc", "configuration": "RelWithDebInfo"}
   ]
 }
