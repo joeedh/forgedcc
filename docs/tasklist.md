@@ -19,6 +19,16 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C5 | [The cut view leaves rooms open](plans/2026-12-20-cut-view-open-rooms.md) | §8 | UberTopo's command to mark a space | built (2026-12-20, branch `open-rooms`, draft 3), pressure-tested twice |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with a path.ux fix still open: [path.ux#30](https://github.com/joeedh/path.ux/pull/30); not a design task ("Visual design" below) |
 
+## coredcc `d4f718a`, UberTopo `0993fae` (pinned 2026-12-20, UberTopo's master)
+- Asked by the owner after cleaning up UberTopo's tests.
+- UberTopo `6f8becc` to `0993fae` (14 commits): face picks, box select and nearest search use the face BVH; CI's push
+  tier kept within 4 minutes a job, the rest on a schedule; design docs (procedural generators, patch surfaces); the
+  approved plan for `setOccupancyAt`, marking a space by a point (asked for in the open-rooms plan; not built yet).
+  Tested at `1602958`; `0993fae` adds only that plan.
+- coredcc `994f78e` to `d4f718a`, UberTopo's new `UBERTOPO_COREDCC_TAG` exactly: a sink's radius shrinks for an infinite
+  query radius too (nearest search); the rest are docs (instances, the strategy, the A1 stack crash seen again).
+- litestl `1091b54` unchanged.
+
 ## UberTopo `6f8becc` (pinned 2026-12-20, its master)
 - For the cut view's open rooms. Asked of ubertopo-1 in that plan, "For ubertopo-1".
 - UberTopo `665da5a` to `6f8becc`: regions say whether they are solid, empty or unknown (`topo/occupancy.h`, DEC-028), and the
@@ -374,8 +384,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `994f78e` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` (`a1b0e39`) at `6f8becc` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold |
-| UberTopo | `6f8becc` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy` |
+| coredcc | `d4f718a` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` at `0993fae` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold |
+| UberTopo | `0993fae` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy` |
 | litestl | `1091b54` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is `1bc7694`, which it contains |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
