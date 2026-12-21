@@ -139,11 +139,9 @@ A mesh without `spaces` takes today's path. The rays to the outside are needed o
   bounds hold it. If the solid is an L round that corner, the room is filled although it is marked, without a warning. A beam
   through a room gives the same counts and must be filled, so the cut can't tell. Solids joined by a Boolean don't cross.
 - **Solid wins.** An empty box that crosses a solid's wall, instead of being cut out of it, doesn't open the wall.
-- **Finding the room's face takes care.** A room that the faces alone fill has faces that look out of the room. They aren't
-  drawn from inside it: a camera there looks through them, and `faceAt` can name another room's face. From inside the wall in
-  front of the room they are seen, and the room is behind them (`side='BACK'`).
-  - Reading `occupancyFront` and `occupancyBack` after marking doesn't show a mix-up, but the cut does.
-  - Marking by a point in the room would avoid this: asked of UberTopo ("Second request").
+- **Marking by a face takes care,** with `setOccupancy`. A room that the faces alone fill has faces that look out of the
+  room. A camera inside the room looks through them, and `faceAt` can name another room's face. Marking by a point in the
+  room (`setOccupancyAt`, "Marking by a point") avoids this.
 - A face that can't be triangulated is left out. Its room then isn't closed and can be filled, as today.
 - The ground under an open terrain sheet is part of the outside, so it isn't filled.
 
@@ -173,7 +171,7 @@ UberTopo built the second request as `ubertopo.complex.setOccupancyAt` (UberTopo
    - Undone twice: back to 24; redone. Saved and loaded: still 18.
    - The house placed away from the origin (its object at (10, −3, 1)), in its own document: (12, −1, 3) marks the first
      room, with the cut at y = −1.
-   - A corner moved, so UberTopo's regions are out of date: the second room marked then, about 18 within 0.1.
+   - A corner moved, so UberTopo's regions are out of date: only the second room marked then, about 22 within 0.1.
 4. **The guide** (`docs/rendering.md`, "Cutting"): marking by a point first, by a face second. The care needed to find a
    face from inside the wall moves to the second.
 5. **Known limits:** "Finding the room's face takes care" becomes a note on `setOccupancy` only.
@@ -192,6 +190,9 @@ UberTopo built the second request as `ubertopo.complex.setOccupancyAt` (UberTopo
 - Broke, and changed above: the second room leaves 18, not 16; the moved house isn't cut at y = 2; NaN never reaches the
   command; marking in the document of the face test would change nothing, so undo would undo something else.
 - Added: a point inside a triangle, since (1, 2, 2) is on an edge; the second room's own pixel; refusals checked by message.
+
+**Result** (branch `occupancy-at`): built as planned. `rooms_by_point` passes with clang and MSVC, and the full suite passed
+with clang (871 of 871).
 
 ## Second pressure test
 A fresh agent attacked the prototype with programs of its own, 2026-12-20. The counts held at 937,819 points of 3,909 models of
