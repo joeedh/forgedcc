@@ -1,6 +1,6 @@
 # Subsurface scattering
 
-- **State:** draft 1, 2026-12-21. Not pressure-tested yet. Nothing is built.
+- **State:** draft 2, 2026-12-21, after a pressure test (last section). Nothing is built.
 - **What it is:** the implementation plan for item 9 of the renderer's pipeline, "Scattering". The high-level design
   ([the pipeline design](2026-12-17-renderer-pipeline.md), "Subsurface scattering") was approved by the owner on
   2026-12-17. This plan says how to build it on today's code, and what to measure first.
@@ -46,16 +46,27 @@ These come from the approved design and aren't reopened here.
   | `subsurfaceRadius` | three numbers, one per color channel | (1.0, 0.2, 0.1) | 0 and up |
   | `subsurfaceScale` | length | 0.05 m | 0 and up |
 
-- **The distance for each channel is `subsurfaceRadius × subsurfaceScale`.** It is Burley's `d` for that channel: the
-  profile is `R(r) = (e^(−r/d) + e^(−r/3d)) / (8π d r)`, whose integral over the plane is 1. So a radius of 1 and a
-  scale of 5 cm make red light spread over a few centimetres. Blender's own mapping from radius to `d` may differ by a
-  factor. This plan doesn't promise Blender's look, only the profile's.
+- **The profile** is Burley's, `R(r) = (e^(−r/d) + e^(−r/3d)) / (8π d r)`, whose integral over the plane is 1 and whose
+  mean radius is 2.5 d.
+- **From the members to `d`:** `subsurfaceRadius × subsurfaceScale` is the mean free path `ℓ` for each channel, and
+  `d = ℓ / s(A)`, with `A` the channel's base color and `s(A) = 1.9 − A + 3.5 (A − 0.8)²` (Christensen and Burley's fit
+  for this use). Taking `ℓ` as `d` directly, as draft 1 did, made the defaults blur skin over about 8 cm.
+  - Whether this matches Blender's look is measured in B17, against Cycles' render of the same material. If it doesn't,
+    the factor changes there, before stage 2.
+- **`d` is at least 1 µm a channel,** so a radius of 0 in one channel gives no NaN. A channel whose `d` is under half a
+  pixel isn't blurred.
+- **Lengths are stored in metres,** as a light's radius is (`kits/renderkit/src/light.cc`), and shown in the scene's
+  units. The default is 0.05 m in a document in millimetres too.
 - **Saved files:** a material or network saved before this reads the new members as their defaults, so it doesn't
-  scatter. `render.Material` keeps entries it doesn't know (`unread`), and a node input a saved node lacks takes the
-  type's default (coredcc `graph/flat.cc`, as the design found).
-- **The fixed material** gets material values only when it scatters: two `float4` rows (weight, radius × scale, and one
-  spare). Its object's `id.y` then points at them. A fixed material that doesn't scatter writes no row, so frames
-  without scattering write the same bytes as now.
+  scatter. A member a file lacks keeps the default (coredcc `BlockReader::bag`, `block_io.cc`), and a node input a saved
+  node lacks takes the type's default (coredcc `graph/flat.cc`).
+- **A trap in `material.cc`:** `setValue` and `valueOf` send every name they don't know to `emissionStrength`. The new
+  members get their own branches, and the last branch names `emissionStrength` too.
+- **The fixed material** gets material values only when it scatters: two `float4` rows (the weight and `d` for each
+  channel). Its object's `id.z` is 1 when they are there, and `id.y` points at them. A program that fails falls back to
+  the fixed material, and then `id.z` is 0, so the fixed shader never reads a network's values as its own.
+  - The rows go after every program's values in the buffer, so that adding one doesn't move other objects' `id.y`.
+  - A fixed material that doesn't scatter writes no row, so frames without scattering write the same bytes as now.
 
 ### The light that scatters
 - **Only diffuse light scatters,** from every light: the sun, each local light, the environment, and their shadows. The
@@ -63,33 +74,46 @@ These come from the approved design and aren't reopened here.
 - **The share:** for a surface with weight `w`, the main pass draws `(1 − w)` of its diffuse light, and pass 1 writes
   the other `w`. The two add up to today's diffuse light, so a scattering material on an evenly lit plane looks the same
   as with `w = 0`, which is the design's first test.
+- **Today's sums stay as they are** when `w = 0`. The split subtracts `w` times the diffuse term from today's
+  expression, rather than rewriting `(diffuse + specular) × radiance × NoL` as two products, which would change rounding.
 - **The base color is applied before the blur** ("pre-scatter"). Pass 1 writes the diffuse light with its color in it,
   so color from one pixel bleeds into its neighbours. This is what the design's two targets allow. Applying the color
   after the blur keeps texture detail sharp but needs a third target with the base color (see "Questions for the
   owner").
-- **Mixed surfaces:** a network that mixes Principled nodes sums each lobe's scattering light and its distances by the
-  lobes' weights. A mix of a scattering and a plain lobe therefore scatters with the mixed weight.
+- **Mixed surfaces:** a network that mixes Principled nodes sums each lobe's scattering light, `Σ m w D`, and its
+  distances weighted by the same share, `Σ m w d`, over `Σ m w` (`m` the lobe's mix weight). A 50/50 mix of a scattering
+  and a plain lobe therefore scatters half the light, over the scattering lobe's own distances.
 
 ### The two passes
 - **`scatter_light`** draws the scattering objects again, with the main pass's view and depth buffer, depth compare
   Equal and no depth write. It writes two targets, multisampled when the main pass is:
-  - `scatter_light`: rgb the scattering share of the diffuse light, a the weight `w`;
-  - `scatter_shape`: rgb the distance `d` for each channel, a unused.
-  Both are resolved to one sample. At an object's silhouette the resolve averages in zeros from the samples it doesn't
-  cover, which is the right share for an edge pixel.
+  - `scatter_light`: rgb the scattering share of the diffuse light, `w D`; a the weight `w`;
+  - `scatter_shape`: rgb `w d` for each channel; a unused.
+  Both are resolved to one sample. At a silhouette the resolve averages in zeros from the samples the object doesn't
+  cover, so after the resolve each value is also times the coverage `c`: `a = c w`.
+- **The blur works on `rgb / a`** (the light and the distances per unit of weight) and multiplies its result by the
+  centre's `a`. An edge pixel covered half gets half the blurred light. Without this, a normalized blur gave such a pixel
+  the full light, so silhouettes came out twice as bright, and four times with a transparent background.
 - **`scatter_blur`** runs at full size, after `scatter_light` and before `average`. For each pixel with `w > 0` it reads
   the prepass's depth, normal and id, and takes taps on a disc in the surface's tangent plane:
-  - **Where the taps go:** radii drawn from the profile of the channel with the largest `d`, angles spread by a golden
-    angle and turned by a per-pixel and per-sample rotation. Each tap's point on the tangent plane is projected to the
-    screen.
-  - **What a tap is worth:** for each channel, `R_c(r)` divided by the sampling density, so the three channels share one
-    set of taps.
-  - **Taps are rejected** when they land on another id, off screen, on a pixel with `w = 0`, or on a depth more than
-    `2 d_max` from the tangent plane's. The accepted taps' weights are normalized per channel to sum to 1. So light is
-    never created, and an evenly lit surface stays as it was wherever all taps land on it.
-  - **Tap count:** 16 by default, a fixed setting of the pass until "Before building" says otherwise.
+  - **Where the taps go:** the taps are split among the three channels' profiles, a third each, and every tap is
+    weighted for all three by the mix of the three densities. One set drawn from the widest channel alone left blue 5%
+    wrong at a shadow edge however many samples were averaged.
+  - **Radii** come from a table of stratified values of each profile's inverse distribution, in the shader's source,
+    since the inverse has no closed form. Angles are spread by a golden angle and turned per pixel and per sample. Each
+    tap's point on the tangent plane is projected to the screen.
+  - **Taps are rejected** when they land on another id, off screen, on a pixel with `a = 0`, on a back face of the cut
+    view (`back_mask`), or at a depth off the tangent plane by more than half the tap's own radius. A fixed limit such
+    as `2 d_max` (10 cm with the defaults) let light leak between fingers of one object.
+  - **Normalizing:** the accepted taps' weights are normalized per channel to sum to 1. So a pixel is never brighter than
+    its brightest tap, and an evenly lit surface stays as it was. It doesn't keep energy near an object's edges: a lit
+    spot on a small object sends out about 0.7 to 1.1 of its light, depending on where it is. That is accepted, and the
+    guide says so.
+  - **Tap count:** set by B12 and B13. At 16 taps one frame is visibly noisy at a shadow edge (6 to 11% error); with
+    accumulation the error falls to about 1.5%.
   - **Output:** added to `radiance` by additive blending (`radiance` is `rgba16float`, which WebGPU blends without an
-    optional feature).
+    optional feature). Only rgb is written: with a transparent background, alpha is the coverage that the tone map
+    divides by.
 - **Where they sit in the frame:**
 
   | | Pass | Uses | Rate |
@@ -99,32 +123,44 @@ These come from the approved design and aren't reopened here.
   | then | `average`, `combine`, the tone map | as now | as now |
 
 - **The prepass runs** in every sample when scattering is on, since the blur reads its depth, normal and id.
-- **The main pass's depth is kept** (`depth_main` or `depth_msaa` is stored) when `scatter_light` runs.
+- **The main pass's depth is kept** (`depth_main` or `depth_msaa` is stored) when `scatter_light` runs. The pass and its
+  bundle encoder are made with `depthReadOnly`.
+- **`FrameInfo.scatter`** is true only when scattering is on and something drawn scatters. Otherwise neither pass, nor
+  its targets, exists.
 
 ### Programs and pipelines
-- **`litAt`'s second argument** becomes a small struct, `Shading { version, part }`, where `part` is the whole light,
-  the four parts of soft shadows (today's `kSeparate`), or the scattering light. Every program's text changes once, so
-  `kCompilerVersion` goes from 4 to 5 and programs compile again once.
+- **`litAt`'s second argument** becomes a small struct of independent parts: the version (plain, full, sized),
+  whether the soft shadows' four parts are kept apart, and whether this is the scattering light. A scattering light with
+  soft shadows is then one combination, not a fifth version. Every program's text changes once, so `kCompilerVersion`
+  goes from 4 to 5 and programs compile again once.
 - **`Surface`** gains `subsurface` and `scatterDistance`. **`Lit`** gains `scatter` (the share for pass 1) and `shape`
   (the weighted distances).
 - **Whether the main pass leaves the share out** is a field of the view (`view.scatter.x`), not a specialization
   constant. So turning scattering on makes no new main pipelines. Only programs that scatter get new pipelines, for
   `scatter_light`.
-- **A program scatters** when its network's Subsurface is linked, or its value is above 0. The network compiler says so
-  in the shader it returns, and the text changes when that flips, so a raise from 0 compiles once. The fixed material's
-  program always has `scatterFragment`.
+- **A program scatters** when its network's Subsurface is linked, or its value is above 0. The compiler sets `scatters`
+  on the `RenderShader` it returns, and the text changes when that flips, so a raise from 0 compiles once. A program
+  that doesn't scatter writes `w` as the literal 0, so its main pass costs nothing more. The fixed material's program
+  always has the scattering entry points, and reads its rows only when `id.z` is 1.
+- **Two entry points:** `scatterFragment`, and `scatterSeparateFragment` for frames with soft shadows. Each uses the
+  same vertex shader as the program's main pass (`uvVertex` for a program with UV sets), so the depths match exactly.
 - **`ProgramKey`** gains the pass the pipeline is for (main or scatter). A scatter pipeline has two color targets, depth
-  Equal and no depth write.
+  Equal, no depth write and `depthReadOnly`.
+- **New pass kinds** for the bundles, `Scatter` and `ScatterMsaa`, with `kPassKinds` raised. `lists.cc` binds the UV
+  buffers for them as it does for the main kinds.
 - **Draw lists:** the cache keeps a second list for each program, of its objects that scatter. An object joins or
   leaves it when its weight crosses 0, which encodes that list's bundle again.
+- **When a program fails** or isn't ready, its objects draw with the fixed material (`mainPipelineFor`). Their scatter
+  draw is skipped, since the fixed material drew all their light.
 
 ### Accumulation and soft shadows
 - Each sample runs both passes. The tap rotation uses the sample's number, as AO's does, so the noise of 16 taps
   averages out over the samples.
-- **With soft shadows** (stage 6c), the main pass splits a light with a size into its four parts. For a scattering
-  surface, pass 1 writes `w` times that light's diffuse share as the sample sees it: lit from the sample's point, times
-  the sample's visibility. Its mean over the samples is the light the formula's ratio would give, with some noise that
-  the samples average. The main pass leaves the same share out of all four parts.
+- **With soft shadows** (stage 6c), the main pass's diffuse light from a soft light in one sample is the formula less
+  what the sample finds blocked (`softLights`, `soft.slang`). Pass 1 writes `w` times exactly those terms, the negative
+  one included, and the main pass leaves the same out. So where nothing is in the way the scattered light has no noise,
+  as the main pass's has none. Draft 1 wrote the light from the sample's point times its visibility instead, which added
+  noise where there was none, and a bias where that light's mean differs from the formula.
 - **With shadows from the environment** (stage 7), pass 1 subtracts `w` times the blocked environment, as the main pass
   does for the rest.
 
@@ -148,6 +184,9 @@ These come from the approved design and aren't reopened here.
 ## Stages
 Each stage is its own PR, with its tests and an outcome in this plan.
 
+0. **Before stage 1:** save a material and a network from today's build as test files, and extend the dump's before
+   and after hashes to AO, lights with a size, soft shadows, shadows from the environment and transparency. Stage 1
+   rewrites exactly those paths, which the dump doesn't cover today.
 1. **Materials, nodes and the split, without the passes.** The members and inputs, saved files, `Surface` and `Lit`,
    `Shading`, the compiler's version, the fixed material's rows, and the main pass leaving out the share when
    `view.scatter.x` is 1 (never yet). All 62 dump files byte for byte the same, and the script suites' pictures too.
@@ -162,8 +201,10 @@ Experiments, each with what it decides. B1 to B11 were the pipeline's.
 
 | # | Experiment | Decides |
 |---|---|---|
-| B12 | The blur's cost at 512² and 1024², a full screen of scattering surface, 8, 16 and 32 taps, WARP and the RTX 5050 | the default tap count. Limit: a single frame at 512² on WARP at most 25% slower than with scattering off |
-| B13 | A plane lit on one side of a sharp shadow edge: the blur against the profile integrated across the edge in C++, for 8 to 64 taps | how many taps keep the error under 2% of the lit side's value |
+| B12 | The cost at 512² and 1024², a full screen of scattering surface, 8, 16 and 32 taps, WARP and the RTX 5050 | the default tap count. Limits: 20 ms more on WARP at 512², 2 ms more on the RTX 5050 at 1024². The pressure test estimated about 20 ms on WARP from AO's cost. Fallback if over: the blur at half size, upsampled by depth as AO is |
+| B13 | A plane lit on one side of a sharp shadow edge: the blur against the profile integrated across the edge in C++, for 8 to 64 taps, single frames and 64 samples | the tap count with B12. Targets: under 2% with 64 samples; the single frame's error reported, not limited |
+| B17 | A sphere and a slab with Blender's default subsurface, rendered by Cycles (Christensen-Burley) and by this renderer | the mapping from radius to `d` |
+| B18 | The fixed material's main pass with the new branch and read, every effect off, on WARP | that the fixed material stays within 3% of today's time; else the branch moves into a specialization constant |
 | B14 | A plane seen at 15°, 45° and 80° from its normal, evenly lit: the tangent-plane disc against a screen-space disc | that the tangent plane is needed, and that normalizing keeps the plane's light within 1% |
 | B15 | Additive blending into `radiance` (`rgba16float`) on WARP | the output path. Fallback: `scatter_blur` writes a new target that the next pass reads in place of `radiance` |
 | B16 | The pre-scatter color on a checker texture, against applying the color after the blur | the owner's answer to the first question, with pictures |
@@ -176,6 +217,10 @@ On WARP and the hardware adapter, as every render test.
 | Scattering off, or on with no material that scatters | all 62 dump files byte for byte the same; the script suites' pictures the same |
 | An evenly lit plane, `w = 1` | within 1% of `w = 0`, away from the plane's edges |
 | A plane with a sharp shadow edge | the light across the edge follows the profile integrated in C++, per channel, within B13's tolerance |
+| A scattering sphere's silhouette, 4× MSAA and transparent | the rim is no brighter than with `w = 0` |
+| Subsurface Radius (1, 0, 0) | no NaN; green and blue unblurred |
+| A program that fails | its objects draw as the fixed material, unscattered, with no light added twice |
+| One object folded over itself (two slabs of one object 2 cm apart) | no light passes from one slab to the other |
 | Two touching boxes, one scattering and lit, one dark | the dark box gains no light |
 | A material at `w = 0.5` | halfway: the main pass's share plus the blurred share equals the diffuse light on a flat lit region |
 | Accumulation, N = 16 | the average equals the mean of each sample's radiance, as stage 5's test checks |
@@ -189,7 +234,8 @@ On WARP and the hardware adapter, as every render test.
 ## Cost
 - **Pass 1:** one more draw of the scattering objects, depth Equal, so each pixel shades once more where they show.
 - **Pass 2:** 16 taps a pixel where `w > 0`, each reading three textures. B12 measures it.
-- **Memory:** two `rgba16float` targets, and their multisampled copies with 4× MSAA: 8 bytes a pixel, 40 with MSAA.
+- **Memory:** two `rgba16float` targets, 16 bytes a pixel, and 80 with their multisampled copies under 4× MSAA, only
+  while scattering.
 - Nothing when scattering is off: no pass runs, no target exists, no program gains a pipeline.
 
 ## For forge-planner
@@ -203,13 +249,13 @@ On WARP and the hardware adapter, as every render test.
    texture such as pores softens. After keeps texture sharp and costs one more target, about 8 bytes a pixel, only
    while scattering. B16 will show both. **Recommendation:** before, as the design planned, unless B16's pictures show
    the smearing clearly.
-2. **Should `studio` turn scattering on?** It costs nothing when no material scatters, so `studio` pictures of today's
-   documents wouldn't change. **Recommendation:** yes.
-3. **Defaults:** Blender's radius (1.0, 0.2, 0.1) and scale 5 cm suit skin. **Recommendation:** keep them, so a material
-   copied from Blender looks alike.
+2. **Should `studio` turn scattering on?** It costs nothing when no material scatters (`FrameInfo.scatter`), so `studio`
+   pictures of today's documents wouldn't change. **Recommendation:** yes.
+3. **Defaults:** Blender's radius (1.0, 0.2, 0.1) and scale 5 cm. **Recommendation:** keep them, and let B17 set the
+   mapping so that they look like Blender's.
 
 ## Claims to falsify
-For the pressure test.
+Draft 1's, as the pressure test took them (its results are in the last section).
 1. Adding the members and inputs leaves every saved document readable, and they draw as before.
 2. With scattering off, nothing in a frame changes: no pass, no target, no pipeline, the same bytes.
 3. The main pass's share plus the blurred share equals today's diffuse light on an evenly lit plane.
@@ -225,3 +271,40 @@ For the pressure test.
 13. A Mix Shader of a scattering and a plain lobe scatters with the mixed weight and distances.
 14. The cost stays within B12's limit.
 15. Data outputs and the rules (0 bytes for an unchanged frame, 176 bytes for a move) still hold.
+
+## Pressure test
+By a fresh agent (Opus), 2026-12-21, on draft 1 (`a325ac6`). It read the code and ran numerical experiments on the CPU
+(scripts in the session's scratchpad); nothing ran on the GPU. Results for draft 1's claims:
+
+| # | Claim | Result |
+|---|---|---|
+| 1 | Saved documents stay readable | survived; found the `material.cc` trap, and that no saved material or network exists as a test file |
+| 2 | Scattering off changes nothing | survived in principle; the dump doesn't cover the paths stage 1 rewrites |
+| 3 | The two shares add up to today's diffuse light | survived for one frame away from silhouettes; **broke** at MSAA edges and with soft shadows |
+| 4 | Pass 1 gets the main pass's depths | survived, given the same vertex shader, `depthReadOnly`, and no scatter draw for a program that fell back |
+| 5 | Normalizing never adds light | half **broke:** no pixel brighter than its taps, but a lit spot near an edge sends out 0.64 to 1.14 of its light |
+| 6 | One set of taps serves all three channels | **broke:** blue 16.6% off in one frame at 16 taps, and 4.8% after 192 samples |
+| 7 | The tangent-plane disc at grazing angles | survived for flat surfaces; B14 should include a sphere |
+| 8 | Rejection by id and depth stops leaks | **broke** for one object folded over itself, with a limit of `2 d_max` |
+| 9 | Additive blending into `radiance` | survived; alpha must not be written |
+| 10 | The flag in the view costs little on WARP | not tested; likely for networks, to measure for the fixed material |
+| 11 | Soft shadows average right | **broke:** pass 1 added back another quantity than the main pass left out |
+| 12 | 16 taps are enough | **broke,** as 6 |
+| 13 | A Mix Shader scatters with the mixed weight and distances | ambiguous; **broke** under one reading |
+| 14 | The cost within B12's limit | likely **broke** (estimated about 20 ms on WARP at 512², not measured) |
+| 15 | Data outputs and the rules hold | survived; the fixed rows must follow every program's values |
+| — | Burley's normalization | survived: the integral is 1, the mean radius 2.5 d |
+| — | Radius × scale as `d` looks like Blender | **broke:** too wide by 1.1 to 3× against Christensen and Burley's own rule, and about 12.6× against the tester's reading of Cycles' source |
+| — | Draft 1's memory figures | **broke:** 16 and 80 bytes a pixel, not 8 and 40 |
+| — | A radius of 0 in one channel | **broke:** NaN |
+
+**What changed in draft 2:** coverage and weight carried through the resolve and the blur; soft shadows scatter the main
+pass's own terms; independent parts in place of one `part`; `d` from the mean free path and B17 to check it against
+Cycles; taps split among the channels from a stratified table; rejection by the tap's own radius and the back faces; the
+fixed material's flag in `id.z`, and the fallback rules; the scatter entry points, pass kinds and lists spelled out;
+`FrameInfo.scatter`; realistic limits in B12 with a half-size fallback, and B18 for the fixed material's cost; stage 0
+for test files and wider hashes; the memory and the `material.cc` trap. Scenario F, a document in millimetres, doesn't
+apply: lengths are stored in metres.
+
+**Still unproven:** every cost (B12, B18), the mapping (B17), and the claims about sampling, which were computed on the
+CPU, not drawn.
