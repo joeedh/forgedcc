@@ -338,6 +338,14 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   - RelWithDebInfo, UberTopo's dcc tests alone: 6 of 6, including `test_dcc_random` (`long`).
 
 ## For the next UberTopo pin
+- **For ubertopo-1 (2026-12-21): coredcc `868c6cf` or later, and litestl `818e036` or later, as one move.** Asked: `source/litestl`
+  at `818e036` or later, and `UBERTOPO_COREDCC_TAG` at `868c6cf` or later. forgedcc then pins all three together.
+  - Why: with litestl `da28365` and coredcc `d4f718a`, coredcc's `testapp_napi` fails on CI's MSVC preset (890 of 891; found by
+    forgedcc-ci-monitor). litestl's new stack guard refuses the call with "too little stack left to call into a script", and
+    the test at `d4f718a` takes only V8's own "Maximum call stack size exceeded". Clang passes, on CI and here.
+  - coredcc `868c6cf` changes that test and makes a script command's frames smaller. It has litestl at `818e036`, two commits
+    after `da28365`. Not built with UberTopo or forgedcc yet.
+  - The pin of `40f74ca` (PR #46) waits for this.
 - **For ubertopo-1 (2026-12-16): `UT_TESTS_SHARED` under a multi-config generator.** The owner wants forgedcc's
   tests on the shared test libraries. With `UT_TESTS_SHARED` on, forgedcc's configure (Ninja Multi-Config) fails
   at generate in `source/ubertopo/tests/CMakeLists.txt:403`: `file(GENERATE OUTPUT
