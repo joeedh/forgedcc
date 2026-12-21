@@ -241,6 +241,9 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
 - **A mesh keeps up to 8 sets** when another is asked for. A build for an edit drops the ones nobody asks for.
 - **The tests write layouts through UberTopo's test access** (`dcc_test_access.h`), which has undo and redo too.
 - **Tests:** `render_extract_uvs_*`, `network_nodes_uv*`, `render_cut_clip` and `cut_view_uvs`.
+- **Results:** S3 native-clang-release passed 887 of 887, the `long` tests included. The new tests also pass built with MSVC.
+- **Frame times without UVs:** no large slowdown on WARP or hardware. The machine was busy (CPU 67 to 100%), so a difference
+  of a few percent isn't ruled out.
 
 #### For ubertopo-1
 The owner agreed on 2026-12-20 to ask for these now, ahead of UberTopo's current order. The names are examples, and the design
