@@ -266,3 +266,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Fix:** each runner makes its `Bench` with `std::make_unique`.
 - **How to spot it next time:** a crash in an ordinary place under MSVC only, with "stack: … used of 1024 KB" near the
   limit. Look for large objects declared on the stack along the call chain, not for deep recursion.
+
+### A scene test fails once on CI with a wrong or unwritable file, and passes on the next run
+- **Symptom:** one of a pair such as `scene_hdr` and `scene_hdr_hw` fails and the other passes. Seen as "can't write
+  the .hdr file scene_sky.hdr" (`scene_transparent`, run 50719437727) and as a sheet's file with another picture's size
+  (`scene_hdr`, `tiles.width == 2 * kWidth`, run 50721647708). The same code passes in other runs.
+- **Cause:** ctest runs a case on WARP and on the hardware adapter at the same time. Both ran in one folder and wrote
+  the same relative file names, so one could read or lock the other's file.
+- **Fix:** `forgedcc_add_test` (`cmake/ForgedccTestPolicy.cmake`) runs each test in a folder of its own,
+  `<build>/test-folders/<name>`.
+- **How to spot it next time:** two tests that started together and use the same path. Files written to a fixed name in
+  the temporary folder can still collide; add the process id to the name, or a `RESOURCE_LOCK`.
