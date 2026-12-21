@@ -537,7 +537,7 @@ A UV set says where on an image each corner of a face lies. A script makes one b
 reads it by name. `tests/node/uv.test.ts` does both.
 
 ```ts
-const report = cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='UVMap' resolution=1024 maxAngle=0.5)`)
+const report = cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='UVMap' resolution=1024)`)
 const uvMap = cdcc.addGraphNode(ctx, network, 'render.shader.uvMap', -600, 0)
 cdcc.set(ctx, `${network}.nodes[#${uvMap}].params.set`, 'UVMap')
 cdcc.addGraphLink(ctx, network, uvMap, 'uv', image, 'vector')      // image: the Image Texture node's id
@@ -549,10 +549,9 @@ cdcc.set(ctx, `${network}.nodes[#${image}].params.projection`, 'FLAT')
 - **The command** cuts the model into charts, lays them flat and packs them. `block` is the object's data
   (`scene.objects[0].data`). It is one undo step. Running it again replaces the set's UVs, and with the default charting its
   seams too.
-- **`maxAngle`** is how far a face may turn from its chart's direction, in radians: 1.31 (75°) by default. On some shapes
-  with flat sides, such as a house with a gable roof, the command then merges walls and roof into one chart and stretches the
-  image. For those, 0.5 gives each side a chart of its own without stretching, at the cost of more seams. A plain box is fine
-  either way.
+- **`maxAngle`** is how far a face may turn from its chart's direction, in radians: 1.31 (75°) by default. Flat
+  sides that can unfold together without stretching, such as a roof and the walls beside it, then share a chart. A smaller
+  angle, such as 0.5, keeps more sides apart, at the cost of more seams. Shapes that can't unfold flat may stretch slightly.
 - **`resolution`** is the image's size in pixels. Give the real one, since `padding` is counted in the same pixels.
 - **`padding`** is the least gap between charts, 4 by default. Color from one chart can reach another across it, because a
   filtered pixel reads a little past its face's edge.

@@ -21,20 +21,9 @@ namespace topo = ubertopo::topo;
 static_assert(int(SpaceMark::Unknown) == int(topo::Occupancy::Unknown) &&
               int(SpaceMark::Solid) == int(topo::Occupancy::Solid) && int(SpaceMark::Empty) == int(topo::Occupancy::Empty));
 
-namespace {
-
-/* Null for a block of another type, which UberTopo's complex_block and render_face_ref would take for a complex. */
-const dcc::ComplexBlock<double> *complexOf(const Library &lib, BlockHandle data)
-{
-  const coredcc::Datablock *d = lib.get(data);
-  return d != nullptr && d->type() == dcc::complex_type<double>() ? dcc::complex_block<double>(lib, data) : nullptr;
-}
-
-} // namespace
-
 coredcc::StableRef faceRef(const Library &lib, BlockHandle data, double version, uint32_t number)
 {
-  if (complexOf(lib, data) == nullptr || double(number) > double(kMaxFaceNumber)) {
+  if (double(number) > double(kMaxFaceNumber)) {
     return coredcc::StableRef();
   }
   return dcc::render_face_ref(lib, data, version, float(number));
@@ -45,7 +34,7 @@ void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
   mesh->sides.clear();
   mesh->spaces.clear();
   mesh->spacesLost = false;
-  const dcc::ComplexBlock<double> *b = complexOf(lib, data);
+  const dcc::ComplexBlock<double> *b = dcc::complex_block<double>(lib, data);
   if (b == nullptr) {
     return;
   }
@@ -74,7 +63,7 @@ void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
 bool readFaceFacts(const Library &lib, BlockHandle data, std::span<const string> uvSets, FaceFacts *out)
 {
   *out = FaceFacts();
-  const dcc::ComplexBlock<double> *b = complexOf(lib, data);
+  const dcc::ComplexBlock<double> *b = dcc::complex_block<double>(lib, data);
   if (b == nullptr) {
     return false;
   }
@@ -93,7 +82,7 @@ bool readFaceFacts(const Library &lib, BlockHandle data, std::span<const string>
 
 bool readUvNames(const Library &lib, BlockHandle data, Vector<string> *out)
 {
-  const dcc::ComplexBlock<double> *b = complexOf(lib, data);
+  const dcc::ComplexBlock<double> *b = dcc::complex_block<double>(lib, data);
   if (b == nullptr) {
     return false;
   }
