@@ -174,6 +174,8 @@ camera was framed, set by `lookFrom`, or the scene's.
 
 ## Hiding
 - `settings.hide(object)` leaves an object out of this render: the picture, the ids, the framing and the shadows.
+- **An object whose geometry can't be read** is left out of every render, with a warning that names it and says why, until it
+  is changed. It may be hidden or isolated like any other; `frameOn` refuses it, as there is nothing to frame.
   `isolate(object)` draws only the objects isolated, and `showAll()` clears both lists. Name an object as
   `coredcc::sceneObjects` and `objectOf` write it.
 - A hidden object stays in the document and in the renderer's memory, so drawing it again uploads nothing.

@@ -11,15 +11,14 @@
 #include "coredcc/api/context.h"
 #include "coredcc/lib/block.h"
 
+#include <optional>
 #include <span>
 
 namespace forgedcc::render::extract {
 
-/** Whether @p data has render geometry. */
-bool hasGeometry(const coredcc::Library &lib, coredcc::BlockHandle data);
-
-/** The version of @p data's geometry: another number means that it may have changed. 0 without the capability. */
-double geometryVersion(const coredcc::Library &lib, coredcc::BlockHandle data);
+/** The version of @p data's render geometry: another number means that it may have changed. None if the block has none, so
+ * that one query answers both. */
+std::optional<double> geometryVersion(const coredcc::Library &lib, coredcc::BlockHandle data);
 
 /** What one readMesh() found. */
 struct MeshFacts {

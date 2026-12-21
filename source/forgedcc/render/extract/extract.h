@@ -3,11 +3,12 @@
 /** \file
  * The extractor (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md, "The shape", 2): fills a render world from a
  * document on the JS thread.
- * - Objects: the scene's members that the last evaluation found Ok, not hidden, with Live data a geometry source
- *   handles. Each is drawn with its `dataWorld()` and the material the kit `render` assigns it (its own slot's,
+ * - Objects: the scene's members that the last evaluation found Ok, not hidden, whose data is a Live block with coredcc's
+ *   RenderGeometry. Each is drawn with its `dataWorld()` and the material the kit `render` assigns it (its own slot's,
  *   else its data's, else the default; C3, docs/plans/2026-12-03-c3-neutral-blocks.md §3.4).
- * - Meshes: one per data block, made by its geometry source, and made again only when the source's version of
- *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh.
+ * - Meshes: one per data block, read through RenderGeometry (read_mesh.h), and made again only when the block's version of
+ *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh. A block that can't be read
+ *   leaves its objects out, with a warning in each extract until its version changes.
  * - UV sets: a mesh has those its objects' materials read, so the materials come first. One asked for that it lacks makes
  *   the mesh again.
  * - Ids: each object keeps the id it was first given, from 1, for the life of the extractor; ids are not reused.
@@ -15,6 +16,7 @@
  * - Camera and lights are left as they are: the caller sets them (C3 gives them blocks).
  */
 
+#include "forgedcc/render/extract/read_mesh.h"
 #include "forgedcc/render/network/compile.h"
 #include "forgedcc/render/world.h"
 
@@ -28,70 +30,13 @@
 
 namespace forgedcc::render::extract {
 
-/**
- * Meshes for one type of data block. C2 has one, for UberTopo's complex; the render-geometry capability (A3, then
- * UberTopo's B3) replaces it, with this shape.
- */
-class GeometrySource {
-public:
-  virtual ~GeometrySource() = default;
-  /** Whether it makes meshes for @p block, a Live block. */
-  virtual bool handles(const coredcc::Library &lib, coredcc::BlockHandle block) const = 0;
-  /** The version of @p block's geometry: the mesh is made again when it changes. */
-  virtual uint64_t version(const coredcc::Library &lib, coredcc::BlockHandle block) const = 0;
-  /** What one build() left out. */
-  struct BuildCounts {
-    /** Faces that don't triangulate. */
-    uint32_t skipped = 0;
-    /** Faces drawn without a number, since theirs is past kMaxFaceNumber. */
-    uint32_t unnumbered = 0;
-    /** Faces drawn. */
-    uint32_t faces = 0;
-    /** What came of each UV set asked for, in the order asked. */
-    struct Uvs {
-      /** Whether the data has a set of the name. */
-      bool found = false;
-      /** Faces with a corner that has no UV, and faces whose points aren't all corners: 0, 0 all over them. */
-      uint32_t unset = 0;
-      uint32_t inner = 0;
-    };
-    litestl::util::Vector<Uvs> uvs;
-    /** The names of the data's own sets, when one asked for isn't among them. */
-    litestl::util::Vector<litestl::util::string> uvNames;
-  };
-  /**
-   * Fills @p mesh's positions, normals, indices and faces, in the data's space, and `sides` and `spaces` if something
-   * is known of its spaces. Each face number is one that
-   * faceRef() turns into a pointer, for this version of the block. `uvSets` gets an entry for each of @p uvSets, all
-   * 0, 0 for a set the data doesn't have.
-   */
-  virtual coredcc::Status build(const coredcc::Library &lib, coredcc::BlockHandle block,
-                                std::span<const litestl::util::string> uvSets, RenderMesh *mesh,
-                                BuildCounts *counts) = 0;
-  /**
-   * A pointer to face @p number of @p block, as of the version build() saw; null when there is no such face.
-   * coredcc has no method for it, so each source has its own. formatRef makes it a path.
-   */
-  virtual coredcc::StableRef faceRef(const coredcc::Library &lib, coredcc::BlockHandle block,
-                                     uint32_t number) const = 0;
-};
-
-/**
- * UberTopo's complex (`ubertopo.Complex` of double): a mesh of T(f) for every live face, each face's vertices its
- * own, with the face's normal. A vertex's face number is its face's row; a face's pointer is the block's with
- * `.faces["<id>"]` and type `ubertopo.Face`, the id being the face's persistent id as UberTopo's `id_key` spells it. The normal is the normalized sum of its triangles' cross products, which T(f)
- * winds with the face's front, so it is area-weighted and thin triangles don't spoil it. Positions are
- * tile-local, as the complex stores them: the object's matrix carries the frame's origin. The version is
- * `Complex::version()`.
- */
-GeometrySource *newComplexSource();
-
 /** What one extract() did. */
 struct ExtractCounts {
   uint32_t objects = 0;
   /** Meshes made again this time. */
   uint32_t meshesBuilt = 0;
-  /** Objects left out: hidden, failed, or with data no source handles (lights and cameras aren't counted). */
+  /** Objects left out: hidden, failed, or with data that has no geometry or whose geometry can't be read (lights and cameras
+   * aren't counted). */
   uint32_t objectsSkipped = 0;
   /** Objects whose data is a light or a camera of the kit `render`: not drawn, and not skipped. */
   uint32_t lights = 0;
@@ -105,7 +50,8 @@ struct ExtractCounts {
   uint32_t networksKept = 0;
   uint32_t networksRefilled = 0;
   uint32_t networksCompiled = 0;
-  /** What was drawn other than as the document says, for a person to read: a material value out of its range. */
+  /** What was drawn other than as the document says, for a person to read: a material value out of its range, an object
+   * whose geometry can't be read. */
   litestl::util::Vector<litestl::util::string> warnings;
 };
 
@@ -122,9 +68,7 @@ float exposureScale(double ev100);
 
 class Extractor {
 public:
-  /** With the complex's source. */
-  Extractor();
-  ~Extractor();
+  Extractor() = default;
   Extractor(const Extractor &) = delete;
   Extractor &operator=(const Extractor &) = delete;
 
@@ -141,9 +85,14 @@ public:
   /** The data block drawn for id @p id in the last extract; a null handle for none. */
   coredcc::BlockHandle dataOf(uint32_t id) const;
 
-  /** A pointer to face @p number of @p data; null for none. Good only while the data's version is the one last
-   * extracted. */
+  /** A pointer to face @p number of @p data; null for none, and once the data's version isn't the one last extracted. */
   coredcc::StableRef faceRef(const coredcc::Library &lib, coredcc::BlockHandle data, uint32_t number) const;
+
+  /** The objects that the last extract left out because their geometry can't be read. */
+  const litestl::util::Vector<coredcc::BlockHandle> &unreadable() const
+  {
+    return unreadable_;
+  }
 
   /** A shading network's last compile, and the extract that last drew it. */
   struct KeptEntry {
@@ -153,8 +102,11 @@ public:
 
 private:
   struct MeshEntry {
-    GeometrySource *source = nullptr;
-    uint64_t sourceVersion = 0;
+    /* The block's version that was read, or that couldn't be. */
+    double read = 0.0;
+    /* Why it couldn't be read. The world then has no such mesh. */
+    bool failed = false;
+    litestl::util::string failure;
     /* The UV sets on the mesh, and for each what to warn of while it is asked for: said in every extract, not only in
      * the one that built the mesh. */
     struct UvSet {
@@ -166,18 +118,21 @@ private:
   /* An object to draw, and what the first pass found of it. */
   struct Drawn {
     size_t index = 0;
-    GeometrySource *source = nullptr;
     RenderMaterial material;
   };
-  /* The UV sets the drawn objects' shaders ask of one mesh. */
+  /* The UV sets the drawn objects' shaders ask of one mesh, and its version now. */
   struct Asked {
     litestl::util::Vector<litestl::util::string> names;
     litestl::util::string object;
+    double version = 0.0;
   };
-  coredcc::Status buildMesh(const coredcc::Library &lib, coredcc::BlockHandle data, GeometrySource *source,
-                            const Asked &asked, RenderWorld *world, ExtractCounts *counts);
+  /* False when the block can't be read. An error is one that isn't the block's. */
+  coredcc::Result<bool> buildMesh(coredcc::Context &ctx, coredcc::BlockHandle data, const Asked &asked, RenderWorld *world,
+                                  ExtractCounts *counts);
+  void warnUnreadable(const coredcc::Library &lib, std::span<const coredcc::BlockHandle> objects, const MeshEntry &entry,
+                      ExtractCounts *counts) const;
 
-  litestl::util::Vector<GeometrySource *> sources_;
+  litestl::util::Vector<coredcc::BlockHandle> unreadable_;
   /* By the data block's handle (computeHash()). */
   litestl::util::Map<uint64_t, MeshEntry> meshes_;
   /* By the object's handle; and back. */
