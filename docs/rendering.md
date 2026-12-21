@@ -526,7 +526,8 @@ settings.imageFolder = 'C:/textures'           // where relative paths start
 - **What goes wrong shows magenta:** a node without an image (with a note), a deleted image block, or a file that can't be
   read (with a warning naming the path). A network may have at most 8 Image Texture nodes with an image; past that it is
   refused, and the material draws its own fields.
-- **Not drawn by the network:** cut faces use the material's own color.
+- **Not drawn by the network:** cut faces. They have the cut's color, or with `cut.colorFrom` "object" the material's own base
+  color.
 
 ## Comparing two renders
 `forgedcc::compareRenders(before, after)` (`fd.compareRenders` from TypeScript) says what an edit changed. It returns
