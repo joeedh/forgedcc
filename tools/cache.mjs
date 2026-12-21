@@ -44,7 +44,7 @@ function settings(folder) {
     SCCACHE_SERVER_PORT: String(20000 + (hash.readUInt16LE(0) % 20000)),
     SCCACHE_CONF: slashes(path.join(folder, 'sccache.toml')),
     SCCACHE_DIR: slashes(path.join(folder, 'objects')),
-    SCCACHE_CACHE_SIZE: '5G',
+    SCCACHE_CACHE_SIZE: '15G',
     SCCACHE_LOCAL_RW_MODE: 'READ_WRITE',
     SCCACHE_IGNORE_SERVER_IO_ERROR: '1',
     SCCACHE_BASEDIRS: null,
