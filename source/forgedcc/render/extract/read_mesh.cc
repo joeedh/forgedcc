@@ -40,15 +40,10 @@ void makeUnit(Vector<float> *normals)
 
 } // namespace
 
-bool hasGeometry(const Library &lib, BlockHandle data)
-{
-  return bool(lib.query<coredcc::RenderGeometry>(data));
-}
-
-double geometryVersion(const Library &lib, BlockHandle data)
+std::optional<double> geometryVersion(const Library &lib, BlockHandle data)
 {
   const coredcc::RenderGeometry geometry = lib.query<coredcc::RenderGeometry>(data);
-  return geometry ? geometry.version() : 0.0;
+  return geometry ? std::optional<double>(geometry.version()) : std::nullopt;
 }
 
 Status fitsBuffers(uint64_t vertices, uint64_t indices)

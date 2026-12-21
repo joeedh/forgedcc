@@ -1,7 +1,7 @@
 /* Views, hiding and sheets through forgedcc::render (stage 2b of
  * docs/plans/2026-12-17-renderer-pipeline-implementation.md).
  *
- *   forgedcc_view_tests views|hide|sheet warp|hardware
+ *   forgedcc_view_tests views|hide|sheet|unreadable warp|hardware
  *
  * - views: an L of two boxes from each of the 7 named views gives the ids that rays cast in C++ give, away from
  *   edges; in the six straight views its outline fills the picture within 2 pixels of the 5% margin.
@@ -9,12 +9,18 @@
  *   isn't an object is refused, naming it.
  * - sheet: each tile of "front, top, right, iso" equals its view drawn alone, with positionAt by tile; drawn again,
  *   the sheet encodes no bundle; useCameraOf refuses it.
+ * - unreadable: an object whose geometry can't be read is left out with a warning, once in a sheet; hiding or isolating it is
+ *   accepted, framing on it is refused with the reason.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
+#include "mesh_block.h"
+
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
+
+#include "coredcc/api/ref_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -288,6 +294,63 @@ void testSheet()
                                                 coredcc::StatusCode::InvalidArgument);
 }
 
+void testUnreadable()
+{
+  Host h;
+  coredcc::BlockHandle data;
+  if (!addL(h) || !checkOk(meshblock::addKit(h), "the kit")) {
+    return;
+  }
+  meshblock::Mesh *m = meshblock::addMesh(h, "Broken", &data);
+  CHECK(m != nullptr);
+  if (m == nullptr) {
+    return;
+  }
+  m->refuses = "the mesh is torn in half";
+  const auto warned = [](const RenderResult &r) {
+    int n = 0;
+    for (const litestl::util::string &w : r.warningList) {
+      n += strstr(w.c_str(), "'Broken' wasn't drawn") != nullptr && strstr(w.c_str(), "torn in half") != nullptr ? 1 : 0;
+    }
+    return n;
+  };
+  const RenderSettings plain = viewSettings("iso", 64, 48);
+  const RenderResult all = renderDocument(h, plain);
+  if (!checkOk(all.status, "without the broken one")) {
+    return;
+  }
+  CHECK(warned(all) == 1 && std::count(all.idPixels.begin(), all.idPixels.end(), 0u) < 64 * 48);
+
+  std::string broken;
+  h.context().library()->forEach([&](coredcc::BlockHandle b, const coredcc::Datablock &d) {
+    if (d.type() == coredcc::TypeId::of(coredcc::kObjectType) && strcmp(d.name().c_str(), "Broken") == 0) {
+      broken = coredcc::formatRef(h.context().runtime(), *coredcc::detail::pointerTo(*h.context().library(), b).tryPointer()).c_str();
+    }
+  });
+  printf("the broken one: %s\n", broken.c_str());
+  RenderSettings hide = plain;
+  hide.hide(broken.c_str());
+  const RenderResult hidden = renderDocument(h, hide);
+  CHECK(checkOk(hidden.status, "hiding it") && hidden.idPixels.size() == all.idPixels.size() &&
+        std::equal(hidden.idPixels.begin(), hidden.idPixels.end(), all.idPixels.begin()));
+  RenderSettings alone = plain;
+  alone.isolate(broken.c_str());
+  const RenderResult isolated = renderDocument(h, alone);
+  CHECK(checkOk(isolated.status, "isolating it") &&
+        std::count(isolated.idPixels.begin(), isolated.idPixels.end(), 0u) == 64 * 48);
+  RenderSettings frame = plain;
+  frame.frameOn = broken.c_str();
+  const RenderResult framed = renderDocument(h, frame);
+  printf("framed on: %s\n", framed.status.ok() ? "ok" : framed.status.message());
+  CHECK(!framed.status.ok() && strstr(framed.status.message(), "couldn't be drawn") != nullptr);
+  RenderSettings wrong = plain;
+  wrong.hide("nobody");
+  CHECK(!renderDocument(h, wrong).status.ok());
+
+  const RenderResult sheet = renderSheet(h, plain, "front, top, right, iso");
+  CHECK(checkOk(sheet.status, "a sheet") && warned(sheet) == 1);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -315,11 +378,14 @@ int main(int argc, char **argv)
   else if (strcmp(which, "hide") == 0) {
     testHide();
   }
+  else if (strcmp(which, "unreadable") == 0) {
+    testUnreadable();
+  }
   else if (strcmp(which, "sheet") == 0) {
     testSheet();
   }
   else {
-    printf("usage: forgedcc_view_tests views|hide|sheet warp|hardware\n");
+    printf("usage: forgedcc_view_tests views|hide|sheet|unreadable warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

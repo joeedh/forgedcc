@@ -48,6 +48,16 @@ Status notInScene(const char *field, const string &name)
                                                  .c_str());
 }
 
+/* The objects that couldn't be drawn, as results name them. */
+Vector<string> unreadable(coredcc::Context &ctx, const RenderState &st)
+{
+  Vector<string> out;
+  for (const coredcc::BlockHandle h : st.extractor.unreadable()) {
+    out.append(objectText(ctx, h));
+  }
+  return out;
+}
+
 } // namespace
 
 Status applyVisibility(coredcc::Context &ctx, RenderState &st, const RenderSettings &s)
@@ -58,9 +68,11 @@ Status applyVisibility(coredcc::Context &ctx, RenderState &st, const RenderSetti
     texts.append(s.hidden.size() > 0 || s.isolated.size() > 0 ? objectText(ctx, st.extractor.objectOf(o.id))
                                                                 : string());
   }
+  /* A warning names such an object, so hiding it is the next thing to try, and nothing is wrong with that. */
+  const Vector<string> missing = s.hidden.size() > 0 || s.isolated.size() > 0 ? unreadable(ctx, st) : Vector<string>();
   for (const auto &[names, field] : {std::pair{&s.hidden, "hide"}, std::pair{&s.isolated, "isolate"}}) {
     for (const string &n : *names) {
-      if (!listed(texts, n)) {
+      if (!listed(texts, n) && !listed(missing, n)) {
         return notInScene(field, n);
       }
     }
@@ -84,6 +96,12 @@ Status placeCamera(coredcc::Context &ctx, RenderState &st, const RenderSettings 
         framing = render::worldBounds(m->bounds, o.world);
         found = true;
       }
+    }
+    if (!found && listed(unreadable(ctx, st), s.frameOn)) {
+      return Status::error(StatusCode::NotFound, (string("frameOn names '") + s.frameOn +
+                                                  "', which couldn't be drawn, so there is nothing to frame. The warnings "
+                                                  "say why.")
+                                                     .c_str());
     }
     if (!found) {
       return notInScene("frameOn", s.frameOn);
