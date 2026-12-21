@@ -24,6 +24,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 - litestl `1091b54` to `da28365` (5 commits): `AttrGroup::rename`, which those need, and a guard for the stack in the N-API
   addon: script calls are refused before V8 runs out of it.
 - coredcc `d4f718a` unchanged, still UberTopo's `UBERTOPO_COREDCC_TAG` exactly.
+- Checked with the full local run (`tools/s3.mjs native-clang-release --full`, 2026-12-21): 891 of 891 tests passed,
+  the long ones included. UberTopo's own CI passed on `40f74ca`.
 
 ## UberTopo `53fdbeb` (pinned 2026-12-21, its master)
 - For C4b stage 4b, which needs a way for a script to make UVs.
