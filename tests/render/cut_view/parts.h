@@ -126,6 +126,7 @@ void testLook();
 void testSoft();
 void testSky();
 void testRooms();
+void testRoomsByPoint();
 /** The pictures for people, into @p dir; not a test. */
 void drawPictures(const char *dir);
 

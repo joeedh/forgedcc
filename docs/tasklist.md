@@ -24,7 +24,7 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 - UberTopo `6f8becc` to `6598c83` (15 commits): face picks, box select and nearest search use the face BVH; CI's push
   tier kept within 4 minutes a job, the rest on a schedule; design docs (procedural generators, patch surfaces); the
   command `ubertopo.complex.setOccupancyAt`, which marks the space holding a world point and answers with a face and its
-  side (asked for in the open-rooms plan, "Second request"; forgedcc doesn't use it yet).
+  side (asked for in the open-rooms plan, "Second request"; tested in `rooms_by_point`, and first in the guide).
 - coredcc `994f78e` to `d4f718a`, UberTopo's new `UBERTOPO_COREDCC_TAG` exactly: a sink's radius shrinks for an infinite
   query radius too (nearest search); the rest are docs (instances, the strategy, the A1 stack crash seen again).
 - litestl `1091b54` unchanged.

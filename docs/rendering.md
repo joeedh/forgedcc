@@ -211,12 +211,18 @@ by its faces.
 - **Where a solid and an empty space cross,** the solid is filled. Join or subtract such solids first: where a room only
   crosses a solid, the room can be filled although it is marked.
 - **A missing wall** gives a warning, as "A wall of 'House' is missing where it is cut", since a room can then be filled.
-- **Mark a space** by a face on its border: `ubertopo.complex.setOccupancy(face='<face>' side='BACK' value='EMPTY')`, with the
-  face as `faceAt` gives it. `FRONT` is the side the face's normal points to. It is one undo step, and `UNKNOWN` takes a mark
-  back. The marks are saved with the document, and stay when the model is edited. The outside can't be marked.
-- **To find a face of a room that is filled,** look at the room from inside the wall in front of it, with `lookFrom`. Such a
-  room's faces point away from the room, so it is at their `BACK`. From inside the room they can't be seen: you would look
-  through them and get another face.
+- **Mark a space by a point in it,** in world coordinates:
+  `ubertopo.complex.setOccupancyAt(object='scene.objects["House"]' point=(2.0, 2.0, 2.0) value='EMPTY')`.
+  - It answers with `face` and `side`, a face on the space's border and the side of it that the space is on, so a script
+    can read the mark back with that face's `occupancyFront` or `occupancyBack`.
+  - It refuses a point outside, one on a face or too near one to tell, and one that more than one space claims, each with
+    its own message and with nothing changed.
+  - It is one undo step, and `UNKNOWN` takes a mark back. The marks are saved with the document, and stay when the model
+    is edited. The outside can't be marked.
+- **Or by a face on its border:** `ubertopo.complex.setOccupancy(face='<face>' side='BACK' value='EMPTY')`, with the face as
+  `faceAt` gives it. `FRONT` is the side the face's normal points to. This takes care with a room that is filled: its faces
+  point away from it, so from inside the room you look through them and `faceAt` gives another room's face. Look from inside
+  the wall in front of the room, with `lookFrom`; the room is then at the face's `BACK`.
 - **Check with another cut** through the room: its area in `cutAreas()` is smaller.
 
 **What to keep in mind**
