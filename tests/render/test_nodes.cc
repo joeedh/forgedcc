@@ -254,9 +254,10 @@ int runNodeCase(const char *which, bool hardware)
                         {"nodes_values", testValues},     {"nodes_mix", testMixShader}};
   for (const Case &c : cases) {
     if (strcmp(c.name, which) == 0) {
-      Bench b;
-      if (b.start(hardware)) {
-        c.fn(b);
+      /* On the heap: MSVC reserves a block's locals in the function's frame, and two Benches overflowed its 1 MB stack. */
+      const std::unique_ptr<Bench> b = std::make_unique<Bench>();
+      if (b->start(hardware)) {
+        c.fn(*b);
       }
       return failures;
     }
