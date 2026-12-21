@@ -27,7 +27,7 @@ const coredccTs = join(root, 'extern/coredcc/source/coredcc/bind/ts')
 const script = join(coredccTs, 'index.ts')
 const genPaths = join(coredccTs, 'gen_paths.ts')
 const genScript = join(coredccTs, 'gen.ts')
-const suites = ['smoke.test.ts', 'network.test.ts', 'image.test.ts']
+const suites = ['smoke.test.ts', 'network.test.ts', 'image.test.ts', 'uv.test.ts']
 
 const {values: opts} = parseArgs({options: {addon: {type: 'string'}, out: {type: 'string'}}})
 if (!opts.addon) {

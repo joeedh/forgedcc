@@ -254,6 +254,8 @@ litestl::binding::BindingManager *manager()
     BIND_FUNCTION(mgr, "forgedcc::context", forgedcc::context, MARGS("h"));
     BIND_FUNCTION(mgr, "forgedcc::addBox", forgedcc::addBox, MARGS("h", "name", "size"));
     BIND_FUNCTION(mgr, "forgedcc::addBoxAt", forgedcc::addBoxAt, MARGS("h", "name", "size", "x", "y", "z"));
+    BIND_FUNCTION(mgr, "forgedcc::addSolid", forgedcc::addSolid,
+                  MARGS("h", "name", "xyz", "loops", "sizes", "x", "y", "z"));
 #ifdef FORGEDCC_GPU
     addGpuBindings(mgr);
     addRenderBindings(mgr);

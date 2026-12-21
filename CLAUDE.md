@@ -96,7 +96,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `third_party/stb/`: `stb_image_write.h` (PNG and `.hdr` output) and `stb_image.h` (reading PNG, JPEG and BMP), vendored.
 - `tests/data/`: saved documents with a text of their values (lights written before the light block changes), and
   `render_dump/`, the dump's pictures and hashes from the renderer before its pipeline.
-- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, and `network.test.ts` a shading network made by script (`support.ts` is what the suites share).
+- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, `network.test.ts` a shading network made by script, `image.test.ts` an image texture and `uv.test.ts` an unwrapped model (`support.ts` is what the suites share).
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`, `fit_ltc/` (the area lights' table, run by hand; `docs/building.md`).
 
 ### Build and test
