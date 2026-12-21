@@ -2,7 +2,8 @@
  *
  *   forgedcc_extract_tests <case>
  *
- * Cases: mesh, versions, objects, materials, lights, reading, faces, face_paths. No GPU. Exits 0 on success, 1 on a
+ * Cases: mesh, versions, objects, materials, lights, reading, faces, face_paths; and `times`, run by hand, which prints how
+ * long extracting takes and judges nothing. No GPU. Exits 0 on success, 1 on a
  * failure. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/extract/camera.h"
@@ -28,6 +29,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <memory>
 #include <string>
 #include <vector>
 #include <cstdio>
@@ -629,6 +631,60 @@ void testFacePaths()
   }
 }
 
+/* Extracting 1,000 boxes, and one sheet of 10,000 quads: the first time, with nothing changed, and after an edit of some
+ * meshes. The medians of 5. Then the first time for cylinders of more and more sides, whose ends are single faces. */
+void printTimes()
+{
+  const auto ms = [](auto &&run) {
+    const auto start = std::chrono::steady_clock::now();
+    run();
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  };
+  const auto median = [](std::vector<double> v) {
+    std::sort(v.begin(), v.end());
+    return v[v.size() / 2];
+  };
+  for (const bool sheet : {false, true}) {
+    Fixture f;
+    const int count = sheet ? 1 : 1000, edits = sheet ? 1 : 50;
+    for (int i = 0; i < count; i++) {
+      const std::string name = "k" + std::to_string(i);
+      const Status s = sheet ? docsolids::addPrism(f.host, name.c_str(), docsolids::quadSheet(100))
+                             : addBoxAt(f.host, name.c_str(), 0.8, i % 32, i / 32, 0.0);
+      if (!checkOk(s, name.c_str())) {
+        return;
+      }
+    }
+    f.extract();
+    std::vector<double> first, same, edited;
+    for (int run = 0; run < 5; run++) {
+      /* On the heap: with the fixture's, a second pair is more than the stack holds. */
+      const auto other = std::make_unique<extract::Extractor>();
+      const auto world = std::make_unique<RenderWorld>();
+      first.push_back(ms([&] { checkOk(other->extract(f.host.context(), world.get(), &f.counts), "a new extractor"); }));
+    }
+    for (int run = 0; run < 5; run++) {
+      same.push_back(ms([&] { f.extract(); }));
+      for (int i = 0; i < edits; i++) {
+        const std::string path = "complexes[\"k" + std::to_string(i) + "\"].faces[2].weight";
+        checkOk(coredcc::setValueUndo(f.host.context(), path, coredcc::PropValue::ofFloat(0.1f + 0.05f * float(run))), "a weight");
+      }
+      edited.push_back(ms([&] { f.extract(); }));
+      CHECK(f.counts.meshesBuilt == uint32_t(edits));
+    }
+    printf("%s: a new extractor %.2f ms, unchanged %.3f ms, after editing %d %.3f ms\n",
+           sheet ? "10,000 quads" : "1,000 boxes", median(first), median(same), edits, median(edited));
+    fflush(stdout);
+  }
+  for (const int sides : {250, 500, 1000}) {
+    Fixture f;
+    if (checkOk(docsolids::addPrism(f.host, "round", docsolids::cylinder(sides, 1.0, 1.0)), "a cylinder")) {
+      printf("a cylinder of %d sides: %.1f ms the first time\n", sides, ms([&] { f.extract(); }));
+      fflush(stdout);
+    }
+  }
+}
+
 int main(int argc, char **argv)
 {
   const char *which = argc > 1 ? argv[1] : "";
@@ -649,6 +705,9 @@ int main(int argc, char **argv)
   }
   else if (strcmp(which, "materials") == 0) {
     testMaterials();
+  }
+  else if (strcmp(which, "times") == 0) {
+    printTimes();
   }
   else if (strcmp(which, "faces") == 0) {
     testFaces();
