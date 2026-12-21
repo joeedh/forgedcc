@@ -271,6 +271,25 @@ Answered on 2026-12-20: yes to all four.
 - **Not tested yet,** for stage 3: Clip at 4 samples along a silhouette, a failed program with several image sets giving
   one warning (written, not tested), and 16-bit and `.hdr` images through the shader.
 
+### Stage 3 (2026-12-20, branch `image-textures-3`)
+- **A fault found:** `CLIP` at 4 samples drew a dark line along silhouettes (`nodes_image_clip_edge`, Clip up to 0.144
+  darker than Extend). A pixel on a silhouette is shaded at its centre, which can lie up to about 0.7 of a pixel outside
+  its face, far past the margin of a thousandth this plan gave. The margin now adds one pixel's change in (u, v), from the
+  derivatives the node already takes. The cost: a Clip edge inside a face shows up to a pixel more of the image.
+- **The script test** (`tests/node/image.test.ts`): a house of 24 cubes with a brick PNG the test writes, read by a path
+  relative to `imageFolder`. Without the folder it is magenta with one warning; with it, uploaded once and not again; a
+  second image compiles nothing. A second test has two documents on one renderer: the first's texture is let go of while
+  the second renders, then their file changes through the second, and the first draws the new file.
+- **The picture:** `brick-house_forgedcc_forgedcc-1_2026-12-20.png` in the artifacts folder. The bricks run on across the
+  cubes, since the network reads Geometry's world Position and Normal.
+- **More shading against the reference:** a 16-bit PNG and a `.hdr` past 65,504 through the shader (`nodes_image_range`),
+  and the exact ties of a 45° slope at blend 0 (in `nodes_image_blend`).
+- **Times,** on WARP at 768×512 with the house: an unchanged render 131 ms, one after pointing at another image 138 ms.
+- **The guide:** "Image textures" in `docs/rendering.md`.
+- **Still not tested:** a real wedge mesh, turned (the ties stand in for it); world Position across two objects against
+  the reference (the picture shows it); a failed program with several image sets giving one warning, since nothing can
+  make a program fail on purpose yet.
+
 ## Pressure test
 A fresh agent read draft 1 (`ae67651`) against the code, 2026-12-20. It built nothing; one small script checked the mips.
 

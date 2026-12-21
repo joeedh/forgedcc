@@ -489,6 +489,39 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
   - For a picture of a scene with its own lights and materials: "studio", or nothing.
   - For a diagram: outlines alone, on the default lights.
 
+## Image textures
+A material's shading network can draw an image file with the Image Texture node. `tests/node/image.test.ts` builds a brick
+house this way.
+
+```ts
+const image = cdcc.invoke(ctx, "render.image.open(path='bricks.png' name='Bricks' colorSpace='srgb')").image
+cdcc.set(ctx, `${node}.params.image`, image)   // node: the Image Texture node's path in the network
+settings.imageFolder = 'C:/textures'           // where relative paths start
+```
+
+- **The file stays beside the document.** A document keeps only the path. A relative path starts at the settings'
+  `imageFolder`; without one, it is refused with a warning. Network paths (`\\server\...`) are refused.
+- **Color space:** `srgb` for pictures, `linear` for colors already linear, `data` for values that aren't colors (normals,
+  roughness). PNG, JPEG, BMP and Radiance `.hdr` files are read. A JPEG's orientation tag is ignored.
+- **When it's read:** once a call, only by renders that draw the picture, and again only if the file's size or time
+  changed. A sheet's tiles share one reading. `imagesUploaded` in the result counts the images sent to the GPU.
+- **Projection:**
+  - `BOX`, the default, projects from the six sides of a box, so nothing has to be unwrapped. One image covers 1 unit.
+    Each surface takes the side its normal points along most; `blend` (0 to 1) mixes neighbouring sides near the edges.
+    At exactly 45°, z wins over x and x over y.
+  - `FLAT` reads at Vector's x and y, with (0, 0) the image's lower left corner. It needs something linked to Vector,
+    since documents have no UVs yet.
+- **Vector:** unlinked, the surface's position in its object's own space, so the image moves with the object. Link
+  Geometry's Position for world space, so neighbouring objects line up, and link its Normal to Normal too. Otherwise the
+  sides would be picked by the object's own normal.
+- **Outside the image:** `REPEAT`, `EXTEND` (the edge's pixels go on) or `CLIP` (black and transparent). Clip leaves a
+  margin of about a pixel, so a silhouette drawn with several samples a pixel shows no dark line.
+- **Interpolation:** `LINEAR`, or `CLOSEST` for sharp pixels. Mipmaps are always used.
+- **What goes wrong shows magenta:** a node without an image (with a note), a deleted image block, or a file that can't be
+  read (with a warning naming the path). A network may have at most 8 Image Texture nodes with an image; past that it is
+  refused, and the material draws its own fields.
+- **Not drawn by the network:** cut faces use the material's own color.
+
 ## Comparing two renders
 `forgedcc::compareRenders(before, after)` (`fd.compareRenders` from TypeScript) says what an edit changed. It returns
 a `forgedcc::RenderDifference`, worked out on the CPU from what the two results hold.

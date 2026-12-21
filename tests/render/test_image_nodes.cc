@@ -227,6 +227,22 @@ void testImageBlend(Bench &b)
       }, what, kLinear);
     }
   }
+  /* A 45 degree slope's normal has two equal parts: at blend 0, z wins over x and x over y. */
+  const float h = 0.70710678f;
+  const V3 ties[] = {{h, 0.0f, h}, {h, h, 0.0f}, {0.0f, h, h}, {0.57735027f, 0.57735027f, 0.57735027f}};
+  b.set(n, "blend", PropValue::ofFloat(0.0));
+  for (const V3 &t : ties) {
+    b.set(rgb, "color", PropValue::ofVec3(t.x, t.y, t.z));
+    Linear img;
+    char what[64];
+    snprintf(what, sizeof(what), "a tie, normal (%.2f, %.2f, %.2f)", double(t.x), double(t.y), double(t.z));
+    if (b.frame(0.0, &img)) {
+      compare(img, 0.0, [&](V3 w) {
+        bool edge = false;
+        return rgbOf(nref::imageBox(grid, {w.x + 1, w.y + 1, 2}, t, 0.0f, 0, false, true, &edge), edge);
+      }, what, kLinear);
+    }
+  }
 }
 
 /* Magenta with a warning: no image, and a file that isn't there, which is read once it is. */
