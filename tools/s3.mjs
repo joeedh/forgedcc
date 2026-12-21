@@ -2,8 +2,9 @@
 // Spike S3 (docs/plans/2026-12-01-s3-one-native-image.md): configures, builds and tests one preset of
 // the one native image, and writes build/s3/<preset>.txt.
 //
-//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--jobs N] [--skip-build] [--skip-deps]
+//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--full] [--jobs N] [--skip-build] [--skip-deps]
 //
+// - Leaves out the tests labelled `long` (UberTopo's slow ones) unless --full is given. CI gives it.
 // - Installs the script tests' dependencies: tests/node (npm ci), and in the coredcc submodule
 //   tests/wasm (npm ci) and apps/testapp (pnpm install). Those write only ignored files there; the
 //   run checks that the submodule's `git status` stays clean.
@@ -25,6 +26,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const {values: opts, positionals} = parseArgs({
   allowPositionals: true,
   options: {
+    full: {type: 'boolean', default: false},
     jobs: {type: 'string', default: '4'},
     'skip-build': {type: 'boolean', default: false},
     'skip-deps': {type: 'boolean', default: false},
@@ -32,7 +34,7 @@ const {values: opts, positionals} = parseArgs({
 })
 const preset = positionals[0]
 if (!/^native-(clang|msvc)-(debug|release)$/.test(preset ?? '')) {
-  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--jobs N] [--skip-build] [--skip-deps]')
+  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--full] [--jobs N] [--skip-build] [--skip-deps]')
   process.exit(2)
 }
 const configure = preset.replace(/-(debug|release)$/, '')
@@ -154,6 +156,13 @@ function ctest(junit, extra) {
   return statuses(junit)
 }
 
+/** The names of the tests labelled `long`. */
+function longTests() {
+  const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '-N', '-L', '^long$'], {cwd: root, encoding: 'utf8', env: devshellEnv()})
+  if (r.status !== 0) throw new Error(`ctest couldn't list the long tests: ${r.stderr}`)
+  return new Set([...r.stdout.matchAll(/^\s*Test\s+#\d+: (\S+)/gm)].map((m) => m[1]))
+}
+
 const t0 = Date.now()
 if (!opts['skip-deps']) {
   run('npm', ['ci', '--no-audit', '--no-fund'], {cwd: path.join(root, 'tests', 'node')})
@@ -173,9 +182,11 @@ const addon = path.join(buildDir, 'source', 'forgedcc', config, 'forgedcc.node')
 note(`forgedcc.node: ${existsSync(addon) ? `${(readFileSync(addon).length / 1024 ** 2).toFixed(1)} MB` : 'MISSING'}`)
 
 /* 1. Everything, with coredcc's own extern/litestl as the plan leaves it: uninitialized. */
-const exclude = config === 'Debug' ? ['-R', `^(${DEBUG_TESTS.join('|')})$`] : []
-if (exclude.length) note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests compile only in RelWithDebInfo)`)
-const tests = ctest(path.join(out, `${preset}.xml`), exclude)
+const filter = config === 'Debug' ? ['-R', `^(${DEBUG_TESTS.join('|')})$`] : opts.full ? [] : ['-LE', '^long$']
+const long = filter[0] === '-LE' ? longTests() : new Set()
+if (long.size) note(`without the ${long.size} tests labelled long (--full runs them)`)
+if (config === 'Debug') note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests compile only in RelWithDebInfo)`)
+const tests = ctest(path.join(out, `${preset}.xml`), filter)
 const second = existsSync(path.join(coredcc, 'extern', 'litestl', 'CMakeLists.txt'))
 note(`coredcc's own extern/litestl: ${second ? 'initialized (a second checkout, not in the image)' : 'uninitialized'}`)
 
@@ -204,7 +215,7 @@ for (const [name, status] of tests) {
 /* coredcc registers these only with COREDCC_WERROR. */
 if (/^COREDCC_WERROR:BOOL=ON$/m.test(readFileSync(path.join(buildDir, 'CMakeCache.txt'), 'utf8'))) REQUIRED.push('compile_fail_warning_probe', 'compile_ok_warning_probe', 'compile_fail_status_nodiscard', 'compile_ok_status_nodiscard')
 else note('COREDCC_WERROR is off: warning_probe and status_nodiscard are not registered')
-for (const name of config === 'Debug' ? DEBUG_TESTS : REQUIRED) if (!tests.has(name)) problems.push(`${name}: there is no such test`)
+for (const name of config === 'Debug' ? DEBUG_TESTS : REQUIRED) if (!tests.has(name) && !long.has(name)) problems.push(`${name}: there is no such test`)
 note(`tests: ${[...tests.values()].filter((s) => s === 'run').length} of ${tests.size} passed`)
 for (const [g, re] of Object.entries(groups)) {
   const names = [...tests.keys()].filter((n) => re.test(n))

@@ -35,12 +35,16 @@ build and test presets. The build folder is `build/<configure preset>`.
 - Only forgedcc.node: add `--target forgedcc_napi`. It is `build/native-clang/source/forgedcc/<config>/forgedcc.node`.
 - Test: `tools\devshell.cmd ctest --preset native-clang-release`. One test: add `-R forgedcc_smoke`. The
   `-debug` test presets run only `test_dcc_guard`.
+  - The `-release` test presets leave out the tests labelled `long`, UberTopo's slowest (20 of 888 on 2026-12-20).
+    To run one of them, use `native-clang-release-full` or `native-msvc-release-full`.
   - A `-R` pattern with `|` can't go through `devshell.cmd` (cmd.exe makes it a pipe). Run the `ctest.exe` beside
     the configured CMake directly, as `tools/s3.mjs` does.
 
 ## S3: the whole run
-`node tools/s3.mjs <preset> [--jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
+`node tools/s3.mjs <preset> [--full] [--jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
 tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.
+- It leaves out the tests labelled `long` and says how many. `--full` runs them too. Use it when the UberTopo,
+  coredcc or litestl pin moves.
 - A test that didn't run is a failure, and the required tests must exist (as coredcc's gate judges).
 - One exception: UberTopo's `test_blend_mesh` reads the owner's local .blend meshes and skips when
   `UBERTOPO_BLEND_DIR` is unset; then its skip is reported and not counted.
@@ -99,6 +103,6 @@ Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with
 - Configure prints `forgedcc: using the build cache`, or why not.
 
 ## CI
-`.github/workflows/ci.yml` runs `tools/s3.mjs` on GitHub's Windows runners, one job per preset
+`.github/workflows/ci.yml` runs `tools/s3.mjs --full` on GitHub's Windows runners, one job per preset
 (`native-clang-debug`, `native-clang-release`, `native-msvc-release`). It runs for each push to master and each pull request,
 unless only documentation changed, and by hand with `gh workflow run ci`.
