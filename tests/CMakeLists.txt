@@ -105,6 +105,16 @@ foreach(_case corners shapes missing shared edits refused)
   forgedcc_add_test(NAME render_extract_uvs_${_case} COMMAND forgedcc_extract_uvs_tests ${_case})
   set_tests_properties(render_extract_uvs_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
+# Meshes read through coredcc's RenderGeometry, on UberTopo's own test shapes.
+add_executable(forgedcc_read_mesh_tests render/test_read_mesh.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_read_mesh_tests PRIVATE forgedcc_host forgedcc_extract)
+target_include_directories(forgedcc_read_mesh_tests SYSTEM PRIVATE
+  "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
+coredcc_target_flags(forgedcc_read_mesh_tests)
+foreach(_case compare)
+  forgedcc_add_test(NAME render_read_mesh_${_case} COMMAND forgedcc_read_mesh_tests ${_case})
+  set_tests_properties(render_read_mesh_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()
 # A timing check: alone, so the long tests beside it on CI don't decide it.
 set_tests_properties(render_extract_face_paths PROPERTIES RUN_SERIAL TRUE)
 
@@ -339,7 +349,7 @@ endif()
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
-  forgedcc_extract_tests forgedcc_extract_uvs_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests forgedcc_image_tests
+  forgedcc_extract_tests forgedcc_extract_uvs_tests forgedcc_read_mesh_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests forgedcc_image_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_fit_ltc
