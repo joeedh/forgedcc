@@ -151,9 +151,32 @@ such as roughness. It works on a plain box or building without any UV unwrapping
   shader, their own `FragmentIn` and entry points (`kTail`, `programs.cc`), and bundles with the extra buffer. The others stay
   as they are.
 - A complex's UVs are on its coedges, and `FacePoints` has the coedge of each point on a loop. Points inside a sampled surface
-  have none: their UV needs a rule, which stage 4 decides with UberTopo.
+  have none. Those faces get 0, 0 and the render says so, until UberTopo's patch-surface design settles a rule.
 - The cut view must carry UVs to the vertices it makes.
 - **What changes then:** an unlinked `FLAT`, which was a warning, becomes a picture. Nothing else changes its meaning.
+
+**Draft of 2026-12-20, after forge-planner's advice. The owner hasn't approved it, and it isn't pressure-tested.**
+- **Read the layouts directly** in `render/extract/complex_source.cc`, straight-edged faces first, and don't wait for
+  UberTopo's render-geometry source (B3). For such a face the mesh is the same one B3 will give.
+- **A layout is named `uv:<layout name>`,** with the decoded name `uv::layouts(k)` gives. UberTopo is asked to confirm it.
+- **A network names its set at first.** coredcc refuses an active set on a block without render geometry, and a complex has
+  none yet. The extractor calls `resolveGeometryName` anyway, so the active set works once the complex carries geometry.
+- **Nothing is keyed on corner order or face numbers across an edit.**
+- **glTF import doesn't come first:** no block would receive its UVs.
+
+#### For UberTopo (a draft, not sent)
+The names are examples, and the design is UberTopo's.
+1. **A command that unwraps a complex into a named layout,** over `uv::unwrap` on an `Editor`. It is one undo step, with the
+   main `UnwrapOptions` as inputs and the report as output. Stage 4 waits for this one only.
+2. **Commands that list, delete and rename layouts.** Deleting or renaming the active one runs `core.attribute.setActive` as a
+   sub-command, so that one undo covers both (coredcc `docs/render-geometry.md`, "Active attributes").
+3. **Confirm the name:** that UberTopo's own source will also call a layout `uv:<decoded name>`.
+4. **Later, with a UV editor:** single corners' UVs, seams and pins.
+
+The UV of points inside a curved face isn't asked for here. It belongs in UberTopo's patch-surface design.
+
+#### For forge-planner
+Nothing is asked of coredcc.
 
 ## Known limits
 - **Cut faces** are drawn with the material's own values, not its network, so a cut brick wall shows its base color there.
@@ -166,7 +189,7 @@ such as roughness. It works on a plain box or building without any UV unwrapping
 | 1 | The block, the command, the node type (no drawing); reading files, without a GPU; mips for every size | nothing |
 | 2 | Textures, group 3, lists by textures; `BOX`, and `FLAT` with a linked Vector; warnings | 1 |
 | 3 | The guide, a script test, a picture of a brick building, times | 2 |
-| 4 | UVs | a way to make UVs in a document: UberTopo's, or a glTF import |
+| 4 | UVs | UberTopo's unwrap command ("For UberTopo") |
 
 Stages 1 to 3 are useful alone. Stage 4 is planned here so that the node doesn't change its meaning later.
 
