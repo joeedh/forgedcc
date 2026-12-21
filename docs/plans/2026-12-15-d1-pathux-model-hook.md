@@ -4,7 +4,7 @@
 - **State:** pressure-tested on 2026-12-15 and revised (v2, "Pressure test" below). Steps 1 to 5 are done
   ("Results" below). [path-controller#4](https://github.com/joeedh/path-controller/pull/4) (`d22ba79`) and
   [path.ux#29](https://github.com/joeedh/path.ux/pull/29) (`8d07f8bd`) are merged (2026-12-16). Numbers are in the
-  scene's units since coredcc `3253206` ("The scene's units" below), which also needs [path.ux#30](https://github.com/joeedh/path.ux/pull/30).
+  scene's units since coredcc `3253206` ("The scene's units" below), which also needs [path.ux#30](https://github.com/joeedh/path.ux/pull/30) (merged as `168629cc`).
 - **Where the code goes:** path.ux, and its submodule path-controller. forgedcc gets this plan and a spike.
 - **Read at:** path.ux `18758e5a`, path-controller `801acab`, coredcc `02042d8`.
 
