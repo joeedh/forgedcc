@@ -55,14 +55,14 @@ void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
     return;
   }
   mesh->sides.resize(mesh->faces.size() * 2);
-  for (size_t v = 0; v < mesh->faces.size(); v++) {
+  for (int v = 0; v < int(mesh->faces.size()); v++) {
     /* A face without a number has no sides to look up, and the cut needs every face's. */
     if (mesh->faces[v] < 0.0f) {
       mesh->sides.clear();
       mesh->spacesLost = true;
       return;
     }
-    const size_t row = size_t(mesh->faces[v]) * 2;
+    const int row = int(mesh->faces[v]) * 2;
     mesh->sides[v * 2] = known.sides[row];
     mesh->sides[v * 2 + 1] = known.sides[row + 1];
   }
