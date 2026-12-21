@@ -144,72 +144,92 @@ such as roughness. It works on a plain box or building without any UV unwrapping
 - `nodes.slang` gets the projections, and `node_reference.cc` the same in C++. `kCompilerVersion` goes up.
 
 ### 6. UVs (stage 4)
-**Draft 2 of 2026-12-20.** The owner approved the requests to UberTopo that day, not yet this design. Checked at UberTopo
-`6598c83` and coredcc `d4f718a`.
+**Draft 3 of 2026-12-20,** after a pressure test (below). The owner approved the requests to UberTopo that day, not yet this
+design. Checked at UberTopo `6598c83` and coredcc `d4f718a`.
 
 #### What a user gets
-- **A node `render.shader.uvMap`** (UV Map): param `set`, a layout's name ("" is the active one); output `uv` (vec3, z is 0).
-- **Image Texture on `FLAT` with nothing linked to Vector** reads the active set. That was refused until now, so nothing else
-  changes its meaning.
-- **Until UberTopo's complex carries render geometry, a set has to be named.** coredcc refuses an active set on a complex today,
-  so "" finds none. A warning says to name one, with the names the object has.
-- **Straight-edged faces only at first.** A face with a curved edge or inner points gets 0, 0, and the render says how many.
-
-#### Extractor
-- **UVs are a pass of their own, after the objects.** A mesh is built before the materials of every object that uses it are
-  known, and two objects can share a mesh and ask for different sets.
-- **`GeometrySource::build` also gives each vertex's corner,** a coedge, or none on a face that isn't straight-edged. It comes
-  from `FacePoints::owner`. The extractor keeps it beside the mesh. A new method, `uvs(block, name, corners, out)`, then reads a
-  set through `uv::LayoutView` without triangulating again.
-- **`RenderMesh::uvSets`:** for each set asked of the mesh, the name as asked (`uv` or `uv:<layout>`) and two floats a vertex.
-  `resolveGeometryName` turns a bare `uv` into the active set for each mesh, so the renderer never sees the difference.
-- **A face with a corner that has no UV gets 0, 0 at all its corners.** That is how coredcc marks a face without usable UVs, and
-  it avoids a smear across part of a face.
-- **Warnings,** one a mesh and set: the set doesn't exist (with those that do), and how many faces have no UVs.
-- **Changes:** a UV edit moves `Complex::version()`, so the mesh is built again whole, as for any edit. When only the asked sets
-  change, the UVs alone are filled and the mesh's version moves.
+- **A node `render.shader.uvMap`** (UV Map): param `set`, the name of one of the model's layouts; output `uv` (vec3, z is 0).
+  Linked to an Image Texture's Vector with `FLAT`, it draws the image by the model's UVs.
+- **A set has to be named until UberTopo's complex carries render geometry** (the first half of B3). coredcc refuses an active set
+  on a complex until then. So a UV Map without a name, and `FLAT` with nothing linked, are refused with a message that says to
+  name a set. The active set comes with B3, and is left out of this stage.
+- **Only faces whose points are all corners have UVs at first.** Faces with sampled curved edges or inner points, terrain among
+  them, get 0, 0.
+- **What is missing shows as one color,** the image's lower left corner, with a warning. UVs can't be magenta, as they aren't a
+  color.
 
 #### Compiler
-- **A network's sets are numbered** in the order its nodes ask for them: `i.uv0` to `i.uv3`. At most 4; more is refused, as with
-  images. Names aren't in the program's text, so networks that differ only in names share a program.
-- `RenderShader::uvSets` holds the names, refilled each frame like `images`.
+- **`set` is a plain `param`,** as coredcc asks for a name that picks an attribute. Changing it makes the network's text again.
+- **Sets are numbered by distinct name** in the order the nodes ask, `uv0` to `uv3`, and the names stay out of the text. So
+  networks that differ only in names have equal text and share a program, and a rename compiles nothing on the GPU.
+- At most 4 sets; more is refused, as with images. A UV Map whose output reaches nothing asks for no set.
+- `RenderShader::uvSets` holds the names.
+
+#### Extractor
+- **Materials are resolved in a first pass over the objects,** which gives the sets asked of each mesh. The second pass builds the
+  meshes. Two objects that share a mesh can ask for different sets.
+- **`GeometrySource::build` gets the names** and fills `RenderMesh::uvSets`: for each, its name and two floats a vertex. The coedge
+  of each point is `FacePoints::owner`, and the UV is read through `uv::LayoutView`.
+- **Every asked set gets an entry,** zeros if the model has no such layout, so a list never lacks a buffer.
+- **A face with a corner that has no UV gets 0, 0 at all its corners.** coredcc marks a face without usable UVs the same way.
+- **A mesh is built again when a set is asked that it doesn't have,** and keeps sets nobody asks for until its next build. So
+  switching between two materials doesn't rebuild it each time.
+- **Warnings are kept with the mesh and repeated in every render:** a set that doesn't exist, with up to 8 names of those that do,
+  and how many faces have no UVs.
+- **Names:** `uvMap` takes the layout's own name. UberTopo's source will call it `uv:<name>`, as ubertopo-1 confirmed.
 
 #### Renderer
-- **One vertex buffer a set,** at slots 2 to 5, made in the first frame that draws a picture with it, as `faces` is. WebGPU
-  guarantees 8 vertex buffers.
-- **The main pass's vertex shader has versions for 0 to 4 sets,** and a material's text gets the matching fields in
-  `FragmentIn`. The version with 0 sets is today's, so programs without UVs keep their text, pipelines and pixels.
-- **Lists are keyed by program, images and set names,** since names pick the buffers a bundle sets.
+- **One vertex buffer a set,** at slots 2 to 5, made when a picture first draws with it. They are freed only with the mesh's other
+  buffers, so no bundle holds one that is gone.
+- **The main pass's vertex shader has an entry point for each count of sets,** 0 to 4. A `Program` keeps its count, and the
+  pipeline takes its buffers and entry point from it.
+- **`FragmentIn` and `litAt` stay as they are,** since every program shares them. A program with sets declares module-level
+  variables `uv0` and on, and the entry points appended to it copy the interpolated values there first. This is tried through
+  Slang and Dawn before anything else, with `separateFragment` too.
+- **Lists are keyed by program, images and set names,** since the names pick the buffers.
+- `RenderWorld::validate()` checks that each set has two finite floats a vertex, and that a mesh has every set its shaders ask for.
 - The prepass, back faces and shadow maps don't read UVs.
 
 #### The cut view
-- `clipMesh` interpolates each set at the vertices it makes, with the same `t` as the normal. Cut faces keep the material's own
-  color.
+`clipMesh` interpolates each set at the vertices it makes, with the same `t` as the normal.
 
 #### Tests
 UberTopo's `uv::create_layout` and column writes make layouts in C++, so none of these waits for the command.
 - **Without a GPU:** corners against a layout with a different value at every coedge, holes included; a seam (one vertex, two
   UVs); an unset and a faulty corner; a missing set; two sets on a mesh shared by two objects; a name with a dot; a face with a
-  curved edge; the asked set changed with no edit; a UV edit and its undo.
-- **Against `node_reference.cc`, WARP and hardware:** `FLAT` unlinked and through UV Map; two sets in one network; five refused;
-  a mirrored object; two materials that differ only in the set's name (one program, right pixels in each).
-- **The cut:** a textured box cut across: each kept pixel is what the uncut box shows there.
+  curved edge; another set asked with no edit; a UV edit, its undo and redo; the warnings in a second, unchanged render.
+- **Against `node_reference.cc`, WARP and hardware:**
+  - `FLAT` through UV Map, two sets in one network, and a mirrored object;
+  - two nodes on one set, then one of them renamed;
+  - two materials that differ only in the set's name: one program, and the right pixels in each;
+  - an accumulated frame with soft shadows, which uses `separateFragment`;
+  - five sets, no name, and an unlinked `FLAT` refused.
+- **The cut:** a textured box cut across shows on its kept part what the uncut box shows, away from texel edges.
 - **Unchanged:** the dump's files, and frame times without UVs.
 
 #### Stages
 | Stage | What | Waits for |
 |---|---|---|
-| 4a | The node, extractor, renderer and cut, tested with layouts made in C++ | nothing |
-| 4b | The guide, a script test and a picture, with a model unwrapped by script | UberTopo's unwrap command |
+| 4a | The node, extractor, renderer and cut, tested with layouts made in C++ | the owner's approval |
+| 4b | The guide (with the margin between charts that 4 samples need), a script test and a picture, with a model unwrapped by script | UberTopo's unwrap command |
 
-#### Claims to test
-1. `owner[i]` names the coedge whose corner is point i, for every point of a straight-edged face, holes included, in the order
-   `tess.points()` gives and the mesh keeps.
-2. A face is straight-edged exactly when its points are as many as its coedges.
-3. Every way of writing a UV moves `Complex::version()`, undo included.
-4. The cut and the cache notice a mesh whose UVs changed and nothing else.
-5. The main vertex shader can have versions without changing the text or pixels of programs without UVs.
-6. The set's name can stay out of the program's text: a rename refills values and compiles nothing.
+#### Pressure test
+A fresh agent, reading only, 2026-12-20, on draft 2.
+- **Survived:** the corner of each point, holes included; a UV edit moves the mesh's version, undo too, if versions are compared
+  with `!=`; the cut and the cache notice it; WebGPU's limits; programs shared between documents.
+- **Broke, and changed above:**
+
+| Fault in draft 2 | Now |
+|---|---|
+| Two UV Maps on one set, one renamed: both still read the first, without a warning | `set` is a plain param |
+| A new active set wouldn't show, as it moves no version | no active set in this stage |
+| UV fields in `FragmentIn`, which all programs share | variables of the program's own |
+| An unlinked `FLAT` became one color with no way to fix it in the node | refused, as today |
+| Warnings only in the render that builds the mesh | kept with the mesh |
+| A mesh without a set that its list needs would fail the frame | an entry for every asked set, and `validate()` |
+| A second pass for UVs, with a corner kept for every vertex of every mesh | materials first, then one build |
+
+- **Not tried:** the entry points through Slang and Dawn. Stage 4a starts with it.
 
 #### For ubertopo-1
 The owner agreed on 2026-12-20 to ask for these now, ahead of UberTopo's current order. The names are examples, and the design
@@ -217,8 +237,10 @@ is UberTopo's.
 1. **A command that unwraps a complex into a named layout,** over `uv::unwrap` on an `Editor`. It is one undo step, with the
    main `UnwrapOptions` as inputs and the report as output. Stage 4 waits for this one only.
 2. **Commands that list, delete and rename layouts.** Deleting or renaming the active one runs `core.attribute.setActive` as a
-   sub-command, so that one undo covers both (coredcc `docs/render-geometry.md`, "Active attributes").
-3. **Confirm the name:** that UberTopo's own source will also call a layout `uv:<decoded name>`.
+   sub-command, so that one undo covers both (coredcc `docs/render-geometry.md`, "Active attributes"). These come after the
+   unwrap command, since UberTopo's editor can't undo removing a column yet.
+3. **Confirm the name:** that UberTopo's own source will also call a layout `uv:<decoded name>`. Confirmed by ubertopo-1 the same
+   day; names with a NUL are refused.
 4. **Later, with a UV editor:** single corners' UVs, seams and pins.
 
 The UV of points inside a curved face isn't asked for here. It belongs in UberTopo's patch-surface design.
@@ -233,7 +255,8 @@ The UV of points inside a curved face isn't asked for here. It belongs in UberTo
 Nothing is asked of coredcc.
 
 ## Known limits
-- **Cut faces** are drawn with the material's own values, not its network, so a cut brick wall shows its base color there.
+- **Cut faces** aren't drawn with the network. A cut brick wall shows the cut's color there, or its material's base color with
+  `cut.colorFrom` "object".
 - **Far from a mesh's own origin** textures get blocky: at 10,000 units a float's step is about 0.001.
 - **Vector linked to a group's unlinked input** is one point, so the image is one color. Noise does the same.
 
