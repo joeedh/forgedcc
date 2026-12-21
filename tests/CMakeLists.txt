@@ -240,7 +240,7 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # Shading networks drawn (C4 N4): `compile` without a GPU, the rest on WARP and on the hardware adapter.
-  add_executable(forgedcc_network_tests render/test_network.cc render/test_nodes.cc render/node_reference.cc
+  add_executable(forgedcc_network_tests render/test_network.cc render/test_nodes.cc render/test_image_nodes.cc render/node_reference.cc
     render/images/writers.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_network_tests PRIVATE forgedcc_host)
   target_include_directories(forgedcc_network_tests PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
@@ -251,7 +251,7 @@ if(FORGEDCC_GPU)
   set_tests_properties(network_compile network_kept PROPERTIES LABELS render TIMEOUT 60)
   foreach(_case equal soft clamped casts group black versions nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
     nodes_noise nodes_values nodes_mix nodes_image nodes_image_sides nodes_image_blend nodes_image_missing
-    nodes_image_transparent nodes_image_kept)
+    nodes_image_transparent nodes_image_kept nodes_image_range nodes_image_clip_edge)
     forgedcc_add_test(NAME network_${_case} COMMAND forgedcc_network_tests ${_case} warp)
     forgedcc_add_test(NAME network_${_case}_hw COMMAND forgedcc_network_tests ${_case} hardware)
     set_tests_properties(network_${_case} network_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)

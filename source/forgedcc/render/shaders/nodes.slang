@@ -261,7 +261,8 @@ public float3 objectNormal(FragmentIn i)
     return mul(float4(normalize(i.normal), 0.0), objects[i.slot].model).xyz; // n as a row: Mᵀn
 }
 
-// A thousandth: at 4 samples a pixel's centre can lie just outside its face.
+// Clip's margin is a thousandth plus one pixel's change in (u, v): at 4 samples, a pixel on a silhouette is shaded at
+// its centre, which can lie up to about 0.7 of a pixel outside its face (nodes_image_clip_edge).
 static const float kClipMargin = 0.001;
 
 // The image at (u, v), v up from its lower left corner, with the derivatives of (u, v). flags: whether the pixels are
@@ -271,7 +272,8 @@ public float4 imageRead(Texture2D<float4> t, SamplerState s, float2 uv, float2 d
     if (flags.x < 0.5) {
         return float4(1.0, 0.0, 1.0, 1.0);
     }
-    if (extension == 2 && (any(uv < -kClipMargin) || any(uv > 1.0 + kClipMargin))) {
+    const float2 margin = kClipMargin + max(abs(dx), abs(dy));
+    if (extension == 2 && (any(uv < -margin) || any(uv > 1.0 + margin))) {
         return float4(0.0);
     }
     float4 c = t.SampleGrad(s, float2(uv.x, 1.0 - uv.y), float2(dx.x, -dx.y), float2(dy.x, -dy.y));
