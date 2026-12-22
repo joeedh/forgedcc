@@ -3,7 +3,7 @@
 // mesh.slang and every generated material program import it, so their interfaces match. Bindings by
 // frequency: group 0 the view, group 1 the document's material values, group 2 the objects.
 //
-// A material program defines `Lit litAt(FragmentIn i, int version)`: it evaluates its surfaces, works out
+// A material program defines `Lit litAt(FragmentIn i, Shading shading)`: it evaluates its surfaces, works out
 // what light reaches the point once (reachingAt), and lights each surface with it (litBy). The entry points
 // that call litAt are appended by the renderer (render/programs.cc), so a new one changes no program's text
 // (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
@@ -107,10 +107,23 @@ public VertexOut transformVertex(VertexIn i, uint instance)
 public static const int kPlain = 0;
 public static const int kFull = 1;
 public static const int kSized = 2;
-// Not a value of the constant: what the second entry point, separateFragment, hands litAt in an accumulated frame with
-// soft shadows (stage 6c). The sized version, with the parts of Lit apart.
-public static const int kSeparate = 3;
 [vk::constant_id(0)] public const int kProgramVersion = 0;
+
+// What litAt is asked for: the version, and whether the soft shadows' parts are kept apart (separateFragment, then
+// with the sized version). A struct of parts, so that a later one combines with these rather than being a version.
+public struct Shading
+{
+    public int version;
+    public bool separate;
+};
+
+public Shading shadingOf(int version, bool separate)
+{
+    Shading s;
+    s.version = version;
+    s.separate = separate;
+    return s;
+}
 // 1 in an accumulated frame with shadows from the environment (stage 7), whatever the version. Set the same way.
 // Its id is the last that WebGPU allows, so that a material's program can have constants of its own from 1 up.
 [vk::constant_id(65535)] public const int kEnvironmentShadows = 0;
@@ -126,8 +139,9 @@ public struct Reaching
     public float lights[kMaxPointLights];
 };
 
-// What leaves a point towards the eye: all of it in `color`, but for kSeparate, where the other parts hold the
-// highlights of the lights that cast soft shadows (soft.slang, SoftLight).
+// What leaves a point towards the eye: all of it in `color`, but with Shading.separate, where the other parts hold
+// the highlights of the lights that cast soft shadows (soft.slang, SoftLight). `scatter` and `shape` are the pass
+// scatter_light's: the light that scatters and its distances, each times the weight (0 until that pass is drawn).
 public struct Lit
 {
     public float3 color;
@@ -135,6 +149,8 @@ public struct Lit
     public float3 shadowed;
     public float3 unshadowed;
     public float2 seen;
+    public float3 scatter;
+    public float3 shape;
 };
 
 public Lit noLight()
@@ -145,6 +161,8 @@ public Lit noLight()
     l.shadowed = float3(0.0);
     l.unshadowed = float3(0.0);
     l.seen = float2(0.0);
+    l.scatter = float3(0.0);
+    l.shape = float3(0.0);
     return l;
 }
 
@@ -156,6 +174,8 @@ public Lit addLit(Lit sum, float w, Lit l)
     sum.shadowed += w * l.shadowed;
     sum.unshadowed += w * l.unshadowed;
     sum.seen += w * l.seen;
+    sum.scatter += w * l.scatter;
+    sum.shape += w * l.shape;
     return sum;
 }
 
@@ -224,8 +244,9 @@ public float aoAt(float2 pixel, float depth)
 }
 
 // What reaches the fragment @p i, once for all its surfaces. It uses the mesh's own position, not a surface's.
-public Reaching reachingAt(FragmentIn i, int version)
+public Reaching reachingAt(FragmentIn i, Shading shading)
 {
+    int version = shading.version;
     Reaching r;
     r.sun = sunVisibility(view, shadowMap, shadowSampler, i.position);
     r.ao = 1.0;
@@ -242,14 +263,14 @@ public Reaching reachingAt(FragmentIn i, int version)
         for (uint k = 0; k < view.counts.x; k++)
         {
             // An accumulated frame looks up the point that this sample's cube was drawn from.
-            if (version == kSeparate && isSoft(view.points[k]))
+            if (shading.separate && isSoft(view.points[k]))
             {
                 r.lights[k] = sampleVisibility(view.points[k], localShadows, shadowSampler, i.position, n);
                 continue;
             }
             // A surface facing away from the centre of a light with a size may still see part of it. The cube, drawn
             // from the centre, can't say which, so that light stays.
-            if (version == kSized && view.points[k].position.w != kLightPoint &&
+            if (version == kSized && !shading.separate && view.points[k].position.w != kLightPoint &&
                 dot(n, view.points[k].position.xyz - i.position) <= 0.0)
                 continue;
             r.lights[k] = pointVisibility(view.points[k], localShadows, shadowSampler, i.position, n);
@@ -258,15 +279,18 @@ public Reaching reachingAt(FragmentIn i, int version)
     return r;
 }
 
-// Surface @p s lit by what reaches it.
-public Lit litBy(Surface s, Reaching r, int version)
+// Surface @p s lit by what reaches it. With view.scatter.x 1, the main pass leaves out the share of the diffuse light
+// that scatters; at 0, or where nothing scatters, the diffuse color is baseColor times exactly 1.
+public Lit litBy(Surface s, Reaching r, Shading shading)
 {
+    int version = shading.version;
+    s.diffuseColor = s.baseColor * (1.0 - s.subsurface * view.scatter.x);
     Lit l = noLight();
     l.color = shadeLit(view, brdfLut, linearClamp, specularCube, areaTable, s, r.sun, r.ao, r.lights, version >= kFull,
-                       version >= kSized, version == kSeparate, kEnvironmentShadows != 0);
+                       version >= kSized, shading.separate, kEnvironmentShadows != 0);
     if (kEnvironmentShadows != 0)
         l.color -= blockedEnvironment(view, s, r.environment);
-    if (version == kSeparate)
+    if (shading.separate)
     {
         SoftLight soft = softLights(view, brdfLut, linearClamp, areaTable, s, r.lights);
         l.color += soft.color;

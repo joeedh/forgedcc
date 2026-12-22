@@ -6,7 +6,7 @@
  * renderer compiles the text (render/programs.cc).
  *
  * The program draws the network's active output. It imports `nodes` (render/shaders/nodes.slang), defines
- * `Lit litAt(FragmentIn i, int version)` and nothing else (no entry point: render/programs.cc appends those), and reads its numbers from the document's values buffer at its object's
+ * `Lit litAt(FragmentIn i, Shading shading)` and nothing else (no entry point: render/programs.cc appends those), and reads its numbers from the document's values buffer at its object's
  * `ObjectData.id.y`: unlinked inputs, value params the code reads, and defaults of the root's interface.
  * Code params are written into the text as constants.
  *
@@ -24,7 +24,7 @@
 namespace forgedcc::render::network {
 
 /** Written into every program's text, so a new compiler gives new text, and so a new program. */
-inline constexpr int kCompilerVersion = 4;
+inline constexpr int kCompilerVersion = 5;
 /** The most Principled nodes one output may draw (§4). */
 inline constexpr int kMaxLobes = 8;
 /** The most Image Texture nodes with an image one network may have: the textures of group 3 (C4b §4). */
@@ -48,6 +48,9 @@ struct CompiledNetwork {
   /** The names of the UV sets it reads, each once: `uv0` on in the text, which has no names, so that networks which differ
    * only in them share a program. */
   litestl::util::Vector<litestl::util::string> uvSets;
+  /** Whether a Principled node it draws scatters: its Subsurface linked, or above 0. One that doesn't has Subsurface 0
+   * in its text, so a raise from 0 compiles once (docs/plans/2026-12-21-subsurface-scattering.md). */
+  bool scatters = false;
   /** What was drawn other than as asked, the network still drawn: several active outputs, say. */
   litestl::util::Vector<litestl::util::string> notes;
 };

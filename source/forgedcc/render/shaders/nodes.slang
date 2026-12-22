@@ -37,7 +37,7 @@ public float castBool3(float3 v)
 // It takes VertexOut's fields, not VertexOut: as a parameter of a function that isn't an entry point, its
 // nointerpolation slot makes WGSL that Dawn refuses ("'@interpolate' can only be used with '@location'").
 public Surface principled(float3 position, float3 normal, float3 baseColor, float metallic, float roughness,
-                          float3 emission, float strength)
+                          float3 emission, float strength, float subsurface, float3 radius, float scale)
 {
     Surface s;
     s.position = position;
@@ -46,6 +46,9 @@ public Surface principled(float3 position, float3 normal, float3 baseColor, floa
     s.metallic = saturate(metallic);
     s.roughness = saturate(roughness);
     s.emission = (saturate(emission) * max(strength, 0.0)) * view.shading.x;
+    s.subsurface = saturate(subsurface);
+    s.scatterDistance = scatterDistanceOf(radius, scale);
+    s.diffuseColor = s.baseColor;
     return s;
 }
 

@@ -13,6 +13,9 @@ using litestl::util::Vector;
 
 namespace {
 
+/* RenderCache::fixedRows_ of an object without one. */
+constexpr uint32_t kNoRow = 0xffffffffu;
+
 void destroyBuffer(WGPUBuffer &b)
 {
   if (b != nullptr) {
@@ -160,6 +163,19 @@ Status RenderCache::syncValues(const RenderWorld &world, WGPUBindGroupLayout lay
   for (const RenderShader &sh : world.shaders) {
     valuesStart_.append(uint32_t(next.size() / 4));
     for (float v : sh.values) {
+      next.append(v);
+    }
+  }
+  /* After them, so that a row added or removed moves no program's values. */
+  fixedRows_.clear();
+  for (const RenderObject &o : world.objects) {
+    const RenderMaterial &m = o.material;
+    if (m.shader >= 0 || !(m.subsurface > 0.0f)) {
+      fixedRows_.append(kNoRow);
+      continue;
+    }
+    fixedRows_.append(uint32_t(next.size() / 4));
+    for (float v : {m.scatterDistance[0], m.scatterDistance[1], m.scatterDistance[2], m.subsurface}) {
       next.append(v);
     }
   }
@@ -444,10 +460,13 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
     }
   };
   Vector<uint32_t> changed;
-  for (const RenderObject &o : world.objects) {
+  for (int k = 0; k < int(world.objects.size()); k++) {
+    const RenderObject &o = world.objects[k];
     const uint32_t slot = *slots_.lookup_ptr(o.id);
-    const uint32_t start = o.material.shader >= 0 ? valuesStart_[o.material.shader] : 0;
-    const GpuObject g = makeGpuObject(o, origin, start);
+    const uint32_t row = fixedRows_[k];
+    const uint32_t start = o.material.shader >= 0 ? valuesStart_[o.material.shader] : row == kNoRow ? 0 : row;
+    GpuObject g = makeGpuObject(o, origin, start);
+    g.id[2] = row == kNoRow ? 0u : 1u;
     if (valid_[int(slot)] && memcmp(&g, &written_[int(slot)], sizeof(g)) == 0) {
       continue;
     }

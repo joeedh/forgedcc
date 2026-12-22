@@ -17,6 +17,28 @@ bool is(const FlatNode &n, const char *type)
   return strcmp(n.typeName.c_str(), type) == 0;
 }
 
+/* Whether Principled node @p n scatters: its Subsurface linked, fed by the root's interface, or set above 0. */
+bool principledScatters(const FlatNode &n)
+{
+  for (const FlatInput &in : n.inputs) {
+    if (strcmp(in.key.c_str(), "subsurface") != 0) {
+      continue;
+    }
+    if (in.state == FlatInput::State::Value) {
+      switch (in.value.type()) {
+      case coredcc::GraphValue::Type::Float:
+        return in.value.asFloat() > 0.0;
+      case coredcc::GraphValue::Type::Int:
+        return in.value.asInt() > 0;
+      default:
+        return false;
+      }
+    }
+    return in.state == FlatInput::State::Linked || in.state == FlatInput::State::RootInterface;
+  }
+  return false;
+}
+
 class Emitter {
 public:
   Emitter(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images)
@@ -137,9 +159,16 @@ private:
 
   Status principled(int i)
   {
-    const char *keys[] = {"baseColor", "metallic", "roughness", "emission", "emissionStrength"};
+    const char *keys[] = {"baseColor", "metallic",   "roughness",        "emission",
+                          "emissionStrength", "subsurface", "subsurfaceRadius", "subsurfaceScale"};
     string text = format("Surface s%d = principled(i.position, i.normal", i);
+    /* A surface that doesn't scatter has the literal 0, so its program gives scatter_light nothing to draw. */
+    const bool scatters = principledScatters(view_.nodes[i]);
     for (const char *key : keys) {
+      if (!scatters && strcmp(key, "subsurface") == 0) {
+        text += ", 0.0";
+        continue;
+      }
       Result<string> e = input(i, key);
       CDCC_TRY(e.status());
       text += string(", ") + *e;
@@ -284,14 +313,14 @@ private:
       return Status();
     }
     /* What reaches the point (the sun's shadow taps, AO) once for every lobe (C4 §4); the clamp is the entry point's. */
-    line("Reaching r = reachingAt(i, version);");
+    line("Reaching r = reachingAt(i, shading);");
     if (lobes.size() == 1 && strcmp(lobes[0].weight.c_str(), "1.0") == 0) {
-      line(format("return litBy(s%d, r, version);", lobes[0].principled));
+      line(format("return litBy(s%d, r, shading);", lobes[0].principled));
       return Status();
     }
     line("Lit sum = noLight();");
     for (const Lobe &l : lobes) {
-      line(format("sum = addLit(sum, %s, litBy(s%d, r, version));", l.weight.c_str(), l.principled));
+      line(format("sum = addLit(sum, %s, litBy(s%d, r, shading));", l.weight.c_str(), l.principled));
     }
     line("return sum;");
     return Status();
@@ -366,6 +395,16 @@ private:
 };
 
 } // namespace
+
+bool viewScatters(const FlatGraph &view)
+{
+  for (const FlatNode &n : view.nodes) {
+    if (is(n, renderkit::kShaderPrincipledNode) && principledScatters(n)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 Result<string> emitBody(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images)
 {

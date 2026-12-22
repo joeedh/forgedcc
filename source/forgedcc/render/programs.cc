@@ -70,9 +70,9 @@ string withEntryPoints(const string &source, uint32_t uvSets)
     text += in + "};\n" + out + "};\n" + vertex + "    return r;\n}\n";
   }
   text += string("[shader(\"fragment\")]\nfloat4 mainFragment(") + input + " i) : SV_Target\n{\n" + copies +
-          "    return oneTarget(litAt(f, kProgramVersion));\n}\n";
+          "    return oneTarget(litAt(f, shadingOf(kProgramVersion, false)));\n}\n";
   text += string("[shader(\"fragment\")]\nSeparateOut separateFragment(") + input + " i)\n{\n" + copies +
-          "    return fourTargets(litAt(f, kSeparate));\n}\n";
+          "    return fourTargets(litAt(f, shadingOf(kSized, true)));\n}\n";
   return text;
 }
 

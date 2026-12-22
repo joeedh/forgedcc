@@ -28,7 +28,7 @@ constexpr uint32_t kFrame = 128;
 /* The fixed material's shading as a program, so that the frame has one to compile. */
 const char *kProgram = R"(import mesh_interface;
 
-Lit litAt(FragmentIn i, int version)
+Lit litAt(FragmentIn i, Shading shading)
 {
     uint at = objects[i.slot].id.y;
     float4 a = materialValues[at];
@@ -40,7 +40,9 @@ Lit litAt(FragmentIn i, int version)
     s.metallic = a.a;
     s.roughness = b.a;
     s.emission = b.rgb * view.shading.x;
-    return litBy(s, reachingAt(i, version), version);
+    s.subsurface = 0.0;
+    s.scatterDistance = float3(1e-6);
+    return litBy(s, reachingAt(i, shading), shading);
 }
 )";
 

@@ -121,10 +121,31 @@ Status RenderMesh::validate() const
   return Status();
 }
 
+float3 scatterDistanceOf(const float3 &radius, float scale)
+{
+  constexpr float kOverFourPi = float(1.0 / (4.0 * 3.14159265358979323846));
+  const float s = (scale > 0.0f ? scale : 0.0f) * kOverFourPi;
+  float3 d;
+  for (int c = 0; c < 3; c++) {
+    const float v = (radius[c] > 0.0f ? radius[c] : 0.0f) * s;
+    d[c] = v > 1e-6f ? v : 1e-6f;
+  }
+  return d;
+}
+
 Status RenderMaterial::validate() const
 {
-  if (!finite3(baseColor) || !finite3(emission) || !std::isfinite(metallic) || !std::isfinite(roughness)) {
+  if (!finite3(baseColor) || !finite3(emission) || !std::isfinite(metallic) || !std::isfinite(roughness) ||
+      !std::isfinite(subsurface) || !finite3(scatterDistance)) {
     return invalid("a material value isn't finite");
+  }
+  if (subsurface < 0.0f || subsurface > 1.0f) {
+    return invalid("subsurface goes from 0 to 1 (%g)", double(subsurface));
+  }
+  for (int i = 0; i < 3; i++) {
+    if (!(scatterDistance[i] >= 1e-6f)) {
+      return invalid("a scattering distance is under 1 µm (%g)", double(scatterDistance[i]));
+    }
   }
   for (int i = 0; i < 3; i++) {
     if (baseColor[i] < 0.0f || emission[i] < 0.0f) {

@@ -81,6 +81,12 @@ struct Material {
   float emission[3] = {1.0f, 1.0f, 1.0f};
   /** Nits, 0 and up. Emission is off at 0. */
   float emissionStrength = 0.0f;
+  /** 0 to 1: the share of the diffuse light that scatters under the surface. 0 is off. */
+  float subsurface = 0.0f;
+  /** How far light scatters in each color channel, as a multiple of subsurfaceScale. 0 and up. */
+  float subsurfaceRadius[3] = {1.0f, 0.2f, 0.1f};
+  /** Metres, 0 and up: subsurfaceRadius times this is each channel's mean free path. */
+  float subsurfaceScale = 0.05f;
   /**
    * The cell `network`: the shading network the material is drawn with, a graph of kind kShaderKind. Empty means
    * the values above. Read it with materialNetwork(); the datapath member writes it.

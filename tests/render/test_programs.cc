@@ -28,7 +28,7 @@ litestl::util::string fixedProgram(int variant = 0)
   snprintf(head, sizeof(head), "// variant %d\n", variant);
   return litestl::util::string(head) + R"(import mesh_interface;
 
-Lit litAt(FragmentIn i, int version)
+Lit litAt(FragmentIn i, Shading shading)
 {
     uint at = objects[i.slot].id.y;
     float4 a = materialValues[at];
@@ -40,7 +40,9 @@ Lit litAt(FragmentIn i, int version)
     s.metallic = a.a;
     s.roughness = b.a;
     s.emission = b.rgb * view.shading.x;
-    return litBy(s, reachingAt(i, version), version);
+    s.subsurface = 0.0;
+    s.scatterDistance = float3(1e-6);
+    return litBy(s, reachingAt(i, shading), shading);
 }
 )";
 }
@@ -50,14 +52,15 @@ Lit litAt(FragmentIn i, int version)
 litestl::util::string ownConstantProgram(int id)
 {
   const std::string fixed = fixedProgram(1).c_str();
-  const std::string from = "    return litBy(s, reachingAt(i, version), version);";
+  const std::string from = "    return litBy(s, reachingAt(i, shading), shading);";
   const size_t at = fixed.find(from);
   const std::string import = "import mesh_interface;\n";
   const size_t after = fixed.find(import) + import.size();
   const std::string text = fixed.substr(0, after) + "[vk::constant_id(" + std::to_string(id) +
                            ")] const int kOwnConstant = 0;\n" +
                            fixed.substr(after, at - after) +
-                           "    Lit l = litBy(s, reachingAt(i, kPlain), kPlain);\n"
+                           "    Shading plain = shadingOf(kPlain, false);\n"
+                           "    Lit l = litBy(s, reachingAt(i, plain), plain);\n"
                            "    l.color *= kOwnConstant == 0 ? 1.0 : 0.0;\n"
                            "    return l;" +
                            fixed.substr(at + from.size());
@@ -307,7 +310,7 @@ void testOwnConstant(Renderer &r)
   /* With shadows from the environment (stage 7), whose constant has the last id, and a soft light, whose frames use the
    * second entry point. Also a program that never calls litBy, so its own code doesn't read that constant. */
   std::string bare = fixedProgram(1).c_str();
-  const std::string from = "    return litBy(s, reachingAt(i, version), version);";
+  const std::string from = "    return litBy(s, reachingAt(i, shading), shading);";
   bare.replace(bare.find(from), from.size(), "    Lit l = noLight();\n    l.color = s.baseColor;\n    return l;");
   for (bool soft : {false, true}) {
     RenderWorld sky = makeScene(), own = makeScene(), flat = makeScene();

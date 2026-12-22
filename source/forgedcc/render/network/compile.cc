@@ -71,10 +71,11 @@ Status compileView(const FlatGraph &view, CompiledNetwork *out)
                        "import nodes;\n\n",
                        kCompilerVersion) +
                 uvs +
-                format(                       "Lit litAt(FragmentIn i, int version)\n"
-                       "{\n"
-                       "    uint b = objects[i.slot].id.y;\n") +
+                "Lit litAt(FragmentIn i, Shading shading)\n"
+                "{\n"
+                "    uint b = objects[i.slot].id.y;\n" +
                 *body + "}\n";
+  out->scatters = viewScatters(view);
   return Status();
 }
 
@@ -106,10 +107,12 @@ NetworkUpdate updateNetwork(const coredcc::GraphDef &def, KeptNetwork *kept)
   const coredcc::Hash128 hash = view->structureHash();
   /* The same structure is the same program (flat.h): only the values, and the notes they give, are made again.
    * A structure that failed is compiled again, which refuses it again. */
-  if (kept->hasView && kept->error.ok() && hash == kept->hash) {
+  /* Whether it scatters is in the text too (a Subsurface of 0 is a literal), so a change of it compiles again. */
+  if (kept->hasView && kept->error.ok() && hash == kept->hash && viewScatters(*view) == kept->compiled.scatters) {
     Layout layout;
     if (layOut(*view, &layout, &out).ok()) {
       out.source = std::move(kept->compiled.source);
+      out.scatters = kept->compiled.scatters;
       kept->compiled = std::move(out);
       kept->view = std::move(*view);
       return NetworkUpdate::Refilled;

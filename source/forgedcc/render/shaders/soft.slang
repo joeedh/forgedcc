@@ -80,7 +80,7 @@ public SoftLight softLights(ViewData view, Texture2D<float4> lut, SamplerState l
     r.seen = float2(0.0);
     float3 v = normalize(view.eye.xyz - s.position);
     float3 f0 = baseReflectance(s);
-    float3 albedo = (1.0 - s.metallic) * s.baseColor;
+    float3 albedo = (1.0 - s.metallic) * s.diffuseColor;
     AreaLobe lobe = areaLobe(areaTable, linearClamp, s.normal, v, s.roughness);
     float2 ab = lut.SampleLevel(linearClamp, float2(saturate(abs(dot(s.normal, v))), s.roughness), 0.0).rg;
     float3 strength = f0 * ab.x + ab.y;

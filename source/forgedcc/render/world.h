@@ -132,6 +132,10 @@ struct RenderMesh {
 };
 
 /** The fixed material of C2: metallic-roughness PBR. */
+/** Burley's d for each channel from Subsurface Radius and Subsurface Scale: their product over 4π, which matches
+ * Cycles' Christensen-Burley (B17), and at least 1 µm. render/shaders/lighting.slang's scatterDistanceOf is the same. */
+float3 scatterDistanceOf(const float3 &radius, float scale);
+
 struct RenderMaterial {
   float3 baseColor{0.8f, 0.8f, 0.8f};
   /** 0 to 1. */
@@ -140,6 +144,10 @@ struct RenderMaterial {
   float roughness = 0.5f;
   /** Linear radiance added to the result, before the world's exposure (RenderShading), which the GPU applies. */
   float3 emission{0.0f, 0.0f, 0.0f};
+  /** 0 to 1: the share of the diffuse light that scatters (docs/plans/2026-12-21-subsurface-scattering.md). */
+  float subsurface = 0.0f;
+  /** Burley's d for each channel, in world units, from scatterDistanceOf: Blender's defaults. */
+  float3 scatterDistance = scatterDistanceOf(float3(1.0f, 0.2f, 0.1f), 0.05f);
   /**
    * The row of the world's `shaders` whose program shades it in the main pass; -1 for the fixed material's.
    * The fixed fields above are still its values for the other passes and for a program that fails, which
@@ -277,7 +285,7 @@ struct RenderShading {
 
 /**
  * A material's own program (C4, docs/plans/2026-12-13-c4-shading-networks.md §6): Slang that imports
- * `mesh_interface` and defines `Lit litAt(FragmentIn i, int version)` (render/shaders/mesh_interface.slang). The
+ * `mesh_interface` and defines `Lit litAt(FragmentIn i, Shading shading)` (render/shaders/mesh_interface.slang). The
  * renderer appends the entry points that call it (render/programs.cc), and finds programs by their text alone, so
  * materials and documents with the same text share one.
  */
@@ -307,6 +315,8 @@ struct RenderShader {
    * `float4`s, so a multiple of 4 floats.
    */
   litestl::util::Vector<float> values;
+  /** Whether a surface it draws scatters (network::CompiledNetwork::scatters). */
+  bool scatters = false;
   /** One for each Image Texture node that has an image, in the order of their bindings, `image0` on. */
   litestl::util::Vector<RenderImage> images;
   /** The UV sets it reads, at most kMaxUvSets, each name once: its text declares `static float2 uv0;` and on, which its

@@ -59,8 +59,10 @@ struct GpuView {
   float environmentViewProj[16];
   float environmentToward[4];
   float environmentLight[4];
+  /** x: 1 when the main pass leaves out the light that scatters (docs/plans/2026-12-21-subsurface-scattering.md). */
+  float scatter[4];
 };
-static_assert(sizeof(GpuView) == 2656, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 2672, "GpuView must match ViewData in frame.slang");
 
 /** A shadow map's matrix, for render/shaders/cast.slang (stage 4a): ViewData's first field alone. */
 struct GpuCast {

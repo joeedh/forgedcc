@@ -55,6 +55,8 @@ struct Layout {
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */
 Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
+/** Whether a Principled node of @p view scatters: its Subsurface linked, or above 0 (CompiledNetwork::scatters). */
+bool viewScatters(const FlatGraph &view);
 /** The body of `litAt`, after `b` (the material's first float4) is declared. */
 Result<string> emitBody(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images);
 

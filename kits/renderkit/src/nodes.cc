@@ -75,6 +75,19 @@ Status addSurfaceNodes(Runtime &rt)
       .input(number("emissionStrength", "Emission (nits)", 0.0, "How bright the surface glows, in nits; 0 is off.")
                  .range(0.0, 1e12)
                  .softRange(0.0, 10000.0))
+      .input(factor("subsurface", "Subsurface", 0.0,
+                    "How much light spreads under the surface before it leaves; 0 is off."))
+      .input(PropertyDef::vecProp("subsurfaceRadius", 3)
+                 .defaultValue(PropValue::ofVec3(1.0, 0.2, 0.1))
+                 .range(0.0, 1e6)
+                 .softRange(0.0, 10.0)
+                 .uiName("Subsurface Radius")
+                 .description("How far red, green and blue light spread, as multiples of Subsurface Scale."))
+      .input(number("subsurfaceScale", "Subsurface Scale", 0.05, "The distance Subsurface Radius is measured in.")
+                 .subtype(PropSubtype::Distance)
+                 .unit(UnitFamily::Length)
+                 .range(0.0, 1e6)
+                 .softRange(0.0, 1.0))
       .output("bsdf", kClosureType, "BSDF");
   CDCC_TRY(add(rt, std::move(principled)));
 
