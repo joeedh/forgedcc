@@ -81,8 +81,9 @@ struct RenderSharpenSettings {
  */
 struct RenderScatterSettings {
   bool on = false;
-  /** Multiply by the base color after the light is spread, so texture stays sharp; else the color spreads with it. */
-  bool colorAfter = false;
+  /** Multiply by the base color after the light is spread, so texture stays sharp (the default, owner 2026-12-22, from
+   * B16); false spreads the color with the light. */
+  bool colorAfter = true;
 
   static const litestl::binding::types::Struct<RenderScatterSettings> *defineBindings();
 };

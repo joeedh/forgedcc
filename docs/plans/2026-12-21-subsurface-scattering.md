@@ -263,8 +263,7 @@ Each stage is its own PR, with its tests and an outcome in this plan.
      - With the color blurred, the blue squares turn purple, the pupils orange, and the texture shows the blur's noise.
      - With the color after the blur, the texture stays sharp and only the light softens.
      - Pictures: `scatter-b16-checker` and `scatter-b16-face` in the artifact viewer.
-     - The recommendation is `colorAfter` on by default, as Blender's Texture Blur of 0 is. The default stays off until
-       the owner picks.
+     - **`colorAfter` is on by default** (owner, 2026-12-22, from these pictures), as Blender's Texture Blur of 0 is.
 3. **The guide, a picture and the outcome.** `docs/rendering.md` ("Scattering"), a script test, and a before and after
    picture of a scattering material, pushed to the artifact viewer.
 
