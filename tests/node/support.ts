@@ -115,6 +115,7 @@ export interface RenderResult extends Disposable {
   programsCompiled: number
   programsPending: number
   programsFailed: number
+  scatterObjects: number
   compileMs: number
   networksKept: number
   networksRefilled: number
