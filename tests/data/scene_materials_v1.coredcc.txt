@@ -1,0 +1,5 @@
+scene_materials_v1.coredcc: written by forgedcc_render_dump save-materials on 2026-12-21, before subsurface scattering (materials_v1.h says what it holds).
+
+Fixed: baseColor (0.800000012, 0.300000012, 0.200000003), metallic 0.100000001, roughness 0.449999988, emission (0.100000001, 0.0500000007, 0), emissionStrength 2
+Net: baseColor (0.300000012, 0.300000012, 0.699999988), metallic 0, roughness 0.600000024, emission (1, 1, 1), emissionStrength 0
+Net's network: render.shader.output render.shader.principled render.shader.principled render.shader.mixShader render.shader.rgb render.shader.value
