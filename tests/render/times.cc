@@ -1,4 +1,4 @@
-﻿/* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
+/* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
  *
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
  *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
@@ -24,7 +24,7 @@
  * 0.2, or panels of 0.6 across that shine down (stage 6b). `--sky` turns on shadows from the environment (stage 7), and
  * at the end the process prints its peak memory. `--cut` cuts all the boxes at the end (docs/plans/2026-12-19-cut-view.md):
  * for the first time, with the plane at 20 other heights, and the last of them 20 times again. `--scatter` gives every
- * box a material that scatters (red's distance 0.05, about 5 pixels at 1024Â²) and turns scattering on. */
+ * box a material that scatters (red's distance 0.05, about 5 pixels at 1024²) and turns scattering on. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -183,7 +183,7 @@ int main(int argc, char **argv)
       return 1;
     }
   }
-  /* Scattering: radius (1, 0.2, 0.1) times 0.63 makes red's d = â„“ / 4Ï€ 0.05. */
+  /* Scattering: radius (1, 0.2, 0.1) times 0.63 makes red's d = ℓ / 4π 0.05. */
   if (scatter) {
     coredcc::Status s =
         coredcc::invoke(host.context(), "render.material.new(name='Skin' baseColor=(0.85, 0.6, 0.5) subsurface=0.8 "
@@ -199,7 +199,7 @@ int main(int argc, char **argv)
       return 1;
     }
   }
-  /* Lights on a 4 Ã— 4 grid over the boxes, 2.5 above them. */
+  /* Lights on a 4 × 4 grid over the boxes, 2.5 above them. */
   for (int i = 0; i < lights; i++) {
     char make[160];
     const bool panel = lightKind == "rectangle" || lightKind == "disc";

@@ -54,6 +54,7 @@ test('render: a block of wax scatters light into a shadow', {skip: gpu}, (t) => 
   cdcc.invoke(ctx, `render.lookAt(object='${cam.text}' target=(1.0, 1.0, 2.0))`)
 
   const dir = mkdtempSync(join(tmpdir(), 'forgedcc-scatter-'))
+  t.after(() => rmSync(dir, {recursive: true, force: true}))
   using s = settings(384, 384)
   s.cameraFrom = 'scene'
   s.ids = true
@@ -117,5 +118,4 @@ test('render: a block of wax scatters light into a shadow', {skip: gpu}, (t) => 
     copyFileSync(join(dir, 'on.png'), join(keep, 'render-scatter-on.png'))
   }
   t.diagnostic(`off ${off.totalMs.toFixed(1)} ms, on ${on.totalMs.toFixed(1)} ms; adapter ${on.adapter}`)
-  rmSync(dir, {recursive: true, force: true})
 })
