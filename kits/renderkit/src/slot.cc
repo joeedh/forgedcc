@@ -83,7 +83,7 @@ bool canHoldMaterial(Context &ctx, BlockHandle h)
   if (b == nullptr || b->state() != BlockState::Live) {
     return false;
   }
-  if (b->type() == TypeId::of(kObjectType)) {
+  if (detail::isSceneObject(ctx.runtime(), *b)) {
     return true;
   }
   const BlockTypeRegistry::Entry *t = ctx.runtime().ext<BlockTypeRegistry>().find(b->type());

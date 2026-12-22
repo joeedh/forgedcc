@@ -35,6 +35,21 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *r, rende
 /** Starts a call to render: its frames look at each image file once, so a sheet's tiles agree (images/files.h). */
 void beginRenderCall();
 
+/**
+ * Held for the whole of a call to render, in the process. A script's slot that renders while another render runs it
+ * (an object type's `read` or `renderGeometry`) would re-enter the scene evaluator or the extractor mid-run, so that
+ * call is refused: `nested` is set, and the caller returns `refusal()` before touching anything
+ * (docs/plans/2026-12-22-script-object-geometry.md).
+ */
+struct RenderCall {
+  RenderCall();
+  ~RenderCall();
+  RenderCall(const RenderCall &) = delete;
+  RenderCall &operator=(const RenderCall &) = delete;
+  static coredcc::Status refusal();
+  bool nested = false;
+};
+
 /** Writes @p settings' files from @p out, and copies the pixels asked for into @p r. */
 void finishRender(const RenderSettings &settings, const render::FrameOutputs &out, RenderResult *r);
 

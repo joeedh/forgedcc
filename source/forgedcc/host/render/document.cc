@@ -28,6 +28,7 @@
 #include "litestl/util/alloc.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -353,6 +354,25 @@ void destroyRenderState(RenderState *state)
   }
 }
 
+namespace {
+std::atomic<int> rendersRunning{0};
+} // namespace
+
+RenderCall::RenderCall() : nested(rendersRunning.fetch_add(1) > 0)
+{
+}
+
+RenderCall::~RenderCall()
+{
+  rendersRunning.fetch_sub(1);
+}
+
+coredcc::Status RenderCall::refusal()
+{
+  return coredcc::Status::error(coredcc::StatusCode::FailedPrecondition,
+                                "A render can't start while a script gives an object's geometry for another render.");
+}
+
 void beginRenderCall()
 {
   ProcessRenderer *p = theRenderer; /* none yet: nothing is kept */
@@ -584,6 +604,11 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   RenderResult r;
   if (Status g = coredcc::script::hostGate(h.context(), "forgedcc::render", coredcc::script::HostGate::Read); !g.ok()) {
     r.status = g;
+    return r;
+  }
+  const RenderCall call;
+  if (call.nested) {
+    r.status = RenderCall::refusal();
     return r;
   }
   render::FrameOutputs out;
