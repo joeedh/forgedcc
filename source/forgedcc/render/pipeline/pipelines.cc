@@ -22,10 +22,12 @@ constexpr float kShadowSlopeBias = -3.0f;
 
 int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, uint32_t uvSets)
 {
-  char label[112];
-  snprintf(label, sizeof(label), "main: program %u, %s, %u sample%s%s", key.program,
+  char label[128];
+  snprintf(label, sizeof(label), "%s: program %u, %s, %u sample%s%s%s", key.scatter ? "scatter_light" : "main",
+           key.program,
            key.version == ProgramVersion::Plain ? "plain" : (key.version == ProgramVersion::Full ? "full" : "sized"),
-           key.samples, key.samples > 1 ? "s" : "", key.targets > 1 ? ", soft shadows" : "");
+           key.samples, key.samples > 1 ? "s" : "", key.targets > 1 ? ", soft shadows" : "",
+           key.tint ? ", base color after" : "");
   /* Positions, normals, then a buffer a UV set. */
   WGPUVertexAttribute attributes[2 + kMaxUvSets];
   WGPUVertexBufferLayout buffers[2 + kMaxUvSets];
@@ -55,6 +57,12 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, 
   depth.format = kDepthFormat;
   depth.depthWriteEnabled = WGPUOptionalBool_True;
   depth.depthCompare = WGPUCompareFunction_Greater;
+  /* scatter_light draws again what the main pass drew, with its depth buffer read only: the same vertex shader
+   * gives the same depths, so Equal keeps exactly the surfaces seen (docs/plans/2026-12-21-subsurface-scattering.md). */
+  if (key.scatter) {
+    depth.depthWriteEnabled = WGPUOptionalBool_False;
+    depth.depthCompare = WGPUCompareFunction_Equal;
+  }
   desc.depthStencil = &depth;
   WGPUColorTargetState colors[4];
   for (WGPUColorTargetState &c : colors) {
@@ -65,6 +73,12 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, 
   frag.module = fragment;
   frag.entryPoint = {key.targets > 1 ? "separateFragment" : "mainFragment", WGPU_STRLEN};
   frag.targetCount = key.targets;
+  if (key.scatter) {
+    const char *const entries[2][2] = {{"scatterFragment", "scatterSeparateFragment"},
+                                       {"scatterTintFragment", "scatterTintSeparateFragment"}};
+    frag.entryPoint = {entries[key.tint ? 1 : 0][key.targets > 1 ? 1 : 0], WGPU_STRLEN};
+    frag.targetCount = key.tint ? 3 : 2;
+  }
   frag.targets = colors;
   /* The version, mesh_interface.slang's kProgramVersion, by its id. The plain one is its default, and sets none:
    * a program whose code doesn't read the version has no such constant. separateFragment has one version (stage 6c). */
@@ -297,6 +311,7 @@ void Renderer::makePipelines()
   addCastPipelines();
   addAveragePipelines();
   addCombinePipelines();
+  addScatterPipelines();
 }
 
 /* The casters' pipelines (stage 4a): the shadow pipeline's state, with cast.slang's vertex shader reading positions
@@ -346,7 +361,7 @@ Status Renderer::pipelinesReady(double seconds)
   for (int i : {prepassPipeline_, prepassFacesPipeline_, mainPipeline_, skyPipeline_, mainMsaaPipeline_, skyMsaaPipeline_,
                 postPipeline_, backFacePipeline_, postMarkedPipeline_, aoPipeline_, aoBlurPipeline_, linesPipeline_,
                 postLinesPipeline_, sharpenPipeline_, sunCastPipeline_, cubeCastPipeline_, skySeparatePipeline_,
-                averageTwoPipelines_[0], averageTwoPipelines_[1], combinePipeline_}) {
+                averageTwoPipelines_[0], averageTwoPipelines_[1], combinePipeline_, scatterBlurPipeline_}) {
     if (pipelines_.state(i) != gpu::PipelineState::Ready) {
       return Status::error(StatusCode::Internal, string("a pipeline failed: ") + pipelines_.error(i));
     }

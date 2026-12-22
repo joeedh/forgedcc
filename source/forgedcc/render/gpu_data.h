@@ -59,10 +59,14 @@ struct GpuView {
   float environmentViewProj[16];
   float environmentToward[4];
   float environmentLight[4];
-  /** x: 1 when the main pass leaves out the light that scatters (docs/plans/2026-12-21-subsurface-scattering.md). */
+  /** x: 1 when the main pass leaves out the light that scatters (docs/plans/2026-12-21-subsurface-scattering.md); y: 1
+   * for the base color after the blur; z, w: the sample's offset of the blur's radii, and its turn. */
   float scatter[4];
+  /** xy: a pixel's height in scene units at linear depth z is x z + y; z: the blur's taps; w: 1 when each pixel moves
+   * the sample's offset of the radii, in an accumulated frame (passes/scatter.cc). */
+  float scatterPixel[4];
 };
-static_assert(sizeof(GpuView) == 2672, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 2688, "GpuView must match ViewData in frame.slang");
 
 /** A shadow map's matrix, for render/shaders/cast.slang (stage 4a): ViewData's first field alone. */
 struct GpuCast {

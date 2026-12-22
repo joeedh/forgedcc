@@ -42,7 +42,7 @@ float4 mainFragment(VertexOut i) : SV_Target
     f.normal = i.normal;
     f.local = i.local;
     f.slot = i.slot;
-    return oneTarget(litAt(f, shadingOf(kProgramVersion, false)));
+    return oneTarget(litAt(f, shadingOf(kProgramVersion, false, false)));
 }
 
 // The same for an accumulated frame with soft shadows (stage 6c): the light in four parts.
@@ -55,7 +55,49 @@ SeparateOut separateFragment(VertexOut i)
     f.normal = i.normal;
     f.local = i.local;
     f.slot = i.slot;
-    return fourTargets(litAt(f, shadingOf(kSized, true)));
+    return fourTargets(litAt(f, shadingOf(kSized, true, false)));
+}
+
+// The pass scatter_light (docs/plans/2026-12-21-subsurface-scattering.md): the light that scatters, as the main pass
+// or separateFragment draws it, with the base color in it or (Tint) after the blur. render/programs.cc appends the
+// same to a program that scatters.
+FragmentIn fragmentOf(VertexOut i)
+{
+    FragmentIn f;
+    f.clip = i.clip;
+    f.position = i.position;
+    f.normal = i.normal;
+    f.local = i.local;
+    f.slot = i.slot;
+    return f;
+}
+
+[shader("fragment")]
+ScatterOut scatterFragment(VertexOut i)
+{
+    FragmentIn f = fragmentOf(i);
+    return scatterTargets(f, litAt(f, shadingOf(kProgramVersion, false, true)));
+}
+
+[shader("fragment")]
+ScatterOut scatterSeparateFragment(VertexOut i)
+{
+    FragmentIn f = fragmentOf(i);
+    return scatterTargets(f, litAt(f, shadingOf(kSized, true, true)));
+}
+
+[shader("fragment")]
+ScatterTintOut scatterTintFragment(VertexOut i)
+{
+    FragmentIn f = fragmentOf(i);
+    return scatterTintTargets(f, litAt(f, shadingOf(kProgramVersion, false, true)));
+}
+
+[shader("fragment")]
+ScatterTintOut scatterTintSeparateFragment(VertexOut i)
+{
+    FragmentIn f = fragmentOf(i);
+    return scatterTintTargets(f, litAt(f, shadingOf(kSized, true, true)));
 }
 
 // The background: one triangle over the image at depth 0 (the far plane, reversed), drawn after

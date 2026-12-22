@@ -59,7 +59,7 @@ litestl::util::string ownConstantProgram(int id)
   const std::string text = fixed.substr(0, after) + "[vk::constant_id(" + std::to_string(id) +
                            ")] const int kOwnConstant = 0;\n" +
                            fixed.substr(after, at - after) +
-                           "    Shading plain = shadingOf(kPlain, false);\n"
+                           "    Shading plain = shadingOf(kPlain, false, false);\n"
                            "    Lit l = litBy(s, reachingAt(i, plain), plain);\n"
                            "    l.color *= kOwnConstant == 0 ? 1.0 : 0.0;\n"
                            "    return l;" +

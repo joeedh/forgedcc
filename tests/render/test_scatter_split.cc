@@ -9,8 +9,10 @@
  *   saved before them read with the defaults.
  * - compile: no GPU. A network whose Subsurface is 0 has the literal 0 in its text and doesn't scatter; a raise from 0
  *   compiles once, a second raise only refills, and a return to 0 compiles again.
- * - unchanged: a material and a network at Subsurface 0.5 draw the same bytes as at 0, since no pass yet leaves the
- *   share out (the fixed material's row is read all the same).
+ * - unchanged: a material and a network at Subsurface 0.5 draw the same bytes as at 0 with scattering off (the
+ *   fixed material's row is read all the same).
+ * - drawn (stage 2): with scattering on, a network that scatters draws through its program's scatter entry points
+ *   within 3 a byte of the fixed material with the same values, and both differ from scattering off.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -31,6 +33,7 @@
 
 #include "litestl/util/alloc.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -319,6 +322,8 @@ void testUnchanged()
     if (preset != nullptr) {
       checkOk(s.usePreset(preset), preset);
     }
+    /* Stage 2's studio preset turns scattering on; this checks the split with it off (test_scatter.cc has it on). */
+    s.scatter.on = false;
     Host fixed, net;
     if (!boxWith(fixed, "box", 0.0, red, "M") || !boxWith(net, "box", 0.0, red, "M")) {
       return;
@@ -340,6 +345,50 @@ void testUnchanged()
   }
 }
 
+/* Stage 2: a network that scatters draws through its program's scatter entry points, as the fixed material with the
+ * same values does; both change with scattering on, and neither program fails. */
+void testDrawn()
+{
+  const char *skin = "render.material.new(name='M' baseColor=(0.9, 0.6, 0.5) roughness=0.5 subsurface=0.8 "
+                     "subsurfaceScale=1.0)";
+  Host fixed, net;
+  if (!boxWith(fixed, "box", 0.0, skin, "M") || !boxWith(net, "box", 0.0, skin, "M")) {
+    return;
+  }
+  GraphDef *d = newNetwork(net, "M");
+  if (d == nullptr) {
+    return;
+  }
+  const NodeId p = principledOf(*d);
+  checkOk(d->setLiteral(p, "subsurface", PropValue::ofFloat(0.8)), "the node's Subsurface");
+  checkOk(d->setLiteral(p, "subsurfaceScale", PropValue::ofFloat(1.0)), "the node's Subsurface Scale");
+  RenderSettings off = framed(), on = framed();
+  on.scatter.on = true;
+  const RenderResult fixedOff = renderDocument(fixed, off), fixedOn = renderDocument(fixed, on);
+  const RenderResult netOff = renderDocument(net, off), netOn = renderDocument(net, on);
+  for (const RenderResult *r : {&fixedOff, &fixedOn, &netOff, &netOn}) {
+    CHECK(checkOk(r->status, "drawing") && r->programsFailed == 0 && r->displayPixels.size() > 0);
+  }
+  if (failures > 0) {
+    return;
+  }
+  CHECK(fixedOn.scatterObjects == 1 && netOn.scatterObjects == 1 && fixedOff.scatterObjects == 0);
+  CHECK(!samePixels(fixedOff, fixedOn) && !samePixels(netOff, netOn));
+  /* The program against the fixed material, byte by byte: the same shading, rounded alike or nearly. */
+  const uint8_t *a = reinterpret_cast<const uint8_t *>(fixedOn.displayPixels.data());
+  const uint8_t *b = reinterpret_cast<const uint8_t *>(netOn.displayPixels.data());
+  const size_t bytes = fixedOn.displayPixels.size() * 4;
+  int worst = 0;
+  double sum = 0.0;
+  for (size_t i = 0; i < bytes && netOn.displayPixels.size() == fixedOn.displayPixels.size(); i++) {
+    const int diff = std::abs(int(a[i]) - int(b[i]));
+    worst = std::max(worst, diff);
+    sum += diff;
+  }
+  printf("drawn: the network against the fixed material, at most %d, on average %.4f a byte\n", worst, sum / bytes);
+  CHECK(netOn.displayPixels.size() == fixedOn.displayPixels.size() && worst <= 3);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -351,8 +400,8 @@ int main(int argc, char **argv)
     printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
     return failures == 0 ? 0 : 1;
   }
-  if (strcmp(which, "unchanged") != 0) {
-    printf("usage: forgedcc_scatter_tests members|compile | unchanged warp|hardware\n");
+  if (strcmp(which, "unchanged") != 0 && strcmp(which, "drawn") != 0) {
+    printf("usage: forgedcc_scatter_tests members|compile | unchanged|drawn warp|hardware\n");
     return 1;
   }
   const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
@@ -370,7 +419,7 @@ int main(int argc, char **argv)
 #ifdef _WIN32
   _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
 #endif
-  testUnchanged();
+  strcmp(which, "drawn") == 0 ? testDrawn() : testUnchanged();
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
   return failures == 0 ? 0 : 1;
 }

@@ -20,8 +20,10 @@ public struct Surface
     // Burley's d for each channel, relative to the camera's origin's units (metres), at least 1 µm.
     public float3 scatterDistance;
     // What the diffuse light is drawn with in this pass: baseColor, less the share that scatters when the main pass
-    // leaves it out. litBy sets it.
+    // leaves it out, or the share alone in the pass scatter_light. litBy sets it.
     public float3 diffuseColor;
+    // 1, or 0 in the pass scatter_light, which draws no highlight. litBy sets it.
+    public float specularShare;
 };
 
 // Burley's d from Subsurface Radius and Subsurface Scale: their product over 4π, which matches Cycles'
@@ -41,7 +43,7 @@ public float3 directLight(Surface s, float3 v, float3 l, float3 radiance)
 {
     float NoL = saturate(dot(s.normal, l));
     BrdfTerms t = evalBrdf(s.normal, v, l, s.roughness, baseReflectance(s));
-    float3 specular = t.D * t.V * t.F;
+    float3 specular = t.D * t.V * (t.F * s.specularShare);
     float3 diffuse = (1.0 - t.F) * (1.0 - s.metallic) * s.diffuseColor * t.diffuse;
     return (diffuse + specular) * radiance * NoL;
 }
@@ -79,7 +81,7 @@ public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerStat
     float2 ab = lut.SampleLevel(linearClamp, float2(NoV, s.roughness), 0.0).rg;
     float3 r = reflect(-v, s.normal);
     float3 radiance = specularCube.SampleLevel(linearClamp, r, s.roughness * view.environment.y).rgb;
-    float3 specular = radiance * view.environment.x * (baseReflectance(s) * ab.x + ab.y);
+    float3 specular = radiance * view.environment.x * ((baseReflectance(s) * ab.x + ab.y) * s.specularShare);
     float3 diffuse = irradiance(view, s.normal) * (1.0 - s.metallic) * s.diffuseColor * (1.0 / kPi);
     if (occluded)
     {
@@ -227,7 +229,7 @@ public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linear
     {
         lobe = areaLobe(areaTable, linearClamp, s.normal, v, s.roughness);
         float2 ab = lut.SampleLevel(linearClamp, float2(saturate(abs(dot(s.normal, v))), s.roughness), 0.0).rg;
-        strength = baseReflectance(s) * ab.x + ab.y;
+        strength = (baseReflectance(s) * ab.x + ab.y) * s.specularShare;
     }
     for (uint i = 0; i < view.counts.x; i++)
     {

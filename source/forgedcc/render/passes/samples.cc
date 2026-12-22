@@ -53,6 +53,7 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
       storeViewProjection(&record, shiftedView(v, shift.x, shift.y, settings.width, settings.height));
       record.ao[3] = view.ao[2] != 0.0f ? aoTurn(number) : 0.0f;
     }
+    storeScatterSample(&record, number);
     if (settings.picture && shadow.valid && (i == 0 || turns)) {
       const ShadowView seen =
           turns ? fitShadow(world, v, settings.shadowMapSize, sunPlace(world.lights.sun, number)) : shadow;

@@ -84,6 +84,14 @@ struct SharpenSettings {
   float strength = 0.5f;
 };
 
+/** Subsurface scattering (docs/plans/2026-12-21-subsurface-scattering.md): materials whose Subsurface is above 0
+ * spread their diffuse light under the surface, by a blur of the picture along the surface. */
+struct ScatterSettings {
+  bool on = false;
+  /** Multiply by the base color after the blur, so texture stays sharp; else the color is blurred with the light. */
+  bool colorAfter = false;
+};
+
 struct FrameSettings {
   uint32_t width = 512;
   uint32_t height = 512;
@@ -135,6 +143,7 @@ struct FrameSettings {
   OutlineSettings outline;
   CavitySettings cavity;
   SharpenSettings sharpen;
+  ScatterSettings scatter;
   /**
    * The background isn't drawn (stage 6d): toneMapped and display then have straight alpha, the share of the pixel
    * that surfaces cover, and color 0 where it is under half of 1/255. An environment's picture is hidden, and its
@@ -149,13 +158,16 @@ struct FrameSettings {
 enum class ProgramVersion : uint32_t { Plain = 0, Full = 1, Sized = 2 };
 
 /** What a main pass's pipeline is made for: a program (0 the fixed material), its version, samples and targets, and
- * whether the environment casts shadows (stage 7). */
+ * whether the environment casts shadows (stage 7). With `scatter`, the pass scatter_light's: `targets` 4 is then the
+ * entry point for soft shadows, and `tint` adds the base color's target. */
 struct ProgramKey {
   uint32_t program = 0;
   ProgramVersion version = ProgramVersion::Plain;
   uint32_t samples = 1;
   uint32_t targets = 1;
   bool environment = false;
+  bool scatter = false;
+  bool tint = false;
   bool operator==(const ProgramKey &) const = default;
 };
 
@@ -213,6 +225,8 @@ struct FrameCounts {
    */
   uint32_t programsCompiled = 0;
   double compileMilliseconds = 0.0;
+  /** Objects the pass scatter_light drew: 0 with scattering on means that no material drawn scatters. */
+  uint32_t scatterObjects = 0;
 };
 
 /** The renderer's material programs, for tests. */

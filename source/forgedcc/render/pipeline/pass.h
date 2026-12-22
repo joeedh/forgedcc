@@ -57,6 +57,10 @@ struct FrameInfo {
   bool sharpen = false;
   /** Samples accumulated (stage 5): above 1, the passes `average` and `average_lines` run, and lives stretch. */
   uint32_t accumulate = 1;
+  /** Scattering is on and something drawn scatters: `scatter_light` and `scatter_blur` run; with `scatterTint`, the
+   * base color comes after the blur, in a target of its own. */
+  bool scatter = false;
+  bool scatterTint = false;
 };
 
 /**

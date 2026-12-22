@@ -83,7 +83,7 @@ public SoftLight softLights(ViewData view, Texture2D<float4> lut, SamplerState l
     float3 albedo = (1.0 - s.metallic) * s.diffuseColor;
     AreaLobe lobe = areaLobe(areaTable, linearClamp, s.normal, v, s.roughness);
     float2 ab = lut.SampleLevel(linearClamp, float2(saturate(abs(dot(s.normal, v))), s.roughness), 0.0).rg;
-    float3 strength = f0 * ab.x + ab.y;
+    float3 strength = (f0 * ab.x + ab.y) * s.specularShare;
     for (uint i = 0; i < view.counts.x; i++)
     {
         LightData l = view.points[i];
@@ -106,7 +106,7 @@ public SoftLight softLights(ViewData view, Texture2D<float4> lut, SamplerState l
         float3 light = radiance * fromSample(l, s.position, s.normal, view.shadow.z, toward);
         BrdfTerms t = evalBrdf(s.normal, v, toward, s.roughness, f0);
         float3 D = min((1.0 - t.F) * albedo * t.diffuse * light, kMostLight);
-        float3 S = min(t.D * t.V * t.F * light, kMostLight);
+        float3 S = min(t.D * t.V * (t.F * s.specularShare) * light, kMostLight);
         r.color += (1.0 - F) * albedo * min(share, 1.0) * radiance - D * (1.0 - visible[i]);
         r.formula += highlight;
         r.shadowed += S * visible[i];

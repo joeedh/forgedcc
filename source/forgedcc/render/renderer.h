@@ -182,6 +182,21 @@ private:
   static void encodeCombine(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   coredcc::Status initCombine();
   void addCombinePipelines();
+  /* Subsurface scattering (passes/scatter.cc): its layout, module, table and pipeline; whether a world has anything that
+   * scatters; the view's fields, and a sample's; the pass scatter_light's pipelines by key, made when asked, and the one
+   * a list draws with (-1: none); the two passes; and the warning when the distances are under half a pixel. */
+  coredcc::Status initScatter();
+  void addScatterPipelines();
+  static bool worldScatters(const RenderWorld &world);
+  static void storeScatter(GpuView *g, const ViewMatrices &v, uint32_t height, bool on, bool colorAfter,
+                           uint32_t accumulate);
+  static void storeScatterSample(GpuView *g, uint32_t number);
+  ProgramKey scatterKey(uint32_t program, uint32_t samples) const;
+  void requestScatter(uint32_t program, uint32_t samples);
+  int scatterPipelineFor(uint32_t program, PassKind kind);
+  static void encodeScatterLight(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  static void encodeScatterBlur(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  litestl::util::string scatterTooSmall(const RenderWorld &world, const ViewMatrices &v, uint32_t height) const;
   static void encodeAnyAverage(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool lines);
   coredcc::Status initAverage();
   void addAveragePipelines();
@@ -248,6 +263,12 @@ private:
   int prepassFacesPipeline_ = -1;
   int aoPipeline_ = -1, aoBlurPipeline_ = -1;
   int linesPipeline_ = -1, postLinesPipeline_ = -1, sharpenPipeline_ = -1;
+  int scatterBlurPipeline_ = -1;
+  gpu::FixedLayout scatterLayout_;
+  WGPUShaderModule scatterModule_ = nullptr;
+  pipeline::UniformRecord scatterTable_;
+  /* This frame scatters (FrameInfo::scatter), and with the base color after the blur. */
+  bool scatter_ = false, scatterTint_ = false;
   gpu::FixedLayout linesLayout_, postLinesLayout_, sharpenLayout_;
   /* Stage 5: [radiance, factor][sample 0, the others]. */
   gpu::FixedLayout averageLayout_;
@@ -315,6 +336,7 @@ private:
     WGPUShaderModule module = nullptr;
     litestl::util::string error;
     bool compiled = false, versioned = false;
+    bool scatters = false; /* RenderShader::scatters: it has the pass scatter_light's entry points */
     uint64_t lastRender = 0, lastPicture = 0;
   };
   void releaseProgram(Program &p);

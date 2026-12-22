@@ -75,6 +75,19 @@ struct RenderSharpenSettings {
 };
 
 /**
+ * Subsurface scattering, RenderSettings::scatter (docs/plans/2026-12-21-subsurface-scattering.md): materials whose
+ * Subsurface is above 0 spread their diffuse light under the surface, over Subsurface Radius times Subsurface Scale,
+ * as skin, wax or marble do. Off, or on with no such material, nothing changes and nothing costs more.
+ */
+struct RenderScatterSettings {
+  bool on = false;
+  /** Multiply by the base color after the light is spread, so texture stays sharp; else the color spreads with it. */
+  bool colorAfter = false;
+
+  static const litestl::binding::types::Struct<RenderScatterSettings> *defineBindings();
+};
+
+/**
  * The cut view, RenderSettings::cut (docs/plans/2026-12-19-cut-view.md): a plane cuts the scene for one render. What is
  * on one side is left out, also of the shadows, and closed solids show a filled face where they are cut. The camera's
  * framing and AO's automatic radius stay those of the whole scene. RenderSettings::cutAt sets the plane by a view's name.
@@ -132,6 +145,8 @@ struct RenderSettings {
   RenderOutlineSettings outline;
   RenderCavitySettings cavity;
   RenderSharpenSettings sharpen;
+  /** Subsurface scattering; usePreset("studio") turns it on. RenderResult::scatterObjects counts what it drew. */
+  RenderScatterSettings scatter;
   /**
    * Leave the background out (stage 6d): the picture then has straight alpha, the share of each pixel that surfaces
    * cover, in steps of 1/4 with samples 4 and 1/N with accumulate N. An environment's picture is hidden, and its light
@@ -270,8 +285,8 @@ struct RenderSettings {
    * Sets several fields at once, and nothing else:
    * - "inspect", for looking at a part's shape: ao, outline, cavity, faces and ids on, toneMap "plain" and
    *   lightsFrom "inspection". Give idColorsPath or faceColorsPath yourself for their pictures.
-   * - "studio", for a picture to show: ao on, light sharpening (sharpen.on, strength 0.3), and environmentShadows,
-   *   which does nothing until accumulate is above 1.
+   * - "studio", for a picture to show: ao on, light sharpening (sharpen.on, strength 0.3), scattering (scatter.on),
+   *   and environmentShadows, which does nothing until accumulate is above 1.
    * Any other name is an error.
    */
   coredcc::Status usePreset(const litestl::util::string &name);

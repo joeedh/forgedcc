@@ -45,7 +45,9 @@ public struct ViewData
     public float4x4 environmentViewProj; // stage 7: relative world to the map of environmentToward, reversed depth
     public float4 environmentToward;     // xyz: the sample's direction into the environment, unit; w: 1 with a map
     public float4 environmentLight;      // rgb: the irradiance on a surface facing it, the intensity included
-    public float4 scatter;               // x: 1 when the main pass leaves out the light that scatters
+    public float4 scatter;      // x: 1 when the main pass leaves out the light that scatters; y: 1 for the base
+                                // color after the blur; z: the sample's offset of the blur's radii; w: its turn
+    public float4 scatterPixel; // x, y: a pixel's height at linear depth z is x z + y; z: the taps; w: offsets by pixel
 };
 
 // AO's texels (half size) whose linear depth differs from the point's by more than this fraction are left out, by the

@@ -523,10 +523,17 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       l->images = textures;
       l->uvSets = uvSets;
     }
-    l->items.append({*slots_.lookup_ptr(o.id), o.mesh, mirrors(o.world)});
+    const bool scatters =
+        o.material.shader >= 0 ? world.shaders[o.material.shader].scatters : o.material.subsurface > 0.0f;
+    l->items.append({*slots_.lookup_ptr(o.id), o.mesh, mirrors(o.world), scatters});
     const Bounds3d &b = objectBounds_[int(&o - world.objects.data())];
     l->bounds.add(b.min);
     l->bounds.add(b.max);
+    if (scatters) {
+      l->scattering++;
+      l->scatterBounds.add(b.min);
+      l->scatterBounds.add(b.max);
+    }
   }
   for (DrawList &l : next) {
     Hasher h;
@@ -538,7 +545,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
     }
     for (const DrawItem &item : l.items) {
       const MeshBuffers *m = mesh(item.mesh);
-      h.add(uint64_t(item.mirrored) << 32 | item.slot);
+      h.add(uint64_t(item.scatters) << 33 | uint64_t(item.mirrored) << 32 | item.slot);
       h.add(m->generation);
       h.add(m->indexCount);
     }

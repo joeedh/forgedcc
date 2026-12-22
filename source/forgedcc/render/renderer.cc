@@ -79,6 +79,7 @@ Renderer::~Renderer()
   release(averageModule_, wgpuShaderModuleRelease);
   release(averageTwoModule_, wgpuShaderModuleRelease);
   release(combineModule_, wgpuShaderModuleRelease);
+  release(scatterModule_, wgpuShaderModuleRelease);
   release(sunCastGroup_, wgpuBindGroupRelease);
   release(noMaskView_, wgpuTextureViewRelease);
   release(noFaceView_, wgpuTextureViewRelease);
@@ -162,7 +163,8 @@ Status Renderer::init()
     s = compileForLayout(device_, compiler_, "mesh",
                          {"meshVertex", "prepassFragment", "mainFragment", "skyVertex", "skyFragment",
                           "backFaceFragment", "meshFaceVertex", "prepassFacesFragment", "separateFragment",
-                          "skySeparateFragment"},
+                          "skySeparateFragment", "scatterFragment", "scatterSeparateFragment", "scatterTintFragment",
+                          "scatterTintSeparateFragment"},
                          mainLayout_,
                          &meshModule_);
   }
@@ -195,6 +197,9 @@ Status Renderer::init()
   }
   if (s.ok()) {
     s = initAverage();
+  }
+  if (s.ok()) {
+    s = initScatter();
   }
   if (s.ok()) {
     s = initCombine();
@@ -432,8 +437,12 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   Vector<uint32_t> programs;
   programIds(world, picture, &programs);
   int fixed = -1;
+  /* Scattering: on, and something drawn scatters (docs/plans/2026-12-21-subsurface-scattering.md). */
+  scatter_ = picture && settings.scatter.on && worldScatters(world);
+  scatterTint_ = scatter_ && settings.scatter.colorAfter;
   if (picture) {
     fixed = pipelineFor({0, version_, msaa, mainTargets_, environmentShadows_});
+    requestScatter(0, msaa);
     requestPrograms(world, msaa, version_, out);
   }
   agePrograms();
@@ -532,6 +541,13 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
                    environment_.specularLevels());
   storeShading(&view, world.shading, v.origin);
+  storeScatter(&view, v, settings.height, scatter_, settings.scatter.colorAfter, accumulate);
+  if (scatter_) {
+    const string small = scatterTooSmall(world, v, settings.height);
+    if (small.size() > 0) {
+      out->problems.append(small);
+    }
+  }
   if (ao) {
     out->aoRadius = aoRadius(world, settings.ao);
     storeAo(&view, settings.ao, out->aoRadius, aoWidth_, aoHeight_, aoTextureWidth_, aoTextureHeight_);
@@ -561,6 +577,8 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
   info.sharpen = sharpen;
   info.accumulate = accumulate;
   info.samples = msaa;
+  info.scatter = scatter_;
+  info.scatterTint = scatterTint_;
   Vector<const char *> outputs = outputNames(settings.outputs, accumulate);
   if (settings.outputs.hdr) {
     outputs.append(toneMapSource(accumulate));

@@ -224,6 +224,47 @@ Each stage is its own PR, with its tests and an outcome in this plan.
      specialization constant.
 2. **The passes.** `scatter_light`, `scatter_blur`, the settings, the counts, the warning, the extra lists. The tests in
    "Testing" on both adapters.
+   - **Built (2026-12-22, branch `scatter-stage2`).** `render/passes/scatter.cc` and `shaders/scatter.slang`:
+     - The pass `scatter_light` draws the scattering objects again from bundles of their own (`PassKind::Scatter` and
+       `ScatterMsaa`), with depth read only and compared Equal.
+     - It writes `scatter_light` (the light times `w`, and `w`) and `scatter_shape` (each channel's `d` in pixels,
+       times `w`). With the base color after the blur it also writes `scatter_tint`.
+     - `scatter_blur` adds the blur to `radiance`, rgb only. Each program that scatters gains four entry points
+       (`scatterFragment` and its separate and tint versions).
+     - `Surface.specularShare` is 0 in that pass, so highlights aren't counted twice.
+     - Host side: `settings.scatter.on` and `colorAfter`, "studio" turning it on, `result.scatterObjects`, and the
+       warning when a material's widest `d` is under half a pixel.
+   - **Per-pixel radius offsets when accumulating.** With one offset for the whole picture in each sample, 16 samples
+     integrated the profile's tail with 16 points. That left a smooth error of up to 8% near a shadow's edge, which no
+     sample count shows as noise. Each pixel now shifts the sample's offset by a hash of its own, and the edge's worst
+     error fell from 2.6% to 1.0% of the lit side. A single frame keeps the strata's midpoints.
+   - **A program whose scatter pipeline isn't ready** draws with the fixed material, all its light in the main pass,
+     rather than losing its scattered share (`mainPipelineFor`).
+   - **Tests:** `test_scatter.cc` (`render_scatter_*`, ten cases on both adapters) and `drawn` in `test_scatter_split.cc`.
+     Figures are on WARP; the RTX 5050's agree to 0.0002:
+
+     | Case | Result |
+     |---|---|
+     | Off, or on with nothing that scatters | the same bytes; neither pass runs; all 104 dump files match `sha256_before_scattering.txt` on both adapters |
+     | Evenly lit plane: `w` 1 and 0.5, color after, one sample, 16 samples, soft shadows, environment shadows | within 0.07% of unscattered |
+     | Shadow edge against Burley's profile integrated in C++: `w` 1 and 0.5, one sample, 16 samples, soft shadows | worst column 1.5%, 0.7%, 1.5%, 1.0% and 0.8% of the lit side (limit 3%) |
+     | Radii (d, 1 µm, 1 µm) | no NaN; green and blue unchanged to 0.07% |
+     | Touching objects; one object folded, its slabs 5 `d` apart | no light crosses (0.07% and 0) |
+     | Slanted edge, transparent, MSAA and 16 samples | partly covered pixels no brighter; alpha the same |
+     | Data outputs | the same bytes |
+     | Unchanged frame | no bundle encoded, nothing uploaded, the same picture |
+     | A network against the fixed material with the same values | the same bytes, on both adapters |
+
+   - **Not tested:** a program that fails to compile. Its objects draw through the fixed material's pipeline, with
+     `id.z` 0, as before this plan.
+   - The stage 1 test `scatter_unchanged` now turns scattering off itself, since "studio" turns it on.
+   - **B16** (`tests/render/experiment_b16.cc`, run by hand): a checkered sphere and a painted ellipsoid head, off,
+     then the color blurred with the light, then the color after the blur. Red's `d` is 10 pixels.
+     - With the color blurred, the blue squares turn purple, the pupils orange, and the texture shows the blur's noise.
+     - With the color after the blur, the texture stays sharp and only the light softens.
+     - Pictures: `scatter-b16-checker` and `scatter-b16-face` in the artifact viewer.
+     - The recommendation is `colorAfter` on by default, as Blender's Texture Blur of 0 is. The default stays off until
+       the owner picks.
 3. **The guide, a picture and the outcome.** `docs/rendering.md` ("Scattering"), a script test, and a before and after
    picture of a scattering material, pushed to the artifact viewer.
 
@@ -246,7 +287,7 @@ Experiments, each with what it decides. B1 to B11 were the pipeline's.
 - **B18 ran with stage 1,** since the branch and read it times are stage 1's code: 0.4% slower, under 3% (stage 1's
   outcome).
 B12 to B15 ran on a prototype of the blur, `tests/render/experiment_scatter.cc` (`forgedcc_experiment_scatter`, run by
-hand), on planes made on the CPU, without the renderer. B17 ran in Blender 5.3. B16 and B18 are still to run.
+hand), on planes made on the CPU, without the renderer. B17 ran in Blender 5.3. B18 ran with stage 1 and B16 with stage 2.
 - **B17, the mapping:** `d = ℓ / 4π`, with no base color term (above).
   - Setup: a slab with a shadow edge from a sun of angle 0, Cycles on the CPU, 1024 samples, Christensen-Burley,
     Blender's defaults, base colors (0.8, 0.5, 0.4) and (0.9, 0.9, 0.9).

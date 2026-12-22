@@ -114,6 +114,8 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->cavity.width = float(s.cavity.width);
   fs->sharpen.on = s.sharpen.on;
   fs->sharpen.strength = float(s.sharpen.strength);
+  fs->scatter.on = s.scatter.on;
+  fs->scatter.colorAfter = s.scatter.colorAfter;
   fs->outputs.backMask = fs->backFaces;
   fs->outputs.face = s.faces || s.faceColorsPath.size() > 0;
   fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0 ||
@@ -130,7 +132,7 @@ Status RenderSettings::usePreset(const string &name)
     return Status();
   }
   if (name == string("studio")) {
-    ao.on = sharpen.on = true;
+    ao.on = sharpen.on = scatter.on = true;
     sharpen.strength = 0.3;
     environmentShadowsFromPreset = environmentShadowsFromPreset || !environmentShadows;
     environmentShadows = true;
@@ -261,6 +263,20 @@ const lbt::Struct<RenderCavitySettings> *RenderCavitySettings::defineBindings()
   return st;
 }
 
+const lbt::Struct<RenderScatterSettings> *RenderScatterSettings::defineBindings()
+{
+  static lbt::Struct<RenderScatterSettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderScatterSettings>("forgedcc::RenderScatterSettings", sizeof(RenderScatterSettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, on);
+    BIND_STRUCT_MEMBER(st, colorAfter);
+  }
+  return st;
+}
+
 const lbt::Struct<RenderSharpenSettings> *RenderSharpenSettings::defineBindings()
 {
   static lbt::Struct<RenderSharpenSettings> *st = nullptr;
@@ -295,6 +311,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, outline);
     BIND_STRUCT_MEMBER(st, cavity);
     BIND_STRUCT_MEMBER(st, sharpen);
+    BIND_STRUCT_MEMBER(st, scatter);
     BIND_STRUCT_MEMBER(st, frameAll);
     BIND_STRUCT_MEMBER(st, eye);
     BIND_STRUCT_MEMBER(st, target);

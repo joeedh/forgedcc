@@ -206,7 +206,7 @@ if(FORGEDCC_GPU)
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
   add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/test_average.cc render/test_area.cc render/test_area_rules.cc render/area_reference.cc
     render/test_soft.cc render/test_soft_rules.cc render/test_transparent.cc
-    render/test_sky.cc render/test_sky_rules.cc
+    render/test_sky.cc render/test_sky_rules.cc render/test_scatter.cc
     "${PROJECT_SOURCE_DIR}/tools/fit_ltc/fit.cc" render/solids.cc render/harness.cc
     render/scene.cc render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_tests PRIVATE forgedcc_renderer)
@@ -295,14 +295,22 @@ if(FORGEDCC_GPU)
   set_tests_properties(scatter_members scatter_compile PROPERTIES LABELS render TIMEOUT 60)
   forgedcc_add_test(NAME scatter_unchanged COMMAND forgedcc_scatter_tests unchanged warp)
   forgedcc_add_test(NAME scatter_unchanged_hw COMMAND forgedcc_scatter_tests unchanged hardware)
-  set_tests_properties(scatter_unchanged scatter_unchanged_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
-  set_tests_properties(scatter_unchanged_hw PROPERTIES SKIP_RETURN_CODE 77)
+  forgedcc_add_test(NAME scatter_drawn COMMAND forgedcc_scatter_tests drawn warp)
+  forgedcc_add_test(NAME scatter_drawn_hw COMMAND forgedcc_scatter_tests drawn hardware)
+  set_tests_properties(scatter_unchanged scatter_unchanged_hw scatter_drawn scatter_drawn_hw
+    PROPERTIES LABELS "render;gpu" TIMEOUT 120)
+  set_tests_properties(scatter_unchanged_hw scatter_drawn_hw PROPERTIES SKIP_RETURN_CODE 77)
 
   add_executable(forgedcc_render_times render/times.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_times PRIVATE forgedcc_host)
   coredcc_target_flags(forgedcc_render_times)
   forgedcc_gpu_runtime(forgedcc_render_times)
   # Experiment B1 (renderer pipeline, stage 2b): the back-face pass's depth bias. Run by hand; not a test.
+  # B16 of the scattering plan, run by hand: the two color modes side by side.
+  add_executable(forgedcc_experiment_b16 render/experiment_b16.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_experiment_b16 PRIVATE forgedcc_renderer)
+  coredcc_target_flags(forgedcc_experiment_b16)
+  forgedcc_gpu_runtime(forgedcc_experiment_b16)
   add_executable(forgedcc_experiment_b1 render/experiment_b1.cc render/solids.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_experiment_b1 PRIVATE forgedcc_renderer)
   coredcc_target_flags(forgedcc_experiment_b1)
@@ -348,7 +356,8 @@ if(FORGEDCC_GPU)
     soft_rules soft_switch soft_same soft_data soft_sun soft_odd soft_again
     transparent_edge transparent_paths transparent_lines transparent_none hdr_mean hdr_file
     sky_even sky_gradient sky_spot sky_open sky_ao sky_soft sky_below sky_surfaces sky_stale sky_odd sky_output
-    sky_again)
+    sky_again scatter_off scatter_even scatter_edge scatter_thin scatter_touching scatter_folded scatter_rim scatter_data
+    scatter_again scatter_small)
     forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
     forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
@@ -370,6 +379,6 @@ endif()
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_extract_uvs_tests forgedcc_read_mesh_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests forgedcc_image_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_scatter_tests forgedcc_render_times forgedcc_render_dump
-  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_experiment_scatter forgedcc_view_tests
+  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b16 forgedcc_experiment_b8 forgedcc_experiment_scatter forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_fit_ltc
   forgedcc_area_table_tests forgedcc_cut_view_tests)

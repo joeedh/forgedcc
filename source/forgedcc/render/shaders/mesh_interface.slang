@@ -109,19 +109,22 @@ public static const int kFull = 1;
 public static const int kSized = 2;
 [vk::constant_id(0)] public const int kProgramVersion = 0;
 
-// What litAt is asked for: the version, and whether the soft shadows' parts are kept apart (separateFragment, then
-// with the sized version). A struct of parts, so that a later one combines with these rather than being a version.
+// What litAt is asked for: the version, whether the soft shadows' parts are kept apart (separateFragment, then with
+// the sized version), and whether this is the pass scatter_light, which wants only the light that scatters. Parts, so
+// that scattering with soft shadows is one combination rather than a fifth version.
 public struct Shading
 {
     public int version;
     public bool separate;
+    public bool scatter;
 };
 
-public Shading shadingOf(int version, bool separate)
+public Shading shadingOf(int version, bool separate, bool scatter)
 {
     Shading s;
     s.version = version;
     s.separate = separate;
+    s.scatter = scatter;
     return s;
 }
 // 1 in an accumulated frame with shadows from the environment (stage 7), whatever the version. Set the same way.
@@ -140,8 +143,8 @@ public struct Reaching
 };
 
 // What leaves a point towards the eye: all of it in `color`, but with Shading.separate, where the other parts hold
-// the highlights of the lights that cast soft shadows (soft.slang, SoftLight). `scatter` and `shape` are the pass
-// scatter_light's: the light that scatters and its distances, each times the weight (0 until that pass is drawn).
+// the highlights of the lights that cast soft shadows (soft.slang, SoftLight). The rest are the pass scatter_light's
+// (Shading.scatter): the light that scatters, its distances, and the base color, each times the weight, and the weight.
 public struct Lit
 {
     public float3 color;
@@ -151,6 +154,8 @@ public struct Lit
     public float2 seen;
     public float3 scatter;
     public float3 shape;
+    public float3 tint;
+    public float weight;
 };
 
 public Lit noLight()
@@ -163,6 +168,8 @@ public Lit noLight()
     l.seen = float2(0.0);
     l.scatter = float3(0.0);
     l.shape = float3(0.0);
+    l.tint = float3(0.0);
+    l.weight = 0.0;
     return l;
 }
 
@@ -176,6 +183,8 @@ public Lit addLit(Lit sum, float w, Lit l)
     sum.seen += w * l.seen;
     sum.scatter += w * l.scatter;
     sum.shape += w * l.shape;
+    sum.tint += w * l.tint;
+    sum.weight += w * l.weight;
     return sum;
 }
 
@@ -280,11 +289,20 @@ public Reaching reachingAt(FragmentIn i, Shading shading)
 }
 
 // Surface @p s lit by what reaches it. With view.scatter.x 1, the main pass leaves out the share of the diffuse light
-// that scatters; at 0, or where nothing scatters, the diffuse color is baseColor times exactly 1.
+// that scatters; at 0, or where nothing scatters, the diffuse color is baseColor times exactly 1. The pass
+// scatter_light draws that share alone, without highlights or emission: with the base color in it, or without when
+// the color comes after the blur (view.scatter.y).
 public Lit litBy(Surface s, Reaching r, Shading shading)
 {
     int version = shading.version;
     s.diffuseColor = s.baseColor * (1.0 - s.subsurface * view.scatter.x);
+    s.specularShare = 1.0;
+    if (shading.scatter)
+    {
+        s.diffuseColor = (view.scatter.y != 0.0 ? float3(1.0) : s.baseColor) * s.subsurface;
+        s.specularShare = 0.0;
+        s.emission = float3(0.0);
+    }
     Lit l = noLight();
     l.color = shadeLit(view, brdfLut, linearClamp, specularCube, areaTable, s, r.sun, r.ao, r.lights, version >= kFull,
                        version >= kSized, shading.separate, kEnvironmentShadows != 0);
@@ -299,5 +317,50 @@ public Lit litBy(Surface s, Reaching r, Shading shading)
         l.unshadowed = soft.unshadowed;
         l.seen = soft.seen;
     }
+    if (shading.scatter)
+    {
+        Lit t = noLight();
+        t.scatter = l.color;
+        t.shape = s.subsurface * s.scatterDistance;
+        t.tint = s.subsurface * s.baseColor;
+        t.weight = s.subsurface;
+        return t;
+    }
     return l;
+}
+
+// The pass scatter_light's targets (docs/plans/2026-12-21-subsurface-scattering.md): the light that scatters and the
+// weight; the distances in pixels at the fragment's depth, so that half floats hold them; and, with the base color
+// after the blur, its color. Resolved from 4 samples, each is also times the coverage.
+public struct ScatterOut
+{
+    public float4 light : SV_Target0;
+    public float4 shape : SV_Target1;
+};
+
+public struct ScatterTintOut
+{
+    public float4 light : SV_Target0;
+    public float4 shape : SV_Target1;
+    public float4 tint : SV_Target2;
+};
+
+public ScatterOut scatterTargets(FragmentIn i, Lit l)
+{
+    float depth = dot(i.position, view.forward.xyz);
+    float pixel = max(view.scatterPixel.x * depth + view.scatterPixel.y, 1e-30);
+    ScatterOut o;
+    o.light = float4(clamp(l.scatter, -65000.0, 65000.0), l.weight);
+    o.shape = float4(min(l.shape / pixel, 65000.0), 0.0);
+    return o;
+}
+
+public ScatterTintOut scatterTintTargets(FragmentIn i, Lit l)
+{
+    ScatterOut s = scatterTargets(i, l);
+    ScatterTintOut o;
+    o.light = s.light;
+    o.shape = s.shape;
+    o.tint = float4(l.tint, 0.0);
+    return o;
 }
