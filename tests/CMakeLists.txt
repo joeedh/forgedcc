@@ -298,6 +298,11 @@ if(FORGEDCC_GPU)
   target_link_libraries(forgedcc_experiment_b8 PRIVATE forgedcc_gpu psapi)
   coredcc_target_flags(forgedcc_experiment_b8)
   forgedcc_gpu_runtime(forgedcc_experiment_b8)
+  # Experiments B12 to B15 of the subsurface scattering plan: a prototype of its blur. Run by hand; not a test.
+  add_executable(forgedcc_experiment_scatter render/experiment_scatter.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_experiment_scatter PRIVATE forgedcc_gpu)
+  coredcc_target_flags(forgedcc_experiment_scatter)
+  forgedcc_gpu_runtime(forgedcc_experiment_scatter)
   # The plan of a frame and the pool's sharing (renderer pipeline, stage 1): the renderer's pass list, no device.
   add_executable(forgedcc_pipeline_tests render/test_pipeline.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_pipeline_tests PRIVATE forgedcc_renderer)
@@ -351,6 +356,6 @@ endif()
 forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_extract_uvs_tests forgedcc_read_mesh_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_render_tests forgedcc_image_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_render_times forgedcc_render_dump
-  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_view_tests
+  forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b8 forgedcc_experiment_scatter forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_fit_ltc
   forgedcc_area_table_tests forgedcc_cut_view_tests)
