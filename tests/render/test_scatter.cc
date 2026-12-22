@@ -344,12 +344,12 @@ void testFolded(Renderer &r)
   /* Mesh 3: a slab over x < 0 at z = 0.75 (5 d), and one over x > 0 at z = 0; the box shades x > 0. */
   RenderMesh folded = testing::makePlane(3, 5.0f, 10.0f);
   const RenderMesh lower = testing::makePlane(3, 5.0f, 10.0f);
-  for (size_t v = 0; v < folded.positions.size(); v += 3) {
+  for (int v = 0; v < int(folded.positions.size()); v += 3) {
     folded.positions[v] -= 5.0f;
     folded.positions[v + 2] = 0.75f;
   }
   const uint32_t base = uint32_t(folded.positions.size() / 3);
-  for (size_t v = 0; v < lower.positions.size(); v += 3) {
+  for (int v = 0; v < int(lower.positions.size()); v += 3) {
     folded.positions.append(lower.positions[v] + 5.0f);
     folded.positions.append(lower.positions[v + 1]);
     folded.positions.append(lower.positions[v + 2]);
