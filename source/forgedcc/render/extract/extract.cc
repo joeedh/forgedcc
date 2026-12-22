@@ -238,8 +238,8 @@ Status unchangedBy(const Library &lib, uint64_t epoch, BlockHandle block, const 
   }
   const string name = who.size() > 0 ? who : (lib.get(block) ? lib.get(block)->name() : string("?"));
   return Status::error(StatusCode::FailedPrecondition,
-                       (string("Object '") + name +
-                        "''s script changed the document while giving its geometry. renderGeometry must only read.")
+                       (string("The script of object '") + name +
+                        "' changed the document while giving its geometry. renderGeometry must only read.")
                            .c_str());
 }
 
@@ -301,6 +301,11 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   world->shading.exposure = options.exposure;
   const coredcc::LuminanceWeights lw = ctx.runtime().ext<coredcc::SocketTypeRegistry>().luminanceWeights();
   world->shading.luminance = float3(float(lw.r), float(lw.g), float(lw.b));
+  /* An error pending now is no object's. One that a script's `version` leaves below is taken at once, so none is
+   * pending at the next object's. */
+  if (ctx.runtime().hasStickyError()) {
+    return ctx.runtime().takeStickyError();
+  }
   for (size_t i = 0; i < results.size(); i++) {
     const coredcc::ObjectEval &e = results[i];
     if (!e.member) {
@@ -315,14 +320,13 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       counts->cameras++;
       continue;
     }
-    /* A script's object type gives its own geometry, and has no data block. */
-    const BlockHandle source = e.data ? e.data : (lib.query<coredcc::RenderGeometry>(handles[int(i)]) ? handles[int(i)] : e.data);
+    BlockHandle source;
     std::optional<double> version;
     if (!hidden && e.status == coredcc::EvalStatus::Ok) {
-      /* A script's throw comes back as 0.0 and the sticky error, which is then that object's alone. */
-      if (ctx.runtime().hasStickyError()) {
-        return ctx.runtime().takeStickyError();
-      }
+      /* A script's object type gives its own geometry, and has no data block. */
+      const bool own = !e.data && lib.query<coredcc::RenderGeometry>(handles[int(i)]);
+      source = own ? handles[int(i)] : e.data;
+      /* A script's throw comes back as 0.0 and the sticky error, which is that object's alone. */
       const uint64_t epoch = lib.epoch();
       version = geometryVersion(lib, source);
       CDCC_TRY(unchangedBy(lib, epoch, handles[int(i)]));
