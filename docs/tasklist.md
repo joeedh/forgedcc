@@ -23,6 +23,14 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C5 | [Point light shadows: fewer draws, faster tests](plans/2026-12-22-cube-shadow-speed.md) | §8 | — | draft 2, pressure-tested (2026-12-22); waiting for the owner. Open item 8 of `2026-12-22-open-items.md`, forgedcc-2's |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `8780c56` (pinned 2026-12-22, its master)
+- UberTopo `0c1de7d` to `8780c56` (1 commit); coredcc `868c6cf` and litestl `818e036` unchanged. The owner asked for it on
+  2026-12-22, after forgedcc-1 proposed it ([the active UV set](plans/2026-12-22-active-uv-set.md), "For ubertopo-1").
+  - **An unwrap makes its layout active** when the block has no active UV set, in the same undo step; `madeActive` says so.
+    A name already set stays. So an empty UV Map draws a model unwrapped by script with no further step.
+- `uv.test.ts` checks `madeActive` and the name; the guide's "UVs" drops the step a script took.
+- Checked with clang: only the affected tests (below). Not run here: the full suite and any MSVC build, which CI covers.
+
 ## UberTopo `0c1de7d` (pinned 2026-12-21, its master)
 - UberTopo `662d1ba` to `0c1de7d` (6 commits); coredcc `868c6cf` and litestl `818e036` unchanged. The owner asked for its three
   changes in one pin:
@@ -430,8 +438,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `868c6cf` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` at `0c1de7d` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
-| UberTopo | `0c1de7d` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry |
+| coredcc | `868c6cf` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` at `8780c56` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
+| UberTopo | `8780c56` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 

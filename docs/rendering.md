@@ -584,10 +584,13 @@ cdcc.set(ctx, `${network}.nodes[#${image}].params.projection`, 'FLAT')
 ```
 
 - **The active UV set:** a UV Map whose `set` is empty reads each model's active set, as in Blender. So one
-  material serves models whose sets have other names. Unwrapping doesn't make a set active; a script does:
-  ```ts
-  cdcc.set(ctx, 'scene.objects[0].data.activeAttributes.uvSet', 'UVMap')     // one undo step
-  ```
+  material serves models whose sets have other names.
+  - **The first unwrap makes its set active,** when the model has no active set, in the same undo step. The
+    command's `madeActive` says whether it did. A name already set stays, even one that names no set.
+  - **A script picks another:**
+    ```ts
+    cdcc.set(ctx, 'scene.objects[0].data.activeAttributes.uvSet', 'Other')     // one undo step
+    ```
   - Changing it redraws without compiling anything, and reads only that model again.
   - A model with no active set, or whose active set it doesn't have, shows one color with a warning.
   - A network reads at most 4 sets. The active set counts as one of them even when it is also named.

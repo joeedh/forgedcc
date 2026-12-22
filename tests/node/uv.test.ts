@@ -284,9 +284,13 @@ test('render: an empty UV Map reads the active UV set, which a script sets with 
   const {material, image, uvMap} = uvMaterial(ctx, 'Coordinates', 'UVMap', 'baseColor')
   cdcc.invoke(ctx, `render.material.assign(target='${object.text}' material='${material.text}')`)
   /* Packed with other gaps, so that the two sets differ where the camera looks. */
-  for (const [layout, padding] of [['UVMap', 4], ['Other', 160]] as const) {
-    cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='${layout}' resolution=1024 padding=${padding}.0)`)
+  /* The first unwrap makes its set active; the second leaves that as it is. */
+  const active = 'scene.objects[0].data.activeAttributes.uvSet'
+  for (const [layout, padding, made] of [['UVMap', 4, true], ['Other', 160, false]] as const) {
+    const report = cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='${layout}' resolution=1024 padding=${padding}.0)`)
+    assert.equal(Boolean((report as Record<string, unknown>).madeActive), made, JSON.stringify(report))
   }
+  assert.equal(cdcc.get(ctx, active), 'UVMap')
   const dir = mkdtempSync(join(tmpdir(), 'forgedcc-uv-'))
   try {
     writeFileSync(join(dir, 'coordinates.png'), coordinates(256))
@@ -307,12 +311,12 @@ test('render: an empty UV Map reads the active UV set, which a script sets with 
 
     /* Empty, with no set active: one color and a warning. */
     cdcc.set(ctx, `${uvMap}.params.set`, '')
+    cdcc.set(ctx, active, '')
     using none = renderer()(host, s)
     assert.ok(none.status.ok(), none.status.message())
     assert.match(warningsOf(none).join('\n'), /has no active UV set/)
 
     /* Active UVMap: UVMap's picture, with nothing compiled. */
-    const active = 'scene.objects[0].data.activeAttributes.uvSet'
     cdcc.set(ctx, active, 'UVMap')
     using byActive = draw()
     assert.deepEqual([differing(byActive, named), byActive.programsCompiled, byActive.meshesBuilt], [0, 0, 1])
