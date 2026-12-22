@@ -32,7 +32,7 @@ const genScript = join(coredccTs, 'gen.ts')
 /* forgedcc's TS library and UberTopo's, which it re-exports (docs/plans/2026-12-22-script-geometry.md §3.9). */
 const forgedccTs = join(root, 'source/forgedcc/ts/index.ts')
 const ubertopoTs = join(root, 'extern/UberTopo/source/ubertopo/dcc/ts/index.ts')
-const smokeSuites = ['smoke.test.ts', 'network.test.ts', 'image.test.ts', 'uv.test.ts', 'scatter.test.ts']
+const smokeSuites = ['smoke.test.ts', 'network.test.ts', 'image.test.ts', 'uv.test.ts', 'scatter.test.ts', 'script_geometry.test.ts']
 
 const {values: opts} = parseArgs({options: {addon: {type: 'string'}, out: {type: 'string'}, suites: {type: 'string'}}})
 const suites = opts.suites ? opts.suites.split(',').filter((s) => s) : smokeSuites

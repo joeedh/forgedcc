@@ -99,7 +99,7 @@ struct SetCastShadows {
     if (b == nullptr || b->state() != BlockState::Live) {
       return refused("Choose the object to leave out of shadows, or to let cast them again.");
     }
-    if (b->type() != TypeId::of(kObjectType)) {
+    if (!detail::isSceneObject(ctx.runtime(), *b)) {
       return refused(std::string("'") + b->name().c_str() + "' isn't an object. Choose an object.");
     }
     const PropValue *in = ctx.inputs()->get("castShadows");

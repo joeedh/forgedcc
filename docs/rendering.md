@@ -621,6 +621,32 @@ cdcc.set(ctx, `${network}.nodes[#${image}].params.projection`, 'FLAT')
 - **Limits:** a material can read four UV sets. An empty `set` is refused.
 - **The cut view** keeps the image in place on the faces it cuts.
 
+## Objects of a script's type
+An object type that a script defines with `defineObjectType` and a `renderGeometry` is drawn like any other object.
+`tests/node/script_geometry.test.ts` draws one.
+- **Define it in a kit:** `cdcc.defineKit(ctx, {id: 'mykit'}, () => cdcc.defineObjectType(ctx, ...))`. forgedcc refuses
+  types registered outside a kit.
+- **Its geometry is its own.** Such an object has no data block, so the renderer asks the object. No other object shares
+  its mesh.
+- **`version` says when to read again.** Return a whole number from 1 to 2^53, and change it whenever the triangles
+  change. While it stays the same, `fill` isn't called. A rebuild calls `version` twice and `fill` once. A version that
+  isn't a whole number, NaN included, isn't read, and a warning names the object every frame.
+- **Materials, shadows and turning** work as for any object: `render.material.assign`, `render.object.setCastShadows` and
+  `render.lookAt`, which turns it through the type's `writeChannels`. It can't be the scene's camera, as a camera's
+  settings live in its data block.
+- **UVs:** write the set `uv`. With no active set, an empty UV Map reads `uv`.
+- **`faceAt` gives `""`** on its pixels, since face paths come only from UberTopo's models.
+- **A throw in `fill`** leaves that object out, with a warning naming it and the message, and the rest of the frame is drawn.
+  `fill` isn't called again until `version` changes.
+- **A throw in `version`** leaves the object out too, with "Object 'name' wasn't drawn: its renderGeometry.version
+  failed: ...". It is asked again next frame. `hide` and `frameOn` still accept its name.
+- **Only read inside these slots.**
+  - A render started from inside `read`, `localBounds`, `version` or `fill` while another render runs returns a result
+    whose status is "A render can't start while a script gives an object's geometry for another render."
+  - coredcc refuses its own calls there as Busy, commands included.
+  - A change to the document through forgedcc's own functions, such as `fd.addBoxAt`, fails the frame: "Object 'name''s
+    script changed the document while giving its geometry. renderGeometry must only read."
+
 ## Comparing two renders
 `forgedcc::compareRenders(before, after)` (`fd.compareRenders` from TypeScript) says what an edit changed. It returns
 a `forgedcc::RenderDifference`, worked out on the CPU from what the two results hold.

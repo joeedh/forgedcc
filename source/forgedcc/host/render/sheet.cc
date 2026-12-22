@@ -114,6 +114,11 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     sheet.status = g;
     return sheet;
   }
+  const RenderCall call;
+  if (call.nested) {
+    sheet.status = RenderCall::refusal();
+    return sheet;
+  }
   const Vector<string> names = splitViews(views);
   render::NamedView unused;
   for (const string &n : names) {

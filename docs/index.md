@@ -35,6 +35,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [Drawing through coredcc's render geometry](plans/2026-12-21-render-geometry-source.md): the extractor asks any block for its triangles, in place of its own reader of complexes. Built.
 - [The active UV set](plans/2026-12-22-active-uv-set.md): an empty UV Map, or Flat with nothing linked, reads each model's active UV set. Built.
 - [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md): reads, topology views and TS iterators, making a complex from arrays, bulk positions, columns, the first operators, and saving script object types, across forgedcc, UberTopo and coredcc. Draft 2, pressure-tested once, approved (2026-12-23); done: stages 0 to 8 built, merged to UberTopo's and coredcc's masters (2026-12-23).
+- [Drawing script objects' own geometry](plans/2026-12-22-script-object-geometry.md): objects of a script's type with `renderGeometry` are drawn, their errors skip only them, and a render or an edit from inside their slots is refused. Built.
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.
 - [Tests only in RelWithDebInfo](plans/2026-12-16-tests-only-in-relwithdebinfo.md): the build policy that keeps the build folder small; Debug builds no tests but `test_dcc_guard`.
 

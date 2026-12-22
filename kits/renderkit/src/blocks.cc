@@ -1,6 +1,7 @@
 /* What the kit's object-data types share: a root collection by name, and an object made for new data. */
 #include "kit_parts.h"
 
+#include "coredcc/api/struct.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/lib/registry.h"
 #include "coredcc/scene/commands.h"
@@ -11,6 +12,15 @@
 namespace renderkit::detail {
 
 using namespace coredcc;
+
+bool isSceneObject(Runtime &rt, const Datablock &b)
+{
+  if (b.type() == TypeId::of(kObjectType)) {
+    return true;
+  }
+  const BlockTypeRegistry::Entry *t = rt.ext<BlockTypeRegistry>().find(b.type());
+  return t != nullptr && rt.ext<ApiRegistry>().isA(t->info.dataStruct, StructId::of(kSceneObjectStruct));
+}
 
 PointerRef blockRef(const Library &lib, BlockHandle h, TypeId type, StructId st)
 {

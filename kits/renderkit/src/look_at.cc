@@ -99,7 +99,7 @@ struct LookAt {
     Library &lib = *ctx.library();
     Result<BlockHandle> h = coredcc::detail::blockOf(ctx, "object");
     CDCC_TRY(h.status());
-    if (!*h || lib.get(*h)->type() != TypeId::of(kObjectType)) {
+    if (!*h || !detail::isSceneObject(ctx.runtime(), *lib.get(*h))) {
       return refused("Choose an object to turn.");
     }
     const std::string name = lib.get(*h)->name().c_str();

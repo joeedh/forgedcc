@@ -132,3 +132,28 @@ Draft 2, after the pressure test below.
   - **A render inside `fill`** returns a failed status; it doesn't throw. The test checks the status.
   - **Commands inside slots** are already refused by coredcc as Busy, so the epoch guard's test uses `addBox`.
   - **The `inSlot` remark** was wrong: native `inForeignCall` exists, but it is per Runtime, so the count stays.
+
+## Outcome (2026-12-22, branch `script-object-geometry`)
+- **Built as planned,** on coredcc `868c6cf`: `extract.cc` (the source, the sticky error around `version`, the epoch
+  check), `host/render/frame.h` and `document.cc` (`RenderCall`, also held by `sheet.cc`), and renderkit's
+  `isSceneObject` (`blocks.cc`) in `slot.cc`, `object_shadows.cc` and `look_at.cc`. The guide's "Objects of a script's
+  type" says what a script may do.
+- **Different from the plan:**
+  - The three renderkit commands are tested in `script_geometry.test.ts`, not in `tests/renderkit/`. A bare Runtime in C++
+    can't define a script's object type without coredcc's script layer.
+  - A script's types must be defined inside `defineKit`, since the host refuses registrations outside a kit.
+  - The look-at command is `render.lookAt`.
+  - The face pixel isn't checked. The test writes no `face` attribute, and `faceAt` gives `""` either way.
+- **A finding about the shadow test:** hiding an object brightens more ground pixels than leaving it out of shadows does,
+  because the blended pixels along its outline still hold some of it. A native box in the same place gives 23 against 33,
+  and the script's object 16 against 23. So the test asks for at least 55% of the hidden count, and the native box agrees.
+- **What isn't covered yet:** a script's `read` runs whenever the scene is evaluated, including inside a command such as
+  `render.lookAt`. A render started from there isn't inside another render, so `RenderCall` lets it through.
+  coredcc-1's plan adds `script::hostGate`, which checks the whole stack of script calls. Use it once it is pinned.
+- **For coredcc-1's script data types** (coredcc `docs/plans/2026-12-22-script-data-types.md` §9, not yet built):
+  probe `version` through its `coredcc::geometryVersion`, skip a block whose read fails in place of the frame's
+  `CDCC_TRY`, and keep drawing after a script's error from `evaluateScene`.
+- **Tests run** (clang, RelWithDebInfo):
+  - `forgedcc_smoke`, all suites: 24 of 24, including the 4 new cases.
+  - `renderkit`: 19 of 19. `render_extract`: 15 of 15. `read_mesh`: 4 of 4. `scene_shadows`: 2 of 2.
+  - Not run: the full suite, the cut view's, and MSVC (CI covers them).

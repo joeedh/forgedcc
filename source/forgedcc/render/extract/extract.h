@@ -122,11 +122,15 @@ private:
   struct Drawn {
     size_t index = 0;
     RenderMaterial material;
+    /* Its data block, or the object itself when it gives its own geometry (a script's object type). */
+    coredcc::BlockHandle source;
   };
   /* The UV sets the drawn objects' shaders ask of one mesh, and its version now. */
   struct Asked {
     litestl::util::Vector<litestl::util::string> names;
     litestl::util::string object;
+    /* The first object drawn with it, for a script's error. */
+    litestl::util::string first;
     double version = 0.0;
   };
   /* False when the block can't be read. An error is one that isn't the block's. */

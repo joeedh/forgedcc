@@ -229,6 +229,20 @@ Vector<string> uvWarnings(const string &object, const string &name, const string
   return out;
 }
 
+/* A script's renderGeometry ran between `epoch` and now; it must not have changed the document, whose blocks this
+ * extract is walking. `who` names the object, else `block` does. */
+Status unchangedBy(const Library &lib, uint64_t epoch, BlockHandle block, const string &who = string())
+{
+  if (lib.epoch() == epoch) {
+    return Status();
+  }
+  const string name = who.size() > 0 ? who : (lib.get(block) ? lib.get(block)->name() : string("?"));
+  return Status::error(StatusCode::FailedPrecondition,
+                       (string("Object '") + name +
+                        "''s script changed the document while giving its geometry. renderGeometry must only read.")
+                           .c_str());
+}
+
 } // namespace
 
 BlockHandle Extractor::objectOf(uint32_t id) const
@@ -301,9 +315,25 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       counts->cameras++;
       continue;
     }
+    /* A script's object type gives its own geometry, and has no data block. */
+    const BlockHandle source = e.data ? e.data : (lib.query<coredcc::RenderGeometry>(handles[int(i)]) ? handles[int(i)] : e.data);
     std::optional<double> version;
     if (!hidden && e.status == coredcc::EvalStatus::Ok) {
-      version = geometryVersion(lib, e.data);
+      /* A script's throw comes back as 0.0 and the sticky error, which is then that object's alone. */
+      if (ctx.runtime().hasStickyError()) {
+        return ctx.runtime().takeStickyError();
+      }
+      const uint64_t epoch = lib.epoch();
+      version = geometryVersion(lib, source);
+      CDCC_TRY(unchangedBy(lib, epoch, handles[int(i)]));
+      if (ctx.runtime().hasStickyError()) {
+        const Status thrown = ctx.runtime().takeStickyError();
+        counts->warnings.append(string("Object '") + lib.get(handles[int(i)])->name() +
+                                "' wasn't drawn: its renderGeometry.version failed: " + thrown.message() + ".");
+        unreadable_.append(handles[int(i)]);
+        counts->objectsSkipped++;
+        continue;
+      }
     }
     if (!version) {
       counts->objectsSkipped++;
@@ -317,10 +347,11 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       materials.insert(material.computeHash(), materialFor(lib, material, counts, networks, world));
       seen = materials.lookup_ptr(material.computeHash());
     }
-    drawn.append({i, *seen});
-    const uint64_t meshId = e.data.computeHash();
+    drawn.append({i, *seen, source});
+    const uint64_t meshId = source.computeHash();
     if (asked.lookup_ptr(meshId) == nullptr) {
       asked.insert(meshId, Asked());
+      asked.lookup_ptr(meshId)->first = lib.get(handles[int(i)])->name();
     }
     Asked &of = *asked.lookup_ptr(meshId);
     of.version = *version;
@@ -339,15 +370,15 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   for (const Drawn &d : drawn) {
     const coredcc::ObjectEval &e = results[d.index];
     const BlockHandle object = handles[int(d.index)];
-    const uint64_t meshId = e.data.computeHash();
+    const uint64_t meshId = d.source.computeHash();
     if (!used.contains(meshId)) {
-      coredcc::Result<bool> read = buildMesh(ctx, e.data, *asked.lookup_ptr(meshId), world, counts);
+      coredcc::Result<bool> read = buildMesh(ctx, d.source, *asked.lookup_ptr(meshId), world, counts);
       CDCC_TRY(read.status());
       used.insert(meshId, 0);
       if (!*read) {
         Vector<BlockHandle> without;
         for (const Drawn &other : drawn) {
-          if (results[other.index].data == e.data) {
+          if (other.source == d.source) {
             without.append(handles[int(other.index)]);
           }
         }
@@ -466,7 +497,9 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     MeshEntry entry;
     entry.read = version;
     entry.active = active;
+    const uint64_t epoch = ctx.library()->epoch();
     const Status status = readMesh(ctx, data, std::span<const string>(sets.data(), sets.size()), active, &read, &facts);
+    CDCC_TRY(unchangedBy(*ctx.library(), epoch, data, asked.first));
     if (!status.ok()) {
       entry.failed = true;
       entry.failure = status.message();

@@ -30,6 +30,9 @@ coredcc::PointerRef blockRef(const coredcc::Library &lib, coredcc::BlockHandle h
 coredcc::CollectionAccessor blocksAccessor(coredcc::TypeId type, coredcc::StructId st);
 /** A `name` member that renames the block. */
 coredcc::Status addNameMember(coredcc::ApiStruct &s);
+/** Whether @p b is a scene object: coredcc's own, or one of a script's object types, whose struct's parent is
+ * `coredcc.SceneObject` (docs/plans/2026-12-22-script-object-geometry.md). */
+bool isSceneObject(coredcc::Runtime &rt, const coredcc::Datablock &b);
 /** Evaluates the scene and gives @p object's result, or null when it isn't a member of the scene. */
 coredcc::Result<const coredcc::ObjectEval *> evaluatedMember(coredcc::Context &ctx, coredcc::BlockHandle object);
 /** Runs `core.object.new` as a sub-command for `data`; its `object` output. */
