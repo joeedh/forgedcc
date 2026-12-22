@@ -4,6 +4,7 @@
   approved it on 2026-12-22.
 - **State:** draft 2, after a pressure test on 2026-12-22 ("Pressure test"). The owner approved it (forgedcc#58).
   **Part 1 built** (2026-12-22, branch `cube-tests-speed`; "Outcome").
+  **Part 2 built** (2026-12-22, branch `cube-draws`; "Outcome"). **The plan is done.**
 - **Read at:** forgedcc `4d72216` (master), UberTopo `0c1de7d`, coredcc `868c6cf`.
 - **Where the code goes:** forgedcc only: `tests/render/` and `source/forgedcc/render/` (`cache.*`, `passes/`).
 
@@ -207,3 +208,23 @@ It read the code and ran two scratch programs (an adversarial slab test and a co
 
 - The box test alone (one thread) gave 25.7 s and 34.3 s for `cube_faces` and `cube_room` on WARP: 3.6 and 4 times.
 - **Timeouts stay at 600 s** until CI's MSVC runner has times for this code (`tests/CMakeLists.txt` says so).
+
+### Part 2 (2026-12-22, branch `cube-draws`)
+- **Built as planned:** `CastItem::bounds`, set at sync and kept out of the signature; `drawCasts` for a cube face
+  executes a group's bundle when the face sees every member, and otherwise draws the members it sees directly, before
+  the face's `ExecuteBundles`. Bundles are encoded as before. The sun's map is unchanged.
+- **`render_cube_draws`** (`tests/render/test_cube_draws.cc`): 100 boxes in blocks of 16 and a floor draw exactly 125,
+  485 and 1,857 casters under 1, 4 and 16 lights (313, 1,192 and 4,096 before), and none with 16 unshadowed lights;
+  on the first frame and the fifth.
+- **Frames** (best of 5, printed, not judged; before: best of 15 from "What was measured"):
+
+| Lights | WARP before | WARP after | RTX 5050 after |
+|---|---|---|---|
+| None shadowed | 37-38 ms | 39-44 ms | 6.6 ms |
+| 1 | 34-42 ms | 37-44 ms | 8.5 ms |
+| 4 | 101-115 ms | 75-83 ms | 9.7 ms |
+| 16 | 382-407 ms | 300-314 ms | 11.6 ms |
+
+- **The maps' depth is unchanged:** the dump's 104 files the same on both adapters, before and after; with part 1's
+  tests built in, the 6 cube cases' output and 76 pictures the same as master's on both adapters.
+- `render_rules_lights`, `render_rules_cast`, `render_soft_rules` and `render_soft_switch` pass unchanged, on both.
