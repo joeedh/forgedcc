@@ -65,8 +65,8 @@ These come from the approved design and aren't reopened here.
   node lacks takes the type's default (coredcc `graph/flat.cc`).
 - **A trap in `material.cc`:** `setValue` and `valueOf` send every name they don't know to `emissionStrength`. The new
   members get their own branches, and the last branch names `emissionStrength` too.
-- **The fixed material** gets material values only when it scatters: two `float4` rows (the weight and `d` for each
-  channel). Its object's `id.z` is 1 when they are there, and `id.y` points at them. A program that fails falls back to
+- **The fixed material** gets material values only when it scatters: one `float4` row, `d` for each channel and the
+  weight in w (stage 1 needed no second row). Its object's `id.z` is 1 when it is there, and `id.y` points at them. A program that fails falls back to
   the fixed material, and then `id.z` is 0, so the fixed shader never reads a network's values as its own.
   - The rows go after every program's values in the buffer, so that adding one doesn't move other objects' `id.y`.
   - A fixed material that doesn't scatter writes no row, so frames without scattering write the same bytes as now.
@@ -207,6 +207,21 @@ Each stage is its own PR, with its tests and an outcome in this plan.
    `Shading`, the compiler's version, the fixed material's rows, and the main pass leaving out the share when
    `view.scatter.x` is 1 (never yet). All 62 dump files byte for byte the same, and the script suites' pictures too.
    Programs compile again once.
+   - **Done (2026-12-22, branch `scatter-stage1`).** The three members on `render.Material` and the Principled node,
+     `scatterDistanceOf` (`d = ℓ / 4π`, at least 1 µm) in C++ and Slang, `Shading` (the version and `separate`; the
+     scattering part comes with stage 2's pass), `Surface.subsurface`, `scatterDistance` and `diffuseColor`, `Lit.scatter`
+     and `shape`, the fixed material's row, `RenderShader::scatters`, and compiler version 5.
+   - **The split** is a multiply by `1 − w · view.scatter.x` on the diffuse color, which is exactly 1 when nothing
+     scatters, so no sum's rounding changes.
+   - **A Subsurface of 0 is the literal 0** in a network's text, and a refill whose Subsurface crosses 0 compiles
+     again (`viewScatters`), since the structure hash alone doesn't see it.
+   - **Checks:** all 104 dump files match `sha256_before_scattering.txt` on WARP and on the RTX 5050; the affected
+     tests (127, about 2 minutes) and the script suites pass. `forgedcc_scatter_tests` (`scatter_members`,
+     `scatter_compile`, `scatter_unchanged` on both adapters) covers the members, saved files, the compile rule, and
+     pictures at Subsurface 0.5 the same as at 0.
+   - **B18:** 100 boxes at 512² on WARP with every effect off, master's build and stage 1's in turns, five rounds of
+     15 frames: medians 45.9 and 46.1 ms, 0.4% slower, under the 3% limit. The fixed material keeps its branch; no
+     specialization constant.
 2. **The passes.** `scatter_light`, `scatter_blur`, the settings, the counts, the warning, the extra lists. The tests in
    "Testing" on both adapters.
 3. **The guide, a picture and the outcome.** `docs/rendering.md` ("Scattering"), a script test, and a before and after
@@ -228,7 +243,8 @@ Experiments, each with what it decides. B1 to B11 were the pipeline's.
 ### Outcomes (2026-12-21)
 - **The owner's choices (2026-12-22):** the recommendations below. 24 taps in one frame and 12 a sample when
   accumulating, and the blur at full size on every adapter, WARP over its limit included.
-- **B18 runs with stage 1,** since the branch and read it times are stage 1's code: stage 1's build against master's.
+- **B18 ran with stage 1,** since the branch and read it times are stage 1's code: 0.4% slower, under 3% (stage 1's
+  outcome).
 B12 to B15 ran on a prototype of the blur, `tests/render/experiment_scatter.cc` (`forgedcc_experiment_scatter`, run by
 hand), on planes made on the CPU, without the renderer. B17 ran in Blender 5.3. B16 and B18 are still to run.
 - **B17, the mapping:** `d = ℓ / 4π`, with no base color term (above).
