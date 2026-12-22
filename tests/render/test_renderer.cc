@@ -512,12 +512,13 @@ int main(int argc, char **argv)
     else if (!runIblCase(which, r) && !runPostCase(which, r) && !runRulesCase(which, r) &&
              !runCastRulesCase(which, r) && !runProgramCase(which, r) && !runFrameCase(which, r) &&
              !runAoCase(which, r) && !runFaceCase(which, r) && !runLinesCase(which, r) && !runCubeCase(which, r) &&
+             !runCubeDrawsCase(which, r) &&
              !runAverageCase(which, r, hardware) && !runAreaCase(which, r) &&
              !runSoftCase(which, r, hardware) && !runTransparentCase(which, r) && !runSkyCase(which, r, hardware) &&
              !runScatterCase(which, r, hardware)) {
-      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s [warp|hardware]\n",
+      printf("usage: forgedcc_render_tests lut|main|prepass|shadow|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s [warp|hardware]\n",
              kIblCases, kPostCases, kRulesCases, kCastRulesCases, kProgramCases, kFrameCases, kAoCases, kFaceCases,
-             kLinesCases, kCubeCases, kAverageCases, kAreaCases, kSoftCases, kTransparentCases,
+             kLinesCases, kCubeCases, kCubeDrawsCases, kAverageCases, kAreaCases, kSoftCases, kTransparentCases,
              kSkyCases, kScatterCases);
       return 1;
     }

@@ -204,7 +204,7 @@ if(FORGEDCC_GPU)
   endforeach()
 
   # The renderer (C2 step 3 on), on WARP and on the hardware adapter as above.
-  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/test_average.cc render/test_area.cc render/test_area_rules.cc render/area_reference.cc
+  add_executable(forgedcc_render_tests render/test_renderer.cc render/test_ibl.cc render/test_post.cc render/test_rules.cc render/test_rules_cast.cc render/test_programs.cc render/test_frame.cc render/test_back_faces.cc render/test_ao.cc render/test_faces.cc render/test_lines.cc render/test_cubes.cc render/test_cube_draws.cc render/test_average.cc render/test_area.cc render/test_area_rules.cc render/area_reference.cc
     render/test_soft.cc render/test_soft_rules.cc render/test_transparent.cc
     render/test_sky.cc render/test_sky_rules.cc render/test_scatter.cc
     "${PROJECT_SOURCE_DIR}/tools/fit_ltc/fit.cc" render/solids.cc render/harness.cc
@@ -349,7 +349,7 @@ if(FORGEDCC_GPU)
     programs_own_constant
     outputs_kept picture_off pool back_faces mirrored ao_plane ao_corner ao_direct ao_rod ao_settings
     faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
-    cube_faces cube_small cube_far cube_graze cube_above cube_room
+    cube_faces cube_small cube_far cube_graze cube_above cube_room cube_draws
     average_exact average_one average_rules average_data average_edge average_again
     area_light area_small area_sides area_switch area_odd area_version spot_edge
     soft_panel soft_low soft_contact soft_fit soft_many soft_near soft_spot soft_leak

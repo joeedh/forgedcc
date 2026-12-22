@@ -228,7 +228,8 @@ private:
                      FrameOutputs *out);
   WGPURenderBundle encodeBundle(RenderCache &cache, const RenderCache::DrawList &list, PassKind kind, int pipeline);
   /** The same for the groups of casters, into a map of @p kind (stage 4a): one left out only when its bounds are
-   * wholly outside one side of @p cull's box. */
+   * wholly outside one side of @p cull's box. A cube face that sees only some of a group's members draws those
+   * alone, without the bundle (docs/plans/2026-12-22-cube-shadow-speed.md). */
   void drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKind kind, const ViewMatrices &cull,
                  FrameOutputs *out);
   WGPURenderBundle encodeCastBundle(RenderCache &cache, const RenderCache::CastGroup &group, CastKind kind,

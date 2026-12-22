@@ -604,8 +604,10 @@ void RenderCache::syncCasts(const RenderWorld &world)
     h.add(objectGeneration_);
     g.items.resize(members.ids.size());
     for (int k = 0; k < int(members.ids.size()); k++) {
-      const RenderObject &o = world.objects[objectOf[int(members.at[k])]];
-      g.items[k] = {o.id, *slots_.lookup_ptr(o.id), o.mesh};
+      const int object = objectOf[int(members.at[k])];
+      const RenderObject &o = world.objects[object];
+      /* The bounds stay out of the hash: a caster that moves doesn't encode its group's bundles again. */
+      g.items[k] = {o.id, *slots_.lookup_ptr(o.id), o.mesh, objectBounds_[object]};
       const MeshBuffers *m = mesh(o.mesh);
       h.add(g.items[k].slot);
       h.add(m->generation);
