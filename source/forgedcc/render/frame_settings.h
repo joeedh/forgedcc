@@ -89,7 +89,7 @@ struct SharpenSettings {
 struct ScatterSettings {
   bool on = false;
   /** Multiply by the base color after the blur, so texture stays sharp; else the color is blurred with the light. */
-  bool colorAfter = false;
+  bool colorAfter = true;
 };
 
 struct FrameSettings {
