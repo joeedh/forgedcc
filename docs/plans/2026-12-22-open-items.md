@@ -37,3 +37,16 @@ forgedcc's (Tracks C and D). Item 5 is a pin, and items 6 and 7 cross into cored
      (`2026-12-17-renderer-pipeline.md`, "A bundle per list and pass").
    - **Faster cube reference tests:** `render_cube_*` check pixels against rays in C++, every triangle a ray. They take
      37 to 58 s each here with clang, and over 180 s on CI's MSVC runner (`tests/CMakeLists.txt`, timeout 600).
+
+## Who takes them
+forge-planner's split, approved by the owner on 2026-12-22 and recorded in the strategy's §14 ("Open forgedcc items"):
+- **forgedcc-1:** each item starts only when the owner says so.
+  - 1 is ready now.
+  - 2, the drawing half, needs a plan first. coredcc's half is forge-planner's, since a script can define an object type
+    but not a data block type.
+  - 3 is parked until a command can make a coarse curved face.
+  - 5 waits until forgedcc's coredcc pin next moves.
+  - 6 waits until the owner asks for it.
+- **forgedcc-ci-monitor:** 4.
+- **ubertopo-1:** 7, as a proposal to UberTopo.
+- **forgedcc-2:** 8. If it can't take it, 8 goes to forgedcc-1.
