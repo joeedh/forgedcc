@@ -59,15 +59,30 @@ Status fitsBuffers(uint64_t vertices, uint64_t indices)
   return Status::error(StatusCode::OutOfRange, text);
 }
 
-Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string> uvSets, RenderMesh *mesh, MeshFacts *facts)
+Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string> uvSets, const string &active,
+                RenderMesh *mesh, MeshFacts *facts)
 {
   *facts = MeshFacts();
   enum { kNormal, kFace, kFirstUv };
   Vector<coredcc::GeometryAttribute> wanted;
   wanted.append({string("normal"), 3});
   wanted.append({string("face"), 1});
+  /* Each set's layout, and the attribute that reads it: GeometryBuffers refuses a name twice. */
+  Vector<string> layouts;
+  Vector<int> attribute;
   for (const string &name : uvSets) {
-    wanted.append({string("uv:") + name, 2});
+    const string layout = name.size() == 0 ? active : name;
+    const string asked = layout.size() == 0 ? string("uv") : string("uv:") + layout;
+    int at = -1;
+    for (int k = kFirstUv; k < int(wanted.size()); k++) {
+      at = wanted[k].name == asked ? k : at;
+    }
+    if (at < 0) {
+      at = int(wanted.size());
+      wanted.append({asked, 2});
+    }
+    layouts.append(layout);
+    attribute.append(at);
   }
   coredcc::GeometryBuffers buffers;
   CDCC_TRY(buffers.init(std::span<const coredcc::GeometryAttribute>(wanted.data(), wanted.size())));
@@ -87,16 +102,16 @@ Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string>
   for (int i = 0; i < int(uvSets.size()); i++) {
     out.uvSets.append(RenderUvSet());
     out.uvSets.last().name = uvSets[size_t(i)];
-    out.uvSets.last().uvs = buffers.attribute(kFirstUv + i);
+    out.uvSets.last().uvs = buffers.attribute(attribute[i]);
     /* Without vertices every attribute counts as defaulted. */
-    const bool found = out.vertexCount() == 0 || buffers.attributeSource(kFirstUv + i) == AttributeSource::Given;
+    const bool found = out.vertexCount() == 0 || buffers.attributeSource(attribute[i]) == AttributeSource::Given;
     facts->uvFound.append(found);
     lacks = lacks || !found;
   }
   readSpaces(lib, data, &out);
   out.computeBounds();
   facts->skipped = buffers.skipped();
-  facts->complex = readFaceFacts(lib, data, uvSets, &facts->faces);
+  facts->complex = readFaceFacts(lib, data, std::span<const string>(layouts.data(), layouts.size()), &facts->faces);
   if (lacks) {
     readUvNames(lib, data, &facts->uvNames);
   }

@@ -38,8 +38,10 @@ struct MeshFacts {
  * RenderMesh::validate() accepts what it makes. An error leaves @p mesh as it was: the block's own, or a size that the GPU has
  * no buffer for. No error may be pending in the runtime.
  */
+/** Reads @p data's triangles and the UV sets named. The set "" is its active UV set, @p active, or with none the
+ * bare role `uv`, which only a block with one unnamed set answers. Sets that come to one name are read once. */
 coredcc::Status readMesh(coredcc::Context &ctx, coredcc::BlockHandle data, std::span<const litestl::util::string> uvSets,
-                         RenderMesh *mesh, MeshFacts *facts);
+                         const litestl::util::string &active, RenderMesh *mesh, MeshFacts *facts);
 
 /** WebGPU's own limit on a buffer, which forgedcc's device doesn't raise. */
 inline constexpr uint64_t kMaxBufferBytes = uint64_t(256) << 20;

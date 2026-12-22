@@ -144,14 +144,9 @@ void noteAlignment(const FlatGraph &view, const FlatNode &n, Vector<string> *not
   }
 }
 
-/* The UV set a UV Map node names, numbered by name in the order the nodes ask. */
-Status layOutUvMap(const FlatNode &n, int *at, Vector<string> *sets)
+/* UV set @p name, numbered in the order the nodes ask; "" is the model's active set. */
+Status numberUvSet(const string &name, int *at, Vector<string> *sets)
 {
-  const int k = paramIndex(n, "set");
-  const string name = k < 0 ? string() : string(n.params[k].value.asString());
-  if (name.size() == 0) {
-    return refused(format("%s names no UV set. Give its \"set\" the name of one of the model's", describe(n).c_str()));
-  }
   for (int i = 0; i < int(sets->size()); i++) {
     if ((*sets)[i] == name) {
       *at = i;
@@ -166,6 +161,28 @@ Status layOutUvMap(const FlatNode &n, int *at, Vector<string> *sets)
   return Status();
 }
 
+/* The UV set a UV Map node names; empty is the active set. */
+Status layOutUvMap(const FlatNode &n, int *at, Vector<string> *sets)
+{
+  const int k = paramIndex(n, "set");
+  return numberUvSet(k < 0 ? string() : string(n.params[k].value.asString()), at, sets);
+}
+
+/* An Image Texture node projecting Flat with nothing linked to Vector reads the active set. */
+bool readsActiveSet(const FlatNode &n)
+{
+  const int projection = paramIndex(n, "projection");
+  if (projection < 0 || n.params[projection].value.asEnum() == 0) {
+    return false;
+  }
+  for (const FlatInput &in : n.inputs) {
+    if (strcmp(in.key.c_str(), "vector") == 0) {
+      return in.state == FlatInput::State::Value;
+    }
+  }
+  return true;
+}
+
 } // namespace
 
 Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
@@ -175,6 +192,7 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
     layout->paramAt.append(Vector<int>());
     layout->imageAt.append(-1);
     layout->uvAt.append(-1);
+    layout->imageUvAt.append(-1);
     if (strcmp(n.typeName.c_str(), renderkit::kShaderUvMapNode) == 0) {
       CDCC_TRY(layOutUvMap(n, &layout->uvAt.last(), &out->uvSets));
     }
@@ -216,6 +234,9 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       where = packer.take(2);
       layout->imageAt[v.node] = int(out->images.size());
       out->images.append({v.target, uint32_t(where)});
+      if (readsActiveSet(n)) {
+        CDCC_TRY(numberUvSet(string(), &layout->imageUvAt[v.node], &out->uvSets));
+      }
       where = -1; /* nothing to write */
     }
     else if (v.kind == FlatValue::Kind::Pointer && strcmp(n.typeName.c_str(), renderkit::kShaderImageTextureNode) == 0) {

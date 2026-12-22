@@ -96,7 +96,7 @@ RenderMesh readAndCheck(Host &h, BlockHandle data, const char *what, const Expec
   const string sets[2] = {string("main"), string("none")};
   extract::MeshFacts facts;
   m.id = 1;
-  if (!checkOk(extract::readMesh(ctx, data, sets, &m, &facts), what)) {
+  if (!checkOk(extract::readMesh(ctx, data, sets, string(), &m, &facts), what)) {
     return m;
   }
   const extract::FaceFacts &f = facts.faces;

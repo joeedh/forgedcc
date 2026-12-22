@@ -94,7 +94,7 @@ const uvMaterial = (ctx: cdcc.Context, name: string, set: string, input: string)
   cdcc.addGraphLink(ctx, net, image, 'color', principled, input)
   cdcc.set(ctx, `${net}.nodes[#${image}].params.projection`, 'FLAT')
   assert.deepEqual(cdcc.graphDiagnostics(ctx, net), [])
-  return {material, image: `${net}.nodes[#${image}]`, principled: `${net}.nodes[#${principled}]`}
+  return {material, image: `${net}.nodes[#${image}]`, principled: `${net}.nodes[#${principled}]`, uvMap: `${net}.nodes[#${uvMap}]`}
 }
 
 const warningsOf = (r: RenderResult) => Array.from({length: r.warningCount()}, (_, i) => r.warning(i))
@@ -272,4 +272,58 @@ test('render: three shapes unwrapped by script, with a test grid', {skip: gpu}, 
   const keep = process.env.FORGEDCC_RENDER_OUT
   if (keep) copyFileSync(s.displayPath, join(keep, 'render-unwrapped.png'))
   rmSync(dir, {recursive: true, force: true})
+})
+
+test('render: an empty UV Map reads the active UV set, which a script sets with undo', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const host = hostOf(ctx)
+  solid(host, 'Plinth', 0, ...plinth(0.6))
+  const object = cdcc.get(ctx, 'scene.objects[0]') as cdcc.Ref
+  const block = cdcc.get(ctx, 'scene.objects[0].data') as cdcc.Ref
+  const {material, image, uvMap} = uvMaterial(ctx, 'Coordinates', 'UVMap', 'baseColor')
+  cdcc.invoke(ctx, `render.material.assign(target='${object.text}' material='${material.text}')`)
+  /* Packed with other gaps, so that the two sets differ where the camera looks. */
+  for (const [layout, padding] of [['UVMap', 4], ['Other', 160]] as const) {
+    cdcc.invoke(ctx, `ubertopo.complex.unwrap(block='${block.text}' layout='${layout}' resolution=1024 padding=${padding}.0)`)
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'forgedcc-uv-'))
+  try {
+    writeFileSync(join(dir, 'coordinates.png'), coordinates(256))
+    const opened = (cdcc.invoke(ctx, "render.image.open(path='coordinates.png' colorSpace='linear')") as Made).image
+    cdcc.set(ctx, `${image}.params.image`, opened)
+    using s = settings(160, 160)
+    s.imageFolder = dir
+    const draw = () => rendered(renderer()(host, s))
+    const differing = (a: RenderResult, b: RenderResult) => {
+      let n = 0
+      for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) if (a.colorAt(x, y) !== b.colorAt(x, y)) n++
+      return n
+    }
+    using named = draw()
+    cdcc.set(ctx, `${uvMap}.params.set`, 'Other')
+    using other = draw()
+    assert.ok(differing(named, other) > 100, 'the two sets draw differently')
+
+    /* Empty, with no set active: one color and a warning. */
+    cdcc.set(ctx, `${uvMap}.params.set`, '')
+    using none = renderer()(host, s)
+    assert.ok(none.status.ok(), none.status.message())
+    assert.match(warningsOf(none).join('\n'), /has no active UV set/)
+
+    /* Active UVMap: UVMap's picture, with nothing compiled. */
+    const active = 'scene.objects[0].data.activeAttributes.uvSet'
+    cdcc.set(ctx, active, 'UVMap')
+    using byActive = draw()
+    assert.deepEqual([differing(byActive, named), byActive.programsCompiled, byActive.meshesBuilt], [0, 0, 1])
+    cdcc.set(ctx, active, 'Other')
+    using byOther = draw()
+    assert.deepEqual([differing(byOther, other), byOther.programsCompiled], [0, 0])
+    cdcc.undo(ctx)
+    using undone = draw()
+    assert.equal(differing(undone, named), 0)
+    assert.equal(cdcc.get(ctx, active), 'UVMap')
+  } finally {
+    rmSync(dir, {recursive: true, force: true})
+  }
 })

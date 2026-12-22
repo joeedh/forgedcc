@@ -51,6 +51,9 @@ struct Layout {
   Vector<int> imageAt;
   /** By node: which of CompiledNetwork::uvSets a UV Map node reads, or -1. */
   Vector<int> uvAt;
+  /** By node: for an Image Texture node with an image that projects Flat with Vector unlinked, which of
+   * CompiledNetwork::uvSets it reads (the active set, ""), or -1. */
+  Vector<int> imageUvAt;
 };
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */
