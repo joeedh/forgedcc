@@ -26,9 +26,13 @@ Draft 2, after the pressure test below.
 - A script object's mesh is never shared. When coredcc-1's data block types land, they arrive as ordinary data blocks
   with `RenderGeometry` and take the existing path.
 - **Materials:** `assignedMaterial(lib, object, e.data)` stays as it is. It reads the object's own slot first.
-- **renderkit accepts script objects.** `canHoldMaterial` and the ObjectShadows check also accept a block whose type's
-  struct is a `coredcc.SceneObject` (`ApiRegistry::isA`). Script object types register under that struct. Cameras and
-  look-at targets stay as they are.
+- **renderkit accepts script objects.** `canHoldMaterial`, the ObjectShadows check and `render.object.lookAt` also accept
+  a block whose type's struct is a `coredcc.SceneObject` (`ApiRegistry::isA`). Script object types register under that
+  struct. `lookAt` turns its object through `core.object.applyDelta`, which reaches the script's `writeChannels`.
+- **Cameras stay as they are.** A camera's settings (projection, field of view, exposure) live in its data block, a
+  `render.Camera`, and coredcc always gives a script object a null data block. Widening `render.scene.setCamera`'s type
+  check would only move its refusal to "isn't a camera". A script object as a camera needs a design of its own, such as
+  camera settings in an attachment.
 - **UV sets:** `activeAttribute` on an object without active attributes gives `""`, so the bare `uv` is read. The TS sink
   writes the bare set as `uv`.
 - **Hidden, isolate, frameOn, shadows, culling and the cut view** go by the object or by the world's meshes' bounds. Nothing
@@ -78,6 +82,7 @@ Draft 2, after the pressure test below.
     output. Its face pixel is set, but `faceAt` gives `""` there: face paths come only from UberTopo.
   - **Its material:** `render.material.assign` to the object, then the pixels are red.
   - **Left out of shadows:** `render.object.setCastShadows` on it removes its shadow from a box beneath it.
+  - **Turned:** `render.object.lookAt` turns it, its `writeChannels` gets the new rotation, and undo turns it back.
   - **Kept:** an unchanged second render calls `fill` zero times and `version` once. A new version calls `fill` once and
     `version` twice, and the picture changes.
   - **`fill` throws:** a warning names the object and the message. A box beside it is still drawn, and `fill` is called
@@ -89,7 +94,7 @@ Draft 2, after the pressure test below.
   - **`addBox` inside `fill`:** the frame fails with the epoch guard's message, and the next frame without it draws.
   - **A command inside `fill`:** refused as Busy, so `fill` fails and the frame warns about the object.
   - **Two objects of the type:** they draw separately, with separate fills and separate warnings.
-- `tests/renderkit/`: material assignment and `setCastShadows` accept a script object type's object, in the bare runtime.
+- `tests/renderkit/`: material assignment, `setCastShadows` and `lookAt` accept a script object type's object, in the bare runtime.
 - The extractor's existing tests, `test_extract_uvs`, the cut view's and the script suites run unchanged.
 
 ## Docs
@@ -99,7 +104,7 @@ Draft 2, after the pressure test below.
 ## Not in it
 - `renderGeometry.changes`: nothing in the extractor reads changes yet, for any block.
 - Face paths for `faceAt` on script objects. They would need a way for a script to name its faces.
-- Script objects as cameras or look-at targets.
+- Script objects as cameras: their settings need a block or attachment to live in.
 - Script data block types (coredcc-1's half).
 
 ## Pressure test (2026-12-22, a fresh subagent given the plan and the code)
