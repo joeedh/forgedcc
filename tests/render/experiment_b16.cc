@@ -1,4 +1,4 @@
-﻿/* B16 of docs/plans/2026-12-21-subsurface-scattering.md, run by hand: the two color modes of subsurface scattering
+/* B16 of docs/plans/2026-12-21-subsurface-scattering.md, run by hand: the two color modes of subsurface scattering
  * side by side, so the owner can pick settings.scatter.colorAfter's default.
  *
  *   forgedcc_experiment_b16 <folder> [warp|hardware]
@@ -59,7 +59,7 @@ const char *kChecker = R"(
     bool odd = ((int(floor(u)) + int(floor(v))) & 1) != 0;
     return odd ? float3(0.85, 0.85, 0.85) : float3(0.08, 0.16, 0.55);)";
 
-/* The face looks along âˆ’y: eyes with whites, brows and lips on skin. */
+/* The face looks along −y: eyes with whites, brows and lips on skin. */
 const char *kFace = R"(
     float3 skin = float3(0.85, 0.6, 0.5);
     if (p.y > 0.0)
@@ -108,7 +108,6 @@ RenderWorld subject(const char *color, const double3 &scale)
   return w;
 }
 
-/* The panels: off, color blurred, color after; or with @p beforeAfter off and the default, at 64 samples. */
 /* A hard light from the right, a little behind, and a dim sky: the terminator runs down the face. */
 RenderWorld sideLit(RenderWorld w)
 {
@@ -118,6 +117,7 @@ RenderWorld sideLit(RenderWorld w)
   return w;
 }
 
+/* The panels: off, color blurred, color after; or with @p beforeAfter off and the default, at 64 samples. */
 bool sheet(Renderer &r, const RenderWorld &w, const std::string &path, bool beforeAfter = false)
 {
   const int panels = beforeAfter ? 2 : 3;
