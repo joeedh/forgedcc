@@ -2,7 +2,8 @@
 
 - **Item:** number 8 of `2026-12-22-open-items.md` (forgedcc#57), given to forgedcc-2 by forge-planner. The owner
   approved it on 2026-12-22.
-- **State:** draft 2, after a pressure test on 2026-12-22 ("Pressure test" at the end). Waiting for the owner.
+- **State:** draft 2, after a pressure test on 2026-12-22 ("Pressure test"). The owner approved it (forgedcc#58).
+  **Part 1 built** (2026-12-22, branch `cube-tests-speed`; "Outcome").
 - **Read at:** forgedcc `4d72216` (master), UberTopo `0c1de7d`, coredcc `868c6cf`.
 - **Where the code goes:** forgedcc only: `tests/render/` and `source/forgedcc/render/` (`cache.*`, `passes/`).
 
@@ -179,3 +180,30 @@ It read the code and ran two scratch programs (an adversarial slab test and a co
 
 **Added:** baselines run twice, pictures compared byte for byte, the dump before and after, the direct draws before
 `ExecuteBundles`, and the bounds kept out of the group's signature.
+
+## Outcome
+### Part 1 (2026-12-22, branch `cube-tests-speed`)
+- **Built as planned:** `Scene` keeps each object's box (`ObjectBox`, `reaches`); `trace`, `blocked`, `crosses` and
+  `onFace` test it before the triangles; the grid stops when its points disagree; `runOne` judges every other row on a
+  second thread and prints the first 8 wrong pixels in the picture's order.
+- **One change from the plan:** the boxes are padded by 1e-6 of the scale, not 1e-9. A larger pad is no less exact
+  (only triangles a ray can't touch are skipped) and leaves more room for rounding.
+- `onFace` tests boxes only up to 2 lifts along its ray: a hit farther than that is never counted.
+- **The same results:** the 6 cube cases' output, character for character, and their 76 pictures, byte for byte, on
+  WARP and the RTX 5050, against master (`7a6cb50`). The two threads were compared the same way, against master's one.
+- **The other users of `trace`, the same:** `main`, `prepass`, `shadow`, `ibl_image`, `msaa`, `aces`, the 5 `lines_*`
+  cases, `post_plain`, `spot_edge` and the 8 `soft_*` cases of `test_soft.cc`, on both adapters: the same output (but a
+  printed time) and pictures.
+- **Times** (seconds, four cases at once under the other sessions' load; the soft cases didn't change):
+
+| Case | WARP before | WARP after | RTX 5050 before | RTX 5050 after |
+|---|---|---|---|---|
+| `cube_room` | 138 | 21.5 | 142 | 19.6 |
+| `cube_faces` | 92 | 17.7 | 92.5 | 15.9 |
+| `cube_graze` | 34.6 | 13.3 | 33.3 | 11.9 |
+| `cube_small` | 29.4 | 10.8 | 28.6 | 11.3 |
+| `cube_far` | 18.3 | 10.1 | 17.0 | 9.3 |
+| `cube_above` | 9.2 | 8.6 | 8.0 | 7.8 |
+
+- The box test alone (one thread) gave 25.7 s and 34.3 s for `cube_faces` and `cube_room` on WARP: 3.6 and 4 times.
+- **Timeouts stay at 600 s** until CI's MSVC runner has times for this code (`tests/CMakeLists.txt` says so).
