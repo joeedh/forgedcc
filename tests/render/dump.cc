@@ -4,24 +4,32 @@
  *   forgedcc_render_dump write <dir> [warp|hardware]
  *   forgedcc_render_dump compare <before> <after>
  *   forgedcc_render_dump save-scene <file>
+ *   forgedcc_render_dump save-materials <file>
  *
  * `write` draws, at 512² with every output:
  * - 8 render worlds: the render tests' scene (scene.h) with the sun shadowed or not, 4 samples or 1, and the fixed
  *   material or a material program that mixes two surfaces across each object. Files `world<k>_<output>.bin`, the
  *   readback's bytes, and `world<k>_display.png` to look at; k's bits are shadowed (1), one sample (2) and the
  *   program (4). The shadowed worlds also write `world<k>_sun_map.bin`, the sun's shadow map (stage 4a).
- * - two documents through forgedcc::render, as its output files: `scene_*`, tests/data/scene_lights_v1.coredcc
- *   (UberTopo boxes under the kit `render`'s lights, seen by its camera), and `network_*`, two boxes, one shaded by
- *   a shading network, under the settings' lights.
+ * - the same scene with each effect a later stage added, with the fixed material and with the program (`_program`):
+ *   `effect_<name>[_program]_<output>`, for AO, lights with a size and a spot, their soft shadows over 8 samples,
+ *   shadows from the environment over 8 samples, and the transparent background with its radiance (`_hdr.bin`).
+ *   Added before subsurface scattering (docs/plans/2026-12-21-subsurface-scattering.md, stage 0), which changes them.
+ * - documents through forgedcc::render, as its output files: `scene_*`, tests/data/scene_lights_v1.coredcc
+ *   (UberTopo boxes under the kit `render`'s lights, seen by its camera), `network_*`, two boxes, one shaded by
+ *   a shading network, under the settings' lights, and `materials_*` and `materials_studio_*`,
+ *   tests/data/scene_materials_v1.coredcc with the default settings and the preset "studio".
  * `compare` says which files of <before> differ from <after>'s, or are missing there, and exits 1 if any do.
  * `groups <png> [warp|hardware]` draws 1,000 boxes and a floor under a shadowed sun, each object colored by the group
  * of casters that holds it (stage 4a), for people to look at. `lights <png> [warp|hardware]` draws 300 boxes on a floor
  * under 6 colored point lights, each casting shadows through its cube (stage 4b).
  * `save-scene` wrote tests/data/scene_lights_v1.coredcc before the light block changed in stage 6a, and
  * scene_lights_v2.coredcc (with the lights' unused members set too) before it changed in stage 6b: three UberTopo
- * boxes, the lights of lights_v1.h, and a camera at (5, -7, 4) looking at (0, 0, 0.5). */
+ * boxes, the lights of lights_v1.h, and a camera at (5, -7, 4) looking at (0, 0, 0.5). `save-materials` wrote
+ * tests/data/scene_materials_v1.coredcc before subsurface scattering changed the material (materials_v1.h). */
 #include "harness.h"
 #include "lights_v1.h"
+#include "materials_v1.h"
 #include "scene.h"
 
 #include "forgedcc/gpu/loader.h"
@@ -44,6 +52,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -109,6 +118,108 @@ bool readFile(const fs::path &path, std::vector<uint8_t> *out)
   return ok;
 }
 
+/* Gives every object of @p w its own copy of kMixProgram, with its fixed material's values. */
+void useProgram(RenderWorld *w)
+{
+  for (int o = 0; o < int(w->objects.size()); o++) {
+    RenderMaterial &m = w->objects[o].material;
+    RenderShader sh;
+    sh.source = kMixProgram;
+    for (float v : {m.baseColor[0], m.baseColor[1], m.baseColor[2], m.metallic, m.emission[0], m.emission[1],
+                    m.emission[2], m.roughness})
+    {
+      sh.values.append(v);
+    }
+    w->shaders.append(sh);
+    m.shader = o;
+  }
+}
+
+bool writeReadback(const fs::path &dir, const char *prefix, const char *name, const gpu::Readback &b)
+{
+  char file[96];
+  snprintf(file, sizeof(file), "%s_%s.bin", prefix, name);
+  if (b.data.size() == 0) {
+    printf("%s: no %s\n", prefix, name);
+    return false;
+  }
+  return writeFile(dir / file, b.data.data(), size_t(b.data.size()));
+}
+
+const char *const kEffects[] = {"ao", "sized", "soft", "sky", "transparent"};
+
+/* The scene with one effect on (kEffects[e]): a panel, a sphere light and a spot join the point light for `sized`
+ * and `soft`, casting in `soft`. */
+bool writeEffect(const fs::path &dir, Renderer &r, gpu::Device &dev, int e, bool program)
+{
+  RenderWorld w = rtest::makeScene();
+  FrameSettings fs;
+  fs.width = fs.height = 512;
+  const char *name = kEffects[e];
+  if (strcmp(name, "ao") == 0) {
+    fs.ao.on = true;
+  }
+  else if (strcmp(name, "sized") == 0 || strcmp(name, "soft") == 0) {
+    const bool soft = strcmp(name, "soft") == 0;
+    PointLight panel;
+    panel.shape = LightShape::Rectangle;
+    panel.position = double3(-2.5, -2.0, 3.0);
+    panel.right = float3(0.6f, 0.0f, 0.0f);
+    panel.up = float3(0.0f, 0.42f, 0.42f);
+    panel.color = float3(0.7f, 0.85f, 1.0f);
+    panel.intensity = 6.0f;
+    PointLight ball;
+    ball.shape = LightShape::Sphere;
+    ball.position = double3(0.5, -1.0, 2.8);
+    ball.radius = 0.35f;
+    ball.intensity = 5.0f;
+    PointLight spot;
+    spot.position = double3(1.5, 3.5, 3.0);
+    spot.direction = float3(0.0f, -0.6f, -0.8f);
+    spot.spotAngle = 0.9f;
+    spot.spotBlend = 0.3f;
+    spot.color = float3(1.0f, 0.6f, 0.4f);
+    spot.intensity = 20.0f;
+    for (PointLight *l : {&panel, &ball, &spot}) {
+      l->shadowed = soft;
+      w.lights.points.append(*l);
+    }
+    w.lights.sun.shadowed = soft;
+    fs.accumulate = soft ? 8 : 1;
+  }
+  else if (strcmp(name, "sky") == 0) {
+    fs.ao.on = true;
+    fs.environmentShadows = true;
+    fs.accumulate = 8;
+  }
+  else {
+    fs.transparent = true;
+    fs.outputs.hdr = true;
+  }
+  if (program) {
+    useProgram(&w);
+  }
+  RenderCache cache(dev);
+  FrameOutputs out;
+  if (!checkOk(r.render(cache, w, fs, &out), name)) {
+    return false;
+  }
+  bool ok = true;
+  for (const auto &p : out.problems) {
+    printf("effect %s: %s\n", name, p.c_str());
+    ok = false;
+  }
+  char prefix[64];
+  snprintf(prefix, sizeof(prefix), "effect_%s%s", name, program ? "_program" : "");
+  ok = writeReadback(dir, prefix, "tone_mapped", out.toneMapped) && ok;
+  ok = writeReadback(dir, prefix, "display", out.display) && ok;
+  if (fs.outputs.hdr) {
+    ok = writeReadback(dir, prefix, "hdr", out.hdr) && ok;
+  }
+  const std::string png = (dir / (std::string(prefix) + "_display.png")).string();
+  return checkOk(output::writeDisplay(png.c_str(), out.display), prefix) && ok;
+}
+
 bool writeWorlds(const fs::path &dir, bool hardware)
 {
   gpu::Device dev;
@@ -131,18 +242,7 @@ bool writeWorlds(const fs::path &dir, bool hardware)
       fs.samples = (k & 2) ? 1 : 4;
       fs.outputs.depth = fs.outputs.normal = fs.outputs.id = fs.outputs.sunMap = true;
       if (k & 4) {
-        for (int o = 0; o < int(w.objects.size()); o++) {
-          RenderMaterial &m = w.objects[o].material;
-          RenderShader sh;
-          sh.source = kMixProgram;
-          for (float v : {m.baseColor[0], m.baseColor[1], m.baseColor[2], m.metallic, m.emission[0], m.emission[1],
-                          m.emission[2], m.roughness})
-          {
-            sh.values.append(v);
-          }
-          w.shaders.append(sh);
-          m.shader = o;
-        }
+        useProgram(&w);
       }
       RenderCache cache(dev);
       FrameOutputs out;
@@ -173,6 +273,9 @@ bool writeWorlds(const fs::path &dir, bool hardware)
       char png[64];
       snprintf(png, sizeof(png), "world%d_display.png", k);
       ok = checkOk(output::writeDisplay((dir / png).string().c_str(), out.display), png) && ok;
+    }
+    for (int e = 0; e < int(std::size(kEffects)) * 2; e++) {
+      ok = writeEffect(dir, r, dev, e / 2, (e & 1) != 0) && ok;
     }
   }
   return checkOk(dev.takeErrors(), "uncaptured errors") && ok;
@@ -246,6 +349,45 @@ bool sceneDocument(const fs::path &dir)
   const bool ok = loaded && renderInto(*h, s, dir, "scene");
   litestl::alloc::Delete(h);
   return ok;
+}
+
+/* tests/data/scene_materials_v1.coredcc, with the default settings and with the preset "studio". */
+bool materialsDocument(const fs::path &dir)
+{
+  const fs::path file = fs::path(FORGEDCC_TEST_DATA) / "scene_materials_v1.coredcc";
+  std::vector<uint8_t> bytes;
+  if (!readFile(file, &bytes)) {
+    printf("FAILED: reading %s\n", file.string().c_str());
+    return false;
+  }
+  Host *h = newEmptyDocument();
+  bool ok =
+      checkOk(coredcc::loadLibrary(h->context(), std::span<const uint8_t>(bytes.data(), bytes.size())).status(),
+              "loading scene_materials_v1") &&
+      checkOk(useFirstScene(*h), "its scene");
+  RenderSettings s;
+  s.width = 480;
+  s.height = 320;
+  ok = ok && renderInto(*h, s, dir, "materials");
+  ok = ok && checkOk(s.usePreset("studio"), "the preset") && renderInto(*h, s, dir, "materials_studio");
+  litestl::alloc::Delete(h);
+  return ok;
+}
+
+bool saveMaterials(const char *path)
+{
+  Host h;
+  if (!checkOk(materials_v1::makeScene(h), "the scene")) {
+    return false;
+  }
+  coredcc::Result<litestl::util::Vector<uint8_t>> bytes = coredcc::saveLibrary(*h.context().library());
+  if (!checkOk(bytes.status(), "saving") || !writeFile(path, bytes->data(), size_t(bytes->size()))) {
+    return false;
+  }
+  const std::string text = std::string("scene_materials_v1.coredcc: written by forgedcc_render_dump save-materials on "
+                                       "2026-12-21, before subsurface scattering (materials_v1.h says what it holds).\n\n") +
+                           materials_v1::describe(h).c_str();
+  return writeFile(std::string(path) + ".txt", text.data(), text.size());
 }
 
 bool networkDocument(const fs::path &dir)
@@ -476,6 +618,9 @@ int main(int argc, char **argv)
   if (strcmp(mode, "save-scene") == 0 && argc > 2) {
     return saveScene(argv[2]) ? 0 : 1;
   }
+  if (strcmp(mode, "save-materials") == 0 && argc > 2) {
+    return saveMaterials(argv[2]) ? 0 : 1;
+  }
   if (strcmp(mode, "groups") == 0 && argc > 2) {
     const bool hardware = argc > 3 && strcmp(argv[3], "hardware") == 0;
     return checkOk(gpu::loadLibraries(), "loading the GPU DLLs") && writeGroups(argv[2], hardware) ? 0 : 1;
@@ -489,7 +634,8 @@ int main(int argc, char **argv)
            "       forgedcc_render_dump compare <before> <after>\n"
            "       forgedcc_render_dump groups <png> [warp|hardware]\n"
            "       forgedcc_render_dump lights <png> [warp|hardware]\n"
-           "       forgedcc_render_dump save-scene <file>\n");
+           "       forgedcc_render_dump save-scene <file>\n"
+           "       forgedcc_render_dump save-materials <file>\n");
     return 1;
   }
   const fs::path dir = argv[2];
@@ -502,7 +648,7 @@ int main(int argc, char **argv)
   if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
     return 1;
   }
-  const bool ok = writeWorlds(dir, hardware) && sceneDocument(dir) && networkDocument(dir);
+  const bool ok = writeWorlds(dir, hardware) && sceneDocument(dir) && networkDocument(dir) && materialsDocument(dir);
   printf(ok && rtest::failures == 0 ? "written\n" : "FAILED\n");
   return ok && rtest::failures == 0 ? 0 : 1;
 }

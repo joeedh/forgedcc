@@ -36,6 +36,8 @@ void testShadowsOff();
 /** scene_lights_v1 and scene_lights_v2 (test_scene_lights.cc, stages 6a and 6b). */
 void testLightsV1();
 void testLightsV2();
+/** scene_materials_v1 (test_scene_lights.cc): materials and a network saved before subsurface scattering. */
+void testMaterialsV1();
 /** scene_area_* (test_scene_area.cc, stage 6b). */
 void testAreaUnits();
 void testAreaScale();

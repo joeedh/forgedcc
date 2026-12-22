@@ -69,12 +69,16 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
 ## Renderer: pictures and times
 Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a change to the renderer
 (`plans/2026-12-17-renderer-pipeline-implementation.md`, "Rules for every stage").
-- **`forgedcc_render_dump write <dir> [warp|hardware]`** writes the outputs of 8 render worlds and of two documents
-  drawn through `forgedcc::render` (58 files). Run it on the commit before the change and on the change, on both
-  adapters, then `forgedcc_render_dump compare <before> <after>`: it names every file that differs and exits 1.
-  Two runs on one machine give identical files.
-  - `tests/data/render_dump/<adapter>/` keeps the display pictures and `sha256.txt`, the hashes of all 58 files, from
-    the renderer before its pipeline (2026-12-17, this machine). `sha256sum -c` in a dump folder checks against it.
+- **`forgedcc_render_dump write <dir> [warp|hardware]`** writes 104 files: the outputs of 8 render worlds, of the same
+  scene with each later effect on (AO, lights with a size, soft shadows, shadows from the environment, transparency),
+  and of three documents drawn through `forgedcc::render`. Run it on the commit before the change and on the change,
+  on both adapters, then `forgedcc_render_dump compare <before> <after>`: it names every file that differs and exits 1.
+  Two runs on one machine give identical files. It takes about 50 s on WARP and 40 s on the RTX 5050.
+  - `tests/data/render_dump/<adapter>/` keeps the display pictures and `sha256.txt`, the hashes of the first 58 files,
+    from the renderer before its pipeline (2026-12-17, this machine). `sha256sum -c` in a dump folder checks against it.
+    On hardware `scene_display.png` has differed from it by 2 pixels since stage 6a.
+  - `sha256_before_scattering.txt` there: the hashes of all 104 files on 2026-12-21 (`9dafba8`), before subsurface
+    scattering.
 - **`forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--cut]`** times forgedcc::render on a grid
   of boxes. `--repeat` draws the unchanged frame N more times and prints the best and the median; `--cores` keeps the
   process on the first N cores. The rule: `100 warp 512 --cores 3 --repeat 15`, the old and new programs in turns,
