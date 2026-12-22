@@ -91,6 +91,11 @@ Scene traceable(const RenderWorld &w)
     }
     const RenderMesh &m = *w.findMesh(o.mesh);
     const Mat4d nm = normalMatrix(o.world);
+    ObjectBox box;
+    box.first = int(s.triangles.size());
+    box.count = int(m.triangleCount());
+    box.lo = double3(INFINITY, INFINITY, INFINITY);
+    box.hi = double3(-INFINITY, -INFINITY, -INFINITY);
     for (uint32_t t = 0; t < m.triangleCount(); t++) {
       auto world = [&](uint32_t v) {
         const float3 p = m.position(m.indices[int(t * 3 + v)]);
@@ -107,20 +112,59 @@ Scene traceable(const RenderWorld &w)
       if (m.faces.size() > 0) {
         wt.face = int(m.faces[int(m.indices[int(t * 3)])]);
       }
+      for (const double3 &v : {wt.a, wt.b, wt.c}) {
+        for (int k = 0; k < 3; k++) {
+          box.lo[k] = std::fmin(box.lo[k], v[k]);
+          box.hi[k] = std::fmax(box.hi[k], v[k]);
+          s.extent = std::fmax(s.extent, std::fabs(v[k]));
+        }
+      }
       s.triangles.append(wt);
+    }
+    if (box.count > 0) {
+      s.boxes.append(box);
     }
   }
   return s;
 }
 
+bool reaches(const Scene &s, const ObjectBox &box, const Ray &ray, double len)
+{
+  const double3 &o = ray.origin, &d = ray.direction;
+  const double pad =
+      1e-6 * std::fmax(s.extent, std::fmax(std::fabs(o[0]), std::fmax(std::fabs(o[1]), std::fabs(o[2]))));
+  double t0 = 0.0, t1 = len;
+  for (int k = 0; k < 3; k++) {
+    const double lo = box.lo[k] - pad, hi = box.hi[k] + pad;
+    if (d[k] == 0.0) {
+      if (o[k] < lo || o[k] > hi) {
+        return false;
+      }
+      continue;
+    }
+    const double a = (lo - o[k]) / d[k], b = (hi - o[k]) / d[k];
+    t0 = std::fmax(t0, std::fmin(a, b));
+    t1 = std::fmin(t1, std::fmax(a, b));
+    if (t0 > t1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 Hit trace(const Scene &s, const Ray &ray)
 {
   Hit h;
-  for (int i = 0; i < int(s.triangles.size()); i++) {
-    const double t = intersect(ray, s.triangles[i]);
-    if (t < h.t) {
-      h.t = t;
-      h.triangle = i;
+  for (const ObjectBox &box : s.boxes) {
+    if (!reaches(s, box, ray, INFINITY)) {
+      continue;
+    }
+    for (int i = box.first; i < box.first + box.count; i++) {
+      const double t = intersect(ray, s.triangles[i]);
+      if (t < h.t) {
+        h.t = t;
+        h.triangle = i;
+      }
     }
   }
   if (sphereDistance(ray, s.sphereCentre, s.sphereRadius) < h.t) {

@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 namespace rtest {
 
@@ -39,18 +40,50 @@ struct Tally {
   double lowest = 90.0;
 };
 
+void add(Tally *t, const Tally &h)
+{
+  t->lit += h.lit;
+  t->shadowed += h.shadowed;
+  t->wrong += h.wrong;
+  t->seams += h.seams;
+  t->ribBlocked += h.ribBlocked;
+  t->ribDark += h.ribDark;
+  t->bright += h.bright;
+  t->worst = std::fmax(t->worst, h.worst);
+  t->lowest = std::fmin(t->lowest, h.lowest);
+  for (int f = 0; f < 6; f++) {
+    t->faces[f][0] += h.faces[f][0];
+    t->faces[f][1] += h.faces[f][1];
+  }
+}
+
+/* The first wrong pixels a thread found, in its rows' order, to be printed in the picture's. */
+struct Wrongs {
+  struct Line {
+    uint32_t x, y;
+    char text[256];
+  };
+  Line lines[8];
+  int count = 0;
+};
+
 /* Whether something lies between @p from and @p light. */
 bool blocked(const Scene &s, const double3 &from, const double3 &light, int *by = nullptr)
 {
   const double3 d = light - from;
   const double len = std::sqrt(d.dot(d));
   const Ray ray{from, d / len};
-  for (int i = 0; i < int(s.triangles.size()); i++) {
-    if (intersect(ray, s.triangles[i]) < len * (1.0 - 1e-9)) {
-      if (by != nullptr) {
-        *by = s.triangles[i].object;
+  for (const ObjectBox &box : s.boxes) {
+    if (!reaches(s, box, ray, len)) {
+      continue;
+    }
+    for (int i = box.first; i < box.first + box.count; i++) {
+      if (intersect(ray, s.triangles[i]) < len * (1.0 - 1e-9)) {
+        if (by != nullptr) {
+          *by = s.triangles[i].object;
+        }
+        return true;
       }
-      return true;
     }
   }
   return false;
@@ -65,9 +98,14 @@ bool crosses(const Scene &s, const double3 &a, const double3 &b)
     return false;
   }
   const Ray there{a, d / len}, back{b, d / -len};
-  for (int i = 0; i < int(s.triangles.size()); i++) {
-    if (intersect(there, s.triangles[i]) < len || intersect(back, s.triangles[i]) < len) {
-      return true;
+  for (const ObjectBox &box : s.boxes) {
+    if (!reaches(s, box, there, len)) {
+      continue;
+    }
+    for (int i = box.first; i < box.first + box.count; i++) {
+      if (intersect(there, s.triangles[i]) < len || intersect(back, s.triangles[i]) < len) {
+        return true;
+      }
     }
   }
   return false;
@@ -79,11 +117,17 @@ bool onFace(const Scene &s, const WorldTriangle &face, const double3 &q, double 
   const Ray down{q + face.normal * lift, face.normal * -1.0};
   double nearest = INFINITY;
   int hit = -1;
-  for (int i = 0; i < int(s.triangles.size()); i++) {
-    const double t = intersect(down, s.triangles[i]);
-    if (t < nearest) {
-      nearest = t;
-      hit = i;
+  /* Only a hit nearer than 2 lifts counts, and every triangle nearer than that is in a box the ray reaches by then. */
+  for (const ObjectBox &box : s.boxes) {
+    if (!reaches(s, box, down, 2.0 * lift)) {
+      continue;
+    }
+    for (int i = box.first; i < box.first + box.count; i++) {
+      const double t = intersect(down, s.triangles[i]);
+      if (t < nearest) {
+        nearest = t;
+        hit = i;
+      }
     }
   }
   return hit >= 0 && nearest < 2.0 * lift && s.triangles[hit].object == face.object &&
@@ -164,78 +208,101 @@ void runOne(Renderer &r, const reference::Lut &lut, const Run &run, const char *
   const double3 light = w.lights.points[0].position;
   const Scene scene = traceable(w);
   const double3 eye = w.camera.world.point(double3(0, 0, 0));
-  Tally here;
-  for (uint32_t y = 1; y < kSize - 1; y += 3) {
-    for (uint32_t x = 1; x < kSize - 1; x += 3) {
-      const Ray ray = pixelRay(w.camera, kSize, kSize, x + 0.5, y + 0.5);
-      const Hit hit = trace(scene, ray);
-      if (hit.triangle < 0 || !interior(scene, w.camera, x, y, hit)) {
-        continue;
-      }
-      const WorldTriangle &tri = scene.triangles[hit.triangle];
-      const double3 p = ray.origin + ray.direction * hit.t;
-      const double3 toLight = light - p;
-      const double NoL = tri.normal.dot(toLight) / std::sqrt(toLight.dot(toLight));
-      if (NoL <= 0.0) {
-        continue;
-      }
-      const double texel = cube.texelWorld(p, run.size);
-      const double lift = 1e-3 * texel;
-      const RenderObject &o = w.objects[tri.object];
-      const double3 unshadowed = reference::shade(w.lights, lut, o.material, p, tri.normal, eye, 0.0);
-      const double gpu = halfAt(out.toneMapped, x, y, 0);
-      const double visibility = gpu / (1.0 - gpu) / run.exposure / unshadowed[0];
-      /* Near the light, Reinhard is too close to 1 for its inverse to tell 1 from 0.8 in half floats. */
-      if (reference::reinhard(unshadowed, run.exposure)[0] > 0.95) {
-        here.bright++;
-        continue;
-      }
+  /* Two threads judge every other row each. A tally's sums and extremes don't depend on the order. */
+  auto judgeRows = [&](uint32_t part, Tally &here, Wrongs &wrongs) {
+    for (uint32_t y = 1 + 3 * part; y < kSize - 1; y += 6) {
+      for (uint32_t x = 1; x < kSize - 1; x += 3) {
+        const Ray ray = pixelRay(w.camera, kSize, kSize, x + 0.5, y + 0.5);
+        const Hit hit = trace(scene, ray);
+        if (hit.triangle < 0 || !interior(scene, w.camera, x, y, hit)) {
+          continue;
+        }
+        const WorldTriangle &tri = scene.triangles[hit.triangle];
+        const double3 p = ray.origin + ray.direction * hit.t;
+        const double3 toLight = light - p;
+        const double NoL = tri.normal.dot(toLight) / std::sqrt(toLight.dot(toLight));
+        if (NoL <= 0.0) {
+          continue;
+        }
+        const double texel = cube.texelWorld(p, run.size);
+        const double lift = 1e-3 * texel;
+        const RenderObject &o = w.objects[tri.object];
+        const double3 unshadowed = reference::shade(w.lights, lut, o.material, p, tri.normal, eye, 0.0);
+        const double gpu = halfAt(out.toneMapped, x, y, 0);
+        const double visibility = gpu / (1.0 - gpu) / run.exposure / unshadowed[0];
+        /* Near the light, Reinhard is too close to 1 for its inverse to tell 1 from 0.8 in half floats. */
+        if (reference::reinhard(unshadowed, run.exposure)[0] > 0.95) {
+          here.bright++;
+          continue;
+        }
 
-      if (run.rib >= 0) {
-        int by = -1;
-        if (blocked(scene, p + tri.normal * lift, light, &by) && by == run.rib) {
-          here.ribBlocked++;
-          here.ribDark += visibility < 0.5;
+        if (run.rib >= 0) {
+          int by = -1;
+          if (blocked(scene, p + tri.normal * lift, light, &by) && by == run.rib) {
+            here.ribBlocked++;
+            here.ribDark += visibility < 0.5;
+          }
         }
-      }
-      /* t1 along the light's direction on the surface, t2 across it. */
-      const double3 along = toLight - tri.normal * tri.normal.dot(toLight);
-      const double3 t1 = along.dot(along) > 1e-12 * toLight.dot(toLight)
-                             ? along / std::sqrt(along.dot(along))
-                             : (tri.b - tri.a) / std::sqrt((tri.b - tri.a).dot(tri.b - tri.a));
-      const double3 t2 = tri.normal.cross(t1);
-      const double reachAlong = kDeepTexels * texel / NoL, reachAcross = kDeepTexels * texel;
-      int closed = 0, open = 0;
-      bool onTheFace = true;
-      for (int j = -6; j <= 6 && onTheFace; j++) {
-        for (int i = -6; i <= 6 && onTheFace; i++) {
-          const double3 q = p + t1 * (reachAlong * i / 6.0) + t2 * (reachAcross * j / 6.0);
-          onTheFace = onFace(scene, tri, q, lift) && !crosses(scene, p + tri.normal * lift, q + tri.normal * lift);
-          (blocked(scene, q + tri.normal * lift, light) ? closed : open)++;
+        /* t1 along the light's direction on the surface, t2 across it. */
+        const double3 along = toLight - tri.normal * tri.normal.dot(toLight);
+        const double3 t1 = along.dot(along) > 1e-12 * toLight.dot(toLight)
+                               ? along / std::sqrt(along.dot(along))
+                               : (tri.b - tri.a) / std::sqrt((tri.b - tri.a).dot(tri.b - tri.a));
+        const double3 t2 = tri.normal.cross(t1);
+        const double reachAlong = kDeepTexels * texel / NoL, reachAcross = kDeepTexels * texel;
+        /* A grid that leaves the face, or whose points disagree, isn't judged: stop as soon as it does. */
+        int closed = 0, open = 0;
+        bool onTheFace = true;
+        for (int j = -6; j <= 6 && onTheFace && !(closed > 0 && open > 0); j++) {
+          for (int i = -6; i <= 6 && onTheFace && !(closed > 0 && open > 0); i++) {
+            const double3 q = p + t1 * (reachAlong * i / 6.0) + t2 * (reachAcross * j / 6.0);
+            onTheFace = onFace(scene, tri, q, lift) && !crosses(scene, p + tri.normal * lift, q + tri.normal * lift);
+            (blocked(scene, q + tri.normal * lift, light) ? closed : open)++;
+          }
         }
-      }
-      if (!onTheFace || (closed > 0 && open > 0)) {
-        continue;
-      }
-      const double expected = open > 0 ? 1.0 : 0.0;
-      const double e = std::fabs(visibility - expected);
-      bool seam = false;
-      const int face = faceOf(cube.toCube(p - light), &seam);
-      (expected == 1.0 ? here.lit : here.shadowed)++;
-      here.faces[face][expected == 1.0 ? 0 : 1]++;
-      here.seams += seam;
-      here.lowest = std::fmin(here.lowest, std::asin(NoL) * 180.0 / 3.141592653589793);
-      here.worst = std::fmax(here.worst, e);
-      if (e > kWrong) {
-        if (here.wrong < 8) {
-          printf("  %s: pixel (%u, %u) at (%.6g, %.6g, %.6g), object %u, %.2f° above it, face %d: visibility %.3f, "
-                 "expected %.0f\n",
-                 label, x, y, p[0], p[1], p[2], o.id, std::asin(NoL) * 180.0 / 3.141592653589793, face, visibility,
-                 expected);
+        if (!onTheFace || (closed > 0 && open > 0)) {
+          continue;
         }
-        here.wrong++;
+        const double expected = open > 0 ? 1.0 : 0.0;
+        const double e = std::fabs(visibility - expected);
+        bool seam = false;
+        const int face = faceOf(cube.toCube(p - light), &seam);
+        (expected == 1.0 ? here.lit : here.shadowed)++;
+        here.faces[face][expected == 1.0 ? 0 : 1]++;
+        here.seams += seam;
+        here.lowest = std::fmin(here.lowest, std::asin(NoL) * 180.0 / 3.141592653589793);
+        here.worst = std::fmax(here.worst, e);
+        if (e > kWrong) {
+          if (wrongs.count < 8) {
+            Wrongs::Line &line = wrongs.lines[wrongs.count++];
+            line.x = x;
+            line.y = y;
+            snprintf(line.text, sizeof(line.text),
+                     "  %s: pixel (%u, %u) at (%.6g, %.6g, %.6g), object %u, %.2f° above it, face %d: "
+                     "visibility %.3f, expected %.0f\n",
+                     label, x, y, p[0], p[1], p[2], o.id, std::asin(NoL) * 180.0 / 3.141592653589793, face,
+                     visibility, expected);
+          }
+          here.wrong++;
+        }
       }
     }
+  };
+  Tally parts[2];
+  Wrongs wrongs[2];
+  std::thread second([&] { judgeRows(1, parts[1], wrongs[1]); });
+  judgeRows(0, parts[0], wrongs[0]);
+  second.join();
+  Tally here;
+  add(&here, parts[0]);
+  add(&here, parts[1]);
+  /* The first 8 in the picture's order are among each thread's first 8. */
+  const Wrongs &w0 = wrongs[0], &w1 = wrongs[1];
+  for (int k = 0, a = 0, b = 0; k < 8 && (a < w0.count || b < w1.count); k++) {
+    const bool first = b == w1.count || (a < w0.count && (w0.lines[a].y != w1.lines[b].y
+                                                              ? w0.lines[a].y < w1.lines[b].y
+                                                              : w0.lines[a].x < w1.lines[b].x));
+    fputs(first ? w0.lines[a++].text : w1.lines[b++].text, stdout);
   }
   printf("%s: %s cube, k %.4g, %u² faces: deep in light %d, in shadow %d, on seams %d, wrong %d, worst %.3f, "
          "lowest %.2f°, too bright to judge %d",
@@ -245,18 +312,7 @@ void runOne(Renderer &r, const reference::Lut &lut, const Run &run, const char *
     printf("; the rib's shadow: %d of %d pixels dark", here.ribDark, here.ribBlocked);
   }
   printf("\n");
-  t->lit += here.lit;
-  t->shadowed += here.shadowed;
-  t->wrong += here.wrong;
-  t->seams += here.seams;
-  t->ribBlocked += here.ribBlocked;
-  t->ribDark += here.ribDark;
-  t->worst = std::fmax(t->worst, here.worst);
-  t->lowest = std::fmin(t->lowest, here.lowest);
-  for (int f = 0; f < 6; f++) {
-    t->faces[f][0] += here.faces[f][0];
-    t->faces[f][1] += here.faces[f][1];
-  }
+  add(t, here);
 }
 
 /* ---- The 20 mm part: a plate with a 0.3 mm rib 2 mm tall and a 0.5 mm step, in units of @p unit metres. ---- */

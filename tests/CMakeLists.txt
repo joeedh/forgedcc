@@ -363,8 +363,9 @@ if(FORGEDCC_GPU)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
     set_tests_properties(render_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
-  # The cube cases check pixels against rays in C++, every triangle a ray: 37-58 s here with clang, over 180 s
-  # on CI's MSVC runner, where both adapters are WARP.
+  # The cube cases check pixels against rays in C++, on two threads, skipping objects a ray can't reach: 8-22 s
+  # here with clang, four at once (2026-12-22). Before that, over 180 s on CI's MSVC runner, where both adapters
+  # are WARP; 600 s until CI has times for the new code (docs/plans/2026-12-22-cube-shadow-speed.md).
   foreach(_case cube_faces cube_small cube_far cube_graze cube_above cube_room)
     set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES TIMEOUT 600)
   endforeach()
