@@ -49,11 +49,13 @@ These come from the approved design and aren't reopened here.
 
 - **The profile** is Burley's, `R(r) = (e^(−r/d) + e^(−r/3d)) / (8π d r)`, whose integral over the plane is 1 and whose
   mean radius is 2.5 d.
-- **From the members to `d`:** `subsurfaceRadius × subsurfaceScale` is the mean free path `ℓ` for each channel, and
-  `d = ℓ / s(A)`, with `A` the channel's base color and `s(A) = 1.9 − A + 3.5 (A − 0.8)²` (Christensen and Burley's fit
-  for this use). Taking `ℓ` as `d` directly, as draft 1 did, made the defaults blur skin over about 8 cm.
-  - Whether this matches Blender's look is measured in B17, against Cycles' render of the same material. If it doesn't,
-    the factor changes there, before stage 2.
+- **From the members to `d`:** `subsurfaceRadius × subsurfaceScale` is `ℓ` for each channel, and **`d = ℓ / 4π`**,
+  whatever the base color (B17, 2026-12-21).
+  - Draft 2 had `d = ℓ / s(A)`, with `s(A) = 1.9 − A + 3.5 (A − 0.8)²` (Christensen and Burley's fit). Against Cycles'
+    Christensen-Burley that blurred about 12 times too wide, and no single factor fixed it, since Cycles' width doesn't
+    change with the base color. `ℓ / 4π` matches Cycles within 0.4% of the edge's light in every channel, for a
+    skin color and for white. Draft 1's `d = ℓ` was about 13 times too wide.
+  - With Blender's defaults, `d` is 4.0, 0.80 and 0.40 mm for red, green and blue.
 - **`d` is at least 1 µm a channel,** so a radius of 0 in one channel gives no NaN. A channel whose `d` is under half a
   pixel isn't blurred.
 - **Lengths are stored in metres,** as a light's radius is (`kits/renderkit/src/light.cc`), and shown in the scene's
@@ -221,6 +223,50 @@ Experiments, each with what it decides. B1 to B11 were the pipeline's.
 | B14 | A plane seen at 15°, 45° and 80° from its normal, evenly lit: the tangent-plane disc against a screen-space disc | that the tangent plane is needed, and that normalizing keeps the plane's light within 1% |
 | B15 | Additive blending into `radiance` (`rgba16float`) on WARP | the output path. Fallback: `scatter_blur` writes a new target that the next pass reads in place of `radiance` |
 | B16 | Both color modes on a checker texture and a textured face-like shape, pushed to the artifact viewer | the default of `colorAfter`, picked from the pictures |
+
+### Outcomes (2026-12-21)
+B12 to B15 ran on a prototype of the blur, `tests/render/experiment_scatter.cc` (`forgedcc_experiment_scatter`, run by
+hand), on planes made on the CPU, without the renderer. B17 ran in Blender 5.3. B16 and B18 are still to run.
+- **B17, the mapping:** `d = ℓ / 4π`, with no base color term (above).
+  - Setup: a slab with a shadow edge from a sun of angle 0, Cycles on the CPU, 1024 samples, Christensen-Burley,
+    Blender's defaults, base colors (0.8, 0.5, 0.4) and (0.9, 0.9, 0.9).
+  - Fitted `d / ℓ` is 0.0789 ± 0.0002 in all six cases; 1/4π is 0.0796. The edge's largest error is 0.4% of the lit
+    level with `ℓ / 4π`, and 23 to 30% with draft 2's mapping.
+  - Pictures: `b17-edge-profiles` and `b17-render-*` in the artifact viewer. Scripts are not kept in the repository.
+  - **The defaults stay Blender's** (the owner's third answer): with this mapping they look like Blender's.
+- **B13, taps and accuracy:** the edge on a plane facing the camera, red `d` 30 pixels (a close-up), against the step's
+  exact response. Profile error is the rows' mean against the reference; noise is the pixels' RMS error.
+
+  | Taps | One frame: profile error, % (r, g, b) | One frame: noise, % | 64 samples: profile error, % | 64 samples: noise, % |
+  |---|---|---|---|---|
+  | 12 | 3.2, 1.8, 3.1 | 15, 8, 8 | 0.5, 0.4, 0.8 | 0.8, 0.7, 0.9 |
+  | 24 | 1.6, 0.8, 0.9 | 9, 6, 4 | 0.2, 0.2, 0.4 | 0.5, 0.4, 0.4 |
+  | 36 | 1.3, 0.5, 0.4 | 6, 3, 4 | 0.1, 0.1, 0.2 | 0.3, 0.2, 0.3 |
+  | 63 | 0.6, 0.2, 0.4 | 3, 2, 2 | 0.1, 0.1, 0.1 | 0.2, 0.1, 0.2 |
+
+  - The target (under 2% with 64 samples) holds from 12 taps.
+  - An image 256 pixels wide showed red 2.3% off at any tap count: red's taps fell off its sides, which normalizing
+    turns into a bias. The same happens near the picture's edges in the renderer, and is accepted.
+- **B14, the tangent plane:** needed. With 36 taps and 64 samples, the edge's error on the tangent plane is at most
+  0.25% at 15°, 45° and 80°. With a disc on the screen it is 0.6%, 4.9% and 23%. An evenly lit plane changes by 0.05%.
+- **B15, blending:** additive blending into `rgba16float`, with alpha masked out, gave the base plus the blur exactly,
+  with alpha unchanged, on WARP and on the RTX 5050. No fallback is needed.
+- **B12, the blur's cost:** a full screen of scattering surface. "Close-up" is red `d` 30 pixels, "head" is 8 pixels
+  (0.5 mm a pixel). Times are the best of 5 rounds of 10 passes, on a quiet machine.
+
+  | | 12 taps | 24 taps | 36 taps | 63 taps | Nothing scatters |
+  |---|---|---|---|---|---|
+  | RTX 5050, 1024², close-up | 0.97 ms | 1.84 ms | 2.78 ms | 4.82 ms | 0.04 ms |
+  | RTX 5050, 1024², head | 0.53 ms | 1.30 ms | 1.97 ms | 2.75 ms | |
+  | WARP, 512², close-up | 40 ms | 78 ms | 113 ms | 192 ms | 1.4 ms |
+  | WARP, 512², head | 38 ms | 72 ms | 107 ms | 183 ms | |
+  | WARP, 256² (the half-size fallback), close-up | 14 ms | 26 ms | | | 0.8 ms |
+
+  - The cost grows with the taps, about 3 ms a tap on WARP at 512², and hardly with the width.
+  - On the RTX 5050, 12 to 24 taps fit the 2 ms limit before pass 1, which is not yet measured.
+  - On WARP even 12 taps take twice the 20 ms limit. The half-size blur (14 ms) fits before pass 1 and the upsampling.
+  - **`discard` is slow on WARP:** a pass whose pixels all discarded at once took 38 ms, as if each ran on through the
+    loop. Returning 0 instead (the blend adds nothing) took 1.4 ms. `scatter_blur` returns rather than discards.
 
 ## Testing
 On WARP and the hardware adapter, as every render test.
