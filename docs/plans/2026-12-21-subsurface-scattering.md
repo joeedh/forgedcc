@@ -190,6 +190,16 @@ Each stage is its own PR, with its tests and an outcome in this plan.
 0. **Before stage 1:** save a material and a network from today's build as test files, and extend the dump's before
    and after hashes to AO, lights with a size, soft shadows, shadows from the environment and transparency. Stage 1
    rewrites exactly those paths, which the dump doesn't cover today.
+   - **Done (2026-12-21, branch `scatter-stage0`).** `forgedcc_render_dump save-materials` wrote
+     `tests/data/scene_materials_v1.coredcc` (`tests/render/materials_v1.h`): a material with every member set,
+     emission included, and one whose network mixes two Principled nodes by a Value node, one fed by an RGB node.
+     `scene_materials_v1` draws it against the same scene made by commands, with the default settings and with
+     "studio", on both adapters.
+   - The dump writes 104 files, 62 before: each effect with the fixed material and with the program, and the
+     materials document with both settings. `tests/data/render_dump/<adapter>/sha256_before_scattering.txt` holds
+     their hashes. Two runs on each adapter gave the same bytes, and the 58 files of `sha256.txt` still match (on
+     hardware all but `scene_display.png`, as since stage 6a).
+   - Stage 1 compares against those 104 files, not 62.
 1. **Materials, nodes and the split, without the passes.** The members and inputs, saved files, `Surface` and `Lit`,
    `Shading`, the compiler's version, the fixed material's rows, and the main pass leaving out the share when
    `view.scatter.x` is 1 (never yet). All 62 dump files byte for byte the same, and the script suites' pictures too.
