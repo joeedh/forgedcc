@@ -21,7 +21,8 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [S4: what of sculptcore's `gpu/` to keep](plans/2026-12-01-s4-sculptcore-gpu.md): ideas kept, code dropped; webgpu.h is the interface, Dawn natively, a recording layer for the page later.
 - [C2: the offscreen PBR renderer](plans/2026-12-01-c2-offscreen-pbr.md): a render world, an extractor and a renderer on webgpu.h; PBR with a shadowed sun and IBL; depth, normal and id outputs; `forgedcc::render` from scripts.
 - [C4: shading networks](plans/2026-12-13-c4-shading-networks.md): coredcc graphs of kind `render.shader` in the kit `render`, compiled to Slang by forgedcc; values without recompiling.
-- [Subsurface scattering](plans/2026-12-21-subsurface-scattering.md): the implementation plan for the pipeline's item 9, draft 2, pressure-tested; the owner answered its questions.
+- [Subsurface scattering](plans/2026-12-21-subsurface-scattering.md): the implementation plan for the pipeline's item 9, draft 2, pressure-tested; the owner answered its questions; done (stages 0 to 3, 2026-12-22).
+- [Open items after scattering](plans/2026-12-22-open-items.md): eight items set aside, handed to forge-planner to distribute (2026-12-22).
 - [The renderer's pipeline](plans/2026-12-17-renderer-pipeline.md): the approved high-level design: a configurable list of passes, AO, cavity, sharpening, scattering, point and area light shadows, accumulated frames.
 - [Building the renderer's pipeline](plans/2026-12-17-renderer-pipeline-implementation.md): the implementation plan for that design: experiments with numbers, the stages as pull requests, GPU layouts, settings, tests.
 - [The cut view](plans/2026-12-19-cut-view.md): a plane cuts the scene for one render; solids show filled cut faces, with areas and overlaps. Built.
