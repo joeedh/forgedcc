@@ -136,11 +136,12 @@ public:
     Bundle bundles[kPassKinds];
   };
 
-  /** A caster in a group: its RenderObject::id, its slot and its mesh. */
+  /** A caster in a group: its RenderObject::id, its slot, its mesh and its world bounds (not in the signature). */
   struct CastItem {
     uint32_t id = 0;
     uint32_t slot = 0;
     uint64_t mesh = 0;
+    Bounds3d bounds;
   };
 
   /** Up to kCastGroupSize casters, drawn by one bundle a map kind. */

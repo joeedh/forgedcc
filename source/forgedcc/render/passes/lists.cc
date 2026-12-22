@@ -168,6 +168,7 @@ void Renderer::drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKin
   const int pipeline = kind == CastKind::Sun ? sunCastPipeline_ : cubeCastPipeline_;
   /* The cast layout's groups are the cache's and the renderer's own, made once: only the pipeline keys a bundle. */
   const uint64_t key = bundleKey(0, pipeline);
+  bool direct = false;
   for (RenderCache::CastGroup &g : cache.castGroups()) {
     if (!boundsInView(cull, g.bounds)) {
       continue;
@@ -182,9 +183,37 @@ void Renderer::drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKin
       b.key = key;
       out->counts.bundlesEncoded++;
     }
-    bundles.append(b.bundle);
-    out->counts.castersDrawn += uint32_t(g.items.size());
+    /* A cube face that sees only some of a group draws those members itself, as the bundle would. The bundle is
+     * encoded all the same, so what is encoded doesn't depend on the faces. */
+    bool whole = true;
+    if (kind == CastKind::Cube && g.items.size() > 1) {
+      for (const RenderCache::CastItem &item : g.items) {
+        whole = whole && boundsInView(cull, item.bounds);
+      }
+    }
+    if (whole) {
+      bundles.append(b.bundle);
+      out->counts.castersDrawn += uint32_t(g.items.size());
+      continue;
+    }
+    if (!direct) {
+      wgpuRenderPassEncoderSetPipeline(pass, pipelines_.render(pipeline));
+      wgpuRenderPassEncoderSetBindGroup(pass, 0, cubeCastGroup_, 0, nullptr);
+      wgpuRenderPassEncoderSetBindGroup(pass, 1, cache.objectGroup(), 0, nullptr);
+      direct = true;
+    }
+    for (const RenderCache::CastItem &item : g.items) {
+      if (!boundsInView(cull, item.bounds)) {
+        continue;
+      }
+      const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
+      wgpuRenderPassEncoderSetVertexBuffer(pass, 0, m->positions, 0, WGPU_WHOLE_SIZE);
+      wgpuRenderPassEncoderSetIndexBuffer(pass, m->indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+      wgpuRenderPassEncoderDrawIndexed(pass, m->indexCount, 1, 0, 0, item.slot);
+      out->counts.castersDrawn++;
+    }
   }
+  /* After the direct draws: executing bundles resets the pass's state. */
   if (bundles.size() > 0) {
     wgpuRenderPassEncoderExecuteBundles(pass, bundles.size(), bundles.data());
   }

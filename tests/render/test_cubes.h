@@ -13,4 +13,8 @@ constexpr const char *kCubeCases = "cube_faces|cube_small|cube_far|cube_graze|cu
 /** Runs case @p which; false if it isn't one of these. */
 bool runCubeCase(const char *which, forgedcc::render::Renderer &r);
 
+/** What the cube faces draw (test_cube_draws.cc). */
+constexpr const char *kCubeDrawsCases = "cube_draws";
+bool runCubeDrawsCase(const char *which, forgedcc::render::Renderer &r);
+
 } // namespace rtest
