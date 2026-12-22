@@ -19,14 +19,17 @@ uint64_t bundleKey(uint64_t viewGeneration, int pipeline)
 WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::DrawList &list, PassKind kind,
                                         int pipeline)
 {
-  static const char *const kLabels[kPassKinds] = {"prepass list", "main list", "main list, 4 samples", "back-face list",
-                                                  "prepass list with faces", "main list, soft shadows"};
+  static const char *const kLabels[kPassKinds] = {"prepass list",           "main list",
+                                                  "main list, 4 samples",   "back-face list",
+                                                  "prepass list with faces", "main list, soft shadows",
+                                                  "scatter_light list",     "scatter_light list, 4 samples"};
   const WGPUTextureFormat prepassFormats[4] = {kLinearDepthFormat, kHdrFormat, kIdFormat, kFaceFormat};
   const WGPUTextureFormat separateFormats[4] = {kHdrFormat, kHdrFormat, kHdrFormat, kHdrFormat};
+  const bool scatter = kind == PassKind::Scatter || kind == PassKind::ScatterMsaa;
   WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
   d.label = {kLabels[int(kind)], WGPU_STRLEN};
   d.depthStencilFormat = kDepthFormat;
-  d.sampleCount = kind == PassKind::MainMsaa ? 4 : 1;
+  d.sampleCount = kind == PassKind::MainMsaa || kind == PassKind::ScatterMsaa ? 4 : 1;
   if (kind == PassKind::Prepass || kind == PassKind::PrepassFaces) {
     d.colorFormatCount = kind == PassKind::Prepass ? 3 : 4;
     d.colorFormats = prepassFormats;
@@ -40,6 +43,12 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
     d.colorFormatCount = 4;
     d.colorFormats = separateFormats;
   }
+  else if (scatter) {
+    /* Its light, its distances, and with the base color after the blur its color (passes/scatter.cc). */
+    d.colorFormatCount = scatterTint_ ? 3 : 2;
+    d.colorFormats = separateFormats;
+    d.depthReadOnly = true;
+  }
   else {
     d.colorFormatCount = 1;
     d.colorFormats = &kHdrFormat;
@@ -52,13 +61,16 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
   wgpuRenderBundleEncoderSetBindGroup(enc, 3, list.imageGroup != nullptr ? list.imageGroup : images_.standIn(), 0,
                                       nullptr);
   for (const RenderCache::DrawItem &item : list.items) {
+    if (scatter && !item.scatters) {
+      continue;
+    }
     const RenderCache::MeshBuffers *m = cache.mesh(item.mesh);
     wgpuRenderBundleEncoderSetVertexBuffer(enc, 0, m->positions, 0, WGPU_WHOLE_SIZE);
     wgpuRenderBundleEncoderSetVertexBuffer(enc, 1, m->normals, 0, WGPU_WHOLE_SIZE);
     if (kind == PassKind::PrepassFaces) {
       wgpuRenderBundleEncoderSetVertexBuffer(enc, 2, m->faces, 0, WGPU_WHOLE_SIZE);
     }
-    if (kind == PassKind::Main || kind == PassKind::MainMsaa || kind == PassKind::MainSeparate) {
+    if (kind == PassKind::Main || kind == PassKind::MainMsaa || kind == PassKind::MainSeparate || scatter) {
       for (int k = 0; k < int(list.uvSets.size()); k++) {
         wgpuRenderBundleEncoderSetVertexBuffer(enc, uint32_t(2 + k), m->uvSet(list.uvSets[k]), 0, WGPU_WHOLE_SIZE);
       }
@@ -79,18 +91,28 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
 {
   Vector<WGPURenderBundle> bundles;
   uint32_t drawn = 0;
+  const bool scatter = kind == PassKind::Scatter || kind == PassKind::ScatterMsaa;
   for (RenderCache::DrawList &l : cache.lists()) {
-    if (!boundsInView(cull, l.bounds)) {
+    int pipeline = -1;
+    if (scatter) {
+      /* Only the list's objects that scatter, and none when its program draws as the fixed material. */
+      pipeline = l.scattering > 0 && boundsInView(cull, l.scatterBounds) ? scatterPipelineFor(l.program, kind) : -1;
+      if (pipeline < 0) {
+        continue;
+      }
+    }
+    else if (!boundsInView(cull, l.bounds)) {
       if (kind == PassKind::Main || kind == PassKind::MainMsaa || kind == PassKind::MainSeparate) {
         out->counts.listsCulled++;
       }
       continue;
     }
-    int pipeline;
     switch (kind) {
       case PassKind::Prepass: pipeline = prepassPipeline_; break;
       case PassKind::PrepassFaces: pipeline = prepassFacesPipeline_; break;
       case PassKind::BackFaces: pipeline = backFacePipeline_; break;
+      case PassKind::Scatter:
+      case PassKind::ScatterMsaa: break;
       default: pipeline = mainPipelineFor(l.program, kind); break;
     }
     const uint64_t key = bundleKey(viewGeneration_, pipeline);
@@ -105,7 +127,7 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
       out->counts.bundlesEncoded++;
     }
     bundles.append(b.bundle);
-    drawn += uint32_t(l.items.size());
+    drawn += scatter ? l.scattering : uint32_t(l.items.size());
   }
   if (bundles.size() > 0) {
     wgpuRenderPassEncoderExecuteBundles(pass, bundles.size(), bundles.data());

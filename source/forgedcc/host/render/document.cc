@@ -514,6 +514,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   r.programsPending = int32_t(c.programsPending);
   r.programsFailed = int32_t(c.programsFailed);
   r.programsCompiled = int32_t(c.programsCompiled);
+  r.scatterObjects = int32_t(c.scatterObjects);
   r.compileMs = c.compileMilliseconds;
   r.aoRadius = double(out.aoRadius);
   r.meshesBuilt = int32_t(ec.meshesBuilt);
@@ -594,6 +595,7 @@ void addRenderBindings(litestl::binding::BindingManager *mgr)
   mgr->add(litestl::binding::Bind<RenderOutlineSettings>());
   mgr->add(litestl::binding::Bind<RenderCavitySettings>());
   mgr->add(litestl::binding::Bind<RenderSharpenSettings>());
+  mgr->add(litestl::binding::Bind<RenderScatterSettings>());
   mgr->add(litestl::binding::Bind<RenderCutSettings>());
   mgr->add(litestl::binding::Bind<RenderSettings>());
   mgr->add(litestl::binding::Bind<RenderResult>());

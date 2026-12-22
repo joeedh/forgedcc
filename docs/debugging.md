@@ -299,3 +299,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   in letters, `UV_A` on (`programs.cc`, `withEntryPoints`).
 - **How to spot it next time:** `network_nodes_uv` reads up to four sets at once and compares each. A test with one set, or
   with two equal ones, passes with the second fault.
+
+### An accumulated frame's scattering is a few percent short near shadow edges, and more samples don't fix it
+- **Symptom:** the light that scattering carries across a shadow's edge is a smooth 5 to 8% too low in a 16-sample frame,
+  though each single frame matches Burley's profile within 1.5%. It looks like a bias, not noise.
+- **Cause:** every pixel of a sample used the same offset of the radii's strata. The frame then integrated the profile's
+  tail, which carries the light farthest, with one point a sample, and that quadrature error is the same in every pixel.
+  Averaging 16 single frames drawn at samples 0 to 15 gave the same shortfall, which ruled out the tap count.
+- **Fix:** in an accumulated frame each pixel shifts the sample's offset by a hash of its own (`scatter.slang`,
+  `view.scatterPixel.w`). The error becomes per-pixel noise that falls with the samples.
+- **How to spot it next time:** `render_scatter_edge`'s "16 samples" line prints the column 8 pixels into the shade
+  against the reference. A smooth gap there that a single frame doesn't show is a shared sequence, not too few taps.

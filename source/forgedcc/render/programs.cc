@@ -28,9 +28,13 @@ constexpr uint64_t kUnusedRenders = 8;
 /* The program version's specialization constant (mesh_interface.slang) as Slang writes it in WGSL. */
 const char *const kVersionOverride = "@id(0) override kProgramVersion_0";
 
+/* The pass scatter_light's entry points: plain, separate (soft shadows), and the same with the base color's target. */
+const char *const kScatterEntries[4] = {"scatterFragment", "scatterSeparateFragment", "scatterTintFragment",
+                                        "scatterTintSeparateFragment"};
+
 /* What every program's text gets before it is compiled: its entry points, which call its litAt. One that reads UV sets
  * has its own vertex shader too, with a buffer a set, and copies the fragment's UVs into the text's `uv0` and on. */
-string withEntryPoints(const string &source, uint32_t uvSets)
+string withEntryPoints(const string &source, uint32_t uvSets, bool scatters)
 {
   char line[96];
   string text = source + "\n// The entry points, appended by the renderer (render/programs.cc).\n";
@@ -70,9 +74,18 @@ string withEntryPoints(const string &source, uint32_t uvSets)
     text += in + "};\n" + out + "};\n" + vertex + "    return r;\n}\n";
   }
   text += string("[shader(\"fragment\")]\nfloat4 mainFragment(") + input + " i) : SV_Target\n{\n" + copies +
-          "    return oneTarget(litAt(f, shadingOf(kProgramVersion, false)));\n}\n";
+          "    return oneTarget(litAt(f, shadingOf(kProgramVersion, false, false)));\n}\n";
   text += string("[shader(\"fragment\")]\nSeparateOut separateFragment(") + input + " i)\n{\n" + copies +
-          "    return fourTargets(litAt(f, shadingOf(kSized, true)));\n}\n";
+          "    return fourTargets(litAt(f, shadingOf(kSized, true, false)));\n}\n";
+  /* The pass scatter_light's, only in a program that scatters, as mesh.slang has them. */
+  if (scatters) {
+    for (int k = 0; k < 4; k++) {
+      const bool tint = k >= 2, separate = k % 2 == 1;
+      text += string("[shader(\"fragment\")]\n") + (tint ? "ScatterTintOut " : "ScatterOut ") + kScatterEntries[k] +
+              "(" + input + " i)\n{\n" + copies + "    return " + (tint ? "scatterTintTargets" : "scatterTargets") +
+              "(f, litAt(f, shadingOf(" + (separate ? "kSized, true" : "kProgramVersion, false") + ", true)));\n}\n";
+    }
+  }
   return text;
 }
 
@@ -120,6 +133,7 @@ void Renderer::programIds(const RenderWorld &world, bool picture, Vector<uint32_
       made.hash = hash;
       made.source = shader.source;
       made.uvSets = uint32_t(shader.uvSets.size());
+      made.scatters = shader.scatters;
       programs_.append(made);
       p = &programs_.last();
     }
@@ -158,9 +172,12 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
       char name[32];
       snprintf(name, sizeof(name), "material_%u", modulesMade_++);
       sessionModules_++;
-      const string text = withEntryPoints(shader.source, p->uvSets);
+      const string text = withEntryPoints(shader.source, p->uvSets, p->scatters);
       string wgsl;
       Vector<const char *> entryPoints({"mainFragment", "separateFragment"});
+      for (int k = 0; k < 4 && p->scatters; k++) {
+        entryPoints.append(kScatterEntries[k]);
+      }
       if (p->uvSets > 0) {
         entryPoints.append("uvVertex");
       }
@@ -192,6 +209,9 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
       out->counts.programsCompiled++;
     }
     pipelineFor(key);
+    if (p->scatters) {
+      requestScatter(p->id, samples);
+    }
   }
   out->counts.compileMilliseconds =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -223,7 +243,17 @@ int Renderer::mainPipelineFor(uint32_t program, PassKind kind)
 {
   const uint32_t samples = kind == PassKind::MainMsaa ? 4 : 1, targets = kind == PassKind::MainSeparate ? 4 : 1;
   const int own = program == 0 ? -1 : findPipeline({program, version_, samples, targets, environmentShadows_});
-  if (own >= 0 && pipelines_.state(own) == gpu::PipelineState::Ready) {
+  /* A program that leaves its scattered light out needs the pass scatter_light's pipeline too, or it loses it. */
+  bool scatterReady = true;
+  if (own >= 0 && scatter_) {
+    for (const Program &p : programs_) {
+      if (p.id == program && p.scatters) {
+        const int sp = findPipeline(scatterKey(program, samples));
+        scatterReady = sp >= 0 && pipelines_.state(sp) == gpu::PipelineState::Ready;
+      }
+    }
+  }
+  if (own >= 0 && scatterReady && pipelines_.state(own) == gpu::PipelineState::Ready) {
     return own;
   }
   return findPipeline({0, version_, samples, targets, environmentShadows_});

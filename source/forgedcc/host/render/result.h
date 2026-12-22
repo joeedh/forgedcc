@@ -44,6 +44,8 @@ struct RenderResult {
   int32_t programsFailed = 0;
   /** Material programs compiled from Slang (a shading network's text not seen before). */
   int32_t programsCompiled = 0;
+  /** Objects drawn again for subsurface scattering: 0 with scatter.on means no material drawn scatters. */
+  int32_t scatterObjects = 0;
   /** Shading networks drawn: unchanged since the last render, given new values only, and compiled to new text. */
   int32_t networksKept = 0;
   int32_t networksRefilled = 0;

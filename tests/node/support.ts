@@ -83,6 +83,7 @@ export interface RenderSettings extends Disposable {
   outline: {on: boolean; strength: number; width: number; smoothAngle: number}
   cavity: {on: boolean; ridge: number; valley: number; width: number}
   sharpen: {on: boolean; strength: number}
+  scatter: {on: boolean; colorAfter: boolean}
   environmentShadows: boolean
   faces: boolean
   faceColorsPath: string

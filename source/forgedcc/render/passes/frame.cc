@@ -120,6 +120,27 @@ bool summed(const FrameInfo &i)
   return accumulated(i) && !combined(i);
 }
 
+/* Subsurface scattering (passes/scatter.cc): on, something drawn scatters; with 4 samples or 1; the base color after. */
+bool scatter(const FrameInfo &i)
+{
+  return i.picture && i.scatter;
+}
+
+bool scatterMsaa(const FrameInfo &i)
+{
+  return scatter(i) && multisampled(i);
+}
+
+bool scatterTint(const FrameInfo &i)
+{
+  return scatter(i) && i.scatterTint;
+}
+
+bool scatterTintMsaa(const FrameInfo &i)
+{
+  return scatterTint(i) && multisampled(i);
+}
+
 /* The sun's map and the lights' cubes are drawn in every sample when the light's point moves, else once, or in sample 0
  * when the other's passes repeat before or after them. */
 PassRate sunRate(const FrameInfo &i)
@@ -132,10 +153,11 @@ PassRate cubesRate(const FrameInfo &i)
   return soft(i) ? PassRate::PerSample : sunShadow(i) && i.sunTurns ? PassRate::FirstSample : PassRate::Once;
 }
 
-/* Stage 5: the prepass runs in every sample when AO or lines read it, else in sample 0 only, for the data outputs. */
+/* Stage 5: the prepass runs in every sample when AO, lines or the scattering blur read it, else in sample 0 only, for
+ * the data outputs. */
 PassRate prepassRate(const FrameInfo &i)
 {
-  return ao(i) || lines(i) ? PassRate::PerSample : PassRate::FirstSample;
+  return ao(i) || lines(i) || scatter(i) ? PassRate::PerSample : PassRate::FirstSample;
 }
 
 } // namespace
@@ -164,6 +186,13 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"depth_msaa", kDepthFormat, 1, true});
   t.append({"depth_main", kDepthFormat});
   t.append({"factor", kFactorFormat});
+  /* Subsurface scattering's (passes/scatter.cc), and their multisampled copies. */
+  for (const char *name : {"scatter_light", "scatter_shape", "scatter_tint"}) {
+    t.append({name, kHdrFormat});
+  }
+  for (const char *name : {"scatter_light_msaa", "scatter_shape_msaa", "scatter_tint_msaa"}) {
+    t.append({name, kHdrFormat, 1, true});
+  }
   t.append({"tone_mapped", kHdrFormat});
   t.append({"display_soft", kDisplayFormat});
   t.append({"display", kDisplayFormat});
@@ -280,6 +309,39 @@ Vector<PassDesc> Renderer::framePasses()
   main.encode = encodeMain;
   main.bundles = true;
   p.append(main);
+
+  /* Subsurface scattering: the light that scatters, drawn again over the main pass's depth, then blurred into the
+   * radiance (passes/scatter.cc). */
+  PassDesc scatterLight;
+  scatterLight.name = "scatter_light";
+  scatterLight.uses = {{"sun_map", UseKind::Reads},
+                       {"local_shadows", UseKind::Reads},
+                       {"environment_map", UseKind::Reads},
+                       {"ao", UseKind::Reads},
+                       {"depth_msaa", UseKind::Needs, multisampled, true},
+                       {"depth_main", UseKind::Needs, oneSample, true},
+                       {"scatter_light_msaa", UseKind::Makes, scatterMsaa},
+                       {"scatter_shape_msaa", UseKind::Makes, scatterMsaa},
+                       {"scatter_tint_msaa", UseKind::Makes, scatterTintMsaa},
+                       {"scatter_light", UseKind::Makes},
+                       {"scatter_shape", UseKind::Makes},
+                       {"scatter_tint", UseKind::Makes, scatterTint}};
+  scatterLight.on = scatter;
+  scatterLight.rate = PassRate::PerSample;
+  scatterLight.encode = encodeScatterLight;
+  scatterLight.bundles = true;
+  p.append(scatterLight);
+
+  PassDesc scatterBlur;
+  scatterBlur.name = "scatter_blur";
+  scatterBlur.uses = {{"scatter_light", UseKind::Needs}, {"scatter_shape", UseKind::Needs},
+                      {"scatter_tint", UseKind::Needs, scatterTint}, {"depth", UseKind::Needs},
+                      {"normal", UseKind::Needs},        {"id", UseKind::Needs},
+                      {"back_mask", UseKind::Reads},     {"radiance", UseKind::Changes}};
+  scatterBlur.on = scatter;
+  scatterBlur.rate = PassRate::PerSample;
+  scatterBlur.encode = encodeScatterBlur;
+  p.append(scatterBlur);
 
   /* Stage 5: the running sum of the samples' radiance, when there is more than one. */
   PassDesc average;

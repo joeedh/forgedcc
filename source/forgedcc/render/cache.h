@@ -43,8 +43,8 @@
 namespace forgedcc::render {
 
 /** The passes a list is drawn in, each with a render bundle of its own. */
-enum class PassKind : int32_t { Prepass, Main, MainMsaa, BackFaces, PrepassFaces, MainSeparate };
-constexpr int kPassKinds = 6;
+enum class PassKind : int32_t { Prepass, Main, MainMsaa, BackFaces, PrepassFaces, MainSeparate, Scatter, ScatterMsaa };
+constexpr int kPassKinds = 8;
 
 /** The maps a group of casters is drawn into, each with a pipeline, so a bundle, of its own. Cube is stage 4b's. */
 enum class CastKind : int32_t { Sun, Cube };
@@ -107,6 +107,8 @@ public:
     uint64_t mesh = 0;
     /** The object's matrix mirrors: drawn with MeshBuffers::turned. */
     bool mirrored = false;
+    /** Its material scatters, so the pass scatter_light draws it too. */
+    bool scatters = false;
   };
 
   struct Bundle {
@@ -127,6 +129,9 @@ public:
     uint64_t version = 0;
     uint64_t signature = 0;
     litestl::util::Vector<DrawItem> items;
+    /** Its items that scatter, and their bounds: the pass scatter_light's part of the list. */
+    uint32_t scattering = 0;
+    Bounds3d scatterBounds;
     Bounds3d bounds;
     Bundle bundles[kPassKinds];
   };

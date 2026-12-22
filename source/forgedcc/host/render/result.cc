@@ -202,6 +202,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, programsPending);
     BIND_STRUCT_MEMBER(st, programsFailed);
     BIND_STRUCT_MEMBER(st, programsCompiled);
+    BIND_STRUCT_MEMBER(st, scatterObjects);
     BIND_STRUCT_MEMBER(st, networksKept);
     BIND_STRUCT_MEMBER(st, networksRefilled);
     BIND_STRUCT_MEMBER(st, networksCompiled);
