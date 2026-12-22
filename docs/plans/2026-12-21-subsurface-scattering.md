@@ -114,8 +114,9 @@ These come from the approved design and aren't reopened here.
     its brightest tap, and an evenly lit surface stays as it was. It doesn't keep energy near an object's edges: a lit
     spot on a small object sends out about 0.7 to 1.1 of its light, depending on where it is. That is accepted, and the
     guide says so.
-  - **Tap count:** set by B12 and B13. At 16 taps one frame is visibly noisy at a shadow edge (6 to 11% error); with
-    accumulation the error falls to about 1.5%.
+  - **Tap count (owner, 2026-12-22):** 24 taps in a single frame, 12 in each sample of an accumulated frame (B13).
+  - **Full size on every adapter (owner, 2026-12-22):** no half-size blur. WARP pays about 40 ms a frame at 512², and
+    only when something scatters; pictures stay the same on both adapters.
   - **Output:** added to `radiance` by additive blending (`radiance` is `rgba16float`, which WebGPU blends without an
     optional feature). Only rgb is written: with a transparent background, alpha is the coverage that the tone map
     divides by.
@@ -225,6 +226,9 @@ Experiments, each with what it decides. B1 to B11 were the pipeline's.
 | B16 | Both color modes on a checker texture and a textured face-like shape, pushed to the artifact viewer | the default of `colorAfter`, picked from the pictures |
 
 ### Outcomes (2026-12-21)
+- **The owner's choices (2026-12-22):** the recommendations below. 24 taps in one frame and 12 a sample when
+  accumulating, and the blur at full size on every adapter, WARP over its limit included.
+- **B18 runs with stage 1,** since the branch and read it times are stage 1's code: stage 1's build against master's.
 B12 to B15 ran on a prototype of the blur, `tests/render/experiment_scatter.cc` (`forgedcc_experiment_scatter`, run by
 hand), on planes made on the CPU, without the renderer. B17 ran in Blender 5.3. B16 and B18 are still to run.
 - **B17, the mapping:** `d = ℓ / 4π`, with no base color term (above).

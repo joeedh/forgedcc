@@ -45,6 +45,7 @@ public struct ViewData
     public float4x4 environmentViewProj; // stage 7: relative world to the map of environmentToward, reversed depth
     public float4 environmentToward;     // xyz: the sample's direction into the environment, unit; w: 1 with a map
     public float4 environmentLight;      // rgb: the irradiance on a surface facing it, the intensity included
+    public float4 scatter;               // x: 1 when the main pass leaves out the light that scatters
 };
 
 // AO's texels (half size) whose linear depth differs from the point's by more than this fraction are left out, by the
@@ -58,5 +59,6 @@ public struct ObjectData
     public float4x4 normalMatrix;      // the inverse transpose of model's 3×3
     public float4 baseColorMetallic;
     public float4 emissionRoughness;
-    public uint4 id;                   // x: the object's id; y: its material's first float4 in materialValues
+    public uint4 id;                   // x: the object's id; y: its material's first float4 in materialValues;
+                                       // z: 1 when the fixed material scatters, its row (d, w) at y
 };

@@ -10,7 +10,7 @@ VertexOut meshVertex(VertexIn i, uint instance : SV_InstanceID)
 
 // The fixed material: its values are the object's own. It is lit as a material program is, and its entry point
 // is the one render/programs.cc appends to a program.
-Lit litAt(FragmentIn i, int version)
+Lit litAt(FragmentIn i, Shading shading)
 {
     ObjectData o = objects[i.slot];
     Surface s;
@@ -20,7 +20,17 @@ Lit litAt(FragmentIn i, int version)
     s.metallic = o.baseColorMetallic.a;
     s.roughness = o.emissionRoughness.a;
     s.emission = o.emissionRoughness.rgb * view.shading.x;
-    return litBy(s, reachingAt(i, version), version);
+    // Only an object whose material scatters has a row of its own: id.z says so, and id.y where it is.
+    s.subsurface = 0.0;
+    s.scatterDistance = float3(1e-6);
+    if (o.id.z != 0)
+    {
+        float4 row = materialValues[o.id.y];
+        s.subsurface = row.w;
+        s.scatterDistance = row.xyz;
+    }
+    s.diffuseColor = s.baseColor;
+    return litBy(s, reachingAt(i, shading), shading);
 }
 
 [shader("fragment")]
@@ -32,7 +42,7 @@ float4 mainFragment(VertexOut i) : SV_Target
     f.normal = i.normal;
     f.local = i.local;
     f.slot = i.slot;
-    return oneTarget(litAt(f, kProgramVersion));
+    return oneTarget(litAt(f, shadingOf(kProgramVersion, false)));
 }
 
 // The same for an accumulated frame with soft shadows (stage 6c): the light in four parts.
@@ -45,7 +55,7 @@ SeparateOut separateFragment(VertexOut i)
     f.normal = i.normal;
     f.local = i.local;
     f.slot = i.slot;
-    return fourTargets(litAt(f, kSeparate));
+    return fourTargets(litAt(f, shadingOf(kSized, true)));
 }
 
 // The background: one triangle over the image at depth 0 (the far plane, reversed), drawn after

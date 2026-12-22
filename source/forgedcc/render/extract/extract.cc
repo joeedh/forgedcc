@@ -89,6 +89,7 @@ struct Networks {
       RenderShader sh;
       sh.source = k.kept.compiled.source;
       sh.values = k.kept.compiled.values;
+      sh.scatters = k.kept.compiled.scatters;
       /* A changed path or color space changes no network, so the blocks are read every time. A deleted one has no
        * path: the image is then magenta, with a warning (images/world_images.h). */
       for (const network::NetworkImage &ni : k.kept.compiled.images) {
@@ -140,6 +141,14 @@ RenderMaterial materialFor(const Library &lib, BlockHandle block, ExtractCounts 
     out.emission[c] = drawable(m->emission[c], 0.0f, 1.0f, def.emission[c], "emission color", name, counts) *
                       strength;
   }
+  out.subsurface = drawable(m->subsurface, 0.0f, 1.0f, def.subsurface, "subsurface", name, counts);
+  float3 radius;
+  for (int c = 0; c < 3; c++) {
+    radius[c] = drawable(m->subsurfaceRadius[c], 0.0f, 3.0e38f, def.subsurfaceRadius[c], "subsurface radius", name,
+                         counts);
+  }
+  out.scatterDistance = scatterDistanceOf(
+      radius, drawable(m->subsurfaceScale, 0.0f, 3.0e38f, def.subsurfaceScale, "subsurface scale", name, counts));
   /* A network draws the main pass; the fields above stay for the other passes, and for a program that fails. */
   renderkit::NetworkState state = renderkit::NetworkState::None;
   const BlockHandle net = renderkit::materialNetwork(lib, block, &state);

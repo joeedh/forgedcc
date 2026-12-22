@@ -15,7 +15,21 @@ public struct Surface
     public float metallic;
     public float roughness;
     public float3 emission;
+    // 0 to 1: the share of the diffuse light that scatters (docs/plans/2026-12-21-subsurface-scattering.md).
+    public float subsurface;
+    // Burley's d for each channel, relative to the camera's origin's units (metres), at least 1 µm.
+    public float3 scatterDistance;
+    // What the diffuse light is drawn with in this pass: baseColor, less the share that scatters when the main pass
+    // leaves it out. litBy sets it.
+    public float3 diffuseColor;
 };
+
+// Burley's d from Subsurface Radius and Subsurface Scale: their product over 4π, which matches Cycles'
+// Christensen-Burley in every channel and for any base color (B17), and at least 1 µm. render/world.h does the same.
+public float3 scatterDistanceOf(float3 radius, float scale)
+{
+    return max(max(radius, float3(0.0)) * (max(scale, 0.0) * (1.0 / (4.0 * kPi))), float3(1e-6));
+}
 
 public float3 baseReflectance(Surface s)
 {
@@ -28,7 +42,7 @@ public float3 directLight(Surface s, float3 v, float3 l, float3 radiance)
     float NoL = saturate(dot(s.normal, l));
     BrdfTerms t = evalBrdf(s.normal, v, l, s.roughness, baseReflectance(s));
     float3 specular = t.D * t.V * t.F;
-    float3 diffuse = (1.0 - t.F) * (1.0 - s.metallic) * s.baseColor * t.diffuse;
+    float3 diffuse = (1.0 - t.F) * (1.0 - s.metallic) * s.diffuseColor * t.diffuse;
     return (diffuse + specular) * radiance * NoL;
 }
 
@@ -66,7 +80,7 @@ public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerStat
     float3 r = reflect(-v, s.normal);
     float3 radiance = specularCube.SampleLevel(linearClamp, r, s.roughness * view.environment.y).rgb;
     float3 specular = radiance * view.environment.x * (baseReflectance(s) * ab.x + ab.y);
-    float3 diffuse = irradiance(view, s.normal) * (1.0 - s.metallic) * s.baseColor * (1.0 / kPi);
+    float3 diffuse = irradiance(view, s.normal) * (1.0 - s.metallic) * s.diffuseColor * (1.0 / kPi);
     if (occluded)
     {
         specular *= specularOcclusion(NoV, ao, s.roughness);
@@ -91,7 +105,8 @@ public float environmentVisibility(ViewData view, DepthTexture2D map, SamplerCom
 public float3 blockedEnvironment(ViewData view, Surface s, float visible)
 {
     float cosine = saturate(dot(s.normal, view.environmentToward.xyz));
-    return view.environmentLight.rgb * (cosine * (1.0 - visible)) * (1.0 - s.metallic) * s.baseColor * (1.0 / kPi);
+    return view.environmentLight.rgb * (cosine * (1.0 - visible)) * (1.0 - s.metallic) * s.diffuseColor *
+           (1.0 / kPi);
 }
 
 // How much of the sun reaches a point, from 0 to 1: 3×3 taps a texel apart, each a bilinear
@@ -189,7 +204,7 @@ float3 sizedLight(Surface s, float3 v, LightData l, AreaLobe lobe, float3 streng
         return float3(0.0);
     float3 h = normalize(v + normalize(sum.direction));
     float3 F = F_Schlick(saturate(dot(v, h)), baseReflectance(s));
-    float3 diffuse = (1.0 - F) * (1.0 - s.metallic) * s.baseColor * min(share, 1.0);
+    float3 diffuse = (1.0 - F) * (1.0 - s.metallic) * s.diffuseColor * min(share, 1.0);
     return (diffuse + strength * sum.highlight) * radiance;
 }
 

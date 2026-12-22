@@ -64,6 +64,27 @@ litestl::util::Vector<PropertyDef> memberDefs()
                .uiName("Emission (nits)")
                .description("How bright the surface glows, in nits (cd/m²); 0 is off. A phone screen is about 500 "
                             "nits, which looks dim at the camera's default exposure (EV100 15, daylight)."));
+  d.append(PropertyDef::floatProp("subsurface")
+               .subtype(PropSubtype::Factor)
+               .range(0.0, 1.0)
+               .defaultValue(PropValue::ofFloat(0.0))
+               .uiName("Subsurface")
+               .description("How much light spreads under the surface before it leaves, as in skin, wax or marble. 0 "
+                            "is off. Drawn only when the render's scattering setting is on."));
+  d.append(PropertyDef::vecProp("subsurfaceRadius", 3)
+               .range(0.0, 1e6)
+               .softRange(0.0, 10.0)
+               .defaultValue(PropValue::ofVec3(1.0, 0.2, 0.1))
+               .uiName("Subsurface Radius")
+               .description("How far red, green and blue light spread, as multiples of Subsurface Scale."));
+  d.append(PropertyDef::floatProp("subsurfaceScale")
+               .subtype(PropSubtype::Distance)
+               .unit(UnitFamily::Length)
+               .range(0.0, 1e6)
+               .softRange(0.0, 1.0)
+               .defaultValue(PropValue::ofFloat(0.05))
+               .uiName("Subsurface Scale")
+               .description("The distance Subsurface Radius is measured in."));
   return d;
 }
 
@@ -90,6 +111,16 @@ PropValue valueOf(const Material &m, const char *name)
   if (strcmp(name, "emission") == 0) {
     return PropValue::ofVec3(m.emission[0], m.emission[1], m.emission[2]);
   }
+  if (strcmp(name, "subsurface") == 0) {
+    return PropValue::ofFloat(m.subsurface);
+  }
+  if (strcmp(name, "subsurfaceRadius") == 0) {
+    return PropValue::ofVec3(m.subsurfaceRadius[0], m.subsurfaceRadius[1], m.subsurfaceRadius[2]);
+  }
+  if (strcmp(name, "subsurfaceScale") == 0) {
+    return PropValue::ofFloat(m.subsurfaceScale);
+  }
+  CDCC_CHECK(strcmp(name, "emissionStrength") == 0, "renderkit: a material member without a branch");
   return PropValue::ofFloat(m.emissionStrength);
 }
 
@@ -112,7 +143,17 @@ void setValue(Material &m, const char *name, const PropValue &v)
   else if (strcmp(name, "emission") == 0) {
     vec(m.emission);
   }
+  else if (strcmp(name, "subsurface") == 0) {
+    m.subsurface = float(v.asFloat());
+  }
+  else if (strcmp(name, "subsurfaceRadius") == 0) {
+    vec(m.subsurfaceRadius);
+  }
+  else if (strcmp(name, "subsurfaceScale") == 0) {
+    m.subsurfaceScale = float(v.asFloat());
+  }
   else {
+    CDCC_CHECK(strcmp(name, "emissionStrength") == 0, "renderkit: a material member without a branch");
     m.emissionStrength = float(v.asFloat());
   }
 }
@@ -343,6 +384,9 @@ Status registerMaterial(Runtime &rt)
   s.addField(defs[2], &Material::roughness);
   s.addField(defs[3], &Material::emission);
   s.addField(defs[4], &Material::emissionStrength);
+  s.addField(defs[5], &Material::subsurface);
+  s.addField(defs[6], &Material::subsurfaceRadius);
+  s.addField(defs[7], &Material::subsurfaceScale);
   s.addPointer(networkDef(), networkAccessor());
   CDCC_TRY(rt.ext<ApiRegistry>().add(std::move(s)).status());
 

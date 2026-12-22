@@ -239,6 +239,8 @@ private:
   /* What the values buffer holds, and where each of the world's shaders starts in it, in float4s. */
   litestl::util::Vector<float> values_;
   litestl::util::Vector<uint32_t> valuesStart_;
+  /* By object of the world: the row of a fixed material that scatters, after every program's values; kNoRow for none. */
+  litestl::util::Vector<uint32_t> fixedRows_;
   WGPUBuffer valuesBuffer_ = nullptr;
   WGPUBindGroup valuesGroup_ = nullptr;
   uint32_t valuesCapacity_ = 0;
