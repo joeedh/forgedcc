@@ -70,8 +70,8 @@ Draft 2, after the pressure test below.
 - **The document changed from inside the script.** coredcc already refuses every facade taking a Context inside an
   ObjectModel slot, as Busy, so a command in `fill` fails `fill`. forgedcc's own Host functions (such as `addBox`) aren't
   gated.
-  - `Library::epoch()` is read before and after each `version` and `fill`. If it moved, the frame fails: "Object 'o1''s
-    script changed the document while giving its geometry. renderGeometry must only read."
+  - `Library::epoch()` is read before and after each `version` and `fill`. If it moved, the frame fails: "The script of
+    object 'o1' changed the document while giving its geometry. renderGeometry must only read."
   - The epoch moves only in `Library::changed`, `changedUnnamed` and a GC sweep. Lazy renumbering and evaluator overrides
     happen outside these calls, so the check isn't fooled.
 

@@ -278,7 +278,7 @@ test('script geometry: a render or an edit from inside its slots is refused', {s
   }
   const edited = draw(ctx)
   assert.ok(!edited.status.ok())
-  assert.match(edited.status.message(), /Object 'Tetra''s script changed the document while giving its geometry/)
+  assert.match(edited.status.message(), /The script of object 'Tetra' changed the document while giving its geometry/)
   const after = draw(ctx)
   assert.ok(after.status.ok(), after.status.message())
   assert.equal(drawn(after).length, 3)
