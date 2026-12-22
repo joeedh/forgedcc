@@ -221,8 +221,7 @@ private:
       v = *e;
     }
     else if (!box) {
-      return refused(format("%s projects Flat with nothing linked to Vector. Link a UV Map node that names one of the "
-                            "model's UV sets, or use Box", describe(n).c_str()));
+      v = format("float3(uv%d, 0.0)", layout_.imageUvAt[i]); /* the active set (layOut) */
     }
     line(format("float3 v%d = %s;", i, v.c_str()));
     line(format("float3 dx%d = ddx(v%d);", i, i));

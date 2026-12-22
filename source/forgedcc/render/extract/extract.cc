@@ -3,6 +3,7 @@
 #include "coredcc/graph/provider.h"
 #include "coredcc/graph/socket_type.h"
 #include "coredcc/lib/library.h"
+#include "coredcc/scene/active_attributes.h"
 #include "coredcc/scene/capabilities.h"
 #include "coredcc/scene/evaluated.h"
 #include "coredcc/scene/scene.h"
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <string>
 
 namespace forgedcc::render::extract {
 
@@ -183,13 +185,21 @@ bool has(const Vector<string> &names, const string &name)
   return false;
 }
 
-/* What a person should know of UV set @p name, asked for by @p object's material. */
-Vector<string> uvWarnings(const string &object, const string &name, const MeshFacts &facts, int set)
+/* What a person should know of UV set @p name, asked for by @p object's material; "" is the active set, @p active. */
+Vector<string> uvWarnings(const string &object, const string &name, const string &active, const MeshFacts &facts, int set)
 {
   Vector<string> out;
   const string who = string("'") + object + "'";
+  const string which = name.size() > 0 ? string("the set '") + name + "'" : string("its active UV set ('") + active + "')";
   if (!facts.uvFound[set]) {
     string text = who + " has no UV set '" + name + "', so images placed by it show one color.";
+    if (name.size() == 0 && active.size() == 0) {
+      text = who + " has no active UV set, so images placed by it show one color. Set its data's "
+                   "activeAttributes.uvSet, or name a set in the UV Map node.";
+    }
+    else if (name.size() == 0) {
+      text = who + " has no UV set '" + active + "', which is its active set, so images placed by it show one color.";
+    }
     for (int i = 0; i < int(facts.uvNames.size()) && i < kListedUvSets; i++) {
       text += string(i == 0 ? " It has '" : ", '") + facts.uvNames[i] + "'";
     }
@@ -209,12 +219,12 @@ Vector<string> uvWarnings(const string &object, const string &name, const MeshFa
   char count[48];
   if (uvs.unset > 0) {
     snprintf(count, sizeof(count), "%u of %u faces of ", uvs.unset, facts.faces.drawn);
-    out.append(string(count) + who + " have no UVs in the set '" + name + "', so images placed by it show one color there.");
+    out.append(string(count) + who + " have no UVs in " + which + ", so images placed by it show one color there.");
   }
   if (uvs.inner > 0) {
     snprintf(count, sizeof(count), "%u of %u faces of ", uvs.inner, facts.faces.drawn);
-    out.append(string(count) + who + " are curved or have points inside. Their UVs in the set '" + name +
-               "' can't be drawn yet, so images placed by it show one color there. Use Box for them.");
+    out.append(string(count) + who + " are curved or have points inside. Their UVs in " + which +
+               " can't be drawn yet, so images placed by it show one color there. Use Box for them.");
   }
   return out;
 }
@@ -440,7 +450,10 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
   for (const string &name : asked.names) {
     lacks = lacks || mesh == nullptr || mesh->findUvSet(name) == nullptr;
   }
-  if (!current || lacks) {
+  /* The set "" follows the active name, which moves no version: kept or asked for, it is read again when that moves. */
+  const string active(std::string(coredcc::activeAttribute(*ctx.library(), data, coredcc::GeometryRole::Uv)).c_str());
+  const bool moved = current && had->active != active && mesh->findUvSet(string()) != nullptr;
+  if (!current || lacks || moved) {
     Vector<string> sets = asked.names;
     for (int i = 0; current && i < int(had->uvSets.size()) && sets.size() < kKeptUvSets; i++) {
       if (!has(sets, had->uvSets[i].name)) {
@@ -452,7 +465,8 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     MeshFacts facts;
     MeshEntry entry;
     entry.read = version;
-    const Status status = readMesh(ctx, data, std::span<const string>(sets.data(), sets.size()), &read, &facts);
+    entry.active = active;
+    const Status status = readMesh(ctx, data, std::span<const string>(sets.data(), sets.size()), active, &read, &facts);
     if (!status.ok()) {
       entry.failed = true;
       entry.failure = status.message();
@@ -468,7 +482,7 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     read.id = meshId;
     read.version = ++lastVersion_;
     for (int i = 0; i < int(sets.size()); i++) {
-      entry.uvSets.append({sets[i], uvWarnings(asked.object, sets[i], facts, i)});
+      entry.uvSets.append({sets[i], uvWarnings(asked.object, sets[i], active, facts, i)});
     }
     meshes_.add_overwrite(meshId, std::move(entry));
     if (mesh == nullptr) {
@@ -487,8 +501,11 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
       counts->warnings.append(string(text));
     }
   }
-  for (const MeshEntry::UvSet &set : meshes_.lookup_ptr(meshId)->uvSets) {
-    for (int i = 0; has(asked.names, set.name) && i < int(set.warnings.size()); i++) {
+  const MeshEntry &kept = *meshes_.lookup_ptr(meshId);
+  for (const MeshEntry::UvSet &set : kept.uvSets) {
+    /* The active set asked for by name too warns once, under its name. */
+    const bool twice = set.name.size() == 0 && kept.active.size() > 0 && has(asked.names, kept.active);
+    for (int i = 0; !twice && has(asked.names, set.name) && i < int(set.warnings.size()); i++) {
       counts->warnings.append(set.warnings[i]);
     }
   }

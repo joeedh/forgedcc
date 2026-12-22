@@ -5,6 +5,8 @@
 #include "test_nodes.h"
 #include "uv_layouts.h"
 
+#include "coredcc/scene/active_attributes.h"
+
 namespace {
 
 using uvtest::float2;
@@ -172,11 +174,42 @@ void testUvImage(Bench &b)
     printf("a set it lacks: red from %g to %g\n", double(least), double(most));
     CHECK(most - least < 2e-3f && b.extracted.warnings.size() == 1);
   }
+  /* Nothing linked to Vector: the active set. None at first: one color, with a warning. */
+  b.allowed = {"has no active UV set"};
+  b.set(map, "set", PropValue::ofString("A"));
+  Linear named;
+  const bool drawn = b.frame(0.0, &named);
   checkOk(b.unlink(n, "vector"), "nothing linked");
-  render::extract::ExtractCounts found;
-  checkOk(b.extractor.extract(b.host.context(), &b.world, &found), "extracting");
-  CHECK(b.world.shaders.size() == 0 && found.warnings.size() == 1 &&
-        strstr(found.warnings[0].c_str(), "Link a UV Map node") != nullptr);
+  if (b.frame(0.0, &img)) {
+    float least = 1e9f, most = -1e9f;
+    for (uint32_t i = 0; i < kSize * kSize; i++) {
+      least = std::min(least, img.rgb[i * 3]);
+      most = std::max(most, img.rgb[i * 3]);
+    }
+    printf("no active set: red from %g to %g\n", double(least), double(most));
+    CHECK(most - least < 2e-3f && b.extracted.warnings.size() == 1);
+  }
+  b.allowed = {};
+  coredcc::Context &ctx = b.host.context();
+  const auto activate = [&](const char *set) {
+    BlockHandle data;
+    ctx.library()->forEach([&](BlockHandle h, const coredcc::Datablock &d) {
+      data = d.type() == uvtest::dcc::complex_type<double>() ? h : data;
+    });
+    const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(coredcc::kSetActiveAttributeCommand);
+    coredcc::PropertyBag in = def->newInputs();
+    CHECK(in.set("block", coredcc::detail::pointerTo(*ctx.library(), data)).ok() &&
+          in.set("set", PropValue::ofString(set)).ok());
+    checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), set);
+  };
+  activate("A");
+  if (drawn && b.frame(0.0, &img)) {
+    CHECK(img.rgb == named.rgb && b.extracted.meshesBuilt == 1 && b.extracted.networksCompiled == 0);
+  }
+  activate("B");
+  shows(uvB, "by the active set, B");
+  checkOk(ctx.executor()->undo(ctx), "undo");
+  shows(uvA, "by the active set, A again");
 }
 
 /* Two materials that differ only in the set's name, on one mesh: one program, two lists, each with its own UVs. */

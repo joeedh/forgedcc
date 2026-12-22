@@ -126,3 +126,19 @@ A fresh subagent tried to falsify draft 1 by reading the code (2026-12-22).
 | "No saved picture changes" | documents with an empty UV Map now draw the texture they were refused |
 | The Vector input's description left out | changed too |
 | `kMaxUvSets` and `""` | `""` counts apart, documented |
+
+## Outcome
+Built on 2026-12-22, branch `active-uv-set`.
+- **Tests:** 19 extraction and mesh-reading tests, 57 network tests on WARP and the RTX 5050, and the 20 script tests pass.
+  - `render_extract_uvs_active` covers none active, a change and its undo and redo, a kept `""` going stale, a set asked
+    for both ways, the rename, a missing name, and faces without UVs.
+  - `nodes_uv_image` draws an unlinked `FLAT`: with `A` active, byte for byte the picture of a UV Map naming `A`;
+    then `B`, and undo.
+  - `uv.test.ts` sets `activeAttributes.uvSet` by script.
+- **Planted and caught:** an extractor that never compares the active name failed 6 checks of `render_extract_uvs_active`.
+- **Found while building:**
+  - A block's reference text (`@block(...)`) doesn't start a datapath, so a script reaches the name through the object:
+    `scene.objects[0].data.activeAttributes.uvSet`.
+  - Two unwraps of one model with the same padding pack the same, so the script test unwraps its second set with other
+    gaps.
+- **Not run:** the full suite and the MSVC build (CI's, until 2027-01-05).

@@ -114,6 +114,9 @@ private:
       litestl::util::Vector<litestl::util::string> warnings;
     };
     litestl::util::Vector<UvSet> uvSets;
+    /* The block's active UV set when it was read: the set "" holds its UVs. Its version doesn't move when this
+     * changes, so each extract compares. */
+    litestl::util::string active;
   };
   /* An object to draw, and what the first pass found of it. */
   struct Drawn {

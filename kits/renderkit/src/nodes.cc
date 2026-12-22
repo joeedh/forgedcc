@@ -217,7 +217,8 @@ Status addInputNodes(Runtime &rt)
   NodeTypeDef image(kShaderImageTextureNode);
   image.uiName("Image Texture")
       .input(vector("vector", "Vector",
-                    "Where to read the image. Unlinked, the surface's Object Position. With Box, one image covers 1 unit."))
+                    "Where to read the image. Unlinked: with Box the surface's Object Position, with Flat the model's "
+                    "active UV set. With Box, one image covers 1 unit."))
       .input(vector("normal", "Normal", "For Box: which side a surface faces. Unlinked, its normal in the object's own "
                                         "space. Link Geometry's Normal when Vector is its Position."))
       .param(PropertyDef::pointerProp("image", StructId::of(kImageStruct))
@@ -249,7 +250,7 @@ Status addInputNodes(Runtime &rt)
   uvMap.uiName("UV Map")
       .param(PropertyDef::stringProp("set")
                  .uiName("UV Set")
-                 .description("The name of one of the model's UV sets."))
+                 .description("The name of one of the model's UV sets. Empty: its active set."))
       .output("uv", "vec3", "UV");
   CDCC_TRY(add(rt, std::move(uvMap)));
 

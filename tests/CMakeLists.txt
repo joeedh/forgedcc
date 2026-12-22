@@ -101,7 +101,7 @@ target_link_libraries(forgedcc_extract_uvs_tests PRIVATE forgedcc_host forgedcc_
 target_include_directories(forgedcc_extract_uvs_tests SYSTEM PRIVATE
   "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
 coredcc_target_flags(forgedcc_extract_uvs_tests)
-foreach(_case corners shapes missing shared edits refused)
+foreach(_case corners shapes missing shared edits refused active)
   forgedcc_add_test(NAME render_extract_uvs_${_case} COMMAND forgedcc_extract_uvs_tests ${_case})
   set_tests_properties(render_extract_uvs_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()

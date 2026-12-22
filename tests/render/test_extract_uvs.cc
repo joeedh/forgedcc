@@ -3,7 +3,7 @@
  *
  *   forgedcc_extract_uvs_tests <case>
  *
- * Cases: corners, shapes, missing, shared, edits, refused. No GPU. Exits 0 on success, 1 on a failure. */
+ * Cases: corners, shapes, missing, shared, edits, refused, active. No GPU. Exits 0 on success, 1 on a failure. */
 #include "uv_layouts.h"
 
 #include "forgedcc/render/extract/extract.h"
@@ -12,6 +12,7 @@
 
 #include "support/curve_fixture.h"
 #include "ubertopo/dcc/complex_api.h"
+#include "ubertopo/dcc/complex_layouts.h"
 #include "ubertopo/topo/builder.h"
 #include "ubertopo/topo/regions.h"
 
@@ -19,6 +20,7 @@
 #include "coredcc/command/executor.h"
 #include "coredcc/graph/def.h"
 #include "coredcc/graph/provider.h"
+#include "coredcc/scene/active_attributes.h"
 #include "coredcc/scene/commands.h"
 
 #include <cmath>
@@ -420,8 +422,88 @@ void testRefused()
   CHECK(d.extract() && d.world.shaders.size() == 0 && d.warnings("reads more than 4 UV sets") == 1);
   checkOk(net->setParam(maps[4], "set", PropValue::ofString("A")), "the fifth reads A");
   CHECK(d.extract() && d.world.shaders.size() == 1 && d.world.shaders[0].uvSets.size() == 4);
+  /* The active set counts on its own, even where it is one of the four. */
   checkOk(net->setParam(maps[4], "set", PropValue::ofString("")), "no name");
-  CHECK(d.extract() && d.world.shaders.size() == 0 && d.warnings("(UV Map) names no UV set. Give its \"set\"") == 1);
+  CHECK(d.extract() && d.world.shaders.size() == 0 && d.warnings("reads more than 4 UV sets") == 1);
+}
+
+/* The active set, "": it follows the block's name without a version, kept or asked for, and is read once with a set
+ * of the same name. */
+void testActive()
+{
+  Doc d;
+  if (!checkOk(addBoxAt(d.host, "box", 2.0, 0.0, 0.0, 0.0), "the box")) {
+    return;
+  }
+  Block &b = *blockNamed(d.host, "box");
+  BlockHandle data;
+  d.host.context().library()->forEach([&](BlockHandle h, const coredcc::Datablock &x) {
+    data = x.type() == dcc::complex_type<double>() ? h : data;
+  });
+  const char *names[3] = {"A", "B", "C"};
+  for (int i = 0; i < 3; i++) {
+    CHECK(writeLayout(b, names[i], [i](const topo::Complex<double> &, topo::CoedgeRef c) {
+      return distinct(c.i + 1000u * uint32_t(i));
+    }));
+  }
+  const auto of = [](char set) {
+    return [set](topo::FaceRef, topo::CoedgeRef c) { return distinct(c.i + 1000u * uint32_t(set - 'A')); };
+  };
+  const auto activate = [&](const char *set) {
+    return d.runWith(coredcc::kSetActiveAttributeCommand, {{"block", d.to(data)}, {"set", PropValue::ofString(set)}});
+  };
+  std::vector<NodeId> maps;
+  GraphDef *net = d.uvMaterial("box", "M", {""}, &maps);
+  /* None active: one color, and the names it has. */
+  CHECK(d.extract() && d.world.shaders.size() == 1 && d.world.shaders[0].uvSets.size() == 1 &&
+        d.world.shaders[0].uvSets[0].size() == 0);
+  CHECK(d.counts.warnings.size() == 1 && d.warnings("'box' has no active UV set") == 1 && d.warnings("It has 'A'") == 1);
+  for (float f : d.world.meshes[0].findUvSet("")->uvs) {
+    CHECK(f == 0.0f);
+  }
+  /* B: read again with no edit, and nothing compiled. */
+  const auto drawsAs = [&](char set, uint32_t built, const char *what) {
+    printf("%s\n", what);
+    if (d.extract()) {
+      CHECK(d.counts.meshesBuilt == built && d.counts.warnings.size() == 0 && d.counts.networksCompiled == 0);
+      checkCorners(d.world.meshes[0], b.complex(), "", of(set));
+    }
+  };
+  CHECK(activate("B"));
+  drawsAs('B', 1, "B active");
+  drawsAs('B', 0, "unchanged");
+  CHECK(checkOk(d.host.context().executor()->undo(d.host.context()), "undo"));
+  CHECK(d.extract() && d.warnings("no active UV set") == 1 && d.counts.meshesBuilt == 1);
+  CHECK(checkOk(d.host.context().executor()->redo(d.host.context()), "redo"));
+  drawsAs('B', 1, "redone");
+  /* Asked for by name too: one attribute fills both, and the warnings come once. */
+  checkOk(net->setParam(maps[0], "set", PropValue::ofString("B")), "by name");
+  CHECK(d.extract() && d.world.meshes[0].findUvSet("") != nullptr); /* "" kept */
+  CHECK(activate("C")); /* while kept and not asked for */
+  CHECK(d.extract() && d.counts.meshesBuilt == 1);
+  checkCorners(d.world.meshes[0], b.complex(), "", of('C'));
+  checkCorners(d.world.meshes[0], b.complex(), "B", of('B'));
+  CHECK(activate("B"));
+  checkOk(net->setParam(maps[0], "set", PropValue::ofString("")), "back to the active set");
+  if (d.extract()) {
+    checkCorners(d.world.meshes[0], b.complex(), "", of('B'));
+    checkCorners(d.world.meshes[0], b.complex(), "B", of('B'));
+  }
+  /* A rename of the active layout: the name follows, in one step. */
+  CHECK(d.runWith(dcc::kComplexRenameLayoutCommand,
+                  {{"block", d.to(data)}, {"layout", PropValue::ofString("B")}, {"name", PropValue::ofString("Bee")}}));
+  CHECK(coredcc::activeAttribute(*d.host.context().library(), data, coredcc::GeometryRole::Uv) == "Bee");
+  CHECK(d.extract() && d.counts.meshesBuilt == 1 && d.counts.warnings.size() == 0);
+  checkCorners(d.world.meshes[0], b.complex(), "", of('B'));
+  /* An active name the block lacks, and the active set's faces without UVs. */
+  CHECK(activate("Gone"));
+  CHECK(d.extract() && d.counts.warnings.size() == 1 && d.warnings("'box' has no UV set 'Gone', which is its active set") == 1);
+  CHECK(activate("C"));
+  CHECK(writeLayout(b, "C", [](const topo::Complex<double> &k, topo::CoedgeRef c) {
+    return k.face_of(c).i == 0 ? uv::unset_uv() : distinct(c.i + 2000u);
+  }));
+  CHECK(d.extract() && d.counts.warnings.size() == 1 &&
+        d.warnings("1 of 6 faces of 'box' have no UVs in its active UV set ('C')") == 1);
 }
 
 } // namespace
@@ -433,7 +515,8 @@ int main(int argc, char **argv)
     void (*fn)();
   };
   const Case cases[] = {{"corners", testCorners}, {"shapes", testShapes}, {"missing", testMissing},
-                        {"shared", testShared},   {"edits", testEdits},   {"refused", testRefused}};
+                        {"shared", testShared},   {"edits", testEdits},   {"refused", testRefused},
+                        {"active", testActive}};
   for (const Case &c : cases) {
     if (argc > 1 && strcmp(c.name, argv[1]) == 0) {
       c.fn();
