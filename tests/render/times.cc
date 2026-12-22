@@ -1,10 +1,10 @@
-/* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
+﻿/* C2 step 10 (docs/plans/2026-12-01-c2-offscreen-pbr.md): how long forgedcc::render takes. Reported, not judged.
  *
  *   forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao]
  *                         [--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part]
  *                         [--line-width W] [--png PATH] [--lights N] [--samples N] [--point-shadow-size N]
  *                         [--accumulate N] [--light-kind point|spot|sphere|rectangle|disc] [--sky]
- *                         [--cut]
+ *                         [--cut] [--scatter]
  *
  * One process for each count, so the first frame is cold: the renderer, its pipelines, the lookup table and the
  * environment's cubes are made in it. Boxes of 0.8 stand on a square grid of step 1. The camera is fixed (framed
@@ -23,7 +23,8 @@
  * those settings, and `--accumulate` the samples averaged (stage 5). `--light-kind` makes the lights spots, spheres of
  * 0.2, or panels of 0.6 across that shine down (stage 6b). `--sky` turns on shadows from the environment (stage 7), and
  * at the end the process prints its peak memory. `--cut` cuts all the boxes at the end (docs/plans/2026-12-19-cut-view.md):
- * for the first time, with the plane at 20 other heights, and the last of them 20 times again. */
+ * for the first time, with the plane at 20 other heights, and the last of them 20 times again. `--scatter` gives every
+ * box a material that scatters (red's distance 0.05, about 5 pixels at 1024Â²) and turns scattering on. */
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/render/view.h"
@@ -83,7 +84,7 @@ int main(int argc, char **argv)
   int cores = 0, repeat = 0, lights = 0, samples = 0, pointShadowSize = 0, accumulate = 1;
   std::string lightKind = "point";
   bool backFaces = false, ao = false, faces = false, outline = false, cavity = false, sharpen = false, part = false, sky = false,
-       cut = false;
+       cut = false, scatter = false;
   const char *preset = nullptr, *png = nullptr;
   double lineWidth = 1.0;
   const char *positional[3] = {nullptr, nullptr, nullptr};
@@ -118,6 +119,9 @@ int main(int argc, char **argv)
     }
     else if (strcmp(argv[i], "--cut") == 0) {
       cut = true;
+    }
+    else if (strcmp(argv[i], "--scatter") == 0) {
+      scatter = true;
     }
     else if (strcmp(argv[i], "--part") == 0) {
       part = true;
@@ -154,7 +158,7 @@ int main(int argc, char **argv)
     printf("usage: forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--back-faces] [--ao] "
            "[--faces] [--outline] [--cavity] [--sharpen] [--preset inspect|studio] [--part] [--line-width W] [--png PATH] "
            "[--lights N] [--samples N] [--point-shadow-size N] [--accumulate N] [--light-kind "
-           "point|spot|sphere|rectangle|disc] [--sky] [--cut]\n");
+           "point|spot|sphere|rectangle|disc] [--sky] [--cut] [--scatter]\n");
     return 1;
   }
   const int boxes = part ? 1 : atoi(positional[0]);
@@ -179,7 +183,23 @@ int main(int argc, char **argv)
       return 1;
     }
   }
-  /* Lights on a 4 × 4 grid over the boxes, 2.5 above them. */
+  /* Scattering: radius (1, 0.2, 0.1) times 0.63 makes red's d = â„“ / 4Ï€ 0.05. */
+  if (scatter) {
+    coredcc::Status s =
+        coredcc::invoke(host.context(), "render.material.new(name='Skin' baseColor=(0.85, 0.6, 0.5) subsurface=0.8 "
+                                        "subsurfaceScale=0.63)")
+            .status();
+    for (int i = 0; s.ok() && i < boxes; i++) {
+      char assign[160];
+      snprintf(assign, sizeof(assign), "render.material.assign(target='scene.objects[%d]' material='materials[\"Skin\"]')", i);
+      s = coredcc::invoke(host.context(), assign).status();
+    }
+    if (!s.ok()) {
+      printf("the scattering material: %s\n", s.toString().c_str());
+      return 1;
+    }
+  }
+  /* Lights on a 4 Ã— 4 grid over the boxes, 2.5 above them. */
   for (int i = 0; i < lights; i++) {
     char make[160];
     const bool panel = lightKind == "rectangle" || lightKind == "disc";
@@ -235,6 +255,7 @@ int main(int argc, char **argv)
   }
   settings.accumulate = accumulate;
   settings.environmentShadows = sky;
+  settings.scatter.on = scatter;
   settings.lookFrom(eye[0], eye[1], eye[2], (grid.min[0] + grid.max[0]) * 0.5, (grid.min[1] + grid.max[1]) * 0.5,
                     (grid.min[2] + grid.max[2]) * 0.5);
   settings.nearClip = camera.nearClip;

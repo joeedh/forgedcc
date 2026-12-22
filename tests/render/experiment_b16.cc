@@ -4,7 +4,8 @@
  *   forgedcc_experiment_b16 <folder> [warp|hardware]
  *
  * Writes b16_checker.png and b16_face.png into <folder>, each three pictures wide: scattering off, on with the base
- * color blurred with the light (colorAfter false), and on with the base color after the blur (colorAfter true). The
+ * color blurred with the light (colorAfter false), and on with the base color after the blur (colorAfter true); and
+ * b16_side.png, the face lit hard from the side, off and then on (the default), 64 samples each, for the guide. The
  * subjects are a checkered sphere and an ellipsoid head with painted eyes, brows and lips; their programs paint the
  * texture from the surface's position, and scatter with distances of 10, 2 and 1 pixels for red, green and blue. */
 #include "forgedcc/gpu/device.h"
@@ -107,14 +108,26 @@ RenderWorld subject(const char *color, const double3 &scale)
   return w;
 }
 
-bool sheet(Renderer &r, const RenderWorld &w, const std::string &path)
+/* The panels: off, color blurred, color after; or with @p beforeAfter off and the default, at 64 samples. */
+/* A hard light from the right, a little behind, and a dim sky: the terminator runs down the face. */
+RenderWorld sideLit(RenderWorld w)
 {
-  std::vector<uint8_t> out(size_t(kSize) * 3 * kSize * 4);
-  for (int panel = 0; panel < 3; panel++) {
+  w.lights.sun.direction = float3(-0.9f, 0.25f, -0.35f);
+  w.lights.sun.intensity = 4.0f;
+  w.lights.environment.intensity = 0.4f;
+  return w;
+}
+
+bool sheet(Renderer &r, const RenderWorld &w, const std::string &path, bool beforeAfter = false)
+{
+  const int panels = beforeAfter ? 2 : 3;
+  std::vector<uint8_t> out(size_t(kSize) * panels * kSize * 4);
+  for (int panel = 0; panel < panels; panel++) {
     FrameSettings s;
     s.width = s.height = kSize;
     s.scatter.on = panel > 0;
-    s.scatter.colorAfter = panel == 2;
+    s.scatter.colorAfter = beforeAfter || panel == 2;
+    s.accumulate = beforeAfter ? 64 : 1;
     FrameOutputs o;
     RenderCache cache(r.device());
     const coredcc::Status st = r.render(cache, w, s, &o);
@@ -127,11 +140,11 @@ bool sheet(Renderer &r, const RenderWorld &w, const std::string &path)
     }
     printf("%s, panel %d: %u objects drawn again\n", path.c_str(), panel, o.counts.scatterObjects);
     for (uint32_t y = 0; y < kSize; y++) {
-      memcpy(out.data() + (size_t(y) * kSize * 3 + size_t(panel) * kSize) * 4,
+      memcpy(out.data() + (size_t(y) * kSize * panels + size_t(panel) * kSize) * 4,
              o.display.data.data() + size_t(y) * kSize * 4, size_t(kSize) * 4);
     }
   }
-  const coredcc::Status st = output::writePng(path.c_str(), kSize * 3, kSize, 4, out.data());
+  const coredcc::Status st = output::writePng(path.c_str(), kSize * panels, kSize, 4, out.data());
   if (!st.ok()) {
     printf("%s: %s\n", path.c_str(), st.message());
   }
@@ -162,6 +175,7 @@ int main(int argc, char **argv)
   }
   const std::string folder = argv[1];
   const bool ok = sheet(r, subject(kChecker, double3(1.0, 1.0, 1.0)), folder + "/b16_checker.png") &&
-                  sheet(r, subject(kFace, double3(0.82, 0.9, 1.1)), folder + "/b16_face.png");
+                  sheet(r, subject(kFace, double3(0.82, 0.9, 1.1)), folder + "/b16_face.png") &&
+                  sheet(r, sideLit(subject(kFace, double3(0.82, 0.9, 1.1))), folder + "/b16_side.png", true);
   return ok ? 0 : 1;
 }

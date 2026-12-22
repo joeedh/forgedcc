@@ -266,6 +266,21 @@ Each stage is its own PR, with its tests and an outcome in this plan.
      - **`colorAfter` is on by default** (owner, 2026-12-22, from these pictures), as Blender's Texture Blur of 0 is.
 3. **The guide, a picture and the outcome.** `docs/rendering.md` ("Scattering"), a script test, and a before and after
    picture of a scattering material, pushed to the artifact viewer.
+   - **Built (2026-12-22, branch `scatter-stage3`).**
+   - **The guide:** `docs/rendering.md` has a "Scattering" section, with rows in the settings, result and preset tables.
+   - **The script test:** `tests/node/scatter.test.ts` is run by `forgedcc_smoke`. A block of wax sits half in a
+     block's shadow.
+     - With `scatter.on`, the light 2 to 6 pixels into the shadow rises from 165 to 229 (the lit side is 547), and
+       both passes run.
+     - With Subsurface 0 the passes don't run and `scatterObjects` is 0.
+     - A tiny Subsurface Scale gives the warning, and "studio" turns scattering on.
+   - **The picture:** `scatter-before-after` in the artifact viewer, from a third sheet of
+     `experiment_b16.cc`. A painted head is lit hard from the side, 64 samples, off and then on.
+   - **Cost:** `forgedcc_render_times --scatter` gives 100 boxes a scattering material. Unchanged frames, medians of
+     15:
+     - RTX 5050 at 1024²: 18–23 ms off and 21–22 ms on, within the runs' noise.
+     - WARP at 512²: 46 ms off and 154 ms on. B12 estimated 72–78 ms for the blur alone, plus the second draw.
+   - **The plan is done.**
 
 ## Before building
 Experiments, each with what it decides. B1 to B11 were the pipeline's.

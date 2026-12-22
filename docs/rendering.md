@@ -28,6 +28,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `outline.on`, `.strength`, `.width`, `.smoothAngle` | false, 0.85, 1, 0.35 | Outlines. See "Outlines, cavity and sharpening" below |
 | `cavity.on`, `.ridge`, `.valley`, `.width` | false, 0.5, 0.7, 1 | Convex edges lighter, concave ones darker |
 | `sharpen.on`, `.strength` | false, 0.5 | Sharpens the picture |
+| `scatter.on`, `.colorAfter` | false, true | Subsurface scattering, for materials whose Subsurface is above 0. See "Scattering" below |
 | `faces` | false | Keep each pixel's face, for `faceAt`. Turns the ids on. See "Faces" below |
 | `faceColorsPath` | "" | The faces as a PNG, each face of each object in a color of its own; the background is black |
 | `eye`, `target`, `up` | (6, −8, 5), origin, +z | The camera, when `frameAll` is false |
@@ -87,6 +88,7 @@ camera, framing and hiding), `sheet.cc` (several views in one picture) and `comp
 | `backFacePixels` | With `backFaces` "marked": how many pixels were drawn magenta |
 | `aoRadius` | With `ao.on`: the radius used, in scene units; 0 otherwise |
 | `samples` | The samples averaged into the picture: `accumulate` |
+| `scatterObjects` | With `scatter.on`: the objects drawn again because they scatter; 0 means no material drawn scatters |
 | `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
 | `isCut(x, y)` | With `cut.on`: whether the pixel shows a cut face |
 | `cutAreas()`, `overlaps()` | With `cut.on`: the area of each object's cut face, and the overlaps between them. See "Cutting" below |
@@ -437,6 +439,43 @@ and beside objects. Light from the sun, from point lights and from emission is n
 - **Cost.** The first picture with AO on makes one more version of each material's program, and later switches make
   none. It also runs the prepass. On WARP it adds about a fifth to a frame of 100 boxes: 9.6 ms at 512², 34 ms at 1024² (2026-12-18).
 
+## Scattering
+With `scatter.on`, materials whose `subsurface` is above 0 spread their diffuse light under the surface, as skin, wax,
+marble and milk do. The light reaches past shadows' edges, the side away from a light is softer, and red travels
+farthest in skin.
+- **The material:** `subsurface` (0 to 1) is the share of the diffuse light that scatters. `subsurfaceRadius` (per
+  color, Blender's default 1, 0.2, 0.1) times `subsurfaceScale` (0.05) is how far each color travels, in scene units.
+  The Principled node has the same three inputs. Blender's values give the same look here.
+- **What to set for a size:** the light falls off over about `radius × scale / 4π`. For skin in meters, Blender's
+  defaults suit. A model in millimeters needs `subsurfaceScale` a thousand times larger.
+- **`scatter.colorAfter`** (true by default) multiplies by the base color after the light is spread, so a texture stays
+  sharp. False spreads the color with the light: colors bleed across a texture's edges, and its noise shows.
+- **Off, or on with nothing that scatters,** the picture is byte for byte what it was, and nothing costs more.
+  `result.scatterObjects` says how many objects scattered.
+- **The warning** "N objects scatter light over less than half a pixel at this distance, so scattering shows nothing
+  there. Raise Subsurface Scale, or move the camera closer." comes when a material's widest distance, at its object's
+  centre, is under half a pixel. A network's material isn't checked.
+- **What it doesn't do:**
+  - Light through thin parts or from behind (an ear lit from behind stays dark).
+  - Light from parts of the object that are hidden or off the picture.
+  - Light between objects: two touching objects with one material don't share it.
+  - Light across a cut: a cut face is filled with its own color.
+- **Data outputs** (ids, depth, normals, faces) don't change. The radiance in `hdrPath` includes the scattered light.
+- **Accumulated frames** spread each sample's light with 12 taps instead of 24, and average out the noise. A single
+  frame shows a little grain where the light changes sharply.
+- **How it works.** The objects that scatter are drawn a second time, writing their light and distances. A blur then
+  spreads that light along each surface by Burley's profile, 24 taps a pixel, and adds it to the picture. Taps on
+  another object, on another part of the same object, or across a step in depth are left out.
+- **Cost,** 100 boxes all scattering, unchanged frames (2026-12-22):
+
+  | | Off | On |
+  |---|---|---|
+  | RTX 5050, 1024² | 18–23 ms | 21–22 ms |
+  | WARP, 512² | 46 ms | 154 ms |
+
+  The blur's cost grows with the pixels that scatter. On WARP, which runs the GPU's work on the CPU, it triples a frame
+  that is all skin: turn it off there for quick looks.
+
 ## Faces
 With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer text a script can resolve, for example
 `@block(ubertopo, 67bd…).faces["0003bd3d858f6119f55f43be163ccb7d"] : ubertopo.Face`.
@@ -481,7 +520,7 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
 | Preset | Sets | For |
 |---|---|---|
 | "inspect" | `ao.on`, `outline.on`, `cavity.on`, `faces`, `ids`; `toneMap` "plain"; `lightsFrom` "inspection" | Looking at a part's shape: every face and edge readable, flat even light, true colors |
-| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3; `environmentShadows` | A picture to show people, under the scene's or the settings' lights |
+| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3; `scatter.on`; `environmentShadows` | A picture to show people, under the scene's or the settings' lights |
 
 - **"studio" and `accumulate`:** the preset leaves `accumulate` alone. In a single frame its `environmentShadows` does
   nothing, and no warning says so. With `accumulate` above 1 the picture has shadows from the environment.

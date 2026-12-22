@@ -97,7 +97,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `tests/data/`: saved documents with a text of their values (lights written before the light block changes,
   materials before subsurface scattering), and `render_dump/`, the dump's pictures and hashes from the renderer before
   its pipeline, and all its hashes before scattering.
-- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, `network.test.ts` a shading network made by script, `image.test.ts` an image texture and `uv.test.ts` an unwrapped model (`support.ts` is what the suites share).
+- `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, `network.test.ts` a shading network made by script, `image.test.ts` an image texture and `uv.test.ts` an unwrapped model, `scatter.test.ts` subsurface scattering (`support.ts` is what the suites share).
 - `tools/`: `devshell.cmd`, `cache.mjs` (the shared sccache), `install-node-api.mjs`, `s3.mjs`, `fp-report.mjs`, `fit_ltc/` (the area lights' table, run by hand; `docs/building.md`).
 
 ### Build and test
