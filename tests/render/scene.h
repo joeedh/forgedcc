@@ -42,11 +42,25 @@ double intersect(const Ray &ray, const WorldTriangle &tri);
 /* The distance along the ray to the sphere object's circumscribed sphere, or infinity. */
 double sphereDistance(const Ray &ray, const double3 &centre, double radius);
 
+/* One object's triangles, `first` to `first + count`, and their world bounds. */
+struct ObjectBox {
+  int first = 0, count = 0;
+  double3 lo, hi;
+};
+
 struct Scene {
   litestl::util::Vector<WorldTriangle> triangles;
+  /* In the order of `triangles`, so that a loop over them meets the triangles in the same order. */
+  litestl::util::Vector<ObjectBox> boxes;
+  /* The largest coordinate of any vertex: the scale of the boxes' padding. */
+  double extent = 0;
   double3 sphereCentre;
   double sphereRadius = 0;
 };
+
+/* Whether @p ray can meet a triangle of @p box within [0, @p len]: false only when it can't. The box is padded by
+ * 1e-6 of the scene's extent or the ray origin's distance, whichever is larger, which covers rounding. */
+bool reaches(const Scene &s, const ObjectBox &box, const Ray &ray, double len);
 
 Scene traceable(const RenderWorld &w);
 
