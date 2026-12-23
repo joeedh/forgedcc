@@ -213,7 +213,7 @@ describe('documents', () => {
 
   test('path.describe works for every member of the document, and lists at most 100 items', async () => {
     await fresh()
-    for (const path of ['scene', 'complexes', 'commandDefaults', 'toolSettings', 'evaluated', 'driverGraphs', 'materials', 'images', 'lights', 'cameras']) {
+    for (const path of ['scene', 'scenes', 'complexes', 'commandDefaults', 'toolSettings', 'evaluated', 'driverGraphs', 'materials', 'images', 'lights', 'cameras']) {
       const d = await c.about('path.describe', {path})
       assert.ok(d.kind === 'Collection' ? d.contents.length === Math.min(d.count, 100) : d.members.length > 0, path)
     }

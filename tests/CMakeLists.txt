@@ -37,11 +37,11 @@ forgedcc_add_test(NAME forgedcc_headless
     --suites headless.test.ts)
 set_tests_properties(forgedcc_headless PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
 
-# The document host (C3 step 1): its kits. No GPU.
+# The document host (C3 step 1): its kits, and the collection of its scenes. No GPU.
 add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)
 coredcc_target_flags(forgedcc_host_tests)
-foreach(_case kits)
+foreach(_case kits scenes)
   forgedcc_add_test(NAME host_${_case} COMMAND forgedcc_host_tests ${_case})
   set_tests_properties(host_${_case} PROPERTIES LABELS forgedcc TIMEOUT 60)
 endforeach()

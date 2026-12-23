@@ -60,25 +60,39 @@ bool isComplex(const Library &lib, BlockHandle h)
   return b && b->type() == dcc::complex_type<double>() && lib.data(h);
 }
 
-/* The complex blocks, in the Library's order, by name. */
-CollectionAccessor complexesAccessor()
+/* Not one that was deleted and is kept for undo. */
+bool isScene(const Library &lib, BlockHandle h)
 {
-  auto find = [](Context &ctx, const std::function<bool(const Datablock &)> &want) {
+  const Datablock *b = lib.get(h);
+  return b && b->type() == TypeId::of(kSceneType) && b->state() == BlockState::Live;
+}
+
+PointerRef complexRoot(Context &ctx, BlockHandle h)
+{
+  return dcc::complex_ref(*ctx.library(), h);
+}
+
+/* The blocks that @p is accepts, in the Library's order, by name: of two with one name, the name gives the first.
+ * @p root points to a block's data, an @p item. */
+CollectionAccessor blocksAccessor(StructId item, bool (*is)(const Library &, BlockHandle),
+                                  PointerRef (*root)(Context &, BlockHandle))
+{
+  auto find = [is, root](Context &ctx, const std::function<bool(const Datablock &)> &want) {
     PointerRef r;
     const Library &lib = *ctx.library();
     lib.forEach([&](BlockHandle h, const Datablock &b) {
-      if (!r.data && isComplex(lib, h) && want(b)) {
-        r = dcc::complex_ref(lib, h);
+      if (!r.data && is(lib, h) && want(b)) {
+        r = root(ctx, h);
       }
     });
     return r;
   };
   CollectionAccessor c;
-  c.itemStruct = StructId::of(dcc::kComplexStruct);
-  c.length = [](const PointerRef &, Context &ctx) {
+  c.itemStruct = item;
+  c.length = [is](const PointerRef &, Context &ctx) {
     int64_t n = 0;
     const Library &lib = *ctx.library();
-    lib.forEach([&](BlockHandle h, const Datablock &) { n += isComplex(lib, h); });
+    lib.forEach([&](BlockHandle h, const Datablock &) { n += is(lib, h); });
     return n;
   };
   c.at = [find](const PointerRef &, Context &ctx, int64_t i) {
@@ -111,7 +125,9 @@ Status registerHost(Runtime &rt, Root &root)
   };
   s.addPointer(PropertyDef::pointerProp("scene", scene.target).access(PropAccess::Optional), std::move(scene));
   s.addCollection(PropertyDef::collectionProp("complexes", StructId::of(dcc::kComplexStruct)),
-                  complexesAccessor());
+                  blocksAccessor(StructId::of(dcc::kComplexStruct), isComplex, complexRoot));
+  s.addCollection(PropertyDef::collectionProp("scenes", StructId::of(kSceneType)),
+                  blocksAccessor(StructId::of(kSceneType), isScene, coredcc::detail::blockRoot));
   rt.ext<LastUsedStore>().addCollectionTo(s);
   rt.ext<ToolSettingsStore>().addCollectionTo(s);
   addEvaluated(s);

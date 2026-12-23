@@ -111,16 +111,16 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
 
   | List | What each item has |
   |---|---|
-  | `scenes` | `ref`, `name`, and whether it is `active` |
+  | `scenes` | `path`, `ref`, `name`, and whether it is `active` |
   | `objects` (of the active scene) | `path`, `ref`, `name`, `type`, `parent`, `position`, `bounds`, `data`, `hidden`. Positions and bounds are in world space |
   | `complexes` | `path`, `ref`, `name`, the counts `verts`, `edges` and `faces`, and `bounds` in its own coordinates |
-  | `materials` | `ref`, `name`, `baseColor`, `metallic`, `roughness`, `network` |
-  | `lights` | `ref`, `name`, `kind`, `color` |
-  | `cameras` | `ref`, `name`, `projection`, `fieldOfView` |
+  | `materials` | `path`, `ref`, `name`, `baseColor`, `metallic`, `roughness`, `network` |
+  | `lights` | `path`, `ref`, `name`, `kind`, `color` |
+  | `cameras` | `path`, `ref`, `name`, `projection`, `fieldOfView` |
 
   - Each list has a `count` and at most 200 `items`. For the next ones, ask for that list alone:
     `{"list": "objects", "from": 200}`.
-  - `path` goes by index, so it holds until objects or complexes are added or removed. `ref` always holds.
+  - `path` goes by index, so it holds until something is added to or removed from that list. `ref` always holds.
 
 ### Commands
 - **`catalog`** (`match?` or `command?`) lists the commands. `match` gives those that have all its words in their id, name or
