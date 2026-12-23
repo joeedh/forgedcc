@@ -7,7 +7,7 @@ export const summaryMethods = [
   documentMethod({
     name: 'document.summary',
     description:
-      `Lists the scenes, the objects of the active scene, and the document's complexes, materials, lights and cameras, with a ref for each and a path where it has one. Each list gives its count and at most ${itemLimit} items.`,
+      `Lists the scenes, the objects of the active scene, and the document's complexes, materials, lights and cameras, with a ref and a path for each. Each list gives its count and at most ${itemLimit} items.`,
     params: {
       list: {type: 'string', enum: listNames, description: 'Only this list.'},
       from: {type: 'integer', minimum: 0, description: `With list: the first item to give, such as ${itemLimit} for the next ones.`},

@@ -1,6 +1,6 @@
 # Headless mode with a remote protocol
 
-State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stages 1, 2 and 3a are built.
+State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. All stages are built; the PR is still to be opened.
 The guide is [docs/headless.md](../headless.md). Draft 3, the same day, adds cutting, hiding and comparing to stage 3, and a fix to the renderer's cut code. That part was checked by
 another agent, and **the owner approved it on 2026-12-23**.
 The owner's request, 2026-12-23: "we will start with a simple headless mode with a remote protocol to drive it (this will
@@ -100,9 +100,8 @@ Without other parameters a render is the view `iso` with the preset `inspect`. `
   - They are lost when the worker restarts, and when another document is opened. An `id` that isn't kept gives `NotFound`.
   - Ids are never used twice in a session. Settings and results are disposed of when dropped.
 - **Scripts can't render.** `forgedcc-script` and coredcc's library export nothing for it. A client renders between scripts.
-- **A bug in the renderer has to be fixed first.** Objects that share one complex, such as linked duplicates, can't be cut together:
-  "two meshes have the id 9223372036854775809". The next cut at that place then gives area 0 without a warning.
-  `SceneCut::apply` (`host/render/cut.cc`) lends the cut mesh once for each object, and should lend it once.
+- **A bug in the renderer had to be fixed first** (done in stage 3b). Objects that share one complex, such as linked duplicates, couldn't be
+  cut together: "two meshes have the id 9223372036854775809". The next cut at that place then gave area 0 without a warning.
 
 ## Scripts
 Some of what an agent needs works only from TypeScript today: making a complex from arrays (`make` takes them as bytes), and
@@ -305,7 +304,7 @@ Built on 2026-12-23, on the branch `agent-harness`: `render`, `document.summary`
 
 **What there is**
 - `headless/methods/render.ts` has the parameters and the result, and `headless/render/` the drawing, the kept renders and the lists of objects.
-- `headless/summary.ts` makes the lists, and `headless/scenes.ts` finds the scenes.
+- `headless/summary.ts` makes the lists.
 - `forgedcc_headless` has 83 tests: 45 s, or 53 s with generating, type-checking and bundling. As before it was run by Node against an
   addon built earlier, not through CMake. All render tests but one share a session.
 
@@ -315,10 +314,8 @@ Built on 2026-12-23, on the branch `agent-harness`: `render`, `document.summary`
 - **`document.summary` takes `list` and `from`.** Each list has at most 200 items and a count.
 - Objects in results have their name beside the ref. `path` must end in `.png`; the marked picture goes to `<name>-changes.png`.
 - **`isolate` always hides the others,** not only when a render is repeated. The renderer frames both the same way.
-- **The scenes are read from the bytes of the saved copy.** No function or path of coredcc lists them. `scenes.ts` therefore knows
-  coredcc's file format, and has to follow it. A list from the host would be better.
-- **The test for cutting two linked duplicates is written but doesn't run.** `tests/node/run.mjs` counts a skipped test as a failure, so it
-  prints a line that names stage 3b instead.
+- **The scenes were read from the bytes of the saved copy,** since no function or path listed them. Stage 3b replaced that.
+- **The test for cutting two linked duplicates was written but didn't run** until stage 3b.
 
 **Measured on 1,000 objects, each with its own complex** (WARP)
 
@@ -343,6 +340,36 @@ Built on 2026-12-23, on the branch `agent-harness`: `render`, `document.summary`
 - Set `linkedObjectsCanBeCut` to true in `tests/node/headless/render.ts`, and take the line about linked duplicates out of the guide's "Limits".
 - Run the ctest `forgedcc_headless` through CMake, which no stage has done.
 - Open the PR.
+
+## Stage 3b: outcome
+Built on 2026-12-23, on the branch `agent-harness`, with a native build of this checkout.
+
+**Cutting objects that share a complex**
+- **The cause was as described.** Objects that the plane cuts alike share a cut mesh and a cut face, and `SceneCut::apply` lent each to the
+  world once for every object. The second time it moved out a mesh that was already empty, and `restore` then kept the empty one.
+- **The fix:** a mesh that is already lent isn't lent again in that frame. `restore` didn't change. It also runs when the renderer
+  refuses the frame.
+- **Tests:** `cut_view_linked`, `cut_view_linked_places` and `cut_view_linked_overlap`, in `tests/render/cut_view/test_cut_linked.cc`. They failed with
+  the reported error before the fix. They check exact areas, and the pictures against rays:
+  - copies cut alike, one of them mirrored; moved and turned, so cut at other places; one hidden; overlapping, and in one place;
+  - each cut twice in a row, where the second uploads nothing; and again after a render that failed.
+- The headless test for two linked duplicates runs now.
+
+**The scenes of a document**
+- **The document has a collection `scenes`,** beside `complexes` (`host/host.cc`): `scenes[0]`, `scenes["Name"]`, `scenes.length`. A scene that was deleted
+  and is only kept for undo isn't in it. Of two with one name, the name gives the first, as with complexes.
+- `document.summary` reads it, so each scene has a `path` too. `headless/scenes.ts`, which read coredcc's file format, is gone. coredcc didn't change.
+- Tests: `host_scenes`, and the headless tests of the summary.
+
+**Test runs, all through CMake**
+- `forgedcc_headless`: 83 tests, 68 s beside two other suites. `forgedcc_smoke`: 24 tests, 54 s. `forgedcc_script_geometry`: 30 tests, 35 s.
+- The cut tests, `cut_view` and `render_cut`: 71, on the software and the hardware adapter.
+- **The four tests of `script_geometry.test.ts` that failed earlier pass.** The addon used then was built at 09:37, before the commits of
+  11:15 and 11:21 that they test (`41d5c7a`, `7240f03`).
+
+**Not tested:** linked duplicates in `forgedcc_render_dump`, a Debug build, and MSVC.
+
+**Left to do:** the PR.
 
 ## Pressure test
 By a fresh agent on 2026-12-23, on draft 1, with a throwaway front and worker process and a hostile client. The findings marked †

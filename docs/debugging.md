@@ -287,6 +287,15 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **How to spot it next time:** a cache keyed by an id and a version is only as good as the promise that the pair never comes
   back. Look for a count that lives in something that can be dropped. `cut_view_hidden_edit` checks this one.
 
+### A cut fails with "two meshes have the id 9223372036854775809", and the next one gives area 0
+- **Symptom:** a render with a cut fails when several objects share one complex, such as linked duplicates. The same cut again
+  gives area 0 for them, without a warning, also when all but one are hidden.
+- **Cause:** objects that the plane cuts alike share a cut mesh. `SceneCut::apply` moved it from the kept meshes into the world once for each
+  object, so the second move took an emptied mesh, and `restore` put that one back last.
+- **Fix:** each mesh is lent once a frame (`host/render/cut.cc`).
+- **How to spot it next time:** an id with its top bit set (9223372036854775808 and up) is a mesh that the cut made. Where data is
+  moved out and put back, ask what happens when two users name the same item. `cut_view_linked` checks this one.
+
 ### A material's own vertex shader: "'@location(0)' appears multiple times", or UVs from the wrong set
 - **Symptom:** Dawn refuses the WGSL of a generated program with "'@location(0)' appears multiple times". With that fixed, a
   program with two UV sets draws, without any error, the second set where it asks for the first, and 0, 0 for the second.

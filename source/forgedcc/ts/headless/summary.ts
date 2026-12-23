@@ -4,7 +4,6 @@ import {Ref, type Context, type SceneResults} from 'coredcc-script'
 
 import type {OpenDocument} from './document.ts'
 import {blockOf} from './render/objects.ts'
-import {scenesIn} from './scenes.ts'
 import {toJson, typeOf, type Json} from './values.ts'
 
 export const listNames = ['scenes', 'objects', 'complexes', 'materials', 'lights', 'cameras'] as const
@@ -32,15 +31,10 @@ function boundsOut(min: number[], max: number[]): Json {
 
 /* ---- the lists ---- */
 
-function scenes(document: OpenDocument): List {
-  const active = cdcc.get(document.ctx, 'scene')
-  const at = active instanceof Ref ? blockOf(active.text) : undefined
-  const copy = document.current()
-  const found = copy ? scenesIn(copy.bytes) : []
-  return {
-    count: found.length,
-    item: (i) => ({ref: found[i].ref, name: found[i].name, active: blockOf(found[i].ref) === at}),
-  }
+/** The block of the active scene; undefined without one. */
+function activeScene(ctx: Context): string | undefined {
+  const scene = cdcc.get(ctx, 'scene')
+  return scene instanceof Ref ? blockOf(scene.text) : undefined
 }
 
 /** Where the last evaluation put each object of the active scene. */
@@ -120,7 +114,7 @@ function listOf(document: OpenDocument, name: ListName): List {
   const {ctx} = document
   switch (name) {
     case 'scenes':
-      return scenes(document)
+      return blocks(document, name, [], (path) => ({active: blockOf((cdcc.get(ctx, path) as Ref).text) === activeScene(ctx)}))
     case 'objects':
       return objects(document)
     case 'complexes':

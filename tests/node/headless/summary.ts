@@ -15,8 +15,7 @@ describe('document.summary', () => {
   test('a new document has one scene, and nothing else', async () => {
     await c.open()
     const {scenes, ...others} = await summary()
-    assert.deepEqual([scenes.count, scenes.items[0].name, scenes.items[0].active], [1, 'Scene', true])
-    assert.deepEqual(scenes.items[0].ref, (await c.get('scene')).ref)
+    assert.deepEqual(scenes, {count: 1, from: 0, items: [{path: 'scenes[0]', ref: (await c.get('scene')).ref, name: 'Scene', active: true}]})
     const empty = {count: 0, from: 0, items: []}
     assert.deepEqual(others, {objects: empty, complexes: empty, materials: empty, lights: empty, cameras: empty})
   })
@@ -76,7 +75,15 @@ describe('document.summary', () => {
     const block = (ref: string) => ref.split(' : ')[0]
     const named = new Map(scenes.items.map((s: Any) => [block(s.ref), s.name]))
     for (const [i, {ref}] of refs.entries()) assert.equal(named.get(block(ref)), names[i])
+    for (const s of [scenes.items[0], scenes.items[3], scenes.items.at(-1)]) assert.equal((await c.get(s.path)).ref, s.ref)
     assert.deepEqual(scenes.items.filter((s: Any) => s.active).map((s: Any) => s.name), ['場面'])
+
+    /* One that is deleted is gone from the list, and undo brings it back. */
+    await c.run('core.block.delete', {block: refs[3]})
+    const fewer = (await summary({list: 'scenes'})).scenes
+    assert.deepEqual([fewer.count, fewer.items.some((s: Any) => s.name === names[3])], [names.length, false])
+    await c.about('undo')
+    assert.deepEqual((await summary({list: 'scenes'})).scenes, scenes)
     await c.script('cdcc.setScene(ctx, undefined)')
     const none = await summary()
     assert.deepEqual([none.objects.count, none.scenes.items.some((s: Any) => s.active)], [0, false])
