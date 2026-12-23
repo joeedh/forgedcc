@@ -383,8 +383,8 @@ EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> po
 | `returnIds` | Bool | true | give `vertIds` and `faceIds` as outputs |
 | `parent`, `select`, `location` | as `newObject`'s | | `location` is a world target; it defaults to the origin |
 
-- **Outputs:** `complex` (Pointer), `object` (Pointer, empty when `object` is false), `vertIds` and `faceIds` (when
-  `returnIds`; in input order; after a weld, an input vertex gets the id of the vertex that survived), and
+- **Outputs:** `complex` (Pointer), `object` (Pointer, Undefined when `object` is false), `vertIds` and `faceIds` (when
+  `returnIds`, else Undefined; Optional outputs, as an output left unset must be; in input order; after a weld, an input vertex gets the id of the vertex that survived), and
   `warnings` (List of String: the Builder's warnings, such as `RadialTie at edge <key>` for two faces exactly on top
   of each other, which don't stop the build, `U:topo/builder.h:18-20`).
 - **Every array is Bytes,** so no input is a list of millions of values, and none goes item by item (G14).
@@ -405,7 +405,9 @@ EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> po
     `VertexPositionMismatch`.
 - **What it makes:**
   - the Builder's complex, with the origin set;
-  - its regions (`build_regions`);
+  - its regions (`build_regions`). A region error refuses the make, naming its code; region warnings join
+    `warnings`. So two faces exactly on top of each other (a closed shell of no volume, `DegenerateShell`) are
+    refused, though the Builder only warns of them (found in stage 3);
   - the `weight` face column, which `faces[k].weight` needs;
   - a block flagged `FakeUser` (O13), which a duplicate keeps and `Root` would lose.
 
@@ -1126,7 +1128,7 @@ scenarios, and listed undefined points. Each finding was checked against the cod
 
 ### Still unverified
 
-Settled since by the build (§9): 11 and 16's barrier case hold, 55 broke, and the walk times are measured.
+Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, and the walk times are measured.
 
 - 11: an Optional, getter-backed Bytes member read through `cdcc.get`.
 - 16's barrier case: stage 1's test.
@@ -1169,3 +1171,23 @@ Settled since by the build (§9): 11 and 16's barrier case hold, 55 broke, and t
 - **Run locally:** `test_dcc_members`, `test_dcc_views`, `test_dcc_datapath`, `forgedcc_smoke` (with stage 1's
   reads by path) and `forgedcc_script_geometry` (9 cases), all passing. Not run here: the rest of UberTopo's suite and
   any MSVC build, which CI covers.
+
+### Stage 3 (2026-12-23)
+- **Built as §3.7 says,** with these differences:
+  - the outputs `object`, `vertIds` and `faceIds` are Optional and Undefined when not made: coredcc refuses a run
+    that leaves an output unset unless it is Optional or has a default;
+  - a region error refuses `make` (§3.7, "What it makes"), so the warning test draws a quad and a triangle that
+    overlap in one plane on a shared edge (`RadialTie`), not two faces on one vertex set;
+  - `make_detail::check_output_size` takes the cap as a parameter, so the size refusal is tested with a cap of
+    128 bytes; `kFaceWeightColumn` moved from `complex_api.h` to `complex_block.h`, which `complex_make.h` includes;
+  - `compareRenders` takes two results and no Host, so it has no `hostGate`; `render`, `renderSheet`,
+    `useFirstScene`, `addBox`, `addBoxAt` and `addSolid` have theirs.
+- **The spike facades** run `make` through `runUndoable` with the ids they always derived. Their history has the
+  same number of steps as before, since `newObject` was already one: only the block's flag changes, Root to
+  FakeUser.
+- **The dump:** all 104 files byte for byte the same as `sha256_before_scattering.txt`, on WARP and on the RTX 5050
+  (claim 27 holds).
+- **Run locally:** `test_ops_arrays`, `test_dcc_make`, `test_dcc_commands`, `forgedcc_smoke`,
+  `forgedcc_script_geometry` (with `geometry.test.ts`), `host_kits`, `cut_view_result`, `cut_view_rooms`,
+  `cut_view_rooms_by_point`, `render_extract_*` and `render_read_mesh_*` (28, all passing), and the dump. Not run
+  here: the rest of the 29 files' tests, UberTopo's other dcc tests and any MSVC build, which CI covers.

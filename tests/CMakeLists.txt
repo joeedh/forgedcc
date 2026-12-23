@@ -15,7 +15,7 @@ set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 
 
 # The script geometry suites (docs/plans/2026-12-22-script-geometry.md): views, making and editing
 # complexes from TS. A run of their own, so forgedcc_smoke stays within its limit.
-set(FORGEDCC_GEOMETRY_SUITES topology.test.ts)
+set(FORGEDCC_GEOMETRY_SUITES topology.test.ts geometry.test.ts)
 list(JOIN FORGEDCC_GEOMETRY_SUITES "," _suites)
 forgedcc_add_test(NAME forgedcc_script_geometry
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"

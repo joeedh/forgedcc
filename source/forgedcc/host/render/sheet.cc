@@ -2,7 +2,10 @@
  * its own, composed here, so a sheet drawn again encodes no bundle but writes the objects and the view once a tile. */
 #include "forgedcc/host/render/frame.h"
 
+#include "forgedcc/host/host.h"
 #include "forgedcc/render/view.h"
+
+#include "coredcc/bind/foreign_command.h"
 
 #include <chrono>
 #include <cmath>
@@ -107,6 +110,10 @@ void mergeFaces(const RenderResult &tile, RenderResult *sheet)
 RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &views)
 {
   RenderResult sheet;
+  if (Status g = coredcc::script::hostGate(h.context(), "forgedcc::renderSheet", coredcc::script::HostGate::Read); !g.ok()) {
+    sheet.status = g;
+    return sheet;
+  }
   const Vector<string> names = splitViews(views);
   render::NamedView unused;
   for (const string &n : names) {

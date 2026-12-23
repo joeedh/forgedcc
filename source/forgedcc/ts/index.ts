@@ -4,5 +4,5 @@
  * iterators, picks as keys) and adds forgedcc's helpers over coredcc's TS layer.
  */
 export * from 'ubertopo-dcc'
-export {dropView, topology} from './geometry.ts'
+export {dropView, makeComplex, topology, type MadeComplex, type MakeOptions, type MeshArrays} from './geometry.ts'
 export {complexOf, objectPath, pickKey, type PickedKey} from './pick.ts'

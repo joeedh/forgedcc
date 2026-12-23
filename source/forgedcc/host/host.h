@@ -56,15 +56,18 @@ Host *newDocument();
 /** A new document with no blocks and no scene, to load a file into (coredcc's loadLibrary needs an empty
  * library); then useFirstScene. Scripts own it. */
 Host *newEmptyDocument();
-/** Makes the first scene in the document's library its Context's: after loading a file into newEmptyDocument. */
+/** Makes the first scene in the document's library its Context's: after loading a file into newEmptyDocument.
+ * Refused from a model slot (hostGate, Write). */
 coredcc::Status useFirstScene(Host &h);
 /** The document's Context. It lives as long as the document. */
 coredcc::Context *context(Host &h);
 /**
  * Adds a complex block named @p name: an axis-aligned cube of edge @p size with a corner at
  * the origin, its regions built, and the face column `weight` (0) that the datapath exposes.
- * The block is a root, so the collector keeps it. Its object, of the same name, is made in the document's scene
- * with `ubertopo.complex.newObject`, as one undoable step. Spike code: primitives are UberTopo's.
+ * It runs `ubertopo.complex.make` with the ids this facade always derived, so the block is FakeUser (the collector
+ * keeps it) and its object, of the same name, is in the document's scene; one undoable step, or a sub-command when
+ * called from a command's exec. Refused from a model slot (coredcc's hostGate, Write). Spike code: primitives are
+ * UberTopo's.
  */
 coredcc::Status addBox(Host &h, const litestl::util::string &name, double size);
 /**

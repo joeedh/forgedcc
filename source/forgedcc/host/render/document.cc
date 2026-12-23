@@ -17,6 +17,7 @@
 #include "forgedcc/render/renderer.h"
 #include "forgedcc/render/view.h"
 
+#include "coredcc/bind/foreign_command.h"
 #include "coredcc/api/ref_text.h"
 #include "coredcc/bind/manager.h"
 #include "coredcc/lib/library.h"
@@ -581,6 +582,10 @@ void finishRender(const RenderSettings &settings, const render::FrameOutputs &ou
 RenderResult renderDocument(Host &h, const RenderSettings &settings)
 {
   RenderResult r;
+  if (Status g = coredcc::script::hostGate(h.context(), "forgedcc::render", coredcc::script::HostGate::Read); !g.ok()) {
+    r.status = g;
+    return r;
+  }
   render::FrameOutputs out;
   beginRenderCall();
   if (renderFrame(h, settings, &r, &out)) {

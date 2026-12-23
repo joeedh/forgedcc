@@ -1,5 +1,6 @@
 #include "forgedcc/host/host.h"
 
+#include "coredcc/bind/foreign_command.h"
 #include "coredcc/api/struct.h"
 #include "coredcc/base/kit.h"
 #include "coredcc/bind/manager.h"
@@ -222,6 +223,7 @@ Host *newEmptyDocument()
 Status useFirstScene(Host &h)
 {
   Context &ctx = h.context();
+  CDCC_TRY(script::hostGate(ctx, "forgedcc::useFirstScene", script::HostGate::Write));
   BlockHandle first;
   ctx.library()->forEach([&](BlockHandle b, const Datablock &d) {
     if (!first && d.type() == TypeId::of(kSceneType) && d.state() == BlockState::Live) {
