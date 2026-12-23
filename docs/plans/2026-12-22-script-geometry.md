@@ -1,7 +1,7 @@
 # UberTopo geometry editable by script: the implementation plan
 
-**Draft 2, pressure-tested once** (2026-12-22). Written from reading code only: nothing was built or run for it. §8
-records the pressure test of draft 1 and what changed.
+**Draft 2, pressure-tested once** (2026-12-22); approved by the owner, with every decision of §7 as recommended
+(2026-12-23). Written from reading code only. §8 records the pressure test of draft 1 and what changed.
 
 - **Inputs:**
   - the report [`docs/research/2026-12-22-script-geometry-api-gaps.md`](../research/2026-12-22-script-geometry-api-gaps.md)
@@ -607,6 +607,12 @@ builds included: each stage names the narrow selection to run locally, and CI ru
 ### Before stage 1
 
 The owner settles D12, D13 and D16 (§7). Stage 0 changes no code and may run first.
+
+- **Settled (the owner, 2026-12-23):** the plan is approved, and every decision of §7 is taken as recommended.
+  - D12: coredcc code commits are checked by the affected coredcc tests and `spike_napi` in forgedcc's build, and by
+    one coredcc CI run by `workflow_dispatch` at the end of stages 7 and 8.
+  - D13: forgedcc's `CLAUDE.md` has the exception.
+  - D16: UberTopo has a pointer plan on its branch.
 
 ### Stage 0: pins and the first build
 
