@@ -1,0 +1,64 @@
+/**
+ * Picking an element of a complex as a key (docs/plans/2026-12-22-script-geometry.md §3.9).
+ *
+ * `cdcc.pick` names an element of a complex by its row, which means something only at the version
+ * it saw. `pickKey` picks and reads the key through a current view, with nothing in between: a
+ * script that picks by itself must do the same, as an edit between the two would make the row name
+ * another element.
+ */
+import * as cdcc from 'coredcc-script'
+import type {Context, PickOptions, PickedObject, ViewSpec} from 'coredcc-script'
+import {keyOfPick} from 'ubertopo-dcc'
+
+import {topology} from './geometry.ts'
+
+const COMPLEX = 'ubertopo.Complex'
+
+/** A Ref's block part: its text without the struct name. */
+const blockOf = (ref: cdcc.Ref) => ref.text.split(' : ')[0]
+
+/** What `pickKey` found: the element's key, its domain, the complex's name, and the pick. */
+export interface PickedKey {
+  key: string
+  domain: 'vert' | 'edge' | 'face'
+  complex: string
+  object: cdcc.Ref
+  pick: PickedObject
+}
+
+/** The scene object's path for a Ref, or undefined. O(objects): it walks `scene.objects`. */
+export function objectPath(ctx: Context, object: cdcc.Ref): string | undefined {
+  const want = blockOf(object)
+  const n = Number(cdcc.get(ctx, 'scene.objects.length'))
+  for (let i = 0; i < n; i++) {
+    const o = cdcc.get(ctx, `scene.objects[${i}]`)
+    if (o instanceof cdcc.Ref && blockOf(o) === want) return `scene.objects[${i}]`
+  }
+  return undefined
+}
+
+/** The name of the complex that a scene object shows, or undefined when its data isn't a complex. */
+export function complexOf(ctx: Context, object: cdcc.Ref): string | undefined {
+  const path = objectPath(ctx, object)
+  if (path === undefined) return undefined
+  const data = cdcc.get(ctx, `${path}.data`)
+  if (!(data instanceof cdcc.Ref) || !data.text.endsWith(` : ${COMPLEX}`)) return undefined
+  return String(cdcc.get(ctx, `${path}.data.name`))
+}
+
+/**
+ * The key of the vertex, edge or face of a complex nearest the pixel (x, y): the best hit that is an
+ * element of a complex. Undefined when no such hit is there, such as on a light.
+ */
+export function pickKey(ctx: Context, view: ViewSpec, x: number, y: number, opts: PickOptions = {}): PickedKey | undefined {
+  for (const hit of cdcc.pick(ctx, view, x, y, opts)) {
+    if (hit.element < 0) continue
+    const complex = complexOf(ctx, hit.object)
+    if (complex === undefined) continue
+    const key = keyOfPick(topology(ctx, complex), hit)
+    if (key === undefined) continue
+    const domain = hit.domain === 0 ? 'vert' : hit.domain === 1 ? 'edge' : 'face'
+    return {key, domain, complex, object: hit.object, pick: hit}
+  }
+  return undefined
+}

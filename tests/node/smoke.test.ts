@@ -58,6 +58,15 @@ test('a box: read it, set a face weight, undo and redo', () => {
   assert.ok(cdcc.canRedo(ctx))
   cdcc.redo(ctx)
   assert.equal(cdcc.get(ctx, weight), 0.5)
+
+  /* the live topology members (docs/plans/2026-12-22-script-geometry.md, stage 1) */
+  assert.equal(cdcc.get(ctx, 'complexes["box"].edges.length'), 12)
+  const face = cdcc.get(ctx, 'complexes["box"].faces[2].key') as string
+  const verts = cdcc.get(ctx, `complexes["box"].faces["${face}"].vertKeys`) as string[]
+  assert.equal(verts.length, 4)
+  for (const v of verts) assert.equal((cdcc.get(ctx, `complexes["box"].verts["${v}"].edgeKeys`) as string[]).length, 3)
+  const edge = cdcc.get(ctx, 'complexes["box"].edges[0].key') as string
+  assert.equal((cdcc.get(ctx, `complexes["box"].edges["${edge}"].faceKeys`) as string[]).length, 2)
 })
 
 test('a box: a corner is where the size says', () => {

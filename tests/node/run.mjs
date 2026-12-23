@@ -2,11 +2,13 @@
 // are those of coredcc's tests/wasm/run.mjs, with litestl's TS runtime taken from the litestl the
 // image is built with (UberTopo's), not coredcc's own extern/litestl.
 //
-//   node run.mjs --addon <forgedcc.node> [--out <scratch dir>]
+//   node run.mjs --addon <forgedcc.node> [--out <scratch dir>] [--suites a.test.ts,b.test.ts]
 //
 // 1. generates the bindings' TS with coredcc's generator, run against the addon;
-// 2. type-checks it with coredcc's TS layer and the suite;
-// 3. bundles the suite with esbuild, and runs it under node:test.
+// 2. generates the document's typed paths (gen-paths: gen_paths.ts writes <out>/gen/forgedcc/paths.ts);
+// 3. type-checks them with coredcc's TS layer, forgedcc's and UberTopo's TS libraries and the suites;
+// 4. bundles the suites with esbuild, and runs them under node:test.
+// --suites picks some suites (forgedcc_script_geometry runs the geometry ones); the default is the smoke set.
 // Exits 77 (a ctest skip) when the dev dependencies aren't installed (`npm ci` here). A skip or a
 // todo inside the suite fails the run.
 // A step that hangs is stopped here, before ctest's own limit (300 s) would end it without a word. For the
@@ -27,9 +29,19 @@ const coredccTs = join(root, 'extern/coredcc/source/coredcc/bind/ts')
 const script = join(coredccTs, 'index.ts')
 const genPaths = join(coredccTs, 'gen_paths.ts')
 const genScript = join(coredccTs, 'gen.ts')
-const suites = ['smoke.test.ts', 'network.test.ts', 'image.test.ts', 'uv.test.ts', 'scatter.test.ts']
+/* forgedcc's TS library and UberTopo's, which it re-exports (docs/plans/2026-12-22-script-geometry.md §3.9). */
+const forgedccTs = join(root, 'source/forgedcc/ts/index.ts')
+const ubertopoTs = join(root, 'extern/UberTopo/source/ubertopo/dcc/ts/index.ts')
+const smokeSuites = ['smoke.test.ts', 'network.test.ts', 'image.test.ts', 'uv.test.ts', 'scatter.test.ts']
 
-const {values: opts} = parseArgs({options: {addon: {type: 'string'}, out: {type: 'string'}}})
+const {values: opts} = parseArgs({options: {addon: {type: 'string'}, out: {type: 'string'}, suites: {type: 'string'}}})
+const suites = opts.suites ? opts.suites.split(',').filter((s) => s) : smokeSuites
+for (const s of suites) {
+  if (!existsSync(join(here, s))) {
+    console.error(`no suite ${s} in ${here}`)
+    process.exit(2)
+  }
+}
 if (!opts.addon) {
   console.error('usage: node run.mjs --addon <forgedcc.node> [--out <dir>]')
   process.exit(2)
@@ -64,6 +76,8 @@ const aliases = [
   `--alias:coredcc-script/gen_paths.ts=${genPaths}`,
   `--alias:coredcc-script=${script}`,
   `--alias:coredcc-gen=${gen}`,
+  `--alias:forgedcc-script=${forgedccTs}`,
+  `--alias:ubertopo-dcc=${ubertopoTs}`,
 ]
 /* Twice: esbuild-wasm sometimes gets stuck on CI (docs/debugging.md, "forgedcc_smoke times out in esbuild"). */
 const bundle = (entry, outfile) =>
@@ -83,7 +97,13 @@ if (bundle(genScript, genBundle) !== 0 || run([genBundle, addonPath, gen, 'unuse
   process.exit(1)
 }
 
-console.log('== tsc: generated TS + coredcc TS layer + suite')
+console.log('== gen-paths')
+const pathsBundle = join(out, 'gen_paths.mjs')
+if (bundle(join(here, 'gen_paths.ts'), pathsBundle) !== 0 || run([pathsBundle, addonPath, join(gen, 'forgedcc', 'paths.ts')]) !== 0) {
+  process.exit(1)
+}
+
+console.log('== tsc: generated TS + coredcc TS layer + forgedcc and UberTopo TS + suites')
 const tsconfig = join(out, 'tsconfig.json')
 writeFileSync(
   tsconfig,
@@ -106,9 +126,11 @@ writeFileSync(
           'coredcc-script': [script],
           'coredcc-script/gen_paths.ts': [genPaths],
           'coredcc-gen/*': [join(gen, '*')],
+          'forgedcc-script': [forgedccTs],
+          'ubertopo-dcc': [ubertopoTs],
         },
       },
-      files: suites.map((s) => join(here, s)),
+      files: [forgedccTs, ...suites.map((s) => join(here, s))],
       include: [join(gen, '**', '*.ts')],
     },
     null,

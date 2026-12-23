@@ -158,10 +158,11 @@ Read-only members, added in `U:dcc/complex_members.h` and registered from `regis
 | `ubertopo.Complex` | `edges` | collection of `ubertopo.Edge` | Found by key, as `faces` and `verts` are. `at(i)` is O(n), as theirs is. Needs the Edges case in `complex_api.h`'s helpers (§3.1) |
 | `ubertopo.Complex` | `origin` | Vec3 | The frame's origin. Positions are relative to it, and `newObject` puts an object there by default. It is not any one object's place: several objects may share a complex (G23) |
 | `ubertopo.Complex` | `version` | Int | `Complex::version()` (§3.4, "Versions") |
+| `ubertopo.Complex` | `name` | String | The block's name. Added in stage 1: a script that holds only a Ref (from a pick, or `scene.objects[i].data`) needs it to reach `complexes["<name>"]` (claim 55 broke) |
 | `ubertopo.Vertex` | `key` | String | The vertex's key |
 | `ubertopo.Vertex` | `edgeKeys` | List of String | The edges at the vertex, in disk order |
 | `ubertopo.Face` | `key` | String | |
-| `ubertopo.Face` | `loopSizes` | List of Int | Corners per loop: the outer loop first, then the holes |
+| `ubertopo.Face` | `loopSizes` | List of Int | Corners per loop: the outer loop first, then the holes in stored order. Storage doesn't keep the outer loop first (the Builder stores loops as given), so the member finds it from the geometry, as the editor does (`geom::outer_loop_proj` on the face's projection) |
 | `ubertopo.Face` | `vertKeys` | List of String | Every loop's corners in loop order, concatenated in `loopSizes` order |
 | `ubertopo.Face` | `edgeKeys` | List of String | Parallel to `vertKeys`: entry `i` is the edge from corner `i` to the next corner of its loop |
 | `ubertopo.Edge` | `key` | String | |
@@ -192,7 +193,9 @@ loads only what it reads.
 | `coedgeEdge`, `coedgeVert`, `coedgeLoop`, `coedgeNext`, `coedgePrev`, `coedgeRadialNext`, `coedgeRadialPrev` | 4 each | `.c.e`, `.c.v`, `.c.l`, `.c.next`, `.c.prev`, `.c.radial_next`, `.c.radial_prev` |
 | `coedgeFlags` | 1 | `.c.flags` (`coedge_flags::Sense = 1`) |
 | `loopCoedge`, `loopFace`, `loopNext`, `loopSize` | 4 each | `.l.c`, `.l.f`, `.l.next`, `.l.size` |
-| `faceLoop`, `faceRegion`, `faceShell` | 4 each | `.f.l`, `.f.region`, `.f.shell` |
+| `faceLoop` | 4 | `.f.l`, the first stored loop |
+| `faceOuterLoop` | 4 | the outer loop, found from the geometry as `loopSizes` finds it; NONE for a dead face. Added in stage 2 |
+| `faceRegion`, `faceShell` | 8 each | both sides' `.f.region`, `.f.shell` (Link2) |
 | `faceFlags` | 1 | `.f.flags` |
 | `faceShellNext` | 8 | both sides' `.fs.shell_next` |
 
@@ -205,7 +208,9 @@ loads only what it reads.
   - The TS source computes each column's size from the row counts before reading it, and throws `ViewTooLarge`
     with the column, its size and the cap. That is about 2.79M vertices for `vertPositions`, 4.19M elements for ids,
     and 16.7M rows for a 4-byte column. A row range comes later if a model needs it (§7 D9).
-- **The column names come from `U:topo/schema.h`.** One template, `view_column<Grp, Slot>`, writes every member.
+- **The column names come from `U:topo/schema.h`.** One table in `U:dcc/complex_views.h` names each member, its
+  domain, its bytes a row and the function that writes it; `topology_column(k, name, cap)` is what the members and
+  the C++ tests read.
 - **Bytes members:** struct fields of type Bytes exist (`C:testapp/host.cc:369`, coredcc
   `tests/api/scene_fixture.h:244`), but they are data fields, not getters. A getter-backed Optional Bytes member is
   claim 11. If it doesn't work end to end, the fallback is one NoUndo command,
@@ -213,9 +218,12 @@ loads only what it reads.
   TS interface doesn't change.
 - **Dynamic columns** (`weight`, UVs, a script's own) are read through `readColumn` (§3.6), not the view.
 - **Versions:** `Complex::version()` is the largest of every group's stamp (`U:topo/complex.h:90-112`, `:333-337`).
-  litestl gives every mutation a stamp newer than any issued before (`L:attr/group.h:194-198`). A barrier's undo
-  restores the stamps it saved, along with the content they belonged to. So two equal versions of one complex always
-  mean equal content, and a view at an older version can become current again after an undo, correctly.
+  litestl gives every mutation a stamp newer than any issued before (`L:attr/group.h:194-198`). An ordinary undo
+  writes the old rows back, which is a mutation, so it takes a new stamp: the version moves on and doesn't return.
+  Only a barrier's undo (`edit_columns`) restores the stamps it saved, along with the content they belonged to. So two
+  equal versions of one complex always mean equal content. A view at an older version becomes current again only
+  after a barrier's undo, and is then right (stage 1's `test_barrier_undo`; corrected in stage 1, where draft 2 said
+  any undo could).
 
 **TS side**, in `U:dcc/ts/`:
 - **`source.ts`:** the seam between the iterators and the storage. `DatapathSource` implements it with `cdcc.get`. A
@@ -230,10 +238,9 @@ loads only what it reads.
     column(name: ColumnName): Uint8Array
   }
   ```
-  - The source keeps the complex's `Ref`, whose text names the block by id (`@block(<client>, <32 hex>)`,
-    `C:api/ref_text.h:11-18`), and reads paths relative to it. A rename then doesn't matter. Whether a datapath read
-    can start from a Ref's text is claim 55. If it can't, the source reads by `complexes["<name>"]`, and a rename
-    gives ViewGone.
+  - The source reads by `complexes["<name>"]`, since a datapath read can't start from a Ref's text (claim 55
+    broke). It keeps the block's Ref text from its first read and checks it on each version read, so a rename, or a
+    delete and a new complex of the same name, gives ViewGone rather than another block's columns.
   - A view keeps nothing alive: a deleted block gives ViewGone on the next read.
 - **`topology.ts`:** `class Topology`, made at one version.
   - `faces()`, `verts()`, `edges()` iterate the live rows.
@@ -958,8 +965,9 @@ revised where the pressure test broke them; 44 to 60 are new in draft 2.
     `C:command/executor/groups.cc:81-263`; `C:command/executor/executor.cc:148-154`; no match in `C:bind/`). Read.
 53. **The hole's loop id is set by the editor** (`U:topo/edit/editor_impl_imprint.h:259`). Read.
 54. **`live_in`, `nth_live` and `id_at` treat every group but Faces as Verts** (`U:dcc/complex_api.h:106-133`). Read.
-55. **A datapath read can start from a Ref's text,** which names a block by id (`C:api/ref_text.h:11-18`). Unverified;
-    §3.4 says what happens if not.
+55. **A datapath read can start from a Ref's text,** which names a block by id (`C:api/ref_text.h:11-18`). **Broke**
+    (stage 2): a path starts at the root's members, and the root has no member that takes a Ref. The source reads by
+    name, as §3.4 now says.
 56. **`listLayouts` returns List of String outputs** (`U:dcc/complex_layouts.h:274`). List of Struct outputs at coredcc
     `01aa33a` are unchecked, so `listColumns` gives parallel lists. Read.
 57. **The tests that index the spike's vertices are the four of claim 27.** Found by the pressure test; checked for
@@ -979,9 +987,9 @@ revised where the pressure test broke them; 44 to 60 are new in draft 2.
   an edge twice appears twice.
 - **Dead and reused rows:** a view keeps dead rows with `live` 0. A killed element's row may be reused, and
   `compact` renumbers rows, so a row means nothing outside its view.
-- **A stale view** throws on its next column load. The columns it holds still read the old version. An undo can make
-  an older view current again; its content is then right (§3.4, "Versions").
-- **A view of a deleted block** gives ViewGone. A renamed block is still read, through its Ref (claim 55).
+- **A stale view** throws on its next column load. The columns it holds still read the old version. Only a barrier's
+  undo makes an older view current again; its content is then right (§3.4, "Versions").
+- **A view of a deleted or renamed block** gives ViewGone (claim 55 broke); undoing the rename makes it current again.
 - **A pick, then an edit, then the key:** the pick's row is in the old complex, so `keyOfPick` would misname it.
   `pickKey` picks and reads the key with no edit between. A script that picks by itself must do the same.
 - **A pick on something that isn't a complex** gives undefined.
@@ -1118,6 +1126,8 @@ scenarios, and listed undefined points. Each finding was checked against the cod
 
 ### Still unverified
 
+Settled since by the build (§9): 11 and 16's barrier case hold, 55 broke, and the walk times are measured.
+
 - 11: an Optional, getter-backed Bytes member read through `cdcc.get`.
 - 16's barrier case: stage 1's test.
 - 27: the render dump byte for byte the same after the facades move to `make`.
@@ -1130,3 +1140,32 @@ scenarios, and listed undefined points. Each finding was checked against the cod
 - The new reclassification in `set_positions`: that it keeps validation's "planar exactly when no axis" rule.
 - The walk times of report §11 (stage 2 measures them).
 - 9 on WASM, which doesn't matter here: UberTopo is native only.
+
+## 9. Outcome, stage by stage
+
+### Stage 0 (2026-12-23)
+- forgedcc pins UberTopo `cee8a82` and coredcc `9ce40e5`, the `forgedcc/script-geometry` branches (`docs/tasklist.md`).
+- The whole RelWithDebInfo build (clang) and the 24 tests of stage 0's selection pass.
+
+### Stages 1 and 2 (2026-12-23), built and tested together
+- **Live members** (`U:dcc/complex_members.h`): §3.3's, plus the complex's `name`. `datapath_detail`'s helpers moved
+  out of `complex_api.h` into `U:dcc/complex_items.h`, with the Edges case that claim 54 found missing.
+- **The outer loop isn't stored first:** the Builder stores loops in the order given. `loopSizes`, `vertKeys`,
+  `edgeKeys` and `FaceView.loops()` put the outer loop first by finding it from the geometry, and the view gained
+  `faceOuterLoop` for `LoopView.isOuter`. `test_dcc_members` stores one face outer-first and one hole-first.
+- **Views** (`U:dcc/complex_views.h`, `U:dcc/ts/`) and forgedcc's TS library (`F:source/forgedcc/ts/`): as §3.4 and
+  §3.9, with the corrections above (`faceRegion` and `faceShell` 8 bytes, the source by name).
+  `F:tests/node/run.mjs` gained gen-paths, `--suites` and the aliases `forgedcc-script` and `ubertopo-dcc`; the
+  ctest `forgedcc_script_geometry` runs `topology.test.ts` and is in `tools/s3.mjs`'s required list.
+- **Claims settled by the build:**
+  - 11 holds: an Optional, getter-backed Bytes member reads through `cdcc.get` as a `Uint8Array`. The `readView`
+    fallback is dropped.
+  - 16 holds for the barrier: the version and the content hash return exactly after its undo. An ordinary undo
+    takes a new version (§3.4, "Versions", corrected).
+  - 55 broke (§5).
+- **Times** (RelWithDebInfo, under Node, this machine):
+  - a 10,000-face grid: loading 8 columns takes 2.9 ms, a face-to-vertex walk reading every key 33 ms;
+  - a 99,856-face grid (316², by hand once): 21.6 ms and 243 ms. Well under the second that stage 2 asks.
+- **Run locally:** `test_dcc_members`, `test_dcc_views`, `test_dcc_datapath`, `forgedcc_smoke` (with stage 1's
+  reads by path) and `forgedcc_script_geometry` (9 cases), all passing. Not run here: the rest of UberTopo's suite and
+  any MSVC build, which CI covers.

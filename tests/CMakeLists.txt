@@ -13,6 +13,17 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# The script geometry suites (docs/plans/2026-12-22-script-geometry.md): views, making and editing
+# complexes from TS. A run of their own, so forgedcc_smoke stays within its limit.
+set(FORGEDCC_GEOMETRY_SUITES topology.test.ts)
+list(JOIN FORGEDCC_GEOMETRY_SUITES "," _suites)
+forgedcc_add_test(NAME forgedcc_script_geometry
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi>
+    --out "${CMAKE_CURRENT_BINARY_DIR}/script_geometry/$<CONFIG>"
+    --suites "${_suites}")
+set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # The document host (C3 step 1): its kits. No GPU.
 add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)
