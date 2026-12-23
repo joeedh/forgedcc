@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - forgedcc is a C++ DCC host for agents: coredcc, UberTopo and its renderer linked into one native
   image (`forgedcc.node`), with a TypeScript shell on path.ux later. It is meant to replace faberforge.
 - The shared map across repositories is coredcc's
-  `docs/plans/2026-12-01-dcc-host-integration-strategy.md` ("the strategy"). Plans here cite it by
+  `docs/plans/strategy/` folder ("the strategy"). Plans here cite it by
   section. Where it is wrong, tell the coredcc session ("forge-planner") so it is corrected there;
   don't fork it.
 - **Naming (owner, 2026-12-01):** a *kit* is the unit that registers things under one id (the strategy's former
