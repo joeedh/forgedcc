@@ -128,6 +128,7 @@ export class OpenDocument {
     }
     const file = path === undefined ? (this.file as string) : resolve(path)
     const {bytes, report} = cdcc.saveLibrary(this.ctx)
+    if (this.loose) this.stale = true
     const temporary = `${file}.${process.pid}.tmp`
     try {
       writeFileSync(temporary, bytes)
@@ -137,9 +138,10 @@ export class OpenDocument {
       throw fileError('save', file, e)
     }
     this.file = file
-    this.use(this.copyOf(bytes))
-    this.saved = this.copy?.digest
-    this.stale = false
+    /* The copy's bytes differ from the file's (`saveCopy`), so what was saved is known by the copy. If that can't be
+     * made, the file is written all the same, and the document counts as changed. */
+    this.keep()
+    this.saved = this.failure === undefined ? this.copy?.digest : undefined
     /* The file, or that nothing is unsaved, may be new even if the bytes aren't. */
     this.unsent = true
     return {path: file, bytes: bytes.length, report}
@@ -170,9 +172,9 @@ export class OpenDocument {
   }
 
   /**
-   * Whether saving now would write something else than what was last saved or opened. Two saves of one document
-   * have the same bytes. What was opened is saved again to compare with, since a file's own bytes can differ from
-   * that. A document that can't be saved counts as changed.
+   * Whether saving now would write something else than what was last saved or opened. Two copies of one document
+   * have the same bytes. A file's own bytes differ from those, so the copies made when it was opened or saved are
+   * compared. A document that can't be saved counts as changed.
    */
   get unsaved(): boolean {
     const now = this.current()
@@ -188,7 +190,7 @@ export class OpenDocument {
     if (!before || this.failure !== undefined) return undefined
     let now: Copy | undefined
     try {
-      now = this.copyOf(cdcc.saveLibrary(this.ctx).bytes)
+      now = this.saveCopy()
     } catch {
       /* Not even that works any more. */
     }
@@ -227,7 +229,7 @@ export class OpenDocument {
   private keep() {
     if (!this.stale) return
     try {
-      this.use(this.copyOf(cdcc.saveLibrary(this.ctx).bytes))
+      this.use(this.saveCopy())
     } catch (e) {
       if (!(e instanceof ScriptError)) throw e
       this.failure = e.message
@@ -242,8 +244,12 @@ export class OpenDocument {
     this.failure = undefined
   }
 
-  /** @p bytes were just saved from the document. */
-  private copyOf(bytes: Uint8Array): Copy {
+  /**
+   * Saves the document to memory. This happens after every request that may have changed it, so it is a repeated save:
+   * compressed less than a file, and with the parts that didn't change taken from the last one.
+   */
+  private saveCopy(): Copy {
+    const {bytes} = cdcc.saveLibrary(this.ctx, {repeated: true})
     const scene = cdcc.get(this.ctx, 'scene')
     return {bytes, digest: digest(bytes), scene: scene instanceof Ref ? scene.text : null}
   }

@@ -311,8 +311,10 @@ What `changes` says:
 - **Only the program that started it can use it.** Nothing listens on a port.
 - **The undo history is lost** when forgedcc's process has to be started again.
 - **Each change costs a save of the whole document** to memory, which is what a restart goes back to. For a few boxes that takes a few
-  milliseconds. For a mesh of 90,000 faces it takes 1 to 2 seconds. The answer comes first, so it is the next request that waits. Many
-  small edits of a large document are faster in one script.
+  milliseconds. What didn't change is taken from the last save, so with 4,000 boxes, or with a mesh of 90,000 faces, moving one object
+  costs about a quarter of a second. Changing that mesh itself costs about 0.4 seconds, and making 4,000 boxes 0.9 seconds. The answer comes
+  first, so it is the next request that waits. Many small edits of a large document are faster in one script.
+- **That copy is also kept in memory,** up to three times: in both of forgedcc's processes, and once more for the parts that are reused.
 - **The first render of a session is slow:** 4 to 11 seconds on the software adapter. Later ones of a small scene take about 0.1 seconds at
   768 pixels.
 - **`cutAreas` and `overlaps` list at most 200 each,** those with the largest areas. `cutAreaCount` and `overlapCount` are the numbers
