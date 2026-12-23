@@ -27,7 +27,7 @@ export const sources = [
 ]
 
 export const tsc = join(testsNode, 'node_modules', 'typescript', 'bin', 'tsc')
-const esbuild = join(testsNode, 'node_modules', 'esbuild-wasm', 'bin', 'esbuild')
+const esbuild = join(testsNode, 'node_modules', 'esbuild', 'bin', 'esbuild')
 export const installed = () => existsSync(tsc) && existsSync(esbuild)
 
 /* Seconds: a preparing step takes a few. */
@@ -53,7 +53,8 @@ export function bundle(entry, outfile, gen, stdio = 'inherit') {
     `--alias:forgedcc-script=${forgedccTs}`,
     `--alias:ubertopo-dcc=${ubertopoTs}`,
   ]
-  /* Twice: esbuild-wasm sometimes gets stuck on CI (docs/debugging.md, "forgedcc_smoke times out in esbuild"). */
+  /* The native esbuild, as coredcc's tests/wasm has: esbuild-wasm now and then never exited on CI (docs/debugging.md,
+   * "forgedcc_smoke times out in esbuild"). A bundle that times out is still tried once more. */
   return run(
     [
       esbuild,
