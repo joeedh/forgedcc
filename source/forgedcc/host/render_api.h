@@ -44,6 +44,13 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings);
  */
 RenderResult renderSheet(Host &h, const RenderSettings &settings, const litestl::util::string &views);
 
+/**
+ * What a render of the whole scene would draw, without drawing it: a result with only the status, the warnings about the
+ * objects, and the id table (ids, objectOf), which is the one a render gives. Lights, empty groups, hidden objects and
+ * objects without triangles aren't in it.
+ */
+RenderResult drawnObjects(Host &h);
+
 /** Drops a document's render state (its GPU resources too); null is fine. */
 void destroyRenderState(RenderState *state);
 

@@ -279,7 +279,7 @@ if(FORGEDCC_GPU)
     "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
   coredcc_target_flags(forgedcc_cut_view_tests)
   forgedcc_gpu_runtime(forgedcc_cut_view_tests)
-  foreach(_case settings result warnings again sheet compare whole rays gaps far mirrored shadow look soft sky rooms
+  foreach(_case settings result most warnings again sheet compare whole rays gaps far mirrored shadow look soft sky rooms
                 rooms_by_point uvs hidden_edit linked linked_places linked_overlap)
     forgedcc_add_test(NAME cut_view_${_case} COMMAND forgedcc_cut_view_tests ${_case} warp)
     forgedcc_add_test(NAME cut_view_${_case}_hw COMMAND forgedcc_cut_view_tests ${_case} hardware)

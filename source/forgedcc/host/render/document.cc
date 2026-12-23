@@ -34,6 +34,7 @@
 #include <functional>
 #include <cstdlib>
 #include <cstring>
+#include <numeric>
 #include <vector>
 
 namespace forgedcc {
@@ -267,19 +268,45 @@ void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extracto
   r->facePathList = static_cast<litestl::util::Vector<litestl::util::string> &&>(paths);
 }
 
+/* The places in a list of areas that cut.most leaves: all of them in their order, or the largest first. */
+std::vector<int> largest(const std::vector<double> &areas, int most)
+{
+  std::vector<int> places(areas.size());
+  std::iota(places.begin(), places.end(), 0);
+  if (most > 0 && places.size() > size_t(most)) {
+    std::stable_sort(places.begin(), places.end(), [&](int a, int b) { return areas[size_t(a)] > areas[size_t(b)]; });
+    places.resize(size_t(most));
+  }
+  return places;
+}
+
 /* What the result says about the cut: the areas, the overlaps and the warnings. The world is whole again. */
-void describeCut(coredcc::Context &ctx, const RenderState &st, bool marked, RenderResult *r)
+void describeCut(coredcc::Context &ctx, const RenderState &st, const RenderSettings &s, RenderResult *r)
 {
   const render::cut::CutResult &cut = st.cut.result;
   auto object = [&](int place) { return st.extractor.objectOf(st.world.objects[place].id); };
   char area[40];
+  std::vector<int> cutPlaces;
+  std::vector<double> areas;
   for (int i = 0; i < int(cut.objects.size()); i++) {
     if (cut.objects[i].state == render::cut::CutState::Cut) {
-      snprintf(area, sizeof(area), "%.6g ", cut.objects[i].area);
-      r->cutAreaList.append(string(area) + objectText(ctx, object(i)));
+      cutPlaces.push_back(i);
+      areas.push_back(cut.objects[i].area);
     }
   }
+  r->cutAreaCount = int32_t(areas.size());
+  /* Before the texts are made: with thousands of objects those take most of the time. */
+  for (const int k : largest(areas, s.cut.most)) {
+    snprintf(area, sizeof(area), "%.6g ", areas[size_t(k)]);
+    r->cutAreaList.append(string(area) + objectText(ctx, object(cutPlaces[size_t(k)])));
+  }
+  areas.clear();
   for (const render::cut::Overlap &l : cut.overlaps) {
+    areas.push_back(l.area);
+  }
+  r->overlapCount = int32_t(areas.size());
+  for (const int k : largest(areas, s.cut.most)) {
+    const render::cut::Overlap &l = cut.overlaps[k];
     snprintf(area, sizeof(area), "%.6g ", l.area);
     r->overlapList.append(string(area) + objectText(ctx, object(l.first)) + " and " +
                           objectText(ctx, object(l.second)));
@@ -289,6 +316,7 @@ void describeCut(coredcc::Context &ctx, const RenderState &st, bool marked, Rend
     const coredcc::BlockHandle h = object(place);
     return lib.get(h) ? string(lib.get(h)->name().c_str()) : string();
   };
+  const bool marked = s.backFaces == string("marked");
   for (const string &w : cutWarnings(cut, st.cut.plane, st.world.bounds(), marked, name)) {
     r->warningList.append(w);
   }
@@ -385,6 +413,21 @@ void beginRenderCall()
   }
 }
 
+namespace {
+
+/* The document's render state, made at its first render. */
+RenderState *renderStateOf(Host &h, ProcessRenderer *p)
+{
+  RenderState *&st = h.renderState();
+  if (st == nullptr) {
+    st = litestl::alloc::New<RenderState>("forgedcc render state");
+    st->cache = litestl::alloc::New<render::RenderCache>("forgedcc render cache", std::ref(p->device));
+  }
+  return st;
+}
+
+} // namespace
+
 bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, render::FrameOutputs *frame)
 {
   const auto start = std::chrono::steady_clock::now();
@@ -403,11 +446,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   }
   r.startMs = millisecondsSince(start);
   const auto extracted = std::chrono::steady_clock::now();
-  RenderState *&st = h.renderState();
-  if (st == nullptr) {
-    st = litestl::alloc::New<RenderState>("forgedcc render state");
-    st->cache = litestl::alloc::New<render::RenderCache>("forgedcc render cache", std::ref(p->device));
-  }
+  RenderState *st = renderStateOf(h, p);
   coredcc::Context &ctx = h.context();
 
   /* The camera first: its EV100 exposes the materials' emission and the lights. */
@@ -516,7 +555,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   int faces = 0;
   if (settings.cut.on) {
     r.cutPixels = takeCutBits(&out, &faces);
-    describeCut(ctx, *st, settings.backFaces == string("marked"), &r);
+    describeCut(ctx, *st, settings, &r);
   }
   /* A cut object once, without its faces. With lists left out this can count too few, never below 0. */
   r.objectsDrawn = std::max(int32_t(c.objectsDrawn) - int32_t(faces), 0);
@@ -619,6 +658,54 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
   return r;
 }
 
+RenderResult drawnObjects(Host &h)
+{
+  RenderResult r;
+  if (Status g = coredcc::script::hostGate(h.context(), "forgedcc::drawnObjects", coredcc::script::HostGate::Read);
+      !g.ok())
+  {
+    r.status = g;
+    return r;
+  }
+  const RenderCall call;
+  if (call.nested) {
+    r.status = RenderCall::refusal();
+    return r;
+  }
+  const auto start = std::chrono::steady_clock::now();
+  ProcessRenderer *p = processRenderer();
+  r.adapter = p->adapter;
+  r.status = p->started;
+  if (!r.status.ok()) {
+    return r;
+  }
+  RenderState *st = renderStateOf(h, p);
+  coredcc::Context &ctx = h.context();
+  r.status = coredcc::evaluateScene(ctx);
+  render::extract::ExtractCounts ec;
+  render::extract::ExtractOptions eo;
+  eo.exposure = render::extract::exposureScale(RenderSettings().ev100);
+  if (r.status.ok()) {
+    r.status = st->extractor.extract(ctx, &st->world, &ec, eo);
+  }
+  if (!r.status.ok()) {
+    return r;
+  }
+  for (const string &w : ec.warnings) {
+    r.warningList.append(w);
+  }
+  /* The renderer's own test (render/renderer.cc, the id table), without the GPU's copies. */
+  for (const render::RenderObject &o : st->world.objects) {
+    const render::RenderMesh *m = st->world.findMesh(o.mesh);
+    if (m != nullptr && m->indices.size() > 0) {
+      r.idList.append(int32_t(o.id));
+      r.objectList.append(objectText(ctx, st->extractor.objectOf(o.id)));
+    }
+  }
+  r.extractMs = r.totalMs = millisecondsSince(start);
+  return r;
+}
+
 void addRenderBindings(litestl::binding::BindingManager *mgr)
 {
   mgr->add(litestl::binding::Bind<RenderAoSettings>());
@@ -631,6 +718,7 @@ void addRenderBindings(litestl::binding::BindingManager *mgr)
   mgr->add(litestl::binding::Bind<RenderResult>());
   mgr->add(litestl::binding::Bind<RenderDifference>());
   BIND_FUNCTION(mgr, "forgedcc::render", forgedcc::renderDocument, MARGS("h", "settings"));
+  BIND_FUNCTION(mgr, "forgedcc::drawnObjects", forgedcc::drawnObjects, MARGS("h"));
   BIND_FUNCTION(mgr, "forgedcc::renderSheet", forgedcc::renderSheet, MARGS("h", "settings", "views"));
   BIND_FUNCTION(mgr, "forgedcc::compareRenders", forgedcc::compareRenders, MARGS("before", "after"));
 }

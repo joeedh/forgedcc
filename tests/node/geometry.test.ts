@@ -87,6 +87,34 @@ test('makeComplex: undo removes the complex and its object; redo brings them bac
   assert.deepEqual([...topology(ctx, 'Box').faces()].map((f) => f.key()).sort(), made.faceKeys().sort())
 })
 
+test('complexes[i], length and names follow every make, deletion, renaming, undo and redo', () => {
+  using session = open()
+  const ctx = session.ctx
+  /* Read after every step: forgedcc keeps the list between reads. */
+  const names = () => Array.from({length: Number(cdcc.get(ctx, 'complexes.length'))}, (_, i) => String(cdcc.get(ctx, `complexes[${i}].name`)))
+  const make = (name: string) => makeComplex(ctx, {positions: corners, loops: boxLoops, loopSizes: fours}, {name}).complex as cdcc.Ref
+  assert.deepEqual(names(), [])
+  const [a, b] = [make('A'), make('B')]
+  assert.deepEqual(names(), ['A', 'B'])
+  make('C')
+  assert.deepEqual(names(), ['A', 'B', 'C'])
+  cdcc.run(ctx, 'core.block.rename', {block: a, name: 'D'})
+  assert.deepEqual(names(), ['D', 'B', 'C'])
+  assert.equal((cdcc.get(ctx, 'complexes["D"]') as cdcc.Ref).text, a.text)
+  assert.equal((cdcc.get(ctx, 'complexes[1]') as cdcc.Ref).text, b.text)
+  cdcc.undo(ctx)
+  cdcc.undo(ctx)
+  assert.deepEqual(names(), ['A', 'B'])
+  assert.throws(() => cdcc.get(ctx, 'complexes[2]'))
+  cdcc.redo(ctx)
+  assert.deepEqual(names(), ['A', 'B', 'C'])
+  for (const other of ['A', 'B', 'C']) assert.ok(cdcc.get(ctx, `complexes["${other}"]`) instanceof cdcc.Ref)
+  /* Another document has its own. */
+  using second = open()
+  assert.equal(cdcc.get(second.ctx, 'complexes.length'), 0)
+  assert.deepEqual(names(), ['A', 'B', 'C'])
+})
+
 test('makeComplex: refusals name what is wrong, and make nothing', () => {
   using session = open()
   const ctx = session.ctx

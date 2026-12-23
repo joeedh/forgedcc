@@ -228,6 +228,12 @@ void testHide()
   iso.isolate(first.objectOf(1));
   RenderResult isolated = renderDocument(both, iso);
   CHECK(isolated.status.ok() && sameBytes(isolated.displayPixels, alone.displayPixels));
+  /* What would be drawn, without drawing: the whole scene's id table, whatever was hidden last. */
+  const RenderResult drawn = drawnObjects(both);
+  CHECK(drawn.status.ok() && drawn.ids().size() == 2 && first.ids().size() == 2 && drawn.displayPixels.size() == 0);
+  for (int i = 0; i < int(drawn.ids().size()) && i < int(first.ids().size()); i++) {
+    CHECK(drawn.ids()[i] == first.ids()[i] && drawn.objectOf(drawn.ids()[i]) == first.objectOf(first.ids()[i]));
+  }
   RenderSettings wrong = s;
   wrong.hide("objects[\"nothing\"]");
   RenderResult refused = renderDocument(both, wrong);

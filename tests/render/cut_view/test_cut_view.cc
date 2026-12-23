@@ -19,7 +19,7 @@ int main(int argc, char **argv)
   const struct {
     const char *name;
     void (*run)();
-  } cases[] = {{"settings", cutview::testSettings}, {"result", cutview::testResult}, {"warnings", cutview::testWarnings},
+  } cases[] = {{"settings", cutview::testSettings}, {"result", cutview::testResult}, {"most", cutview::testMost}, {"warnings", cutview::testWarnings},
                {"again", cutview::testAgain},       {"sheet", cutview::testSheet},   {"compare", cutview::testCompare},
                {"whole", cutview::testWhole},       {"rays", cutview::testRays},     {"gaps", cutview::testGaps},
                {"far", cutview::testFar},           {"mirrored", cutview::testMirrored}, {"shadow", cutview::testShadow},

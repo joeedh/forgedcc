@@ -113,6 +113,9 @@ Status checkCut(const RenderCutSettings &s)
                     "\": it must be \"settings\", for cut.color, or \"object\", for each object's own base color.")
                        .c_str());
   }
+  if (s.most < 0) {
+    return invalid("cut.most is negative: give the most lines to list, or 0 for all of them.");
+  }
   CDCC_TRY(checkColor("cut.color", s.color));
   return checkColor("cut.overlapColor", s.overlapColor);
 }

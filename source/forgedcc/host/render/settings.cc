@@ -212,6 +212,7 @@ const lbt::Struct<RenderCutSettings> *RenderCutSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, colorFrom);
     BIND_STRUCT_MEMBER(st, color);
     BIND_STRUCT_MEMBER(st, overlapColor);
+    BIND_STRUCT_MEMBER(st, most);
   }
   return st;
 }

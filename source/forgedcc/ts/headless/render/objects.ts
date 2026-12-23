@@ -8,7 +8,7 @@ import {Ref, type Context} from 'coredcc-script'
 import {ParamsError, Refusal} from '../errors.ts'
 import {fromJson} from '../values.ts'
 import type {PictureSpec} from './kept.ts'
-import {newSettings, render} from './native.ts'
+import {drawnObjects} from './native.ts'
 
 export const blockOf = (text: string) => text.split(' : ', 1)[0]
 
@@ -41,11 +41,7 @@ export function objectsGiven(ctx: Context, name: string, given: readonly unknown
  * groups and hidden objects aren't among them, and it refuses to hide those.
  */
 function drawable(ctx: Context): Map<string, string> {
-  using settings = newSettings(16)
-  settings.view = 'iso'
-  settings.picture = false
-  settings.ids = true
-  using result = render(ctx, settings)
+  using result = drawnObjects(ctx)
   const texts = Array.from(result.ids()).map((id) => result.objectOf(id))
   return new Map(texts.map((text) => [blockOf(text), text]))
 }

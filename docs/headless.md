@@ -64,7 +64,7 @@ pictures are shortened with `…`, and so are the paths. `->` marks what the cli
 -> {"jsonrpc":"2.0","id":8,"method":"render","params":{"document":"doc-61a880d3","size":512}}
 <- {"jsonrpc":"2.0","id":8,"result":{"id":"render-608dcc87","width":512,"height":512,"warnings":[],"png":"iVBORw0KGgoA…"}}
 -> {"jsonrpc":"2.0","id":9,"method":"render","params":{"document":"doc-61a880d3","size":512,"views":["front"],"cut":{"side":"front","at":0.1}}}
-<- {"jsonrpc":"2.0","id":9,"result":{"id":"render-df15c446","width":512,"height":512,"warnings":[],"cutAreas":[{"object":{"ref":"@block(coredcc, dff4…) : coredcc.Object"},"name":"Top","area":0.2,"filled":true},{"object":{"ref":"@block(coredcc, e957…) : coredcc.Object"},"name":"Leg 1","area":0.1,"filled":true},{"object":{"ref":"@block(coredcc, 9845…) : coredcc.Object"},"name":"Leg 3","area":0.1,"filled":true}],"overlaps":[{"objects":[{"ref":"@block(coredcc, dff4…) : coredcc.Object"},{"ref":"@block(coredcc, e957…) : coredcc.Object"}],"names":["Top","Leg 1"],"area":0.01},{"objects":[{"ref":"@block(coredcc, dff4…) : coredcc.Object"},{"ref":"@block(coredcc, 9845…) : coredcc.Object"}],"names":["Top","Leg 3"],"area":0.01}],"png":"iVBORw0KGgoA…"}}
+<- {"jsonrpc":"2.0","id":9,"result":{"id":"render-df15c446","width":512,"height":512,"warnings":[],"cutAreaCount":3,"cutAreas":[{"object":{"ref":"@block(coredcc, dff4…) : coredcc.Object"},"name":"Top","area":0.2,"filled":true},{"object":{"ref":"@block(coredcc, e957…) : coredcc.Object"},"name":"Leg 1","area":0.1,"filled":true},{"object":{"ref":"@block(coredcc, 9845…) : coredcc.Object"},"name":"Leg 3","area":0.1,"filled":true}],"overlapCount":2,"overlaps":[{"objects":[{"ref":"@block(coredcc, dff4…) : coredcc.Object"},{"ref":"@block(coredcc, e957…) : coredcc.Object"}],"names":["Top","Leg 1"],"area":0.01},{"objects":[{"ref":"@block(coredcc, dff4…) : coredcc.Object"},{"ref":"@block(coredcc, 9845…) : coredcc.Object"}],"names":["Top","Leg 3"],"area":0.01}],"png":"iVBORw0KGgoA…"}}
 ```
 `overlaps` says that both legs share an area of 0.01 with the top: they are 0.1 too long. In the picture those two squares are yellow.
 
@@ -73,7 +73,7 @@ pictures are shortened with `…`, and so are the paths. `->` marks what the cli
 -> {"jsonrpc":"2.0","id":10,"method":"script.run","params":{"document":"doc-61a880d3","code":"for (let i = 1; i <= 4; i++) cdcc.set(ctx, `scene.objects[\"Leg ${i}\"].transform.scale`, [1, 1, 0.9])"}}
 <- {"jsonrpc":"2.0","id":10,"result":{"result":null,"printed":""}}
 -> {"jsonrpc":"2.0","id":11,"method":"render","params":{"document":"doc-61a880d3","compareWith":"render-df15c446"}}
-<- {"jsonrpc":"2.0","id":11,"result":{"id":"render-336e209a","width":512,"height":512,"warnings":[],"cutAreas":[{"object":{"ref":"@block(coredcc, dff4…) : coredcc.Object"},"name":"Top","area":0.2,"filled":true},{"object":{"ref":"@block(coredcc, e957…) : coredcc.Object"},"name":"Leg 1","area":0.09,"filled":true},{"object":{"ref":"@block(coredcc, 9845…) : coredcc.Object"},"name":"Leg 3","area":0.09,"filled":true}],"overlaps":[],"png":"iVBORw0KGgoA…","changes":{"documentChanged":true,"same":false,"changedPixels":1200,"shadedPixels":138,"objects":[{"object":{"ref":"@block(coredcc, dff4…) : coredcc.Object"},"name":"Top"}],"faces":{"count":0,"first":[]},"png":"iVBORw0KGgoA…"}}}
+<- {"jsonrpc":"2.0","id":11,"result":{"id":"render-336e209a","width":512,"height":512,"warnings":[],"cutAreaCount":3,"cutAreas":[{"object":{"ref":"@block(coredcc, dff4…) : coredcc.Object"},"name":"Top","area":0.2,"filled":true},{"object":{"ref":"@block(coredcc, e957…) : coredcc.Object"},"name":"Leg 1","area":0.09,"filled":true},{"object":{"ref":"@block(coredcc, 9845…) : coredcc.Object"},"name":"Leg 3","area":0.09,"filled":true}],"overlapCount":0,"overlaps":[],"png":"iVBORw0KGgoA…","changes":{"documentChanged":true,"same":false,"changedPixels":1200,"shadedPixels":138,"objects":[{"object":{"ref":"@block(coredcc, dff4…) : coredcc.Object"},"name":"Top"}],"faces":{"count":0,"first":[]},"png":"iVBORw0KGgoA…"}}}
 ```
 `overlaps` is empty now. The second picture, in `changes`, marks the two squares in orange.
 
@@ -161,7 +161,7 @@ The result:
 - `id`, to compare a later render with. A picture of several views has `tiles` instead, which say where each view is.
 - `width`, `height`, and `warnings`, which are worth reading: they say what the renderer could not draw as asked. Some
   suggest a setting that only a build's own code can use, such as `backFaces`.
-- `cutAreas` and `overlaps`, with `cut`.
+- `cutAreas` and `overlaps`, with `cut`, and how many there are of each in `cutAreaCount` and `overlapCount`.
 - `changes`, with `compareWith`.
 
 ## Values
@@ -315,6 +315,9 @@ What `changes` says:
   small edits of a large document are faster in one script.
 - **The first render of a session is slow:** 4 to 11 seconds on the software adapter. Later ones of a small scene take about 0.1 seconds at
   768 pixels.
-- **`cutAreas` lists every object that the plane meets,** however many there are.
+- **`cutAreas` and `overlaps` list at most 200 each,** those with the largest areas. `cutAreaCount` and `overlapCount` are the numbers
+  of all of them.
+- **Scenes with thousands of objects draw faster on a graphics card.** Start forgedcc with `FORGEDCC_ADAPTER=hardware`: with 4,000 boxes
+  a second picture took 0.16 seconds on an RTX 5050, against 0.59 on the software adapter. The pixels can differ slightly between the two.
 - **Relative image paths of a material** start at the folder of the document's file, so save the document first. An environment light's
   image needs an absolute path.

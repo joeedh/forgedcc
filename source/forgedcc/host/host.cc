@@ -27,7 +27,8 @@
 #include "litestl/binding/manager.h"
 #include "litestl/util/alloc.h"
 
-#include <functional>
+#include <memory>
+#include <vector>
 
 #ifdef FORGEDCC_GPU
 #  include "forgedcc/host/render_api.h"
@@ -72,34 +73,71 @@ PointerRef complexRoot(Context &ctx, BlockHandle h)
   return dcc::complex_ref(*ctx.library(), h);
 }
 
-/* The blocks that @p is accepts, in the Library's order, by name: of two with one name, the name gives the first.
- * @p root points to a block's data, an @p item. */
-CollectionAccessor blocksAccessor(StructId item, bool (*is)(const Library &, BlockHandle),
-                                  PointerRef (*root)(Context &, BlockHandle))
-{
-  auto find = [is, root](Context &ctx, const std::function<bool(const Datablock &)> &want) {
-    PointerRef r;
-    const Library &lib = *ctx.library();
-    lib.forEach([&](BlockHandle h, const Datablock &b) {
-      if (!r.data && is(lib, h) && want(b)) {
-        r = root(ctx, h);
+/* The blocks of a Library that a test accepts, in its order. They are listed again only when the Library's epoch has
+ * moved, so a script that reads `complexes[i]` for each i doesn't walk every block each time. */
+class BlockHandles {
+public:
+  using Test = bool (*)(const Library &, BlockHandle);
+  explicit BlockHandles(Test is) : is_(is) {}
+
+  const std::vector<BlockHandle> &of(const Library &lib)
+  {
+    if (lib_ != &lib || epoch_ != lib.epoch()) {
+      list(lib);
+    }
+    return handles_;
+  }
+  /* The one at @p i, or a null handle. */
+  BlockHandle at(const Library &lib, int64_t i)
+  {
+    const auto get = [&] { return i >= 0 && i < int64_t(of(lib).size()) ? handles_[size_t(i)] : BlockHandle(); };
+    const BlockHandle h = get();
+    if (!h || is_(lib, h)) {
+      return h;
+    }
+    list(lib);
+    return get();
+  }
+
+private:
+  void list(const Library &lib)
+  {
+    handles_.clear();
+    lib.forEach([&](BlockHandle h, const Datablock &) {
+      if (is_(lib, h)) {
+        handles_.push_back(h);
       }
     });
-    return r;
-  };
+    lib_ = &lib;
+    epoch_ = lib.epoch();
+  }
+
+  Test is_;
+  const Library *lib_ = nullptr;
+  uint64_t epoch_ = 0;
+  std::vector<BlockHandle> handles_;
+};
+
+/* The blocks that @p is accepts, in the Library's order, by name: of two with one name, the name gives the first.
+ * @p root points to a block's data, an @p item. */
+CollectionAccessor blocksAccessor(StructId item, BlockHandles::Test is, PointerRef (*root)(Context &, BlockHandle))
+{
+  const auto blocks = std::make_shared<BlockHandles>(is);
   CollectionAccessor c;
   c.itemStruct = item;
-  c.length = [is](const PointerRef &, Context &ctx) {
-    int64_t n = 0;
+  c.length = [blocks](const PointerRef &, Context &ctx) { return int64_t(blocks->of(*ctx.library()).size()); };
+  c.at = [blocks, root](const PointerRef &, Context &ctx, int64_t i) {
+    const BlockHandle h = blocks->at(*ctx.library(), i);
+    return h ? root(ctx, h) : PointerRef();
+  };
+  c.lookup = [blocks, is, root](const PointerRef &, Context &ctx, const KeySegment &key) {
     const Library &lib = *ctx.library();
-    lib.forEach([&](BlockHandle h, const Datablock &) { n += is(lib, h); });
-    return n;
-  };
-  c.at = [find](const PointerRef &, Context &ctx, int64_t i) {
-    return find(ctx, [i](const Datablock &) mutable { return i-- == 0; });
-  };
-  c.lookup = [find](const PointerRef &, Context &ctx, const KeySegment &key) {
-    return find(ctx, [&key](const Datablock &b) { return b.name() == key.text; });
+    for (const BlockHandle h : blocks->of(lib)) {
+      if (is(lib, h) && lib.get(h)->name() == key.text) {
+        return root(ctx, h);
+      }
+    }
+    return PointerRef();
   };
   c.keyOf = [](const PointerRef &, Context &ctx, const PointerRef &item) {
     const Library &lib = *ctx.library();

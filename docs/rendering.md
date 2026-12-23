@@ -184,6 +184,8 @@ camera was framed, set by `lookFrom`, or the scene's.
   is changed. It may be hidden or isolated like any other; `frameOn` refuses it, as there is nothing to frame.
 - A hidden object stays in the document and in the renderer's memory, so drawing it again uploads nothing.
 - Naming something that isn't an object in the scene is an error that names it.
+- `fd.drawnObjects(host)` lists the objects a render of the whole scene would draw, without drawing: read `ids()` and
+  `objectOf(id)` of its result. Lights, empty groups and hidden objects aren't in it.
 
 ## Cutting
 A plane cuts the scene for one render, to look inside it. What is on one side is left out, and closed solids show a filled
@@ -199,6 +201,8 @@ face where they are cut. The document doesn't change.
   - `cutAreas()`: one line for each object the plane cuts, its whole area in scene units squared and the object, as
     `0.36 @block(…) : coredcc.Object`. The area is 0 for one that isn't filled.
   - `overlaps()`: one line for each two objects whose cut faces overlap, as `0.105 <object> and <object>`.
+  - `cutAreaCount` and `overlapCount`: how many there are. With `cut.most` above 0 each list has at most that many lines, for
+    the largest areas, the largest first. In a scene of thousands of objects that saves making the texts.
   - `idAt` and `objectOf` give a cut face its object. Where two overlap they give the one first in the id table. `faceAt`
     gives "" on a cut face, which is no face of the model.
   - `compareRenders` counts a pixel as changed when only one of the two renders shows a cut face there.

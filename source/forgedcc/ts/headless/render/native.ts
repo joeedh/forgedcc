@@ -29,7 +29,7 @@ export interface RenderSettings extends Disposable {
   imageFolder: string
   displayPath: string
   ao: {radius: number}
-  cut: {on: boolean; point: Double3; normal: Double3}
+  cut: {on: boolean; point: Double3; normal: Double3; most: number}
   usePreset(name: string): OwnedStatus
   cutAt(side: string, at: number): OwnedStatus
   hide(object: string): void
@@ -44,6 +44,8 @@ export interface RenderResult extends Disposable {
   ids(): ArrayLike<number>
   objectOf(id: number): string
   tileAt(x: number, y: number): string
+  cutAreaCount: number
+  overlapCount: number
   cutAreas(): ArrayLike<string>
   overlaps(): ArrayLike<string>
   warningCount(): number
@@ -62,6 +64,7 @@ export interface RenderDifference extends Disposable {
 
 interface Renderer {
   render(host: Host, settings: RenderSettings): RenderResult
+  drawnObjects(host: Host): RenderResult
   renderSheet(host: Host, settings: RenderSettings, views: string): RenderResult
   compareRenders(before: RenderResult, after: RenderResult): RenderDifference
 }
@@ -103,6 +106,8 @@ export function newSettings(size: number): RenderSettings {
 const hostOf = (ctx: Context) => (ctx as unknown as {__host: Host}).__host
 
 export const render = (ctx: Context, s: RenderSettings) => good(renderer().render(hostOf(ctx), s))
+/** What a render of the whole scene would draw: only `ids` and `objectOf` of the result are set. */
+export const drawnObjects = (ctx: Context) => good(renderer().drawnObjects(hostOf(ctx)))
 export const renderSheet = (ctx: Context, s: RenderSettings, views: readonly string[]) =>
   good(renderer().renderSheet(hostOf(ctx), s, views.join(',')))
 export const compareRenders = (before: RenderResult, after: RenderResult) => good(renderer().compareRenders(before, after))

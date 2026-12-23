@@ -106,6 +106,11 @@ struct RenderCutSettings {
   litestl::math::double3 color{0.8, 0.25, 0.1};
   /** The color where the cut faces of two or more objects overlap, with either colorFrom. */
   litestl::math::double3 overlapColor{1.0, 0.8, 0.0};
+  /**
+   * The most lines in each of the result's lists cutAreas and overlaps; 0 for all of them. A list with more has its
+   * largest areas, the largest first. The picture, cutAreaCount and overlapCount are those of the whole cut.
+   */
+  int32_t most = 0;
 
   static const litestl::binding::types::Struct<RenderCutSettings> *defineBindings();
 };
