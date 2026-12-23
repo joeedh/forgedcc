@@ -1,7 +1,8 @@
 # Headless mode with a remote protocol
 
 State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stage 1 is being built.
-Draft 3, the same day, adds cutting, hiding and comparing to stage 3. That part was checked by another agent and waits for the owner's approval.
+Draft 3, the same day, adds cutting, hiding and comparing to stage 3, and a fix to the renderer's cut code. That part was checked by
+another agent, and **the owner approved it on 2026-12-23**.
 The owner's request, 2026-12-23: "we will start with a simple headless mode with a remote protocol to drive it (this will
 eventually become an mcp server)". Strategy §10. The owner also asked to look at Blender's MCP server for ideas.
 
@@ -14,8 +15,8 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 
 ## Decisions
 - **Clients can run scripts** (the owner, 2026-12-23).
-- **Clients can cut the scene, hide and isolate objects, and compare two renders** (draft 3, 2026-12-23). coredcc's session
-  suggested it, and the owner agreed to pass it on. The owner has not yet approved this wording of it.
+- **Clients can cut the scene, hide and isolate objects, and compare two renders** (the owner, 2026-12-23; coredcc's session
+  suggested it).
 - **Clients will also be able to invoke C++ plugins** once that system exists (the owner, the same day; strategy §10, "C++
   plugins"). Nothing is built for it now; "Later: C++ plugins" says what it asks of this design.
 
