@@ -1,6 +1,10 @@
 # The agent harness: can agents build models with what exists?
 
-State: written 2026-12-23, not yet pressure-tested. Waits for the owner's approval before anything is built.
+State: **put off by the owner, 2026-12-23**, before its pressure test finished. Nothing was built. First comes
+[a headless mode with a remote protocol](2026-12-23-headless-mode.md), which a harness would later use.
+- Still useful from here: "What was measured first", the tasks and how to check them, and the two UberTopo changes.
+- Nobody but the author has checked the figures and the claims in this file.
+
 Asked for by forge-planner (strategy §14, milestone 1: "the harness runs a first set of tasks").
 
 ## Goal
