@@ -231,7 +231,9 @@ test('script geometry: a render or an edit from inside its slots is refused', {s
   const s = defineTetra(ctx)
   const o = tetra(ctx, s, 1, 'Tetra', [0, 0, 0])
   ok(fd.addBoxAt(host, 'Box', 1, 2, 0, 0))
-  const refusal = /A render can't start while a script gives an object's geometry for another render/
+  /* coredcc's hostGate refuses forgedcc's facades from a model slot. forgedcc's own count of renders and its check that
+   * the document didn't change stay behind it, for slots and facades the gate doesn't see. */
+  const refusal = (slot: string) => new RegExp(`^forgedcc::render: not from inside a script's coredcc::ObjectModel\\.${slot}`)
 
   /* A render inside fill: refused, and the script's throw then skips its object. */
   let inner = ''
@@ -243,7 +245,7 @@ test('script geometry: a render or an edit from inside its slots is refused', {s
   }
   const outer = draw(ctx)
   assert.ok(outer.status.ok(), outer.status.message())
-  assert.match(inner, refusal)
+  assert.match(inner, refusal('geometryFill'))
   assert.match(warnings(outer).join('\n'), /'Tetra' wasn't drawn.*the inner render failed/)
 
   /* A render inside read, while the scene is evaluated for a render. */
@@ -255,7 +257,7 @@ test('script geometry: a render or an edit from inside its slots is refused', {s
   cdcc.notifyChanged(ctx, o)
   draw(ctx)
   assert.equal(s.inRead, undefined, 'read was asked during the render')
-  assert.match(inner, refusal)
+  assert.match(inner, refusal('read'))
 
   /* A command inside fill: coredcc refuses it as Busy, so fill fails. */
   s.versions.set(1, 3)
@@ -267,19 +269,20 @@ test('script geometry: a render or an edit from inside its slots is refused', {s
   assert.ok(busy.status.ok(), busy.status.message())
   assert.match(warnings(busy).join('\n'), /'Tetra' wasn't drawn/)
 
-  /* forgedcc's own Host functions aren't gated: the document's change fails the frame. */
+  /* forgedcc's own functions that edit are refused too, and the object is still drawn. */
   s.versions.set(1, 4)
+  let edit = ''
   s.inFill = (_key, sink) => {
     s.inFill = undefined
-    ok(fd.addBoxAt(host, 'Inside', 1, -3, 0, 0))
+    const st = fd.addBoxAt(host, 'Inside', 1, -3, 0, 0)
+    edit = st.ok() ? 'allowed' : st.message()
+    st[Symbol.dispose]()
     sink.begin(4, indices.length)
     sink.writePositions(0, positions)
     sink.writeIndices(0, indices)
   }
   const edited = draw(ctx)
-  assert.ok(!edited.status.ok())
-  assert.match(edited.status.message(), /The script of object 'Tetra' changed the document while giving its geometry/)
-  const after = draw(ctx)
-  assert.ok(after.status.ok(), after.status.message())
-  assert.equal(drawn(after).length, 3)
+  assert.ok(edited.status.ok(), edited.status.message())
+  assert.match(edit, /^forgedcc::addBox: not from inside a script's coredcc::ObjectModel\.geometryFill/)
+  assert.equal(drawn(edited).length, 2, 'the box and the tetrahedron; the box made inside fill was refused')
 })
