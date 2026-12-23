@@ -15,12 +15,18 @@ export const ErrorCode = {
   refused: -32000,
   /** The session ended before the request was answered. */
   sessionEnded: -32001,
+  /**
+   * forgedcc's process ended and was started again: the document is back at an earlier state, and its undo history is
+   * gone. `data.status` is `Ended` if that was during this request, and `NotRun` if it was before it: that is how a
+   * client hears of a process that ended between two requests, so the request is not run.
+   */
+  restarted: -32002,
 } as const
 
 export interface RpcError {
   code: number
   message: string
-  data?: {status: string}
+  data?: {status: string; [more: string]: unknown}
 }
 
 export type Id = string | number | null

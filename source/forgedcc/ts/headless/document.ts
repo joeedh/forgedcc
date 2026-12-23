@@ -1,14 +1,18 @@
-/** The open document: its session, its file, and whether it has changes that were not saved. */
+/**
+ * The open document: its session, its file, whether it has changes that were not saved, and the copy of it in memory
+ * that a script which throws, or a new worker, goes back to.
+ */
 import {createHash, randomBytes} from 'node:crypto'
 import {readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs'
 import {basename, resolve} from 'node:path'
 
 import * as cdcc from 'coredcc-script'
-import {ScriptError, Session, StatusCode, type Context, type LoadReport, type SaveReport} from 'coredcc-script'
+import {Ref, ScriptError, Session, StatusCode, type Context, type LoadReport, type SaveReport} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
 
 import {Refusal} from './errors.ts'
+import type {Checkpoint} from './messages.ts'
 
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
@@ -27,20 +31,71 @@ function fileError(doing: string, path: string, e: unknown): Refusal {
   return new Refusal('FailedPrecondition', `can't ${doing} ${path}: ${message}`)
 }
 
+/** Makes the first scene the active one. A file without a scene opens too: the document then has none. */
+function useFirstScene(session: Session) {
+  const status = fd.useFirstScene(hostOf(session.ctx))
+  try {
+    if (!status.ok() && status.code() !== StatusCode.NotFound) throw ScriptError.from(status)
+  } finally {
+    status[Symbol.dispose]()
+  }
+}
+
+/** Loads @p bytes into a document of its own. @p useScene then picks the active scene. */
+function load(bytes: Uint8Array, sourceName: string, useScene: (session: Session) => void) {
+  const session = sessionOf(fd.newEmptyDocument())
+  try {
+    const report = cdcc.loadLibrary(session.ctx, bytes, {sourceName})
+    useScene(session)
+    return {session, report}
+  } catch (e) {
+    session[Symbol.dispose]()
+    throw e
+  }
+}
+
+const loadCopy = (bytes: Uint8Array, scene: string | null, file: string | null) =>
+  load(bytes, file === null ? '' : basename(file), ({ctx}) => cdcc.setScene(ctx, scene === null ? undefined : new Ref(scene)))
+
+/** The document as it was after a request. */
+interface Copy {
+  bytes: Uint8Array
+  /** Of the bytes. */
+  digest: string
+  scene: string | null
+}
+
 export class OpenDocument {
-  /** Never used twice, in this session or another. */
-  readonly id = `doc-${randomBytes(4).toString('hex')}`
-  /** Of the document as it was last saved or opened. */
+  /** The last copy. When the document can't be saved it is older than it should be, and `failure` says why. */
+  private copy: Copy | undefined
+  private failure: string | undefined
+  /** Something ran since the last copy. */
+  private stale = true
+  /** The front process doesn't have the last copy yet, or the file and the unsaved state that go with it. */
+  private unsent = true
+  /** The digest of the copy that was last saved or opened; undefined if it isn't known. */
   private saved: string | undefined
-  /* Undefined when something ran since it was last found out. */
-  private changed: boolean | undefined = false
+  /** Whether a script left something behind that can run, and change the document, at any time. */
+  private loose = false
 
   private constructor(
-    private readonly session: Session,
+    private session: Session,
     /** Where it was opened from or last saved to. */
-    public file: string | null
+    public file: string | null,
+    /** Never used twice, in this session or another. */
+    readonly id = `doc-${randomBytes(4).toString('hex')}`
   ) {
-    this.saved = this.digest()
+    this.keep()
+    this.saved = this.copy?.digest
+  }
+
+  /** The document that another worker had open. */
+  static restore({id, file, unsaved, scene, bytes}: Checkpoint): OpenDocument {
+    const {session, report} = loadCopy(bytes, scene, file)
+    if (report.issues.total > 0) console.error('issues of the restored document:', report.issues)
+    const document = new OpenDocument(session, file, id)
+    if (unsaved) document.saved = undefined
+    return document
   }
 
   static make(): OpenDocument {
@@ -55,21 +110,8 @@ export class OpenDocument {
     } catch (e) {
       throw fileError('open', file, e)
     }
-    const session = sessionOf(fd.newEmptyDocument())
-    try {
-      const report = cdcc.loadLibrary(session.ctx, bytes, {sourceName: basename(file)})
-      const status = fd.useFirstScene(hostOf(session.ctx))
-      try {
-        /* A file without a scene opens too: the document then has none. */
-        if (!status.ok() && status.code() !== StatusCode.NotFound) throw ScriptError.from(status)
-      } finally {
-        status[Symbol.dispose]()
-      }
-      return {document: new OpenDocument(session, file), report}
-    } catch (e) {
-      session[Symbol.dispose]()
-      throw e
-    }
+    const {session, report} = load(bytes, basename(file), useFirstScene)
+    return {document: new OpenDocument(session, file), report}
   }
 
   get ctx(): Context {
@@ -92,14 +134,29 @@ export class OpenDocument {
       throw fileError('save', file, e)
     }
     this.file = file
-    this.saved = digest(bytes)
-    this.changed = false
+    this.use(this.copyOf(bytes))
+    this.saved = this.copy?.digest
+    this.stale = false
+    /* The file, or that nothing is unsaved, may be new even if the bytes aren't. */
+    this.unsent = true
     return {path: file, bytes: bytes.length, report}
   }
 
-  /** Something ran that may have changed the document. Stage 2 makes its checkpoint from the same place. */
+  /** Something ran that may have changed the document. */
   touched() {
-    this.changed = undefined
+    this.stale = true
+  }
+
+  /** A script is about to run: makes sure that `backToCopy` goes back to the document as it is now. */
+  beforeScript() {
+    if (this.loose) this.stale = true
+    this.keep()
+  }
+
+  /** A script ran. @p loose: it started a timer, a promise or the like. */
+  ranScript(loose: boolean) {
+    this.stale = true
+    this.loose ||= loose
   }
 
   /**
@@ -108,20 +165,75 @@ export class OpenDocument {
    * that. A document that can't be saved counts as changed.
    */
   get unsaved(): boolean {
-    this.changed ??= this.saved === undefined || this.digest() !== this.saved
-    return this.changed
+    if (this.loose) this.stale = true
+    this.keep()
+    return this.failure !== undefined || this.copy?.digest !== this.saved
+  }
+
+  /**
+   * After a script that failed: whether the document is as it was before it. If not, the copy is loaded in its place,
+   * so the undo history is gone. Undefined if it could not be saved before the script either, so nobody can tell.
+   */
+  backToCopy(): 'same' | 'loaded' | undefined {
+    const before = this.copy
+    if (!before || this.failure !== undefined) return undefined
+    let now: Copy | undefined
+    try {
+      now = this.copyOf(cdcc.saveLibrary(this.ctx).bytes)
+    } catch {
+      /* Not even that works any more. */
+    }
+    if (now?.digest === before.digest && now.scene === before.scene) {
+      this.stale = false
+      return 'same'
+    }
+    const {session} = loadCopy(before.bytes, before.scene, this.file)
+    this.session[Symbol.dispose]()
+    this.session = session
+    /* A save after loading can differ from what was loaded, so what counts from here on is a new one. */
+    const wasSaved = this.saved === before.digest
+    this.stale = true
+    this.keep()
+    this.saved = wasSaved ? this.copy?.digest : undefined
+    return 'loaded'
+  }
+
+  /** What the front process should keep now; without `document` if it has that already. */
+  takeCheckpoint(): {document?: Checkpoint; failed?: string} {
+    this.keep()
+    if (!this.copy || this.failure !== undefined) return {failed: this.failure}
+    if (!this.unsent) return {}
+    this.unsent = false
+    const {bytes, digest: now, scene} = this.copy
+    return {document: {id: this.id, file: this.file, unsaved: now !== this.saved, scene, bytes}}
   }
 
   close() {
     this.session[Symbol.dispose]()
   }
 
-  private digest(): string | undefined {
+  /** Makes the copy current. */
+  private keep() {
+    if (!this.stale) return
     try {
-      return digest(cdcc.saveLibrary(this.ctx).bytes)
+      this.use(this.copyOf(cdcc.saveLibrary(this.ctx).bytes))
     } catch (e) {
-      if (e instanceof ScriptError) return undefined
-      throw e
+      if (!(e instanceof ScriptError)) throw e
+      this.failure = e.message
     }
+    this.stale = false
+  }
+
+  private use(next: Copy) {
+    const same = this.copy?.digest === next.digest && this.copy.scene === next.scene
+    if (!same || this.failure !== undefined) this.unsent = true
+    this.copy = next
+    this.failure = undefined
+  }
+
+  /** @p bytes were just saved from the document. */
+  private copyOf(bytes: Uint8Array): Copy {
+    const scene = cdcc.get(this.ctx, 'scene')
+    return {bytes, digest: digest(bytes), scene: scene instanceof Ref ? scene.text : null}
   }
 }

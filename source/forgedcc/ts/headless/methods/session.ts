@@ -6,8 +6,8 @@ import {method} from './method.ts'
 const info = method({
   name: 'info',
   description:
-    'Describes this session: the versions of forgedcc and its libraries, the open document and its file, whether it has unsaved changes, the render adapter and the log file.',
-  run({options, document}) {
+    'Describes this session: the versions of forgedcc and its libraries, the open document and its file, whether it has unsaved changes, the render adapter, the log file and the time limit in seconds.',
+  run({options, document, notice}) {
     return {
       protocol: 1,
       versions: {...options.versions, node: process.versions.node},
@@ -16,6 +16,9 @@ const info = method({
       /* What the renderer will be made with, on the first render (docs/rendering.md). */
       adapter: process.env.FORGEDCC_ADAPTER ?? 'warp',
       log: options.log,
+      timeLimit: options.timeLimit,
+      /* That forgedcc's process was started again; the next request about the document is refused with it too. */
+      restarted: notice ?? undefined,
     }
   },
 })

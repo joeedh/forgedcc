@@ -6,6 +6,8 @@ export interface WorkerOptions {
   addon: string
   /** The log file, for `info`. */
   log: string
+  /** How long a request may take, in seconds. The front process keeps the time; the worker needs it for `info`. */
+  timeLimit: number
   versions: Versions
 }
 
@@ -16,16 +18,46 @@ export interface Versions {
   coredcc: string | null
 }
 
+/** The document after a request. The front process keeps the last one, and a new worker starts from it. */
+export interface Checkpoint {
+  /** The document's id, as clients know it. */
+  id: string
+  file: string | null
+  /** Whether it has changes that are not in its file. */
+  unsaved: boolean
+  /** The active scene's ref; null for none. A saved document doesn't say which scene is active. */
+  scene: string | null
+  bytes: Uint8Array
+}
+
 export type ToWorker =
   /** Run the request in this line, which the front process has checked. */
   | {type: 'request'; text: string}
+  /**
+   * To a worker that takes the place of one that died: open this document, if there was one. The answer is a
+   * `checkpoint`. The next request about a document is refused with `notice`, if there is one.
+   */
+  | {type: 'restore'; document: Checkpoint | null; notice: string | null}
   /** Close the document and exit. */
   | {type: 'end'}
 
 export type FromWorker =
-  /** The answer to the last request: `body` is JSON text, the result's or the error's. */
-  | {type: 'answer'; ok: boolean; body: string; end: boolean}
-  /** The worker can't start. */
+  /** The worker has loaded forgedcc. */
+  | {type: 'ready'}
+  /** The request arrived and runs now: if the worker ends before the answer, it was during this request. */
+  | {type: 'started'}
+  /** The answer to the last request: `body` is JSON text, the result's or the error's. `noticed`: it gave the notice. */
+  | {type: 'answer'; ok: boolean; body: string; end: boolean; noticed: boolean}
+  /**
+   * Follows every answer. Without `document`, nothing changed since the last one; null when none is open.
+   * `failed` says why the document could not be saved.
+   */
+  | {type: 'checkpoint'; document?: Checkpoint | null; failed?: string}
+  /** The worker is about to end, and why. */
   | {type: 'failed'; message: string}
   /** The answer to `end`: the file with unsaved changes, if there are any. */
-  | {type: 'ended'; unsaved: {file: string | null} | null}
+  | {type: 'ended'; unsaved: Unsaved | null}
+
+export interface Unsaved {
+  file: string | null
+}

@@ -1,67 +1,126 @@
 /** The front process's side of the worker: starting it, asking it, and noticing that it ended. */
 import {fork, type ChildProcess, type ForkOptions} from 'node:child_process'
 
-import type {FromWorker, ToWorker, WorkerOptions} from './messages.ts'
+import type {Checkpoint, FromWorker, ToWorker, Unsaved, WorkerOptions} from './messages.ts'
 
-export type Answer = Extract<FromWorker, {type: 'answer'}>
-export type Unsaved = Extract<FromWorker, {type: 'ended'}>['unsaved']
+type Message<T extends FromWorker['type']> = Extract<FromWorker, {type: T}>
+export type Answer = Message<'answer'>
+export type Kept = Message<'checkpoint'>
 
 /* How long the worker may take to close its document before it is stopped. */
 const endLimit = 30_000
+/** The least time for what no request waits for: saving to memory, and loading again, of a large document. */
+const ownLimit = 120_000
 
 export class WorkerProcess {
   /** Resolves with the reason when the worker is gone. */
   readonly gone: Promise<string>
+  /** The same reason, once it is gone. */
+  why: string | undefined
   readonly pid: number | undefined
+  /** Whether it has begun with the request it was given last. */
+  started = false
+  /** Resolves when it can take requests; false if it ended before. */
+  readonly ready: Promise<boolean>
   private readonly child: ChildProcess
-  private failure: string | undefined
-  private onMessage: ((m: FromWorker) => void) | undefined
+  /* What it said, or what was done to it, that explains the end better than an exit code. */
+  private reason: string | undefined
+  /* One caller waits for a type of message at a time. All are told when the worker is gone. */
+  private readonly waiting = new Map<FromWorker['type'], (m: FromWorker | undefined) => void>()
 
-  /** @p logFile is an open file for what the worker prints: it gets the file itself, so nothing has to be passed on. */
-  constructor(script: string, options: WorkerOptions, logFile: number) {
+  /**
+   * @p logFile is an open file for what the worker prints: it gets the file itself, so nothing has to be passed on.
+   * @p limit is how long a request may take, in milliseconds.
+   */
+  constructor(
+    script: string,
+    options: WorkerOptions,
+    logFile: number,
+    private readonly limit: number
+  ) {
     /* fork passes windowsHide on to spawn, though its types don't say so. */
     const how: ForkOptions & {windowsHide: boolean} = {
       stdio: ['ignore', logFile, logFile, 'ipc'],
       serialization: 'advanced',
       windowsHide: true,
+      /* So that a script's import() can be answered with an error that says what to do (script/compile.ts). */
+      execArgv: ['--experimental-vm-modules'],
     }
     this.child = fork(script, [JSON.stringify(options)], how)
     this.pid = this.child.pid
+    this.ready = this.expect('ready').then((m) => m !== undefined)
     this.child.on('message', (m: FromWorker) => {
-      if (m.type === 'failed') this.failure = m.message
-      else this.onMessage?.(m)
+      if (m.type === 'failed') this.reason ??= m.message
+      if (m.type === 'started') this.started = true
+      this.settle(m.type, m)
     })
     /* 'close' comes after the last message; 'exit' may come before it. */
     this.gone = new Promise((done) => {
-      this.child.on('error', (e) => done(this.failure ?? e.message))
-      this.child.on('close', (code, signal) => done(this.failure ?? String(signal ?? `exit code ${code}`)))
-    })
-  }
-
-  /** Runs one request; undefined if the worker ended without answering it. One at a time. */
-  request(text: string): Promise<Answer | undefined> {
-    return this.ask({type: 'request', text}, 'answer')
-  }
-
-  /** Ends the worker, by force if it takes too long. Says what was unsaved. */
-  async end(): Promise<Unsaved> {
-    const timer = setTimeout(() => this.child.kill('SIGKILL'), endLimit)
-    const ended = await this.ask({type: 'end'}, 'ended')
-    await this.gone
-    clearTimeout(timer)
-    return ended?.unsaved ?? null
-  }
-
-  private async ask<T extends FromWorker['type']>(m: ToWorker, type: T): Promise<Extract<FromWorker, {type: T}> | undefined> {
-    const reply = new Promise<Extract<FromWorker, {type: T}>>((done) => {
-      this.onMessage = (r) => {
-        if (r.type === type) done(r as Extract<FromWorker, {type: T}>)
+      const over = (why: string) => {
+        this.why ??= this.reason ?? why
+        for (const type of [...this.waiting.keys()]) this.settle(type, undefined)
+        done(this.why)
       }
+      this.child.on('error', (e) => over(e.message))
+      this.child.on('close', (code, signal) => over(String(signal ?? `exit code ${code}`)))
     })
-    /* A failure to send means that the worker is going: `gone` says so. */
+  }
+
+  /**
+   * Runs one request; its answer is undefined if the worker ended without giving one, which it is made to do after
+   * the time limit. `kept` is the checkpoint that follows. One request at a time, once the worker is ready.
+   */
+  request(text: string): {answer: Promise<Answer | undefined>; kept: Promise<Kept | undefined>} {
+    this.started = false
+    const kept = this.expect('checkpoint')
+    const answer = this.within(this.limit, this.expect('answer'))
+    this.send({type: 'request', text})
+    return {answer, kept: answer.then((a) => (a ? this.within(Math.max(this.limit, ownLimit), kept) : undefined))}
+  }
+
+  /** Opens the document of a worker that died. Undefined if this one ended over it. */
+  restore(document: Checkpoint | null, notice: string | null): Promise<Kept | undefined> {
+    const kept = this.within(Math.max(this.limit, ownLimit), this.expect('checkpoint'))
+    this.send({type: 'restore', document, notice})
+    return kept
+  }
+
+  /** Ends the worker, by force if it takes too long. Says what was unsaved; undefined if it was gone before. */
+  async end(): Promise<Unsaved | null | undefined> {
+    const ended = this.within(endLimit, this.expect('ended'))
+    this.send({type: 'end'})
+    const r = await ended
+    if (r) await this.within(endLimit, this.gone)
+    return r && r.unsaved
+  }
+
+  /** Ends the worker by its process id if @p what takes longer than @p limit. */
+  private async within<T>(limit: number, what: Promise<T>): Promise<T> {
+    const timer = setTimeout(() => {
+      this.reason ??= `it was stopped after the time limit of ${limit / 1000} s`
+      this.child.kill('SIGKILL')
+    }, limit)
+    try {
+      return await what
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** The next message of a type; undefined if the worker is gone. */
+  private expect<T extends FromWorker['type']>(type: T): Promise<Message<T> | undefined> {
+    if (this.why !== undefined) return Promise.resolve(undefined)
+    return new Promise((done) => this.waiting.set(type, done as (m: FromWorker | undefined) => void))
+  }
+
+  private settle(type: FromWorker['type'], m: FromWorker | undefined) {
+    const done = this.waiting.get(type)
+    this.waiting.delete(type)
+    done?.(m)
+  }
+
+  private send(m: ToWorker) {
+    /* A failure to send means that the worker is going: 'close' says so. */
     this.child.send(m, () => {})
-    const r = await Promise.race([reply, this.gone.then(() => undefined)])
-    this.onMessage = undefined
-    return r
   }
 }

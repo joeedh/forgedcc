@@ -1,6 +1,6 @@
 # Headless mode with a remote protocol
 
-State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stage 1 is being built.
+State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stages 1 and 2 are built.
 Draft 3, the same day, adds cutting, hiding and comparing to stage 3, and a fix to the renderer's cut code. That part was checked by
 another agent, and **the owner approved it on 2026-12-23**.
 The owner's request, 2026-12-23: "we will start with a simple headless mode with a remote protocol to drive it (this will
@@ -252,6 +252,52 @@ Built on 2026-12-23, on the branch `agent-harness`.
 - A ref can't be used as a path, or as the start of one. `document.summary` should therefore give a path by index next to each ref.
 - A ref's text ends with a type, and that type can differ for one object: `coredcc.Object` from a path, `coredcc.SceneObject` from a list. Clients
   have to compare the part before ` : `.
+
+## Stage 2: outcome
+Built on 2026-12-23, on the branch `agent-harness`: checkpoints, restarts, the time limit and `script.run`.
+
+**What there is**
+- `headless/supervisor.ts` in the front process holds the checkpoint and replaces a worker that died. `headless/document.ts` makes the
+  checkpoint, and `headless/script/` runs scripts.
+- The time limit is `--time-limit <seconds>`, 120 by default. `info` gives it. Saving to memory and loading again have a limit of
+  their own, at least 120 s.
+- `forgedcc_headless` has 61 tests: 27 s, or 35 s with generating, type-checking and bundling. As in stage 1 it was run by Node
+  against an addon built earlier, not through CMake.
+
+**What a client sees**
+- **A worker that ended gives the error -32002,** with `data.status`:
+  - `Ended`: it was during this request. The message says why, what state the document is back at, and that the undo history is gone.
+  - `NotRun`: it was before this request, which names a document and was **not run**. An error can't be overlooked as a field in a
+    result can. It is given once; until then `info` has the same text as `restarted`.
+- Requests that waited behind one that ended the worker do run, on the restored document.
+- **`script.run`** gives `result` and `printed`. `printedDropped` counts the characters past the first 1,000,000. `resultCut` is true
+  if the result was over about 16 MB or 100 levels deep.
+- **A script that fails** has the error -32000 with `data`: `status` (coredcc's, or `ScriptThrew`, or `InvalidArgument` for a script that can't
+  run), `line`, `column`, `printed`, and `undoHistoryLost` if so.
+- In results a Map is a list of pairs, a Set and a typed array are lists, a `Uint8Array` is `{"hex"}`, and instances of classes are texts.
+
+**What differs from the plan, or was left open**
+- **A checkpoint is made after a refused command too,** since it may have changed something, and after `document.save`, for the
+  file's name. Nothing is sent when nothing changed.
+- **Each change costs a whole save.** For 90,000 faces it took 1.9 s here, not the 0.65 s of the pressure test. The answer isn't
+  delayed, but the next request is, also after a script that only read. A script that throws costs two.
+- Scripts run in strict mode, so a variable without `const` or `let` is an error instead of a global that later scripts see.
+- A script that returns with an interactive command open fails, and is taken back.
+- The worker runs with `--experimental-vm-modules`. Without it, `import()` in a script would end the worker after the answer.
+- Bundles in `build/headless` that no running session uses are removed after a day, when a new one is made. A session marks its bundle
+  with its process id.
+
+**Limits**
+- What a script leaves running can still change the document later, outside its undo step. It is in the next checkpoint that is made.
+- If the document can't be saved to memory, the last checkpoint stays, and the error after a restart says so. No document was found
+  that does this, so it isn't tested.
+
+**What stage 3 has to know**
+- `documentChanged` can compare `OpenDocument`'s digest of its last copy with the one at the earlier render. After a restart or a reload
+  the digest can differ although nothing changed.
+- A script that fails may replace the document's session: take `document.ctx` anew for each request, and drop kept renders when it changes.
+- The time limit holds for `render` too. A large picture on the software adapter may need more than 120 s.
+- A method may return a promise. The worker waits for it before it answers.
 
 ## Pressure test
 By a fresh agent on 2026-12-23, on draft 1, with a throwaway front and worker process and a hostile client. The findings marked †
