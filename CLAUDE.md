@@ -47,8 +47,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Commit as you go and push to GitHub as you go.
 - Until 2026-12-29, agents need not wait for full CI to pass before merging their work. CI failures in
   that period are resolved by a dedicated session, `forgedcc-ci-monitor`.
-- Work on master until work runs in parallel worktrees; from then on, every change is a branch
-  and a PR.
+- Create feature branches and open PRs.  Do this for submodules as well when modifying them.
 
 ## Project status
 `docs/tasklist.md` is the plan list, its state and the pins; `docs/index.md` lists all documentation.
