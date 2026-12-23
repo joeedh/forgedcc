@@ -13,6 +13,7 @@ import type {Host} from 'coredcc-gen/forgedcc/Host'
 
 import {Refusal} from './errors.ts'
 import type {Checkpoint} from './messages.ts'
+import {KeptRenders} from './render/kept.ts'
 
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
@@ -25,7 +26,7 @@ function sessionOf(host: Host | undefined): Session {
 const hostOf = (ctx: Context) => (ctx as unknown as {__host: Host}).__host
 
 /** An error of the file system, as a refusal that names the file. */
-function fileError(doing: string, path: string, e: unknown): Refusal {
+export function fileError(doing: string, path: string, e: unknown): Refusal {
   const {code, message} = e as NodeJS.ErrnoException
   if (code === 'ENOENT') return new Refusal('NotFound', `can't ${doing} ${path}: there is no such file or folder`)
   return new Refusal('FailedPrecondition', `can't ${doing} ${path}: ${message}`)
@@ -66,6 +67,8 @@ interface Copy {
 }
 
 export class OpenDocument {
+  /** What later renders can be compared with. They don't outlive the session: a reload may change what a save gives. */
+  readonly renders = new KeptRenders()
   /** The last copy. When the document can't be saved it is older than it should be, and `failure` says why. */
   private copy: Copy | undefined
   private failure: string | undefined
@@ -142,6 +145,13 @@ export class OpenDocument {
     return {path: file, bytes: bytes.length, report}
   }
 
+  /** The document as saved to memory now; undefined if it can't be saved. */
+  current(): Readonly<Copy> | undefined {
+    if (this.loose) this.stale = true
+    this.keep()
+    return this.failure === undefined ? this.copy : undefined
+  }
+
   /** Something ran that may have changed the document. */
   touched() {
     this.stale = true
@@ -165,9 +175,8 @@ export class OpenDocument {
    * that. A document that can't be saved counts as changed.
    */
   get unsaved(): boolean {
-    if (this.loose) this.stale = true
-    this.keep()
-    return this.failure !== undefined || this.copy?.digest !== this.saved
+    const now = this.current()
+    return !now || now.digest !== this.saved
   }
 
   /**
@@ -188,6 +197,7 @@ export class OpenDocument {
       return 'same'
     }
     const {session} = loadCopy(before.bytes, before.scene, this.file)
+    this.renders.clear()
     this.session[Symbol.dispose]()
     this.session = session
     /* A save after loading can differ from what was loaded, so what counts from here on is a new one. */
@@ -209,6 +219,7 @@ export class OpenDocument {
   }
 
   close() {
+    this.renders.clear()
     this.session[Symbol.dispose]()
   }
 

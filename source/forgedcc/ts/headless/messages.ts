@@ -8,6 +8,8 @@ export interface WorkerOptions {
   log: string
   /** How long a request may take, in seconds. The front process keeps the time; the worker needs it for `info`. */
   timeLimit: number
+  /** A folder for its temporary files. The front process makes it, and removes it at the end. */
+  scratch: string
   versions: Versions
 }
 

@@ -7,10 +7,20 @@ import {documentMethods} from './document.ts'
 import {historyMethods} from './history.ts'
 import type {Method} from './method.ts'
 import {pathMethods} from './paths.ts'
+import {renderMethods} from './render.ts'
 import {scriptMethods} from './script.ts'
 import {sessionMethods} from './session.ts'
+import {summaryMethods} from './summary.ts'
 
-/* Stage 3 adds render and document.summary here. */
 export const methods: ReadonlyMap<string, Method> = new Map(
-  [...sessionMethods, ...documentMethods, ...commandMethods, ...pathMethods, ...historyMethods, ...scriptMethods].map((m) => [m.name, m])
+  [
+    ...sessionMethods,
+    ...documentMethods,
+    ...summaryMethods,
+    ...commandMethods,
+    ...pathMethods,
+    ...historyMethods,
+    ...scriptMethods,
+    ...renderMethods,
+  ].map((m) => [m.name, m])
 )

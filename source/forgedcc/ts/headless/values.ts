@@ -39,6 +39,12 @@ function tagOf(x: object): string | undefined {
 /** Marks a struct that would otherwise be read as a pointer, a path or bytes. */
 export const tagged = (fields: {[name: string]: Json}): Json => (tagOf(fields) ? {struct: fields} : fields)
 
+/** The type a ref ends with: `@block(...) : coredcc.Object`. A type with a colon in it is quoted. */
+export function typeOf(ref: Ref): string | undefined {
+  const type = / : ("(?:[^"\\]|\\.)*"|[^\s"]+)$/.exec(ref.text)?.[1]
+  return type?.startsWith('"') ? (JSON.parse(type) as string) : type
+}
+
 /* ---- out ---- */
 
 function numberOut(x: number | bigint, def: ValueDef | undefined): Json {

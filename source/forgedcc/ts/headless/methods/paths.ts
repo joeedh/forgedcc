@@ -2,7 +2,7 @@
 import * as cdcc from 'coredcc-script'
 import {Ref, ScriptError, type CatalogStruct, type Context, type PathMeta, type PropMeta} from 'coredcc-script'
 
-import {fromJson, toJson} from '../values.ts'
+import {fromJson, toJson, typeOf} from '../values.ts'
 import {documentMethod, type ParamSchema} from './method.ts'
 
 const path: ParamSchema = {type: 'string', description: 'Such as scene.objects["Table"].transform.location, or complexes[0].name.'}
@@ -20,12 +20,6 @@ function plain(meta: Partial<PathMeta>): Record<string, unknown> {
     ...(item && {item: plain(item as Partial<PathMeta>)}),
     ...(fields && {fields: fields.map(nested)}),
   }
-}
-
-/** The type a ref ends with: `@block(...) : coredcc.Object`. A type with a colon in it is quoted. */
-function typeOf(ref: Ref): string | undefined {
-  const type = / : ("(?:[^"\\]|\\.)*"|[^\s"]+)$/.exec(ref.text)?.[1]
-  return type?.startsWith('"') ? (JSON.parse(type) as string) : type
 }
 
 /** What a struct has, those of the structs it extends first. */

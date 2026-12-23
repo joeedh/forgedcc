@@ -3,8 +3,9 @@
  * writes the answers to stdout. It never loads forgedcc, so nothing else can print there. supervisor.ts replaces a
  * worker that dies. tools/headless.mjs starts it.
  */
-import {closeSync, mkdirSync, openSync, writeSync} from 'node:fs'
-import {dirname} from 'node:path'
+import {closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {dirname, join} from 'node:path'
 
 import {LineReader} from './lines.ts'
 import type {WorkerOptions} from './messages.ts'
@@ -12,7 +13,7 @@ import {RequestQueue} from './queue.ts'
 import {ErrorCode, errorLine, lineLimit, readLine, resultLine, tooLong, type Incoming, type RpcError} from './rpc.ts'
 import {Supervisor} from './supervisor.ts'
 
-export interface FrontOptions extends WorkerOptions {
+export interface FrontOptions extends Omit<WorkerOptions, 'scratch'> {
   /** The worker's script. */
   worker: string
 }
@@ -40,9 +41,10 @@ export async function serve(options: FrontOptions): Promise<number> {
   })
   process.stdin.on('error', () => queue.close())
 
-  const {worker: script, ...worker} = options
+  const {worker: script, ...rest} = options
+  const scratch = mkdtempSync(join(tmpdir(), 'forgedcc-headless-'))
   /* Not waited for: a client that doesn't read stderr must not stop the session. */
-  const session = new Supervisor({script, worker, logFile, log, say: (text) => void say(text)})
+  const session = new Supervisor({script, worker: {...rest, scratch}, logFile, log, say: (text) => void say(text)})
   void say(`what forgedcc prints goes to ${options.log}`)
 
   const answerEnded = (item: Incoming, message: string) => {
@@ -75,6 +77,11 @@ export async function serve(options: FrontOptions): Promise<number> {
   if (session.over) await say(session.over)
   const unsaved = await session.end()
   if (unsaved) await say(`the unsaved changes of ${unsaved.file ?? 'a document that was never saved'} are lost`)
+  try {
+    rmSync(scratch, {recursive: true, force: true, maxRetries: 5})
+  } catch (e) {
+    log(`could not remove ${scratch}: ${(e as Error).message}`)
+  }
   closeSync(logFile)
   return session.over ? 1 : 0
 }
