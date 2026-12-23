@@ -641,11 +641,13 @@ An object type that a script defines with `defineObjectType` and a `renderGeomet
 - **A throw in `version`** leaves the object out too, with "Object 'name' wasn't drawn: its renderGeometry.version
   failed: ...". It is asked again next frame. `hide` and `frameOn` still accept its name.
 - **Only read inside these slots.**
-  - A render started from inside `read`, `localBounds`, `version` or `fill` while another render runs returns a result
-    whose status is "A render can't start while a script gives an object's geometry for another render."
-  - coredcc refuses its own calls there as Busy, commands included.
-  - A change to the document through forgedcc's own functions, such as `fd.addBoxAt`, fails the frame: "The script of object
-    'name' changed the document while giving its geometry. renderGeometry must only read."
+  - coredcc's `hostGate` refuses forgedcc's functions there, renders and edits alike, with a status such as
+    "forgedcc::render: not from inside a script's coredcc::ObjectModel.geometryFill". coredcc refuses its own calls
+    there as Busy, commands included.
+  - Two checks of forgedcc's stand behind the gate, for slots it doesn't see. A render started while another runs
+    returns "A render can't start while a script gives an object's geometry for another render." A frame during which
+    the document changed fails with "The script of object 'name' changed the document while giving its geometry.
+    renderGeometry must only read."
 
 ## Comparing two renders
 `forgedcc::compareRenders(before, after)` (`fd.compareRenders` from TypeScript) says what an edit changed. It returns
