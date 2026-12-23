@@ -1,6 +1,7 @@
 # Headless mode with a remote protocol
 
-State: draft 2, pressure-tested; **the owner approved it on 2026-12-23**. Stage 1 is being built.
+State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stage 1 is being built.
+Draft 3, the same day, adds cutting, hiding and comparing to stage 3. That part waits for its own check and the owner's approval.
 The owner's request, 2026-12-23: "we will start with a simple headless mode with a remote protocol to drive it (this will
 eventually become an mcp server)". Strategy §10. The owner also asked to look at Blender's MCP server for ideas.
 
@@ -13,6 +14,8 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 
 ## Decisions
 - **Clients can run scripts** (the owner, 2026-12-23).
+- **Clients can cut the scene, hide and isolate objects, and compare two renders** (draft 3, 2026-12-23). coredcc's session
+  suggested it, and the owner agreed to pass it on. The owner has not yet approved this wording of it.
 - **Clients will also be able to invoke C++ plugins** once that system exists (the owner, the same day; strategy §10, "C++
   plugins"). Nothing is built for it now; "Later: C++ plugins" says what it asks of this design.
 
@@ -37,7 +40,7 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 | `path.set` | `path`, `value` | |
 | `undo`, `redo` | | what can be undone and redone now |
 | `script.run` | `code` | what the script returned, and what it printed |
-| `render` | `views`, `size` (768 by default), `preset`, `path` | a PNG as base64, or the file's path if `path` is given; warnings |
+| `render` | `views`, `size` (768 by default), `preset`, `cut`, `hide`, `isolate`, `compareWith`, `path` | a PNG as base64, or the file's path if `path` is given; the render's `id`; warnings; with `cut`, areas and overlaps; with `compareWith`, what changed |
 | `shutdown` | | |
 
 - **Every request about a document names it:** `document`, the id that `new` or `open` gave. One document is open at a time,
@@ -64,6 +67,27 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 - A script that throws gives the message, the line in the script, and what it had printed.
 - `command.run` doesn't use remembered inputs. Otherwise `core.object.setParent` with `keepWorld: false` would change what the
   next call does.
+
+## Looking inside a model, and at what an edit did
+All of it is parameters of `render`, over what `docs/rendering.md` describes ("Cutting", "Hiding", "Comparing two renders").
+- **`cut`**: `{"side": "front", "at": 1.5}` (`cutAt`), or `{"point": [...], "normal": [...]}` for any other plane. The document
+  doesn't change.
+  - The result has `cutAreas`, a list of `{"object", "area"}`, and `overlaps`, a list of `{"objects", "area"}`.
+- **`hide`** and **`isolate`**: lists of objects, each a `{"ref"}` or a `{"path"}`. The server turns a path into a ref first, since the
+  renderer refuses paths. With `isolate`, the picture is framed on those objects.
+- **`compareWith`**: the `id` of an earlier render. The server draws the same picture again, with that render's camera, size,
+  preset, cut and hidden objects, and compares the two (`compareRenders`).
+  - The result has `changes`: `same`, `changedPixels`, their bounds, `shadedPixels`, and the objects and faces at the changed pixels.
+  - The picture returned is the comparison's own: grey, with changes in orange and pixels that only changed color in blue.
+  - Only `path` can be given with it. Other parameters are refused, because two different pictures can't be compared.
+  - An object that was hidden and has since been deleted is dropped from the list. The renderer would refuse it.
+  - **It sees only what is in the picture.** An edit to a part that is cut away, hidden, behind something or outside the old frame
+    gives `same`. The result says so in a sentence whenever `same` is true.
+- **Which renders are kept:** the last 4 of one view. They take about 16 MB each at 768 pixels. A sheet of several views has no `id`, because
+  `compareRenders` refuses sheets.
+  - They are lost when the worker restarts, and when another document is opened. An `id` that isn't kept gives `NotFound`, with the ids that are.
+  - Ids are never used twice in a session.
+- **Scripts can't render.** `forgedcc-script` and coredcc's library export nothing for it. A client renders between scripts.
 
 ## Scripts
 Some of what an agent needs works only from TypeScript today: making a complex from arrays (`make` takes them as bytes), and
@@ -157,6 +181,10 @@ it runs in CI. Target: under 60 s there.
 - Every method, and every kind of value, in both directions.
 - Refusals: a misspelled command, a wrong type, invalid JSON, an unknown method, an old document id, unsaved changes.
 - Each failing scenario of the pressure test below.
+- A cut through two overlapping boxes: the areas and the overlap are the exact ones. Hidden and isolated objects are missing from the
+  picture, or alone in it.
+- Comparing: nothing changed; an edit that is seen; one that is cut away; an undo; a hidden object deleted since; an `id` that is too old,
+  from before a restart, and of a sheet.
 - An abort, during a request and between two, and a script that never ends: the document comes back, on the right scene.
 - stdout holds nothing but valid messages, also when a script and native code print a lot and nobody reads stderr.
 - Closing stdin answers what was sent, then ends both processes.
@@ -166,7 +194,7 @@ A new builder agent for each, committed and pushed as it goes.
 1. The two processes, starting and ending, the log, `info`, documents, `catalog`, `command.run`, paths, undo; values and errors;
    the ctest.
 2. Checkpoints, restarts and time limits, then `script.run`.
-3. `render`, `document.summary`, the guide. Then the PR.
+3. `render` with cutting, hiding and comparing, `document.summary`, the guide. Then the PR.
 
 ## Pressure test
 By a fresh agent on 2026-12-23, on draft 1, with a throwaway front and worker process and a hostile client. The findings marked †
@@ -193,8 +221,7 @@ were run again, or checked in the specification, for draft 2.
 | MCP can reuse every request | It wants an explicit id for an open document † | `document` on every request |
 | Most Blender tools restart Blender | Only a few do | Row corrected |
 
-- **Dropped to keep it simple:** saving checkpoints less often for large documents, cutting long bytes, and render options
-  beyond views, size, preset and path.
+- **Dropped to keep it simple:** saving checkpoints less often for large documents, cutting long bytes, and most render options. Cutting, hiding and comparing came back in draft 3.
 - **After an ordinary script error the saved bytes are the same as before it** †: tried with edits, a deletion, a move and a refused
   edit, each followed by a throw. So the undo history is normally kept.
 
