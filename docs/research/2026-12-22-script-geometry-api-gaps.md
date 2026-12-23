@@ -551,3 +551,51 @@ The session that commissioned this report re-read these claims against the code,
   `blocks.add` (`foreign_object.cc:296-345`). Those two are where strict kits refuse (`coredcc: api/struct.cc:156`,
   `lib/registry.cc:88`), and nothing between them rolls the tables back. A retry inside a kit then meets the
   "interfaces are registered … already" check at the function's top (`:262-268`). Still not run.
+
+## 10. Batch edits without a TS binding API (checked 2026-12-22)
+
+The owner asked whether batch edits need UberTopo bindings. They don't: every piece goes through commands and the
+datapath. The batch is the deleted plan's `ubertopo.complex.edit(block, ops: List of Struct, seed)` (`eb3656f`, §4.6).
+Read from code only, at the pins in the header.
+
+- **Ops in.**
+  - A native command can declare a list of structs: `PropertyDef::listProp(name, item)` and `structProp`
+    (`coredcc: props/def.h:176-181`).
+  - A struct field may be Optional, so one op struct with optional fields covers every op kind. A field may itself
+    be a list (`def.h:370-375`).
+  - In TS, `cdcc.run(ctx, id, inputs)` turns a plain object into a struct, an array into a list and a `Uint8Array`
+    into Bytes (`coredcc: bind/ts/core.ts:427-470`, `:513`).
+  - `coerce` makes an Int into a Float for a Float item (`def.h:417`), so positions that happen to be whole (G14)
+    still arrive as Floats.
+  - Caps: 2^24 list items and 64 MiB of Bytes (`props/value.h:34-36`).
+- **Results out.** Outputs are declared with `CommandDef::output` (`coredcc: command/command.h:248`), and `run`
+  returns them as JS values (`bind/ts/run.ts:69-79`). So `made`, the keys each op made, reaches the script.
+- **One transaction, checked once.**
+  - A non-interactive `EditCommand`'s `exec` opens no outer transaction. Each `EditSession::txn` is the outermost one
+    (`UberTopo: dcc/edit_command.h:111-145`, `:266-273`).
+  - `EditSession::editor()` gives the editor (`:97`), and `options()` is mutable (`topo/edit/editor.h:151`).
+  - Primitives add to `txn_touched_` in every mode (`topo/edit/editor_impl_txn.h:722-736`, `:786-788`).
+  - The per-primitive check runs only under `Full` or `Local` (`:588`).
+  - The outermost commit checks `txn_touched_` under `OnCommit` (`:161-170`).
+  - So a command that sets `OnCommit` before its first primitive and restores `Local` after the commit checks the
+    batch once.
+  - The case the deleted plan's pressure test broke, an outer transaction, can't arise here. While a drag is open,
+    coredcc runs no other command, and a second `EditCommand` on the block is refused (`edit_command.h:238-240`).
+    The command still refuses when `depth()` isn't 0.
+- **Undo.** The command keeps a handle for each transaction it commits, so the batch and a following
+  `rebuild_regions` are one undo step (§3.1).
+- **Making a complex.** A native command creates a block undoably through coredcc's `CreatedBlocks`
+  (`coredcc: command/block_commands.h:29-48`): undo moves the block to the history, and redo brings it back with
+  its id.
+- **Gates and throws.** `run` already goes through `slotGate` (§3.5). The batch is one call, so a script that throws
+  while building its ops has sent nothing, and nothing stays open (unlike G21).
+- **Reads for the TS iterators** need no binding either. A member is `ApiStruct::add(PropertyDef, ValueAccessor)`,
+  whose getter returns any `PropValue` (`UberTopo: dcc/complex_api.h:405-438`). A `bytesProp` member returning
+  `PropValue::ofBytes` reaches TS as a `Uint8Array` (`core.ts:396-399`). A large complex may need its snapshot
+  split across members to stay under the 64 MiB cap.
+- **Limits, none of them about bindings:**
+  - A script command that runs the batch needs a `redo` slot (a no-op is enough), because of the re-run rule (G17).
+  - Building the ops costs about one N-API call per field of each op (`structOf`, `core.ts:463-470`). This hasn't
+    been measured. Bulk moves of positions should go as Bytes, in a separate `setPositions`.
+  - A script can't read what op n made before op n+1 runs. It names op n's results as `$n.k`, inside the batch.
+  - An edge named by its two vertex keys is ambiguous (decision 11).
