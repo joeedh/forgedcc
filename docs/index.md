@@ -36,7 +36,8 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [The active UV set](plans/2026-12-22-active-uv-set.md): an empty UV Map, or Flat with nothing linked, reads each model's active UV set. Built.
 - [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md): reads, topology views and TS iterators, making a complex from arrays, bulk positions, columns, the first operators, and saving script object types, across forgedcc, UberTopo and coredcc. Draft 2, pressure-tested once, approved (2026-12-23); done: stages 0 to 8 built, merged to UberTopo's and coredcc's masters (2026-12-23).
 - [Drawing script objects' own geometry](plans/2026-12-22-script-object-geometry.md): objects of a script's type with `renderGeometry` are drawn, their errors skip only them, and a render or an edit from inside their slots is refused. Built.
-- [The agent harness](plans/2026-12-23-agent-harness.md): modeling tasks with geometric checks, run headless, to see whether agents can build models with today's commands. Draft, waiting for the owner.
+- [Headless mode with a remote protocol](plans/2026-12-23-headless-mode.md): forgedcc without a window, driven by another program over stdin and stdout; later an MCP server. Draft, waiting for the owner.
+- [The agent harness](plans/2026-12-23-agent-harness.md): modeling tasks with geometric checks. Put off by the owner (2026-12-23); the headless mode comes first.
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.
 - [Tests only in RelWithDebInfo](plans/2026-12-16-tests-only-in-relwithdebinfo.md): the build policy that keeps the build folder small; Debug builds no tests but `test_dcc_guard`.
 
