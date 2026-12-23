@@ -4,6 +4,7 @@ What a script can ask of `forgedcc::render` and read from its result. How the re
 [renderer/](renderer/README.md).
 The code is in `source/forgedcc/host/render/`: `settings.h`, `result.h`, `document.cc` (one render), `views.cc` (the
 camera, framing and hiding), `sheet.cc` (several views in one picture) and `compare.h` (comparing two renders).
+A program outside forgedcc renders through the [headless mode](headless.md), which offers a part of this.
 
 ## Calling it
 - `forgedcc::render(host, settings)` draws the document's scene offscreen, writes the files asked for, and returns a

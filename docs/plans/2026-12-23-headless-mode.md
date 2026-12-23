@@ -1,7 +1,7 @@
 # Headless mode with a remote protocol
 
-State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stages 1 and 2 are built.
-Draft 3, the same day, adds cutting, hiding and comparing to stage 3, and a fix to the renderer's cut code. That part was checked by
+State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stages 1, 2 and 3a are built.
+The guide is [docs/headless.md](../headless.md). Draft 3, the same day, adds cutting, hiding and comparing to stage 3, and a fix to the renderer's cut code. That part was checked by
 another agent, and **the owner approved it on 2026-12-23**.
 The owner's request, 2026-12-23: "we will start with a simple headless mode with a remote protocol to drive it (this will
 eventually become an mcp server)". Strategy §10. The owner also asked to look at Blender's MCP server for ideas.
@@ -209,8 +209,9 @@ A new builder agent for each, committed and pushed as it goes.
 1. The two processes, starting and ending, the log, `info`, documents, `catalog`, `command.run`, paths, undo; values and errors;
    the ctest.
 2. Checkpoints, restarts and time limits, then `script.run`.
-3. The fix for cutting objects that share a complex, with a test in `tests/render/cut_view/`. It needs a native build.
-   Then `render` with cutting, hiding and comparing, `document.summary`, the guide, and the PR.
+3. In two parts, because only the second needs a native build:
+   - 3a: `render` with cutting, hiding and comparing, `document.summary`, and the guide.
+   - 3b: the fix for cutting objects that share a complex, with a test in `tests/render/cut_view/`, the ctest through CMake, and the PR.
 
 ## Stage 1: outcome
 Built on 2026-12-23, on the branch `agent-harness`.
@@ -298,6 +299,50 @@ Built on 2026-12-23, on the branch `agent-harness`: checkpoints, restarts, the t
 - A script that fails may replace the document's session: take `document.ctx` anew for each request, and drop kept renders when it changes.
 - The time limit holds for `render` too. A large picture on the software adapter may need more than 120 s.
 - A method may return a promise. The worker waits for it before it answers.
+
+## Stage 3a: outcome
+Built on 2026-12-23, on the branch `agent-harness`: `render`, `document.summary` and the guide, without a change to native code.
+
+**What there is**
+- `headless/methods/render.ts` has the parameters and the result, and `headless/render/` the drawing, the kept renders and the lists of objects.
+- `headless/summary.ts` makes the lists, and `headless/scenes.ts` finds the scenes.
+- `forgedcc_headless` has 83 tests: 45 s, or 53 s with generating, type-checking and bundling. As before it was run by Node against an
+  addon built earlier, not through CMake. All render tests but one share a session.
+
+**What differs from the plan**
+- **`render` also takes the view `camera`,** the scene's own. It works only alone.
+- **A picture of several views is at most 4096 pixels wide,** and its result has `tiles`, which say where each view is.
+- **`document.summary` takes `list` and `from`.** Each list has at most 200 items and a count.
+- Objects in results have their name beside the ref. `path` must end in `.png`; the marked picture goes to `<name>-changes.png`.
+- **`isolate` always hides the others,** not only when a render is repeated. The renderer frames both the same way.
+- **The scenes are read from the bytes of the saved copy.** No function or path of coredcc lists them. `scenes.ts` therefore knows
+  coredcc's file format, and has to follow it. A list from the host would be better.
+- **The test for cutting two linked duplicates is written but doesn't run.** `tests/node/run.mjs` counts a skipped test as a failure, so it
+  prints a line that names stage 3b instead.
+
+**Measured on 1,000 objects, each with its own complex** (WARP)
+
+| Request | Time | JSON |
+|---|---|---|
+| `document.summary` | 201 ms | 107 KB |
+| only `objects`, 200 of them | 26 ms | 68 KB |
+| only `complexes`, 200 of them | 131 ms | 38 KB |
+| `render`, cut through all of them, 768 pixels | 0.8 s | 128 KB of `cutAreas` |
+| `render`, one isolated | 0.3 s | |
+
+- A summary of one mesh with 90,000 faces took 139 ms. The first render of a session took 4 to 11 s.
+
+**Limits**
+- `cutAreas` isn't limited: it lists every object that the plane meets.
+- The bounds of a complex are null when its positions are too large for one value of coredcc (64 MB).
+- An environment light's relative image isn't looked for beside the document's file. Only the images of materials are.
+
+**What stage 3b has to do**
+- Fix `SceneCut::apply` in `source/forgedcc/host/render/cut.cc`: a cut mesh that several objects share has to be lent once. Add a test in
+  `tests/render/cut_view/`.
+- Set `linkedObjectsCanBeCut` to true in `tests/node/headless/render.ts`, and take the line about linked duplicates out of the guide's "Limits".
+- Run the ctest `forgedcc_headless` through CMake, which no stage has done.
+- Open the PR.
 
 ## Pressure test
 By a fresh agent on 2026-12-23, on draft 1, with a throwaway front and worker process and a hostile client. The findings marked †

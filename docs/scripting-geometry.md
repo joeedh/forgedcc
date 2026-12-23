@@ -3,6 +3,8 @@
 How a TypeScript script in forgedcc makes, reads and edits UberTopo complexes, with undo and saving. The design is
 [the script geometry plan](plans/2026-12-22-script-geometry.md). `tests/node/house.test.ts` is a worked example: a
 two-storey house with openings and a chimney, built, checked across two documents, undone and rendered.
+The [headless mode](headless.md) runs such scripts for another program, and gives them `forgedcc-script` as `forgedcc` and
+`coredcc-script` as `cdcc`, without imports.
 
 ## The libraries
 - **`forgedcc-script`** (`source/forgedcc/ts/`): forgedcc's helpers. It re-exports `ubertopo-dcc`, so a script needs
