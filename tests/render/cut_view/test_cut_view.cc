@@ -25,7 +25,9 @@ int main(int argc, char **argv)
                {"far", cutview::testFar},           {"mirrored", cutview::testMirrored}, {"shadow", cutview::testShadow},
                {"look", cutview::testLook},         {"soft", cutview::testSoft},     {"sky", cutview::testSky},
                {"rooms", cutview::testRooms},       {"rooms_by_point", cutview::testRoomsByPoint},
-               {"uvs", cutview::testUvs},           {"hidden_edit", cutview::testHiddenEdit}};
+               {"uvs", cutview::testUvs},           {"hidden_edit", cutview::testHiddenEdit},
+               {"linked", cutview::testLinked},     {"linked_places", cutview::testLinkedPlaces},
+               {"linked_overlap", cutview::testLinkedOverlap}};
   const bool pictures = argc > 2 && strcmp(argv[1], "pictures") == 0;
   const int at = pictures ? 3 : 2;
   const bool hardware = argc > at && strcmp(argv[at], "hardware") == 0;

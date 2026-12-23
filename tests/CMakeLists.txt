@@ -272,14 +272,15 @@ if(FORGEDCC_GPU)
   # The cut view through forgedcc::render (docs/plans/2026-12-19-cut-view.md, stage 2), on WARP and the hardware adapter.
   add_executable(forgedcc_cut_view_tests render/cut_view/test_cut_view.cc render/cut_view/parts.cc
     render/cut_view/pictures.cc render/cut_view/test_cut_rays.cc render/cut_view/test_cut_result.cc
-    render/cut_view/test_cut_light.cc render/cut_view/test_cut_rooms.cc render/cut_view/test_cut_uvs.cc "${FORGEDCC_NO_DIALOGS}")
+    render/cut_view/test_cut_light.cc render/cut_view/test_cut_rooms.cc render/cut_view/test_cut_uvs.cc
+    render/cut_view/test_cut_linked.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_cut_view_tests PRIVATE forgedcc_host)
   target_include_directories(forgedcc_cut_view_tests SYSTEM PRIVATE
     "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
   coredcc_target_flags(forgedcc_cut_view_tests)
   forgedcc_gpu_runtime(forgedcc_cut_view_tests)
   foreach(_case settings result warnings again sheet compare whole rays gaps far mirrored shadow look soft sky rooms
-                rooms_by_point uvs hidden_edit)
+                rooms_by_point uvs hidden_edit linked linked_places linked_overlap)
     forgedcc_add_test(NAME cut_view_${_case} COMMAND forgedcc_cut_view_tests ${_case} warp)
     forgedcc_add_test(NAME cut_view_${_case}_hw COMMAND forgedcc_cut_view_tests ${_case} hardware)
     set_tests_properties(cut_view_${_case} cut_view_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)

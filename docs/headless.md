@@ -308,8 +308,6 @@ What `changes` says:
   small edits of a large document are faster in one script.
 - **The first render of a session is slow:** 4 to 11 seconds on the software adapter. Later ones of a small scene take about 0.1 seconds at
   768 pixels.
-- **Objects that share one complex, such as linked duplicates, can't be cut yet.** The render fails with "two meshes have the
-  id …". Hide all but one of them, or cut before making them.
 - **`cutAreas` lists every object that the plane meets,** however many there are.
 - **Relative image paths of a material** start at the folder of the document's file, so save the document first. An environment light's
   image needs an absolute path.

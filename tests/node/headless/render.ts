@@ -10,12 +10,6 @@ import {after, before, describe, test} from 'node:test'
 import {png, pngPixels} from '../png.ts'
 import {DocumentClient, gone, out, type Any} from './client.ts'
 
-/**
- * Stage 3b of docs/plans/2026-12-23-headless-mode.md fixes SceneCut::apply (source/forgedcc/host/render/cut.cc). Until
- * then a cut fails when objects share a complex. Not node:test's `skip`: run.mjs counts a skipped test as a failure.
- */
-const linkedObjectsCanBeCut = false
-
 const folder = join(out, 'renders')
 rmSync(folder, {recursive: true, force: true})
 mkdirSync(folder, {recursive: true})
@@ -109,17 +103,13 @@ describe('render', () => {
     assert.deepEqual(await c.get('complexes[0].faces.length'), 6, 'the document is not cut')
   })
 
-  test('two linked duplicates can be cut together', async (t) => {
-    if (!linkedObjectsCanBeCut) {
-      t.diagnostic('NOT RUN: it waits for stage 3b, the fix in source/forgedcc/host/render/cut.cc')
-      return
-    }
+  test('two linked duplicates can be cut together', async () => {
     await c.open('document.new', {discard: true})
     const first = await box('Leg', [1, 1, 2])
     const {objects} = await c.run('core.object.duplicate', {objects: [first], linkData: true})
     await c.set('scene.objects[1].transform.location', [3, 0, 0])
     assert.deepEqual(await c.get('scene.objects[0].data'), await c.get('scene.objects[1].data'), 'one complex')
-    /* Twice at one place: a cut that failed must not leave anything behind. */
+    /* Twice at one place: the second takes what the first one kept. */
     for (const views of [['front'], ['iso']]) {
       const cut = await render({views, size: 128, cut: {side: 'front', at: 0.5}})
       assert.equal(objects.length, 1)

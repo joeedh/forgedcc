@@ -58,7 +58,7 @@ private:
     uint64_t mesh = 0;
     bool visible = true;
   };
-  /* A kept mesh that is in the world now, and its place there. */
+  /* A kept mesh that is in the world now, and its place there: once, however many objects are drawn with it. */
   struct Lent {
     int kept = 0, world = 0;
   };

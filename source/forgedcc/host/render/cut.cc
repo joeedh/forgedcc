@@ -207,8 +207,14 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
   for (int i = 0; i < int(kept_.meshes.size()); i++) {
     places.insert(kept_.meshes[i].id, i);
   }
+  /* Once each, though several objects may share a mesh: a second move would take the emptied one. -1: already lent. */
   auto lend = [&](uint64_t id) {
-    const int at = *places.lookup_ptr(id);
+    int &place = *places.lookup_ptr(id);
+    if (place < 0) {
+      return;
+    }
+    const int at = place;
+    place = -1;
     lent_.append({at, int(w->meshes.size())});
     w->meshes.append(static_cast<render::RenderMesh &&>(kept_.meshes[at]));
   };

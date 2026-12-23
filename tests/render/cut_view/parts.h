@@ -129,6 +129,9 @@ void testSky();
 void testRooms();
 void testRoomsByPoint();
 void testUvs();
+void testLinked();
+void testLinkedPlaces();
+void testLinkedOverlap();
 /** The pictures for people, into @p dir; not a test. */
 void drawPictures(const char *dir);
 
