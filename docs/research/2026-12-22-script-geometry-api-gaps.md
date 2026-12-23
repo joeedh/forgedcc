@@ -508,7 +508,7 @@ The first two are the ones the strategy leaves open.
 
 **The owner's answers** (2026-12-22):
 - **#2:** fix it. A document that holds objects of a script's object type saves and loads.
-- **#3:** no TS binding API for UberTopo for now. The strategy keeps the option open (coredcc `8ebf74a`, branch
+- **#3:** no TS binding API for UberTopo for now. The strategy keeps the option open (coredcc `139b12c`, branch
   `forgedcc/script-geometry`). Scripts read a few elements live, by key, through the datapath, and walk many
   through copied topology views (§11), with the TS iterators in UberTopo's `dcc/ts/`.
 - **Views:** copied first. Zero-copy page views come only if the copies prove costly (§11).
