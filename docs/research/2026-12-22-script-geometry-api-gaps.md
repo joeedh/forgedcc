@@ -508,6 +508,16 @@ The first two are the ones the strategy leaves open.
 
 **The owner's answers** (2026-12-22):
 - **#2:** fix it. A document that holds objects of a script's object type saves and loads.
+- **#3:** no TS binding API for UberTopo for now. The strategy keeps the option open (coredcc `8ebf74a`, branch
+  `forgedcc/script-geometry`). Scripts read a few elements live, by key, through the datapath, and walk many
+  through copied topology views (§11), with the TS iterators in UberTopo's `dcc/ts/`.
+- **Views:** copied first. Zero-copy page views come only if the copies prove costly (§11).
+- **Scope:** "avoid fine grained topology editing inside TS itself". Topology algorithms are C++: UberTopo's
+  operators now. Later, perhaps C++ plugins that coredcc compiles from source with the host's own compiler, so that
+  no intermediate C API is needed. Not in this work.
+- **#5 and #6:** an edit is one command, whose transaction is checked once at commit. A script never holds a
+  transaction open.
+- **#11:** edges are addressable. **#13:** this work doesn't depend on PR #64.
 
 ## 8. What was not checked, and why
 
@@ -599,3 +609,50 @@ Read from code only, at the pins in the header.
     been measured. Bulk moves of positions should go as Bytes, in a separate `setPositions`.
   - A script can't read what op n made before op n+1 runs. It names op n's results as `$n.k`, inside the batch.
   - An edge named by its two vertex keys is ambiguous (decision 11).
+
+## 11. Topology views for the TS iterators (2026-12-22)
+
+From the session's discussion with the owner. A **topology view** is a copy of one complex's topology at one
+version, held in TS as typed arrays. The TS iterators walk the view, never the live complex. (It is not called a
+snapshot here: coredcc's `snapshotUndo` and UberTopo's copy-on-write `Complex` copies already use that word.)
+
+- **How it is read:** `cdcc.get` of read-only Bytes members on `ubertopo.Complex`, written by UberTopo's C++
+  from the live columns (§10, "Reads"). Each arrives as a fresh `Uint8Array`, viewed as `Uint32Array` and
+  `Float64Array`.
+- **What it holds, by row,** only what the walks of `topo/complex.h` need:
+
+  | Domain | Columns | Bytes per row | Rows per face* | Bytes per face |
+  |---|---|---|---|---|
+  | Coedge | the 7 links, `.c.flags`, live | 30 | 4 | 120 |
+  | Edge | `.e.vs`, `.e.disk`, `.e.c`, live, id | 45 | 2 | 90 |
+  | Face | `.f.l`, `.f.region`, `.f.shell`, `.f.flags`, live, both sides' `.fs.shell_next`, id | 46 | 1 | 46 |
+  | Loop | `.l.c`, `.l.f`, `.l.next`, `.l.size`, live, id | 33 | 1 | 33 |
+  | Vertex | `.v.e`, live, id | 21 | 1 | 21 |
+
+  \*For a closed, mostly-quad complex: about 310 bytes per face, 230 without ids, and 24 more for positions.
+  Architectural models (n-gons with openings, non-manifold walls) have more coedges per face: say 300 to 400.
+  About 10k faces make 3 MB, 100k make 31 MB, and 1M make 310 MB, over the 64 MiB cap of one Bytes value.
+- **Loaded lazily, by column group.** A walk from faces to their vertices needs only faces' `.f.l`, loops' `.l.c`
+  and `.l.next`, and coedges' `.c.next` and `.c.v`: about 50 bytes per face. Ids are read when an element leaves the
+  view. Groups also keep each member under the cap.
+- **Rules:**
+  - Rows never leave a view. A row means one element only at one version: rows of killed elements are reused, and
+    `compact` renumbers them. Anything that leaves (an edit's input, a path, a kept value) names the element by key.
+  - A pick (a row of the current complex) becomes a key only when the view's version is the current one.
+  - A command given elements chosen from a view may take `expectVersion` and refuse if the complex has moved on.
+  - After its own edits, the TS module drops that block's views; the next read makes new ones.
+- **Why not read the live complex per step:** coredcc measured about 1.5 µs per call from TS into C++ ("the
+  gizmo's 3 µs is the fixed cost of two calls", `coredcc: docs/plans/2026-11-28-p6a-napi-addon.md:465`). A walk of
+  100k faces reads about 1.2M links: about 2 s, against milliseconds for a copied view. Estimated, not measured.
+- **The later option, zero-copy page views.** litestl's Dense pages are reference-counted buffers, and a write
+  copies a page first whenever it is shared (`buf.unique()`, `litestl: attr/paged_store.h:204`, `:242`, `:277`).
+  A view that holds a reference to each page therefore stays frozen at its version without a copy.
+  - The cost moves to the editor: later edits copy the 4096-element pages they touch that a view holds, and old
+    pages live until the view is disposed.
+  - Debug builds catch a write into a shared page (`LITESTL_ATTR_CHECKS`, `paged_store.h:24-28`); release builds
+    don't. The arrays would stay private to the TS module.
+  - Needs a new N-API path in litestl (an external ArrayBuffer per Dense page) and so the binding API the strategy
+    keeps open. Absent and Constant pages have no buffer; TS fills them.
+  - Some embedders refuse external ArrayBuffers: Electron since v21, under V8's memory sandbox
+    (`napi_no_external_buffers_allowed`). Whether NW.js (DEC-006) allows them must be checked first.
+- **The iterators' interface is the same over either storage,** which stays private to the module.
