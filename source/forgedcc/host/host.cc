@@ -74,7 +74,8 @@ PointerRef complexRoot(Context &ctx, BlockHandle h)
 }
 
 /* The blocks of a Library that a test accepts, in its order. They are listed again only when the Library's epoch has
- * moved, so a script that reads `complexes[i]` for each i doesn't walk every block each time. */
+ * moved, so a script that reads `complexes[i]` for each i doesn't walk every block each time. Each document has its
+ * own list, which goes with it: its accessor is in the registry of the document's Runtime (registerHost). */
 class BlockHandles {
 public:
   using Test = bool (*)(const Library &, BlockHandle);
