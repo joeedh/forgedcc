@@ -115,6 +115,18 @@ test('complexes[i], length and names follow every make, deletion, renaming, undo
   assert.deepEqual(names(), ['A', 'B', 'C'])
 })
 
+test('complexes[i]: a document opened after another is closed lists its own', () => {
+  /* The same edits each time, so a later Library can have an earlier one's address and epoch. */
+  for (let i = 0; i < 20; i++) {
+    using session = open()
+    const ctx = session.ctx
+    const {complex} = makeComplex(ctx, {positions: corners, loops: boxLoops, loopSizes: fours}, {name: `C${i}`})
+    assert.equal(cdcc.get(ctx, 'complexes.length'), 1)
+    assert.equal(cdcc.get(ctx, 'complexes[0].name'), `C${i}`)
+    assert.equal((cdcc.get(ctx, 'complexes[0]') as cdcc.Ref).text, (complex as cdcc.Ref).text)
+  }
+})
+
 test('makeComplex: refusals name what is wrong, and make nothing', () => {
   using session = open()
   const ctx = session.ctx
