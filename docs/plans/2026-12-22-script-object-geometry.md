@@ -147,13 +147,20 @@ Draft 2, after the pressure test below.
 - **A finding about the shadow test:** hiding an object brightens more ground pixels than leaving it out of shadows does,
   because the blended pixels along its outline still hold some of it. A native box in the same place gives 23 against 33,
   and the script's object 16 against 23. So the test asks for at least 55% of the hidden count, and the native box agrees.
-- **What isn't covered yet:** a script's `read` runs whenever the scene is evaluated, including inside a command such as
-  `render.lookAt`. A render started from there isn't inside another render, so `RenderCall` lets it through.
-  coredcc-1's plan adds `script::hostGate`, which checks the whole stack of script calls. Use it once it is pinned.
-- **For coredcc-1's script data types** (coredcc `docs/plans/2026-12-22-script-data-types.md` §9, not yet built):
-  probe `version` through its `coredcc::geometryVersion`, skip a block whose read fails in place of the frame's
-  `CDCC_TRY`, and keep drawing after a script's error from `evaluateScene`.
-- **Tests run** (clang, RelWithDebInfo):
+- **After the rebase onto master (2026-12-23, coredcc `e4f03c5`, UberTopo `9690290`):**
+  - Master put coredcc's `script::hostGate` in front of forgedcc's renders and edits. It sees the whole stack of script
+    calls, so a render from `read` inside a command such as `render.lookAt` is refused too, which `RenderCall` alone
+    let through.
+  - `RenderCall` and the epoch check stay behind the gate. coredcc leaves a render from a slot that runs during another
+    render to the host, and the epoch check catches a change through a function that isn't gated. No script reaches
+    either today: forgedcc's functions that edit are all gated.
+  - The guard case in `script_geometry.test.ts` expects the gate's messages, and the guide says so.
+- **coredcc's script data types weren't built.** Their plan was retired (coredcc `cc1ed79`); `docs/render-geometry.md`
+  there records the design. So there are no shared script data blocks to probe or skip one by one, and nothing follows
+  this plan.
+- **Tests run after the rebase** (clang, RelWithDebInfo): `script_geometry.test.ts` 4 of 4, `render_extract` 15 of 15,
+  `renderkit` 19 of 19, `read_mesh` 4 of 4, `scene_shadows` 2 of 2. The rest of `forgedcc_smoke` wasn't run.
+- **Tests run before the rebase** (clang, RelWithDebInfo):
   - `forgedcc_smoke`, all suites: 24 of 24, including the 4 new cases.
   - `renderkit`: 19 of 19. `render_extract`: 15 of 15. `read_mesh`: 4 of 4. `scene_shadows`: 2 of 2.
   - Not run: the full suite, the cut view's, and MSVC (CI covers them).
