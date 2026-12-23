@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+// forgedcc without a window, driven by the program that starts it: JSON-RPC 2.0 over stdin and stdout
+// (docs/plans/2026-12-23-headless-mode.md).
+//
+//   node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--bundles <folder>]
+//
+// --addon    the native image; by default this checkout's RelWithDebInfo build
+// --log      where to write what forgedcc prints; by default a new file in the system's temporary folder
+// --bundles  where the bundled TypeScript is kept; by default build/headless
+//
+// It bundles the TypeScript for the addon when no bundle of the same sources and addon is there yet. This process
+// then becomes the front process, and starts the worker. stdout carries only answers: all else goes to stderr.
+import {execFile} from 'node:child_process'
+import {createHash, randomBytes} from 'node:crypto'
+import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join, relative, resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {parseArgs, promisify} from 'node:util'
+
+import {bundle, generateBindings, installed, root, sources, testsNode} from './bundle-ts.mjs'
+
+const usage = 'usage: node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--bundles <folder>]'
+const fail = (message, code = 1) => {
+  console.error(`forgedcc headless: ${message}`)
+  process.exit(code)
+}
+
+function options() {
+  try {
+    const text = {type: 'string'}
+    return parseArgs({options: {addon: text, log: text, bundles: text, help: {type: 'boolean'}}}).values
+  } catch (e) {
+    return fail(`${e.message}\n${usage}`, 2)
+  }
+}
+
+function findAddon(given) {
+  if (given) return existsSync(given) ? resolve(given) : fail(`there is no ${resolve(given)}`)
+  const built = ['native-clang', 'native-msvc'].map((preset) =>
+    join(root, 'build', preset, 'source/forgedcc/RelWithDebInfo/forgedcc.node')
+  )
+  return (
+    built.find((f) => existsSync(f)) ??
+    fail(
+      `this checkout has no RelWithDebInfo build. Build it (docs/building.md):\n` +
+        `  tools\\devshell.cmd cmake --preset native-clang\n` +
+        `  tools\\devshell.cmd cmake --build build/native-clang --config RelWithDebInfo --target forgedcc_napi -j 4\n` +
+        `or name another with --addon.`
+    )
+  )
+}
+
+/** Names the bundle of these sources and this addon: the same sources give the same name in any order of checkouts. */
+function bundleName(addon) {
+  const hash = createHash('sha256')
+  const files = (at) => (statSync(at).isDirectory() ? readdirSync(at).sort().flatMap((f) => files(join(at, f))) : [at])
+  for (const f of sources.flatMap(files)) hash.update(`${relative(root, f)}\0`).update(readFileSync(f)).update('\0')
+  const {size, mtimeMs} = statSync(addon)
+  return hash.update(`${addon}\0${size}\0${mtimeMs}`).digest('hex').slice(0, 16)
+}
+
+/**
+ * The folder with front.mjs and worker.mjs. A new one is built under another name and then renamed, so that it is
+ * whole whenever it is there: of two sessions that start at once, the second finds the first's and drops its own.
+ */
+function bundles(addon, folder) {
+  const done = join(folder, bundleName(addon))
+  if (existsSync(done)) return done
+  if (!installed()) fail(`the tools that bundle TypeScript are not installed: run "npm ci" in ${testsNode}`)
+  console.error('forgedcc headless: bundling the TypeScript, once for this build')
+  const work = `${done}.${process.pid}-${randomBytes(3).toString('hex')}.tmp`
+  const scratch = join(work, 'scratch')
+  const gen = join(scratch, 'gen')
+  mkdirSync(gen, {recursive: true})
+  /* stdin is the client's, and stdout is for answers. */
+  const stdio = ['ignore', 2, 2]
+  const headless = join(root, 'source/forgedcc/ts/headless')
+  const failed =
+    generateBindings(addon, gen, scratch, stdio) ||
+    ['front', 'worker'].some((name) => bundle(join(headless, `${name}.ts`), join(work, `${name}.mjs`), gen, stdio) !== 0)
+  rmSync(scratch, {recursive: true, force: true})
+  if (failed) {
+    rmSync(work, {recursive: true, force: true})
+    fail('the TypeScript could not be bundled')
+  }
+  return moveInto(work, done)
+}
+
+function moveInto(work, done) {
+  for (let i = 1; ; i++) {
+    try {
+      renameSync(work, done)
+      return done
+    } catch (e) {
+      if (existsSync(done)) {
+        rmSync(work, {recursive: true, force: true})
+        return done
+      }
+      /* On Windows a scanner may hold a new file for a moment. */
+      if (i >= 20) fail(`could not rename ${work}: ${e.message}`)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+  }
+}
+
+/** The commits of this checkout and of the submodules it pins; null where git can't say. */
+async function versions() {
+  const git = async (...args) => {
+    try {
+      return (await promisify(execFile)('git', ['-C', root, ...args], {windowsHide: true})).stdout
+    } catch {
+      return ''
+    }
+  }
+  const [head, tree] = await Promise.all([git('rev-parse', 'HEAD'), git('ls-tree', 'HEAD', 'extern/UberTopo', 'extern/coredcc')])
+  const pin = (name) => new RegExp(`commit ([0-9a-f]+)\\textern/${name}$`, 'm').exec(tree)?.[1] ?? null
+  return {forgedcc: head.trim() || null, ubertopo: pin('UberTopo'), coredcc: pin('coredcc')}
+}
+
+const opts = options()
+if (opts.help) {
+  console.error(usage)
+  process.exit(0)
+}
+const addon = findAddon(opts.addon)
+const folder = bundles(addon, resolve(opts.bundles ?? join(root, 'build/headless')))
+const started = new Date().toISOString().replace(/[:.]/g, '-')
+const log = resolve(opts.log ?? join(tmpdir(), 'forgedcc-headless', `${started}-${process.pid}.log`))
+const {serve} = await import(pathToFileURL(join(folder, 'front.mjs')).href)
+process.exit(await serve({addon, log, worker: join(folder, 'worker.mjs'), versions: await versions()}))

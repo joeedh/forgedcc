@@ -1,0 +1,82 @@
+// Turning forgedcc's TypeScript into scripts that Node runs against a given forgedcc.node: the bindings'
+// TypeScript generated from the addon, and esbuild over it with coredcc's, UberTopo's and forgedcc's libraries.
+// tests/node/run.mjs and tools/headless.mjs share it. litestl's TS runtime is taken from the litestl the image is
+// built with (UberTopo's), not coredcc's own extern/litestl.
+import {spawnSync} from 'node:child_process'
+import {existsSync} from 'node:fs'
+import {dirname, join, resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+/** Where the dev dependencies are installed. */
+export const testsNode = join(root, 'tests/node')
+
+const runtime = join(root, 'extern/UberTopo/source/litestl/binding/typescriptRuntime/index.ts')
+const coredccTs = join(root, 'extern/coredcc/source/coredcc/bind/ts')
+const script = join(coredccTs, 'index.ts')
+const genPaths = join(coredccTs, 'gen_paths.ts')
+const genScript = join(coredccTs, 'gen.ts')
+/* forgedcc's TS library and UberTopo's, which it re-exports (docs/plans/2026-12-22-script-geometry.md §3.9). */
+export const forgedccTs = join(root, 'source/forgedcc/ts/index.ts')
+const ubertopoTs = join(root, 'extern/UberTopo/source/ubertopo/dcc/ts/index.ts')
+
+/** The folders and files whose TypeScript ends up in a bundle. */
+export const sources = [
+  dirname(runtime), coredccTs, dirname(ubertopoTs), dirname(forgedccTs), join(testsNode, 'package-lock.json'),
+  fileURLToPath(import.meta.url),
+]
+
+export const tsc = join(testsNode, 'node_modules', 'typescript', 'bin', 'tsc')
+const esbuild = join(testsNode, 'node_modules', 'esbuild-wasm', 'bin', 'esbuild')
+export const installed = () => existsSync(tsc) && existsSync(esbuild)
+
+/* Seconds: a preparing step takes a few. */
+const stepLimit = 60
+
+/** Runs a script with Node, up to @p tries times if it hangs, and returns its exit code. */
+export function run(args, {tries = 1, stdio = 'inherit'} = {}) {
+  for (let i = 1; ; i++) {
+    const r = spawnSync(process.execPath, args, {stdio, timeout: stepLimit * 1000})
+    if (r.error) console.error(`${r.error.message}: ${args[0]} (limit ${stepLimit} s)`)
+    if (r.error?.code !== 'ETIMEDOUT' || i >= tries) return r.status ?? 1
+    console.error(`trying it again (${i + 1} of ${tries})`)
+  }
+}
+
+/** Bundles @p entry into @p outfile, with the bindings generated into @p gen. Returns the exit code. */
+export function bundle(entry, outfile, gen, stdio = 'inherit') {
+  const aliases = [
+    `--alias:@litestl/typescript-runtime=${runtime}`,
+    `--alias:coredcc-script/gen_paths.ts=${genPaths}`,
+    `--alias:coredcc-script=${script}`,
+    `--alias:coredcc-gen=${gen}`,
+    `--alias:forgedcc-script=${forgedccTs}`,
+    `--alias:ubertopo-dcc=${ubertopoTs}`,
+  ]
+  /* Twice: esbuild-wasm sometimes gets stuck on CI (docs/debugging.md, "forgedcc_smoke times out in esbuild"). */
+  return run(
+    [
+      esbuild,
+      entry, '--bundle', '--platform=node', '--format=esm', '--target=node20',
+      ...aliases, `--outfile=${outfile}`, '--log-level=warning',
+    ],
+    {tries: 2, stdio}
+  )
+}
+
+/** The compiler options' `paths` that say the same as the aliases. */
+export const typePaths = (gen) => ({
+  '@litestl/typescript-runtime': [runtime],
+  'coredcc-script': [script],
+  'coredcc-script/gen_paths.ts': [genPaths],
+  'coredcc-gen/*': [join(gen, '*')],
+  'forgedcc-script': [forgedccTs],
+  'ubertopo-dcc': [ubertopoTs],
+})
+
+/** Writes the bindings' TypeScript into @p gen with coredcc's generator, run against @p addon. Its bundle goes to @p out. */
+export function generateBindings(addon, gen, out, stdio = 'inherit') {
+  const genBundle = join(out, 'gen.mjs')
+  /* The third argument names a WASM module's manager export; an addon ignores it. */
+  return bundle(genScript, genBundle, gen, stdio) || run([genBundle, addon, gen, 'unused'], {stdio})
+}
