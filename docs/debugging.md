@@ -310,3 +310,14 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   `view.scatterPixel.w`). The error becomes per-pixel noise that falls with the samples.
 - **How to spot it next time:** `render_scatter_edge`'s "16 samples" line prints the column 8 pixels into the shade
   against the reference. A smooth gap there that a single frame doesn't show is a shared sequence, not too few taps.
+
+### `spike_napi` is Skipped, so coredcc's TS suites never ran
+- **Symptom:** ctest lists `spike_napi` under "did not run" (Skipped, exit 77) while reporting 100% passed. With `-V`
+  it says `skipped: missing dev dependencies; run "npm ci" in ...\extern\coredcc\tests\wasm`, though that folder has a
+  `node_modules`.
+- **Cause:** the `node_modules` was installed before coredcc `4e591cc`, which moved the suites from `esbuild-wasm` to the
+  native `esbuild`. `run.mjs` looks for `node_modules/esbuild` and finds only the old package.
+- **Fix:** `npm ci` in `extern/coredcc/tests/wasm` (its `node_modules` is ignored; the lockfile has everything). npm warns
+  that esbuild's postinstall didn't run; the suites work without it, since the binary comes in `@esbuild/win32-x64`.
+- **How to spot it next time:** ctest's "The following tests did not run" after a passing run. A skipped test didn't
+  pass, so read the reason before counting it.

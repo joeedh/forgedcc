@@ -1299,3 +1299,37 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
   headers changed), all passing; `forgedcc_script_geometry`, 22 cases passing in 18 s, 7 of them the house's render
   on WARP. UberTopo `10dd070`, pushed with `[ci full]`.
 
+### Stage 7 (2026-12-23)
+- **Built as §3.10 says,** with these differences:
+  - one provider template, `ObjectProviderOf<Saves>` (`C:bind/foreign_object.cc`). The saving one,
+    `SavedObjectProvider`, adds `serialize`, `deserialize` and `duplicate`; `foreignType()` knows both;
+  - in C++, `save(key, sink)` writes to an `ObjectBytesSink` through the facade `objectBytesWrite` (GeometrySink's
+    pattern), and `load(bytes, version)` gets a `ScriptBytes`. TS's `save` returns a Uint8Array and `load` gets one;
+    the adapter copies them in 64 KiB parts. `registerForeignObjectType` takes the `version`;
+  - the payload is a layout number (1), the parent through `BlockWriter::ref`, the flags, the locks, the channel count
+    and the channels, then the script's bytes as one blob. The spec's `version` is the payload's, so a file newer
+    than the type stays placeholders, by coredcc's own loader;
+  - after `load`, coredcc writes the channels back with `writeChannels`, and keeps the parent, flags and locks
+    without telling the host (`setParent` and the like aren't called). `script-hosts.md` says a host that needs them
+    saves them too;
+  - a key that `load` returns and an object already has is refused without a release, since a release would drop
+    that other object; a new key whose `writeChannels` fails is released;
+  - the refusal of a type without the slots comes from `BlockTypeInfo::saveHint`, a new field that a save appends to
+    the type's name: "js.plain (its spec has no save and load)".
+- **G30:** each of the three registrations asks `checkOwner` before registering anything (an object type for both
+  its ApiRegistry and BlockTypeRegistry names). Without the check, `test_bind_strict_types` fails the way G30
+  predicted: "interfaces are registered for 'guard.o' already".
+- **Claim 60 holds:** `load` runs as a slot while a load fills the library, and in a duplicate. A coredcc call inside
+  it is Busy (`object_save.test.ts`).
+- **Placeholders:** a document loaded before its kit has MissingType placeholders that name the kit
+  (`listPlaceholders`), and `resolvePlaceholders` makes them objects. A throw in `load` leaves placeholders too, which
+  a save writes back byte for byte.
+- **§3.11:** done but for the groups' line, which waits for stage 8. forgedcc's `host.h` comment was right already
+  (stage 3). The RerunSafe text names `BlockTypeInfo::setUndo`, which is how a complex's members run
+  `ubertopo.complex.set`; its `undoGroup` clause comes with stage 8.
+- **Run locally:** `test_bind_object_save`, `test_bind_strict_types`, `test_bind_object`, `test_bind_geometry`,
+  `test_bind_kits`, all passing; `spike_napi`, 175 cases in 9 s; `forgedcc_script_geometry`, 25 cases in 21.5 s.
+  `spike_napi` first skipped, because coredcc's `tests/wasm/node_modules` predated coredcc `4e591cc`
+  (`docs/debugging.md`). coredcc `a336552` and UberTopo `1fc7b77`, pushed; coredcc's CI dispatched on the branch
+  (D12, run 51337167007), not watched.
+
