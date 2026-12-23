@@ -6,12 +6,24 @@
 export * from 'ubertopo-dcc'
 export {
   dropView,
+  ensureColumn,
+  listColumns,
   makeComplex,
+  readColumn,
+  setColumn,
   setPositions,
   topology,
+  uvCoords,
+  type ColumnDomain,
+  type ColumnInfo,
+  type ColumnType,
+  type ColumnValues,
   type MadeComplex,
   type MakeOptions,
   type MeshArrays,
+  type ReadColumnOptions,
+  type ReadDomain,
+  type SetColumnOptions,
   type SetPositionsOptions,
 } from './geometry.ts'
 export {complexOf, objectPath, pickKey, type PickedKey} from './pick.ts'

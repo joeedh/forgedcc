@@ -144,6 +144,24 @@ export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeOptions = 
   }
 }
 
+/** The block `complexes["<name>"]`, or a throw naming @p who. */
+function complexRef(ctx: Context, who: string, name: string): cdcc.Ref {
+  let block: unknown
+  try {
+    block = cdcc.get(ctx, `complexes[${JSON.stringify(name)}]`)
+  } catch {
+    block = undefined
+  }
+  if (!(block instanceof cdcc.Ref)) throw new Error(`${who}: there is no complex named ${JSON.stringify(name)}`)
+  return block
+}
+
+/** Keys, or ids 16 bytes an element, as the commands' `keys` or `ids`. */
+function elementInputs(inputs: Record<string, cdcc.Writable | undefined>, elements: readonly string[] | Uint8Array) {
+  if (elements instanceof Uint8Array) inputs.ids = elements
+  else inputs.keys = [...elements]
+}
+
 /* ---- moving vertices (§3.5) ---- */
 
 export interface SetPositionsOptions {
@@ -167,22 +185,199 @@ export function setPositions(
   positions: Float64Array | Numbers,
   opts: SetPositionsOptions = {}
 ): number {
-  let block: unknown
-  try {
-    block = cdcc.get(ctx, `complexes[${JSON.stringify(name)}]`)
-  } catch {
-    block = undefined
-  }
-  if (!(block instanceof cdcc.Ref)) throw new Error(`setPositions: there is no complex named ${JSON.stringify(name)}`)
   const inputs: Record<string, cdcc.Writable | undefined> = {
-    block,
+    block: complexRef(ctx, 'setPositions', name),
     positions: bytes('setPositions', 'positions', positions, Float64Array),
     expectVersion: opts.expectVersion,
   }
-  if (vertices instanceof Uint8Array) inputs.ids = vertices
-  else inputs.keys = [...vertices]
+  elementInputs(inputs, vertices)
   for (const k of Object.keys(inputs)) if (inputs[k] === undefined) delete inputs[k]
   const out = cdcc.run(ctx, 'ubertopo.complex.setPositions', inputs)
   dropView(ctx, name)
   return Number(out.version)
+}
+
+/* ---- columns (§3.6) ---- */
+
+/** The domains a script writes: their elements have keys. */
+export type ColumnDomain = 'verts' | 'edges' | 'faces'
+/** The domains readColumn reads; coedges, loops and regions whole only. */
+export type ReadDomain = ColumnDomain | 'coedges' | 'loops' | 'regions'
+/** The types addColumn makes: litestl's type keys. */
+export type ColumnType = 'f32' | 'f64' | 'i32' | 'u32' | 'f32x2' | 'f32x3' | 'f64x2' | 'f64x3' | 'bool'
+
+/** A column as listColumns gives it. */
+export interface ColumnInfo {
+  domain: ReadDomain
+  name: string
+  /** litestl's type key, such as "f32x2"; builtins have others too ("h128", "u8"). */
+  type: string
+  /** Bytes a value. */
+  size: number
+  /** Whether setColumn may write it: not a builtin, topology, a UV layout's or one UberTopo keeps for itself. */
+  writable: boolean
+  /** A UV layout's column: the layout's name, decoded ("UVMap.001"), and the role ("coord", "seam", ...). */
+  layout?: string
+  role?: string
+}
+
+/** The typed array a column's values come in, and how many of its elements make one value. */
+type Values = Float32Array | Float64Array | Int32Array | Uint32Array | Uint8Array
+type ValuesKind = Float32ArrayConstructor | Float64ArrayConstructor | Int32ArrayConstructor | Uint32ArrayConstructor | Uint8ArrayConstructor
+
+function valuesOf(type: string): {Kind: ValuesKind; width: number} {
+  const m = /^(f32|f64|i32|u32)(?:x([234]))?$/.exec(type)
+  if (m === null) return {Kind: Uint8Array, width: 1} /* bool, and the raw bytes of any other type */
+  const Kind = {f32: Float32Array, f64: Float64Array, i32: Int32Array, u32: Uint32Array}[m[1] as 'f32']
+  return {Kind, width: m[2] === undefined ? 1 : Number(m[2])}
+}
+
+/** Every column of the complex `complexes["<name>"]`, builtins too, with `ubertopo.complex.listColumns`. */
+export function listColumns(ctx: Context, name: string): ColumnInfo[] {
+  const out = cdcc.run(ctx, 'ubertopo.complex.listColumns', {block: complexRef(ctx, 'listColumns', name)})
+  const col = (k: string) => (Array.isArray(out[k]) ? (out[k] as unknown[]) : [])
+  const [domains, names, types, sizes, writable, layouts, roles] = ['domains', 'names', 'types', 'sizes', 'writable', 'layouts', 'roles'].map(col)
+  return domains.map((d, i) => {
+    const info: ColumnInfo = {
+      domain: String(d) as ReadDomain,
+      name: String(names[i]),
+      type: String(types[i]),
+      size: Number(sizes[i]),
+      writable: Boolean(writable[i]),
+    }
+    if (layouts[i] !== '') {
+      info.layout = String(layouts[i])
+      info.role = String(roles[i])
+    }
+    return info
+  })
+}
+
+/** The column, or a throw naming @p who. */
+function columnInfo(ctx: Context, who: string, name: string, domain: ReadDomain, column: string): ColumnInfo {
+  const info = listColumns(ctx, name).find((c) => c.domain === domain && c.name === column)
+  if (info === undefined) throw new Error(`${who}: the complex ${JSON.stringify(name)} has no ${domain} column ${JSON.stringify(column)}`)
+  return info
+}
+
+/**
+ * Makes sure the complex `complexes["<name>"]` has the column, with `ubertopo.complex.addColumn`: true if it was
+ * added (its own undo step), false if one of that name and type was there already (no step). `defaultValue` is one
+ * value, components for a vector type; zero by default. A column of that name and another type throws.
+ */
+export function ensureColumn(
+  ctx: Context,
+  name: string,
+  domain: ColumnDomain,
+  column: string,
+  type: ColumnType,
+  defaultValue?: ArrayLike<number>
+): boolean {
+  const inputs: Record<string, cdcc.Writable | undefined> = {block: complexRef(ctx, 'ensureColumn', name), domain, name: column, type}
+  if (defaultValue !== undefined) {
+    const {Kind, width} = valuesOf(type)
+    if (defaultValue.length !== width) throw new RangeError(`ensureColumn: a ${type} default has ${width} components, not ${defaultValue.length}`)
+    const typed = Kind.from(defaultValue)
+    inputs.default = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength)
+  }
+  try {
+    cdcc.run(ctx, 'ubertopo.complex.addColumn', inputs)
+  } catch (e) {
+    if (e instanceof cdcc.ScriptError && e.code === cdcc.StatusCode.AlreadyExists) return false
+    throw e
+  }
+  dropView(ctx, name)
+  return true
+}
+
+export interface SetColumnOptions {
+  /** Refuse unless the complex is at this version. */
+  expectVersion?: number
+}
+
+/**
+ * Writes a column of the complex `complexes["<name>"]` on the elements given (keys, or ids 16 bytes each), with
+ * `ubertopo.complex.setColumn`. `values` is the column's typed array (Float32Array for f32 and f32xN, Float64Array
+ * for f64 and f64xN, Int32Array, Uint32Array, Uint8Array for bool), N components an element in input order; another
+ * typed array throws, as one twice as long would pass the byte count. One undo step. Returns the version after it.
+ */
+export function setColumn(
+  ctx: Context,
+  name: string,
+  domain: ColumnDomain,
+  column: string,
+  elements: readonly string[] | Uint8Array,
+  values: Values,
+  opts: SetColumnOptions = {}
+): number {
+  const info = columnInfo(ctx, 'setColumn', name, domain, column)
+  const {Kind, width} = valuesOf(info.type)
+  if (!(values instanceof Kind)) {
+    throw new TypeError(`setColumn: the ${info.type} column ${JSON.stringify(column)} takes a ${Kind.name}, not a ${values.constructor.name}`)
+  }
+  const count = elements instanceof Uint8Array ? elements.length / 16 : elements.length
+  if (values.length !== count * width) {
+    throw new RangeError(`setColumn: ${values.length} values for ${count} elements of ${width} component${width === 1 ? '' : 's'}`)
+  }
+  const inputs: Record<string, cdcc.Writable | undefined> = {
+    block: complexRef(ctx, 'setColumn', name),
+    domain,
+    name: column,
+    values: new Uint8Array(values.buffer, values.byteOffset, values.byteLength),
+    expectVersion: opts.expectVersion,
+  }
+  elementInputs(inputs, elements)
+  for (const k of Object.keys(inputs)) if (inputs[k] === undefined) delete inputs[k]
+  const out = cdcc.run(ctx, 'ubertopo.complex.setColumn', inputs)
+  dropView(ctx, name)
+  return Number(out.version)
+}
+
+export interface ReadColumnOptions {
+  /** Keys, or ids 16 bytes each: the values of these, in this order. The whole column, in row order, otherwise. */
+  elements?: readonly string[] | Uint8Array
+  /** Refuse unless the complex is at this version, such as a view's, whose rows a whole column then matches. */
+  expectVersion?: number
+}
+
+/** A column's values (see setColumn for the typed array of each type) and the version they are of. */
+export interface ColumnValues {
+  version: number
+  type: string
+  values: Values
+}
+
+/**
+ * Reads a column of the complex `complexes["<name>"]` with `ubertopo.complex.readColumn`: of the elements given, in
+ * their order, or whole, one value a row in row order with dead rows, as a view's columns are (its `live` columns
+ * say which rows count). Coedge, loop and region columns are read whole.
+ */
+export function readColumn(ctx: Context, name: string, domain: ReadDomain, column: string, opts: ReadColumnOptions = {}): ColumnValues {
+  const inputs: Record<string, cdcc.Writable | undefined> = {
+    block: complexRef(ctx, 'readColumn', name),
+    domain,
+    name: column,
+    expectVersion: opts.expectVersion,
+  }
+  if (opts.elements !== undefined) elementInputs(inputs, opts.elements)
+  for (const k of Object.keys(inputs)) if (inputs[k] === undefined) delete inputs[k]
+  const out = cdcc.run(ctx, 'ubertopo.complex.readColumn', inputs)
+  const type = String(out.type)
+  const raw = out.values instanceof Uint8Array ? out.values : new Uint8Array(0)
+  const {Kind} = valuesOf(type)
+  /* a copy, aligned for the typed array */
+  const copy = new Uint8Array(raw)
+  return {version: Number(out.version), type, values: new Kind(copy.buffer, 0, copy.byteLength / Kind.BYTES_PER_ELEMENT)}
+}
+
+/**
+ * The UVs of a layout of the complex `complexes["<name>"]`, by the layout's name as a script knows it ("UVMap.001"):
+ * two floats a coedge in row order, dead coedges too, NaN where a corner has none. A coedge's UV is its start
+ * vertex's corner of its face.
+ */
+export function uvCoords(ctx: Context, name: string, layout: string): {version: number; coords: Float32Array} {
+  const col = listColumns(ctx, name).find((c) => c.layout === layout && c.role === 'coord')
+  if (col === undefined) throw new Error(`uvCoords: the complex ${JSON.stringify(name)} has no UV layout ${JSON.stringify(layout)}`)
+  const r = readColumn(ctx, name, 'coedges', col.name)
+  return {version: r.version, coords: r.values as Float32Array}
 }

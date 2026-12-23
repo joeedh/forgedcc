@@ -1225,3 +1225,28 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
   `test_dcc_datapath` (the session's change reaches every EditCommand) and `forgedcc_script_geometry`, all passing;
   `test_dcc_guard` in Debug, which now moves every vertex by positions under the write guard; and `test_dcc_random`
   (18 s here: about 210 moves a seed, 50 of them refused). Pushed with `[ci full]` for the full tier.
+
+### Stage 5 (2026-12-23)
+- **Built as §3.6 says,** with these differences:
+  - `listColumns` lists every column of the six domains, builtins and topology included, with `writable` false for
+    them; `layouts` and `roles` are empty for a column that isn't a UV layout's, and for a layout whose name holds a
+    NUL, which a coredcc string can't;
+  - `addColumn` gives AlreadyExists for a column of that name and type whatever its default, and refuses a name
+    starting with `.` or `uv.`, a builtin's name, an unknown type (with the list) and a default of the wrong size
+    or, for `bool`, a byte other than 0 or 1. It has no outputs;
+  - `setColumn` also refuses a column that UberTopo flags for itself (Topo, Temp, Derived) and a dynamic one whose
+    name starts with `.`; for `pos` the refusal points to `setPositions`. No elements is refused, as in §3.5;
+  - `readColumn` reads any column but one that holds geometry references (`.e.curve`: a PoolRef means nothing
+    outside the complex), refuses keys for coedges, loops and regions, and refuses an output past coredcc's 64 MiB
+    with OutOfRange (`columns_detail::column_bytes`, tested with a cap of 8 bytes);
+  - `expectVersion` is shared: `check_version` and `add_version_input` in `U:dcc/complex_elements.h`, which
+    `setPositions` now uses too.
+- **forgedcc's TS** takes a complex's name, as `setPositions` does: `listColumns(ctx, name)`,
+  `ensureColumn(ctx, name, domain, column, type, default?)` (true if added), `setColumn(ctx, name, domain, column,
+  elements, values)` (the typed array's kind and length are checked against `listColumns`), `readColumn(ctx, name,
+  domain, column, {elements, expectVersion})` (a typed array of the column's kind, copied so it is aligned) and
+  `uvCoords(ctx, name, layout)`.
+- **Versions:** the add's undo gives back the version before it (a barrier); each write's undo takes a new one
+  (`test_dcc_columns`).
+- **Run locally:** `test_dcc_columns`, `test_edit_attr_bulk`, `test_edit_columns`, `test_dcc_positions` and
+  `forgedcc_script_geometry` (with the two column cases), all passing.

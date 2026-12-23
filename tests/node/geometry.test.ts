@@ -2,13 +2,14 @@
  * Making and moving complexes from TS (docs/plans/2026-12-22-script-geometry.md, stages 3 and 4): `makeComplex` from
  * typed arrays and subarrays, a face with a hole walked through a view, undo and redo, refusals that name the face,
  * and inputs one make doesn't pass to the next; `setPositions` by keys and by ids, as one undo step, leaving the old
- * view stale.
+ * view stale; and columns (stage 5): one added, written from a typed array and read back, the wrong typed array
+ * refused, and UVs read by a layout's name after an unwrap.
  */
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
-import {StaleView, makeComplex, setPositions, topology} from 'forgedcc-script'
+import {StaleView, ensureColumn, listColumns, makeComplex, readColumn, setColumn, setPositions, topology, uvCoords} from 'forgedcc-script'
 
 import {open} from './support.ts'
 
@@ -162,4 +163,66 @@ test('setPositions: the top face up from a script, by keys and by ids; undo, red
   assert.throws(() => setPositions(ctx, 'Box', [keys[0], keys[0]], at(5).subarray(0, 6)), /is given twice/)
   assert.throws(() => setPositions(ctx, 'Nobody', keys, at(5)), /no complex named "Nobody"/)
   assert.deepEqual(co(keys[0]), [0, 0, 4])
+})
+
+test('columns: an f32 face column from a Float32Array, read back by keys and whole; the wrong typed array refused', () => {
+  using session = open()
+  const ctx = session.ctx
+  const made = makeComplex(ctx, {positions: corners, loops: boxLoops, loopSizes: fours}, {name: 'Box'})
+  const faces = made.faceKeys()
+  assert.equal(ensureColumn(ctx, 'Box', 'faces', 'heat', 'f32', [0.5]), true)
+  assert.equal(ensureColumn(ctx, 'Box', 'faces', 'heat', 'f32'), false)
+  assert.throws(() => ensureColumn(ctx, 'Box', 'faces', 'heat', 'f64'), /of type f32, not f64/)
+  const heat = listColumns(ctx, 'Box').find((c) => c.domain === 'faces' && c.name === 'heat')
+  assert.deepEqual(heat, {domain: 'faces', name: 'heat', type: 'f32', size: 4, writable: true})
+  assert.equal(listColumns(ctx, 'Box').find((c) => c.domain === 'verts' && c.name === 'pos')?.writable, false)
+
+  const version = setColumn(ctx, 'Box', 'faces', 'heat', [faces[1], faces[4]], Float32Array.from([1.25, -3]))
+  assert.equal(version, Number(cdcc.get(ctx, 'complexes["Box"].version')))
+  const some = readColumn(ctx, 'Box', 'faces', 'heat', {elements: [faces[4], faces[1], faces[0]]})
+  assert.ok(some.values instanceof Float32Array)
+  assert.deepEqual(Array.from(some.values), [-3, 1.25, 0.5])
+  assert.equal(some.version, version)
+  /* whole: one value a row, as a view's rows */
+  const t = topology(ctx, 'Box')
+  const whole = readColumn(ctx, 'Box', 'faces', 'heat', {expectVersion: t.version})
+  assert.equal(whole.values.length, t.rows.face)
+  assert.deepEqual(new Set(Array.from(whole.values)), new Set([0.5, 1.25, -3]))
+  /* by ids */
+  setColumn(ctx, 'Box', 'faces', 'heat', made.faceIds!.subarray(0, 16), Float32Array.from([7]))
+  assert.deepEqual(Array.from(readColumn(ctx, 'Box', 'faces', 'heat', {elements: [faces[0]]}).values), [7])
+  /* each write is one undo step */
+  cdcc.undo(ctx)
+  assert.deepEqual(Array.from(readColumn(ctx, 'Box', 'faces', 'heat', {elements: [faces[0]]}).values), [0.5])
+
+  /* an f64 column given a Float32Array twice as long: the byte count would pass, the type doesn't */
+  ensureColumn(ctx, 'Box', 'faces', 'mass', 'f64')
+  assert.throws(() => setColumn(ctx, 'Box', 'faces', 'mass', [faces[0]], new Float32Array(2)), /takes a Float64Array, not a Float32Array/)
+  assert.throws(() => setColumn(ctx, 'Box', 'faces', 'heat', [faces[0]], new Float32Array(2)), /2 values for 1 elements/)
+  ensureColumn(ctx, 'Box', 'faces', 'flag', 'bool')
+  assert.throws(() => setColumn(ctx, 'Box', 'faces', 'flag', [faces[0]], Uint8Array.from([2])), /values\[0\] is 2: a bool is 0 or 1/)
+  assert.throws(() => setColumn(ctx, 'Box', 'verts', 'pos', made.vertKeys().slice(0, 1), new Float64Array(3)), /setPositions/)
+})
+
+test('columns: UVs by a layout\'s name after an unwrap, "UVMap" and "UVMap.001"', () => {
+  using session = open()
+  const ctx = session.ctx
+  makeComplex(ctx, {positions: corners, loops: boxLoops, loopSizes: fours}, {name: 'Box'})
+  const block = cdcc.get(ctx, 'complexes["Box"]') as cdcc.Ref
+  for (const layout of ['UVMap', 'UVMap.001']) cdcc.run(ctx, 'ubertopo.complex.unwrap', {block, layout})
+  const t = topology(ctx, 'Box')
+  for (const layout of ['UVMap', 'UVMap.001']) {
+    const {version, coords} = uvCoords(ctx, 'Box', layout)
+    assert.equal(version, t.version)
+    assert.equal(coords.length, 2 * t.rows.coedge)
+    /* every live coedge has a corner UV, in [0, 1] */
+    for (let r = 0; r < t.rows.coedge; r++) {
+      if (!t.live('coedge', r)) continue
+      for (const x of [coords[2 * r], coords[2 * r + 1]]) assert.ok(x >= 0 && x <= 1, `coedge ${r}: ${x}`)
+    }
+  }
+  const stored = listColumns(ctx, 'Box').find((c) => c.layout === 'UVMap.001' && c.role === 'coord')
+  assert.equal(stored?.name, 'uv.UVMap%2E001.coord')
+  assert.equal(stored?.writable, false)
+  assert.throws(() => uvCoords(ctx, 'Box', 'Nope'), /no UV layout "Nope"/)
 })
