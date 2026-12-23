@@ -212,6 +212,47 @@ A new builder agent for each, committed and pushed as it goes.
 3. The fix for cutting objects that share a complex, with a test in `tests/render/cut_view/`. It needs a native build.
    Then `render` with cutting, hiding and comparing, `document.summary`, the guide, and the PR.
 
+## Stage 1: outcome
+Built on 2026-12-23, on the branch `agent-harness`.
+
+**What there is**
+- The front process, the worker and the log; every method of the table except `script.run`, `render` and `document.summary`.
+- `tools/headless.mjs` keeps its bundles in `build/headless/`, each in a folder named by its content. Starting takes 0.4 s, or about 5 s
+  when it has to bundle.
+- `tools/bundle-ts.mjs`, the bundling steps shared with `tests/node/run.mjs`.
+- The ctest `forgedcc_headless`: 36 tests, 24 s with type-checking and bundling. It was run by Node against an addon built earlier in
+  the main checkout. **Its registration in CMake has not been run.**
+
+**What the plan left open**
+- `catalog`, `undo`, `redo` and `document.save` need `document` too: commands are registered for each document. No document is open at the start.
+- An object whose only field is `ref`, `path`, `hex` or `struct` is never a plain struct. A real struct with one such field is written
+  `{"struct": {"path": ...}}`, both ways. The names of a command's inputs are not affected.
+- Flags are lists of keys.
+- Whole numbers past 2^53 are refused as inputs, instead of being rounded silently.
+- Error codes: JSON-RPC's own; -32000 when forgedcc refuses, with `data.status`; -32001 when the session has ended.
+- The exit code is 0, or 1 when the worker died.
+
+**What differs from the plan**
+- **`undo` and `redo` return `canUndo` and `canRedo` only,** not what the steps are: coredcc's TypeScript library gives no labels.
+- **`info` names the adapter that was asked for.** The renderer is only made by the first render. It gives the commits of forgedcc,
+  UberTopo and coredcc from this checkout's git, which says nothing about when the addon was built.
+- **`shutdown` doesn't refuse when there are unsaved changes.** It returns `unsaved`, and stderr says so.
+- **Until stage 2, a worker that dies ends the session,** with an error for each open request.
+
+**What stage 2 has to know**
+- **Two saves are not always identical.** After `core.object.delete`, a save had 25 bytes more than a save of the same document after
+  loading it. So a document is saved again right after a load, and compared with that. A restored checkpoint needs the same.
+- The checkpoint belongs where `OpenDocument.touched` is called, and the restart at the marked place in `front.ts`. The document's id has to
+  survive the restart.
+- A restart loads the worker from the bundle's folder again, so nothing may delete that folder while a session runs. Old folders are not
+  cleaned up yet.
+- What native code printed just before an abort can be missing from the log, because C buffers it.
+
+**What stage 3 has to know**
+- A ref can't be used as a path, or as the start of one. `document.summary` should therefore give a path by index next to each ref.
+- A ref's text ends with a type, and that type can differ for one object: `coredcc.Object` from a path, `coredcc.SceneObject` from a list. Clients
+  have to compare the part before ` : `.
+
 ## Pressure test
 By a fresh agent on 2026-12-23, on draft 1, with a throwaway front and worker process and a hostile client. The findings marked †
 were run again, or checked in the specification, for draft 2.
