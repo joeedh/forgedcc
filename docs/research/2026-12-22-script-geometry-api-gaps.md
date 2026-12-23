@@ -554,6 +554,10 @@ The session that commissioned this report re-read these claims against the code,
     the save's check (`save.cc:288-293`).
   - No `hostGate` in forgedcc's `source`, `kits` or `tests`, on master or on PR #64's branch, G20.
   - The strategy's rule, at `coredcc: docs/plans/2026-12-01-dcc-host-integration-strategy.md:426`.
+- **Corrected, G5 and §10, found by the plan's author** (`docs/plans/2026-12-22-script-geometry.md`):
+  `set_position` itself refuses a move that leaves a planar face non-planar, in every validation mode
+  (`UberTopo: topo/edit/editor_impl_vertex_edge.h:127`). So `OnCommit` doesn't let a quad's corners move one at a
+  time, and the fixed `Local` mode isn't what stops it. Moving them together needs a bulk primitive in the editor.
 - **Corrected, G13:** litestl *can* return one typed array. A returned `Vector<uint8_t>` becomes a `Uint8Array` over a
   fresh `ArrayBuffer` (`litestl: binding/napi/napi_runtime.cc:1044-1052`). So bulk values can leave C++ as bytes today,
   which a script views as a `Float64Array` without a copy. Only typed returns of other element types are missing.
@@ -589,6 +593,8 @@ Read from code only, at the pins in the header.
   - The outermost commit checks `txn_touched_` under `OnCommit` (`:161-170`).
   - So a command that sets `OnCommit` before its first primitive and restores `Local` after the commit checks the
     batch once.
+  - **But this doesn't let a quad's corners move one at a time** (found by the plan's author, see §9). The check
+    runs once, yet `set_position` refuses a move that bends a planar face, in every mode.
   - The case the deleted plan's pressure test broke, an outer transaction, can't arise here. While a drag is open,
     coredcc runs no other command, and a second `EditCommand` on the block is refused (`edit_command.h:238-240`).
     The command still refuses when `depth()` isn't 0.
