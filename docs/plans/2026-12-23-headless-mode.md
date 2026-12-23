@@ -1,6 +1,6 @@
 # Headless mode with a remote protocol
 
-State: draft 2, 2026-12-23, pressure-tested. Waits for the owner's approval before anything is built.
+State: draft 2, pressure-tested; **the owner approved it on 2026-12-23**. Stage 1 is being built.
 The owner's request, 2026-12-23: "we will start with a simple headless mode with a remote protocol to drive it (this will
 eventually become an mcp server)". Strategy §10. The owner also asked to look at Blender's MCP server for ideas.
 
