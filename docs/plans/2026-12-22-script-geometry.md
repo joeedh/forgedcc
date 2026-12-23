@@ -294,7 +294,8 @@ an axis. So a rotation of a box made `projectable` is refused today, as in any o
 EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> positions);
 ```
 - **Classifying again** uses `classify_face(view, skel, k_.allows_projectable(), axis, tris)` and sets the axis
-  bits, as `make_face` does (`U:topo/edit/editor_impl_face.h:192-208`). A projectable complex records its opt-in
+  bits, as `make_face` does (`U:topo/edit/editor_impl_face.h:192-208`). As built (§9, stage 4), every face at the
+  vertices is classified again, projected ones too, so the axis is the one a fresh build would give. A projectable complex records its opt-in
   (`U:topo/complex.h:86-92`). Validation's rule that a face is planar exactly when it has no axis still holds.
 - **Refusals:** BadArgument for spans of different lengths or a repeated vertex, DeadElement for a dead vertex, and
   the codes above. The report names the first face that failed. Those faces exist before and after, so their keys
@@ -327,6 +328,8 @@ EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> po
   `setPositions` alone, one primitive, `Local` would check the same rows; the operators need `OnCommit`.
 - **Rotations:** a rotation by positions is refused unless the complex was made `projectable`. Then the faces that
   rounding left non-planar become projected faces. To keep faces planar, rotate the object's transform instead.
+  (A box's faces stay exactly planar under a rotation about a coordinate axis: each face's corners share two
+  coordinates in pairs, or all share one. Rounding bends them only under a rotation about another axis.)
 
 ### 3.6 Columns (G10, and G11's reads)
 
@@ -731,8 +734,9 @@ The owner settles D12, D13 and D16 (§7). Stage 0 changes no code and may run fi
   - `U:tests/test_edit_set_positions.cc` (new; no coredcc):
     - a box's top face's 4 corners move up together; `set_position` one at a time is refused (the finding of §3.5);
     - one corner off the plane is refused and nothing moved; a zero-length edge is refused;
-    - a box made `projectable`, rotated 15° about z by positions: accepted, and the faces that rounding left
-      non-planar now have an axis; the same rotation without `projectable` is refused;
+    - a box made `projectable`, rotated 15° about the axis (1, 2, 3) by positions: accepted, and the faces that
+      rounding left non-planar now have an axis; the same rotation without `projectable` is refused (not about z,
+      which keeps a box's faces exactly planar: §3.5, "Rotations");
     - a projected face that becomes planar loses its axis, and then becomes projected again;
     - undo restores the content hash and the face flags; redo matches it;
     - a repeated vertex and a dead vertex are refused;
@@ -1191,3 +1195,33 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
   `forgedcc_script_geometry` (with `geometry.test.ts`), `host_kits`, `cut_view_result`, `cut_view_rooms`,
   `cut_view_rooms_by_point`, `render_extract_*` and `render_read_mesh_*` (28, all passing), and the dump. Not run
   here: the rest of the 29 files' tests, UberTopo's other dcc tests and any MSVC build, which CI covers.
+
+### Stage 4 (2026-12-23)
+- **Built as §3.5 says,** with these differences:
+  - `set_positions` classifies every face at the vertices again, as `make_face` would, projected ones included: a
+    face that stays bent takes the axis a fresh build would give, and a hole wound the wrong way after the move is
+    refused with HoleOrientation. A face may take an axis if the complex allows projectable faces or the face had
+    one already, so a projected face is never refused for staying bent;
+  - no vertices are refused: BadArgument in the editor, InvalidArgument "no vertices given" in the command;
+  - `EditSession::on_commit()` also makes a refusal name its element by key (`edit_status_at`, §3.8), after the
+    transaction's rollback, so a key never names an element the rollback freed;
+  - the element inputs of §3.2 are `U:dcc/complex_elements.h` (`add_element_inputs`, `read_elements`), for stages 5
+    and 6 too;
+  - the rotation fixture turns about (1, 2, 3), not z (§3.5, "Rotations").
+- **A bug of stage 3, found here:** coredcc's TS `run` fills each input a script doesn't give from the last run's
+  (`LastUsedStore`), and remembers every input but Pointers, Collections and NotRemembered ones. So after `addBox`
+  (explicit ids), a `makeComplex` without ids got the box's ids, and one make's `seed`, `faceLoops` or `location`
+  became the next one's. Every input of `create`, `make` and `setPositions` is now NotRemembered, and so is
+  `newObject`'s `location`. `test_dcc_make` and `test_dcc_positions` check that a run keeps nothing, and
+  `geometry.test.ts` that two makes in a row share nothing. A command for scripts should mark its inputs so.
+- **The dcc rig knows each command type by name** (`U:tests/dcc/dcc_rig.h`: the journal check and the probes), so a
+  new EditCommand must be added to both lists, or the rig reports "commands hold 0 ids".
+- **`test_dcc_random`** was 47 KB, over UberTopo's 40 KB limit. It is split into `random/world.h` (the state and the
+  oracle's helpers), `random/commands.h` (the steps that run a command, with the new `move_positions`) and the test
+  (`World::step`, `run`, `main`). Its `Stats::steps` had 27 places for 28 kinds of step, so kind 27 counted into
+  `undo_ok`; it now has `kKinds`, 29.
+- **Run locally:** `test_edit_set_positions`, `test_edit_primitives`, `test_dcc_positions`, `test_dcc_make`,
+  `test_dcc_commands`, `test_dcc_occupancy`, `test_dcc_occupancy_at`, `test_dcc_unwrap`, `test_dcc_layouts`,
+  `test_dcc_datapath` (the session's change reaches every EditCommand) and `forgedcc_script_geometry`, all passing;
+  `test_dcc_guard` in Debug, which now moves every vertex by positions under the write guard; and `test_dcc_random`
+  (18 s here: about 210 moves a seed, 50 of them refused). Pushed with `[ci full]` for the full tier.

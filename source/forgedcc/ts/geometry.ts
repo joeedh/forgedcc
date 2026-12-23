@@ -95,11 +95,11 @@ export interface MadeComplex {
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
 
 /** A typed array's bytes, without a copy when it already is one (a subarray included), checked against the cap. */
-function bytes(name: string, values: Numbers, Kind: Float64ArrayConstructor | Uint32ArrayConstructor): Uint8Array {
-  if (!littleEndian) throw new Error('makeComplex: the arrays go to C++ little-endian, and this machine is not')
+function bytes(who: string, name: string, values: Numbers, Kind: Float64ArrayConstructor | Uint32ArrayConstructor): Uint8Array {
+  if (!littleEndian) throw new Error(`${who}: the arrays go to C++ little-endian, and this machine is not`)
   const size = values.length * Kind.BYTES_PER_ELEMENT
   if (size > BYTES_CAP) {
-    throw new RangeError(`makeComplex: ${name} would be ${size} bytes, over the ${BYTES_CAP} a value holds`)
+    throw new RangeError(`${who}: ${name} would be ${size} bytes, over the ${BYTES_CAP} a value holds`)
   }
   const typed = values instanceof Kind ? values : Kind.from(values)
   return new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength)
@@ -112,10 +112,10 @@ function bytes(name: string, values: Numbers, Kind: Float64ArrayConstructor | Ui
  */
 export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeOptions = {}): MadeComplex {
   const inputs: Record<string, cdcc.Writable | undefined> = {
-    positions: bytes('positions', mesh.positions, Float64Array),
-    loops: bytes('loops', mesh.loops, Uint32Array),
-    loopSizes: bytes('loopSizes', mesh.loopSizes, Uint32Array),
-    faceLoops: mesh.faceLoops === undefined ? undefined : bytes('faceLoops', mesh.faceLoops, Uint32Array),
+    positions: bytes('makeComplex', 'positions', mesh.positions, Float64Array),
+    loops: bytes('makeComplex', 'loops', mesh.loops, Uint32Array),
+    loopSizes: bytes('makeComplex', 'loopSizes', mesh.loopSizes, Uint32Array),
+    faceLoops: mesh.faceLoops === undefined ? undefined : bytes('makeComplex', 'faceLoops', mesh.faceLoops, Uint32Array),
     vertIds: mesh.vertIds,
     faceIds: mesh.faceIds,
     name: opts.name,
@@ -142,4 +142,47 @@ export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeOptions = 
     faceKeys: () => (faceIds ? keysOf(faceIds) : []),
     warnings: Array.isArray(out.warnings) ? out.warnings.map(String) : [],
   }
+}
+
+/* ---- moving vertices (§3.5) ---- */
+
+export interface SetPositionsOptions {
+  /** Refuse unless the complex is at this version, such as the `version` of the view the positions came from. */
+  expectVersion?: number
+}
+
+/**
+ * Moves vertices of the complex `complexes["<name>"]` with `ubertopo.complex.setPositions`. Every position is
+ * written before any face is checked, so a face's corners move together, which they can't one `co` at a time.
+ * `vertices` are keys, or ids 16 bytes a vertex (from a view or a make); `positions` are 3 a vertex, relative to
+ * the origin, as `co`. One undo step; drops the cached view. Returns the complex's version after the move.
+ *
+ * A face the move bends throws, naming the face, unless the complex was made `projectable`. Rounding bends the
+ * faces of a rotation by positions, so to turn a complex, turn its object.
+ */
+export function setPositions(
+  ctx: Context,
+  name: string,
+  vertices: readonly string[] | Uint8Array,
+  positions: Float64Array | Numbers,
+  opts: SetPositionsOptions = {}
+): number {
+  let block: unknown
+  try {
+    block = cdcc.get(ctx, `complexes[${JSON.stringify(name)}]`)
+  } catch {
+    block = undefined
+  }
+  if (!(block instanceof cdcc.Ref)) throw new Error(`setPositions: there is no complex named ${JSON.stringify(name)}`)
+  const inputs: Record<string, cdcc.Writable | undefined> = {
+    block,
+    positions: bytes('setPositions', 'positions', positions, Float64Array),
+    expectVersion: opts.expectVersion,
+  }
+  if (vertices instanceof Uint8Array) inputs.ids = vertices
+  else inputs.keys = [...vertices]
+  for (const k of Object.keys(inputs)) if (inputs[k] === undefined) delete inputs[k]
+  const out = cdcc.run(ctx, 'ubertopo.complex.setPositions', inputs)
+  dropView(ctx, name)
+  return Number(out.version)
 }

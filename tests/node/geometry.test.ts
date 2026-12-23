@@ -1,12 +1,14 @@
 /**
- * Making complexes from TS (docs/plans/2026-12-22-script-geometry.md, stage 3): `makeComplex` from typed arrays and
- * subarrays, a face with a hole walked through a view, undo and redo, and refusals that name the face.
+ * Making and moving complexes from TS (docs/plans/2026-12-22-script-geometry.md, stages 3 and 4): `makeComplex` from
+ * typed arrays and subarrays, a face with a hole walked through a view, undo and redo, refusals that name the face,
+ * and inputs one make doesn't pass to the next; `setPositions` by keys and by ids, as one undo step, leaving the old
+ * view stale.
  */
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
-import {makeComplex, topology} from 'forgedcc-script'
+import {StaleView, makeComplex, setPositions, topology} from 'forgedcc-script'
 
 import {open} from './support.ts'
 
@@ -103,4 +105,61 @@ test('makeComplex: refusals name what is wrong, and make nothing', () => {
   assert.equal(bare.object, undefined)
   assert.equal(bare.vertIds, undefined)
   assert.deepEqual(bare.faceKeys(), [])
+})
+
+test('makeComplex: one make passes none of its inputs to the next', () => {
+  using session = open()
+  const ctx = session.ctx
+  const mesh = {positions: corners, loops: boxLoops, loopSizes: fours}
+  const a = makeComplex(ctx, mesh, {name: 'A', seed: 'X', weld: true, location: [5, 0, 0]})
+  /* without a seed, each derives its ids from its own name */
+  assert.deepEqual(makeComplex(ctx, mesh, {name: 'X'}).faceKeys(), a.faceKeys())
+  assert.notDeepEqual(makeComplex(ctx, mesh, {name: 'C'}).faceKeys(), a.faceKeys())
+  /* explicit ids, then none */
+  const d = makeComplex(ctx, {...mesh, vertIds: a.vertIds, faceIds: a.faceIds}, {name: 'D'})
+  assert.deepEqual(d.vertKeys(), a.vertKeys())
+  assert.notDeepEqual(makeComplex(ctx, mesh, {name: 'E'}).vertKeys(), a.vertKeys())
+})
+
+test('setPositions: the top face up from a script, by keys and by ids; undo, redo and the stale view', () => {
+  using session = open()
+  const ctx = session.ctx
+  const made = makeComplex(ctx, {positions: corners, loops: boxLoops, loopSizes: fours}, {name: 'Box'})
+  const top = [4, 5, 6, 7] /* the corners with z = 2 */
+  const keys = top.map((c) => made.vertKeys()[c])
+  const at = (z: number) => {
+    const out = new Float64Array(12)
+    top.forEach((c, j) => out.set([(c & 1) * 2, ((c >> 1) & 1) * 2, z], 3 * j))
+    return out
+  }
+  const co = (key: string) => cdcc.get(ctx, `complexes["Box"].verts["${key}"].co`)
+  const old = topology(ctx, 'Box')
+
+  const version = setPositions(ctx, 'Box', keys, at(3), {expectVersion: old.version})
+  assert.equal(version, Number(cdcc.get(ctx, 'complexes["Box"].version')))
+  assert.deepEqual(co(keys[3]), [2, 2, 3])
+  /* the old view is stale and says so; a new one has the move */
+  assert.equal(old.isCurrent(), false)
+  assert.throws(() => old.positions(), StaleView)
+  const now = topology(ctx, 'Box')
+  assert.notEqual(now, old)
+  const p = now.positions()
+  assert.equal(Math.max(...Array.from({length: now.rows.vert}, (_, r) => p[3 * r + 2])), 3)
+
+  /* one undo step */
+  cdcc.undo(ctx)
+  assert.deepEqual(co(keys[3]), [2, 2, 2])
+  cdcc.redo(ctx)
+  assert.deepEqual(co(keys[3]), [2, 2, 3])
+
+  /* by ids: the four top corners are made.vertIds' rows 4 to 7 */
+  setPositions(ctx, 'Box', made.vertIds!.subarray(64, 128), at(4))
+  assert.deepEqual(co(keys[0]), [0, 0, 4])
+
+  /* refusals change nothing */
+  assert.throws(() => setPositions(ctx, 'Box', keys, at(5), {expectVersion: old.version}), /the complex moved on/)
+  assert.throws(() => setPositions(ctx, 'Box', [keys[0]], [0, 0, 9]), /NonPlanarFace at face [0-9a-f]{32}/)
+  assert.throws(() => setPositions(ctx, 'Box', [keys[0], keys[0]], at(5).subarray(0, 6)), /is given twice/)
+  assert.throws(() => setPositions(ctx, 'Nobody', keys, at(5)), /no complex named "Nobody"/)
+  assert.deepEqual(co(keys[0]), [0, 0, 4])
 })
