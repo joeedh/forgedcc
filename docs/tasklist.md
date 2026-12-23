@@ -21,7 +21,20 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | C5 | [Subsurface scattering](plans/2026-12-21-subsurface-scattering.md) | §8 | C4b | draft 2, pressure-tested; the owner answered its questions (2026-12-21); stage 0 done; B12 to B15 and B17 done (2026-12-21); the owner chose 24 taps a frame, 12 a sample, and full size on every adapter (2026-12-22); **stage 1 built** (2026-12-22, branch `scatter-stage1`): the members, the nodes' inputs and the split, all 104 dump files byte for byte the same, B18 0.4% slower on WARP; **stage 2 built** (2026-12-22, branch `scatter-stage2`): the passes `scatter_light` and `scatter_blur`, the settings, counts and warning; off, all 104 dump files byte for byte the same; the edge within 1.5% of the profile; the base color after the blur by default (owner, 2026-12-22, from B16); **stage 3 built** (2026-12-22, branch `scatter-stage3`): the guide's "Scattering", `scatter.test.ts`, a before and after picture, and the cost (WARP 46 → 154 ms with 100 scattering boxes at 512², the RTX 5050 within noise). **The plan is done** |
 | C5 | [The active UV set](plans/2026-12-22-active-uv-set.md) | §8 | C4b, coredcc's active attributes (A3b) | built (2026-12-22, branch `active-uv-set`), pressure-tested: an empty UV Map and an unlinked Flat read each model's active set; a change reads that mesh again and compiles nothing |
 | C5 | [Point light shadows: fewer draws, faster tests](plans/2026-12-22-cube-shadow-speed.md) | §8 | — | draft 2, pressure-tested; approved (2026-12-22, forgedcc#58); **part 1 built** (2026-12-22, branch `cube-tests-speed`): the cube cases' output and pictures the same, 8-22 s each instead of up to 142 s; **part 2 built** (2026-12-22, branch `cube-draws`): a cube face draws only the casters it sees, 4,096 → 1,857 draws and 390 → 310 ms on WARP with 16 lights. **The plan is done.** Open item 8 of `2026-12-22-open-items.md`, forgedcc-2's |
+| SG | [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md) | §7, §8, §10, §14 | UberTopo and coredcc on their `forgedcc/script-geometry` branches | draft 2, pressure-tested; approved, every decision as recommended (2026-12-23); **stage 0 done** (2026-12-23): the first build at the branches' pins and its tests |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
+
+## UberTopo `cee8a82`, coredcc `9ce40e5`, litestl `818e036` (pinned 2026-12-23, the script geometry branches)
+- Stage 0 of [the script geometry plan](plans/2026-12-22-script-geometry.md). Both are the `forgedcc/script-geometry`
+  branches, not the masters: this task changes UberTopo and coredcc there (the plan's D13), and they reach their masters
+  at its end (D11).
+  - UberTopo `8780c56` to `cee8a82`: `bde3e51` moves `UBERTOPO_COREDCC_TAG` to coredcc `01aa33a`; `cee8a82` adds a
+    pointer plan (docs only).
+  - coredcc `868c6cf` to `9ce40e5`: its master to `fc4d1f0` (`hostGate`, `geometryVersion`), then two docs commits on
+    the branch (the strategy's §7 and §10). `UBERTOPO_COREDCC_TAG` (`01aa33a`) is an ancestor.
+- Checked with clang RelWithDebInfo, the whole build, then the tests the coredcc change bears on: `test_bind_host_gate`,
+  `test_bind_geometry`, `test_scene_geometry`, `forgedcc_smoke`, `host_kits`, `render_extract_*`, `render_read_mesh_*`
+  (24, all pass). Not run here: the rest, `spike_napi` and `testapp_napi`, and any MSVC build, which CI covers.
 
 ## UberTopo `8780c56` (pinned 2026-12-22, its master)
 - UberTopo `0c1de7d` to `8780c56` (1 commit); coredcc `868c6cf` and litestl `818e036` unchanged. The owner asked for it on
