@@ -1,5 +1,5 @@
-/* Views, hiding and sheets through forgedcc::render (stage 2b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md).
+/* Views, hiding and sheets through forgedcc::render (see
+ * docs/renderer/readable-data.md).
  *
  *   forgedcc_view_tests views|hide|sheet|unreadable warp|hardware
  *

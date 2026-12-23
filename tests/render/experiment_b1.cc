@@ -1,4 +1,4 @@
-/* Experiment B1 of docs/plans/2026-12-17-renderer-pipeline-implementation.md ("Before building"): which depth bias
+/* Experiment B1 of docs/research/renderer-pipeline/experiments.md ("Before building"): which depth bias
  * of the pass `back_faces` leaves closed solids unmarked, thin wedges and T-junctions included, while open and
  * turned-over faces are still marked. Run by hand; not a test.
  *

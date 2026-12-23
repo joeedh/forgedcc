@@ -1,8 +1,8 @@
 #pragma once
 
 /** \file
- * Where on a light each sample of an accumulated frame stands (stage 6c of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Stage 6c"): a light with a size casts its shadow from
+ * Where on a light each sample of an accumulated frame stands (see
+ * docs/renderer/shadows.md): a light with a size casts its shadow from
  * another point of its surface in every sample, and a sun with an angle from another point of its disc, so their
  * average is a soft shadow. Sample 0 stands at the centre. Like lights/samples.h, a point depends on nothing but the
  * light, its place in the list and the sample's number. No GPU; tests/render/test_samples.cc tests it.

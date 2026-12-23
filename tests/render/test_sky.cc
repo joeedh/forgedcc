@@ -1,5 +1,5 @@
-/* Shadows from the environment against rays in C++ (stage 7 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests", and B11 of "Before building").
+/* Shadows from the environment against rays in C++ (see
+ * docs/renderer/shadows.md).
  *
  * What a pixel's diffuse light from the environment is, as an irradiance: the picture with the setting on less the one
  * with it off, over the surface's color, plus the irradiance of the harmonics, worked out in C++. The reference sums

@@ -149,7 +149,7 @@ enum class AreaShape : int32_t { Rectangle = 0, Disc = 1 };
  * the object's origin, and an area light's width and height go along its x and y. An environment is everywhere and
  * ignores its object's transform. Sizes are lengths in the scene, which the object's scale doesn't change.
  *
- * Payload version 3 (stage 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md), which added the area
+ * Payload version 3 (docs/renderer/lights.md), which added the area
  * lights, the spots and the sizes: an older file gets their defaults. Version 1 had one `intensity` for every kind;
  * reading it puts that value into the member for the light's kind. Scripts still read and write `intensity`, a
  * member without storage that stands for the one that counts.

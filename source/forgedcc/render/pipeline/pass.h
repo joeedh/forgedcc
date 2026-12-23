@@ -1,7 +1,7 @@
 #pragma once
 
 /** \file
- * A pass's description (docs/plans/2026-12-17-renderer-pipeline-implementation.md, stage 1): which targets it
+ * A pass's description (docs/renderer/frame.md): which targets it
  * uses and how, when it is on, and how it is encoded. The frame is a list of these; plan.h picks the ones that
  * run, and targets.h gives them textures.
  *

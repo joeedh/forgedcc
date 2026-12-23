@@ -6,6 +6,9 @@
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
 - [Geometry from scripts](scripting-geometry.md): making, reading and editing UberTopo complexes from TS: keys, views, the operators, columns, picks, undo groups and drags, saving script object types, and what to do when no command fits.
 
+## How it works
+- [The renderer, inside](renderer/README.md): passes, the target pool, shadows, lights, readable data, and the rules for a change.
+
 ## State
 - [Task list](tasklist.md): the plans, their state, and the pins forgedcc builds against.
 - [Debugging](debugging.md): problems that took effort to find, and techniques worth reusing.
@@ -26,7 +29,6 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [Open items after scattering](plans/2026-12-22-open-items.md): eight items set aside, handed to forge-planner to distribute (2026-12-22).
 - [Point light shadows: fewer draws, faster tests](plans/2026-12-22-cube-shadow-speed.md): the cube tests' checking code made faster with the same results, and each cube face drawing only the casters it sees. Draft 2, pressure-tested.
 - [The renderer's pipeline](plans/2026-12-17-renderer-pipeline.md): the approved high-level design: a configurable list of passes, AO, cavity, sharpening, scattering, point and area light shadows, accumulated frames.
-- [Building the renderer's pipeline](plans/2026-12-17-renderer-pipeline-implementation.md): the implementation plan for that design: experiments with numbers, the stages as pull requests, GPU layouts, settings, tests.
 - [The cut view](plans/2026-12-19-cut-view.md): a plane cuts the scene for one render; solids show filled cut faces, with areas and overlaps. Built.
 - [The cut view leaves rooms open](plans/2026-12-20-cut-view-open-rooms.md): spaces marked empty aren't filled. Built.
 - [C4b: image textures](plans/2026-12-20-c4b-image-textures.md): image files on materials, with box mapping first. Stages 1 to 3 built: reading files, Box and Flat projections drawn, and the guide (rendering.md, "Image textures"). Stage 4: UV sets, the UV Map node, and a model unwrapped by script (rendering.md, "UVs").
@@ -39,6 +41,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - UX model language, interaction behaviour model and the DCC interaction-standards survey moved to path.ux (`C:/dev/path.ux/documentation/plans` and `documentation/research`, 2026-12-03); see `C:/dev/path.ux/resume.md`.
 
 ## Research
+- [Renderer pipeline: experiments and test results](research/renderer-pipeline/README.md): the measurements behind the renderer's choices, and each stage's errors, times and memory.
 - [Script geometry: what the API surfaces allow, and where they stop](research/2026-12-22-script-geometry-api-gaps.md): what a script can do with UberTopo complexes today, UberTopo's transactions against coredcc, 32 gaps with evidence, and the owner's decisions.
 - [Boundaries between the repositories](research/2026-12-16-repository-boundaries.md): litestl, coredcc, UberTopo and forgedcc; where procedural systems belong; recommendations.
 - [S4 survey: sculptcore's GPU layer](research/2026-12-01-s4-sculptcore-gpu-survey.md): what exists, with file and line.

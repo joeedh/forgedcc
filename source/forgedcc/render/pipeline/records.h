@@ -3,7 +3,7 @@
 /** \file
  * Uniforms with a GPU copy: a buffer and the bytes it holds, written only when they change (the rule that an
  * unchanged frame writes 0 bytes). UniformRecord is one uniform; UniformRecords is many, read in turn through one
- * small buffer (stage 4a of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Uniform records").
+ * small buffer (docs/renderer/frame.md).
  */
 
 #include "forgedcc/gpu/device.h"

@@ -6,7 +6,7 @@
 // A material program defines `Lit litAt(FragmentIn i, Shading shading)`: it evaluates its surfaces, works out
 // what light reaches the point once (reachingAt), and lights each surface with it (litBy). The entry points
 // that call litAt are appended by the renderer (render/programs.cc), so a new one changes no program's text
-// (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
+// (docs/renderer/frame.md).
 module mesh_interface;
 
 __exported import frame;

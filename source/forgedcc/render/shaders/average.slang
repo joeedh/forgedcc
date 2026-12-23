@@ -1,4 +1,4 @@
-// The passes `average` and `average_lines` (stage 5 of docs/plans/2026-12-17-renderer-pipeline-implementation.md): the
+// The passes `average` and `average_lines` (docs/renderer/frame.md): the
 // running sum of an accumulated frame's samples, of the radiance into `rgba32float` and of the lines' factor into
 // `r32float`. Blending into those formats is optional in WebGPU, so each sample reads the sum so far from one texture
 // and writes the new one into the other. Sample 0 copies its own value, so nothing need be cleared.

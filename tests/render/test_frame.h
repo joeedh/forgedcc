@@ -1,6 +1,6 @@
 #pragma once
 
-/* The frame as a list of passes on the GPU (stage 1 of docs/plans/2026-12-17-renderer-pipeline-implementation.md),
+/* The frame as a list of passes on the GPU (docs/renderer/frame.md),
  * run by forgedcc_render_tests: outputs kept apart, a frame without the picture, and the target pool. */
 
 #include "forgedcc/render/renderer.h"

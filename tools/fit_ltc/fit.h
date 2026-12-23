@@ -1,7 +1,7 @@
 #pragma once
 
 /** \file
- * The fit behind the area lights' table (stage 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md):
+ * The fit behind the area lights' table (docs/renderer/lights.md):
  * linearly transformed cosines (Heitz and others, 2016) for the lobe of render/shaders/brdf.slang, the GGX
  * distribution with height-correlated Smith visibility and the cosine, Fresnel left out. Double precision, no GPU.
  *

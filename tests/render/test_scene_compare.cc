@@ -1,4 +1,4 @@
-/* Comparing two renders (stage 3c of docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by
+/* Comparing two renders (docs/renderer/readable-data.md), run by
  * forgedcc_scene_tests:
  * - scene_compare_moved: one box of ten moved by an edit. With the camera framed again, the comparison is refused
  *   naming the camera; with useCameraOf, the changed pixels are exactly those the box covers in either render,

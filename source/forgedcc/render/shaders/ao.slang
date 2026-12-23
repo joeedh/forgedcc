@@ -1,4 +1,4 @@
-// Ambient occlusion's first pass (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md): GTAO
+// Ambient occlusion's first pass (docs/renderer/frame.md): GTAO
 // (Jimenez et al., "Practical real-time strategies for accurate indirect occlusion", 2016) at half size, from the
 // prepass's linear depth and normals. Each texel looks along 2 directions on the screen, 4 steps each way (16 depth
 // reads), the directions turned in a 4×4 pattern. It writes AO and the depth it belongs to.

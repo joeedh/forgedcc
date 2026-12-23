@@ -1,7 +1,7 @@
 # Rendering from a script
 
-What a script can ask of `forgedcc::render` and read from its result. Each stage of the
-[renderer's pipeline](plans/2026-12-17-renderer-pipeline-implementation.md) adds its settings here.
+What a script can ask of `forgedcc::render` and read from its result. How the renderer does it is in
+[renderer/](renderer/README.md).
 The code is in `source/forgedcc/host/render/`: `settings.h`, `result.h`, `document.cc` (one render), `views.cc` (the
 camera, framing and hiding), `sheet.cc` (several views in one picture) and `compare.h` (comparing two renders).
 

@@ -1,4 +1,4 @@
-/* Ambient occlusion (renderer.h; stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md): the passes
+/* Ambient occlusion (renderer.h; docs/renderer/frame.md): the passes
  * `ao` and `ao_blur`, the texture group 0 binds, the view's fields, and the warning when it can't show. */
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/pipeline/handles.h"

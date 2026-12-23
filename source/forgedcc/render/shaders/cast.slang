@@ -1,4 +1,4 @@
-// The casters' vertex shader (stage 4a of docs/plans/2026-12-17-renderer-pipeline-implementation.md): positions only,
+// The casters' vertex shader (docs/renderer/shadows.md): positions only,
 // through a shadow map's matrix. It does what mesh_interface.slang's transformVertex does for the clip position, in
 // the same order, so the sun's map holds the same bytes as when meshVertex drew it.
 import frame;

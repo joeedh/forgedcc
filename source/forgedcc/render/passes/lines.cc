@@ -1,4 +1,4 @@
-/* Outlines, cavity and sharpening (renderer.h; stage 3b of docs/plans/2026-12-17-renderer-pipeline-implementation.md):
+/* Outlines, cavity and sharpening (renderer.h; docs/renderer/readable-data.md):
  * the passes `lines` and `sharpen`, their settings' check, and what they need made once.
  *
  * `lines` (shaders/lines.slang) makes `factor`, which the tone map multiplies the picture by, from the prepass's

@@ -1,5 +1,5 @@
-/* Soft shadows against integration in C++ (area_reference.h; stage 6c of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests", and B9 and B10 of "Before building").
+/* Soft shadows against integration in C++ (area_reference.h; see
+ * docs/renderer/shadows.md).
  *
  * A pixel's error is the mean radiance's difference from the integral over the light, blocked by the scene's boxes,
  * as a share of the light that would be there without a shadow. That is what experiment 2's table holds, and a test's

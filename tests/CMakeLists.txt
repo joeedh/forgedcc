@@ -349,7 +349,7 @@ if(FORGEDCC_GPU)
     set_tests_properties(pipeline_${_case} PROPERTIES LABELS render TIMEOUT 60)
   endforeach()
 
-  # The pictures each renderer stage keeps (docs/plans/2026-12-17-renderer-pipeline-implementation.md). Run by
+  # The pictures each renderer stage keeps (docs/renderer/README.md). Run by
   # hand before and after a change; docs/building.md says how.
   add_executable(forgedcc_render_dump render/dump.cc render/lights_v1.cc render/materials_v1.cc render/harness.cc render/scene.cc
     render/reference.cc "${FORGEDCC_NO_DIALOGS}")

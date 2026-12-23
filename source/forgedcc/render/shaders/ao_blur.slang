@@ -1,4 +1,4 @@
-// Ambient occlusion's second pass (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md): a 4×4 blur
+// Ambient occlusion's second pass (docs/renderer/frame.md): a 4×4 blur
 // of the first pass's AO, at half size, that leaves out texels whose depth differs by more than kAoDepthTolerance from
 // the depth the centre's surface would have there, so it doesn't bleed across edges. It writes into the renderer's own
 // AO texture, clamped to 1.

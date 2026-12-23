@@ -195,7 +195,7 @@ test('render: materials from commands; a color edit writes one object', {skip: g
   rmSync(dir, {recursive: true, force: true})
 })
 
-/* Stage 3c of docs/plans/2026-12-17-renderer-pipeline-implementation.md: compareRenders from a script. A color edit
+/* docs/renderer/readable-data.md: compareRenders from a script. A color edit
  * changes no pixel's geometry, only its color; hiding a box changes its pixels and names only it. */
 test('render: comparing two renders of one document', {skip: gpu}, () => {
   using session = open()
@@ -269,7 +269,7 @@ test('render: a whole scene from commands draws from its own lights and camera',
   rmSync(dir, {recursive: true, force: true})
 })
 
-/* Stage 6d of docs/plans/2026-12-17-renderer-pipeline-implementation.md. */
+/* rendering.md, "A transparent background" and "The `.hdr` file". */
 test('a transparent background and an .hdr file', {skip: shaders ? false : 'FORGEDCC_GPU is off'}, () => {
   using session = open()
   const ctx = session.ctx

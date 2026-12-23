@@ -1,4 +1,4 @@
-/* The rules of shadows from the environment (stage 7 of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
+/* The rules of shadows from the environment (docs/renderer/shadows.md).
  * - sky_ao: AO darkens the highlight and not the diffuse light with the setting on, both with it off.
  * - sky_soft: a frame with a soft light, or a sun whose own maps are drawn, takes the same light away as one without.
  * - sky_below: light from under a floor reaches nothing that stands on it; an object that casts no shadow darkens

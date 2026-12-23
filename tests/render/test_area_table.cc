@@ -1,10 +1,10 @@
-/* The area lights' table (stage 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"), no GPU.
+/* The area lights' table (docs/renderer/lights.md), no GPU.
  *
  *   forgedcc_area_table_tests fit | errors
  *
  * - fit: the committed table, render/data/ggx_area_64.bin, equals a fresh fit within 1e-3 at 100 texels. Each texel
  *   is fitted from its stored neighbour, as tools/fit_ltc did, so one can be checked without its row.
- * - errors: its highlights against numerical integration, for the plan's 9 roughnesses at F0 0.04 and 1: the worst
+ * - errors: its highlights against numerical integration, for 9 roughnesses at F0 0.04 and 1: the worst
  *   error of 144 random rectangles is at most 10% above experiment 1's. */
 #include "fit.h"
 

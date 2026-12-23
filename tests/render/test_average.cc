@@ -1,5 +1,5 @@
-/* Accumulated frames on WARP or the hardware adapter (stage 5 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests").
+/* Accumulated frames on WARP or the hardware adapter (see
+ * docs/renderer/frame.md).
  * - average_exact: 7 samples summed on the GPU against each drawn alone with its shift (firstSample) and summed in
  *   C++, within 1e-5 relative.
  * - average_one: accumulate 1 is byte for byte a frame without the setting, also right after a call with 16.

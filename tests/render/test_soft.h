@@ -1,7 +1,7 @@
 #pragma once
 
 /* Soft shadows of lights with a size, and of a sun with an angle, in accumulated frames (test_soft.cc and
- * test_soft_rules.cc, stage 6c of docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by
+ * test_soft_rules.cc, docs/renderer/shadows.md), run by
  * forgedcc_render_tests. */
 
 #include "forgedcc/render/renderer.h"

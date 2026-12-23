@@ -1,4 +1,4 @@
-// The pass `combine` (stage 6c of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "The passes"): the four
+// The pass `combine` (docs/renderer/shadows.md): the four
 // sums of an accumulated frame with soft shadows as one radiance, the samples' mean, which the tone map reads. With
 // shadows from the environment alone (stage 7) there is only the first sum, and the others are 1×1 stand-ins whose
 // color is 0, inside and outside them.

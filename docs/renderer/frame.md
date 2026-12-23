@@ -1,0 +1,60 @@
+# The frame
+
+The frame is a list of passes (`passes/frame.cc`); `renderer.h`'s comment says what each one draws.
+
+## Planning
+`planFrame` (`pipeline/plan.h`) needs no GPU and is tested without one.
+- A use's `when` drops it in frames where it doesn't apply. The list is then walked backwards.
+- A pass runs if it is on and it makes or changes a target that an output or a later running pass uses.
+- A running pass that needs a target nobody makes is an error, as are two makers of one target in one frame. `Reads`
+  of a target nobody makes binds a 1×1 stand-in.
+- Every target a running pass makes exists, also one nobody reads. Its contents are then discarded.
+- `checkPasses` runs at startup: it refuses two unconditional makers, a use before the making, and a change to the
+  prepass's outputs after the prepass.
+- Two writers in a row use two names: with sharpening the tone map makes `display_soft` and `sharpen` makes
+  `display`.
+- Names are strings because kits will one day describe passes in the same way.
+
+## The target pool
+`pipeline/targets.h`.
+- A texture is found by format, size, sample count and usage. Targets whose lives don't overlap share one.
+- **An output lives to the end of the frame,** where its readback copy is recorded.
+- A target's usage is the same in every frame, so asking for an output doesn't make a new texture.
+- A texture unused for 8 renders is destroyed. Textures the frame doesn't use may hold 256 MiB together.
+- **Bundles hold bind group 0, so nothing in it comes from the pool** (`pooled = false`). A pass with bundles may use
+  a pooled target only as an attachment.
+
+## A frame without the picture
+- Group 0 still has every entry, with 1×1 stand-ins until the first picture.
+- The lists keep their keys: every shader gets the program id a picture would give it, and nothing is compiled.
+- A compiled program goes when it was in neither the last 8 renders nor the last 8 pictures, so calls without a
+  picture don't age it.
+
+## Programs
+- The network compiler writes only `litAt`. `programs.cc` appends the entry points (the *tail*) and compiles, so a
+  new entry point changes no network's text. A program is found by the generated text.
+- `litAt` takes `FragmentIn`, not `VertexOut`, which Slang would turn into invalid WGSL (debugging.md).
+- **Versions** (plain, full, sized) are one module with a specialization constant, set when the pipeline is made.
+  Run-time switches cost 9 to 42% ([experiment 5](../research/renderer-pipeline/experiments.md)).
+- A version is compiled when a frame first needs it. A material's own constant may not use the ids the renderer takes.
+- Pipelines are found by `ProgramKey` (`frame_settings.h`, `pipelineFor`).
+
+## Ambient occlusion
+- GTAO at half size, 2 directions of 4 steps a side, then a 4×4 blur that keeps edges. `ao` multiplies only the
+  environment's light (the highlight through Lagarde's estimate).
+- It differs from textbook GTAO in ways that `ao_plane` forced: see debugging.md, "AO is darker than it should be on
+  an open plane".
+- The automatic radius follows the scene's bounds, so two renders to be compared should set it.
+
+## Accumulated frames
+With `accumulate` N above 1:
+- One submit a sample, with a wait after every 8th ([B8](../research/renderer-pipeline/results-stages-5-6a.md)).
+- Each pass has a rate (`PassRate`): once, in every sample, or in sample 0 only. Data outputs are copied from sample 0.
+- A target that carries from sample to sample lives across all of them.
+- All view records are written before the first submit. **Record 0 is always copied into the small view buffer,** also
+  with N = 1, since that buffer holds the last sample's view after an accumulated call.
+- The projection shifts by R2(i) − ½ pixels; sample 0 doesn't move. The sun's map is fitted to the unshifted camera.
+- The main pass draws 1 sample a pixel whatever `samples` says.
+- Sequences depend only on the sample's number and the light's place (`lights/samples.h`, `lights/light_points.h`),
+  so a repeated call gives the same bytes.
+- The running sums are `rgba32float` pairs that take turns.

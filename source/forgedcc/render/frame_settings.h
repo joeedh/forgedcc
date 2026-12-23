@@ -47,7 +47,7 @@ struct OutputSet {
   bool hdr = false;
 };
 
-/** Ambient occlusion (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
+/** Ambient occlusion (docs/renderer/frame.md). */
 struct AoSettings {
   bool on = false;
   /** How far it looks, in scene units; 0 is 5% of the diagonal of the drawn objects' bounds. */

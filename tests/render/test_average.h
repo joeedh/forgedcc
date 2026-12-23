@@ -1,6 +1,6 @@
 #pragma once
 
-/* Accumulated frames on the GPU (stage 5 of docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by
+/* Accumulated frames on the GPU (docs/renderer/frame.md), run by
  * forgedcc_render_tests (test_average.cc). */
 
 #include "forgedcc/render/renderer.h"

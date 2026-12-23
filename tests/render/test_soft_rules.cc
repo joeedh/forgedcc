@@ -1,5 +1,5 @@
-/* Soft shadows: what must hold without an integral (stage 6c of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md). test_soft.cc has the others.
+/* Soft shadows: what must hold without an integral (see
+ * docs/renderer/shadows.md). test_soft.cc has the others.
  *
  * - soft_rules: a repeated call writes 0 bytes and encodes nothing; what a moved light writes, and how many maps and
  *   cubes a frame draws when only some lights have a size.

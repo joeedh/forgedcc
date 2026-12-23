@@ -1,5 +1,5 @@
-/* The frame as a list of passes on WARP or the hardware adapter (stage 1 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests").
+/* The frame as a list of passes on WARP or the hardware adapter (see
+ * docs/renderer/frame.md).
  * - render_outputs_kept: with all five outputs asked for, each is byte for byte the one a frame that asks for it
  *   alone reads back, with 4 samples and with 1: the pool never gives two live targets one texture.
  * - render_picture_off: the renderer's first frame, without the picture, runs the prepass alone and compiles no

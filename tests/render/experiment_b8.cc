@@ -1,4 +1,4 @@
-/* Experiment B8 of docs/plans/2026-12-17-renderer-pipeline-implementation.md ("Before building", claim 28): whether
+/* Experiment B8 of docs/research/renderer-pipeline/experiments.md ("Before building", claim 28): whether
  * 64 samples at 4096², one submit each with a wait every 8th, stay clear of Windows' limit on a GPU job, and what
  * the other ways of submitting cost. Run by hand; not a test.
  *

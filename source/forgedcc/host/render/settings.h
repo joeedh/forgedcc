@@ -19,7 +19,7 @@ struct FrameSettings;
 }
 
 /**
- * Ambient occlusion, RenderSettings::ao (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md): it
+ * Ambient occlusion, RenderSettings::ao (docs/renderer/frame.md): it
  * darkens the environment's light where the surroundings hide the sky, never the sun's, a point light's or
  * emission. result.aoRadius is the radius used.
  */

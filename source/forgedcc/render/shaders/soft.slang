@@ -1,5 +1,4 @@
-// Lights with a size in an accumulated frame (stage 6c of docs/plans/2026-12-17-renderer-pipeline-implementation.md,
-// "What each sample adds"). Each sample draws such a light's cube from another point of its surface, p_s
+// Lights with a size in an accumulated frame (docs/renderer/shadows.md). Each sample draws such a light's cube from another point of its surface, p_s
 // (render/lights/light_points.h), so a lookup says whether that point is visible. What a sample adds:
 // - to the radiance, the formula's diffuse light less the light of p_s where it is blocked;
 // - apart from it, the formula's highlight, and the highlight from p_s with and without what is in the way.

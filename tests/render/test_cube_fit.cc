@@ -1,4 +1,4 @@
-/* The fitted cube without a GPU (stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"):
+/* The fitted cube without a GPU (docs/renderer/shadows.md):
  * render/lights/cube_shadow.h's fit, its faces' matrices and its texels.
  *
  *   forgedcc_cube_fit_tests cube_fit */

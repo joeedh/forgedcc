@@ -1,7 +1,7 @@
 #pragma once
 
 /** \file
- * Groups of casters (stage 4a of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Who is in a group"):
+ * Groups of casters (docs/renderer/shadows.md):
  * which objects a shadow map draws together, one render bundle a group. Plain functions on ids and bounds, with no
  * GPU, so the rules are tested alone (tests/render/test_cast_groups.cc); RenderCache (cache.h) keeps the groups.
  *

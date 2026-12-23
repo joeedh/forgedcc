@@ -1,4 +1,4 @@
-// The pass `lines` (stage 3b of docs/plans/2026-12-17-renderer-pipeline-implementation.md): outlines and cavity as
+// The pass `lines` (docs/renderer/readable-data.md): outlines and cavity as
 // one factor a pixel, which the tone map multiplies the picture by. passes/lines.cc describes both.
 import frame;
 

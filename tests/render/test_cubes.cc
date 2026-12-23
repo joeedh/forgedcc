@@ -1,5 +1,4 @@
-/* Point light shadows against rays in C++ (stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md,
- * "Tests", and B7 of "Before building"): cube_faces, cube_small, cube_far, cube_graze, cube_above, cube_room.
+/* Point light shadows against rays in C++ (docs/renderer/shadows.md): cube_faces, cube_small, cube_far, cube_graze, cube_above, cube_room.
  *
  * Each case lights a scene by one shadowed point light alone (no sun, no environment) and reads the picture back
  * through Reinhard. A pixel's visibility is the GPU's radiance over the C++ radiance of the same point unshadowed. A

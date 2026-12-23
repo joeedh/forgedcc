@@ -1,5 +1,5 @@
-/* The frame's passes and targets, in order (renderer.h; stage 1 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
+/* The frame's passes and targets, in order (renderer.h; see
+ * docs/renderer/frame.md). */
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/renderer.h"
 

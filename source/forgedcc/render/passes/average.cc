@@ -1,5 +1,5 @@
-/* The passes `average` and `average_lines` (renderer.h; stage 5 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md): with accumulate above 1, each sample adds its radiance,
+/* The passes `average` and `average_lines` (renderer.h; see
+ * docs/renderer/frame.md): with accumulate above 1, each sample adds its radiance,
  * and its lines' factor, to a running sum (shaders/average.slang). Sample i writes sumTarget(name, i) from the other
  * one, which sample i − 1 wrote; sample 0 copies its own. The tone map reads the last sample's sums over N. */
 #include "forgedcc/render/formats.h"

@@ -1,4 +1,4 @@
-/* Face numbers on the GPU (stage 3b of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
+/* Face numbers on the GPU (docs/renderer/readable-data.md).
  * - faces_prepass (experiment B3, claim 26): the prepass with faces gives the same bytes of depth, normals and ids as
  *   the one without, for meshes with face numbers and without; its face output is 0 for the background and for
  *   meshes without numbers, and on a box it names the faces in view. */

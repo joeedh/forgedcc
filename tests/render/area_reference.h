@@ -1,7 +1,7 @@
 #pragma once
 
-/* A light with a size, by numerical integration in double: the reference for test_area.cc (stage 6b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md). It shares the lobe with tools/fit_ltc/fit.h, which is
+/* A light with a size, by numerical integration in double: the reference for test_area.cc (see
+ * docs/renderer/lights.md). It shares the lobe with tools/fit_ltc/fit.h, which is
  * brdf.slang's written again, and nothing with the polygon formula or its table. */
 
 #include "forgedcc/render/world.h"
