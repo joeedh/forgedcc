@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // forgedcc without a window, driven by the program that starts it: JSON-RPC 2.0 over stdin and stdout
-// (docs/plans/2026-12-23-headless-mode.md).
+// (docs/headless.md).
 //
 //   node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]
 //

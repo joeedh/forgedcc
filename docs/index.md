@@ -5,6 +5,7 @@
 - [Rendering from a script](rendering.md): what `forgedcc::render` can be asked for and what its result says: files, pixels, ids and their colors, positions, the camera, views and sheets, back faces, ambient occlusion, faces, outlines, cavity, sharpening, the presets, and comparing two renders.
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
 - [Geometry from scripts](scripting-geometry.md): making, reading and editing UberTopo complexes from TS: keys, views, the operators, columns, picks, undo groups and drags, saving script object types, and what to do when no command fits.
+- [Headless mode](headless.md): forgedcc without a window, driven by another program over stdin and stdout: a whole session, every method, values, errors, scripts, and checking an edit with pictures.
 
 ## How it works
 - [The renderer, inside](renderer/README.md): passes, the target pool, shadows, lights, readable data, and the rules for a change.
