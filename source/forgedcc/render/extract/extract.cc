@@ -231,7 +231,19 @@ Vector<string> uvWarnings(const string &object, const string &name, const string
 
 /* A script's renderGeometry ran between `epoch` and now; it must not have changed the document, whose blocks this
  * extract is walking. `who` names the object, else `block` does. */
-Status unchangedBy(const Library &lib, uint64_t epoch, BlockHandle block, const string &who = string())
+Status unchangedBy(const Library &lib, uint64_t epoch, BlockHandle block, const string &who = string());
+
+/* A change fails the frame. A throw from the same call is part of that failure, so it is taken and not left
+ * pending, where the next frame would report it as no object's. */
+Status unchangedOrTaken(coredcc::Context &ctx, Status changed)
+{
+  if (!changed.ok() && ctx.runtime().hasStickyError()) {
+    (void)ctx.runtime().takeStickyError();
+  }
+  return changed;
+}
+
+Status unchangedBy(const Library &lib, uint64_t epoch, BlockHandle block, const string &who)
 {
   if (lib.epoch() == epoch) {
     return Status();
@@ -329,7 +341,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       /* A script's throw comes back as 0.0 and the sticky error, which is that object's alone. */
       const uint64_t epoch = lib.epoch();
       version = geometryVersion(lib, source);
-      CDCC_TRY(unchangedBy(lib, epoch, handles[int(i)]));
+      CDCC_TRY(unchangedOrTaken(ctx, unchangedBy(lib, epoch, handles[int(i)])));
       if (ctx.runtime().hasStickyError()) {
         const Status thrown = ctx.runtime().takeStickyError();
         counts->warnings.append(string("Object '") + lib.get(handles[int(i)])->name() +
@@ -503,7 +515,7 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     entry.active = active;
     const uint64_t epoch = ctx.library()->epoch();
     const Status status = readMesh(ctx, data, std::span<const string>(sets.data(), sets.size()), active, &read, &facts);
-    CDCC_TRY(unchangedBy(*ctx.library(), epoch, data, asked.first));
+    CDCC_TRY(unchangedOrTaken(ctx, unchangedBy(*ctx.library(), epoch, data, asked.first)));
     if (!status.ok()) {
       entry.failed = true;
       entry.failure = status.message();

@@ -36,10 +36,13 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *r, rende
 void beginRenderCall();
 
 /**
- * Held for the whole of a call to render, in the process. A script's slot that renders while another render runs it
+ * Held for the whole of a call to render, on its thread. A script's slot that renders while another render runs it
  * (an object type's `read` or `renderGeometry`) would re-enter the scene evaluator or the extractor mid-run, so that
  * call is refused: `nested` is set, and the caller returns `refusal()` before touching anything
- * (docs/plans/2026-12-22-script-object-geometry.md).
+ * (docs/plans/2026-12-22-script-object-geometry.md). coredcc's `hostGate` refuses most such calls first.
+ *
+ * It doesn't make renders on two threads safe: the process's renderer serves one render at a time, and N-API calls
+ * come on one thread.
  */
 struct RenderCall {
   RenderCall();
