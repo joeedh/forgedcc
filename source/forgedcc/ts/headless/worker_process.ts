@@ -13,6 +13,8 @@ const endLimit = 30_000
 const ownLimit = 120_000
 
 export class WorkerProcess {
+  /** Whether it was stopped because something took longer than its limit. */
+  timedOut = false
   /** Resolves with the reason when the worker is gone. */
   readonly gone: Promise<string>
   /** The same reason, once it is gone. */
@@ -97,6 +99,7 @@ export class WorkerProcess {
   /** Ends the worker by its process id if @p what takes longer than @p limit. */
   private async within<T>(limit: number, what: Promise<T>): Promise<T> {
     const timer = setTimeout(() => {
+      this.timedOut = true
       this.reason ??= `it was stopped after the time limit of ${limit / 1000} s`
       this.child.kill('SIGKILL')
     }, limit)

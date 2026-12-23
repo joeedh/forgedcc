@@ -12,6 +12,9 @@ import {WorkerProcess, type Kept} from './worker_process.ts'
 /** So many workers in a row may end without a successful request between them. The last one ends the session. */
 const deathLimit = 3
 
+/* What a client can do when a render took too long. */
+const slowRender = ' Ask for a smaller size or fewer views, or start the session with a longer --time-limit.'
+
 type Request = Extract<Incoming, {kind: 'request'}>
 
 /** What became of a request: its answer as JSON text, or the session is over. */
@@ -63,7 +66,7 @@ export class Supervisor {
       }
       /* It ended before it began with this request: run it on the next worker, which gives the notice. */
       if (!worker.started) continue
-      return this.diedDuring(request, worker.why as string)
+      return this.diedDuring(request, worker.why as string, worker.timedOut)
     }
   }
 
@@ -114,7 +117,7 @@ export class Supervisor {
     return (await this.worker.ready) || this.workerReady()
   }
 
-  private async diedDuring(request: Request, why: string): Promise<Outcome> {
+  private async diedDuring(request: Request, why: string, timedOut: boolean): Promise<Outcome> {
     const what = `forgedcc's process ended during this request (${why})`
     if (++this.deaths >= deathLimit) {
       this.giveUp(this.tooMany(`ended during this request (${why})`))
@@ -128,7 +131,8 @@ export class Supervisor {
       if (request.id !== undefined) this.notice = null
       const back = this.isBack()
       if (await this.restart(why)) {
-        const error: RpcError = {code: ErrorCode.restarted, message: `${what}. ${back}`, data: {status: 'Ended'}}
+        const hint = request.method === 'render' && timedOut ? slowRender : ''
+        const error: RpcError = {code: ErrorCode.restarted, message: `${what}.${hint} ${back}`, data: {status: 'Ended'}}
         return {over: false, ok: false, body: JSON.stringify(error), end: false}
       }
     }

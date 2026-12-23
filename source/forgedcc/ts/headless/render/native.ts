@@ -1,0 +1,110 @@
+/**
+ * The renderer as TypeScript sees it: only what the headless mode uses of forgedcc::render's settings and results
+ * (docs/rendering.md). They are bound only with FORGEDCC_GPU, so they are declared here.
+ */
+import {getBindingBackend} from '@litestl/typescript-runtime'
+
+import {ScriptError, type Context} from 'coredcc-script'
+import type {Status} from 'coredcc-gen/coredcc/Status'
+import * as fd from 'coredcc-gen/forgedcc/functions'
+import type {Host} from 'coredcc-gen/forgedcc/Host'
+
+import {Refusal} from '../errors.ts'
+
+type OwnedStatus = Status & Disposable
+interface Double3 {
+  vec: number[]
+}
+
+export interface RenderSettings extends Disposable {
+  width: number
+  height: number
+  picture: boolean
+  ids: boolean
+  depth: boolean
+  normals: boolean
+  faces: boolean
+  view: string
+  cameraFrom: string
+  imageFolder: string
+  displayPath: string
+  ao: {radius: number}
+  cut: {on: boolean; point: Double3; normal: Double3}
+  usePreset(name: string): OwnedStatus
+  cutAt(side: string, at: number): OwnedStatus
+  hide(object: string): void
+  useCameraOf(r: RenderResult): OwnedStatus
+}
+
+export interface RenderResult extends Disposable {
+  status: Status
+  width: number
+  height: number
+  aoRadius: number
+  ids(): ArrayLike<number>
+  objectOf(id: number): string
+  tileAt(x: number, y: number): string
+  cutAreas(): ArrayLike<string>
+  overlaps(): ArrayLike<string>
+  warningCount(): number
+  warning(i: number): string
+}
+
+export interface RenderDifference extends Disposable {
+  status: Status
+  same: boolean
+  changedPixels: number
+  shadedPixels: number
+  objects(): ArrayLike<string>
+  faces(): ArrayLike<string>
+  writePicture(path: string): OwnedStatus
+}
+
+interface Renderer {
+  render(host: Host, settings: RenderSettings): RenderResult
+  renderSheet(host: Host, settings: RenderSettings, views: string): RenderResult
+  compareRenders(before: RenderResult, after: RenderResult): RenderDifference
+}
+
+function renderer(): Renderer {
+  const r = fd as unknown as Partial<Renderer>
+  if (!r.render) throw new Refusal('Unsupported', 'this forgedcc.node was built without the renderer (FORGEDCC_GPU)')
+  return r as Renderer
+}
+
+/** @p r if it went well; else it is disposed of, and its error thrown. */
+function good<R extends Disposable & {status: Status}>(r: R): R {
+  if (r.status.ok()) return r
+  try {
+    throw ScriptError.from(r.status)
+  } finally {
+    r[Symbol.dispose]()
+  }
+}
+
+/** Throws the error of a status, if it has one. */
+export function check(status: OwnedStatus) {
+  try {
+    if (!status.ok()) throw ScriptError.from(status)
+  } finally {
+    status[Symbol.dispose]()
+  }
+}
+
+export function newSettings(size: number): RenderSettings {
+  renderer()
+  const s = getBindingBackend().construct('forgedcc::RenderSettings') as RenderSettings
+  s.width = size
+  s.height = size
+  return s
+}
+
+/* coredcc's Session keeps the host there. */
+const hostOf = (ctx: Context) => (ctx as unknown as {__host: Host}).__host
+
+export const render = (ctx: Context, s: RenderSettings) => good(renderer().render(hostOf(ctx), s))
+export const renderSheet = (ctx: Context, s: RenderSettings, views: readonly string[]) =>
+  good(renderer().renderSheet(hostOf(ctx), s, views.join(',')))
+export const compareRenders = (before: RenderResult, after: RenderResult) => good(renderer().compareRenders(before, after))
+
+export const warningsOf = (r: RenderResult) => Array.from({length: r.warningCount()}, (_, i) => r.warning(i))

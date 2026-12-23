@@ -1,0 +1,102 @@
+/** `document.summary`: what is in a document, and in lists that are too long to give at once. */
+import assert from 'node:assert/strict'
+import {after, before, describe, test} from 'node:test'
+
+import {DocumentClient, type Any} from './client.ts'
+
+describe('document.summary', () => {
+  let c: DocumentClient
+  before(() => {
+    c = new DocumentClient()
+  })
+  after(() => c.close())
+  const summary = (params: Any = {}) => c.about('document.summary', params)
+
+  test('a new document has one scene, and nothing else', async () => {
+    await c.open()
+    const {scenes, ...others} = await summary()
+    assert.deepEqual([scenes.count, scenes.items[0].name, scenes.items[0].active], [1, 'Scene', true])
+    assert.deepEqual(scenes.items[0].ref, (await c.get('scene')).ref)
+    const empty = {count: 0, from: 0, items: []}
+    assert.deepEqual(others, {objects: empty, complexes: empty, materials: empty, lights: empty, cameras: empty})
+  })
+
+  test('objects with their places in the world, and what the document holds', async () => {
+    const {object: group} = await c.run('core.object.new', {name: 'Group', location: [10, 0, 0]})
+    const {object: box} = await c.run('ubertopo.complex.box', {name: 'Box', size: [1, 2, 3], location: [1, 0, 0]})
+    await c.run('core.object.setParent', {parent: group, objects: [box], keepWorld: false})
+    await c.run('render.light.newObject', {name: 'Sun', kind: 'sun'})
+    await c.run('render.camera.newObject', {name: 'Cam'})
+    await c.run('render.material.new', {name: 'Red', baseColor: [1, 0, 0]})
+    await c.set('scene.objects["Cam"].flags', ['HIDDEN'])
+    const s = await summary()
+
+    const byName = Object.fromEntries(s.objects.items.map((o: Any) => [o.name, o]))
+    assert.equal(s.objects.count, 4)
+    const b = byName.Box
+    assert.deepEqual(
+      [b.ref, b.type, b.parent.ref.split(' : ')[0], b.position, b.hidden],
+      [box.ref, 'ubertopo.Complex', group.ref.split(' : ')[0], [11, 0, 0], false]
+    )
+    for (const [i, x] of [11, 0, 0].entries()) assert.ok(Math.abs(b.bounds.min[i] - x) < 1e-6)
+    for (const [i, x] of [12, 2, 3].entries()) assert.ok(Math.abs(b.bounds.max[i] - x) < 1e-6)
+    assert.deepEqual([byName.Group.type, byName.Group.data, byName.Group.bounds, byName.Group.parent], [null, null, null, null])
+    assert.deepEqual([byName.Sun.type, byName.Cam.type, byName.Cam.hidden], ['render.Light', 'render.Camera', true])
+    /* The path reads the same object. */
+    for (const o of s.objects.items) assert.equal((await c.get(o.path)).ref, o.ref)
+
+    const complex = s.complexes.items[0]
+    assert.deepEqual({...complex, ref: b.data.ref}, {
+      path: 'complexes[0]', ref: complex.ref, name: 'Box', verts: 8, edges: 12, faces: 6, bounds: {min: [0, 0, 0], max: [1, 2, 3]},
+    })
+    const {ref: material, ...red} = s.materials.items[0]
+    assert.match(material, / : render\.Material$/)
+    assert.deepEqual(red, {path: 'materials[0]', name: 'Red', baseColor: [1, 0, 0], metallic: 0, roughness: 0.5, network: null})
+    assert.deepEqual([s.lights.items[0].name, s.lights.items[0].kind], ['Sun', 'sun'])
+    assert.deepEqual([s.cameras.items[0].name, s.cameras.items[0].projection], ['Cam', 'perspective'])
+  })
+
+  test('the bounds of a complex leave out vertices that are gone', async () => {
+    await c.open('document.new', {discard: true})
+    const top = await c.script("return forgedcc.box(ctx, [1, 1, 1], {name: 'Box'}).faceKeys()[1]")
+    await c.script(`forgedcc.extrude(ctx, 'Box', ['${top}'], [0, 0, 2])`)
+    const before = (await summary({list: 'complexes'})).complexes.items[0]
+    assert.deepEqual(before.bounds, {min: [0, 0, 0], max: [1, 1, 3]})
+    await c.about('undo')
+    assert.deepEqual((await summary({list: 'complexes'})).complexes.items[0].bounds, {min: [0, 0, 0], max: [1, 1, 1]})
+  })
+
+  test('every scene is listed, with odd names too, and which one is active', async () => {
+    await c.open('document.new', {discard: true})
+    const names = ['Zweite "Ünï"', '', '場面', ...Array.from({length: 120}, (_, i) => `Scene like the others ${i}`)]
+    const refs = await c.script(`return ${JSON.stringify(names)}.map((name) => cdcc.newScene(ctx, name))`)
+    await c.script(`cdcc.setScene(ctx, new cdcc.Ref(${JSON.stringify(refs[2].ref)}))`)
+    const {scenes} = await summary({list: 'scenes'})
+    assert.equal(scenes.count, names.length + 1)
+    const block = (ref: string) => ref.split(' : ')[0]
+    const named = new Map(scenes.items.map((s: Any) => [block(s.ref), s.name]))
+    for (const [i, {ref}] of refs.entries()) assert.equal(named.get(block(ref)), names[i])
+    assert.deepEqual(scenes.items.filter((s: Any) => s.active).map((s: Any) => s.name), ['場面'])
+    await c.script('cdcc.setScene(ctx, undefined)')
+    const none = await summary()
+    assert.deepEqual([none.objects.count, none.scenes.items.some((s: Any) => s.active)], [0, false])
+  })
+
+  test('a list gives 200 items at a time', async () => {
+    await c.open('document.new', {discard: true})
+    await c.script('for (let i = 0; i < 450; i++) cdcc.run(ctx, "core.object.new", {name: "Object " + i})')
+    const all = await summary()
+    assert.deepEqual([all.objects.count, all.objects.items.length], [450, 200])
+    const names: string[] = []
+    for (let from = 0; from < 450; from += 200) {
+      const {objects, ...rest} = await summary({list: 'objects', from})
+      assert.deepEqual([rest, objects.count, objects.from], [{}, 450, from])
+      names.push(...objects.items.map((o: Any) => o.name))
+    }
+    assert.deepEqual(names, Array.from({length: 450}, (_, i) => `Object ${i}`))
+    assert.deepEqual((await summary({list: 'objects', from: 450})).objects.items, [])
+    await c.refuses('document.summary', {from: 5}, /'from' needs 'list'/)
+    await c.refuses('document.summary', {list: 'object'}, /'list' must be one of scenes, objects/)
+    await c.refuses('document.summary', {list: 'objects', from: -1}, /'from' must be at least 0/)
+  })
+})
