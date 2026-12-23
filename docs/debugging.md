@@ -252,7 +252,9 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Cause:** not known. It is stuck, not slow: the steps before it took 4 s together, and esbuild takes a few seconds in
   runs that pass.
 - **Fix:** `tests/node/run.mjs` runs a bundling step that timed out once more. esbuild only writes its own output file,
-  so a second run is safe.
+  so a second run is safe. That was not enough: in run 51418081055 both tries got stuck. Since then the suites are
+  bundled by the native `esbuild` package, not `esbuild-wasm`, as coredcc's `tests/wasm` has been since coredcc `4e591cc`.
+  An old `tests/node/node_modules` with only `esbuild-wasm` makes the test skip: run `npm ci` there.
 - **How to spot it next time:** the log says "trying it again (2 of 2)". If that gets common, look at esbuild-wasm's
   version and Node's.
 

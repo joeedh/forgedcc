@@ -5,7 +5,7 @@
   "description": "forgedcc.node under plain Node; see run.mjs. Versions as coredcc's tests/wasm.",
   "devDependencies": {
     "@types/node": "24.3.0",
-    "esbuild-wasm": "0.25.9",
+    "esbuild": "0.25.12",
     "typescript": "5.9.3"
   }
 }
