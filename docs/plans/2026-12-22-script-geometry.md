@@ -1,7 +1,8 @@
 # UberTopo geometry editable by script: the implementation plan
 
-**Draft 2, pressure-tested once** (2026-12-22); approved by the owner, with every decision of §7 as recommended
-(2026-12-23). Written from reading code only. §8 records the pressure test of draft 1 and what changed.
+**Done** (2026-12-23): every stage built, and the branches merged to UberTopo's and coredcc's masters after the owner's
+review (§9, "The merge"). Draft 2, pressure-tested once (2026-12-22); approved by the owner, with every decision of §7
+as recommended (2026-12-23). Written from reading code only. §8 records the pressure test of draft 1 and what changed.
 
 - **Inputs:**
   - the report [`docs/research/2026-12-22-script-geometry-api-gaps.md`](../research/2026-12-22-script-geometry-api-gaps.md)
@@ -1363,4 +1364,23 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
 - **Run locally:** `spike_napi`, 181 cases in 9 s; `forgedcc_script_geometry`, now with `steps.test.ts`, in 29.5 s;
   `forgedcc_smoke` in 43.5 s; `test_bind_kits`; `test_bind_object_save` again after the fix. Not run:
   `node tools/s3.mjs native-clang-release --full`, which wouldn't fit in the hour's test budget; CI runs the rest.
+
+### The merge (2026-12-23)
+- **After the owner's review** ("ok looks good, do the merges"), as D11 says: no PRs, merged by this session.
+- **Merge commits, not rebases:** both masters had moved, and forgedcc's stage commits pin the branches' commits, which
+  a rebase would leave off master.
+  - **coredcc `ee1aa47`:** master had one commit, `40ec190`, two lines of the strategy saying this session edits it.
+    No conflict; the merge differs from `d27b842` by those two lines only, so its code is what CI passed.
+  - **UberTopo `943f5e7`:** master had seven commits of its clearance plan (`clearance`, `thickness` and
+    `thicknessAt`, with their tests). `docs/debugging.md` conflicted, as both sides added entries at its end; both are
+    kept. `register_complex`'s list of commands gained master's three. The pointer
+    `docs/plans/2026-12-22-script-geometry.md` says done.
+- **Checked on the merged code:** a build of `forgedcc_napi` and the dcc tests, then `test_dcc_commands`, `_datapath`,
+  `_members`, `_views`, `_make`, `_positions`, `_columns`, `_ops`, and master's `_clearance` and `_thickness`, which now
+  build with this task's code; `forgedcc_script_geometry` (28.7 s) and `forgedcc_smoke` (43.5 s). All passed.
+  UberTopo's and coredcc's CI run on the push to master.
+- **forgedcc pins the masters' commits.** The branches stay on GitHub: forgedcc's earlier commits pin commits on them,
+  which the merges also put on master.
+- **CLAUDE.md's exception for this task is removed:** UberTopo and coredcc are again changed only by their own
+  sessions.
 

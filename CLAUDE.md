@@ -21,9 +21,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Never edit `C:\dev\coredcc` or `C:\dev\UberTopo`**, and never change those projects through
   forgedcc's submodule checkouts. A request to them is written in a forgedcc plan under a heading
   naming that session (e.g. "For forge-planner"), and the session is messaged with a pointer to it.
-  - **Exception, until the script geometry task ends (owner, 2026-12-23):** that task's session changes UberTopo
-    and coredcc through forgedcc's submodule checkouts, on their `forgedcc/script-geometry` branches only, with no
-    PRs (`docs/plans/2026-12-22-script-geometry.md`, D13). `C:\dev\coredcc` and `C:\dev\UberTopo` stay untouched.
 - **litestl, path.ux and path.ux's submodule may be changed:** branch in forgedcc's submodule
   checkout (or a sibling worktree of it), check that repo's open PRs first, and open the PR upstream.
   litestl's schema serializer (`io/`) belongs to the coredcc session; leave it alone.
