@@ -29,7 +29,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   unchanged.
   - coredcc `a336552` to `d27b842` (2 commits): undo groups for scripts and `core.group` under strict kits; then the
     MSVC C4458 fix in `test_bind_object_save`.
-- Checked as the plan's stage 8 says (its outcome). coredcc's CI dispatched at `d27b842`; MSVC is left to CI.
+- Checked as the plan's stage 8 says (its outcome). coredcc's CI passed at `d27b842` (run 51340090379), MSVC
+  included.
 
 ## UberTopo `1fc7b77`, coredcc `a336552` (pinned 2026-12-23, the script geometry branches)
 - Stage 7 of [the script geometry plan](plans/2026-12-22-script-geometry.md), on the `forgedcc/script-geometry` branches.

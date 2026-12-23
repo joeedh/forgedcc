@@ -1357,8 +1357,9 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
   `docs/debugging.md` has the entry.
 - **The guide** is `docs/scripting-geometry.md`.
 - **CI:** stage 7's coredcc run failed `native-msvc-debug` on MSVC's C4458 in `test_bind_object_save` (a local named
-  `key` hid a member), fixed in coredcc `d27b842`. The stage 8 run, at the same fault, was cancelled, and a new one
-  dispatched at `d27b842` (run 51340090379), not watched.
+  `key` hid a member), fixed in coredcc `d27b842`. The stage 8 run, at the same fault, was cancelled. The run at
+  `d27b842` (51340090379) passed every job, both MSVC builds included. forgedcc `4aa9d00` fails MSVC on that
+  warning (run 51337432202), and `d3b4cee` pins the fix.
 - **Run locally:** `spike_napi`, 181 cases in 9 s; `forgedcc_script_geometry`, now with `steps.test.ts`, in 29.5 s;
   `forgedcc_smoke` in 43.5 s; `test_bind_kits`; `test_bind_object_save` again after the fix. Not run:
   `node tools/s3.mjs native-clang-release --full`, which wouldn't fit in the hour's test budget; CI runs the rest.
