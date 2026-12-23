@@ -68,7 +68,7 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
 
 ## Renderer: pictures and times
 Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a change to the renderer
-(`plans/2026-12-17-renderer-pipeline-implementation.md`, "Rules for every stage").
+([renderer/README.md](renderer/README.md), "Rules for a change to the renderer").
 - **`forgedcc_render_dump write <dir> [warp|hardware]`** writes 104 files: the outputs of 8 render worlds, of the same
   scene with each later effect on (AO, lights with a size, soft shadows, shadows from the environment, transparency),
   and of three documents drawn through `forgedcc::render`. Run it on the commit before the change and on the change,
@@ -94,7 +94,7 @@ specular lobe for area lights (`render/lights/area_table.h`).
   `build/native-clang/tests/RelWithDebInfo/forgedcc_fit_ltc source/forgedcc/render/data/ggx_area_64.bin 3`. The last
   number is the threads; it takes about a minute with 3.
 - **Check it:** `ctest -R area_table` compares the file with a fresh fit at 100 points, and its errors with those in the
-  renderer's plan. `forgedcc_fit_ltc compare <a> <b>` says how far two tables are apart.
+  renderer's [experiments](research/renderer-pipeline/experiments.md). `forgedcc_fit_ltc compare <a> <b>` says how far two tables are apart.
 - **Never with fast-math:** `forgedcc_fit_ltc` uses the project's floating-point rules like every other target.
 
 ## Build cache

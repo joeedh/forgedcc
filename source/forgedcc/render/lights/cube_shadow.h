@@ -1,8 +1,8 @@
 #pragma once
 
 /** \file
- * A point light's shadow cube, fitted to the casters (stage 4b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "The fitted cube"). No GPU: the renderer draws the faces
+ * A point light's shadow cube, fitted to the casters (see
+ * docs/renderer/shadows.md). No GPU: the renderer draws the faces
  * from these matrices, and the main pass looks the cube up with the same M (lighting.slang, pointVisibility).
  *
  * For a light at p and casters whose bounds have centre c and half diagonal r, with d = |c − p|:

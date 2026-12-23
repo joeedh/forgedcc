@@ -1,5 +1,5 @@
-/* Area lights and spots of the kit `render` through forgedcc::render (stage 6b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"):
+/* Area lights and spots of the kit `render` through forgedcc::render (see
+ * docs/renderer/lights.md):
  * - area_units: the same panel in candela and in nits, switched by `brightnessIn`, draws the same picture within 1 of
  *   255; undoing the switch draws the first bytes again, and the scene's length unit changes nothing.
  * - area_scale: an object scaled unevenly, or mirrored, changes neither the size nor the side of its light.

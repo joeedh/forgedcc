@@ -1,4 +1,4 @@
-/* The light block's units (stage 6a of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"), in a
+/* The light block's units (docs/renderer/lights.md), in a
  * bare Runtime with only the kit `render`:
  * - light_v1: tests/data/renderkit_lights_v1.coredcc, saved with payload version 1, loads with each light's value in
  *   the member for its kind and nothing left over. Saved again and loaded, it is the same. An `intensity` in a

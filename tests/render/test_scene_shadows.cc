@@ -1,4 +1,4 @@
-/* scene_shadows_off (stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"): a box over a
+/* scene_shadows_off (docs/renderer/shadows.md): a box over a
  * floor under the scene's lights, through forgedcc::render. Floor pixels whose ray to the light passes well inside
  * the box are judged against those well clear of it: dark with the light's castShadows on, lit with it off, and lit
  * with the box left out of shadows by `render.object.setCastShadows`, for a point light and for the sun. The box

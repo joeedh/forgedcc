@@ -1,4 +1,4 @@
-/* The plan of a frame and the pool's sharing (stage 1 of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
+/* The plan of a frame and the pool's sharing (docs/renderer/frame.md).
  * No GPU: the renderer's pass list and the plan are plain data.
  *
  *   forgedcc_pipeline_tests plan|combinations|lives|samples

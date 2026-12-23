@@ -1,5 +1,4 @@
-/* scene_lights_v1 and scene_lights_v2 (stages 6a and 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md,
- * "Tests"): tests/data/scene_lights_v1.coredcc, saved before the light block had a member for each kind's unit, and
+/* scene_lights_v1 and scene_lights_v2 (docs/renderer/lights.md): tests/data/scene_lights_v1.coredcc, saved before the light block had a member for each kind's unit, and
  * scene_lights_v2.coredcc, saved before it had sizes, draw the same bytes as the same scene made now by commands. The scene is the one
  * forgedcc_render_dump's `save-scene` made (tests/render/dump.cc, saveScene). scene_materials_v1: tests/data/
  * scene_materials_v1.coredcc, saved before subsurface scattering changed the material, the same as materials_v1.h's

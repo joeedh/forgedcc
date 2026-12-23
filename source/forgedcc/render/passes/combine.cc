@@ -1,5 +1,5 @@
-/* The passes of an accumulated frame with soft shadows (renderer.h; stage 6c of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md): the running sums of the main pass's four targets, two at
+/* The passes of an accumulated frame with soft shadows (renderer.h; see
+ * docs/renderer/shadows.md): the running sums of the main pass's four targets, two at
  * a time, since WebGPU allows 32 color bytes a sample (`average` for radiance and formula, `average_ratio` for the
  * other two), and `combine`, which makes the samples' mean of the sums once all are drawn. */
 #include "forgedcc/render/formats.h"

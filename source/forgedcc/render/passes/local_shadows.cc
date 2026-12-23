@@ -1,5 +1,5 @@
 /* The pass `local_shadows`: each casting point light's cube, fitted to the casters (lights/cube_shadow.h), drawn face
- * by face from the cache's groups of casters (stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
+ * by face from the cache's groups of casters (docs/renderer/shadows.md). */
 #include "forgedcc/render/renderer.h"
 
 #include "forgedcc/render/formats.h"

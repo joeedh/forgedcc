@@ -1,8 +1,8 @@
 #pragma once
 
 /** \file
- * Where in the environment each sample of an accumulated frame looks (stage 7 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Stage 7"): a direction, picked with a chance in
+ * Where in the environment each sample of an accumulated frame looks (see
+ * docs/renderer/shadows.md): a direction, picked with a chance in
  * proportion to the picture's brightness there, from which the sample draws a shadow map of the sun's kind. No GPU;
  * tests/render/test_samples.cc tests it.
  *

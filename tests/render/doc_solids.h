@@ -1,6 +1,6 @@
 #pragma once
 
-/* Solids in a document, for stage 3b's tests (docs/plans/2026-12-17-renderer-pipeline-implementation.md): prisms
+/* Solids in a document, for stage 3b's tests (docs/renderer/readable-data.md): prisms
  * made with forgedcc::addSolid, whose faces are the ones a CAD part would have. */
 
 #include "forgedcc/host/host.h"

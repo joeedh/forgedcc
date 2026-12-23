@@ -1,7 +1,7 @@
 #pragma once
 
 /** \file
- * The target pool (stage 1 of docs/plans/2026-12-17-renderer-pipeline-implementation.md): textures for the
+ * The target pool (docs/renderer/frame.md): textures for the
  * frame's pooled targets, kept between frames.
  *
  * - A texture is found by its key: format, size, sample count and usage. Two targets share one when their lives

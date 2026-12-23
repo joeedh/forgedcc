@@ -1,5 +1,4 @@
-/* The groups of casters without a GPU (stage 4a of docs/plans/2026-12-17-renderer-pipeline-implementation.md,
- * "Tests"): render/lights/cast_groups.h's rules on random boxes and a floor.
+/* The groups of casters without a GPU (docs/renderer/shadows.md): render/lights/cast_groups.h's rules on random boxes and a floor.
  *
  *   forgedcc_cast_groups_tests cast_groups */
 #include "forgedcc/render/lights/cast_groups.h"

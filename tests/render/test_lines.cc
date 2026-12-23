@@ -1,5 +1,5 @@
-/* Outlines, cavity, sharpening and the plain tone map (stage 3b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by forgedcc_render_tests:
+/* Outlines, cavity, sharpening and the plain tone map (see
+ * docs/renderer/readable-data.md), run by forgedcc_render_tests:
  * - lines_outline: a stepped part of 200 mm, from two sides. A pixel is on a line exactly when, within 1 pixel, a ray
  *   in C++ finds another face, object or the background next to it; every change the rays find has a line within 1
  *   pixel. The 0.1 mm step between its two upper faces is found all along.

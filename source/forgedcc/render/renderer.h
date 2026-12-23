@@ -7,7 +7,7 @@
  * The frame is a list of passes (pipeline/pass.h; the list is framePasses(), in passes/frame.cc). Each frame plans
  * which of them run (pipeline/plan.h): those that make an output asked for, or what a later running pass uses.
  * The pool (pipeline/targets.h) gives their targets textures, shared between targets whose lives don't overlap.
- * The passes so far (docs/plans/2026-12-17-renderer-pipeline-implementation.md, stage 1):
+ * The passes so far (docs/renderer/frame.md):
  * - `sun_shadow`, when the sun is shadowed and something in view can receive: the cache's groups of casters from the
  *   sun (shadow.h's fit) into `depth32float`, reversed, with a depth bias, through cast.slang (stage 4a). Its map is
  *   the renderer's own, bound in group 0;

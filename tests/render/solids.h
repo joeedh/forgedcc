@@ -1,7 +1,7 @@
 #pragma once
 
-/* Solids for the back-face pass's experiment and tests (stage 2b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md): convex polygons made into flat-shaded meshes, each face
+/* Solids for the back-face pass's experiment and tests (see
+ * docs/renderer/readable-data.md): convex polygons made into flat-shaded meshes, each face
  * turned to face away from a point inside. */
 
 #include "forgedcc/render/world.h"

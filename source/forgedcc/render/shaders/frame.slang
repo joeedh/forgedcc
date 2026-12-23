@@ -51,7 +51,7 @@ public struct ViewData
 };
 
 // AO's texels (half size) whose linear depth differs from the point's by more than this fraction are left out, by the
-// blur and by the main pass's upsampling (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md).
+// blur and by the main pass's upsampling (docs/renderer/frame.md).
 public static const float kAoDepthTolerance = 0.02;
 
 // Group 2, binding 0: one per object, indexed by the instance index (firstInstance is the slot).

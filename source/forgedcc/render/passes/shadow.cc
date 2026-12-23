@@ -1,5 +1,5 @@
 /* The pass `sun_shadow`: the groups of casters from the sun into its map (renderer.h), through cast.slang and a layout
- * of its own (stage 4a of docs/plans/2026-12-17-renderer-pipeline-implementation.md). And `environment_shadow`: the
+ * of its own (docs/renderer/shadows.md). And `environment_shadow`: the
  * same along each sample's direction into the environment (stage 7). */
 #include "forgedcc/render/renderer.h"
 

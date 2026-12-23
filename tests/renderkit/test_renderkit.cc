@@ -8,8 +8,8 @@
  *
  *   forgedcc_renderkit_tests write_lights <file>
  *
- * wrote tests/data/renderkit_lights_v2.coredcc, once, before the light block changed (stage 6b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md): the lights of tests/render/lights_v1.h alone, with
+ * wrote tests/data/renderkit_lights_v2.coredcc, once, before the light block changed (see
+ * docs/renderer/lights.md): the lights of tests/render/lights_v1.h alone, with
  * their unused members set too. An earlier build of this mode wrote renderkit_lights_v1.coredcc before stage 6a. */
 #include "../render/lights_v1.h"
 #include "bare.h"

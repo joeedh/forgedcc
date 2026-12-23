@@ -1,7 +1,7 @@
 /* The renderer's material programs (C4, docs/plans/2026-12-13-c4-shading-networks.md §6): Slang source from the
  * world's shaders, found by its text, compiled the first time a picture draws it, and released when unused. A text
- * defines `litAt`; the entry points are appended here (stage 3a of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md). */
+ * defines `litAt`; the entry points are appended here (see
+ * docs/renderer/frame.md). */
 #include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/render/renderer.h"
 

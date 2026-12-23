@@ -1,7 +1,7 @@
 #pragma once
 
-/* Lights with a size and spots on the GPU (test_area.cc and test_area_rules.cc, stage 6b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by forgedcc_render_tests. */
+/* Lights with a size and spots on the GPU (test_area.cc and test_area_rules.cc, see
+ * docs/renderer/lights.md), run by forgedcc_render_tests. */
 
 #include "forgedcc/render/renderer.h"
 #include "scene.h"

@@ -1,6 +1,6 @@
 #pragma once
 
-/* The light block's units and sizes (stages 6a and 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md),
+/* The light block's units and sizes (docs/renderer/lights.md),
  * in a bare Runtime: test_light_units.cc and test_light_area.cc. */
 
 #include "bare.h"

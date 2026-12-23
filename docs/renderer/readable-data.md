@@ -1,0 +1,39 @@
+# Readable data
+
+What these give a script is in [rendering.md](../rendering.md). This is how they decide.
+
+## Id colors (`output/readable.h`)
+The color depends only on the id; the background is black. With b = (id / 64) mod 64 and whole divisions:
+- hue = fraction(id × 0.618034)
+- lightness = {0.41, 0.51, 0.60, 0.71}[id mod 4] ± 0.012 × (b mod 8): plus for 0.41, minus for the others
+- saturation = {0.90, 0.79, 0.52}[(id / 4) mod 3] − 0.02 × (b / 8)
+
+Ids 1 to 64 differ by at least 27 in some channel, and ids 1 to 4,096 all differ. Obvious tables fail this.
+
+## Cameras and views
+- `useCameraOf` keeps the exact camera matrix beside eye, target and up: working it out again can change last bits.
+- z is up and the front is towards −y.
+- A named view frames the eight corners of the bounds; `frameAll` frames a sphere.
+- A hidden object keeps its slot and mesh, so showing it uploads nothing.
+
+## Back faces
+- A pass after the prepass marks where a back face is nearer, with a small depth bias.
+- **A mark is drawn only as part of a whole 2×2 square.** T-junctions leave one-pixel cracks that no bias closes
+  ([B1](../research/renderer-pipeline/results-stages-1-2.md)).
+
+## Faces
+- The prepass with faces gives the same bytes as the plain one (`render_faces_prepass`).
+- All faces seen are named when the result is made, since a number is good only for that geometry version.
+
+## Lines
+- Two pixels lie on one surface when each is as far from the other's plane as the angle between their normals explains.
+  Else the nearer takes the line. On one surface, a change of face gets a line that fades with the smooth angle.
+- Widths are pixels at a height of 512 and scale with the picture. Large widths are slow on WARP.
+
+## Comparing two renders (`host/render/compare.h`)
+- Ids and faces compare by name, so only renders of one document, before and after an edit.
+- **A depth changed** when the point moved along the surface's normal by more than 1/32 of the pixel's footprint:
+  |Δdepth| × max(|cos θ|, 1/64) > footprint / 32. A relative tolerance on depth failed for another triangulation of the
+  same surface.
+- **An edge pixel is the same** when both renders hit it, depths agree to 1/32 of a footprint, and each render's surface
+  there is one of the other's 8 neighbours.

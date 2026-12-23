@@ -1,4 +1,4 @@
-/* render_ao_* (stage 3a of docs/plans/2026-12-17-renderer-pipeline-implementation.md): ambient occlusion.
+/* render_ao_* (docs/renderer/frame.md): ambient occlusion.
  * - ao_plane: an open plane is 1, within 0.02, seen in perspective and orthographic, with the automatic radius; the
  *   texels within 8 of the picture's edge are recorded, not checked.
  * - ao_corner: a floor meeting a wall at a right angle, against cosine-weighted rays cast in C++, within 0.08, more

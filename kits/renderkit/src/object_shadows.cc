@@ -1,5 +1,5 @@
-/* render.ObjectShadows and `render.object.setCastShadows` (stage 4b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Which lights cast"), on slot.cc's pattern. */
+/* render.ObjectShadows and `render.object.setCastShadows` (see
+ * docs/renderer/shadows.md), on slot.cc's pattern. */
 #include "renderkit/renderkit.h"
 
 #include "kit_parts.h"

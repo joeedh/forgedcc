@@ -1,4 +1,4 @@
-/* The pass `back_faces` (renderer.h; stage 2b of docs/plans/2026-12-17-renderer-pipeline-implementation.md): the
+/* The pass `back_faces` (renderer.h; docs/renderer/readable-data.md): the
  * lists with front faces culled, against the prepass's depth, which it reads and doesn't write, into the mask. */
 #include "forgedcc/render/renderer.h"
 

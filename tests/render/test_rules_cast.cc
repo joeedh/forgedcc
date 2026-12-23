@@ -1,5 +1,4 @@
-/* The rules of the groups of casters (stage 4a of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "What
- * each event encodes"), on WARP or the hardware adapter. Each row of the plan's table starts from the same world:
+/* The rules of the groups of casters (docs/renderer/shadows.md), on WARP or the hardware adapter. Each row of the table starts from the same world:
  * a floor and 39 boxes under a shadowed sun, under the fixed material and a program. It draws, changes one thing, and
  * draws again with the same cache. The second frame's bundles are counted, split into the lists' and the groups':
  * a group with a version it didn't have before was encoded, since every group is in the sun's view. Each frame is

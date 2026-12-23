@@ -1,6 +1,6 @@
 #pragma once
 
-/* Shadows from the environment (stage 7 of docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by
+/* Shadows from the environment (docs/renderer/shadows.md), run by
  * forgedcc_render_tests: test_sky.cc against rays, test_sky_rules.cc for the rules. */
 
 #include "forgedcc/render/renderer.h"

@@ -1,5 +1,5 @@
-/* The `.hdr` file and the transparent background through forgedcc::render (stage 6d of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"):
+/* The `.hdr` file and the transparent background through forgedcc::render (see
+ * docs/renderer/readable-data.md):
  * - hdr: under a scene environment of 250 nits, the file's background times hdrToNits is 250 within the format's 1%;
  *   under the settings' lights the values are the lights' own, whatever the exposure; the picture is the same bytes
  *   with and without the file; a path that can't be written, and a file without the picture, are errors; light the

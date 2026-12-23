@@ -14,7 +14,7 @@ constexpr const char *kRulesCases =
 /** Runs case @p which; false if it isn't one of these. */
 bool runRulesCase(const char *which, forgedcc::render::Renderer &r);
 
-/** The groups of casters' rules (stage 4a, test_rules_cast.cc): every row of the plan's table; and the same with two
+/** The groups of casters' rules (stage 4a, test_rules_cast.cc): every row of shadows.md's event table; and the same with two
  * shadowed point lights (stage 4b). */
 constexpr const char *kCastRulesCases = "rules_cast|rules_lights";
 bool runCastRulesCase(const char *which, forgedcc::render::Renderer &r);

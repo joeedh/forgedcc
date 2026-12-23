@@ -1,5 +1,5 @@
-/* Lights with a size against numerical integration (area_reference.h; stage 6b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"). The other cases are in test_area_rules.cc.
+/* Lights with a size against numerical integration (area_reference.h; see
+ * docs/renderer/lights.md). The other cases are in test_area_rules.cc.
  *
  * - area_light: a rectangle, a disc and a sphere reflected in a floor, 5 roughnesses, 3 angles. Diffuse light and
  *   highlights are told apart by drawing the floor three times: black, white, and as a white metal.

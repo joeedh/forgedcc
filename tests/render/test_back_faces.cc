@@ -1,4 +1,4 @@
-/* render_back_faces (stage 2b of docs/plans/2026-12-17-renderer-pipeline-implementation.md): back faces marked.
+/* render_back_faces (docs/renderer/readable-data.md): back faces marked.
  * - A box with its top left out, and one with a face turned over, mark the pixels where rays cast in C++ meet a back
  *   face first (away from edges); the display is magenta exactly where the mask has a whole 2×2 square, and
  *   output::backFacesDrawn counts those pixels.

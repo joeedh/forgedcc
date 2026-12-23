@@ -1,8 +1,8 @@
 #pragma once
 
 /** \file
- * Which passes run in a frame, and the lives of the targets they use (stage 1 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md). No GPU: the tests run it alone.
+ * Which passes run in a frame, and the lives of the targets they use (see
+ * docs/renderer/frame.md). No GPU: the tests run it alone.
  */
 
 #include "forgedcc/render/pipeline/pass.h"

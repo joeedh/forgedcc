@@ -13,7 +13,7 @@
  *   1. cold;  2. nothing changed;  3. after moving one box, through the datapath (an undoable edit).
  * `--repeat N` then draws the unchanged frame N more times and prints the best and the median of its render and
  * total times. `--cores N` runs the process on the first N cores, so that other work on the machine disturbs it
- * less (docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Rules for every stage"). `--back-faces` draws
+ * less (docs/renderer/README.md). `--back-faces` draws
  * with back faces marked (stage 2b), and `--ao` with ambient occlusion on, at the automatic radius (stage 3a).
  * Stage 3b: `--faces`, `--outline`, `--cavity` and `--sharpen` turn those on, and `--preset` applies a preset after the
  * other settings. `--part` draws the design's 200 mm part (doc_solids.h) instead of the boxes, from the prototype's

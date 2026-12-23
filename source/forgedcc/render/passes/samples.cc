@@ -1,7 +1,6 @@
-/* A frame's samples (renderer.h): what each one's records hold, and their submits. Stage 5 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md made them; from stage 6c on, each also has its own points
- * on the sun's disc and on the lights with a size, so their shadows are soft, and from stage 7 on a direction into the
- * environment. */
+/* A frame's samples (renderer.h; docs/renderer/frame.md): what each one's records hold, and their submits. Each may
+ * also have its own points on the sun's disc and on the lights with a size, so their shadows are soft, and a direction
+ * into the environment. */
 #include "forgedcc/render/renderer.h"
 
 #include "forgedcc/render/lights/light_points.h"
@@ -152,7 +151,7 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
     /* The data outputs at the end of sample 0, the rest at the end of the last: each into a ring slot. */
     for (Copy &c : copies) {
       const FramePlan::Life *life = plan.life(targetIndex(spanOf(targets_), c.target));
-      /* The sun's map isn't one of the plan's outputs: it is sample 0's too, also when the sun has an angle. */
+      /* The sun's map isn't a data output: it is sample 0's too, also when the sun has an angle. */
       const bool early = life != nullptr ? life->early || strcmp(c.target, "sun_map") == 0 : false;
       if (!c.asked || !copied.ok() || (early ? !first : !last)) {
         continue;

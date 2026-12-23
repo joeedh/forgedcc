@@ -1,5 +1,4 @@
-/* The pictures each renderer stage must keep (docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Rules for
- * every stage"): the outputs of fixed scenes, written as files, to compare before and after a change.
+/* The pictures each renderer stage must keep (docs/renderer/README.md): the outputs of fixed scenes, written as files, to compare before and after a change.
  *
  *   forgedcc_render_dump write <dir> [warp|hardware]
  *   forgedcc_render_dump compare <before> <after>

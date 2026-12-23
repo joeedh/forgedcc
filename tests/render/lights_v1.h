@@ -1,6 +1,6 @@
 #pragma once
 
-/* The lights of the saved documents in tests/data (docs/plans/2026-12-17-renderer-pipeline-implementation.md): the
+/* The lights of the saved documents in tests/data (docs/renderer/lights.md): the
  * `_v1` ones written before stage 6a changed the light block, the `_v2` ones before stage 6b did. Only coredcc and the kit `render` are used here, so a bare Runtime can make them too. */
 
 #include "coredcc/api/context.h"

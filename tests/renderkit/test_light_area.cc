@@ -1,4 +1,4 @@
-/* The light block's sizes (stage 6b of docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"), in a bare
+/* The light block's sizes (docs/renderer/lights.md), in a bare
  * Runtime with only the kit `render`:
  * - light_v2: tests/data/renderkit_lights_v2.coredcc, saved with payload version 2, loads with all three members of
  *   every light as its text says, and the new members at their defaults. Saved again and loaded, it is the same.

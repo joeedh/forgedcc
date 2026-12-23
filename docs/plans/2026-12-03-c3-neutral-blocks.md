@@ -153,7 +153,7 @@ glTF and Unreal do. Neither has geometry or `Spatial` in C3; picking them in a v
 |---|---|---|---|
 | `kind` | enum `sun`, `point`, `environment` | `point` | |
 | `color` | vec3, `Color`, linear | 1, 1, 1 | 0 to 1 |
-| `intensity` | float, 0 and up | by kind, from `newObject`: sun 100 000 lux, point 1 000 cd, environment 5 000 nits | the block's own default is 1 000. **Split by stage 6a of `2026-12-17-renderer-pipeline-implementation.md`** into `illuminance`, `luminousIntensity` and `luminance`; `intensity` stays for scripts, without storage |
+| `intensity` | float, 0 and up | by kind, from `newObject`: sun 100 000 lux, point 1 000 cd, environment 5 000 nits | the block's own default is 1 000. **Split by the renderer pipeline's stage 6a** ([lights](../renderer/lights.md)) into `illuminance`, `luminousIntensity` and `luminance`; `intensity` stays for scripts, without storage |
 | `castShadows` | bool | true | the sun only, in C2's renderer |
 | `image` | string, a file path | "" | an environment only: an equirectangular `.hdr`; empty means a constant color |
 

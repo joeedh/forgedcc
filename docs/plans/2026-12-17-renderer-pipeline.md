@@ -394,7 +394,7 @@ boxes. C2's record is faster (31 ms and 7.7 ms at 1024²), and under load the 51
   | 1024² | 1 | 50 ms | 7 ms | 36 ms |
   | 1024² | 16 | 618 ms | 127 ms | 478 ms |
 
-**Corrected on 2026-12-17** by the [implementation plan](2026-12-17-renderer-pipeline-implementation.md), experiment 3,
+**Corrected on 2026-12-17** by the implementation plan, [experiment 3](../research/renderer-pipeline/experiments.md),
 on the same scene and 3 cores. All of these were measured while other sessions loaded the machine:
 - Groups of 16 nearby casters bring the maps of 16 lights from about 250 ms to about 63 ms.
 - One frame with 16 point lights then takes about 0.2 s at 512² and 0.6 s at 1024², by adding up its passes.

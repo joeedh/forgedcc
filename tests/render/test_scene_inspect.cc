@@ -1,5 +1,5 @@
-/* Faces and the presets through forgedcc::render (stage 3b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by forgedcc_scene_tests:
+/* Faces and the presets through forgedcc::render (see
+ * docs/renderer/readable-data.md), run by forgedcc_scene_tests:
  * - scene_faces: a sheet of a box's six sides with `faces` on gives six different face paths, each of which parses
  *   and resolves. After an edit that removes the bottom face, the other five keep their paths, and none of the
  *   bottom view's pixels names the face that is gone. The face colors PNG is written.

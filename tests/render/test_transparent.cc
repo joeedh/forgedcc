@@ -1,5 +1,5 @@
-/* The transparent background and the radiance for an `.hdr` file, on WARP or the hardware adapter (stage 6d of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests").
+/* The transparent background and the radiance for an `.hdr` file, on WARP or the hardware adapter (see
+ * docs/renderer/readable-data.md).
  * - transparent_edge: a slanted edge's alpha against its pixels' true coverage, with MSAA and with 64 samples; the
  *   color of a white surface is white wherever there is any, and 0 where there is none.
  * - transparent_paths: single frames, MSAA, accumulated frames and soft shadows. Laid over the background, the

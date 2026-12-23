@@ -1,5 +1,5 @@
-// The light of a panel, a disc or a sphere, by linearly transformed cosines (Heitz and others, 2016; stage 6b of
-// docs/plans/2026-12-17-renderer-pipeline-implementation.md). The GGX lobe is close to a clamped cosine sent through
+// The light of a panel, a disc or a sphere, by linearly transformed cosines (Heitz and others, 2016; see
+// docs/renderer/lights.md). The GGX lobe is close to a clamped cosine sent through
 // a matrix, so its integral over a polygon is the cosine's, which is exact, over the polygon sent back through the
 // matrix's inverse. The inverse comes from a table that tools/fit_ltc makes (render/lights/area_table.h).
 //

@@ -1,7 +1,7 @@
 #pragma once
 
 /** \file
- * forgedcc::compareRenders (stage 3c of docs/plans/2026-12-17-renderer-pipeline-implementation.md): what changed
+ * forgedcc::compareRenders (docs/renderer/readable-data.md): what changed
  * between two renders of one camera, on the CPU, from what the two results hold.
  *
  * - **A pixel changed** when its object or its face is another one by name (not by number), its normal moved by more

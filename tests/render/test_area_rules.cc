@@ -1,5 +1,5 @@
-/* Lights with a size, and spots: what must hold without a reference picture (stage 6b of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "Tests"). test_area.cc has the others.
+/* Lights with a size, and spots: what must hold without a reference picture (see
+ * docs/renderer/lights.md). test_area.cc has the others.
  *
  * - area_switch: what changes in a highlight where a disc's number of sides does, at roughness 0.15 and 0.3.
  * - area_odd: a point inside a sphere, on it, in a panel's plane, behind it and on the panel: finite, and as expected.

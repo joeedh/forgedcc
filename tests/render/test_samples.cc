@@ -1,5 +1,5 @@
-/* The sequences of an accumulated frame's samples without a GPU (stage 5 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md, "What moves"): render/lights/samples.h's shifts and AO
+/* The sequences of an accumulated frame's samples without a GPU (see
+ * docs/renderer/frame.md): render/lights/samples.h's shifts and AO
  * turns, view.h's shiftedView, light_points.h's places and environment_points.h's directions.
  *
  *   forgedcc_samples_tests samples */

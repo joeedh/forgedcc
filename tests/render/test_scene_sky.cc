@@ -1,5 +1,5 @@
-/* Shadows from the environment through forgedcc::render (stage 7 of
- * docs/plans/2026-12-17-renderer-pipeline-implementation.md), run by forgedcc_scene_tests:
+/* Shadows from the environment through forgedcc::render (see
+ * docs/renderer/shadows.md), run by forgedcc_scene_tests:
  * - scene_sky: `environmentShadows` darkens the floor beside a box in an accumulated picture, also under an environment
  *   with a picture of its own. A single frame is the same bytes with it and says so, but for the preset "studio", which
  *   sets it without a note. A box left out of shadows darkens nothing. A repeated call writes nothing. */

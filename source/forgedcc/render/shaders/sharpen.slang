@@ -1,4 +1,4 @@
-// The pass `sharpen` (stage 3b of docs/plans/2026-12-17-renderer-pipeline-implementation.md): the display picture,
+// The pass `sharpen` (docs/renderer/readable-data.md): the display picture,
 // each pixel pushed away from the mean of its 4 neighbours by the strength, then kept within the range of those 5
 // taps, so no halo and no new extreme. A flat picture comes back unchanged. On the encoded values, as people see them.
 // With a transparent background (stage 6d) a neighbour counts as much as it is covered, the rest of it taken as this

@@ -1,6 +1,6 @@
 #pragma once
 
-/* Point light shadows on the GPU (test_cubes.cc, stage 4b of docs/plans/2026-12-17-renderer-pipeline-implementation.md),
+/* Point light shadows on the GPU (test_cubes.cc, docs/renderer/shadows.md),
  * run by forgedcc_render_tests. */
 
 #include "forgedcc/render/renderer.h"
