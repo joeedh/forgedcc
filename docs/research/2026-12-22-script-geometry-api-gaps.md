@@ -506,6 +506,9 @@ The first two are the ones the strategy leaves open.
 16. **The pins.** When are forgedcc's gitlinks and `docs/tasklist.md` moved to coredcc `01aa33a` and UberTopo
     `bde3e51`: now, unbuilt, or with the first build of the implementation?
 
+**The owner's answers** (2026-12-22):
+- **#2:** fix it. A document that holds objects of a script's object type saves and loads.
+
 ## 8. What was not checked, and why
 
 - **Nothing was run.** Every behaviour above is read from code. The ones most worth a first experiment: `addBox`
