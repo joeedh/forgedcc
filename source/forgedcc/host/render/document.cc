@@ -28,7 +28,6 @@
 #include "litestl/util/alloc.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -355,16 +354,17 @@ void destroyRenderState(RenderState *state)
 }
 
 namespace {
-std::atomic<int> rendersRunning{0};
+/* Per thread: only a render re-entered from a script on the same thread is nested. */
+thread_local int rendersRunning = 0;
 } // namespace
 
-RenderCall::RenderCall() : nested(rendersRunning.fetch_add(1) > 0)
+RenderCall::RenderCall() : nested(rendersRunning++ > 0)
 {
 }
 
 RenderCall::~RenderCall()
 {
-  rendersRunning.fetch_sub(1);
+  rendersRunning--;
 }
 
 coredcc::Status RenderCall::refusal()

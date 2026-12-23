@@ -474,6 +474,16 @@ void testLight()
   const Status none = look(nullptr);
   printf("without a target: %s\n", none.toString().c_str());
   CHECK(none.code() == StatusCode::FailedPrecondition && strstr(none.message(), "'target'") != nullptr);
+
+  /* A block that isn't an object, the sun's light, is refused: isSceneObject takes objects of any type only. */
+  const CommandDef *def = b.rt.ext<CommandRegistry>().find(renderkit::kLookAtCommand);
+  PropertyBag in = def->newInputs();
+  const Status set = in.set("object", coredcc::detail::pointerTo(b.lib, light2));
+  CDCC_CHECK(in.set("target", PropValue::ofVec3(0.0, 0.0, 0.0)).ok(), "target");
+  const Status notObject = set.ok() ? b.ex.run(b.ctx, *def, std::move(in)).status() : set;
+  printf("turning the sun's light: %s\n", notObject.toString().c_str());
+  CHECK(notObject.code() == StatusCode::FailedPrecondition &&
+        strstr(notObject.message(), "Choose an object to turn") != nullptr);
 }
 
 /* An object's slot is copied with the object (onDuplicate Copy): the copy is drawn with the same material, and
