@@ -2,17 +2,20 @@
 // forgedcc without a window, driven by the program that starts it: JSON-RPC 2.0 over stdin and stdout
 // (docs/plans/2026-12-23-headless-mode.md).
 //
-//   node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--bundles <folder>]
+//   node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]
 //
-// --addon    the native image; by default this checkout's RelWithDebInfo build
-// --log      where to write what forgedcc prints; by default a new file in the system's temporary folder
-// --bundles  where the bundled TypeScript is kept; by default build/headless
+// --addon       the native image; by default this checkout's RelWithDebInfo build
+// --log         where to write what forgedcc prints; by default a new file in the system's temporary folder
+// --time-limit  how long a request may take before forgedcc's process is ended and started again; 120 by default
+// --bundles     where the bundled TypeScript is kept; by default build/headless. A session that adds a bundle removes
+//               those that no session has used for a day
 //
 // It bundles the TypeScript for the addon when no bundle of the same sources and addon is there yet. This process
 // then becomes the front process, and starts the worker. stdout carries only answers: all else goes to stderr.
 import {execFile} from 'node:child_process'
 import {createHash, randomBytes} from 'node:crypto'
-import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync} from 'node:fs'
+import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs'
+import * as nodeModule from 'node:module'
 import {tmpdir} from 'node:os'
 import {join, relative, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -20,7 +23,7 @@ import {parseArgs, promisify} from 'node:util'
 
 import {bundle, generateBindings, installed, root, sources, testsNode} from './bundle-ts.mjs'
 
-const usage = 'usage: node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--bundles <folder>]'
+const usage = 'usage: node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]'
 const fail = (message, code = 1) => {
   console.error(`forgedcc headless: ${message}`)
   process.exit(code)
@@ -29,10 +32,18 @@ const fail = (message, code = 1) => {
 function options() {
   try {
     const text = {type: 'string'}
-    return parseArgs({options: {addon: text, log: text, bundles: text, help: {type: 'boolean'}}}).values
+    const all = {addon: text, log: text, 'time-limit': {...text, default: '120'}, bundles: text, help: {type: 'boolean'}}
+    return parseArgs({options: all}).values
   } catch (e) {
     return fail(`${e.message}\n${usage}`, 2)
   }
+}
+
+function seconds(text) {
+  const n = Number(text)
+  /* Node's timers hold no more milliseconds than 2^31. */
+  if (n > 0 && n <= 2_000_000) return n
+  return fail(`--time-limit takes a number of seconds above 0 and up to 2000000, not '${text}'\n${usage}`, 2)
 }
 
 function findAddon(given) {
@@ -67,6 +78,7 @@ function bundleName(addon) {
 function bundles(addon, folder) {
   const done = join(folder, bundleName(addon))
   if (existsSync(done)) return done
+  removeUnused(folder)
   if (!installed()) fail(`the tools that bundle TypeScript are not installed: run "npm ci" in ${testsNode}`)
   console.error('forgedcc headless: bundling the TypeScript, once for this build')
   const work = `${done}.${process.pid}-${randomBytes(3).toString('hex')}.tmp`
@@ -104,6 +116,46 @@ function moveInto(work, done) {
   }
 }
 
+/* In a bundle's folder: which session uses it, by the id of its front process. A new worker is loaded from there. */
+const markOf = (pid) => `used-by-${pid}`
+
+function markUsed(folder) {
+  const mark = join(folder, markOf(process.pid))
+  writeFileSync(mark, '')
+  process.on('exit', () => rmSync(mark, {force: true}))
+}
+
+/** Whether a process runs. Another may have taken an old one's id: a bundle then only stays longer. */
+function runs(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return e.code !== 'ESRCH'
+  }
+}
+
+/**
+ * Removes the bundles that no running session has marked. One that was marked, or made, in the last day stays: its
+ * session may just be starting, and it may well be used again.
+ */
+function removeUnused(folder) {
+  if (!existsSync(folder)) return
+  const day = 24 * 60 * 60 * 1000
+  for (const name of readdirSync(folder)) {
+    /* Only what bundles() makes: the folder may be one that the user chose. */
+    if (!/^[0-9a-f]{16}(\.[0-9a-f-]+\.tmp)?$/.test(name)) continue
+    const at = join(folder, name)
+    try {
+      if (Date.now() - statSync(at).mtimeMs < day) continue
+      const users = readdirSync(at).map((f) => /^used-by-(\d+)$/.exec(f)?.[1]).filter(Boolean)
+      if (!users.some((pid) => runs(Number(pid)))) rmSync(at, {recursive: true, force: true})
+    } catch (e) {
+      console.error(`forgedcc headless: could not remove the old bundle ${at}: ${e.message}`)
+    }
+  }
+}
+
 /** The commits of this checkout and of the submodules it pins; null where git can't say. */
 async function versions() {
   const git = async (...args) => {
@@ -123,9 +175,12 @@ if (opts.help) {
   console.error(usage)
   process.exit(0)
 }
+const timeLimit = seconds(opts['time-limit'])
+if (!nodeModule.stripTypeScriptTypes) fail(`it needs Node 22.13 or newer, not ${process.version}`)
 const addon = findAddon(opts.addon)
 const folder = bundles(addon, resolve(opts.bundles ?? join(root, 'build/headless')))
+markUsed(folder)
 const started = new Date().toISOString().replace(/[:.]/g, '-')
 const log = resolve(opts.log ?? join(tmpdir(), 'forgedcc-headless', `${started}-${process.pid}.log`))
 const {serve} = await import(pathToFileURL(join(folder, 'front.mjs')).href)
-process.exit(await serve({addon, log, worker: join(folder, 'worker.mjs'), versions: await versions()}))
+process.exit(await serve({addon, log, timeLimit, worker: join(folder, 'worker.mjs'), versions: await versions()}))

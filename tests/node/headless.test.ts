@@ -7,10 +7,13 @@ import {test} from 'node:test'
 
 import {running} from './headless/client.ts'
 import './headless/units.ts'
-import './headless/protocol.ts'
+import './headless/script_units.ts'
 import './headless/processes.ts'
+import './headless/protocol.ts'
 import './headless/documents.ts'
 import './headless/values.ts'
+import './headless/scripts.ts'
+import './headless/restarts.ts'
 
 /* Last: a test that failed may leave its session, which would keep this process from ending. */
 test('every session was ended', async () => {

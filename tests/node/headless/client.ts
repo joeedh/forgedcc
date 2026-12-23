@@ -15,7 +15,7 @@ export interface Response {
   jsonrpc: string
   id: string | number | null
   result?: Any
-  error?: {code: number; message: string; data?: {status: string}}
+  error?: {code: number; message: string; data?: {status: string; [more: string]: unknown}}
 }
 
 export interface ClientOptions {
@@ -114,9 +114,13 @@ export class Client {
     return r.error
   }
 
-  /** The worker's process id, from the log. */
+  /** The process ids of its workers so far, from the log. */
+  workerPids(): number[] {
+    return [...readFileSync(this.log, 'utf8').matchAll(/worker (\d+) started/g)].map((m) => Number(m[1]))
+  }
+  /** The current worker's. */
   workerPid(): number {
-    return Number(/worker (\d+) started/.exec(readFileSync(this.log, 'utf8'))?.[1])
+    return this.workerPids().at(-1) as number
   }
 
   /** Closes stdin, and checks that the session ended well and stdout held only messages. */
@@ -151,6 +155,14 @@ export class DocumentClient extends Client {
   set(path: string, value: Any): Promise<Any> {
     return this.about('path.set', {path, value})
   }
+  /** What a script returns; an error fails the test. */
+  async script(code: string): Promise<Any> {
+    return (await this.about('script.run', {code})).result
+  }
+  /** The error of a script that must fail. */
+  scriptFails(code: string, message: RegExp, status?: string) {
+    return this.refuses('script.run', {code}, message, status)
+  }
   refuses(method: string, params: Any, message: RegExp, status?: string) {
     return this.refused(method, {document: this.document, ...params}, message, status)
   }
@@ -173,21 +185,29 @@ export async function gone(pid: number) {
 }
 
 /**
- * A module that every Node process of a session loads first (NODE_OPTIONS). In the worker, `body` then runs before
- * each request, with the request's line in `text`. It stands for what scripts and native code can do there.
+ * A module that every Node process of a session loads first (NODE_OPTIONS). In the worker, `body` then runs at the
+ * start of each request, with the request's line in `text`, and `arrived` for each message `m` before the worker has
+ * it. They stand for what native code can do there.
  */
-export function inWorker(name: string, body: string): Record<string, string> {
+export function inWorker(name: string, body: string, arrived = ''): Record<string, string> {
   const file = join(out, `${name}.cjs`)
   writeFileSync(
     file,
     `const {writeSync} = require('node:fs')
 if (process.send) {
   let added = false
+  let text = ''
   process.on('newListener', (event) => {
     if (event !== 'message' || added) return
     added = true
-    process.on('message', ({text = ''}) => { ${body} })
+    process.on('message', (m) => { text = m.text ?? ''; ${arrived} })
   })
+  const send = process.send
+  process.send = function (m, ...rest) {
+    const sent = send.call(this, m, ...rest)
+    if (m.type === 'started') { ${body} }
+    return sent
+  }
 }`
   )
   return {NODE_OPTIONS: `--require "${file.replaceAll('\\', '/')}"`}

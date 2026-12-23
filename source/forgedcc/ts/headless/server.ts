@@ -1,14 +1,18 @@
 /** The state of a session in the worker, and the running of one request. */
-import type {OpenDocument} from './document.ts'
-import {Refusal, UnknownMethod} from './errors.ts'
-import type {WorkerOptions} from './messages.ts'
+import {OpenDocument} from './document.ts'
+import {Refusal, Restarted, UnknownMethod} from './errors.ts'
+import type {Checkpoint, FromWorker, WorkerOptions} from './messages.ts'
 import {methods} from './methods/index.ts'
 import {checkParams, type Params} from './methods/method.ts'
 
 export class Server {
   /** Set by `shutdown`: this answer is the last. */
   ended = false
+  /** What the next request about a document has to be told, after a worker that died between two requests. */
+  notice: string | null = null
   private current: OpenDocument | undefined
+  /* Whether the notice was given, or has no use any more, since the last answer. */
+  private noticed = false
 
   constructor(readonly options: WorkerOptions) {}
 
@@ -25,6 +29,12 @@ export class Server {
 
   /** The open document, if @p id is its id. */
   documentNamed(id: string): OpenDocument {
+    /* Before the id is looked at: the document that was made last may be the one that is lost. */
+    if (this.notice !== null) {
+      const {notice} = this
+      this.dropNotice()
+      throw new Restarted(notice)
+    }
     if (!this.current) throw new Refusal('FailedPrecondition', 'no document is open: use document.new or document.open')
     if (this.current.id !== id) {
       throw new Refusal('NotFound', `document '${id}' is not open any more, or never was: info says which one is`)
@@ -41,7 +51,32 @@ export class Server {
   replaceDocument(next: OpenDocument): OpenDocument {
     this.current?.close()
     this.current = next
+    /* It was about the document that is gone now. */
+    this.dropNotice()
     return next
+  }
+
+  /** The document of a worker that died. */
+  restore(document: Checkpoint | null, notice: string | null) {
+    if (document) this.current = OpenDocument.restore(document)
+    this.notice = notice
+  }
+
+  /** What the front process has to know after a request. */
+  takeCheckpoint(): Omit<Extract<FromWorker, {type: 'checkpoint'}>, 'type'> {
+    return this.current?.takeCheckpoint() ?? {document: null}
+  }
+
+  /** Whether the notice was given since the last call, or has no use any more. */
+  takeNoticed(): boolean {
+    const {noticed} = this
+    this.noticed = false
+    return noticed
+  }
+
+  private dropNotice() {
+    this.noticed ||= this.notice !== null
+    this.notice = null
   }
 
   close() {

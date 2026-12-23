@@ -36,6 +36,9 @@ function tagOf(x: object): string | undefined {
   return keys.length === 1 && tags.has(keys[0]) ? keys[0] : undefined
 }
 
+/** Marks a struct that would otherwise be read as a pointer, a path or bytes. */
+export const tagged = (fields: {[name: string]: Json}): Json => (tagOf(fields) ? {struct: fields} : fields)
+
 /* ---- out ---- */
 
 function numberOut(x: number | bigint, def: ValueDef | undefined): Json {
@@ -61,7 +64,7 @@ export function toJson(v: NamedValue, def?: ValueDef): Json {
   /* Without a prototype, so that a field named __proto__ is data. */
   const out: {[name: string]: Json} = Object.create(null)
   for (const [name, field] of Object.entries(v)) out[name] = toJson(field, def?.fields?.find((f) => f.name === name))
-  return tagOf(out) ? {struct: out} : out
+  return tagged(out)
 }
 
 /* ---- in ---- */

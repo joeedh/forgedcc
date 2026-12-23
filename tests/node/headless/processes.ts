@@ -1,11 +1,37 @@
 /** Starting and ending: the launcher, the two processes, stdout and the log. */
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {readdirSync, readFileSync, rmSync} from 'node:fs'
+import {mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {test} from 'node:test'
 
 import {Client, DocumentClient, addon, alive, gone, inWorker, launcher, out} from './client.ts'
+
+test('two sessions that start at once with no bundle both work, leave one, and remove old ones that nobody uses', async () => {
+  /* The folder of all sessions here, so this test comes first and the others find its bundle. */
+  const folder = join(out, 'bundles')
+  rmSync(folder, {recursive: true, force: true})
+  /* No process has the id 2^22 + 1: Windows gives multiples of 4, and Linux stops at 2^22. */
+  const [unused, used, recent, foreign] = ['a'.repeat(16), 'b'.repeat(16), 'c'.repeat(16), 'mine']
+  for (const [name, pid, days] of [[unused, 2 ** 22 + 1, 2], [used, process.pid, 2], [recent, 2 ** 22 + 1, 0], [foreign, 2 ** 22 + 1, 2]] as const) {
+    mkdirSync(join(folder, name), {recursive: true})
+    writeFileSync(join(folder, name, `used-by-${pid}`), '')
+    const then = Date.now() / 1000 - days * 24 * 3600
+    utimesSync(join(folder, name), then, then)
+  }
+  const clients = [1, 2].map(() => new Client())
+  const infos = await Promise.all(clients.map((c) => c.call('info')))
+  assert.deepEqual(infos.map((i) => i.document), [null, null])
+  const kept = () => readdirSync(folder).filter((f) => ![used, recent, foreign].includes(f))
+  const [bundle, ...others] = kept()
+  assert.deepEqual(others, [])
+  const marks = () => readdirSync(join(folder, bundle)).filter((f) => f.startsWith('used-by-'))
+  assert.deepEqual(marks().sort(), clients.map((c) => `used-by-${c.child.pid}`).sort())
+  await Promise.all(clients.map((c) => c.close()))
+  assert.deepEqual(marks(), [])
+  for (const name of [used, recent, foreign]) rmSync(join(folder, name), {recursive: true})
+  assert.deepEqual(readdirSync(folder), [bundle])
+})
 
 test('the launcher says what is wrong on stderr, and nothing on stdout', () => {
   const launch = (...args: string[]) => {
@@ -19,22 +45,17 @@ test('the launcher says what is wrong on stderr, and nothing on stdout', () => {
   const [wrong, usage] = launch('--adon', addon)
   assert.equal(wrong, 2)
   assert.match(usage, /usage: node tools\/headless\.mjs/)
+  for (const limit of ['0', 'soon', '1e9']) {
+    const [status, message] = launch('--addon', addon, '--time-limit', limit)
+    assert.equal(status, 2)
+    assert.match(message, /--time-limit takes a number of seconds above 0/)
+  }
   /* A file that is no addon. */
   const folder = join(out, 'bad-bundles')
   const [bad, bundling] = launch('--addon', launcher, '--bundles', folder)
   assert.equal(bad, 1)
   assert.match(bundling, /could not be bundled/)
   assert.deepEqual(readdirSync(folder), [], 'nothing half made stays')
-})
-
-test('two sessions that start at once with no bundle both work, and leave one bundle', async () => {
-  const folder = join(out, 'new-bundles')
-  rmSync(folder, {recursive: true, force: true})
-  const clients = [1, 2].map(() => new Client({args: ['--bundles', folder]}))
-  const infos = await Promise.all(clients.map((c) => c.call('info')))
-  assert.deepEqual(infos.map((i) => i.document), [null, null])
-  await Promise.all(clients.map((c) => c.close()))
-  assert.equal(readdirSync(folder).length, 1)
 })
 
 test('closing stdin answers what was sent, says that changes are lost, and leaves no process', async () => {
@@ -94,25 +115,14 @@ test('what the worker prints goes to the log, never to stdout, and an unread std
   assert.ok(log.length > 8e6)
 })
 
-test('a worker that dies during a request: it and those behind it get an error, and the session ends', async () => {
-  const c = new DocumentClient({env: inWorker('dies', `if (text.includes('"die"')) process.abort()`)})
-  await c.open()
-  const pid = c.workerPid()
-  const [died, behind] = await Promise.all([c.request('info', {}, 'die'), c.request('info')])
-  assert.equal(died.error?.code, -32001)
-  assert.match(died.error!.message, /process ended during this request \(.+\), and the session with it/)
-  assert.equal(behind.error?.code, -32001)
+test('a worker that cannot start ends the session, with an error for each request', async () => {
+  const file = join(out, 'no_start.cjs')
+  writeFileSync(file, 'if (process.send) process.exit(5)')
+  const c = new Client({env: {NODE_OPTIONS: `--require "${file.replaceAll('\\', '/')}"`}})
+  for (const r of await Promise.all([c.request('info'), c.request('info')])) {
+    assert.equal(r.error?.code, -32001)
+    assert.match(r.error!.message, /can't start: exit code 5\. The session is over/)
+  }
   assert.equal(await c.ended, 1)
-  c.checkClean()
-  assert.match(c.stderr, /process ended .*unsaved changes are lost/)
-  assert.ok(!alive(pid))
-})
-
-test('a worker that dies between requests ends the session', async () => {
-  const c = new DocumentClient({env: inWorker('dies_later', `if (text.includes('"later"')) setTimeout(() => process.exit(9), 50)`)})
-  await c.open()
-  assert.ok((await c.request('info', {}, 'later')).result)
-  assert.equal(await c.ended, 1)
-  assert.match(c.stderr, /exit code 9/)
   c.checkClean()
 })
