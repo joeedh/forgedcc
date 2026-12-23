@@ -37,5 +37,6 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - UX model language, interaction behaviour model and the DCC interaction-standards survey moved to path.ux (`C:/dev/path.ux/documentation/plans` and `documentation/research`, 2026-12-03); see `C:/dev/path.ux/resume.md`.
 
 ## Research
+- [Script geometry: what the API surfaces allow, and where they stop](research/2026-12-22-script-geometry-api-gaps.md): what a script can do with UberTopo complexes today, UberTopo's transactions against coredcc, 32 gaps with evidence, and the owner's decisions.
 - [Boundaries between the repositories](research/2026-12-16-repository-boundaries.md): litestl, coredcc, UberTopo and forgedcc; where procedural systems belong; recommendations.
 - [S4 survey: sculptcore's GPU layer](research/2026-12-01-s4-sculptcore-gpu-survey.md): what exists, with file and line.
