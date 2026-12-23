@@ -84,6 +84,7 @@ describe('render', () => {
     assert.deepEqual(front.cutAreas, [
       {object: a, name: 'A', area: 12, filled: true}, {object: b, name: 'B', area: 4, filled: true},
     ])
+    assert.deepEqual([front.cutAreaCount, front.overlapCount], [2, 1])
     assert.deepEqual(front.overlaps, [{objects: [a, b], names: ['A', 'B'], area: 2}])
 
     /* x = 3.5, from the other side. */

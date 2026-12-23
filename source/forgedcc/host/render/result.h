@@ -94,6 +94,10 @@ struct RenderResult {
   double renderMs = 0.0;
   double writeMs = 0.0;
   double totalMs = 0.0;
+  /** With RenderSettings::cut on: the objects the plane cuts, and the pairs whose cut faces overlap, also those that
+   * cut.most leaves out of cutAreas and overlaps. */
+  int32_t cutAreaCount = 0;
+  int32_t overlapCount = 0;
   /** Cutting the scene (RenderSettings::cut), within totalMs; 0 without it. */
   double cutMs = 0.0;
   /** Compiling those programs, within renderMs; their pipelines are made afterwards, also within it. */

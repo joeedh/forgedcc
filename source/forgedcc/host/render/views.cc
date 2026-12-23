@@ -10,6 +10,8 @@
 #include "coredcc/scene/commands.h"
 
 #include <cmath>
+#include <string_view>
+#include <unordered_set>
 
 namespace forgedcc {
 
@@ -40,6 +42,28 @@ bool listed(const Vector<string> &names, const string &name)
   return false;
 }
 
+/* Names to look up: a headless client that isolates one object hides all the others by name. They must outlive it. */
+class Names {
+public:
+  explicit Names(const Vector<string> &names)
+  {
+    add(names);
+  }
+  void add(const Vector<string> &names)
+  {
+    for (const string &n : names) {
+      set_.insert(std::string_view(n.c_str(), size_t(n.size())));
+    }
+  }
+  bool has(const string &name) const
+  {
+    return set_.contains(std::string_view(name.c_str(), size_t(name.size())));
+  }
+
+private:
+  std::unordered_set<std::string_view> set_;
+};
+
 Status notInScene(const char *field, const string &name)
 {
   return Status::error(StatusCode::NotFound, (string(field) + " names '" + name +
@@ -68,18 +92,24 @@ Status applyVisibility(coredcc::Context &ctx, RenderState &st, const RenderSetti
     texts.append(s.hidden.size() > 0 || s.isolated.size() > 0 ? objectText(ctx, st.extractor.objectOf(o.id))
                                                                 : string());
   }
+  if (s.hidden.size() == 0 && s.isolated.size() == 0) {
+    return Status();
+  }
   /* A warning names such an object, so hiding it is the next thing to try, and nothing is wrong with that. */
-  const Vector<string> missing = s.hidden.size() > 0 || s.isolated.size() > 0 ? unreadable(ctx, st) : Vector<string>();
+  const Vector<string> missing = unreadable(ctx, st);
+  Names known(texts);
+  known.add(missing);
   for (const auto &[names, field] : {std::pair{&s.hidden, "hide"}, std::pair{&s.isolated, "isolate"}}) {
     for (const string &n : *names) {
-      if (!listed(texts, n) && !listed(missing, n)) {
+      if (!known.has(n)) {
         return notInScene(field, n);
       }
     }
   }
+  const Names hidden(s.hidden), isolated(s.isolated);
   for (int i = 0; i < int(st.world.objects.size()); i++) {
     render::RenderObject &o = st.world.objects[i];
-    o.visible = !listed(s.hidden, texts[i]) && (s.isolated.size() == 0 || listed(s.isolated, texts[i]));
+    o.visible = !hidden.has(texts[i]) && (s.isolated.size() == 0 || isolated.has(texts[i]));
   }
   return Status();
 }

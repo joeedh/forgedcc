@@ -74,6 +74,9 @@ void testSettings()
     s.cut.colorFrom = "material";
     CHECK(refused(h, s, "cut.colorFrom is \"material\": it must be \"settings\""));
     s = base;
+    s.cut.most = -1;
+    CHECK(refused(h, s, "cut.most is negative"));
+    s = base;
     s.cut.color[0] = 1.5;
     CHECK(refused(h, s, "cut.color is (1.5, 0.25, 0.1): give red, green and blue from 0 to 1"));
     s = base;
@@ -212,6 +215,46 @@ void testResult()
   const RenderResult data = draw(h, s, "no picture");
   CHECK(data.cutPixels.size() == r.cutPixels.size() &&
         memcmp(data.cutPixels.data(), r.cutPixels.data(), r.cutPixels.size()) == 0);
+}
+
+/* cut.most: the largest areas, the largest first and equal ones in their order; the counts, the picture and the
+ * overlaps' cells are those of the whole cut. */
+void testMost()
+{
+  Host h;
+  /* At y = 0.5: areas 1, 4, 1 and 1.5; overlaps 0.25 of A and B, 0.5 of B and D. */
+  if (!addAll(h, {box("A", {0, 0, 0}, {1, 1, 1}), box("B", {0.75, 0, 0}, {4.75, 1, 1}), box("C", {6, 0, 0}, {7, 1, 1}),
+                  box("D", {4.25, 0, 0}, {5.75, 1, 1})}))
+  {
+    return;
+  }
+  const auto line = [&](const char *area, const char *name) { return std::string(area) + " " + objectNamed(h, name); };
+  RenderSettings s = dataSettings(64, 48);
+  s.view = "front";
+  CHECK(s.cutAt("front", 0.5).ok());
+  const RenderResult all = draw(h, s, "all");
+  CHECK(all.cutAreas().size() == 4 && all.cutAreaCount == 4 && all.overlaps().size() == 2 && all.overlapCount == 2);
+  struct Want {
+    int most;
+    std::vector<std::string> areas;
+  };
+  const std::vector<std::string> sorted = {line("4", "B"), line("1.5", "D"), line("1", "A"), line("1", "C")};
+  const std::vector<std::string> given = {line("1", "A"), line("4", "B"), line("1", "C"), line("1.5", "D")};
+  for (const Want &w : {Want{0, given}, Want{4, given}, Want{9, given}, Want{1, {sorted[0]}},
+                        Want{3, {sorted[0], sorted[1], sorted[2]}}})
+  {
+    s.cut.most = w.most;
+    const RenderResult r = draw(h, s, "most");
+    const auto areas = r.cutAreas(), overlaps = r.overlaps();
+    CHECK(areas.size() == w.areas.size() && r.cutAreaCount == 4 && r.overlapCount == 2);
+    for (int i = 0; i < int(areas.size()) && i < int(w.areas.size()); i++) {
+      CHECK(w.areas[size_t(i)] == areas[i].c_str());
+    }
+    CHECK(int(overlaps.size()) == (w.most == 1 ? 1 : 2));
+    CHECK(w.most != 1 || strncmp(overlaps[0].c_str(), "0.5 ", 4) == 0);
+    CHECK(memcmp(r.displayPixels.data(), all.displayPixels.data(), r.displayPixels.size() * 4) == 0 &&
+          memcmp(r.cutPixels.data(), all.cutPixels.data(), r.cutPixels.size()) == 0);
+  }
 }
 
 /* Each warning, the objects it names, and how many lines there can be. */

@@ -112,6 +112,7 @@ int channel(const RenderResult &r, int x, int y, int c);
 /* The cases (test_cut_view.cc's head says what each does). */
 void testSettings();
 void testResult();
+void testMost();
 void testWarnings();
 void testAgain();
 void testHiddenEdit();

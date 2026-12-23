@@ -234,6 +234,8 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, writeMs);
     BIND_STRUCT_MEMBER(st, totalMs);
     BIND_STRUCT_MEMBER(st, cutMs);
+    BIND_STRUCT_MEMBER(st, cutAreaCount);
+    BIND_STRUCT_MEMBER(st, overlapCount);
     BIND_STRUCT_METHOD(st, ids, MARGS());
     BIND_STRUCT_METHOD(st, passes, MARGS());
     BIND_STRUCT_METHOD(st, warningCount, MARGS());

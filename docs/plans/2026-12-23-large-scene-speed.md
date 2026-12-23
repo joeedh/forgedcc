@@ -1,6 +1,8 @@
 # Large scenes: faster headless requests
 
-- **Status:** draft 1, 2026-12-23. The owner asked for better performance on large scenes. Not pressure-tested yet.
+- **Status:** draft 2, 2026-12-23, all stages written; "Outcome" says where each is. The owner asked for better performance on
+  large scenes. Draft 1 was pressure-tested by a
+  fresh agent; "What the pressure test changed" has the outcome.
 - **Repositories:** coredcc (stage 1), UberTopo (stage 2), forgedcc (stages 3 and 4).
 
 ## What is slow
@@ -37,38 +39,52 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
 - **Cutting itself is fast:** 0.22 s for 4,000 boxes. The first picture of a cut spends 2.2 s in the renderer, uploading
   8,000 meshes.
 
-## Stage 1: coredcc, a save that favors speed
+## Stage 1: coredcc, a save that will be repeated
 
-- `saveLibrary(const Library &, SaveReport *, const SaveOptions &)` with `SaveOptions::fast`, false by default. It makes
-  every `pack` of the save use the `fast` parameter that `pack` already has.
-- The script facade: `saveLibrary(ctx, {fast: true})`.
-- The format doesn't change: a reader doesn't care which mode compressed the data.
-- Equal libraries still give equal bytes, for equal options.
+- `SaveOptions::repeated`, false by default: another save of the library follows soon, as for a copy in memory after each
+  change.
+  - Every `pack` of the save uses lz4's fast mode, which `pack` already has as a parameter.
+  - `BlockWriter::repeated()` tells providers. One may then keep what it wrote, to give it again next time.
+- `saveLibrary(lib, report, options)` in C++, `saveLibrary(ctx, {repeated: true})` in scripts.
+- The format doesn't change: `unpack` ignores the mode. A save without the option gives the bytes it always gave.
+- Equal libraries still give equal bytes for equal options.
 
 ## Stage 2: UberTopo, a complex that didn't change isn't written again
 
-- `ComplexBlock` remembers the stream of its last save, with a stamp. `ComplexProvider::serialize` gives those bytes again
-  while the stamp is the same.
-- **The stamp** holds everything `topo::try_write` reads: the version of each of the nine groups it writes
-  (`AttrGroup::version()`), the geometry store's `version()`, and by value the frame, `regions_dirty`, whether it is
-  frozen, and the seven floors. Versions are unique in the process, so two different states never share one.
-- **Memory:** a program that saves once shouldn't keep a second copy of every complex. The first save keeps only the
-  stamp. The bytes are kept from the second save on that finds the stamp unchanged.
-- The checks before the write (no data, an edit open) stay.
+- In a repeated save, `ComplexProvider::serialize` keeps the complex's stream in its `ComplexBlock`, with a stamp, and
+  gives those bytes again while the stamp is the same. Other saves, undo snapshots and duplicates neither keep nor use
+  them.
+- **The stamp** holds everything `topo::try_write` reads:
+  - for each of the nine groups it writes, `AttrGroup::version()` **and** `schema_version()`;
+  - the geometry store's `version()`;
+  - by value: the frame (its doubles by their bits), `regions_dirty`, whether it is frozen, and the seven floors. Floors
+    change without a version.
+- **Why both versions:** `version()` is the newest of the columns' stamps and the schema's. Undo and redo of a column
+  change put an old schema stamp back, which a newer column stamp hides.
+- **Memory:** the kept stream isn't compressed. `byteSize` counts it.
+- The checks before the write (no data, an edit open) stay in front. Saving stays on the document's thread, since reading
+  a version writes a cache.
 
-## Stage 3: forgedcc, the copies in memory use both
+## Stage 3: forgedcc, the copies in memory are repeated saves
 
-- `document.ts` makes its copies with `fast`. `document.save` writes the file with the usual compression and makes its
-  copy separately, since digests are only compared between copies made the same way.
+- All three places in `document.ts` that make a copy use `repeated`: `keep`, `backToCopy` and `document.save`. If one
+  didn't, equal documents would have different digests, and each failed script would load the document again.
+- `document.save` writes the file from an ordinary save, and takes its digest from the copy. If only the copy fails, the
+  file is still reported as written, and `unsaved` counts it as changed until a copy works.
 - Needs stages 1 and 2 merged and pinned.
 
 ## Stage 4: forgedcc, lists and pictures
 
-- **Summary:** each item's path is resolved once, to a ref; its members are read through the ref.
-- **`hide` and `isolate`:** what is drawn comes from the extracted world, without drawing it.
-- **`cutAreas` and `overlaps`:** the 200 largest by area, with `cutAreaCount` and `overlapCount` beside them.
-- **`docs/headless.md`** says that `FORGEDCC_ADAPTER=hardware` draws later pictures of 4,000 boxes in a third of the time
-  or less, and what the limits are.
+- **`complexes[i]` and `scenes[i]`** come from a list of handles that is made again when the library's epoch has moved.
+  The epoch moves when a block is made, destroyed or changes its state. This also helps clients' own loops and
+  `path.describe`.
+- **`hide` and `isolate`:** a new function `forgedcc::drawnObjects` names what a render would draw from the extracted
+  world, without drawing. `applyVisibility` looks names up in a set.
+- **`cutAreas` and `overlaps`:** `RenderSettings::cut.most`, 0 for all, limits each list to the largest by area, before
+  any text is made. Equal areas keep their order. `cutAreaCount` and `overlapCount` say how many there are. The headless
+  mode asks for 200 and gives both counts.
+- **`docs/headless.md`** says what the limits are, and that `FORGEDCC_ADAPTER=hardware` draws later pictures of 4,000 boxes
+  2 to 6 times faster.
 
 ## What this leaves alone
 
@@ -77,16 +93,59 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
 - **Drawing one object at a time.** Most of a picture's time on WARP is its draws, about 0.12 ms an object. Drawing equal
   meshes together, or keeping many meshes in one buffer, would be a plan of its own.
 - **Making a box** takes about 0.5 to 0.7 ms, and grows linearly.
-- **`complexes[i]` in a client's own loop** still walks the library each time.
+- **Thousands of objects in one place** still make the cut itself slow: every pair overlaps.
 
 ## Expected
 
-- The wait after a change: 4,000 boxes from 2.4 s to about 0.3 s, the grid from 2.0 s to about 0.15 s.
+| The wait after a change | 4,000 boxes | Grid |
+|---|---|---|
+| Now | 2.4 s | 2.0 s |
+| Of another block | about 0.3 s | about 0.15 s |
+| Of the grid itself | | about 0.4 s |
+
+## What the pressure test changed
+
+- **Broke: "two different states never share a stamp".** Unwrap, rename a layout, undo twice and redo twice gave one
+  version for two layout names. The stamp now has `schema_version()` too.
+- **Broke: "members are read through the ref".** A path can't begin with a ref. The list itself is made fast instead.
+- **Broke: keeping bytes from the second save on.** The first change would have gained nothing, and any program that saves
+  twice would have kept a second copy of every complex. The option says it instead.
+- **Broke: one expected time for every change.** The table above separates them.
+- **Found: the limit on overlaps must apply in C++**, before 8 million strings are made, and `applyVisibility` compared
+  every name with every other.
+- **Survived:** the rest of the stamp, refusing to save during an edit, reading either compression mode, comparing digests
+  when every copy is made alike, and knowing what is drawn without drawing it.
 
 ## Tests
 
-- **coredcc:** a fast save loads to an equal library; the default's bytes are what they were; two fast saves are equal.
-- **UberTopo:** for each kind of edit, undo and redo, a save after it equals the bytes of a new copy of the block, which has
-  nothing remembered. A test that changes each part of the stamp alone, and one that the first save keeps no bytes.
+- **coredcc:** a repeated save loads to an equal library; the default's bytes are what they were; two repeated saves are
+  equal; providers see the option only in a repeated save.
+- **UberTopo:** after each step of a list of edits, undo and redo, a repeated save equals an ordinary one. The steps include
+  unwrap, rename and delete of a layout, with two saves before the last redo. An ordinary save keeps nothing.
 - **forgedcc:** `unsaved` is false right after `document.save` and after opening; a failed script goes back; the limits;
   hiding and isolating give the same pictures as before.
+
+## Outcome (2026-12-23)
+
+- **Stage 1:** [coredcc#17](https://github.com/joeedh/coredcc/pull/17), open.
+- **Stage 2:** [UberTopo#6](https://github.com/joeedh/UberTopo/pull/6), a draft that waits for coredcc#17.
+- **Stage 3:** branch `forgedcc/repeated-copies`, which waits for both to be merged and pinned.
+- **Stage 4:** this branch, which needs neither.
+
+Times in milliseconds through the headless mode (WARP, one run each, some a median of 3). "Before" is forgedcc at `178cba1`,
+"after" has all four stages.
+
+| 4,000 boxes | Before | After |
+|---|---|---|
+| The wait after setting one object's location | 2,400 | 250 |
+| The wait after the script that made them | not kept | 930 |
+| `document.summary` of everything | 560 | 110 |
+| A picture with one object isolated | 960 | 590 |
+| A second picture | 680 | 710 |
+| The first picture of a cut | 3,100 | 3,050 |
+
+- **The grid:** the wait after another object's change went from about 2,000 to 200 ms, and to 380 ms after the grid itself was made.
+- **4,000 objects that share one complex:** a wait of 50 ms.
+- **Not faster:** pictures of the whole scene, and the first cut, whose time goes into making 8,000 GPU meshes of their own.
+  Keeping many meshes in one buffer is the next thing to look at, and needs a plan.
+- **`forgedcc::drawnObjects`** returns a `RenderResult` with only its id table, so scripts have no new type to learn.

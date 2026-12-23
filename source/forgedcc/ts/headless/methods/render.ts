@@ -119,10 +119,12 @@ function cutFaces(result: RenderResult, named: Named) {
   /* '6.5 <object>', and '0.25 <object> and <object>'. The texts hold ids, never names. */
   const split = (line: string) => [Number(line.slice(0, line.indexOf(' '))), line.slice(line.indexOf(' ') + 1)] as const
   return {
+    cutAreaCount: result.cutAreaCount,
     cutAreas: Array.from(result.cutAreas(), (line) => {
       const [area, object] = split(line)
       return {...named(object), area, filled: area > 0}
     }),
+    overlapCount: result.overlapCount,
     overlaps: Array.from(result.overlaps(), (line) => {
       const [area, both] = split(line)
       const pair = both.split(' and ').map(named)

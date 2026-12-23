@@ -11,6 +11,9 @@ import {activeScene, toHide} from './objects.ts'
 export const cameraView = 'camera'
 export const views = ['iso', 'front', 'back', 'left', 'right', 'top', 'bottom', cameraView]
 
+/** How many cut objects, and how many overlaps, a cut lists: the largest. */
+const cutLimit = 200
+
 /** The settings of a picture but for its camera. */
 function settingsOf({ctx, file}: OpenDocument, spec: PictureSpec, repeated: boolean): RenderSettings {
   const hidden = toHide(ctx, spec, repeated)
@@ -28,6 +31,7 @@ function settingsOf({ctx, file}: OpenDocument, spec: PictureSpec, repeated: bool
 }
 
 function cutBy(s: RenderSettings, cut: NonNullable<PictureSpec['cut']>) {
+  s.cut.most = cutLimit
   if ('side' in cut) return check(s.cutAt(cut.side, cut.at))
   s.cut.on = true
   for (let i = 0; i < 3; i++) {
