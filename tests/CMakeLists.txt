@@ -28,6 +28,15 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# The headless mode (docs/plans/2026-12-23-headless-mode.md): a client starts tools/headless.mjs and
+# drives it through its pipes. The sessions load the addon, not the suite's own process.
+forgedcc_add_test(NAME forgedcc_headless
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi>
+    --out "${CMAKE_CURRENT_BINARY_DIR}/headless/$<CONFIG>"
+    --suites headless.test.ts)
+set_tests_properties(forgedcc_headless PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
+
 # The document host (C3 step 1): its kits. No GPU.
 add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)
