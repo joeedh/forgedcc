@@ -147,7 +147,8 @@ when it is a picture, but it still lights the objects and is reflected in them.
 - **Back faces marked** are opaque magenta.
 - **With `hdrPath`** the `.hdr` has a black background, and its edge pixels are darker by what isn't covered. A warning
   says so.
-- **Exposure:** the warning for an almost black or white picture looks at the objects alone.
+- **Exposure:** the warning for an almost black or white picture (mean brightness under 2% or over 98%) looks at the
+  objects alone.
 - **Sheets** have alpha too, and their unused places are empty. **`compareRenders`** works as usual between two
   transparent renders. Between a transparent and an opaque one, the background counts as only shaded.
 
