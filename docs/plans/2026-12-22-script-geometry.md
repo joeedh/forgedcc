@@ -1333,3 +1333,33 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
   (`docs/debugging.md`). coredcc `a336552` and UberTopo `1fc7b77`, pushed; coredcc's CI dispatched on the branch
   (D12, run 51337167007), not watched.
 
+### Stage 8 (2026-12-23)
+- **Built as §3.12 says,** with these differences:
+  - coredcc's facades are `beginGroup`, `endGroup`, `rewindGroup` and `groupDepth`; TS has `cdcc.undoGroup`,
+    `cdcc.groupDepth` and `cdcc.closeGroups`. The last is new: it rewinds and closes every open group, which
+    forgedcc's `recover` needs, since an outer group can't be rewound from inside a new `undoGroup`;
+  - a throw in `undoGroup`'s body first cancels an interactive command the body left open, since `rewindGroup` is
+    Busy while one is. If the rewind fails, the throw is a `SuppressedError` (`error` the rewind's, `suppressed` the
+    body's). A body that returns a promise is rewound and refused;
+  - inside a script command's exec, the refusal is the slot gate's: Busy, "beginGroup: not from a script's
+    coredcc::Command.exec". The plan expected the executor's FailedPrecondition, which only a native command's exec
+    gets;
+  - `withInteractive(ctx, id, inputs, body)` takes the command's id and inputs, as `cdcc.beginInteractive` does, not
+    an invocation's text. `recover(ctx)` returns what it found: `{cancelled, groups}`;
+  - coredcc's cases are a suite of their own, `tests/wasm/undo_group.test.ts`, since no existing suite is about the
+    history. `spike_napi` runs it;
+  - hostGate is tested from a script object's `read` during `evaluateScene`, not from `geometryFill`, which only a
+    render calls. The gate treats every model slot alike;
+  - `hostGate` in forgedcc's facades (G20) and the spike facades' `runUndoable` (G1) were built at stage 3.
+- **A bug the plan didn't foresee:** coredcc registers `core.group` at the first `beginGroup`, in the caller's kit
+  scope. Under forgedcc's strict kits a script's first group was refused ("'core.group' is registered outside a
+  kit"). It is now registered in a `CoreKitScope`, as `core.property.set` is; `test_bind_kits` checks it, and coredcc's
+  `docs/debugging.md` has the entry.
+- **The guide** is `docs/scripting-geometry.md`.
+- **CI:** stage 7's coredcc run failed `native-msvc-debug` on MSVC's C4458 in `test_bind_object_save` (a local named
+  `key` hid a member), fixed in coredcc `d27b842`. The stage 8 run, at the same fault, was cancelled, and a new one
+  dispatched at `d27b842` (run 51340090379), not watched.
+- **Run locally:** `spike_napi`, 181 cases in 9 s; `forgedcc_script_geometry`, now with `steps.test.ts`, in 29.5 s;
+  `forgedcc_smoke` in 43.5 s; `test_bind_kits`; `test_bind_object_save` again after the fix. Not run:
+  `node tools/s3.mjs native-clang-release --full`, which wouldn't fit in the hour's test budget; CI runs the rest.
+

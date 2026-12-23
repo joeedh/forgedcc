@@ -34,3 +34,4 @@ export {
   type SetPositionsOptions,
 } from './geometry.ts'
 export {complexOf, objectPath, pickKey, type PickedKey} from './pick.ts'
+export {closeGroups, groupDepth, recover, undoGroup, withInteractive, type Recovered} from './steps.ts'

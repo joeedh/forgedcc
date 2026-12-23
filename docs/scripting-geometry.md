@@ -1,0 +1,129 @@
+# Geometry from scripts
+
+How a TypeScript script in forgedcc makes, reads and edits UberTopo complexes, with undo and saving. The design is
+[the script geometry plan](plans/2026-12-22-script-geometry.md). `tests/node/house.test.ts` is a worked example: a
+two-storey house with openings and a chimney, built, checked across two documents, undone and rendered.
+
+## The libraries
+- **`forgedcc-script`** (`source/forgedcc/ts/`): forgedcc's helpers. It re-exports `ubertopo-dcc`, so a script needs
+  only this import and `coredcc-script`.
+  - `geometry.ts`: making, editing, columns, views.
+  - `pick.ts`: picks as keys.
+  - `steps.ts`: undo steps.
+- **`ubertopo-dcc`** (`extern/UberTopo/source/ubertopo/dcc/ts/`): keys, topology views and their iterators.
+- **`coredcc-script`**: commands, paths, undo (`cdcc.run`, `cdcc.get`, `cdcc.set`, `cdcc.undo`, `cdcc.undoGroup`).
+  coredcc's [script-hosts.md](https://github.com/joeedh/coredcc/blob/master/docs/script-hosts.md) has its rules.
+- **Every edit is an UberTopo command.** The helpers check their inputs, run the command and return its outputs as
+  typed arrays. There is no topology editing in TS itself, by the owner's decision: what no command does goes to
+  C++ ("When no command fits").
+
+## Keys
+- **A key names an element for as long as it lives:** its persistent id as 32 lowercase hex digits. Rows (a view's
+  indices, a pick's `element`) mean something only at one version; keys survive edits, undo and saving.
+- **On the wire an id is 16 bytes**, and a list of ids is a `Uint8Array` of 16 bytes an element. `keysOf(ids)` and
+  `idsOf(keys)` convert; `keyAt(ids, i)` reads one.
+- **Ids come from a seed.** `makeComplex`'s `seed` is the name by default, so a script that builds the same thing
+  again gets the same keys, in this document or another. The operators take a `seed` too (`OperatorOptions`).
+- Every helper that takes elements takes keys (`string[]`) or ids (`Uint8Array`).
+
+## Making a complex
+- **`makeComplex(ctx, mesh, opts)`** makes one from flat arrays (`MeshArrays`):
+  - `positions`, 3 numbers a vertex, relative to `origin`;
+  - `loops`, the vertex indices of every loop back to back, and `loopSizes`, the corners of each;
+  - `faceLoops`, the loops of each face when a face has holes (outer loop first);
+  - `vertIds` and `faceIds`, explicit ids in place of ids from the seed.
+- **`box(ctx, size, opts)`** and **`prism(ctx, {sides, radius, height}, opts)`** make the two shapes UberTopo has.
+  A box's faces come bottom, top, y = 0, y = max, x = 0, x = max.
+- **Options** (`MakeOptions`): `name` ("Complex" by default), `seed`, `origin`, `projectable` (accept faces that are
+  only nearly planar), `weld` (merge vertices at exactly equal positions), `object` (make a scene object; true by
+  default), `returnIds`, `parent`, `select`, `location`.
+- **The result** (`MadeComplex`): `complex` and `object` as Refs, `vertIds` and `faceIds` with `vertKeys()` and
+  `faceKeys()` in input order, and the Builder's `warnings`.
+- One undo step. A refusal throws the command's message, which names the face or the corner.
+
+## Reading
+- **Live members** through paths, for one element at a time:
+  - `complexes["Name"].faces["<key>"].weight`;
+  - `complexes["Name"].verts["<key>"].co`;
+  - `complexes["Name"].verts["<key>"].edgeKeys`.
+
+  `cdcc.get` reads them; `cdcc.set` writes them as one undo step each.
+- **Topology views** for whole meshes. `topology(ctx, name)` gives a `Topology`, a copy of the complex's columns at one
+  version, cached per document until the complex changes.
+  - Iterators: the view's `faces()`, `verts()` and `edges()`; a face's `loops()` (the outer loop first),
+    `coedges()`, `verts()` and `edges()`; a loop's `coedges()` in order, `verts()` and `edges()`; an edge's
+    `coedges()` in radial order and `faces()`; a vertex's `edges()` in disk order and `faces()`. Each handle has
+    `key()`, and a vertex `position()`. Handles hold rows, which mean nothing outside the view: keep keys.
+  - Columns load on first use. A load after the complex changed throws **StaleView**; columns already loaded stay
+    usable. A view of a complex that was deleted or renamed throws **ViewGone**. A column over one value's cap
+    throws **ViewTooLarge**.
+  - The helpers that edit drop the cached view. A script that edits through `cdcc.run` itself gets a stale view,
+    which throws at its next load: never a wrong answer.
+- **Columns:** `listColumns(ctx, name)`, `readColumn(ctx, name, domain, column, {elements, expectVersion})` (the
+  elements given, in order, or the whole column in row order), `uvCoords(ctx, name, layout)`.
+
+## Editing
+- **`setPositions(ctx, name, vertices, positions, {expectVersion})`** moves many vertices at once. Every position is
+  written before any face is checked, so a face's corners move together. A face the move bends throws, naming it,
+  unless the complex was made `projectable`. Rounding bends the faces of a rotation done by positions: to turn a
+  complex, turn its object.
+- **`extrude(ctx, name, faces, offset, {seed, expectVersion})`** moves faces by `offset` and joins them to where they
+  were with side quads. Faces that share edges move as one region and keep their keys and values. The result
+  (`Extruded`) has the moved corners, the corners they came from, the sides and the edges the sides rise from, as
+  parallel id lists. An offset along an axis keeps every side exactly planar.
+- **`cutHole(ctx, name, face, polygon, {seed, expectVersion})`** cuts a hole in a face. The polygon is 3 numbers a
+  corner, exactly in the face's plane, inside its outline and clear of its other holes.
+- **Columns:** `ensureColumn(ctx, name, domain, column, type)` adds one if it is missing, and
+  `setColumn(ctx, name, domain, column, elements, values)` writes the values of the elements given.
+- **`expectVersion`** refuses an edit unless the complex is at that version, such as the version of the view the
+  inputs came from. A refused edit changes nothing, but the version still moves (the rollback writes the columns
+  back), so read it again after catching one.
+- Each helper is one undo step, and each throws a ScriptError naming the element when the command refuses.
+
+## Picks
+- `pickKey(ctx, view, x, y)` gives the key of the vertex, edge or face nearest a pixel, with its domain, the complex's
+  name and the object. It picks and reads the key through a current view with nothing in between; a script that
+  calls `cdcc.pick` itself must do the same, since an edit between the two makes the row name another element.
+- `complexOf(ctx, object)` is the name of the complex an object shows; `objectPath(ctx, object)` its path.
+
+## Undo
+- **Several edits as one step:** `undoGroup(ctx, label, body)`. Every command the body runs is one undo step under
+  `label`, and one redo brings it all back, with the same keys.
+  - A throw in the body undoes what it did, leaves nothing to redo and goes on. A view of a complex the body made is
+    then ViewGone.
+  - Groups nest; only the outermost records. While one is open, undo and redo are refused.
+  - Top-level script code only: inside a command's exec, the command is one step already, and coredcc refuses.
+- **Drags:** `withInteractive(ctx, id, inputs, body)` begins an interactive command (such as
+  `ubertopo.complex.drag` with `{block}`), runs `body`, which writes through `cdcc.writeInteractive`, and commits: one
+  step. A throw cancels the drag, and nothing of it stays.
+- **After a script stopped part way:** `recover(ctx)` cancels an open interactive command, then rewinds and closes
+  any open group. What earlier steps did stays. Test suites call it after each case.
+- **Script commands** (`cdcc.defineCommand`) without a `redo` are redone by running `exec` again, so they may run only
+  RerunSafe commands. A complex's `cdcc.set` runs `ubertopo.complex.set`, which isn't, and neither are the
+  operators. Give such a command a `redo`, even one that does nothing, since the record redoes its sub-commands.
+- forgedcc's own facades (`addBox`, `render`, ...) are refused inside a model slot, such as a script object type's
+  `read` or `renderGeometry.fill`, as coredcc's calls are (Busy, naming the slot).
+
+## Saving and loading
+- **Complexes save with the document**, keys and columns included (`cdcc.saveLibrary`, `cdcc.loadLibrary`).
+- **A script's own object types** (`cdcc.defineObjectType`) save only with `save(key)` and `load(bytes, version)`
+  in their spec. coredcc saves the parent, flags, locks and channels; `save` gives the host's own state as bytes,
+  and `load` makes the object again from them and returns its key. A duplicate is `load(save(key))`. Without the
+  two slots, a save refuses the document, naming the type.
+- **forgedcc's host is strict:** a script defines its types inside `cdcc.defineKit(ctx, {id}, body)`; outside a kit
+  the definition is refused, and leaves nothing behind.
+- **A document loaded before its kit** keeps placeholders for that kit's objects. They name the kit
+  (`cdcc.listPlaceholders`). Once the kit is defined, `cdcc.resolvePlaceholders(ctx)` makes them objects, while the
+  history is empty (`cdcc.clearHistory` first if needed).
+- `tests/node/object_save.test.ts` does all of this.
+
+## When no command fits
+- **First, compose:** most shapes come from making, extruding, cutting and moving. Make the pieces with `makeComplex`
+  and the operators, inside one `undoGroup`.
+- **Then, a candidate operator.** An operator UberTopo lacks is written in UberTopo, not in TS: a plain function over
+  `Editor<C>` in `ops/` (extrude's is `ops/extrude.{h,cc}`), and a command in `dcc/` that checks the inputs and calls
+  it (`dcc/complex_ops.h`). A script then calls it through `cdcc.run`, and forgedcc's TS may wrap it.
+- **Later, C++ plugins.** The strategy plans plugins compiled from source by coredcc with the host's own compiler, so
+  an agent can add a missing operation, or work on a mesh at a low level, without changing UberTopo first (coredcc's
+  [strategy](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-01-dcc-host-integration-strategy.md),
+  "C++ plugins (before the window)"). Not built yet.

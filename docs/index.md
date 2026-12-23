@@ -4,6 +4,7 @@
 - [Building and testing](building.md): prerequisites, presets, the S3 run, the build cache, CI.
 - [Rendering from a script](rendering.md): what `forgedcc::render` can be asked for and what its result says: files, pixels, ids and their colors, positions, the camera, views and sheets, back faces, ambient occlusion, faces, outlines, cavity, sharpening, the presets, and comparing two renders.
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
+- [Geometry from scripts](scripting-geometry.md): making, reading and editing UberTopo complexes from TS: keys, views, the operators, columns, picks, undo groups and drags, saving script object types, and what to do when no command fits.
 
 ## State
 - [Task list](tasklist.md): the plans, their state, and the pins forgedcc builds against.
@@ -31,7 +32,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [C4b: image textures](plans/2026-12-20-c4b-image-textures.md): image files on materials, with box mapping first. Stages 1 to 3 built: reading files, Box and Flat projections drawn, and the guide (rendering.md, "Image textures"). Stage 4: UV sets, the UV Map node, and a model unwrapped by script (rendering.md, "UVs").
 - [Drawing through coredcc's render geometry](plans/2026-12-21-render-geometry-source.md): the extractor asks any block for its triangles, in place of its own reader of complexes. Built.
 - [The active UV set](plans/2026-12-22-active-uv-set.md): an empty UV Map, or Flat with nothing linked, reads each model's active UV set. Built.
-- [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md): reads, topology views and TS iterators, making a complex from arrays, bulk positions, columns, the first operators, and saving script object types, across forgedcc, UberTopo and coredcc. Draft 2, pressure-tested once, approved (2026-12-23); stages 0 to 6 built.
+- [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md): reads, topology views and TS iterators, making a complex from arrays, bulk positions, columns, the first operators, and saving script object types, across forgedcc, UberTopo and coredcc. Draft 2, pressure-tested once, approved (2026-12-23); stages 0 to 8 built.
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.
 - [Tests only in RelWithDebInfo](plans/2026-12-16-tests-only-in-relwithdebinfo.md): the build policy that keeps the build folder small; Debug builds no tests but `test_dcc_guard`.
 
