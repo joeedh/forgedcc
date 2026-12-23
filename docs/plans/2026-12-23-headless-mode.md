@@ -55,7 +55,7 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 - A script that throws gives the message, the line in the script, and what it had printed.
 
 ## Scripts
-**Recommended: yes, scripts are included.** Most of what an agent needs already works only from TypeScript:
+Clients can send scripts (the owner, 2026-12-23). Some of what an agent needs works only from TypeScript today:
 - `make` takes positions and faces as bytes, which nobody can write by hand in JSON. `makeComplex` in a script can;
 - reading a whole mesh needs the topology views.
 
@@ -147,9 +147,13 @@ A new builder agent for each, committed and pushed as it goes.
 - Results become MCP content: text, and images for `render`. A refused command becomes a result marked `isError`, so that the
   model sees it.
 
+## Decisions
+- **Clients can run scripts** (the owner, 2026-12-23).
+- **Clients will also be able to invoke C++ plugins** once that system exists (the owner, the same day; strategy §10, "C++
+  plugins"). Nothing is built for it now. The table of methods and the catalog must leave room for it.
+
 ## For the owner to decide
-1. The plan.
-2. Scripts: included as recommended, or commands only at first?
+- The plan, once it is pressure-tested.
 
 ## Pressure test
 Not done yet.
