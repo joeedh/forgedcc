@@ -291,6 +291,13 @@ What `changes` says:
   `<name>-changes.png`.
 - Neither picture is given when no pixel differs.
 
+**Commands that check geometry** answer without a picture. `catalog` with `command` describes each in full.
+- `ubertopo.complex.validate` lists the faults of a complex, such as faces that cross, each with the key of the face. Edits check only what
+  they touch, so run it after building or editing.
+- `ubertopo.complex.contentHash` gives a text that changes when anything stored in the complex does. It isn't a test for equal shapes.
+- `ubertopo.complex.thickness`, `thicknessAt` and `clearance` measure walls and gaps. An output that has no value is null: a
+  solid block has no wall, so its `min` is null and `wallCount` is 0. In a script the output is missing instead.
+
 **Which ids can be compared:**
 - The 4 renders used last are kept. An older one gives `NotFound`.
 - They are lost when another document is opened, when forgedcc's process was started again, and when a failed script made the document

@@ -131,4 +131,32 @@ describe('values', () => {
     await c.run('ubertopo.complex.extrude', {block: made.complex, keys: [face], offset: [0, 0, -1]})
     assert.equal(await c.get('complexes["Moved"].faces.length'), 10)
   })
+
+  test('feedback on a complex: no wall is null, faults name both faces, and a hash tells a change', async () => {
+    const {object, complex, faceIds} = await c.run('ubertopo.complex.box', {name: 'Block', size: [4, 3, 3], location: [20, 0, 0]})
+    await c.run('ubertopo.complex.setOccupancyAt', {object, point: [22, 1.5, 1.5], value: 'SOLID'})
+    const thick = await c.run('ubertopo.complex.thickness', {object, targetSamples: 2000})
+    assert.deepEqual([thick.min, thick.max, thick.wallCount], [null, null, 0])
+    assert.ok(thick.ballDiameter > 2.8 && thick.ballDiameter <= 3)
+
+    const hash = async () => (await c.run('ubertopo.complex.contentHash', {block: complex})).hash
+    const before = await hash()
+    assert.match(before, /^[0-9a-f]{32}$/)
+    assert.deepEqual(await c.run('ubertopo.complex.validate', {block: complex}), {valid: true, issueCount: 0, issues: []})
+    await c.run('ubertopo.complex.extrude', {block: complex, keys: [faceIds.hex.slice(0, 32)], offset: [0, 0, -1]})
+    assert.notEqual(await hash(), before)
+    await c.about('undo')
+    assert.equal(await hash(), before)
+
+    /* Two squares that cross. */
+    await c.script(`forgedcc.makeComplex(ctx, {
+      positions: [0, 0, 0,  2, 0, 0,  2, 2, 0,  0, 2, 0,  1, 0.5, -1,  1, 1.5, -1,  1, 1.5, 1,  1, 0.5, 1],
+      loops: [0, 1, 2, 3,  4, 5, 6, 7],
+      loopSizes: [4, 4],
+    }, {name: 'Crossed'})`)
+    const {valid, issues} = await c.run('ubertopo.complex.validate', {block: {path: 'complexes["Crossed"]'}})
+    assert.equal(valid, false)
+    assert.deepEqual([issues[0].code, issues[0].domain], ['FaceIntersection', 'faces'])
+    assert.ok(issues[0].key !== issues[0].face && issues[0].face.length === 32)
+  })
 })
