@@ -15,13 +15,17 @@ set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 
 
 # The script geometry suites (docs/plans/2026-12-22-script-geometry.md): views, making and editing
 # complexes from TS. A run of their own, so forgedcc_smoke stays within its limit.
-set(FORGEDCC_GEOMETRY_SUITES topology.test.ts geometry.test.ts)
+set(FORGEDCC_GEOMETRY_SUITES topology.test.ts geometry.test.ts house.test.ts)
 list(JOIN FORGEDCC_GEOMETRY_SUITES "," _suites)
 forgedcc_add_test(NAME forgedcc_script_geometry
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
     --addon $<TARGET_FILE:forgedcc_napi>
     --out "${CMAKE_CURRENT_BINARY_DIR}/script_geometry/$<CONFIG>"
     --suites "${_suites}")
+if(FORGEDCC_GPU)
+  # house.test.ts renders the house it builds (stage 6)
+  set_tests_properties(forgedcc_script_geometry PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
+endif()
 set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # The document host (C3 step 1): its kits. No GPU.

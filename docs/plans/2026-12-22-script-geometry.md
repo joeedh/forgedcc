@@ -1250,3 +1250,52 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
   (`test_dcc_columns`).
 - **Run locally:** `test_dcc_columns`, `test_edit_attr_bulk`, `test_edit_columns`, `test_dcc_positions` and
   `forgedcc_script_geometry` (with the two column cases), all passing.
+
+### Stage 6 (2026-12-23)
+- **Built as §3.7 says,** with these differences:
+  - the run part is `U:ops/primitives.{h,cc}`, `U:ops/extrude.{h,cc}` (`ops::extrude`, not `extrude_faces`),
+    `U:ops/hole.{h,cc}` (`ops::cut_hole`), `U:ops/issue.h` (`OpIssue`: a code and the element it names by id) and
+    `U:ops/op_support.h` (the OnCommit scope, the values a re-made element keeps, a refusal named by id);
+  - **D6's seed:** the formula `derive(GeneratorEmit, "ubertopo.complex.extrude", seed, H)` can't give the collision
+    the tests ask for, because `H` keeps two different regions apart whatever the seed. So an explicit seed replaces
+    `H`, and the default (empty) seed uses it: `extrude_root(seed, faces)`. One explicit seed on two touching faces,
+    one after the other, is refused as DuplicateId naming the second face; the default never collides;
+  - extrude also returns `vertSourceIds` (the corner each copy came from, which stays) and `sideEdgeIds` (the edge
+    each side rises from), parallel to `vertIds` and `sideIds`, so a script can find a side by where it is;
+  - extrude refuses, before any change: no faces; an offset that is zero or isn't finite; a face given twice, dead,
+    surfaced, virtual or an aperture; a curved edge; an edge that two coedges of the region and a face outside it
+    share; and an edge of the outline whose cross product with the offset is exactly zero ("the offset is parallel
+    to the edge"), named by key;
+  - a face with holes moves with them, and the hole's edges count as the outline, so sides rise from them too. Not
+    tested yet;
+  - cutHole refuses fewer than 3 corners and a polygon of no area itself; a polygon off the face's plane, crossing
+    its outline or inside another hole is refused by the commit's validation, as `Invalid (LoopIntersection) at
+    face <key>`;
+  - `box` and `prism` share `make`'s inputs but the arrays and ids (`kShapeInputs`), and refuse in their own names
+    ("ubertopo.complex.box: …"). `prism`'s sides are 3 to 1,398,101, what one positions Bytes holds.
+- **The commands nest the operator's transaction** inside the session's: the editor's savepoints nest, so the
+  operator's own `begin` and `commit` are inner ones, and the validation runs once, at the session's commit. A
+  refusal names the operator's issue when it has one, and otherwise what `edit_status_at` finds in the report.
+- **Claim 58 holds:** `make_face` takes a face's id again in the transaction that killed it; the moved top keeps its
+  key and its `weight` (`test_ops_extrude`).
+- **Global validation is quadratic in a face's corners:** a prism of 10,000 sides validates at Global in 32 s (its two
+  caps; 0.5 s for 1,000 sides), and builds in 60 ms. `test_ops_primitives` checks the big prism at the
+  Combinatorial level and the 1,000-sided one at Global. An edit of such a cap validates the cap at its commit; not
+  measured.
+- **Two test mistakes worth knowing** (UberTopo `docs/debugging.md`): ids read from Bytes into `PersistentId{hi, lo}`
+  have their halves swapped, because `Hash128` declares `lo` first; and coredcc refuses a NaN Vec3 at `set`, so the
+  command's own finite check is reached only by infinity.
+- **forgedcc's TS:** `box(ctx, size, opts)`, `prism(ctx, {sides, radius, height}, opts)` (makeComplex's options and
+  result), `extrude(ctx, name, faces, offset, {seed, expectVersion})` (an `Extruded` with the four id lists and the
+  version) and `cutHole(ctx, name, faceKey, polygon, {seed, expectVersion})`. `house.test.ts` builds a two-storey
+  house with six openings and a chimney, checks its keys across two documents, a refused crossing hole and undo, and
+  renders it before and after the openings when the GPU is on (`forgedcc_script_geometry` now gets the shaders).
+- **A refused edit moves the version:** the complex's version stamps column writes, and the rollback writes the
+  columns back, so after a refusal nothing has changed but the version has (5926 to 9140 for one refused hole). The
+  journal adopts it, so undo is unaffected. A script that catches a refusal reads the version again before its next
+  `expectVersion`; `OperatorOptions.expectVersion` says so.
+- **Run locally:** `test_ops_primitives` (0.6 s), `test_ops_extrude`, `test_ops_hole`, `test_dcc_ops`, and again
+  `test_dcc_make`, `test_dcc_commands`, `test_dcc_positions`, `test_dcc_columns` and `test_dcc_occupancy` (the shared
+  headers changed), all passing; `forgedcc_script_geometry`, 22 cases passing in 18 s, 7 of them the house's render
+  on WARP. UberTopo `10dd070`, pushed with `[ci full]`.
+

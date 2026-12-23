@@ -118,19 +118,17 @@ export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeOptions = 
     faceLoops: mesh.faceLoops === undefined ? undefined : bytes('makeComplex', 'faceLoops', mesh.faceLoops, Uint32Array),
     vertIds: mesh.vertIds,
     faceIds: mesh.faceIds,
-    name: opts.name,
-    seed: opts.seed,
-    origin: opts.origin,
-    projectable: opts.projectable,
-    weld: opts.weld,
-    object: opts.object,
-    returnIds: opts.returnIds,
-    parent: opts.parent,
-    select: opts.select,
-    location: opts.location,
+    ...makeInputs(opts),
   }
-  for (const k of Object.keys(inputs)) if (inputs[k] === undefined) delete inputs[k]
-  const out = cdcc.run(ctx, 'ubertopo.complex.make', inputs)
+  return madeFrom(run(ctx, 'ubertopo.complex.make', inputs))
+}
+
+/** A command's outputs (cdcc.run leaves out the inputs that are undefined). */
+function run(ctx: Context, command: string, inputs: Record<string, cdcc.Writable | undefined>): Record<string, cdcc.Value> {
+  return cdcc.run(ctx, command, inputs)
+}
+
+function madeFrom(out: Record<string, cdcc.Value>): MadeComplex {
   const vertIds = out.vertIds instanceof Uint8Array ? out.vertIds : undefined
   const faceIds = out.faceIds instanceof Uint8Array ? out.faceIds : undefined
   return {
@@ -142,6 +140,50 @@ export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeOptions = 
     faceKeys: () => (faceIds ? keysOf(faceIds) : []),
     warnings: Array.isArray(out.warnings) ? out.warnings.map(String) : [],
   }
+}
+
+/** makeComplex's options as the inputs of make, box and prism. */
+function makeInputs(opts: MakeOptions): Record<string, cdcc.Writable | undefined> {
+  return {
+    name: opts.name,
+    seed: opts.seed,
+    origin: opts.origin,
+    projectable: opts.projectable,
+    weld: opts.weld,
+    object: opts.object,
+    returnIds: opts.returnIds,
+    parent: opts.parent,
+    select: opts.select,
+    location: opts.location,
+  }
+}
+
+/**
+ * A box from the origin to the origin + `size`, with `ubertopo.complex.box`: makeComplex with six quads, so the same
+ * options, ids and undo step. Corner i is at x = i & 1, y = i >> 1 & 1, z = i >> 2 & 1 of the size; its name is
+ * "Box" by default.
+ */
+export function box(ctx: Context, size: Vec3, opts: MakeOptions = {}): MadeComplex {
+  return madeFrom(run(ctx, 'ubertopo.complex.box', {size, ...makeInputs(opts)}))
+}
+
+export interface PrismShape {
+  /** 3 or more; a cylinder for many. */
+  sides: number
+  /** Of the circle the corners are on; 1 by default. */
+  radius?: number
+  /** 1 by default. */
+  height?: number
+}
+
+/**
+ * An upright prism around the origin's z axis, from the origin up to `height`, with `ubertopo.complex.prism`:
+ * makeComplex with its sides, a bottom and a top, every face exactly planar. Its name is "Prism" by default.
+ */
+export function prism(ctx: Context, shape: PrismShape, opts: MakeOptions = {}): MadeComplex {
+  return madeFrom(
+    run(ctx, 'ubertopo.complex.prism', {sides: shape.sides, radius: shape.radius, height: shape.height, ...makeInputs(opts)})
+  )
 }
 
 /** The block `complexes["<name>"]`, or a throw naming @p who. */
@@ -191,10 +233,97 @@ export function setPositions(
     expectVersion: opts.expectVersion,
   }
   elementInputs(inputs, vertices)
-  for (const k of Object.keys(inputs)) if (inputs[k] === undefined) delete inputs[k]
-  const out = cdcc.run(ctx, 'ubertopo.complex.setPositions', inputs)
+  const out = run(ctx, 'ubertopo.complex.setPositions', inputs)
   dropView(ctx, name)
   return Number(out.version)
+}
+
+/* ---- operators (§3.7) ---- */
+
+export interface OperatorOptions {
+  /** What new ids derive from, with the inputs; "" by default. One seed on two touching regions, one after the
+   * other, collides, and is refused as DuplicateId. */
+  seed?: string
+  /** Refuse unless the complex is at this version. A refused edit changes nothing but still moves the version (its
+   * rollback writes the columns back), so read it again after catching one. */
+  expectVersion?: number
+}
+
+/** What extrude made. Ids are 16 bytes an element; each list is parallel to the one it names. */
+export interface Extruded {
+  version: number
+  /** The moved corners, in the order of vertSourceIds. */
+  vertIds: Uint8Array
+  /** The corners they were copied from, which stay with the faces around. */
+  vertSourceIds: Uint8Array
+  /** The side quads, in the order of sideEdgeIds. */
+  sideIds: Uint8Array
+  /** The edges the sides rise from. */
+  sideEdgeIds: Uint8Array
+  vertKeys(): string[]
+  sideKeys(): string[]
+}
+
+/**
+ * Moves faces of the complex `complexes["<name>"]` by `offset` with `ubertopo.complex.extrude`, joining them to where
+ * they were with side quads. Faces that share edges move as one region; the moved faces keep their keys and values.
+ * An offset along an axis keeps every side exactly planar. One undo step; drops the cached view.
+ *
+ * Refused, naming the element: an offset parallel to an edge of the region's outline (a side of no area), a face
+ * that the move bends (unless the complex is `projectable`), a seed that collides.
+ */
+export function extrude(
+  ctx: Context,
+  name: string,
+  faces: readonly string[] | Uint8Array,
+  offset: Vec3,
+  opts: OperatorOptions = {}
+): Extruded {
+  const inputs: Record<string, cdcc.Writable | undefined> = {
+    block: complexRef(ctx, 'extrude', name),
+    offset,
+    seed: opts.seed,
+    expectVersion: opts.expectVersion,
+  }
+  elementInputs(inputs, faces)
+  const out = run(ctx, 'ubertopo.complex.extrude', inputs)
+  dropView(ctx, name)
+  const ids = (k: string) => (out[k] instanceof Uint8Array ? (out[k] as Uint8Array) : new Uint8Array(0))
+  const made: Extruded = {
+    version: Number(out.version),
+    vertIds: ids('vertIds'),
+    vertSourceIds: ids('vertSourceIds'),
+    sideIds: ids('sideIds'),
+    sideEdgeIds: ids('sideEdgeIds'),
+    vertKeys: () => keysOf(made.vertIds),
+    sideKeys: () => keysOf(made.sideIds),
+  }
+  return made
+}
+
+/**
+ * Cuts a hole in the face `face` (a key) of the complex `complexes["<name>"]` with `ubertopo.complex.cutHole`.
+ * `polygon` is 3 numbers a corner, relative to the origin as `co`, exactly in the face's plane, inside its outline and
+ * clear of its other holes: on a face along an axis, give that coordinate exactly. One undo step; drops the cached
+ * view. Returns the corners' ids and the complex's version.
+ */
+export function cutHole(
+  ctx: Context,
+  name: string,
+  face: string,
+  polygon: Float64Array | Numbers,
+  opts: OperatorOptions = {}
+): {version: number; vertIds: Uint8Array; vertKeys(): string[]} {
+  const out = run(ctx, 'ubertopo.complex.cutHole', {
+    block: complexRef(ctx, 'cutHole', name),
+    key: face,
+    polygon: bytes('cutHole', 'polygon', polygon, Float64Array),
+    seed: opts.seed,
+    expectVersion: opts.expectVersion,
+  })
+  dropView(ctx, name)
+  const vertIds = out.vertIds instanceof Uint8Array ? out.vertIds : new Uint8Array(0)
+  return {version: Number(out.version), vertIds, vertKeys: () => keysOf(vertIds)}
 }
 
 /* ---- columns (§3.6) ---- */

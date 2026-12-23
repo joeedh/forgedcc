@@ -5,10 +5,14 @@
  */
 export * from 'ubertopo-dcc'
 export {
+  box,
+  cutHole,
   dropView,
   ensureColumn,
+  extrude,
   listColumns,
   makeComplex,
+  prism,
   readColumn,
   setColumn,
   setPositions,
@@ -18,9 +22,12 @@ export {
   type ColumnInfo,
   type ColumnType,
   type ColumnValues,
+  type Extruded,
   type MadeComplex,
   type MakeOptions,
   type MeshArrays,
+  type OperatorOptions,
+  type PrismShape,
   type ReadColumnOptions,
   type ReadDomain,
   type SetColumnOptions,
