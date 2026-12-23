@@ -1,7 +1,7 @@
 # Headless mode with a remote protocol
 
 State: draft 2 was pressure-tested, and **the owner approved it on 2026-12-23**. Stage 1 is being built.
-Draft 3, the same day, adds cutting, hiding and comparing to stage 3. That part waits for its own check and the owner's approval.
+Draft 3, the same day, adds cutting, hiding and comparing to stage 3. That part was checked by another agent and waits for the owner's approval.
 The owner's request, 2026-12-23: "we will start with a simple headless mode with a remote protocol to drive it (this will
 eventually become an mcp server)". Strategy §10. The owner also asked to look at Blender's MCP server for ideas.
 
@@ -70,24 +70,38 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 
 ## Looking inside a model, and at what an edit did
 All of it is parameters of `render`, over what `docs/rendering.md` describes ("Cutting", "Hiding", "Comparing two renders").
+Without other parameters a render is the view `iso` with the preset `inspect`. `size` is at most 2048.
 - **`cut`**: `{"side": "front", "at": 1.5}` (`cutAt`), or `{"point": [...], "normal": [...]}` for any other plane. The document
   doesn't change.
-  - The result has `cutAreas`, a list of `{"object", "area"}`, and `overlaps`, a list of `{"objects", "area"}`.
-- **`hide`** and **`isolate`**: lists of objects, each a `{"ref"}` or a `{"path"}`. The server turns a path into a ref first, since the
-  renderer refuses paths. With `isolate`, the picture is framed on those objects.
-- **`compareWith`**: the `id` of an earlier render. The server draws the same picture again, with that render's camera, size,
-  preset, cut and hidden objects, and compares the two (`compareRenders`).
-  - The result has `changes`: `same`, `changedPixels`, their bounds, `shadedPixels`, and the objects and faces at the changed pixels.
-  - The picture returned is the comparison's own: grey, with changes in orange and pixels that only changed color in blue.
-  - Only `path` can be given with it. Other parameters are refused, because two different pictures can't be compared.
-  - An object that was hidden and has since been deleted is dropped from the list. The renderer would refuse it.
-  - **It sees only what is in the picture.** An edit to a part that is cut away, hidden, behind something or outside the old frame
-    gives `same`. The result says so in a sentence whenever `same` is true.
-- **Which renders are kept:** the last 4 of one view. They take about 16 MB each at 768 pixels. A sheet of several views has no `id`, because
-  `compareRenders` refuses sheets.
-  - They are lost when the worker restarts, and when another document is opened. An `id` that isn't kept gives `NotFound`, with the ids that are.
-  - Ids are never used twice in a session.
+  - The result has `cutAreas`, a list of `{"object", "area", "filled"}`, and `overlaps`, a list of `{"objects", "area"}`.
+- **`hide`** and **`isolate`**: lists of objects, each a `{"ref"}` or a `{"path"}`. The server turns both into the text the renderer
+  expects.
+  - Children aren't included. Lights and empty groups in `hide` are ignored, since nothing is drawn for them.
+  - An empty `isolate` is refused: to the renderer it would mean "draw everything".
+- **`compareWith`**: the `id` of an earlier render. The server draws the same picture again and compares the two
+  (`compareRenders`). Only `path` can be given with it, because two different pictures can't be compared.
+  - Repeated from the earlier render: its exact camera (`useCameraOf`, with `view` cleared), size, preset, cut, hidden objects, and
+    the ambient occlusion radius it used, which otherwise follows the scene's size.
+  - `isolate` is repeated by hiding every other object. So nothing else appears when an isolated object has been deleted.
+  - An object that no longer exists is left out for that call only. Undo can bring it back.
+  - If another scene is active than at the earlier render, it is refused.
+- **What a comparison returns:**
+  - `changes`: `same`, `changedPixels`, `shadedPixels` (only the color changed), `documentChanged`, the objects at the changed pixels, and
+    their faces: how many, and the first 100.
+  - `documentChanged` says whether the checkpoint's bytes differ from those at the earlier render. **So `same` with `documentChanged` means
+    that something changed that this picture doesn't show:** it is cut away, hidden, behind something, outside the frame, or
+    smaller than about a pixel. A change of the selection counts too.
+  - The new picture, and a second one with the changes marked: orange where the shape changed, blue where only the color did.
+    Neither is sent when no pixel differs.
+  - `cutAreas` and `overlaps` as for any cut, and an `id` of its own.
+- **Which renders are kept:** the 4 used last, comparisons included. Each takes 16 MB at 768 pixels and 117 MB at 2048. A sheet of
+  several views has no `id`, because `compareRenders` refuses sheets.
+  - They are lost when the worker restarts, and when another document is opened. An `id` that isn't kept gives `NotFound`.
+  - Ids are never used twice in a session. Settings and results are disposed of when dropped.
 - **Scripts can't render.** `forgedcc-script` and coredcc's library export nothing for it. A client renders between scripts.
+- **A bug in the renderer has to be fixed first.** Objects that share one complex, such as linked duplicates, can't be cut together:
+  "two meshes have the id 9223372036854775809". The next cut at that place then gives area 0 without a warning.
+  `SceneCut::apply` (`host/render/cut.cc`) lends the cut mesh once for each object, and should lend it once.
 
 ## Scripts
 Some of what an agent needs works only from TypeScript today: making a complex from arrays (`make` takes them as bytes), and
@@ -181,10 +195,10 @@ it runs in CI. Target: under 60 s there.
 - Every method, and every kind of value, in both directions.
 - Refusals: a misspelled command, a wrong type, invalid JSON, an unknown method, an old document id, unsaved changes.
 - Each failing scenario of the pressure test below.
-- A cut through two overlapping boxes: the areas and the overlap are the exact ones. Hidden and isolated objects are missing from the
-  picture, or alone in it.
-- Comparing: nothing changed; an edit that is seen; one that is cut away; an undo; a hidden object deleted since; an `id` that is too old,
-  from before a restart, and of a sheet.
+- A cut through two overlapping boxes, and through two linked duplicates: the areas and the overlap are the exact ones. Hidden and
+  isolated objects are missing from the picture, or alone in it.
+- Comparing: nothing changed; an edit that is seen; one that is cut away; a material; an undo; another active scene; a hidden and
+  an isolated object deleted since, and brought back by undo; an `id` that is too old, from before a restart, and of a sheet.
 - An abort, during a request and between two, and a script that never ends: the document comes back, on the right scene.
 - stdout holds nothing but valid messages, also when a script and native code print a lot and nobody reads stderr.
 - Closing stdin answers what was sent, then ends both processes.
@@ -194,7 +208,8 @@ A new builder agent for each, committed and pushed as it goes.
 1. The two processes, starting and ending, the log, `info`, documents, `catalog`, `command.run`, paths, undo; values and errors;
    the ctest.
 2. Checkpoints, restarts and time limits, then `script.run`.
-3. `render` with cutting, hiding and comparing, `document.summary`, the guide. Then the PR.
+3. The fix for cutting objects that share a complex, with a test in `tests/render/cut_view/`. It needs a native build.
+   Then `render` with cutting, hiding and comparing, `document.summary`, the guide, and the PR.
 
 ## Pressure test
 By a fresh agent on 2026-12-23, on draft 1, with a throwaway front and worker process and a hostile client. The findings marked †
@@ -225,6 +240,26 @@ were run again, or checked in the specification, for draft 2.
 - **After an ordinary script error the saved bytes are the same as before it** †: tried with edits, a deletion, a move and a refused
   edit, each followed by a throw. So the undo history is normally kept.
 
+### Draft 3: cutting, hiding and comparing
+By another fresh agent on 2026-12-23, on the built addon with the software adapter. † as above.
+
+- **Survived:** both forms of `cut`, planes that miss the scene, scaled and mirrored objects, sheets counted once, both lists together, chains of
+  comparisons, undo in between, 16 MB a render at 768 pixels, and an edited scene camera.
+
+| Claim | What was found | Change |
+|---|---|---|
+| Cutting works for any objects | Not for those that share a complex † | Fixed first, in stage 3 |
+| Deleted objects can be dropped from the lists | The last isolated one gone meant "draw everything"; a hidden one brought back by undo counted as a change | Hide the others instead; drop for one call only |
+| A sentence explains `same` | A new material is `same` too, with 115,729 recolored pixels | `documentChanged` and `shadedPixels` |
+| The comparison's picture is enough | Changed parts are flat orange, so the new shape can't be seen | Both pictures |
+| Keeping 4 renders is cheap | 470 MB each at 4096 pixels | At most 2048 |
+| The same settings are repeated | A comparison across two scenes reported every object | Refused |
+| Results are small | 3,600 changed faces are 0.4 MB of JSON | The first 100, and a count |
+
+- **Left as it is:** where faces of two objects lie in one plane, an unrelated edit can flip which one shows, and the other object is
+  then reported too.
+
 ### Not tested
+- Comparing on the hardware adapter, and comparing after a checkpoint is loaded.
 - An abort caused by the kernel itself: no request was found that causes one. `process.abort()` stood in for it.
 - Ctrl+C, times on CI, and a checkpoint that can't be loaded again.
