@@ -127,10 +127,11 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
 
 ## Outcome (2026-12-23)
 
-- **Stage 1:** [coredcc#17](https://github.com/joeedh/coredcc/pull/17), open.
-- **Stage 2:** [UberTopo#6](https://github.com/joeedh/UberTopo/pull/6), a draft that waits for coredcc#17.
-- **Stage 3:** branch `forgedcc/repeated-copies`, which waits for both to be merged and pinned.
-- **Stage 4:** this branch, which needs neither.
+- **Stage 1:** merged, [coredcc#17](https://github.com/joeedh/coredcc/pull/17). Its review added an audit: in tests and Debug builds a
+  repeated save also writes each payload the ordinary way, and fails if the two differ.
+- **Stage 2:** merged, [UberTopo#6](https://github.com/joeedh/UberTopo/pull/6).
+- **Stage 3:** built on branch `forgedcc/repeated-copies`, with both pinned.
+- **Stage 4:** merged, [forgedcc#69](https://github.com/joeedh/forgedcc/pull/69).
 
 Times in milliseconds through the headless mode (WARP, one run each, some a median of 3). "Before" is forgedcc at `178cba1`,
 "after" has all four stages.
