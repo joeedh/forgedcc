@@ -1,19 +1,22 @@
 # UberTopo geometry editable by script: the implementation plan
 
-Draft 1, 2026-12-22. Not yet pressure-tested. Written from reading code only: nothing was built or run for it.
+**Draft 2, pressure-tested once** (2026-12-22). Written from reading code only: nothing was built or run for it. §8
+records the pressure test of draft 1 and what changed.
 
 - **Inputs:**
   - the report [`docs/research/2026-12-22-script-geometry-api-gaps.md`](../research/2026-12-22-script-geometry-api-gaps.md)
     ("the report"), its gaps G1 to G32, the owner's answers in §7, and §9 to §11;
   - the strategy, coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`: §7 (UberTopo needs no bindings of
-    its own so far, and may get a TS binding API if one becomes necessary), §8 "Geometry from script objects", and
-    §10 "C++ plugins (before the window)";
+    its own so far, and may get a TS binding API if one becomes necessary), §8 "Geometry from script objects", §10
+    "C++ plugins (before the window)", and §14's record that this task crosses forgedcc, UberTopo and coredcc as one
+    piece of work (coredcc `fc4d1f0`);
   - the deleted coredcc plan (`eb3656f`), for its owner answers and its pressure test (§10 there).
 - **Checkouts read:** UberTopo `bde3e51` (branch `forgedcc/script-geometry`), coredcc `9ce40e5` (branch
   `forgedcc/script-geometry`, on coredcc master `fc4d1f0`), litestl `818e036`. forgedcc's committed gitlinks are
   still UberTopo `8780c56` and coredcc `868c6cf`.
-- **Notation:** `U:` is UberTopo `source/ubertopo/`, `C:` is coredcc `source/coredcc/`, `F:` is forgedcc. A key is
-  an element's persistent id as 32 lowercase hex digits, high word first (`U:dcc/complex_block.h`, `id_key`).
+- **Notation:** `U:` is UberTopo `source/ubertopo/`, `C:` is coredcc `source/coredcc/`, `L:` is litestl, `F:` is
+  forgedcc. A key is an element's persistent id as 32 lowercase hex digits, high word first
+  (`U:dcc/complex_block.h:181-190`, `id_key`).
 
 ## 1. Goal and scope
 
@@ -24,7 +27,7 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
 - **Making a complex:**
   - one undoable command from arrays (`ubertopo.complex.make`);
   - the first primitive solids, `box` and `prism`, as UberTopo operators with commands;
-  - the spike facades `addBox`, `addBoxAt` and `addSolid` rebuilt on `make`.
+  - the spike facades `addBox`, `addBoxAt` and `addSolid` rebuilt on `make`, keeping their ids.
 - **Editing:**
   - bulk positions (`setPositions`), checked once at commit;
   - attribute columns: list, add, read and write;
@@ -33,8 +36,8 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
   - a few elements live, by key, through new datapath members (G8);
   - many elements through copied topology views, walked by TS iterators in UberTopo's `dcc/ts/` (report §11);
   - pick to key (G15).
-- **Undo and safety:** several commands as one undo step from a script (G17), `hostGate` in forgedcc's facades (G20),
-  and an interactive command left open by a throw (G21).
+- **Undo and safety:** several commands as one undo step from a script, through coredcc's undo groups bound for TS
+  (G17); `hostGate` in forgedcc's facades (G20); an interactive command left open by a throw (G21).
 - **Saving and duplicating objects of a script's object type** (G27), and the strict-kit fault G30.
 - **forgedcc's TS library** (G28): where it lives, typed paths and commands through `gen-paths`, and its tests.
 - **The doc faults of report §6.**
@@ -48,9 +51,10 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
 - **C++ plugins** (strategy §10). Nothing here blocks them: an operator is a plain C++ function with a thin command,
   the shape a plugin adds.
 - **forgedcc PR #64** (script object geometry drawn, G26). This work doesn't depend on it.
-- **The other gaps:** G11's UV writes (UVs are readable through columns, §3.6), G12 `readGeometry`, G16 other spatial
-  queries, G18 snapshot undo for complexes, G25 render changes, G29 other coordinate types, G31 element tools, G32
-  the kit version check on load.
+- **The other gaps:** G11's UV writes (UVs are readable, §3.6), G12 `readGeometry`, G16 other spatial queries, G18
+  snapshot undo for complexes, G25 render changes, G29 other coordinate types, G31 element tools, G32 the kit version
+  check on load.
+- **Writing columns of coedges, loops and regions,** which have no lookup by key (§3.6).
 - **Saving script transform types, stroke brushes and node types.** G27 is about object types only.
 - **WASM.** UberTopo is native only (DEC-005).
 
@@ -67,13 +71,14 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
 | O7 | A document that holds objects of a script's object type saves and loads. Dropping them silently is not a fix | 2026-12-22 | report §7, #2 |
 | O8 | This work doesn't depend on PR #64 | 2026-12-22 | report §7, #13 |
 | O9 | C++ plugins come later: not planned here, not blocked | 2026-12-22 | strategy §10 |
-| O10 | UberTopo owns primitive commands such as box and cylinder | before 2026-12-22 | deleted plan §9 |
-| O11 | Faces are not snapped to a plane: `projectable` and the script's own rounding are enough | before 2026-12-22 | deleted plan §9 |
-| O12 | A complex made by a script is kept with `FakeUser`, not `Root` | before 2026-12-22 | deleted plan §9 |
-| O13 | A batch's default seed is the complex's content hash and the op's index | before 2026-12-22 | deleted plan §9 |
+| O10 | This task crosses forgedcc, UberTopo and coredcc as one piece of work, for this session | 2026-12-22 | strategy §14 (coredcc `fc4d1f0`) |
+| O11 | UberTopo owns primitive commands such as box and cylinder | before 2026-12-22 | deleted plan §9 |
+| O12 | Faces are not snapped to a plane: `projectable` and the script's own rounding are enough | before 2026-12-22 | deleted plan §9 |
+| O13 | A script-made complex is kept with `FakeUser`, not `Root` | before 2026-12-22 | deleted plan §9 |
+| O14 | A batch's default seed is the complex's content hash and the op's index | before 2026-12-22 | deleted plan §9 |
 
-- **O13 applied here:** there are no batches, so an operator's default seed is the content hash and the command's
-  id (§3.7; §7 D6 asks whether that cost is acceptable).
+- **O14 here:** there are no batches. Single commands can derive new ids from their inputs' ids, which costs O(k),
+  where the content hash costs O(n). D6 asks the owner to accept that.
 - **"Tested under N-API only"** in the deleted plan answered N-API against WASM. UberTopo's C++ `tests/dcc` suite
   still tests every new command here, and forgedcc's `tests/node` tests the script side.
 
@@ -89,9 +94,11 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
 | UberTopo | `U:dcc/complex_views.h` (new) | The view members (§3.4) |
 | UberTopo | `U:dcc/complex_make.h` (new) | `create`, `make`, `box`, `prism` |
 | UberTopo | `U:dcc/complex_positions.h` (new) | `setPositions` |
-| UberTopo | `U:dcc/complex_columns.h` (new) | `listColumns`, `addColumn`, `setColumn` |
+| UberTopo | `U:dcc/complex_columns.h` (new) | `listColumns`, `addColumn`, `setColumn`, `readColumn` |
 | UberTopo | `U:dcc/complex_ops.h` (new) | `extrude`, `cutHole` |
+| UberTopo | `U:dcc/complex_api.h` | Registration calls, and an Edges case in `live_in`, `nth_live` and `id_at` (`:106-133`), which today treat every group but Faces as Verts |
 | UberTopo | `U:dcc/ts/` (new): `topology.ts`, `source.ts`, `pick.ts`, `keys.ts`, `index.ts` | The views and iterators in TS (§3.4) |
+| coredcc | `C:bind/` (group facades), `C:bind/ts/run.ts` | `beginGroup`, `endGroup` and `rewindGroup` for TS, and `cdcc.undoGroup` (§3.12) |
 | coredcc | `C:bind/foreign_object.{h,cc}`, `C:bind/ts/object.ts` | `save` and `load` slots for script object types (§3.10) |
 | coredcc | `C:bind/foreign_object.cc`, `C:bind/foreign_transform.cc`, `C:bind/tool_facades.cc` | G30 (§3.10) |
 | coredcc | `docs/script-hosts.md`, `C:bind/ts/index.ts` | The doc faults (§3.11) |
@@ -101,29 +108,45 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
 
 - **Sizes:** `U:topo/edit/editor.h` is 37.6 KB against UberTopo's 40 KB limit, so only the declaration of
   `set_positions` goes there. `U:dcc/complex_api.h` (21 KB), `U:dcc/edit_command.h` (31 KB) and
-  `U:dcc/complex_block.h` (23.7 KB) get registration calls only. `U:tests/dcc/test_dcc_datapath.cc` (31.7 KB) and
+  `U:dcc/complex_block.h` (23.7 KB) get small changes only. `U:tests/dcc/test_dcc_datapath.cc` (31.7 KB) and
   `dcc_rig.h` (34.9 KB) get nothing: every new test is a new file.
-- **`ubertopo_ops` joins UberTopo's shared test library** (`UT_SHARED_MEMBERS`, `U:tests/CMakeLists.txt:43-46`), or
+- **`ubertopo_ops` joins UberTopo's shared test library** (`UT_SHARED_MEMBERS`, `U:tests/CMakeLists.txt:43-49`), or
   `ut_test` refuses it.
+- **UberTopo has no TS check of its own** (no `package.json` or `.ts` outside litestl). `U:dcc/ts/` is type-checked
+  and run only by forgedcc's `run.mjs`, so UberTopo's CI never sees it (§7 D17).
 
 ### 3.2 Ids, keys and element inputs
 
-- **An id on the wire is 16 bytes:** the key's 32 hex digits as bytes, in order (high word big-endian, then the low
-  word). TS turns 16 bytes into a key with a hex table, and back. The C++ packs and unpacks explicitly; it never
-  copies a `PersistentId`'s memory.
-- **Many elements as an input:** each command that takes elements takes exactly one of:
+- **An id on the wire is 16 bytes:** the high word big-endian, then the low word big-endian. The 16 bytes are then
+  the key's 32 hex digits, in order. TS turns them into a key with a hex table, and back. The C++ packs and unpacks
+  explicitly; it never copies a `PersistentId`'s memory.
+- **Elements as an input:** each command that takes elements takes exactly one of:
   - `keys`: List of String, for a few elements, readable in a log;
   - `ids`: Bytes, 16 bytes an element, for many (from a view or an earlier output).
-  - Neither or both: InvalidArgument. A malformed key or a byte count not a multiple of 16: InvalidArgument naming
-    the index. An unknown id: NotFound naming the key. A repeated element: InvalidArgument naming the key.
-- **One element as an input** is a Pointer, as `setOccupancy` does today, or a single `key`.
-- **New ids:**
-  - `make`: the root is `ident::derive(tag::GeneratorEmit, "ubertopo.complex.make", seed)`. Vertex `i` gets
-    `derive_generator(root, "v", i)` and face `f` gets `derive_generator(root, "f", f)`. Edges get the Builder's
-    default (`edge_id(va, vb)`), loops theirs.
-  - `seed` defaults to the `name` asked for. Two complexes made from one seed have the same ids. That is harmless, as
-    ids are unique per complex, and it is what makes a regeneration keep its keys.
-  - Operators: §3.7.
+  - Only vertices, edges and faces can be named this way. `find_id` serves those three only
+    (`U:topo/edit/editor.h:364-370`); coedges have no `.id` (`U:topo/schema.h:159-169`), and loops and regions have no
+    lookup.
+- **Refusals for element inputs:**
+  - neither or both of `keys` and `ids`, a malformed key, or a byte count not a multiple of 16: InvalidArgument
+    naming the index;
+  - the same element twice: InvalidArgument naming the key;
+  - an id no live element holds: NotFound naming the key;
+  - an id two elements hold (an invalid complex): the refusal the path lookup gives for an ambiguous key
+    (`U:dcc/complex_api.h:151-153`).
+- **One element as an input** is a single `key`, or a Pointer as `setOccupancy` takes today.
+- **Ids decide rows.** The Builder fills each domain in sorted-id order, and an edge runs from its smaller vertex id
+  to its larger (`U:topo/builder.h:8-16`). So the same arrays with other ids give other rows and other edge
+  directions. That is why the spike facades pass their old ids (§3.7).
+- **New ids for `make`:**
+  - the root is `ident::derive(tag::GeneratorEmit, "ubertopo.complex.make", seed)`;
+  - vertex `i` gets `derive_generator(root, "v", uint32_t(i))` and face `f` gets `derive_generator(root, "f",
+    uint32_t(f))`. The index is always `uint32_t`, as `int`, `uint32_t` and `size_t` hash differently
+    (`U:ident/id.h`);
+  - edges get the Builder's default (`edge_id(va, vb)`), and loops theirs;
+  - `seed` defaults to the `name` asked for. Two complexes made from one seed have the same ids. That is harmless,
+    as ids are unique per complex, and it is what makes a regeneration keep its keys;
+  - `vertIds` and `faceIds` inputs give ids explicitly instead (§3.7).
+- **New ids for the operators:** §3.7.
 - **Rows never leave a view** (report §11). Inputs, outputs, paths and kept values name elements by key or id.
 
 ### 3.3 Live reads: datapath members (G8)
@@ -132,9 +155,9 @@ Read-only members, added in `U:dcc/complex_members.h` and registered from `regis
 
 | Struct | Member | Type | What |
 |---|---|---|---|
-| `ubertopo.Complex` | `edges` | collection of `ubertopo.Edge` | Found by key, as `faces` and `verts` are. `at(i)` is O(n), as theirs is |
-| `ubertopo.Complex` | `origin` | Vec3 | The frame's origin, in the object's parent space (G23) |
-| `ubertopo.Complex` | `version` | Int | `Complex::version()`: moves on every column change, undo included |
+| `ubertopo.Complex` | `edges` | collection of `ubertopo.Edge` | Found by key, as `faces` and `verts` are. `at(i)` is O(n), as theirs is. Needs the Edges case in `complex_api.h`'s helpers (§3.1) |
+| `ubertopo.Complex` | `origin` | Vec3 | The frame's origin. Positions are relative to it, and `newObject` puts an object there by default. It is not any one object's place: several objects may share a complex (G23) |
+| `ubertopo.Complex` | `version` | Int | `Complex::version()` (§3.4, "Versions") |
 | `ubertopo.Vertex` | `key` | String | The vertex's key |
 | `ubertopo.Vertex` | `edgeKeys` | List of String | The edges at the vertex, in disk order |
 | `ubertopo.Face` | `key` | String | |
@@ -145,7 +168,7 @@ Read-only members, added in `U:dcc/complex_members.h` and registered from `regis
 | `ubertopo.Edge` | `vertKeys` | List of String | Two: the edge's own start and end (`.e.vs`) |
 | `ubertopo.Edge` | `faceKeys` | List of String | One per coedge, in radial order. A face that uses the edge twice appears twice |
 
-- **Positions stay where they are:** `verts[k].co` (local to the frame) and `faces[k].weight`.
+- **Positions and weights stay where they are:** `verts[k].co` (relative to the origin) and `faces[k].weight`.
 - **Live reads are for a few elements.** Each element reached by key leaves an entry in the block's `items` map
   (G9). A walk over many elements uses a view.
 
@@ -153,7 +176,7 @@ Read-only members, added in `U:dcc/complex_members.h` and registered from `regis
 
 **C++ side.** A nested struct `ubertopo.Topology`, reached as `<complex>.topology`. Every member is read-only.
 Columns are Bytes, little-endian, in row order, with dead rows included. Each column is its own member, so a walk
-loads only what it reads, and each value stays under the 64 MiB cap of one Bytes value.
+loads only what it reads.
 
 | Member | Bytes a row | From |
 |---|---|---|
@@ -172,28 +195,46 @@ loads only what it reads, and each value stays under the 64 MiB cap of one Bytes
 | `faceLoop`, `faceRegion`, `faceShell` | 4 each | `.f.l`, `.f.region`, `.f.shell` |
 | `faceFlags` | 1 | `.f.flags` |
 | `faceShellNext` | 8 | both sides' `.fs.shell_next` |
-| `values` | collection of Bytes, keyed `"<domain>:<column>"` | a dynamic column's values (§3.6) |
 
-- **A column over 64 MiB is refused** with a message that gives its size and the cap: about 2.79M vertices for
-  `vertPositions`, 4.19M elements for ids, and 16.7M rows for a 4-byte column. A range read comes later if needed
-  (§7 D9).
+- **The 64 MiB cap of one Bytes value:**
+  - A getter returns a value only. It can't return a Status, and only an Optional member may give Undefined
+    (`C:api/struct.h:28-31`). `PropValue::ofBytes` past the cap aborts the process; `makeBytes` returns OutOfRange
+    (`C:props/value_compound.cc:211-233`).
+  - So every column member is Optional. Its getter uses `makeBytes`, and gives Undefined when the column is over the
+    cap. No C++ in this plan calls `ofBytes` on a size it hasn't checked.
+  - The TS source computes each column's size from the row counts before reading it, and throws `ViewTooLarge`
+    with the column, its size and the cap. That is about 2.79M vertices for `vertPositions`, 4.19M elements for ids,
+    and 16.7M rows for a 4-byte column. A row range comes later if a model needs it (§7 D9).
 - **The column names come from `U:topo/schema.h`.** One template, `view_column<Grp, Slot>`, writes every member.
-- **If a Bytes member doesn't work end to end** (claim 11), the fallback is one NoUndo command,
-  `ubertopo.complex.readView(block, columns: List of String) -> version, columns: List of Bytes`. The TS interface
-  doesn't change.
+- **Bytes members:** struct fields of type Bytes exist (`C:testapp/host.cc:369`, coredcc
+  `tests/api/scene_fixture.h:244`), but they are data fields, not getters. A getter-backed Optional Bytes member is
+  claim 11. If it doesn't work end to end, the fallback is one NoUndo command,
+  `ubertopo.complex.readView(block, columns: List of String, expectVersion) -> version, columns: List of Bytes`. The
+  TS interface doesn't change.
+- **Dynamic columns** (`weight`, UVs, a script's own) are read through `readColumn` (§3.6), not the view.
+- **Versions:** `Complex::version()` is the largest of every group's stamp (`U:topo/complex.h:90-112`, `:333-337`).
+  litestl gives every mutation a stamp newer than any issued before (`L:attr/group.h:194-198`). A barrier's undo
+  restores the stamps it saved, along with the content they belonged to. So two equal versions of one complex always
+  mean equal content, and a view at an older version can become current again after an undo, correctly.
 
 **TS side**, in `U:dcc/ts/`:
-- **`source.ts`:** the seam between the iterators and the storage. `DatapathSource` implements it with `cdcc.get`
-  on `<block>.topology.*`. A later zero-copy source would implement the same interface.
+- **`source.ts`:** the seam between the iterators and the storage. `DatapathSource` implements it with `cdcc.get`. A
+  later zero-copy source would implement the same interface.
 
   ```ts
   export interface TopologySource {
-    /** The complex's version now: one call. */
+    /** The complex's version now: one call. Throws ViewGone if the block no longer exists. */
     currentVersion(): number
-    /** One column at the view's version, as bytes. Throws StaleView if the complex has moved on. */
+    /** One column at the view's version, as bytes. Throws StaleView if the complex has moved on,
+     * ViewTooLarge over the cap, ViewGone if the block is gone. */
     column(name: ColumnName): Uint8Array
   }
   ```
+  - The source keeps the complex's `Ref`, whose text names the block by id (`@block(<client>, <32 hex>)`,
+    `C:api/ref_text.h:11-18`), and reads paths relative to it. A rename then doesn't matter. Whether a datapath read
+    can start from a Ref's text is claim 55. If it can't, the source reads by `complexes["<name>"]`, and a rename
+    gives ViewGone.
+  - A view keeps nothing alive: a deleted block gives ViewGone on the next read.
 - **`topology.ts`:** `class Topology`, made at one version.
   - `faces()`, `verts()`, `edges()` iterate the live rows.
   - Handles: `FaceView` (`key()`, `loops()`, `verts()`, `edges()`, `coedges()`), `LoopView` (`size`, `isOuter`,
@@ -207,9 +248,10 @@ loads only what it reads, and each value stays under the 64 MiB cap of one Bytes
     `StaleView` if they differ. Columns already loaded stay usable: the view is a copy.
   - `isCurrent()` asks the version once.
 - **`keys.ts`:** ids to keys and back, over a `Uint8Array`.
-- **`pick.ts`:** `keyOfPick(view, pick)` maps a pick's `domain` (Point 0, Edge 1, Face 2,
-  `C:scene/element_domain.h`) and `element` (a row of the complex, `U:dcc/complex_spatial.h`) to a key. It throws if
-  the view isn't current.
+- **`pick.ts`:** `keyOfPick(view, pick)` maps a pick to a key, or undefined when the picked object's data isn't a
+  complex. Its `domain` (Point 0, Edge 1, Face 2, `C:scene/element_domain.h`) gives a vertex, edge or face key; its
+  `element` is a row of the complex (`U:dcc/complex_spatial.h:527`, `:539`, `:558`). It throws `StaleView` if the
+  view isn't current.
 - **Imports:** `coredcc-script` only, resolved by the bundler of whoever imports the module (forgedcc's `run.mjs`).
 
 **forgedcc's cache** (`F:source/forgedcc/ts/geometry.ts`):
@@ -221,26 +263,37 @@ loads only what it reads, and each value stays under the 64 MiB cap of one Bytes
 ### 3.5 Bulk positions (G5, G7)
 
 **The finding that shapes this:** `set_position` checks every face at the vertex itself, after writing the position
-(`U:topo/edit/editor_impl_vertex_edge.h`, `set_position`):
+(`U:topo/edit/editor_impl_vertex_edge.h:114-134`):
 - a zero-length edge refuses with `DegenerateLoop`;
 - a face without a projection axis whose corners are no longer exactly planar refuses with `NonPlanarFace`;
 - `resort_face_edges` can refuse too.
 
 These are the primitive's own refusals, not validation, so `ValidateMode::OnCommit` doesn't relax them. A quad's
-corners can't move one at a time, in any mode. The report's §10 and the deleted plan's claim 12 missed this.
+corners can't move one at a time, in any mode.
 
-**So UberTopo gets a bulk primitive:**
+**`projectable` doesn't change that by itself.** A face that is planar gets no axis, even in a complex that allows
+projectable faces (`U:topo/face_geom.h:127-191`, `classify_face`). A projected face that becomes planar loses its axis
+(`U:topo/edit/editor_impl_cycles.h:246-261`, `fix_projection`). And `set_position` refuses a non-planar face without
+an axis. So a rotation of a box made `projectable` is refused today, as in any other complex.
+
+**So UberTopo gets a bulk primitive that classifies again:**
 
 ```cpp
-/** Writes every position, then checks each face at any of the vertices once, as set_position checks one
- * vertex's faces: zero-length edges, planarity (or the projection, for a projected face), radial order.
- * All or nothing. One journal op (OpKind::SetPositions) and, outside a transaction, one undo step. */
+/** Writes every position, then checks each face at any of the vertices once: zero-length edges first; then a face
+ * without an axis that is no longer exactly planar is refused with NonPlanarFace, unless the complex allows
+ * projectable faces, when classify_face gives it an axis as make_face does; then fix_projection and the radial
+ * re-sort, as set_position. All or nothing. One journal op (OpKind::SetPositions) and, outside a transaction, one
+ * undo step. */
 EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> positions);
 ```
+- **Classifying again** uses `classify_face(view, skel, k_.allows_projectable(), axis, tris)` and sets the axis
+  bits, as `make_face` does (`U:topo/edit/editor_impl_face.h:192-208`). A projectable complex records its opt-in
+  (`U:topo/complex.h:86-92`). Validation's rule that a face is planar exactly when it has no axis still holds.
 - **Refusals:** BadArgument for spans of different lengths or a repeated vertex, DeadElement for a dead vertex, and
-  the codes of `set_position`. The report names the first face that failed.
+  the codes above. The report names the first face that failed. Those faces exist before and after, so their keys
+  are valid in a message.
 - **Caches:** marks the faces it changed, as `set_position` does.
-- **Journal:** records the old positions. A redo runs it again with the recorded arguments.
+- **Journal:** records the old positions and the old face flags. A redo runs it again with the recorded arguments.
 - **Where:** `U:topo/edit/editor_impl_positions.h`, a new `OpKind` at the end of `U:topo/edit/edit_types.h`'s list,
   and the declaration in `editor.h` (about 1 KB, which leaves `editor.h` under 40 KB).
 
@@ -250,46 +303,58 @@ EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> po
 |---|---|---|
 | `block` | Pointer to a complex | |
 | `keys` or `ids` | §3.2 | the vertices |
-| `positions` | Bytes | f64 little-endian, 3 per vertex, in the frame's space (as `co`) |
+| `positions` | Bytes | f64 little-endian, 3 per vertex, relative to the origin (as `co`) |
 | `expectVersion` | Int, optional | refuse unless the complex is at this version |
 
 - **Output:** `version`, the complex's version after the edit.
 - **Refusals:**
   - InvalidArgument: a block that isn't a complex; a byte count that isn't 24 per vertex; a non-finite value.
   - FailedPrecondition: `expectVersion` doesn't match ("the complex moved on: version 12, expected 9").
-  - FailedPrecondition: the block's editor has a transaction open (`depth() > 0`; a drag holds one). A nested
-    commit only pops (`U:topo/edit/editor_impl_txn.h`), so the check would be skipped.
+  - Busy, from the executor, while an interactive command such as a drag is open (`C:command/executor/executor.cc:448-455`).
+  - FailedPrecondition, from `EditCommand`'s exec, if an editor transaction is open outside the executor
+    (`U:dcc/edit_command.h:241-243`). Nothing new is needed for it.
   - The editor's code otherwise, with the face's key in the message (§3.8).
 - **Validation (O3):** `EditSession` gets `on_commit()`. It sets `ValidateMode::OnCommit` around the command's own
-  outermost transaction and restores the block's mode (`Local`, from `ComplexBlock::hold`) after it. Every command
-  in this plan that edits a complex uses it. For `setPositions` alone, one primitive, `Local` would check the same
-  rows; the operators need `OnCommit`.
-- **Rotations** go through the object's transform. A rotated planar face is rarely exactly planar in floating point,
-  so it is refused unless the complex was made `projectable` (O11).
+  outermost transaction and restores the block's mode (`Local`, from `ComplexBlock::hold`,
+  `U:dcc/complex_block.h:320-326`) after it. Every command in this plan that edits a complex uses it. For
+  `setPositions` alone, one primitive, `Local` would check the same rows; the operators need `OnCommit`.
+- **Rotations:** a rotation by positions is refused unless the complex was made `projectable`. Then the faces that
+  rounding left non-planar become projected faces. To keep faces planar, rotate the object's transform instead.
 
 ### 3.6 Columns (G10, and G11's reads)
 
-| Command or member | Inputs | Outputs | Undo |
+| Command | Inputs | Outputs | Undo |
 |---|---|---|---|
-| `ubertopo.complex.listColumns` (NoUndo, like `listLayouts`) | `block` | `columns`: List of Struct `ubertopo.ColumnInfo {domain, name, type, size, builtin, writable}` | none |
-| `ubertopo.complex.addColumn` | `block`, `domain`, `name`, `type`, `default` (Bytes, optional) | `added` (Bool) | its own step: `edit_columns` is a barrier transaction |
+| `ubertopo.complex.listColumns` (NoUndo, like `listLayouts`) | `block` | parallel lists: `domains`, `names`, `types` (String), `sizes` (Int), `writable` (Bool), `layouts`, `roles` (String; a UV layout's decoded name and role, empty otherwise) | none |
+| `ubertopo.complex.addColumn` | `block`, `domain`, `name`, `type`, `default` (Bytes, optional) | none | its own step: `edit_columns` is a barrier transaction |
 | `ubertopo.complex.setColumn` | `block`, `domain`, `name`, `keys` or `ids`, `values` (Bytes), `expectVersion` | `version` | one step, through `set_attr_bulk` |
-| `<complex>.topology.values["<domain>:<name>"]` | | Bytes, in row order | read |
+| `ubertopo.complex.readColumn` (NoUndo) | `block`, `domain`, `name`, optional `keys` or `ids`, `expectVersion` | `version`, `type`, `values` (Bytes: in row order with dead rows, or in input order when elements are given) | none |
 
-- **Domains:** `verts`, `edges`, `coedges`, `loops`, `faces`, `regions`.
-- **Types:** litestl's value keys (`litestl/attr/type_key.h`): the first set is `f32`, `f64`, `i32`, `u32`,
-  `f32x2`, `f32x3`, `f64x2`, `f64x3` and `bool` (§7 D2). Others are refused with the list.
+- **Parallel lists, not a List of Struct,** because `listLayouts` already returns a List of String
+  (`U:dcc/complex_layouts.h:274`) and struct outputs haven't been checked at coredcc `01aa33a`, which UberTopo's
+  `gcc-dcc` CI builds against. forgedcc's TS zips them into objects.
+- **Domains:** `verts`, `edges`, `faces` for every command. `readColumn` also takes `coedges`, `loops` and `regions`,
+  whole columns only, in row order at the version it returns.
+- **Types:** litestl's value keys. The first set is `f32`, `f64`, `i32`, `u32`, `f32x2`, `f32x3`, `f64x2`, `f64x3`
+  and `bool` (§7 D2); all are registered (`L:attr/registry.cc:19-38`, through `U:topo/schema.cc:5-21`). Others are
+  refused with the list.
 - **`addColumn`:**
-  - If the column exists with the same type, it is left out and `added` is false; nothing enters the history.
-  - Refused (InvalidArgument): another type under that name, an unknown domain or type, a `default` of the wrong
-    size, or a name that starts with `.` (topology) or names a builtin.
-- **`setColumn`:** `set_attr_bulk` already refuses builtin, Topo and pool-ref columns, and a byte count that is not
-  rows times the element size (`U:topo/edit/editor.h:256-271`).
-  - It doesn't validate, and marks no cache.
-  - `writable` in `listColumns` is false for those columns and for UberTopo's own families (`uv.`), which
-    `setColumn` refuses too (§7 D3).
-- **UVs are readable:** a layout's corners are the coedge column `uv.<layout>.coord` (`f32x2`) and its seams the
-  edge column `uv.<layout>.seam` (`bool`) (`U:uv/layout.h:98-118`). So `values["coedges:uv.UVMap.coord"]` reads them.
+  - The executor records every run that isn't NoUndo (`C:command/executor/executor.cc:394-410`), so a run that
+    changed nothing would still leave an undo step and clear the redo stack. So a column that already exists with
+    that type is refused with AlreadyExists. forgedcc's `ensureColumn` treats AlreadyExists as "already there".
+  - Refused (InvalidArgument): the name with another type ("exists as f64"), an unknown domain or type, a `default`
+    of the wrong size, a name that starts with `.` (topology) or `uv.` (UberTopo's UV family), or a builtin's name.
+- **`setColumn`:**
+  - `set_attr_bulk` already refuses builtin, Topo and pool-ref columns, and a byte count that is not rows times the
+    element size (`U:topo/edit/editor.h:256-271`). It doesn't validate, and marks no cache.
+  - Also refused: `uv.*` columns (§7 D3), and a `bool` column given a byte other than 0 or 1 (litestl stores it as
+    is, `L:attr/bool_column.h:28-37`).
+  - forgedcc's `setColumn` checks that the typed array's element type matches the column's type from
+    `listColumns`, as a `Float32Array` twice as long would pass the byte count for an `f64` column.
+- **UVs are readable:** a layout's corners are the coedge column `uv.<layout>.coord` (`f32x2`) and its seams the edge
+  column `uv.<layout>.seam` (`bool`) (`U:uv/layout.h:98-118`). Stored names are escaped ("UVMap.001" is
+  `uv.UVMap%2E001.coord`, `U:uv/layout.h:16`). forgedcc's `uvCoords(ctx, block, layout)` finds the stored name
+  through `listColumns`' decoded `layouts` and `roles`.
 
 ### 3.7 Making a complex, and the operators
 
@@ -298,52 +363,72 @@ EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> po
 | Input | Type | Default | Notes |
 |---|---|---|---|
 | `positions` | Bytes | required | f64 little-endian, 3 per vertex, relative to `origin` |
-| `loops` | List of Int | required | vertex indices of every loop, concatenated |
-| `loopSizes` | List of Int | required | corners per loop |
-| `faceLoops` | List of Int | one loop each | loops per face: the outer loop, then its holes |
+| `loops` | Bytes | required | u32, the vertex indices of every loop, concatenated |
+| `loopSizes` | Bytes | required | u32, corners per loop |
+| `faceLoops` | Bytes | one loop each | u32, loops per face: the outer loop, then its holes |
+| `vertIds`, `faceIds` | Bytes | derived from `seed` | 16 bytes an element, in input order. Each is optional on its own |
 | `origin` | Vec3 | (0, 0, 0) | the frame's origin |
 | `name` | String | `"Complex"` | |
 | `seed` | String | `name` | §3.2 |
 | `projectable` | Bool | false | `BuildPolicy::allow_projectable_faces` |
 | `weld` | Bool | false | `weld_equal_positions` |
 | `object` | Bool | true | also make an object |
+| `returnIds` | Bool | true | give `vertIds` and `faceIds` as outputs |
 | `parent`, `select`, `location` | as `newObject`'s | | `location` is a world target; it defaults to the origin |
 
-- **Outputs:** `complex` (Pointer), `object` (Pointer, empty when `object` is false), `vertIds` and `faceIds` (Bytes,
-  16 bytes each, in input order; after a weld, an input vertex gets the id of the vertex that survived).
+- **Outputs:** `complex` (Pointer), `object` (Pointer, empty when `object` is false), `vertIds` and `faceIds` (when
+  `returnIds`; in input order; after a weld, an input vertex gets the id of the vertex that survived), and
+  `warnings` (List of String: the Builder's warnings, such as `RadialTie at edge <key>` for two faces exactly on top
+  of each other, which don't stop the build, `U:topo/builder.h:18-20`).
+- **Every array is Bytes,** so no input is a list of millions of values, and none goes item by item (G14).
+- **Sizes are checked before anything is built,** and a refusal gives the counts. The limits, from the 64 MiB cap:
+  about 2.79M vertices (`positions`), 16.7M corners in `loops` (5.59M triangles), and, with `returnIds`, 4.19M
+  vertices or faces. A mesh with more faces than that passes `returnIds: false` and reads its ids from a view later.
+  forgedcc's `makeComplex` checks the same sizes before converting, as the conversion's own refusal ("bytes of more
+  than 64 MiB", `C:props/value_compound.cc:211-215`) gives none.
 - **Refusals (InvalidArgument):**
   - zero vertices or zero faces;
-  - a byte count that isn't 24 per vertex, or a non-finite value;
-  - `loopSizes` that don't add up to `loops`' length, or `faceLoops` that don't add up to the loop count;
+  - a byte count that doesn't fit its element size, or a non-finite position;
+  - `loopSizes` that don't add up to the corner count, or `faceLoops` that don't add up to the loop count;
   - an index out of range;
-  - every Builder error, named by its `build_code_name` and the face's input index (`BuildReport` issues carry the
-    face key, `U:topo/builder.h:68-125`).
+  - explicit ids of the wrong count, or a zero id;
+  - every Builder error, by its `build_code_name`. It names the face's input index when `build_code_keys_face(code)`
+    holds, and the vertex's for the codes that key a vertex (`U:topo/builder.h:96-101`); otherwise the code alone.
+    Duplicate explicit face ids come back as `DuplicateFaceId`; a vertex id given twice with different positions as
+    `VertexPositionMismatch`.
 - **What it makes:**
   - the Builder's complex, with the origin set;
   - its regions (`build_regions`);
   - the `weight` face column, which `faces[k].weight` needs;
-  - a block flagged `FakeUser` (O12), which a duplicate keeps and `Root` would lose.
+  - a block flagged `FakeUser` (O13), which a duplicate keeps and `Root` would lose.
 
 **How it is built, because of the order of redo.** A record redoes its sub-commands first, oldest first, and then the
 command's own `redo` (`C:command/record.h`). A single command that made the block in its own exec and the object in
 a sub-command would redo the object before the block exists. So:
 - **`ubertopo.complex.create`** (Private) takes the arrays, builds the complex, makes the block, and holds it in a
-  `CreatedBlocks` (`C:command/block_commands.h:42-51`): its `undo`, `redo` and `discard` are `CreatedBlocks`'.
+  `CreatedBlocks` (`C:command/block_commands.h:40-51`): its `undo`, `redo` and `discard` are `CreatedBlocks`'.
 - **`ubertopo.complex.make`** has a `redo` that does nothing. Its exec runs `create`, then `newObject` when `object`
   is set, both as sub-commands. Redo then makes the block before the object, and undo removes them in reverse.
-- `make` needs a `redo` slot of its own because its subs have one (claim 3).
+- **`make`, `box` and `prism` all need that no-op `redo`,** because their subs have a `redo` slot (claim 3).
 
-**Primitive solids (G2, O10).** The run part, in `U:ops/`:
+**The spike facades keep their ids.** `addBox`, `addBoxAt` and `addSolid` derive ids as they do today (roots
+`forgedcc.box` and `forgedcc.solid` with the name; `F:source/forgedcc/host/box.cc:68-122`) and pass them as
+`vertIds` and `faceIds`. Their rows and edge directions are therefore unchanged. That matters: tests address their
+vertices by index (`F:tests/render/test_read_mesh.cc:425` `verts[3]`, `F:tests/render/cut_view/test_cut_result.cc:392`,
+`F:tests/render/cut_view/test_cut_rooms.cc:179`, `:226`). What changes: the block is `FakeUser`, the complex enters the
+history with its object, and they run through `runUndoable`.
+
+**Primitive solids (G2, O11).** The run part, in `U:ops/`:
 - `struct MeshArrays { positions; loops; loop_sizes; face_loops; }`, the same arrays `make` takes.
 - `MeshArrays box_arrays(double3 size)`: 8 corners, 6 quads, from the origin to `size`.
 - `MeshArrays prism_arrays(int sides, double radius, double height)`: an n-gon prism, a cylinder for large `sides`.
   Its side quads are vertical, so their corners are exactly coplanar; the caps are flat at z = 0 and z = height.
-- `bool build_from_arrays(Builder<C> &, const MeshArrays &, PersistentId root, BuildPolicy, BuildReport &)`, which
-  `create` uses.
+- `bool build_from_arrays(Builder<C> &, const MeshArrays &, std::span<const PersistentId> vert_ids,
+  std::span<const PersistentId> face_ids, BuildPolicy, BuildReport &)`, which `create` uses.
 
 The commands `ubertopo.complex.box(size: Vec3, …)` and `ubertopo.complex.prism(sides: Int, radius, height, …)`
-take `make`'s other inputs except the arrays. Each runs `create` with the operator's arrays, then `newObject`.
-Their default seed is the name, as for `make`.
+take `make`'s other inputs except the arrays and explicit ids. Each runs `create` with the operator's arrays, then
+`newObject`. Their default seed is the name, as for `make`.
 
 **Modeling operators (O2; the first set is the owner's choice, §7 D1).** Each is a plain function over `Editor<C>`
 in `U:ops/`, with a thin command in `U:dcc/complex_ops.h` on the `EditCommand` pattern of `complex_occupancy.h`
@@ -351,17 +436,36 @@ in `U:ops/`, with a thin command in `U:dcc/complex_ops.h` on the `EditCommand` p
 
 | Command | Inputs | Outputs | What |
 |---|---|---|---|
-| `ubertopo.complex.extrude` | `block`, `keys` or `ids` (faces), `offset` (Vec3), `seed` (optional), `expectVersion` | `sideIds`, `capIds` (Bytes), `version` | Moves each face by `offset` and joins it to where it was with side quads. Adjacent selected faces move as one region |
-| `ubertopo.complex.cutHole` | `block`, `key` (a face), `polygon` (Bytes, f64x3 a corner), `seed`, `expectVersion` | `loopId`, `version` | Adds a hole to the face. The polygon must lie in the face's plane and inside its outer loop, clear of other holes |
+| `ubertopo.complex.extrude` | `block`, `keys` or `ids` (faces), `offset` (Vec3), `seed` (optional), `expectVersion` | `vertIds`, `sideIds` (Bytes), `version` | The faces move by `offset` and join where they were with side quads. Adjacent selected faces move as one region |
+| `ubertopo.complex.cutHole` | `block`, `key` (a face), `polygon` (Bytes, f64x3 a corner, relative to the origin), `seed`, `expectVersion` | `vertIds`, `version` | Adds a hole to the face. The polygon must lie in the face's plane and inside its outer loop, clear of other holes |
 
-- **Planarity, for `extrude`:** an offset along an axis keeps the side quads exactly planar. Another offset is
-  refused with `NonPlanarFace` unless the complex is `projectable` (claim 33). Tilted caps need `projectable` too.
-- **Planarity, for `cutHole`:** the polygon's corners must be exactly coplanar with the face. A script gets that by
-  its own rounding on axis-aligned faces (O11); otherwise the complex must be `projectable`.
-- **Default seed (O13):** `content_hash(k)` before the edit, with the command's id. Undo restores the hash, so a
-  re-run makes the same ids. It costs O(n) each run (claim 35; §7 D6).
-- **New ids:** `derive_generator(root, "<role>", <input index>, …)`, with roles `side` and `cap` for extrude, and
-  `hole` for cutHole.
+- **`extrude`, in detail:**
+  - Every vertex of the region gets a copy at its new place. The region's faces keep their ids and attribute values
+    and move onto the copies; the old vertices stay with the faces around the region.
+  - Each boundary edge of the region gets a side quad between the old edge and its copy.
+  - The moved faces are made again (`kill_face`, then `make_face` with the same id and its values copied), so
+    `make_face` classifies them (claim 58). In a `projectable` complex a moved face that rounding left non-planar
+    gets an axis. Otherwise it is refused with `NonPlanarFace`, naming the input face.
+  - Sides are exactly planar for an offset along an axis (claim 33). Another offset can leave them non-planar, with
+    the same rule as the moved faces.
+  - An offset parallel to a boundary edge makes a side with no area. It is refused before anything changes, naming
+    the edge.
+- **`cutHole`, in detail:** the editor names the hole's loop itself (`loop_id(face id, ordinal)`,
+  `U:topo/edit/editor_impl_imprint.h:259`). The polygon's corners must be exactly coplanar with the face; a script gets
+  that by its own rounding on axis-aligned faces (O12), and otherwise the complex must be `projectable`.
+- **New ids (D6).** Each operator derives a root from its inputs, not from the whole complex:
+  - `extrude`: root = `derive(GeneratorEmit, "ubertopo.complex.extrude", seed, H)`, where `H` hashes the input
+    faces' sorted ids. A copy of vertex `v` gets `derive_generator(root, "v", v.hi, v.lo)`, and the side at boundary
+    edge `e` gets `derive_generator(root, "side", e.hi, e.lo)`. Edges take the default `edge_id(va, vb)`.
+  - `cutHole`: root = `derive(GeneratorEmit, "ubertopo.complex.cutHole", seed, face id, the hole's ordinal)`. Hole
+    corner `i` gets `derive_generator(root, "hole", uint32_t(i))`.
+  - `seed` defaults to "". A re-run after undo gives the same ids, because the inputs are the same. Extruding the same
+    face again gives other ids, because its boundary vertices and edges are the first run's copies. A second hole in
+    a face has another ordinal.
+  - **A collision needs one seed on two commands whose regions share a vertex,** for example the same explicit seed
+    on two faces that touch extruded one after the other. With the default it can't happen: the region's ids are in
+    `H`. A collision is refused as `DuplicateId`, naming the input face.
+  - This is O(k) in the input. The content hash (O14) would be O(n) each run (`U:topo/io.h:15`, `:73`).
 
 **Needs that no coarse command meets** (O2). Each is a candidate UberTopo operator. Until it exists, C++ plugins
 (strategy §10) are the intended answer, not the editor's primitives:
@@ -370,22 +474,26 @@ in `U:ops/`, with a thin command in `U:dcc/complex_ops.h` on the `EditCommand` p
 - inset, bevel, and offset of a face's outline;
 - booleans, through UberTopo's `csg/`;
 - writing UVs with their charts and pins kept consistent;
-- moving vertices so that the faces stay planar (a "snap to plane", which O11 declined for now).
+- writing columns of coedges, loops and regions;
+- moving vertices so that the faces stay planar (a "snap to plane", which O12 declined for now).
 
 ### 3.8 Errors (G19)
 
-- An edit command's refusal names the `EditCode` and the element by key, for example
-  "ubertopo.complex.setPositions: NonPlanarFace at face 3f2a…". The code stays FailedPrecondition, as
-  `edit_status` gives today (`U:dcc/edit_command.h:51-60`).
-- No structured error data (§7 D10).
+- An edit command's refusal names the `EditCode` and an element that exists after the refusal:
+  - an input element, by key: "ubertopo.complex.extrude: NonPlanarFace at the moved face 3f2a…";
+  - a new element, by its role and what it came from: "the side at edge 91c0…", "hole corner 3".
+- A rollback frees the rows of new elements, and `make_face`'s refusals carry no index
+  (`U:topo/edit/editor_impl_face.h`), so a message never names a row or key of an element that was rolled back.
+- The status code stays FailedPrecondition, as `edit_status` gives today (`U:dcc/edit_command.h:51-60`). No structured
+  error data (§7 D10).
 
 ### 3.9 forgedcc's TS library (G28) and its typing
 
 - **Where:** `F:source/forgedcc/ts/`, imported as `forgedcc-script`.
-  - `geometry.ts`: `makeComplex`, `box`, `prism`, `setPositions`, `addColumn`, `setColumn`, `readColumn`,
-    `extrude`, `cutHole`, and the view cache. Each takes typed arrays, turns them into Bytes, and returns keys or
-    `Uint8Array`s of ids.
-  - `steps.ts`: `inOneStep` and `withInteractive` (§3.12).
+  - `geometry.ts`: `makeComplex`, `box`, `prism`, `setPositions`, `listColumns`, `ensureColumn`, `setColumn`,
+    `readColumn`, `uvCoords`, `extrude`, `cutHole`, and the view cache. Each takes typed arrays (or plain arrays for
+    small inputs), checks sizes, turns them into Bytes, and returns keys or `Uint8Array`s of ids.
+  - `steps.ts`: `withInteractive` and `recover` (§3.12). One undo step is coredcc's `cdcc.undoGroup`, re-exported.
   - `pick.ts`: `pickKey(ctx, x, y, opts)`: `cdcc.pick`, then UberTopo's `keyOfPick` on a current view, with no edit in
     between.
   - `index.ts`: exports, and re-exports UberTopo's `dcc/ts`.
@@ -402,6 +510,9 @@ in `U:ops/`, with a thin command in `U:dcc/complex_ops.h` on the `EditCommand` p
 **G27, the design:**
 - **`ObjectTypeSpec` gains two optional slots:** `save(key): Uint8Array` and `load(bytes, version): key`, plus
   `version` (default 1). Both slots or neither, or the type is refused when it is defined.
+- **The slots are model slots,** under coredcc's slot gate like `geometryFill`: they may not run commands or write to
+  the document. `load` builds the object's state from the bytes alone. Whether a script slot may run during a load's
+  fill is claim 60.
 - **`ForeignObjectProvider` gains `serialize`, `deserialize` and `duplicate`** when the slots are present, and the
   type's storage becomes Payload. Its payload holds:
   - the type's `version`;
@@ -409,44 +520,65 @@ in `U:ops/`, with a thin command in `U:dcc/complex_ops.h` on the `EditCommand` p
   - flags and locks;
   - the transform's channels, read through `read`, and written back through `writeChannels` after `load`;
   - the script's bytes.
+- **The key that `load` returns** becomes the object's key, registered as a new object's is.
 - **`duplicate`** calls `load(save(key))`, and the library remaps references as it does for any block.
 - **A type without the slots** is still refused at save, with a message that names the type and the two slots.
   Today's message only says "these types neither serialize nor are Transient" (`C:lib/io/save.cc:288-334`).
-- **A file loaded before the script's kit** is loaded has placeholders for those blocks (G32). Whether they become
-  live when the type is registered later is claim 24.
+- **A file loaded before the script's kit:** its objects of that type load as placeholders (G32).
+  `resolvePlaceholders` makes them live once the type is registered (`C:lib/io/load.cc:300-345`), but only while the
+  history is empty (`C:bind/library_facades.cc:278-288`). So a script defines its kit before loading, or resolves
+  straight after loading, before any undoable step. The guide says so.
 
-**G30, the fix:** in `registerForeignObjectType`, `registerForeignTransformType` and `defineStrokeBrush`'s
-registration, call `rt.kits().checkOwner(...)` for every registry the function adds to, before anything is
-registered. A refusal outside a kit then leaves nothing behind, and the same id succeeds inside a kit
-(`C:base/kit.h:293-296`; the checks at `C:api/struct.cc:156`, `C:lib/registry.cc:88`).
+**G30, the fix:** `registerForeignObjectType`, `registerForeignTransformType` and the stroke brush's registration
+call `rt.kits().checkOwner(...)` for each registry they add to, before anything is registered (`C:base/kit.h:293-296`;
+the checks at `C:api/struct.cc:156`, `C:lib/registry.cc:88`, `C:scene/transform_registry.cc:131`,
+`C:tool/stroke.cc:351`). A refusal outside a kit then leaves nothing behind, and the same id succeeds inside one.
+`registerForeignTool` is already safe: `checkDef` checks the owner first (`C:tool/registry.cc:123`).
 
 ### 3.11 Doc faults (report §6)
 
 | Where | Fault | Fix |
 |---|---|---|
-| coredcc `docs/script-hosts.md:321`, `C:bind/ts/index.ts:291` | "`cdcc.set` … is RerunSafe". On a complex it runs `ubertopo.complex.set`, which isn't | Say that a command without `redo` may use `cdcc.set` only on members whose set command is RerunSafe, and that a no-op `redo` lifts the limit |
+| coredcc `docs/script-hosts.md:321`, `C:bind/ts/index.ts:289-291` | "`cdcc.set` … is RerunSafe". On a complex it runs `ubertopo.complex.set`, which isn't | Say that a command without `redo` may use `cdcc.set` only on members whose set command is RerunSafe, that a no-op `redo` lifts the limit, and that `cdcc.undoGroup` is the way to group commands from top-level script code |
 | coredcc `docs/script-hosts.md:253` | Offers `invalidateData`, which isn't bound | Name `notifyChanged`, as `docs/embedding.md:805-806` does |
 | coredcc `docs/script-hosts.md:365` | "coredcc's all have one" (`assign`) | Script object types and complexes have none |
+| coredcc `docs/script-hosts.md:493-494` | Undo groups and `rewindGroup` are "native only" | Bound for TS (§3.12) |
 | coredcc `C:bind/foreign_transform.h:56`, `C:bind/foreign_object.cc:238-239` | "A refused registration leaves nothing behind" | True after G30's fix; the comments stay |
 | forgedcc `F:source/forgedcc/host/host.h:66-67` | "one undoable step", "The block is a root" | True after stage 3: one step, `FakeUser` |
 | UberTopo `U:dcc/complex_api.h:349-351` | `register_complex`'s comment names four commands | List them all |
 
 ### 3.12 Undo grouping and safety (G17, G20, G21)
 
-- **One undo step for several commands.** `inOneStep(ctx, label, body)` runs `body` inside a script command,
-  `forgedcc.script.step`:
-  - its `undo` and `redo` do nothing, because the record undoes and redoes its sub-commands;
-  - having a `redo` lets its exec run commands that have one, such as every UberTopo edit and `cdcc.set` on a
-    complex (claim 3);
-  - it is defined once per context, in its own kit `forgedcc.script` (strict kits refuse it otherwise);
-  - the body is held in a module variable for the exec. A re-run of the command (`rerunLast`) has no body and is
-    refused with a message.
-  - A throw from the body fails the command, and the executor undoes what its subs did (claim 41).
+**One undo step for several commands: coredcc's undo groups, bound for TS.** The pressure test proposed it, and it
+fits better than draft 1's script command with a module variable.
+- **What coredcc has** (`C:command/executor.h:162-221`; `C:command/executor/groups.cc:81-263`):
+  - `beginGroup(ctx, label)` and `endGroup(ctx)`: the top-level commands between them become one step, a
+    `core.group` record under the label;
+  - groups nest, and only the outermost `endGroup` records;
+  - a group of none records nothing, and a group of one records that command alone;
+  - `rewindGroup(ctx)` undoes and drops the open group's newest level;
+  - while a group is open, undo, redo and `rerunHead` are refused; `rerunHead` refuses a group record;
+  - `beginGroup` is Busy while an interactive command is open, and refused inside a running command, `exec`
+    included (`refuseNested`, `C:command/executor/executor.cc:148-154`).
+  - None of it is bound for TS (no match in `C:bind/`).
+- **What this adds, in coredcc:** facades `beginGroup`, `endGroup` and `rewindGroup`, and in `C:bind/ts/run.ts`:
+
+  ```ts
+  /** Runs `body` with every command it runs recorded as one undo step under `label`. A throw rewinds what the
+   * body did and throws again. Top-level script code only: inside a command's exec, that command is already one
+   * step, and beginGroup refuses. */
+  export function undoGroup<T>(ctx: Context, label: string, body: () => T): T
+  ```
+  - On a throw: `rewindGroup`, then `endGroup`, then the throw again. The level's commands are undone and dropped, so
+    nothing is left to redo. If the rewind itself fails, its error is attached to the throw.
+  - Views made inside the body of a block it made and the rewind removed give ViewGone, not StaleView.
+- **Script commands** keep the rule of G17, now documented: one that runs `cdcc.set` on a complex, or any UberTopo
+  edit, needs a `redo`, which may do nothing, since the record redoes its subs.
 - **`hostGate` (G20)** at the top of every forgedcc facade that takes a `Host`: `Write` for `addBox`, `addBoxAt`,
   `addSolid` and `useFirstScene`; `Read` for `render`, `renderSheet` and `compareRenders`. A facade called from a
   model slot, such as a script object's `geometryFill`, is then refused as coredcc's own are.
-- **The spike facades run `make` through `runUndoable`**, so they work inside a script command's exec too (as a
-  sub-command), which G1 says they don't today (`C:command/executor.h:101-110`).
+- **The spike facades run `make` through `runUndoable`** (`C:command/executor.h:101-110`), so they work inside a
+  script command's exec too (as a sub-command). G1 says they don't today.
 - **An interactive command left open (G21):** `withInteractive(ctx, invocation, body)` begins it, runs `body`, and
   commits. On a throw it cancels and throws again. `recover(ctx)` cancels whatever is open; the test suites call it
   after each case.
@@ -457,39 +589,61 @@ Each stage ends with something that builds and is tested. Tests compile in RelWi
 test goes through `forgedcc_add_test` (`F:cmake/ForgedccTestPolicy.cmake`). At most 10 minutes of local tests an hour,
 builds included: each stage names the narrow selection to run locally, and CI runs the rest.
 
+- **Every local selection runs with `--no-tests=error`,** so a pattern that matches nothing fails instead of passing.
+  - That doesn't catch one wrong name inside an alternation such as `^(a|b|c)$`: the others match, and the wrong
+    one is skipped without a word. So each stage first lists its selection with `ctest -N` and checks that every
+    test it names is there. (Added by the session's review of draft 2.)
+- **Test names,** as registered: UberTopo's are the file's name (`ut_test`, `U:tests/CMakeLists.txt:34-36`);
+  coredcc's are `test_<file>` (coredcc `tests/CMakeLists.txt`) plus `spike_napi` and `testapp_napi`; forgedcc's are
+  `forgedcc_smoke`, `host_<case>`, `render_extract_<case>`, `render_read_mesh_<case>`, `scene_<case>` and
+  `cut_view_<case>` (`F:tests/CMakeLists.txt:6-262`).
+- **`spike_napi` runs coredcc's TS suites in forgedcc's build** (coredcc `tests/napi/CMakeLists.txt:28-36`), and its
+  suites alone may take 360 s (coredcc `tests/wasm/run.mjs:50`): most of an hour's budget. It runs locally only in
+  the stages that change coredcc's TS (7 and 8).
+  - It reports itself skipped, with exit code 77, unless `npm ci` has been run in coredcc's `tests/wasm`
+    (`SKIP_RETURN_CODE 77`, coredcc `tests/napi/CMakeLists.txt:34`). Run `npm ci` there first, and count a skip as
+    a failure. (Added by the session's review of draft 2.)
+
+### Before stage 1
+
+The owner settles D12, D13 and D16 (§7). Stage 0 changes no code and may run first.
+
 ### Stage 0: pins and the first build
 
 - **Changes:** none in code. Configure and build forgedcc at UberTopo `bde3e51` (`UBERTOPO_COREDCC_TAG` `01aa33a`)
   and coredcc `9ce40e5`. litestl stays `818e036`.
 - **Tests, locally:** what changed between `868c6cf` and `01aa33a` (`hostGate` and `geometryVersion`):
-  - `ctest -R "test_bind_host_gate|test_bind_geometry|test_scene_geometry|testapp_napi"`;
-  - forgedcc's `forgedcc_smoke`, `test_extract` and `test_read_mesh`.
+  `ctest --no-tests=error -R "^(test_bind_host_gate|test_bind_geometry|test_scene_geometry|forgedcc_smoke|host_kits)$|^render_extract_|^render_read_mesh_"`.
+  `spike_napi` and `testapp_napi` (the TS side of the same change) run in CI, or locally if the hour allows.
 - **Done when:**
   - the image builds with `native-clang`, and those tests pass;
   - forgedcc commits the gitlinks at those commits;
-  - `docs/tasklist.md` gains a pin section for them and a row for this plan.
+  - `docs/tasklist.md` gains a pin section for them and a row for this plan, and `docs/index.md` lists this plan.
 
 ### Stage 1: live reads (UberTopo)
 
 - **UberTopo:**
   - `U:dcc/complex_members.h` (new): §3.3's members, and the `ubertopo.Edge` struct;
-  - `U:dcc/complex_api.h`: registration calls only.
+  - `U:dcc/complex_api.h`: registration calls, and the Edges case in `live_in`, `nth_live` and `id_at`.
 - **Tests:** `U:tests/dcc/test_dcc_members.cc` (new, label `dcc`):
   - a box: each face's `vertKeys` are the Builder's ids in loop order, and `loopSizes` is `[4]`;
-  - a face with a hole: `loopSizes` is `[4, 4]`, and `edgeKeys` parallels `vertKeys`;
-  - 12 edges, each with 2 `vertKeys` and 2 `faceKeys`; 3 `edgeKeys` at each vertex;
+  - a face with a hole (made through the Builder in C++): `loopSizes` is `[4, 4]`, and `edgeKeys` parallels
+    `vertKeys`;
+  - 12 edges, each with 2 `vertKeys` and 2 `faceKeys`; 3 `edgeKeys` at each vertex; `edges.length` is 12, and
+    `edges[i]` reads edge ids, not vertex ids;
   - an edge shared by 3 faces: `faceKeys` has 3 entries, in radial order;
   - `faces[f.key]` finds `f`; an unknown key gives NotFound;
-  - `origin` is the frame's; `version` moves after a `weight` write, after a `co` write, and after undo (claim 16).
+  - `origin` is the frame's; `version` moves after a `weight` write, after a `co` write, and after undo;
+  - an `addColumn` barrier and its undo: `version` goes back to the value before the add, and the content hash too.
 - **forgedcc:** `smoke.test.ts` reads `faces[k].vertKeys` and `edges` by path.
-- **Locally:** `ctest -R "test_dcc_members|test_dcc_datapath|forgedcc_smoke"`.
+- **Locally:** `ctest --no-tests=error -R "^(test_dcc_members|test_dcc_datapath|forgedcc_smoke)$"`.
 - **Done when:** those pass, the UberTopo branch is pushed (its push CI, including `gcc-dcc`, runs on its own), and
   forgedcc's gitlink moves.
 
 ### Stage 2: views, the iterators, and forgedcc's TS library
 
 - **UberTopo:**
-  - `U:dcc/complex_views.h` (new): `ubertopo.Topology` and §3.4's members (`values` comes in stage 5);
+  - `U:dcc/complex_views.h` (new): `ubertopo.Topology` and §3.4's members;
   - `U:dcc/ts/` (new): `source.ts`, `topology.ts`, `keys.ts`, `pick.ts`, `index.ts`.
 - **forgedcc:**
   - `F:source/forgedcc/ts/` (new): `index.ts`, `geometry.ts` (the view cache only), `pick.ts`;
@@ -497,19 +651,21 @@ builds included: each stage names the narrow selection to run locally, and CI ru
   - `F:tests/CMakeLists.txt`: the ctest `forgedcc_script_geometry`.
 - **Tests:**
   - `U:tests/dcc/test_dcc_views.cc` (new): each member's bytes against the live columns, for a box and for a complex
-    with dead rows (an edit that kills a face first); the row counts; the cap's refusal, with the cap passed in as a
-    parameter so that a small complex reaches it.
-  - `F:tests/node/topology.test.ts` (new suite), on complexes from `addSolid`:
+    with dead rows (an edit that kills a face first); the row counts; a column over the cap gives Undefined, with
+    the cap passed in as a parameter so that a small complex reaches it.
+  - `F:tests/node/topology.test.ts` (new suite), on complexes from `addSolid` (one loop a face):
     - a box: 6 faces of 4 vertices; V - E + F = 2;
     - every face's `verts()` and `edges()`, every edge's `faces()` and every vertex's `edges()` against stage 1's
       live members;
-    - a face with a hole, and an edge with 3 faces;
+    - an edge with 3 faces (three walls meeting);
     - a stale view: a `weight` write, then a column not yet loaded throws `StaleView`, and a loaded one still reads;
-    - `pickKey` at a face's centre gives that face's key; at a corner, the vertex's;
+    - `ViewTooLarge` from the size check, with a cap lowered for the test;
+    - `pickKey` at a face's centre gives that face's key; at a corner, the vertex's; on a light, undefined;
     - the typed paths: a wrong path or input fails `tsc` (a `// @ts-expect-error` case);
     - times, printed: a view's load and a face-to-vertex walk on a 10,000-face grid.
-- **Locally:** `ctest -R "test_dcc_views|forgedcc_script_geometry|forgedcc_smoke"`. The 100,000-face time is taken by
-  hand once and written in the plan's outcome (report §11's estimate, claim 29).
+  - Faces with holes are walked in stage 3, once `make` takes `faceLoops`.
+- **Locally:** `ctest --no-tests=error -R "^(test_dcc_views|forgedcc_script_geometry|forgedcc_smoke)$"`. The
+  100,000-face time is taken by hand once and written in the plan's outcome (report §11's estimate, claim 29).
 - **Done when:** those pass, and the 100,000-face walk takes well under a second.
 
 ### Stage 3: making a complex
@@ -521,28 +677,30 @@ builds included: each stage names the narrow selection to run locally, and CI ru
   - `U:dcc/complex_object.h`: `newObject` gains `location` (Vec3, optional, a world target; the origin by default,
     which is today's behaviour) (G22).
 - **forgedcc:**
-  - `F:source/forgedcc/host/box.cc`: `addBox`, `addBoxAt` and `addSolid` build `MeshArrays` and run `make` through
-    `runUndoable`, with `seed` = the name. Their ids change (claim 27). The block is `FakeUser`, and the complex
-    enters the history with its object;
+  - `F:source/forgedcc/host/box.cc`: `addBox`, `addBoxAt` and `addSolid` build arrays and their old ids, and run
+    `make` through `runUndoable` (§3.7, "The spike facades keep their ids");
   - `host.cc`, `host.h`: `hostGate` in every facade (§3.12); `host.h`'s doc comments;
   - `F:source/forgedcc/ts/geometry.ts`: `makeComplex`.
 - **Tests:**
-  - `U:tests/test_ops_arrays.cc` (new; no coredcc): arrays to a complex; each refusal; a face with a hole; weld.
+  - `U:tests/test_ops_arrays.cc` (new; no coredcc): arrays to a complex; explicit ids give the same complex as the
+    spike's Builder code; each refusal; a face with a hole; weld.
   - `U:tests/dcc/test_dcc_make.cc` (new):
     - a box from arrays: counts, `vertIds` and `faceIds` in input order, `FakeUser` set and `Root` not;
     - undo removes the object and the complex; redo brings both back with the same keys and content hash;
     - undo, then another command: the record's discard frees the block;
     - each refusal (an out-of-range index, sizes that don't add up, a non-finite value, a non-planar quad,
-      `HoleOrientation`), with nothing made;
-    - `projectable` accepts the non-planar quad; `object` false makes no object;
+      `HoleOrientation`, explicit ids of the wrong count), with nothing made; the size refusal with a lowered cap;
+    - a Builder warning (two coincident faces) reaches `warnings`;
+    - `projectable` accepts the non-planar quad; `object` false makes no object; `returnIds` false gives no ids;
     - `make` inside a parent with a no-op `redo` is one step, and its redo works;
     - a duplicate keeps `FakeUser`; a save and a load keep the keys;
     - `newObject(location=…)`: two objects of one complex in two places.
-  - `F:tests/node/geometry.test.ts` (new suite): `makeComplex` from a `Float64Array` (and from a `subarray`, claim 9);
-    undo and redo; a refusal's message names the face.
-  - The users of the spike facades: run the affected selection below, and `forgedcc_render_dump write` then
-    `compare` against `tests/data/render_dump` (the pictures should be byte for byte the same; claim 27).
-- **Locally:** `ctest -R "test_ops_arrays|test_dcc_make|test_dcc_commands|forgedcc_smoke|forgedcc_script_geometry|forgedcc_host|test_extract|test_read_mesh|test_scene$"`,
+  - `F:tests/node/geometry.test.ts` (new suite): `makeComplex` from a `Float64Array` and from a `subarray`; a face
+    with a hole, walked through a view; undo and redo; a refusal's message names the face.
+  - The users of the spike facades: the selection below, and `forgedcc_render_dump write` then `compare` against
+    `tests/data/render_dump`. With the ids kept, the pictures should be byte for byte the same (claim 27).
+- **Locally:**
+  `ctest --no-tests=error -R "^(test_ops_arrays|test_dcc_make|test_dcc_commands|forgedcc_smoke|forgedcc_script_geometry|host_kits|cut_view_result|cut_view_rooms|cut_view_rooms_by_point)$|^render_extract_|^render_read_mesh_"`,
   and the dump. The rest of the 29 files' tests go to CI.
 - **Done when:** those pass and the dump compares equal.
 
@@ -558,30 +716,35 @@ builds included: each stage names the narrow selection to run locally, and CI ru
   - `U:tests/test_edit_set_positions.cc` (new; no coredcc):
     - a box's top face's 4 corners move up together; `set_position` one at a time is refused (the finding of §3.5);
     - one corner off the plane is refused and nothing moved; a zero-length edge is refused;
-    - a projected face accepts corners off its plane;
-    - undo restores the content hash; redo matches it;
-    - a repeated vertex and a dead vertex are refused.
-  - `U:tests/dcc/test_dcc_positions.cc` (new): by `keys` and by `ids`; each refusal of §3.5; `expectVersion`; a
-    refusal with a drag open; one undo step; the face's key in the message.
+    - a box made `projectable`, rotated 15° about z by positions: accepted, and the faces that rounding left
+      non-planar now have an axis; the same rotation without `projectable` is refused;
+    - a projected face that becomes planar loses its axis, and then becomes projected again;
+    - undo restores the content hash and the face flags; redo matches it;
+    - a repeated vertex and a dead vertex are refused;
+    - `validate(k, ValidateLevel::Global)` after each accepted case.
+  - `U:tests/dcc/test_dcc_positions.cc` (new): by `keys` and by `ids`; each refusal of §3.5; `expectVersion`; Busy
+    with a drag open; FailedPrecondition with an editor transaction opened outside the executor; one undo step; the
+    face's key in the message.
   - `U:tests/dcc/test_dcc_random.cc` (label `long`): random `setPositions` among its edits, on CI's full tier only
     (a commit with `[ci full]`).
   - `geometry.test.ts`: the top face up by 1 from a script, undo and redo, and the stale view.
-- **Locally:** `ctest -R "test_edit_set_positions|test_edit_primitives|test_dcc_positions|test_dcc_guard|forgedcc_script_geometry"`.
-  `test_dcc_guard` is the one Debug test: build it in Debug by name (CLAUDE.md, "Build and test").
+- **Locally:** `ctest --no-tests=error -R "^(test_edit_set_positions|test_edit_primitives|test_dcc_positions|forgedcc_script_geometry)$"`,
+  and `test_dcc_guard`, the one Debug test, built in Debug by name (CLAUDE.md, "Build and test").
 - **Done when:** those pass and the `[ci full]` run is pushed.
 
 ### Stage 5: columns
 
-- **UberTopo:** `U:dcc/complex_columns.h` (new): `listColumns`, `addColumn`, `setColumn`; `values` in
-  `complex_views.h`.
-- **forgedcc:** `geometry.ts`: `addColumn`, `setColumn`, `readColumn` (through the view).
+- **UberTopo:** `U:dcc/complex_columns.h` (new): `listColumns`, `addColumn`, `setColumn`, `readColumn`.
+- **forgedcc:** `geometry.ts`: `listColumns`, `ensureColumn`, `setColumn`, `readColumn`, `uvCoords`.
 - **Tests:**
   - `U:tests/dcc/test_dcc_columns.cc` (new): each type of the first set added, written by keys and by ids, read back
-    through `values`; `addColumn` again with the same type adds nothing and enters no history; each refusal; the
-    add's undo and the write's undo are separate steps; `uv.*` refused for writes; `version` moves after a write.
-  - `geometry.test.ts`: a `f32` face column written from a `Float32Array`; after an unwrap, the UVs read through
-    `values["coedges:uv.UVMap.coord"]`.
-- **Locally:** `ctest -R "test_dcc_columns|test_edit_attr_bulk|test_edit_columns|forgedcc_script_geometry"`.
+    whole and by keys; a second `addColumn` with the same type is AlreadyExists and leaves the history as it was
+    (its redo stack too); each refusal, `uv.` names and non-0/1 bools among them; the add's undo and the write's undo
+    are separate steps; `version` moves after a write; `readColumn` of a coedge column, whole.
+  - `geometry.test.ts`: an `f32` face column written from a `Float32Array`; a `Float32Array` given for an `f64`
+    column is refused; after an unwrap, `uvCoords(ctx, block, "UVMap")` reads the UVs, and also for a layout named
+    "UVMap.001".
+- **Locally:** `ctest --no-tests=error -R "^(test_dcc_columns|test_edit_attr_bulk|test_edit_columns|forgedcc_script_geometry)$"`.
 - **Done when:** those pass.
 
 ### Stage 6: operators
@@ -593,55 +756,64 @@ The first set is the owner's choice (§7 D1). This stage assumes `box`, `prism`,
   - `U:dcc/complex_make.h`: `box`, `prism`; `U:dcc/complex_ops.h` (new): `extrude`, `cutHole`.
 - **forgedcc:** `geometry.ts`: `box`, `prism`, `extrude`, `cutHole`.
 - **Tests:**
-  - `U:tests/test_ops_primitives.cc`, `test_ops_extrude.cc`, `test_ops_hole.cc` (new; no coredcc): each result
-    validates at `ValidateLevel::Global`; a prism of 3 and of 10,000 sides; extrude of one face and of two adjacent
-    faces; extrude along a non-axis offset refused without `projectable`; a hole, two holes, and a hole that crosses
-    the outline refused.
+  - `U:tests/test_ops_primitives.cc`, `test_ops_extrude.cc`, `test_ops_hole.cc` (new; no coredcc):
+    - each result validates at `ValidateLevel::Global`;
+    - a prism of 3 and of 10,000 sides;
+    - extrude of one face and of two adjacent faces; the moved faces keep their ids and `weight`;
+    - extrude along x, y and z of a box's faces: every side and moved face exactly planar;
+    - a sloped face extruded by (0, 0, 1): refused without `projectable`, accepted with it;
+    - a wall extruded along its own height: refused before any change, naming the edge;
+    - a hole, two holes in one face (other ids), and a hole that crosses the outline refused.
   - `U:tests/dcc/test_dcc_ops.cc` (new): each command's undo restores the content hash; a re-run under a parent with
-    a no-op `redo` gives the same keys; the default seed differs between two extrudes of one face, so no
-    `DuplicateId`; `expectVersion`.
-  - `F:tests/node/house.test.ts` (new suite): a house from `box`, `extrude` and `cutHole` windows, in one step with
-    `inOneStep` once stage 8 lands, and a picture when the GPU is there.
-  - Times: `content_hash` on a 100,000-face complex, printed (§7 D6).
-- **Locally:** `ctest -R "test_ops_|test_dcc_ops|forgedcc_script_geometry"`. Check the push tier's budget report;
-  label `long` any test over its share.
-- **Done when:** those pass, and the content hash's time is in the plan.
+    a no-op `redo` gives the same keys; extruding one face twice gives no `DuplicateId`; one explicit seed on two
+    touching faces, one after the other, is refused as `DuplicateId` naming the input face; `expectVersion`.
+  - `F:tests/node/house.test.ts` (new suite): a house from `box`, `extrude` and `cutHole` windows, and a picture when
+    the GPU is there. It goes into one step with `cdcc.undoGroup` once stage 8 lands.
+- **Locally:** `ctest --no-tests=error -R "^(test_ops_primitives|test_ops_extrude|test_ops_hole|test_dcc_ops|forgedcc_script_geometry)$"`.
+  Check the push tier's budget report; label `long` any test over its share.
+- **Done when:** those pass.
 
 ### Stage 7: coredcc: saving script object types, G30, the docs
 
 - **coredcc** (branch `forgedcc/script-geometry`):
   - `C:bind/foreign_object.{h,cc}`, `C:bind/ts/object.ts`: §3.10's slots, provider and messages;
   - `C:bind/foreign_object.cc`, `C:bind/foreign_transform.cc`, `C:bind/tool_facades.cc`: G30;
-  - `docs/script-hosts.md`, `C:bind/ts/index.ts`: §3.11.
+  - `docs/script-hosts.md`, `C:bind/ts/index.ts`: §3.11, but for the groups' line, which waits for stage 8.
 - **UberTopo:** `U:dcc/complex_api.h`'s comment.
 - **Tests:**
-  - coredcc `tests/bind/test_bind_object_save.cc` (new, through `fake_host.h`, built in forgedcc's build): save and
-    load with the slots; the channels, parent, flags and locks come back; a duplicate; the refusal without them names
-    the slots.
-  - coredcc `tests/bind/test_bind_strict_types.cc` (new): each of the three registrations refused outside a kit
-    under strict kits, then accepted inside one.
-  - coredcc `tests/wasm/object.test.ts`: the same cases from TS, for coredcc's CI. They can't run in forgedcc's
-    build (they need the WASM test app).
+  - coredcc `tests/bind/test_bind_object_save.cc` (new, through `fake_host.h`): save and load with the slots; the
+    channels, parent, flags and locks come back; a duplicate; the refusal without them names the slots.
+  - coredcc `tests/bind/test_bind_strict_types.cc` (new): the object, transform and brush registrations, each refused
+    outside a kit under strict kits, then accepted inside one.
+  - coredcc `tests/wasm/object.test.ts`: the same cases from TS. `spike_napi` runs it in forgedcc's build.
   - `F:tests/node/object_save.test.ts` (new suite): a script object type defined in a kit, saved, loaded in a new
-    document, and duplicated.
-- **Locally:** `ctest -R "test_bind_object_save|test_bind_strict_types|test_bind_|forgedcc_script_geometry"`.
+    document, and duplicated; a document loaded before its kit, then resolved before any undoable step.
+- **Locally:** `ctest --no-tests=error -R "^(test_bind_object_save|test_bind_strict_types|test_bind_object|test_bind_kits|spike_napi|forgedcc_script_geometry)$"`.
+  `spike_napi` takes most of the hour's budget, so it runs once, at the end of the stage.
 - **Done when:** those pass, and coredcc's CI has run on the branch once (§7 D12).
 
-### Stage 8: undo grouping, interactive safety, the guide
+### Stage 8: undo groups for TS, interactive safety, the guide
 
+- **coredcc:** the group facades and `cdcc.undoGroup` (§3.12); `docs/script-hosts.md:493-494`.
 - **forgedcc:**
-  - `F:source/forgedcc/ts/steps.ts`: `inOneStep`, `withInteractive`, `recover`;
-  - `docs/scripting-geometry.md` (new), listed in `docs/index.md`: making, editing, reading, views, picks, undo, and
-    what to do when no command fits (a candidate operator, and later a plugin);
+  - `F:source/forgedcc/ts/steps.ts`: `withInteractive`, `recover`, and the re-export of `undoGroup`;
+  - `docs/scripting-geometry.md` (new), listed in `docs/index.md`: making, editing, reading, views, picks, undo,
+    loading documents with script object types, and what to do when no command fits (a candidate operator, and later
+    a plugin);
   - `CLAUDE.md`'s layout: `source/forgedcc/ts/`.
-- **Tests:** `F:tests/node/steps.test.ts` (new suite):
-  - `make`, `setPositions` and `cdcc.set` of a `weight` in one step: one undo takes all three back, and redo brings
-    them back with the same keys;
-  - a throw in the body leaves the document as it was;
-  - a throw inside `withInteractive` leaves no command open; `rerunLast` on a step is refused;
-  - `hostGate`: `addBox` from a script object's `geometryFill` is refused.
-- **Locally:** `ctest -R "forgedcc_script_geometry|forgedcc_smoke"`. Then `node tools/s3.mjs native-clang-release
-  --full`, as the pins moved, if the hour's budget allows; otherwise CI.
+- **Tests:**
+  - coredcc `tests/wasm/` (a new case in an existing suite, so `spike_napi` runs it): a group of two commands is one
+    step; nested groups; a throw rewinds; `undoGroup` inside a script command's exec is refused with coredcc's
+    message.
+  - `F:tests/node/steps.test.ts` (new suite):
+    - `make`, `setPositions` and `cdcc.set` of a `weight` in one `undoGroup`: one undo takes all three back, and
+      redo brings them back with the same keys;
+    - a throw in the body leaves the document as it was and nothing to redo, and a view of the block it made gives
+      ViewGone;
+    - a throw inside `withInteractive` leaves no command open;
+    - `hostGate`: `addBox` from a script object's `geometryFill` is refused.
+- **Locally:** `ctest --no-tests=error -R "^(spike_napi|forgedcc_script_geometry|forgedcc_smoke)$"`. Then
+  `node tools/s3.mjs native-clang-release --full`, as the pins moved, if the hour's budget allows; otherwise CI.
 - **Done when:** those pass, the guide is written, and the tasklist row says built.
 
 ### Pins and branches
@@ -659,98 +831,140 @@ The first set is the owner's choice (§7 D1). This stage assumes `box`, `prism`,
 
 ## 5. Claims
 
-Each claim says where it was checked. "Unverified" means it needs a build or a run.
+Each claim says where it was checked. "Unverified" means it needs a build or a run. Claims 1 to 43 are draft 1's,
+revised where the pressure test broke them; 44 to 60 are new in draft 2.
 
-1. **`set_position` refuses `NonPlanarFace`, `DegenerateLoop` and radial-order failures itself, in any validation
-   mode.** It checks each face at the vertex after writing (`U:topo/edit/editor_impl_vertex_edge.h`, `set_position`).
-   So `OnCommit` doesn't let a quad's corners move one at a time; the bulk primitive is needed. Read; not run.
+1. **`set_position` refuses `DegenerateLoop`, then `NonPlanarFace` for a face without an axis, then radial-order
+   failures, itself, in any validation mode** (`U:topo/edit/editor_impl_vertex_edge.h:114-134`). Read.
 2. **A record redoes its sub-commands first, oldest first, then the command's own `redo`; undo goes in reverse**
    (`C:command/record.h`). Read.
 3. **Under a command without a `redo` slot, `runSub` allows only commands without one, or RerunSafe ones**
-   (`C:command/command.h:194-218`; `C:command/executor.cc`, `checkRerun`; `C:bind/ts/index.ts:289-291`). Read.
-4. **A command that makes blocks in its own exec needs a `redo` slot** (`C:command/executor.cc`, `checkExec`). Read.
-5. **`CreatedBlocks` gives `add`, `undo`, `redo` and `discard`** (`C:command/block_commands.h:42-51`). Read.
-6. **A duplicate keeps `FakeUser` and drops `Root`** (`C:lib/duplicate.h:19`; the deleted plan's test,
-   `lib/duplicate.cc:161`). Read.
-7. **The Builder wants exact planarity unless `allow_projectable_faces`, has `weld_equal_positions`, and names the
-   face in each issue** (`U:topo/builder.h:22`, `:68-141`). Read.
-8. **One Bytes value is at most 64 MiB, one list at most 2^24 items** (`C:props/value.h`). Read.
-9. **A `Uint8Array` becomes Bytes in one call, and Bytes come back as a fresh `Uint8Array`** (`C:bind/ts/core.ts`,
-   `valueBytesRead`). That a `subarray` keeps its offset is unverified.
+   (`C:command/command.h:194-218`; `C:command/executor/executor.cc:180-200`; `C:bind/ts/index.ts:289-291`). Read.
+4. **A command that makes blocks in its own exec needs a `redo` slot** (`C:command/executor/executor.cc:332-375`,
+   `checkExec`). Read.
+5. **`CreatedBlocks` gives `add`, `undo`, `redo` and `discard`** (`C:command/block_commands.h:40-51`). Read.
+6. **A duplicate keeps `FakeUser` and drops `Root`** (`C:lib/duplicate.h:19`, `lib/duplicate.cc:161`). Read.
+7. **The Builder wants exact planarity unless `allow_projectable_faces`, and has `weld_equal_positions`**
+   (`U:topo/builder.h:22-24`, `:137-141`). **An issue names a face only for the codes `build_code_keys_face` lists;
+   others key a vertex, a wire or an edge row** (`:96-101`). Revised: draft 1 said every issue names the face. Read.
+8. **One Bytes value is at most 64 MiB, one list at most 2^24 items** (`C:props/value.h:33-40`). Read.
+9. **A `Uint8Array` becomes Bytes in one call, and a `subarray` keeps its offset on N-API** (`C:bind/ts/core.ts:513`;
+   `C:bind/value_facades.cc:117-120`; `L:binding/napi/napi_runtime.cc:884-888`). Bytes come back as a fresh
+   `Uint8Array`. Read; stage 3 runs the `subarray` case.
 10. **A list of numbers that mixes whole and fractional values goes one item a call** (`C:bind/ts/core.ts:440-460`,
-    G14). So positions go as Bytes. Read.
-11. **A read-only struct member of type Bytes works from C++ to `cdcc.get`.** Unverified: no such member exists today
-    (`bytesProp` is used only in `C:bind/input_spec.cc`). The report's §10 assumes it. Fallback: §3.4's `readView`.
+    G14). So every array goes as Bytes. Read.
+11. **An Optional, getter-backed Bytes member works from C++ to `cdcc.get`.** Bytes data fields exist
+    (`C:testapp/host.cc:369`, coredcc `tests/api/scene_fixture.h:244`) and `tests/wasm/values.test.ts` covers Bytes
+    values; no getter-backed one exists. Unverified. Revised: draft 1 said no Bytes member existed. Fallback: §3.4's
+    `readView`.
 12. **`set_attr_bulk` refuses builtin, Topo and pool-ref columns, doesn't validate, marks no cache, and is one
     journal op** (`U:topo/edit/editor.h:256-271`). Read.
-13. **`edit_columns` is a barrier transaction of its own and is refused inside one** (`U:topo/edit/editor.h:330-338`;
-    UberTopo `CLAUDE.md`, "Changing columns is its own undo step"). So `addColumn` is its own command. Read.
-14. **Column types are keyed by litestl's value keys** (`litestl/attr/type_key.h`; `bool` in
-    `litestl/attr/bool_column.h:24`). Which of them `topo::register_column_types()` registers is unverified.
-15. **A UV layout's corners are a coedge column of `float2`, its seams a `bool` edge column** (`U:uv/layout.h:98-118`).
-    Read.
-16. **`Complex::version()` moves on every column change** ("changes after any column mutation",
-    `U:topo/complex.h:333-337`). It reads only `verts.group().version()`, so a face column's write moving it is
-    unverified. Stage 1 tests it.
+13. **`edit_columns` is a barrier transaction of its own and is refused inside one; an Add that exists as asked is
+    left out** (`U:topo/edit/editor.h:330-338`). Read.
+14. **Every type of D2 is registered** (`L:attr/registry.cc:19-38`, called from `U:topo/schema.cc:5-21`); `bool` is a
+    byte a row (`L:attr/bool_column.h:1-5`, `:24`). Settled by the pressure test's reading.
+15. **A UV layout's corners are a coedge column of `float2`, its seams a `bool` edge column, and layout names are
+    escaped** (`U:uv/layout.h:16`, `:98-118`). Read.
+16. **`Complex::version()` moves on every column change.** It is the largest of every group's stamp
+    (`U:topo/complex.h:90-112`, `:333-337`), and every mutation gets a new stamp (`L:attr/group.h:194-198`). A
+    barrier's undo restores old stamps with the old content. Revised: draft 1 gave a wrong reason (only the vertices'
+    version). Read; stage 1 tests the barrier case.
 17. **`OnCommit` validates once, at the outermost commit; a nested commit only pops; a redo doesn't validate**
-    (`U:topo/edit/editor.h:82-84`; `U:topo/edit/editor_impl_txn.h`). Read.
+    (`U:topo/edit/editor.h:78-84`; `U:topo/edit/editor_impl_txn.h`). Read.
 18. **A complex block's editor is held at `Local`** (`U:dcc/complex_block.h:320-326`, `hold`). Read.
-19. **`hostGate` is in coredcc from `01aa33a`** (`C:bind/foreign_command.h:133-157`; `C:bind/facades.cc`), and
-    forgedcc calls it nowhere (report G20). Read.
+19. **`hostGate` is in coredcc from `01aa33a`** (`C:bind/foreign_command.h:133-157`), and forgedcc calls it nowhere.
+    Read.
 20. **`runUndoable` runs a sub-command inside an exec, and a top-level command otherwise**
     (`C:command/executor.h:101-110`). Read.
-21. **Strict kits are checked by `api.add`, `blocks.add` and the command registry** (`C:api/struct.cc:156`,
-    `C:lib/registry.cc:88`, `C:command/command.cc:153`), **and `registerForeignObjectType` registers its interface
-    tables before those** (`C:bind/foreign_object.cc:286-345`). So G30 holds as the report says. Read; not run.
-22. **Script object types are stored `Unspecified`, and a save refuses that storage** (`C:bind/foreign_object.cc`,
-    the end of the registration; `C:lib/io/save.cc:288-334`). Read.
+21. **Strict kits are checked by `api.add`, `blocks.add`, the command, transform and stroke brush registries, but not
+    by the interface registry; the object, transform and brush registrations register interfaces first**
+    (`C:api/struct.cc:156`, `C:lib/registry.cc:88`, `C:command/command.cc:153`, `C:scene/transform_registry.cc:131`,
+    `C:tool/stroke.cc:351`; `C:bind/foreign_object.cc:286-345`, `C:bind/foreign_transform.cc:238-256`,
+    `C:bind/tool_facades.cc:280-288`). `registerForeignTool` is safe (`C:tool/registry.cc:123`). Read; not run.
+22. **Script object types are stored `Unspecified`, and a save refuses that storage** (`C:bind/foreign_object.cc:347`;
+    `C:lib/io/save.cc:288-334`). Read.
 23. **`serialize` and `deserialize` are optional and come together; `deserialize` may run before other blocks have
-    their data** (`C:lib/provider.h:58-62`). `ForeignObjectProvider` has neither, nor `duplicate` (searched
-    `C:bind/foreign_object.cc`). Read.
-24. **A block whose type isn't registered loads as a placeholder** (`C:lib/io/load.cc:125-129`, report G32). Whether
-    the placeholder becomes live when the type is registered later is unverified.
-25. **UberTopo's tests (its `dcc` ones included) and coredcc's native tests build in forgedcc's build**
-    (`F:CMakeLists.txt:57-62`; UberTopo's `BUILD_TESTING`). coredcc's TS tests need its WASM test app and don't
-    (coredcc `tests/wasm/CMakeLists.txt`). Read.
-26. **UberTopo's CI runs on a push to any branch, `gcc-dcc` included, which clones coredcc at
-    `UBERTOPO_COREDCC_TAG`; coredcc's CI runs only on master, PRs and `workflow_dispatch`** (each repository's
-    `.github/workflows/ci.yml`). Read.
-27. **No forgedcc test hard-codes a persistent id, and no render output reads one** (searched `F:tests` for 32-hex
-    literals: only `node_modules`; searched `F:source/forgedcc/render` and `host` for `PersistentId`: only `box.cc`).
-    So the spike facades' ids may change. That the dump stays byte for byte the same is unverified: stage 3 compares
-    it.
-28. **Keys are 32 lowercase hex digits, high word first** (`U:dcc/complex_block.h`, `id_key`). Read.
-29. **A call from TS into C++ costs about 1.5 µs** (coredcc `docs/plans/2026-11-28-p6a-napi-addon.md:465`, report
-    §11). So walks use views. The walk times are estimated; stage 2 measures them.
+    their data** (`C:lib/provider.h:58-62`). `ForeignObjectProvider` has only `data`, `forEachRef` and `destroy`.
+    Read.
+24. **A block whose type isn't registered loads as a placeholder, and `resolvePlaceholders` makes it live once the
+    type is registered, but only while the history is empty** (`C:lib/io/load.cc:125-129`, `:300-345`;
+    `C:lib/io/fill.cc:285-300`; `C:bind/library_facades.cc:278-288`). Settled by the pressure test's reading.
+25. **UberTopo's tests, its `dcc` ones included, and coredcc's native tests build in forgedcc's build**
+    (`F:CMakeLists.txt:57-62`), **and coredcc's TS suites run there too, through `spike_napi`** (coredcc
+    `tests/napi/CMakeLists.txt:28-36`; `F:tools/s3.mjs:70-72` requires it). Revised: draft 1 said the TS suites
+    couldn't run in forgedcc's build. Read.
+26. **UberTopo's CI runs on a push to any branch, `gcc-dcc` included; coredcc's runs on master, PRs and dispatch,
+    and skips doc-only changes** (each repository's `.github/workflows/ci.yml`). Read.
+27. **The spike facades' rows stay as they are if their ids do.** The Builder orders rows by id
+    (`U:topo/builder.h:8-16`), and tests index the spike's vertices (`F:tests/render/test_read_mesh.cc:425`,
+    `F:tests/render/cut_view/test_cut_result.cc:392`, `F:tests/render/cut_view/test_cut_rooms.cc:179`, `:226`). The id
+    output holds object ids only (`F:source/forgedcc/render/output/files.cc:164-176`). Revised: draft 1 let the ids
+    change. That the dump stays byte for byte the same is unverified; stage 3 compares it.
+28. **Keys are 32 lowercase hex digits, high word first** (`U:dcc/complex_block.h:181-190`). Read.
+29. **A call from TS into C++ costs about 1.5 µs** (coredcc `docs/plans/2026-11-28-p6a-napi-addon.md:465`). So walks
+    use views. The walk times are estimated; stage 2 measures them.
 30. **The sizes of §3.1** (`wc -c` at `bde3e51`). Read.
 31. **forgedcc's `run.mjs` only aliases `gen_paths.ts`; coredcc's `tests/wasm/run.mjs` bundles a script that writes
     `gen/paths.ts` before `tsc`** (`F:tests/node/run.mjs:28-30`, `:62-66`; coredcc `tests/wasm/run.mjs:107-110`).
     Read.
 32. **A pick's `element` is a row of the complex, and its `domain` is Point 0, Edge 1, Face 2**
-    (`U:dcc/complex_spatial.h`; `C:scene/element_domain.h`). Read; `U:tests/dcc/test_dcc_pick.cc` covers the rows.
-33. **An extrude's side quads are exactly coplanar for an offset along an axis, and generally not otherwise.**
-    Reasoned: along z, all four corners share the line through the edge's (x, y), whatever z rounds to. Unverified
-    by a run.
-34. **The editor's primitives can make a projected face**, which `extrude` and `cutHole` need on a `projectable`
-    complex. Unverified: `set_position` keeps a face's projection (`fix_projection`), but whether a new face can get
-    one wasn't checked.
-35. **`content_hash` is O(n)** (`U:topo/io.h`). Read. Its time at 100,000 faces is unknown; stage 6 measures it.
-36. **coredcc's pre-commit gate builds coredcc on its own** (coredcc `tools/gate.mjs`, its header), and the submodule
-    checkout's own `extern/litestl` is not initialized (forgedcc `CLAUDE.md`, "Layout"). So the gate can't run in
-    forgedcc's checkout. Unverified by a run.
-37. **A new UberTopo library must join the shared test library** (`U:tests/CMakeLists.txt:43-46`). Read.
+    (`U:dcc/complex_spatial.h:527`, `:539`, `:558`; `C:scene/element_domain.h`). Read.
+33. **An extrude's sides are exactly coplanar for an offset along an axis that no boundary edge is parallel to.**
+    Along z, all four corners share the line through the edge's (x, y), whatever z rounds to. An offset parallel to a
+    boundary edge makes a side with no area, and moved faces can be non-planar after rounding (claim 44). Revised:
+    draft 1 missed the parallel case and said `projectable` rescued tilted caps without saying how. Reasoned;
+    unverified by a run.
+34. **`make_face` classifies a new face with `allows_projectable()` and sets its axis** (`U:topo/edit/editor_impl_face.h:192-208`).
+    Settled by the pressure test's reading.
+35. **`content_hash` is O(n)** (`U:topo/io.h:15`, `:73`). Read. Draft 2's operators don't use it (D6).
+36. **coredcc's pre-commit gate builds coredcc on its own, from its root** (coredcc `tools/gate.mjs:1-37`), and the
+    submodule checkout's own `extern/litestl` is not initialized. So the gate can't run in forgedcc's checkout as it
+    is. Whether `COREDCC_LITESTL_DIR` would let it is unverified.
+37. **A new UberTopo library must join the shared test library** (`U:tests/CMakeLists.txt:43-49`). Read.
 38. **`newObject` runs `core.object.new` with `location` = the frame origin, and that `location` is a world target**
-    (`U:dcc/complex_object.h`; the deleted plan's test, `C:scene/membership_commands.cc:693-731`). Read.
-39. **Deleting a complex cascades to its objects along their Strong `data` reference** (the deleted plan's test,
-    `C:command/block_commands.h:17-26`). So a regeneration re-points `data` first. Read there, not here.
-40. **An array of 2, 3, 4 or 16 numbers becomes a vector in `fromJs`** (`C:bind/ts/core.ts`). So every bulk input is
-    Bytes, never a plain array that could be read as a vector. Read.
-41. **A script command whose exec throws has its sub-commands undone** before the throw reaches the caller.
-    Unverified; stage 8 tests it.
+    (`U:dcc/complex_object.h`; `C:scene/membership_commands.cc:680-735`). Read.
+39. **Deleting a complex cascades to its objects along their Strong `data` reference** (`C:command/block_commands.h:17-26`).
+    So a regeneration re-points `data` first. Read.
+40. **An array of 2, 3, 4 or 16 numbers becomes a vector in `fromJs`** (`C:bind/ts/core.ts:493-513`). Bytes avoid
+    it. Read.
+41. **A script command whose exec throws has its sub-commands undone** (`C:bind/ts/index.ts:414-425`; `execRecord`'s
+    `rollBackSubs` in `C:command/executor/executor.cc`). Read; the N-API exception path through `inSlot` wasn't.
 42. **A script command may have `undo` and `redo` that do nothing, and `cdcc.run` in its exec is a sub-command**
-    (`C:bind/ts/index.ts:280-310`; `C:bind/ts/run.ts:66-68`). Read.
-43. **A script can define a kit of its own with `defineKit` while forgedcc's host is strict**
-    (`C:bind/ts/kit.ts:75`). Read; that `forgedcc.script` loads beside the native kits is unverified.
+    (`C:bind/ts/index.ts:270-312`; `C:bind/ts/run.ts:66-79`). Read.
+43. **Dropped:** draft 1's kit `forgedcc.script` for its step command. Draft 2 uses undo groups (claim 52).
+44. **A planar face gets no axis even when projectable faces are allowed; `fix_projection` drops the axis of a face
+    that has become planar** (`U:topo/face_geom.h:127-191`; `U:topo/edit/editor_impl_cycles.h:246-261`). So
+    `projectable` alone doesn't let a rotation through. Read.
+45. **A complex records whether it allows projectable faces** (`U:topo/complex.h:86-92`). Read.
+46. **A getter can't return a Status, and only an Optional member may give Undefined** (`C:api/struct.h:28-31`).
+    Read.
+47. **`ofBytes` aborts past 64 MiB; `makeBytes` returns OutOfRange** (`C:props/value_compound.cc:211-233`). Read.
+48. **A collection's items are pointers to structs** (`C:api/struct.h:118-153`), so a collection of Bytes isn't
+    possible. Read by the pressure test.
+49. **The executor records every run that isn't NoUndo; a push truncates the redo stack** (`C:command/executor/executor.cc:394-410`;
+    `C:command/executor/history.cc:73-100`). Read.
+50. **`find_id` serves vertices, edges and faces; coedges have no `.id`** (`U:topo/edit/editor.h:364-370`;
+    `U:topo/schema.h:159-169`). Read.
+51. **While an interactive command is open, `run` is Busy; `EditCommand`'s exec refuses an open editor transaction**
+    (`C:command/executor/executor.cc:139-145`, `:448-455`; `U:dcc/edit_command.h:241-243`). Read.
+52. **coredcc's undo groups (`beginGroup`, `endGroup`, `rewindGroup`) nest, record a group of one as that command,
+    refuse inside a running command, and aren't bound for TS** (`C:command/executor.h:162-221`;
+    `C:command/executor/groups.cc:81-263`; `C:command/executor/executor.cc:148-154`; no match in `C:bind/`). Read.
+53. **The hole's loop id is set by the editor** (`U:topo/edit/editor_impl_imprint.h:259`). Read.
+54. **`live_in`, `nth_live` and `id_at` treat every group but Faces as Verts** (`U:dcc/complex_api.h:106-133`). Read.
+55. **A datapath read can start from a Ref's text,** which names a block by id (`C:api/ref_text.h:11-18`). Unverified;
+    §3.4 says what happens if not.
+56. **`listLayouts` returns List of String outputs** (`U:dcc/complex_layouts.h:274`). List of Struct outputs at coredcc
+    `01aa33a` are unchecked, so `listColumns` gives parallel lists. Read.
+57. **The tests that index the spike's vertices are the four of claim 27.** Found by the pressure test; checked for
+    `test_read_mesh.cc:425` and `doc_solids.h:89-93` (the tent comes through `addSolid`). Others may exist; stage 3's
+    selection and CI cover them.
+58. **An operator can re-make a face with its old id and values in one transaction** (`kill_face`, then `make_face`
+    with that id, `U:topo/edit/editor.h:209-216`). Unverified: whether a killed face's id may be used again before
+    commit, and how its dynamic columns are copied.
+59. **A Ref's text survives a rename,** as it names the block by id. Read (`C:api/ref_text.h:11-18`, and
+    `C:bind/ts/core.ts`'s `Ref`).
+60. **A script slot may run during a load's fill and during `duplicateBlocks`,** for `load` and `save`. Unverified.
 
 ## 6. Edge cases
 
@@ -759,55 +973,154 @@ Each claim says where it was checked. "Unverified" means it needs a build or a r
   an edge twice appears twice.
 - **Dead and reused rows:** a view keeps dead rows with `live` 0. A killed element's row may be reused, and
   `compact` renumbers rows, so a row means nothing outside its view.
-- **A stale view** throws on its next column load. The columns it holds still read the old version.
+- **A stale view** throws on its next column load. The columns it holds still read the old version. An undo can make
+  an older view current again; its content is then right (§3.4, "Versions").
+- **A view of a deleted block** gives ViewGone. A renamed block is still read, through its Ref (claim 55).
 - **A pick, then an edit, then the key:** the pick's row is in the old complex, so `keyOfPick` would misname it.
   `pickKey` picks and reads the key with no edit between. A script that picks by itself must do the same.
+- **A pick on something that isn't a complex** gives undefined.
 - **Whole-number positions** would become an Int list if sent as a list (G14). Bytes avoid it.
-- **Frames:** positions are local to `origin`. `newObject`'s `location` is a world target, so with a parent the object
-  is placed in world space. `origin` lets a script that writes `data` by itself correct the place (G23).
+- **Frames:** positions are relative to `origin`. `newObject`'s `location` is a world target, so with a parent the
+  object is placed in world space. `origin` lets a script that writes `data` by itself correct the place (G23).
 - **A weld:** `vertIds` gives each input vertex the id of the one that survived.
 - **A repeated vertex in `setPositions`** is refused, not "last wins".
-- **A rotation by positions** is refused unless the complex is `projectable`. Use the object's transform.
-- **An edit while a drag is open** (`depth() > 0`) is refused with FailedPrecondition.
-- **Over the cap:** a `make` with more than about 2.79M vertices, and a view column over 64 MiB, are refused with
-  their sizes.
+- **A rotation by positions** is refused unless the complex is `projectable`; then faces become projected. Use the
+  object's transform to keep them planar.
+- **An edit while a drag is open** is Busy, from the executor.
+- **Over the cap:** a `make` past its limits is refused before building, with the counts; a view column over 64 MiB
+  gives `ViewTooLarge` with its size. A big triangle mesh passes `returnIds: false`.
 - **Two `make`s with one seed** give two complexes with the same ids. That is intended (§3.2).
 - **An empty `make`** (no vertices or no faces) is refused.
-- **Re-running an operator after undo** gives the same ids, as the content hash is restored. Two extrudes in a row of
-  one face get different ids, as the hash differs.
-- **A script command without `redo`** that calls `cdcc.set` on a complex is refused (G17). `inOneStep` has a `redo`.
-- **A throw inside `inOneStep`** leaves the document as it was (claim 41). A throw while an interactive command is
-  open leaves it open unless `withInteractive` or `recover` cancels it.
-- **`rerunLast` on a step** is refused: the body is gone.
+- **Builder warnings** don't stop `make`; they come back in `warnings`.
+- **Re-running an operator after undo** gives the same ids. Extruding one face twice gives other ids. One explicit
+  seed on two commands whose regions share a vertex can collide, and is refused as `DuplicateId`.
+- **An offset parallel to a boundary edge** is refused before anything changes, naming the edge.
+- **`addColumn` of a column that exists with that type** is AlreadyExists and leaves no undo step.
+- **`setColumn` with the wrong typed array** for the column's type is refused by forgedcc's TS; a `bool` byte other
+  than 0 or 1 is refused in C++.
+- **Coedge, loop and region columns** are readable, whole; they can't be written (§3.6).
+- **A script command without `redo`** that calls `cdcc.set` on a complex is refused (G17). `cdcc.undoGroup` needs
+  none, as its commands are top-level.
+- **`cdcc.undoGroup` inside a command's exec** is refused by coredcc: the command is one step already.
+- **A throw inside `cdcc.undoGroup`** rewinds what the body did and leaves nothing to redo. A throw while an
+  interactive command is open leaves it open unless `withInteractive` or `recover` cancels it.
 - **A save during a drag** is refused as Busy (`U:dcc/complex_block.h:390`). Unchanged.
-- **A document saved with a script object type and loaded without the kit:** placeholders (claim 24).
+- **A document with a script object type, loaded before its kit:** placeholders, which resolve only while the history
+  is empty (claim 24).
 - **A script object type without `save` and `load`:** a save of a document holding one is still refused, naming the
   type and the slots.
 - **Regenerating a complex:** re-point the objects' `data` to the new complex before deleting the old one (claim 39).
 - **Many live reads** grow the block's `items` map (G9). Walks use views.
 - **Versions** are Ints in TS numbers, exact up to 2^53.
-- **`uv.*` columns** are readable and refused for writes (§7 D3).
+- **`uv.*` columns** are readable and refused for writes and for `addColumn` (§7 D3).
 - **Only `double` coordinates** are registered (G29). `make` builds `Complex<double>`.
 
 ## 7. Decisions for the owner
 
-| # | Question | Recommendation |
-|---|---|---|
-| D1 | The first operator set | `box`, `prism`, `extrude` and `cutHole`. The rest of §3.7's list are candidate operators; until then C++ plugins are the intended answer |
-| D2 | Column types for `addColumn` | `f32`, `f64`, `i32`, `u32`, `f32x2`, `f32x3`, `f64x2`, `f64x3`, `bool` |
-| D3 | May `setColumn` write UberTopo's own families (`uv.*`)? | No: read only. Writing UVs is a candidate operator that keeps charts and pins consistent |
-| D4 | G27: `save` and `load` slots, with coredcc saving parent, flags, locks and channels itself | Yes. A type without them stays refused at save, with a message that names the slots |
-| D5 | The spike facades `addBox`, `addBoxAt`, `addSolid` (29 test files) | Keep them as wrappers over `make` now; retire them in one sweep later |
-| D6 | The operators' default seed costs O(n) (the content hash) | Build it as decided (O13) and measure in stage 6. If it takes more than about 5 ms at 100,000 faces, use a counter in the complex's Global group instead: undo restores it, so a re-run gives the same ids, at O(1) |
-| D7 | `make`'s `positions` as Bytes only, or also a Float list | Bytes only; forgedcc's TS takes typed arrays and converts |
-| D8 | `expectVersion` on every edit command | Yes, optional |
-| D9 | View columns over 64 MiB | Refuse now; add a row range to the members when a model needs it |
-| D10 | Error detail (report §7, #12) | The message names the `EditCode` and the element's key; no structured data yet |
-| D11 | How the branches' code reaches UberTopo's and coredcc's masters | With the strategy, at the end of the task, after the owner's review: a PR in each, or a fast-forward if the owner prefers. forgedcc then pins master commits |
-| D12 | coredcc's pre-commit gate can't run in forgedcc's checkout (claim 36) | For coredcc code commits: the affected coredcc tests in forgedcc's build, and one coredcc CI run by `workflow_dispatch` on the branch at the end of stage 7 |
-| D13 | forgedcc's `CLAUDE.md` says never to change other projects through the submodule checkouts | Add the exception for this task's `forgedcc/script-geometry` branches, with its end date |
-| D14 | Pick to key needs no edit between pick and key | Accept it (`pickKey` does both). A version on coredcc's pick result would remove it, but it is coredcc work |
+"Before" says when a decision must be settled at the latest.
+
+| # | Question | Recommendation | Before |
+|---|---|---|---|
+| D12 | coredcc's rule is its pre-commit gate before any code commit, and the gate can't run in forgedcc's checkout (claim 36) | For coredcc code commits on the branch: the affected coredcc C++ tests and `spike_napi` in forgedcc's build, and one coredcc CI run by `workflow_dispatch` at the end of stages 7 and 8 | stage 1 |
+| D13 | forgedcc's `CLAUDE.md` says never to change UberTopo or coredcc, nor through the submodule checkouts. The strategy gives this task the three repositories (O10) | Amend it: an exception for this task's `forgedcc/script-geometry` branches, until the task ends | stage 1 |
+| D16 | UberTopo's and coredcc's `CLAUDE.md` want plans in their own `docs/plans/` | UberTopo: a short pointer plan on its branch, naming its stages and this file, listed in its `docs/index.md`. coredcc: none, as its strategy already records the task (`fc4d1f0`) and coredcc dropped its own plan for it (`5784a66`) | stage 1 |
+| D17 | UberTopo's `dcc/ts/` is checked only by forgedcc's `run.mjs`; UberTopo's CI never sees it | Accept for now, and say so in the module's header. A TS check in UberTopo's CI comes when UberTopo has other TS | stage 2 |
+| D5 | The spike facades `addBox`, `addBoxAt`, `addSolid` (29 test files) | Keep them as wrappers over `make`, with their old ids; retire them in one sweep later | stage 3 |
+| D7 | `make`'s arrays as Bytes only, or also as lists | Bytes only; forgedcc's TS takes typed or plain arrays and converts | stage 3 |
+| D2 | Column types for `addColumn` | `f32`, `f64`, `i32`, `u32`, `f32x2`, `f32x3`, `f64x2`, `f64x3`, `bool` | stage 5 |
+| D3 | May `setColumn` write UberTopo's own families (`uv.*`)? | No: read only. Writing UVs is a candidate operator that keeps charts and pins consistent | stage 5 |
+| D18 | `setColumn` for verts, edges and faces only | Yes. Coedge, loop and region columns are read only; writing them is a candidate operator | stage 5 |
+| D1 | The first operator set | `box`, `prism`, `extrude` and `cutHole`. The rest of §3.7's list are candidate operators; until then C++ plugins are the intended answer | stage 6 |
+| D6 | The operators' default seed: O14 said the content hash (O(n)), for batches, which are out | Derive new ids from the inputs' ids (§3.7), O(k). Collisions need one explicit seed on two touching regions, and are refused | stage 6 |
+| D4 | G27: `save` and `load` slots, with coredcc saving parent, flags, locks and channels itself | Yes. A type without them stays refused at save, with a message that names the slots | stage 7 |
+| D15 | One undo step from a script: coredcc's undo groups bound for TS (`cdcc.undoGroup`), or draft 1's script command | Undo groups. They need no kit, no module variable and no `redo` rule, nest, and `rerunHead` already refuses their records | stage 8 |
+| D8 | `expectVersion` on every edit command | Yes, optional | stage 4 |
+| D9 | View columns over 64 MiB | Refuse now (`ViewTooLarge`); add a row range when a model needs it | stage 2 |
+| D10 | Error detail (report §7, #12) | The message names the `EditCode` and an element that still exists; no structured data yet | stage 4 |
+| D11 | How the branches' code reaches UberTopo's and coredcc's masters | With the strategy, at the end of the task, after the owner's review, merged by this session. No PRs: the owner ruled them out for this task (2026-12-22). forgedcc then pins master commits | end of task |
+| D14 | Pick to key needs no edit between pick and key | Accept it (`pickKey` does both). A version on coredcc's pick result would remove it, but it is coredcc work | stage 2 |
 
 ## 8. Pressure test record
 
-(empty: to be filled by the pressure test)
+**The test:** a fresh agent read draft 1 and the code at the checkouts above, without the author's reasoning, and
+tried to falsify each claim. It ran nothing. Of draft 1's 43 numbered claims, 37 survived and 6 broke in whole or in
+part (7, 11, 16, 25, 27, 33). It also found 15 design assumptions that broke (A1 to A15 below), traced failing
+scenarios, and listed undefined points. Each finding was checked against the code before it was accepted.
+
+### Survived
+
+- Claims 1 to 6, 8 to 10, 12 to 15, 17 to 24, 26, 28 to 32, and 34 to 43, with the evidence given in §5.
+- Three that draft 1 left open were settled by the tester's reading:
+  - 14: every type of D2 is registered (`L:attr/registry.cc:19-38`);
+  - 24: placeholders resolve, but only while the history is empty (`C:bind/library_facades.cc:278-288`);
+  - 34: `make_face` gives a new face an axis in a projectable complex (`U:topo/edit/editor_impl_face.h:192-208`).
+- 41 was confirmed by reading: the TS adapter turns a throw into a Status, and `execRecord` rolls back the subs.
+
+### Broke, and what changed
+
+| Finding | Evidence | Change in draft 2 |
+|---|---|---|
+| Claim 7: not every Builder issue names a face | `U:topo/builder.h:96-101` | `make` names the face or vertex index only for the codes that key one (§3.7) |
+| Claim 11: Bytes members do exist | `C:testapp/host.cc:369`, coredcc `tests/api/scene_fixture.h:244` | Evidence corrected. Those are data fields, not getters, so the claim stays unverified and the `readView` fallback stays, as a fallback |
+| Claim 16: wrong reason | `U:topo/complex.h:90-112` | Reason corrected; stage 1 also tests a barrier's undo |
+| Claim 25: coredcc's TS suites do run in forgedcc's build, through `spike_napi` | coredcc `tests/napi/CMakeLists.txt:28-36` | Stages 7 and 8 run `spike_napi` locally; D12 rewritten |
+| Claim 27: new ids move rows that tests address by index | `U:topo/builder.h:8-16`; `F:tests/render/test_read_mesh.cc:425` and three more | `make` takes explicit `vertIds` and `faceIds`, and the facades pass their old ids (§3.7) |
+| Claim 33: an offset parallel to a boundary edge gives a side with no area | reasoning, `U:topo/face_geom.h:133-141` | Refused before any change, naming the edge |
+| A1: `projectable` doesn't let a rotation or a tilted moved face through | `U:topo/face_geom.h:127-191`; `U:topo/edit/editor_impl_cycles.h:246-261`; `U:topo/edit/editor_impl_vertex_edge.h:122-128` | `set_positions` classifies a face again when the complex allows projectable faces; `extrude` re-makes moved faces through `make_face`; stage 4 tests a rotation (§3.5, §3.7) |
+| A2: an `addColumn` that changes nothing still records an undo step | `C:command/executor/executor.cc:394-410`; `C:command/executor/history.cc:73-100` | AlreadyExists for a column that exists with that type; forgedcc's `ensureColumn` treats it as "already there" |
+| A3: a getter can't return an error, and `ofBytes` past the cap aborts | `C:api/struct.h:28-31`; `C:props/value_compound.cc:228-233` | Column members are Optional, made with `makeBytes`, Undefined over the cap; TS checks sizes first and throws `ViewTooLarge` |
+| A4: a collection of Bytes isn't possible | `C:api/struct.h:118-153` | `values` dropped; dynamic columns are read by `readColumn` |
+| A5: `make`'s limits are wrong for triangle meshes | `C:props/value.h:33-40` | Every array is Bytes; sizes are checked before building, with counts; `returnIds` |
+| A6: stage 2 can't test a face with a hole from `addSolid` | `F:source/forgedcc/host/box.cc:121-122` | That case moved to stage 3; stage 1's C++ test makes one through the Builder |
+| A7: the ctest selections name tests that don't exist | `F:tests/CMakeLists.txt:21`, `:95`, `:115`, `:230`, `:242` | Real names, anchored patterns, and `--no-tests=error` |
+| A8: the hole's loop id comes from the editor | `U:topo/edit/editor_impl_imprint.h:259` | Said so; the seed covers the hole's corners only |
+| A9: a message can't name a key of a rolled-back element | `U:topo/edit/editor_impl_face.h` | Messages name input elements by key and new ones by role (§3.8) |
+| A10: `complex_api.h`'s helpers treat Edges as Verts | `U:dcc/complex_api.h:106-133` | Stage 1 adds the Edges case |
+| A11: coedges, loops and regions can't be named by key | `U:topo/edit/editor.h:364-370`; `U:topo/schema.h:159-169` | Element inputs and `setColumn` take vertices, edges and faces only; `readColumn` reads the others whole (D18) |
+| A12: a drag gives Busy, not FailedPrecondition | `C:command/executor/executor.cc:448-455`; `U:dcc/edit_command.h:241-243` | Stage 4 expects Busy; the nested case is `EditCommand`'s existing check |
+| A13: `rerunLast` on draft 1's step undoes and redoes it | `C:command/executor.h:116-122` | Moot: draft 2 uses undo groups, whose records `rerunHead` refuses |
+| A14: `origin` "in the object's parent space" | | "The frame's origin; not any one object's place" (§3.3) |
+| A15: `box` and `prism` need the no-op `redo` too | | Said for all three (§3.7) |
+
+### Added from the undefined points
+
+- **Ids:** the index is `uint32_t`; both words of an id go big-endian; extrude's copies and sides are discriminated by
+  the old vertex's and edge's ids; moved faces keep their ids; an operator's root comes from the command's name, the
+  seed and its inputs' ids; an explicit seed's collision rule; an id two elements hold gives the path lookup's
+  ambiguous refusal (§3.2, §3.7).
+- **Views:** ViewGone for a deleted block; the Ref for a renamed one; a view keeps nothing alive; `keyOfPick` gives
+  undefined off a complex, and edge keys for edge picks (§3.4).
+- **Columns:** `bool` bytes must be 0 or 1; regions are read only; `addColumn` refuses `uv.` names; stored UV names
+  are escaped, and `listColumns` gives them decoded (§3.6).
+- **One step:** coredcc's undo groups, bound for TS, replace draft 1's script command. Nesting, labels and slots
+  follow coredcc's rules (§3.12, D15).
+- **`make`:** Builder warnings come back in `warnings`.
+- **G27:** the slots are model slots under the slot gate; the key `load` returns is the object's key; loading
+  before the kit needs a resolve before any undoable step (§3.10).
+- **Rules:** D13, D12 and D16 are settled before stage 1; D17 covers UberTopo's lack of a TS check.
+
+### Rejected
+
+- **That a throw in a group needs `revertHead`** (the tester's G17 alternative). coredcc already has
+  `rewindGroup`, which undoes and drops the open group's newest level (`C:command/executor/groups.cc:214-263`; coredcc
+  `docs/script-hosts.md:494`). `cdcc.undoGroup` uses it.
+- **That one explicit seed used twice on one face collides** (scenario "One explicit seed twice"). That holds for
+  draft 1's ids by input index. In draft 2 a second extrude of the face derives from the first run's copies, so its
+  ids differ. A collision needs one seed on two regions that share a vertex; §3.7 states that rule.
+- **That the `readView` fallback can be dropped** (claim 11's fix). The Bytes members cited are data fields
+  (`addField`), not getters, so the fallback stays until a getter-backed member is shown to work.
+
+### Still unverified
+
+- 11: an Optional, getter-backed Bytes member read through `cdcc.get`.
+- 16's barrier case: stage 1's test.
+- 27: the render dump byte for byte the same after the facades move to `make`.
+- 33: the planarity of extrude's sides and moved faces, by a run.
+- 36: whether `COREDCC_LITESTL_DIR` would let coredcc's gate run in forgedcc's checkout.
+- 41: the N-API exception path through `inSlot`.
+- 55: a datapath read starting from a Ref's text.
+- 58: re-making a face with its old id and values in one transaction.
+- 60: a script slot running during a load's fill and during `duplicateBlocks`.
+- The new reclassification in `set_positions`: that it keeps validation's "planar exactly when no axis" rule.
+- The walk times of report §11 (stage 2 measures them).
+- 9 on WASM, which doesn't matter here: UberTopo is native only.
