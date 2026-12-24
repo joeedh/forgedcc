@@ -150,6 +150,8 @@ client  <-- stdin/stdout, JSON-RPC -->  front process  <-- Node's IPC -->  worke
   are lost, and stderr says so.
 
 ## Later: the MCP server
+This has its own plan now: [forgedcc as an MCP server](2026-12-24-mcp-server.md).
+
 - A second front end over the same table: each method becomes a tool. These parts are ready for it: the framing, the
   document id, one JSON Schema a method, and a list of methods that never changes while running.
 - It has to add: `server/discover`, the `_meta` fields on every request, `resultType` on results, cancellation, and results as MCP
