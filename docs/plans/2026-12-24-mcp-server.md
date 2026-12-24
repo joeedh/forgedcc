@@ -1,13 +1,14 @@
 # forgedcc as an MCP server
 
-**State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. Not approved yet.
+**State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner has decided
+the names and the recovery folder (2026-12-24); the SDK is open, and building is not approved yet.
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
 - An agent in Claude Code, or in any other MCP client, builds, inspects, renders and saves forgedcc documents without a program
   written for it. One command adds the server:
   `claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp`
-- The headless mode stays, with renamed methods, for programs that want plain JSON-RPC. Both use the same table of methods, the same worker, and
+- The headless mode stays as it is, for programs that want plain JSON-RPC. Both use the same table of methods, the same worker, and
   the same restarts and time limits.
 - **No native code, and no changes in coredcc, UberTopo or litestl.**
 
@@ -79,9 +80,12 @@ This machine, WARP, the build of master (`afe0752`), 150 boxes in the scene.
   read and follow.
 
 ### Tools
-- **One name for each method, in both front ends.** Models' APIs often allow only letters, digits, `_` and `-` in a tool's name. The
-  headless mode's methods are renamed to match: `document.new` becomes `document_new`. Descriptions and error messages name other methods, so
-  two sets of names would have to be translated in every text. Nothing outside this repository uses the old names.
+- **Only the MCP tools get new names** (owner, 2026-12-24): the method `document.new` is the tool `document_new`. The headless mode keeps its
+  names.
+  - MCP allows dots in a tool's name, and so does Gemini. The APIs of Claude and OpenAI allow only letters, digits, `_` and `-`, so a client
+    would have to change the name on the way to the model.
+  - Descriptions and error messages name other methods. The worker is told which front end it serves, and writes the names in that style.
+    Texts are not searched and replaced afterwards, since they can hold a user's own words.
 - **The tools** are the methods without `shutdown`, since the client ends the server:
 
 | Tools | Marked as |
@@ -167,6 +171,7 @@ A ctest, `forgedcc_mcp`: the SDK's client starts the real launcher. No model, WA
 - Long results: 150 objects, long names, a cut and a comparison of many objects, a script's result, a script's error. The instructions and
   descriptions are under 4,096 characters.
 - Calls sent side by side each get their own answer.
+- No description, instruction or error message of the MCP server has a method name with a dot, and the headless mode's have no tool name.
 - Cancelling: a waiting call, each kind of running one, two in a row. The call after it says what happened.
 - The worker dies during a call, between two, and three times in a row: the server still answers, with the document.
 - Closing stdin with unsaved changes, idle and during a script, and killing the processes after 300 ms: the recovered file opens.
@@ -175,7 +180,7 @@ A ctest, `forgedcc_mcp`: the SDK's client starts the real launcher. No model, WA
 
 ## Stages
 A new builder agent and a PR for each.
-1. **The server:** measuring the SDK, the names, `--mcp`, the queue, tools, results, sizes, paths, instructions, `forgedcc_mcp`, and the guide
+1. **The server:** measuring the SDK, the tools' names, `--mcp`, the queue, tools, results, sizes, paths, instructions, `forgedcc_mcp`, and the guide
    `docs/mcp.md`. Cancelled calls that still wait are dropped. A command, `tools/headless.mjs --prepare`, bundles without starting, so that
    the first start is quick too.
 2. **When things go wrong:** notices after a cancellation, starting again after three deaths, and unsaved work.
@@ -188,12 +193,11 @@ A new builder agent and a PR for each.
 - Seeing the model in a window while the agent works.
 - An entry in this repository's `.mcp.json`: every session here would start the server, also in worktrees without a build.
 
-## For the owner to decide
-1. **The SDK as a dependency.** Recommended: yes.
-2. **Renaming the headless mode's methods** (`document.new` to `document_new`). Recommended: yes, while nobody depends on them.
-3. **Unsaved work goes to a recovery folder** (part of stage 2). Recommended: yes. Without it, closing Claude Code loses what the agent
-   didn't save.
-4. **Stage 4, the trial.** It uses paid model calls, so it needs its own yes when stage 3 is done.
+## The owner's decisions
+1. **The SDK as a dependency.** Recommended: yes. **Open.**
+2. **Names:** only the MCP tools are renamed; the headless mode keeps its own (2026-12-24). Draft 2 had proposed renaming both.
+3. **Unsaved work goes to a recovery folder** (part of stage 2): yes (2026-12-24).
+4. **Stage 4, the trial.** It uses paid model calls, so it needs its own yes when stage 3 is done. **Open.**
 
 ## The pressure test
 A fresh agent, 2026-12-24. It ran the headless mode, a prototype that drives `Supervisor` without `front.ts`, a stand-in package through
