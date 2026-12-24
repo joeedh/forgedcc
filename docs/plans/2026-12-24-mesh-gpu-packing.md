@@ -1,109 +1,135 @@
 # Packing meshes into shared GPU buffers
 
-**State:** draft 1 (2026-12-23), not approved. It is stage 2 of the
+**State:** draft 2 (2026-12-23), pressure-tested, not approved. It is stage 2 of the
 [design report](../research/2026-12-24-mesh-gpu-packing.md), which has the measurements and the options that were turned down.
-Stage 1, the lookups, is [forgedcc#74](https://github.com/joeedh/forgedcc/pull/74). Merged draws, the report's stage 3, aren't part of this
-plan.
+It builds on the report's stage 1, the lookups ([forgedcc#74](https://github.com/joeedh/forgedcc/pull/74)).
 
 ## Goal
-- **Now:** each mesh has its own GPU buffers, four or more. A buffer costs about 33 µs to make and 64 KB of memory, however small
-  the mesh is. The first cut of 4,000 boxes makes 32,000 buffers and takes the process to 5 GB.
+- **Now:** each mesh has its own GPU buffers, four or more. A small buffer costs about 33 µs to make and 64 KB of memory, however
+  little is in it. The first cut of 4,000 boxes makes 32,000 buffers.
 - **Then:** meshes share a few large buffers, and a mesh is a range in them.
 
-| 4,000 boxes, RTX 5050, whole headless request | With the lookups | Goal |
-|---|---|---|
-| First cut | 1.96 s | at most 0.9 s |
-| Process memory after four different cuts | 9.3 GB | at most 2.5 GB |
-| Later picture | 0.25 s | no slower |
-| The default small scene on WARP at 512² | – | at most 3% slower (`docs/renderer/README.md`) |
+4,000 boxes with a mesh each, whole headless requests, both columns with the lookups. "Pages" is a rough version of this design, written for the
+pressure test and thrown away.
 
-- **Pictures stay the same,** byte for byte, on both adapters.
+| | RTX 5050, #74 | RTX 5050, pages | WARP, #74 | WARP, pages |
+|---|---|---|---|---|
+| First cut | 1.9 to 2.0 s | 0.74 s | 2.73 s | 1.23 s |
+| Later picture (median) | 0.30 s | 0.27 s | 0.58 s | 0.58 s |
+| Process memory after four different cuts | 9.3 GB | 1.8 GB | 9.1 GB | 1.9 GB |
+
+**What must hold at the end,** old and new measured in turn:
+- The first cut takes at most half as long as before, on both adapters.
+- At most 2.5 GB after four different cuts.
+- Later pictures are no slower, and the default small scene on WARP at 512² is at most 3% slower (`docs/renderer/README.md`).
+- Pictures, ids, depth and normals are the same, byte for byte, on both adapters.
 
 ## Decisions for the owner
-Each has a recommendation, which the plan assumes.
-
-1. **Build this at all?** It helps scenes with thousands of separate meshes, and most of all their cuts. With under about 100 objects it saves tens of
-   milliseconds. *Recommended: yes, if such scenes or their memory matter to you. If not, starting forgedcc (6 to 8 s) is the better target.*
-2. **May `RenderMesh` get a mark for short-lived meshes?** The cut sets it, and its meshes then get pages of their own, which empty
-   completely when the cut goes. *Recommended: yes.*
-3. **Leave merged draws out?** They made later pictures about 0.1 s faster on WARP and changed nothing clear on the RTX 5050, for the most code of all
-   the steps. *Recommended: yes, leave them out until a real model shows the need.*
+1. **Build this?** It helps scenes with thousands of separate meshes, most of all when they are cut. With under about 100 objects it saves tens
+   of milliseconds at most. *Recommended: yes, if you expect such scenes. If not, startup (6 to 8 s) is the better target.*
+2. **Leave merged draws out?** They are the report's stage 3: about 0.1 s off later pictures on WARP, nothing clear on the RTX 5050, and
+   the most code. *Recommended: yes, until a real model shows the need.*
 
 ## Design
 
-### Ranges (no GPU)
-- **`RangeAllocator`** (`render/pages/ranges.h`): hands out ranges of a page of N elements, first fit, and joins freed neighbours. It knows nothing of
-  buffers, so it is tested alone.
+### Ranges, without a GPU
+- `RangeAllocator` (`render/pages/ranges.h`) hands out ranges of a page of N elements, first fit, and joins freed neighbours.
+- `PagePlan` (`render/pages/page_plan.h`) decides which page a range comes from, and when a page is made or released. It knows
+  sizes and no buffers, so the rules below are tested without a GPU.
 
 ### Pages
-- **`MeshPages`** (`render/pages/mesh_pages.h`, `.cc`) owns the buffers. It has two kinds of page, because a draw sets its index buffer
-  apart from its vertex buffers:
-  - **A vertex page** has parallel streams of the same length: positions (12 bytes), normals (12), and, made when first needed, face
-    numbers (4) and UV sets (8 each). One vertex range serves them all, since a draw has one `baseVertex`.
-  - **An index page** is one buffer of 32-bit indices. A mesh's turned indices, for mirrored objects, are a second range in any index
-    page, so one mirrored mesh doesn't double a page.
-- **Sizes:** the first vertex page holds 16 Ki vertices, and each new one twice the last, up to 1 Mi (12 MB for positions). Index pages hold
-  64 Ki to 4 Mi indices. A mesh too large for the largest page gets one of its own, of exactly its size. The extractor already
-  refuses a mesh that needs a buffer over 256 MiB.
-- **Lifetimes:** meshes with the mark `shortLived` have pages of their own. An empty page is released, except one of each kind and lifetime,
-  which is kept for the next cut.
-- **No compaction.** A page that stays mostly empty is left alone. The tests report how full pages are after many edits, and compaction is
-  added only if that shows a need.
+`MeshPages` (`render/pages/mesh_pages.h`) owns the buffers. There are two kinds of page, since a draw sets its index buffer apart from its
+vertex buffers.
+- **A vertex page** has parallel streams of one length: positions (12 bytes a vertex) and normals (12), and, made when first needed, face
+  numbers (4) and UV sets (8 each). One range serves them all, since a draw has one `baseVertex`.
+- **An index page** is one buffer of 32-bit indices. A mesh's turned indices, for mirrored objects, are a second range in any index page.
+
+Rules for pages:
+- **Size of a new page:** twice the largest shared page now alive, from 16 Ki vertices up to 1 Mi, and from 64 Ki indices up to 4 Mi. A range
+  that wouldn't fit gets the next power of two that holds it.
+- **Large meshes:** a range over 1/8 of the largest page gets a page of its own, with a quarter more room than it needs, up to the 256 MiB that a
+  buffer may have. That page goes when the mesh leaves it.
+- **Order in a sync:** first free the ranges of meshes that are gone or have outgrown theirs, then hand out new ones. Freeing first lets a growing
+  mesh use its old room again.
+- **Releasing:** only at the end of the sync, and the largest empty shared page of each kind is kept. So the next cut finds room.
+- **No compaction.** 40,000 random extrusions of 4,000 boxes left pages 50 to 82% full (simulated).
 
 ### UV sets
-- A page's UV streams are numbered, not named: a mesh's k-th drawn set is in stream k, and the mesh keeps the name of each. So a set that few meshes have
-  costs no page a stream of its own.
-- A set keeps its number while the mesh has it. A number is given again only with a new generation (below).
+- A page's UV streams are numbered. A mesh's k-th drawn set is in stream k, and the mesh keeps each set's name, so different names share a stream.
+- One mesh with a UV set gives its whole page that stream: 8 MB for the largest page.
+- A set keeps its number while the mesh has it.
 
 ### What makes a bundle stale
-- **One rule:** a mesh's `generation` changes whenever anything that a bundle binds or passes for it changes: its page, either
-  range, or the stream of a UV set. Generations are never used twice.
-- The signatures of the draw lists and the caster groups already hold the generation and the index count, so they don't change.
-- The turned range is made in the first frame that draws the mesh mirrored. The list's signature already holds whether each item is mirrored.
+- **One rule:** a mesh's `generation` changes whenever anything that a bundle uses for it changes: a page, a range, or the stream of
+  a UV set. A generation is never used twice.
+- The signatures of draw lists and caster groups already hold the generation and the index count, so they stay as they are.
+- **A moved range is written whole.** Moving a vertex range forgets the versions of the face numbers and UV sets with it, and moving an index range
+  that of the turned indices. The mesh's lists of changed ranges are used only when neither range moved.
 
 ### Uploads
-- A mesh whose version changed and that still fits its ranges is written in place, only its changed ranges, as now.
-- Writes that lie next to each other in one buffer are joined and sent as one, in pieces of at most 4 MB. New meshes are given
-  neighbouring ranges, so 4,000 new boxes need a few writes per stream, not 4,000.
-- `bytesUploaded` still counts the bytes asked for, so the tests' numbers don't change. `SyncCounts` gets `buffersCreated`.
+- Writes that lie next to each other in one buffer are sent as one, in pieces of at most 4 MB. In the rough version the
+  upload of a first cut fell from 1.1 s to about 0.02 s, with making the buffers included.
+- `bytesUploaded` still counts the bytes asked for, so the numbers in the tests don't change. `SyncCounts` gets `buffersCreated`.
 
 ### Draws
 - `encodeBundle`, `encodeCastBundle` and the direct draws in `drawCasts` (`passes/lists.cc`) set a buffer only when it differs from
   the last one set, and pass `firstIndex` and `baseVertex`.
-- The order of draws, the slots and the shaders stay as they are. The mesh shaders read no vertex number (`SV_VertexID`), which `baseVertex` would
-  change.
+- The order of draws, the slots and the shaders don't change.
+
+### When a frame fails
+- **Today:** a document keeps its cache after a failed frame (`host/render/document.cc`). If making a buffer failed, the cache still
+  holds that mesh as uploaded, and it stays broken. With pages that would be every mesh in the page.
+- **Then:** a frame that fails after the sync began clears the cache, and the next frame uploads everything again.
 
 ## Stages
-Each has its own PR, and is measured against the one before, old and new in turn.
+Each is a PR of its own.
 
-1. **Ranges and pages,** used by nothing yet.
-   - Test without a GPU: random allocations and frees, checked against a plain list; no overlaps; one free range at the end.
-   - Test on both adapters: pages are made, filled, emptied and released as described, by the number of buffers made.
-2. **The cache draws from pages.** `MeshBuffers` becomes ranges; its old buffers go.
-   - `forgedcc_render_dump`: all files the same on WARP and the RTX 5050.
-   - A new test does random things to a world (add, edit, grow, shrink, remove, hide, mirror, UV sets added and removed, cuts). After each, the picture,
-     ids, depth and normals must equal those of a cache made fresh for that world. A bundle that draws from an old range shows up here.
-   - The existing rules tests (`test_rules*.cc`): an unchanged frame writes 0 bytes and encodes nothing.
-3. **The cut's own pages:** the mark, set in `WorldCut::keep`, and the spare pages.
-   - A second cut of about the same size makes no buffers. Four cuts that differ don't add memory after the second.
-   - Measure everything in the table under "Goal", and write the results here, in the report and in `docs/headless.md`.
+1. **Ranges and the page plan,** used by nothing yet. Tests, without a GPU:
+   - Random allocations and frees against a plain list: no overlaps, and one free range at the end.
+   - Counts of pages made and how full they are, for the inputs that broke draft 1: two cuts in a row; a cut, no cut and a cut again; ten meshes of 530,000
+     vertices; a mesh of 100,000 vertices that grows 8,000 times beside 4,000 boxes; a first mesh of 900,000 vertices.
+2. **The cache draws from pages.** `MeshBuffers` becomes ranges.
+   - `forgedcc_render_dump`: all files the same on WARP and the RTX 5050. The existing rules tests (`test_rules*.cc`) pass unchanged.
+   - A new test does random things to a world: add, edit, grow, shrink to nothing and back, remove, hide, mirror, add and remove UV sets, cut. After each step the
+     picture, ids, depth and normals equal those from a new cache. Point light and sun shadows are on in some of the runs.
+   - In that test, freed ranges are filled with garbage, so a bundle that still draws from one shows it.
+   - A second cut makes no buffers. A frame that is made to fail is followed by a right one.
+   - The figures under "Goal", written here, in the report and in `docs/headless.md`.
 
-**Stop after stage 2** if the first cut isn't under 1.2 s by then: the prototype's gain would not have survived freeing ranges, and the design
-needs another look before stage 3.
+**Stop and think again** if stage 2 misses the first two goals. It isn't merged then.
 
 ## Risks
-- **A stale range draws another mesh's triangles,** where a stale buffer today gives an error or nothing. The one rule for generations and the random test
-  are the guard.
-- **Small documents pay for pages they don't fill.** The first pages take about 0.7 MB, against 0.25 MB for one box today.
-- **A page's buffer is cleared when it is first written in part.** Dawn probably does this. It should cost little, but it wasn't measured apart.
-- **Large meshes gain nothing.** They are the case where one buffer for each mesh was already right.
+- **A stale range draws another mesh's triangles, without an error.** Dawn checks the range of indices, but not the vertices that `baseVertex` leads
+  to. The one rule for generations and the random test are the guard.
+- **The small scene's 3% isn't settled.** The pressure test's runs were too noisy to tell. Stage 2 measures it with `forgedcc_render_times`.
+- **Small documents** take about 0.7 MB for their first pages, against 0.25 MB for one box today.
+- **Large meshes gain nothing,** and take up to a quarter more memory than today.
 
-## Claims to test
-1. Dawn allows `firstIndex` and `baseVertex` in render bundles without a feature, together with a `firstInstance` other than 0.
-2. No shader that draws meshes, material programs included, reads the vertex number.
-3. The generation and the index count are enough for the signatures of lists and caster groups, also for turned indices, face numbers and UV sets.
-4. Nothing outside the cache and `passes/lists.cc` uses a mesh's buffers.
-5. A freed range can be written again in the same sync without disturbing a frame submitted earlier.
-6. The cut's meshes all go through `WorldCut::keep`, and a moved `RenderMesh` keeps its mark.
-7. Joining writes and giving out neighbouring ranges works for a real first cut, whose clipped meshes and faces come in turns.
-8. The goals are within reach when ranges are freed and pages have limits, which the prototype didn't have.
+## Pressure test (2026-12-23)
+A fresh agent got draft 1 and the code. It read the code and Dawn's sources, and built a rough version on top of #74 with several pages and freed ranges.
+
+**Held**
+- `firstIndex` and `baseVertex` work in render bundles together with `firstInstance`, without a feature (Dawn's source, and run).
+- No shader that draws meshes reads the vertex number (read).
+- Nothing outside the cache and `passes/lists.cc` uses a mesh's buffers; `renderer.cc` reads only the index count (read).
+- A freed range can be written again in the same sync: writes run in the order they were queued (read, and run).
+- The goals are within reach when ranges are freed and pages are limited (run, the table above). The color pictures were the same.
+- The generation and the index count are enough for the signatures: run for plain meshes, only inferred for face numbers, turned indices and
+  UV sets. Stage 2's random test has to show it.
+
+**Broke, and what changed**
+
+| Draft 1 | Input that broke it | Now |
+|---|---|---|
+| Nothing about failed frames | Making a page fails: all its meshes stay broken | A failed frame clears the cache |
+| An empty page goes at once, except one | Two cuts in a row: the second made buffers again | Pages go at the end of the sync; the largest empty one stays |
+| Any mesh up to 1 Mi vertices shares a page | Ten meshes of 530,000 vertices: pages half empty | Pages of their own above 1/8 of the largest page |
+| No order for freeing and handing out | A large mesh that grows with every edit: thousands of pages, or pages 23% full | Free first, release last |
+| "Twice the last" page | A first mesh of 900,000 vertices fits no first page | Next power of two that holds it |
+| Only changed ranges are written | Only the indices outgrow their range | A moved range is written whole |
+| A rare UV set costs a page nothing | One mesh with a UV set | The sentence was wrong; the design stays |
+| Stop if the first cut isn't under 1.2 s | The machine's load decides that | At most half the time before, measured in turn |
+| A cut's meshes get pages of their own, through a mark on `RenderMesh` | Measured: 0.75 s without the mark, 0.74 to 0.76 s with it. Without it, no cut after the first made a buffer | Left out, and the third stage with it |
+
+**Not checked:** running out of memory for real, several documents at once, real models, and drawing UV sets, mirrored objects or point light shadows from
+pages. The rules for large and growing meshes were only simulated.
