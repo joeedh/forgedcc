@@ -48,8 +48,14 @@ struct ShaderCompiler::Impl {
   /* The key of a program of @p session: @p what is its module's name or its source. */
   static litestl::io::ByteWriter key(const Session &session, bool source, const char *what,
                                      const Vector<const char *> &entryPoints);
-  bool load(const Session &session, const litestl::io::ByteWriter &key, CompiledProgram *out);
-  void store(const Session &session, const litestl::io::ByteWriter &key, const CompiledProgram &program);
+  /* The program and the warnings it was compiled with. */
+  bool load(const Session &session, const litestl::io::ByteWriter &key, CompiledProgram *out, string *warnings);
+  void store(const Session &session, const litestl::io::ByteWriter &key, const CompiledProgram &program,
+             const string &warnings);
+  /* Compiles @p module, which was just loaded with the messages @p diag, and keeps the program under @p key. */
+  Result<CompiledProgram> compile(Session &session, slang::IModule *module, const char *moduleName, slang::IBlob *diag,
+                                  const Vector<const char *> &entryPoints, const litestl::io::ByteWriter &key,
+                                  string *diagnostics);
 };
 
 namespace {
@@ -459,7 +465,8 @@ litestl::io::ByteWriter ShaderCompiler::Impl::key(const Session &session, bool s
   return k;
 }
 
-bool ShaderCompiler::Impl::load(const Session &session, const litestl::io::ByteWriter &key, CompiledProgram *out)
+bool ShaderCompiler::Impl::load(const Session &session, const litestl::io::ByteWriter &key, CompiledProgram *out,
+                                string *warnings)
 {
   std::vector<uint8_t> bytes;
   if (cache == nullptr || !session.embedded || !cache->load(CacheKind::Program, key, &bytes)) {
@@ -490,16 +497,20 @@ bool ShaderCompiler::Impl::load(const Session &session, const litestl::io::ByteW
     b.usedBy = r.u32();
     p.bindings.append(b);
   }
+  const string said = text();
   if (!r.at_end()) {
     return false;
   }
   *out = p;
+  if (warnings != nullptr) {
+    *warnings += said;
+  }
   fromCache++;
   return true;
 }
 
 void ShaderCompiler::Impl::store(const Session &session, const litestl::io::ByteWriter &key,
-                                 const CompiledProgram &program)
+                                 const CompiledProgram &program, const string &warnings)
 {
   if (cache == nullptr || !session.embedded) {
     return;
@@ -525,6 +536,7 @@ void ShaderCompiler::Impl::store(const Session &session, const litestl::io::Byte
     w.u64(uint64_t(b.visibility));
     w.u32(b.usedBy);
   }
+  w.str(warnings.c_str());
   cache->store(CacheKind::Program, key.data(), key.size(), w.data(), w.size());
 }
 
@@ -617,6 +629,22 @@ Result<CompiledProgram> link(slang::ISession *session, slang::IModule *module, c
 
 } // namespace
 
+Result<CompiledProgram> ShaderCompiler::Impl::compile(Session &session, slang::IModule *module, const char *moduleName,
+                                                      slang::IBlob *diag, const Vector<const char *> &entryPoints,
+                                                      const litestl::io::ByteWriter &key, string *diagnostics)
+{
+  string warnings = diag != nullptr ? blobText(diag) : string();
+  compiled++;
+  Result<CompiledProgram> program = link(session.made, module, moduleName, entryPoints, &warnings);
+  if (program.ok()) {
+    store(session, key, program.value(), warnings);
+  }
+  if (diagnostics != nullptr) {
+    *diagnostics += warnings;
+  }
+  return program;
+}
+
 Result<CompiledProgram> ShaderCompiler::compileSource(const char *moduleName, const char *source,
                                                       const Vector<const char *> &entryPoints, string *diagnostics,
                                                       SessionKind kind)
@@ -625,26 +653,21 @@ Result<CompiledProgram> ShaderCompiler::compileSource(const char *moduleName, co
   /* Not the module's name: generated programs are numbered, and the number doesn't reach the WGSL. */
   const litestl::io::ByteWriter key = Impl::key(session, true, source, entryPoints);
   CompiledProgram kept;
-  if (impl_->load(session, key, &kept)) {
+  if (impl_->load(session, key, &kept, diagnostics)) {
     return kept;
   }
   CDCC_TRY(impl_->make(session));
   Slang::ComPtr<slang::IBlob> diag;
+  /* A name no `import` can say. A program from the cache was never loaded into the session, and the keys leave out
+   * other modules made from text, so importing one must fail whether the cache is full or not. */
+  const string hidden = string(moduleName) + " (made from text)";
   slang::IModule *module =
-      session.made->loadModuleFromSourceString(moduleName, moduleName, source, diag.writeRef());
+      session.made->loadModuleFromSourceString(hidden.c_str(), moduleName, source, diag.writeRef());
   if (module == nullptr) {
     return Status::error(StatusCode::InvalidArgument,
                          string(moduleName) + ": loading failed\n" + blobText(diag).c_str());
   }
-  if (diagnostics != nullptr && diag) {
-    *diagnostics += blobText(diag);
-  }
-  impl_->compiled++;
-  Result<CompiledProgram> program = link(session.made, module, moduleName, entryPoints, diagnostics);
-  if (program.ok()) {
-    impl_->store(session, key, program.value());
-  }
-  return program;
+  return impl_->compile(session, module, moduleName, diag, entryPoints, key, diagnostics);
 }
 
 Result<CompiledProgram> ShaderCompiler::compileModule(const char *moduleName, const Vector<const char *> &entryPoints,
@@ -653,7 +676,7 @@ Result<CompiledProgram> ShaderCompiler::compileModule(const char *moduleName, co
   Impl::Session &session = impl_->main;
   const litestl::io::ByteWriter key = Impl::key(session, false, moduleName, entryPoints);
   CompiledProgram kept;
-  if (impl_->load(session, key, &kept)) {
+  if (impl_->load(session, key, &kept, diagnostics)) {
     return kept;
   }
   CDCC_TRY(impl_->make(session));
@@ -662,15 +685,7 @@ Result<CompiledProgram> ShaderCompiler::compileModule(const char *moduleName, co
   if (module == nullptr) {
     return Status::error(StatusCode::NotFound, string(moduleName) + ": loading failed\n" + blobText(diag).c_str());
   }
-  if (diagnostics != nullptr && diag) {
-    *diagnostics += blobText(diag);
-  }
-  impl_->compiled++;
-  Result<CompiledProgram> program = link(session.made, module, moduleName, entryPoints, diagnostics);
-  if (program.ok()) {
-    impl_->store(session, key, program.value());
-  }
-  return program;
+  return impl_->compile(session, module, moduleName, diag, entryPoints, key, diagnostics);
 }
 
 } // namespace forgedcc::gpu
