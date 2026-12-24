@@ -25,7 +25,8 @@ jobs:
   s3:
     name: ${{ matrix.preset }}
     runs-on: windows-2025-vs2026
-    timeout-minutes: 180
+    # Every run is --full: clang-release took 161 min on 2026-12-23 (run 51447683535).
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:

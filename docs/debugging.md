@@ -168,10 +168,12 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
     process exit (the process's renderer is never destroyed, so Dawn's device is live then).
   - Node prints `network.test` before `smoke.test`, and neither was printed. So the network suite was stuck, or
     the bundling just before it.
-- **Until it is found:** `tests/node/run.mjs` stops a stuck suite after 150 s (`FORGEDCC_SMOKE_LIMIT`), and a
-  stuck preparing step after 60 s. For the suite it prints the case each process was in, or "exiting", and writes
+- **Until it is found:** `tests/node/run.mjs` stops a stuck suite 30 s before ctest's limit of 300 s
+  (`FORGEDCC_SMOKE_LIMIT` sets the suite's own seconds), and a stuck preparing step after 60 s. Until 2026-12-24
+  the suite had a fixed 150 s, and in run 51447683535 (clang-release, `--full`) the smoke and headless suites were
+  still busy when it ran out: a log whose processes used a lot of CPU is slow, not stuck. For the suite it prints the case each process was in, or "exiting", and writes
   minidumps to `<out>/hang`, with the addon and its pdb.
-- **How to spot it next time:** "the suite is still running after 150 s" in the log. The dumps are in the run's
+- **How to spot it next time:** "the suite is still running after N s" in the log. The dumps are in the run's
   `logs-<preset>` artifact, under `<build>/tests/smoke/<config>/hang`: open them in Visual Studio and read the
   threads' stacks.
 
