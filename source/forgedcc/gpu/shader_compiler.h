@@ -19,6 +19,9 @@
  *   textures are `depth`, samplers filter unless they are comparison samplers;
  * - a storage texture is a `WTexture*` or `RWTexture*` with a `[format(...)]`; its format is the
  *   variable's image format, and its access is the resource's (C2 step 1).
+ *
+ * With a DiskCache, programs compiled in sessions of embedded files are kept between processes, and Slang starts
+ * only when a program isn't there (docs/plans/2026-12-23-renderer-startup.md).
  */
 
 #include "coredcc/base/status.h"
@@ -45,6 +48,7 @@ enum class BindingKind {
 
 const char *bindingKindName(BindingKind kind);
 
+class DiskCache;
 struct EmbeddedFiles;
 
 struct ShaderBinding {
@@ -94,9 +98,12 @@ public:
   ShaderCompiler(const ShaderCompiler &) = delete;
   ShaderCompiler &operator=(const ShaderCompiler &) = delete;
 
-  /** Creates the global session and a first session with no search paths. */
-  coredcc::Status init();
-  /** Slang's build tag, e.g. "2026.23". */
+  /**
+   * Creates the global session and a first session with no search paths. With @p cache, which must outlive this, they
+   * and later sessions are made when a program has to be compiled, so it is then that their errors show.
+   */
+  coredcc::Status init(DiskCache *cache = nullptr);
+  /** Slang's build tag, e.g. "2026.23"; "" before the global session is made. */
   const char *buildTag() const;
 
   /** Replaces the main session: modules loaded so far are dropped. @p searchPaths serve `import`. */
@@ -112,7 +119,8 @@ public:
   /**
    * Compiles the module @p moduleName, given as @p source, with the given entry points into one
    * WGSL program, in the session @p kind (which must have been made). Warnings are appended to
-   * @p diagnostics when it isn't null. A module's name must be new to its session.
+   * @p diagnostics when it isn't null. A module's name must be new to its session. A program from the disk
+   * cache has no warnings.
    */
   coredcc::Result<CompiledProgram> compileSource(const char *moduleName, const char *source,
                                                  const litestl::util::Vector<const char *> &entryPoints,
@@ -122,6 +130,10 @@ public:
   coredcc::Result<CompiledProgram> compileModule(const char *moduleName,
                                                  const litestl::util::Vector<const char *> &entryPoints,
                                                  litestl::util::string *diagnostics = nullptr);
+
+  /** Programs compiled by Slang, and programs from the disk cache. */
+  uint32_t compiled() const;
+  uint32_t fromCache() const;
 
 private:
   struct Impl;

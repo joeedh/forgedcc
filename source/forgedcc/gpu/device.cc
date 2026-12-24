@@ -1,5 +1,7 @@
 #include "forgedcc/gpu/device.h"
 
+#include "forgedcc/gpu/disk_cache.h"
+
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -182,8 +184,9 @@ Status Device::requestAdapter(AdapterChoice choice, WGPUAdapter *out)
   return Status();
 }
 
-Status Device::init(AdapterChoice choice)
+Status Device::init(AdapterChoice choice, DiskCache *cache)
 {
+  cache_ = cache;
   const WGPUInstanceFeatureName features[] = {WGPUInstanceFeatureName_TimedWaitAny};
   WGPUInstanceDescriptor desc = WGPU_INSTANCE_DESCRIPTOR_INIT;
   desc.requiredFeatureCount = 1;
@@ -241,6 +244,24 @@ Status Device::init(AdapterChoice choice)
     d.errors_.append(string("device lost: ") + gpu::toString(message).c_str());
   };
   dd.deviceLostCallbackInfo.userdata1 = this;
+
+  /* Called from Dawn's worker threads too; destroying the device waits for them. */
+  WGPUDawnCacheDeviceDescriptor kept = WGPU_DAWN_CACHE_DEVICE_DESCRIPTOR_INIT;
+  const std::string pins = std::string(gpuPinsHash().hex().c_str()).substr(0, 8);
+  if (cache != nullptr) {
+    kept.isolationKey = {pins.c_str(), pins.size()};
+    kept.dawnLoadCacheDataCallbackInfo.callback = [](size_t keySize, const uint8_t *key, size_t size, uint8_t *value,
+                                                     void *u1, void *) {
+      return static_cast<DiskCache *>(u1)->load(CacheKind::Dawn, key, keySize, value, size);
+    };
+    kept.dawnLoadCacheDataCallbackInfo.userdata1 = cache;
+    kept.dawnStoreCacheDataCallbackInfo.callback = [](size_t keySize, const uint8_t *key, size_t size,
+                                                      const uint8_t *value, void *u1, void *) {
+      static_cast<DiskCache *>(u1)->store(CacheKind::Dawn, key, keySize, value, size);
+    };
+    kept.dawnStoreCacheDataCallbackInfo.userdata1 = cache;
+    dd.nextInChain = &kept.chain;
+  }
 
   struct Got {
     WGPURequestDeviceStatus status = WGPURequestDeviceStatus_Error;

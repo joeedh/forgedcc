@@ -1,0 +1,226 @@
+/* The same pictures from four devices: without a disk cache, filling one, with it full, and with every file of it
+ * damaged. Every output must be the same bytes, and with the cache full nothing may be compiled or stored
+ * (docs/plans/2026-12-23-renderer-startup.md). */
+#include "test_cached_frames.h"
+
+#include "forgedcc/gpu/disk_cache.h"
+#include "harness.h"
+#include "scene.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+using namespace forgedcc;
+using namespace forgedcc::render;
+namespace fs = std::filesystem;
+
+namespace rtest {
+
+namespace {
+
+constexpr const char *kFolder = "cached_frames";
+
+const char *const kProgram = R"(import mesh_interface;
+
+Lit litAt(FragmentIn i, Shading shading)
+{
+    float4 a = materialValues[objects[i.slot].id.y];
+    Surface s;
+    s.position = i.position;
+    s.normal = normalize(i.normal);
+    s.baseColor = a.rgb;
+    s.metallic = 0.2;
+    s.roughness = a.a;
+    s.emission = float3(0.0);
+    s.subsurface = 0.0;
+    s.scatterDistance = float3(1e-6);
+    return litBy(s, reachingAt(i, shading), shading);
+}
+)";
+
+struct Output {
+  std::string name;
+  std::vector<uint8_t> bytes;
+};
+
+void add(std::vector<Output> *out, const std::string &frame, const FrameOutputs &f)
+{
+  const std::pair<const char *, const gpu::Readback *> all[] = {
+      {"tone mapped", &f.toneMapped}, {"display", &f.display}, {"depth", &f.depth},  {"normal", &f.normal},
+      {"id", &f.id},                  {"face", &f.face},       {"factor", &f.factor}, {"ao", &f.ao},
+      {"sun map", &f.sunMap},         {"hdr", &f.hdr}};
+  for (const auto &[name, b] : all) {
+    if (b->data.size() > 0) {
+      out->push_back({frame + ", " + name, {b->data.data(), b->data.data() + b->data.size()}});
+    }
+  }
+}
+
+/* One frame with every pass of a single picture, one accumulated with soft shadows under an image. */
+void draw(gpu::Device &dev, Renderer &r, std::vector<Output> *out)
+{
+  RenderCache cache(dev);
+  const auto render = [&](const char *name, const RenderWorld &w, const FrameSettings &s) {
+    FrameOutputs f;
+    CHECK(checkOk(r.render(cache, w, s, &f), name));
+    for (const auto &p : f.problems) {
+      printf("%s: %s\n", name, p.c_str());
+      CHECK(false);
+    }
+    add(out, name, f);
+  };
+  RenderWorld w = makeScene();
+  FrameSettings s;
+  s.width = s.height = 256;
+  w.lights.sun.shadowed = true;
+  for (int i = 0; i < int(w.lights.points.size()); i++) {
+    w.lights.points[i].shadowed = true;
+  }
+  RenderShader sh;
+  sh.source = kProgram;
+  for (float v : {0.3f, 0.5f, 0.7f, 0.4f}) {
+    sh.values.append(v);
+  }
+  w.shaders.append(sh);
+  w.objects[1].material.shader = 0;
+  s.ao.on = s.outline.on = s.cavity.on = true;
+  s.outputs.depth = s.outputs.normal = s.outputs.id = s.outputs.face = s.outputs.factor = s.outputs.ao = true;
+  s.outputs.sunMap = s.outputs.hdr = true;
+  render("one picture", w, s);
+
+  w = makeScene();
+  w.lights.sun.shadowed = true;
+  PointLight panel;
+  panel.shape = LightShape::Rectangle;
+  panel.position = double3(-2.5, -2.0, 3.0);
+  panel.right = float3(0.6f, 0.0f, 0.0f);
+  panel.up = float3(0.0f, 0.42f, 0.42f);
+  panel.intensity = 6.0f;
+  panel.shadowed = true;
+  w.lights.points.append(panel);
+  Environment &e = w.lights.environment;
+  e.kind = EnvironmentKind::Image;
+  e.width = 32;
+  e.height = 16;
+  for (int i = 0; i < 32 * 16 * 3; i++) {
+    e.image.append(0.1f + 0.4f * float(i * 7919 % 101) / 101.0f);
+  }
+  w.objects[0].material.subsurface = 0.5f;
+  FrameSettings a;
+  a.width = a.height = 256;
+  a.accumulate = 4;
+  a.environmentShadows = true;
+  a.outputs.hdr = true;
+  render("accumulated", w, a);
+}
+
+struct Run {
+  std::vector<Output> outputs;
+  uint32_t compiled = 0, fromCache = 0;
+  uint64_t stores = 0;
+};
+
+bool run(const char *what, bool hardware, gpu::DiskCache *cache, Run *out)
+{
+  const auto start = std::chrono::steady_clock::now();
+  const uint64_t stores = cache != nullptr ? cache->stores() : 0;
+  {
+    gpu::Device dev;
+    if (!checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, cache), what)) {
+      return false;
+    }
+    {
+      Renderer r(dev);
+      if (!checkOk(r.init(), what)) {
+        return false;
+      }
+      draw(dev, r, &out->outputs);
+      out->compiled = r.compiler().compiled();
+      out->fromCache = r.compiler().fromCache();
+    }
+    CHECK(checkOk(dev.takeErrors(), what));
+  }
+  out->stores = cache != nullptr ? cache->stores() - stores : 0;
+  printf("%s: %.2f s, %u programs compiled, %u from the cache, %d values stored\n", what,
+         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), out->compiled,
+         out->fromCache, int(out->stores));
+  return true;
+}
+
+void same(const char *what, const Run &a, const Run &b)
+{
+  CHECK(a.outputs.size() == b.outputs.size());
+  for (size_t i = 0; i < a.outputs.size() && i < b.outputs.size(); i++) {
+    if (a.outputs[i].bytes != b.outputs[i].bytes) {
+      printf("%s: %s differs\n", what, a.outputs[i].name.c_str());
+      CHECK(false);
+    }
+  }
+}
+
+void testCachedFrames(bool hardware)
+{
+  std::error_code ec;
+  fs::remove_all(kFolder, ec);
+  Run without, filling, full, damaged, again;
+  if (!run("without a cache", hardware, nullptr, &without)) {
+    CHECK(false);
+    return;
+  }
+  CHECK(without.outputs.size() == 13);
+  CHECK(without.compiled > 10 && without.fromCache == 0);
+  {
+    gpu::DiskCache cache(kFolder);
+    CHECK(run("filling", hardware, &cache, &filling));
+  }
+  same("filling", without, filling);
+  CHECK(filling.compiled > 10 && filling.stores > filling.compiled);
+  {
+    gpu::DiskCache cache(kFolder);
+    CHECK(run("full", hardware, &cache, &full));
+  }
+  same("full", without, full);
+  CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == without.compiled);
+  /* A byte changed in the middle of every file. */
+  int files = 0;
+  for (const fs::directory_entry &e : fs::directory_iterator(kFolder)) {
+    std::fstream f(e.path(), std::ios::binary | std::ios::in | std::ios::out);
+    const std::streamoff at = std::streamoff(e.file_size() / 2);
+    f.seekg(at);
+    const int c = f.get();
+    f.seekp(at);
+    f.put(char(c ^ 0x10));
+    files++;
+  }
+  CHECK(files > int(filling.compiled));
+  {
+    gpu::DiskCache cache(kFolder);
+    CHECK(run("damaged", hardware, &cache, &damaged));
+    same("damaged", without, damaged);
+    /* One program is made twice in a renderer. How many pipelines Dawn stores varies by a few with its threads. */
+    CHECK(damaged.compiled == filling.compiled && damaged.stores > damaged.compiled);
+  }
+  gpu::DiskCache cache(kFolder);
+  CHECK(run("mended", hardware, &cache, &again));
+  same("mended", without, again);
+  CHECK(again.compiled == 0 && again.stores == 0);
+}
+
+} // namespace
+
+bool runCachedCase(const char *which, bool hardware)
+{
+  if (strcmp(which, "cached_frames") != 0) {
+    return false;
+  }
+  testCachedFrames(hardware);
+  return true;
+}
+
+} // namespace rtest
