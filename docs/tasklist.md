@@ -28,6 +28,12 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `6927c5b` (pinned 2026-12-23, its master)
+- UberTopo `a10b843` to `6927c5b` (31 commits, [UberTopo#7](https://github.com/joeedh/UberTopo/pull/7) and [UberTopo#8](https://github.com/joeedh/UberTopo/pull/8)): the
+  graph evaluator `proc/`, its bridge from coredcc's `GraphDef` in `dcc/proc/`, and the procedural decisions PD-010 to PD-012. coredcc `bd20970`,
+  litestl `818e036` and `UBERTOPO_COREDCC_TAG` `bd20970` unchanged. forgedcc uses none of the new code yet.
+- Checked: `forgedcc_smoke`, `forgedcc_script_geometry`, `host_kits`. The other tests and MSVC are left to CI.
+
 ## UberTopo `a10b843`, coredcc `bd20970` (pinned 2026-12-23, masters)
 - UberTopo `9c8af43` to `a10b843` (1 commit, [UberTopo#6](https://github.com/joeedh/UberTopo/pull/6)): a repeated save writes a complex's stream
   again while nothing changed. `UBERTOPO_COREDCC_TAG` `01aa33a` to `bd20970`. litestl `818e036` unchanged.
