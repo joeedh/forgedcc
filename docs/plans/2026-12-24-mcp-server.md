@@ -1,7 +1,7 @@
 # forgedcc as an MCP server
 
 **State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner approved the SDK and
-building stages 1 to 3 (2026-12-24). Stage 1 is being built.
+building stages 1 to 3 (2026-12-24). Stage 1 is built and in review (#83).
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
@@ -128,6 +128,8 @@ The worker runs one request at a time, in native code that can't be interrupted.
   - `document_save` or `render_to_file`: the file that was written.
 - Refusing one call matters: if another command ran first, `undo` would take back the wrong one.
 - Notices are a list, so a second one doesn't replace the first.
+- **If a cancelled call also ended forgedcc's process,** as at the time limit, its answer would have said that the undo history is gone. That answer is
+  dropped, so the next call has to say it. (Found while building stage 1.)
 
 ### The server doesn't end by itself
 - After three deaths of the worker in a row the headless mode ends the session. Here that would leave the user with a failed server, so
@@ -237,3 +239,10 @@ esbuild, and a TypeScript index. It read the SDK's source and didn't install it.
 
 **After the review of the pull request:** the cut went from 40,000 to 30,000 characters because of the limit in tokens, and the plan now says what
 a slow first start does.
+
+**What stage 1 changed**
+- Whole numbers past 2^53, and numbers too large for JSON, are refused. The SDK parses the arguments before we see them, and would hand on a rounded
+  number or null.
+- When the client closes, a call that still runs has 1.5 s to end, not the headless mode's 30 s. The SDK's client kills the server after 2 s, and
+  forgedcc's process would outlive it.
+- A prepared start takes 0.3 s to the answer to `initialize`.
