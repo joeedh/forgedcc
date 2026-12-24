@@ -16,6 +16,7 @@ coredcc_napi_addon(forgedcc_napi OUTPUT_NAME forgedcc
 add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/view.cc render/shadow.cc render/gpu_data.cc
   render/environment.cc render/output/readable.cc render/lights/cast_groups.cc render/lights/cube_shadow.cc
   render/lights/samples.cc render/lights/light_points.cc render/lights/environment_points.cc
+  render/pages/ranges.cc render/pages/page_plan.cc
   render/images/decode.cc render/images/files.cc render/images/stb_decode.cc render/images/world_images.cc
   render/testing/meshes.cc)
 target_include_directories(forgedcc_render PUBLIC "${PROJECT_SOURCE_DIR}/source"
