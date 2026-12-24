@@ -84,7 +84,7 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
   any text is made. Equal areas keep their order. `cutAreaCount` and `overlapCount` say how many there are. The headless
   mode asks for 200 and gives both counts.
 - **`docs/headless.md`** says what the limits are, and that `FORGEDCC_ADAPTER=hardware` draws later pictures of 4,000 boxes
-  2 to 6 times faster.
+  about twice as fast (corrected 2026-12-24; it said 2 to 6 times).
 
 ## What this leaves alone
 
