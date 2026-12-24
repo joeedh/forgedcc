@@ -345,6 +345,18 @@ Status Renderer::makeLut()
 
 Status Renderer::render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings, FrameOutputs *out)
 {
+  bool synced = false;
+  Status s = drawFrame(cache, world, settings, out, &synced);
+  if (!s.ok() && synced) {
+    /* The cache counts as uploaded what the GPU may not have: one buffer that wasn't made is a whole page of meshes. */
+    cache.clear();
+  }
+  return s;
+}
+
+Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
+                           FrameOutputs *out, bool *synced)
+{
   Status s = world.validate();
   if (!s.ok()) {
     return s;
@@ -482,15 +494,16 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
 
   device_.pushErrorScopes();
   const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
-  SyncCounts synced;
+  SyncCounts written;
   /* Without the picture no image is read: the lists then have magenta, which only the main pass would show. */
   Vector<Vector<uint64_t>> images;
   if (picture) {
     s = images_.prepare(world, &images, &out->counts.imagesUploaded);
   }
   if (s.ok()) {
+    *synced = true;
     s = cache.sync(world, v.origin, std::span<const uint32_t>(programs.data(), programs.size()),
-                   {mainLayout_.group(1), mainLayout_.group(2)}, &synced, faces,
+                   {mainLayout_.group(1), mainLayout_.group(2)}, &written, faces,
                    std::span<const Vector<uint64_t>>(images.data(), images.size()));
   }
   for (RenderCache::DrawList &l : cache.lists()) {
@@ -505,9 +518,10 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
     device_.popErrorScopes("the frame").ignore();
     return s;
   }
-  out->counts.objectsWritten = synced.objectsWritten;
-  out->counts.meshesUploaded = synced.meshesUploaded;
-  out->counts.bytesUploaded = synced.bytesUploaded;
+  out->counts.objectsWritten = written.objectsWritten;
+  out->counts.meshesUploaded = written.meshesUploaded;
+  out->counts.bytesUploaded = written.bytesUploaded;
+  out->counts.buffersCreated = written.buffersCreated;
   out->counts.lists = uint32_t(cache.lists().size());
   out->counts.castGroups = uint32_t(cache.castGroups().size());
   if (picture) {
@@ -617,7 +631,7 @@ Status Renderer::render(RenderCache &cache, const RenderWorld &world, const Fram
 
   out->ids.clear();
   for (const RenderObject &o : world.objects) {
-    const RenderCache::MeshBuffers *m = cache.mesh(o.mesh);
+    const RenderCache::MeshRanges *m = cache.mesh(o.mesh);
     if (m != nullptr && m->indexCount > 0 && o.visible) {
       out->ids.append({o.id, o.source});
     }

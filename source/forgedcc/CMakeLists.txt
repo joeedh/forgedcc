@@ -63,7 +63,7 @@ endif()
 
 # The renderer on the GPU (C2), with its shaders compiled into the binary.
 if(FORGEDCC_GPU)
-  add_library(forgedcc_renderer STATIC render/cache.cc render/renderer.cc render/programs.cc render/ibl.cc render/image_textures.cc
+  add_library(forgedcc_renderer STATIC render/cache.cc render/pages/mesh_pages.cc render/renderer.cc render/programs.cc render/ibl.cc render/image_textures.cc
     render/pipeline/plan.cc render/pipeline/targets.cc render/pipeline/records.cc render/pipeline/pipelines.cc
     render/passes/frame.cc render/passes/lists.cc render/passes/shadow.cc render/passes/local_shadows.cc render/passes/prepass.cc
     render/passes/main.cc render/passes/tone_map.cc render/passes/back_faces.cc render/passes/ao.cc render/passes/lines.cc

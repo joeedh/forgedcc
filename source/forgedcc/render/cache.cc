@@ -68,46 +68,59 @@ struct Hasher {
 
 RenderCache::~RenderCache()
 {
+  clear();
+}
+
+void RenderCache::clear()
+{
   for (DrawList &l : lists_) {
     releaseBundles(l);
   }
+  lists_.clear();
   for (CastGroup &g : castGroups_) {
     releaseBundles(g);
   }
-  for (MeshBuffers &m : meshes_) {
-    destroy(m);
-  }
+  castGroups_.clear();
+  castMembers_.clear();
+
+  pages_.clear();
+  meshes_.clear();
+  meshIndex_.clear();
+
   if (objectGroup_ != nullptr) {
     wgpuBindGroupRelease(objectGroup_);
+    objectGroup_ = nullptr;
   }
   destroyBuffer(objects_);
+  objectCapacity_ = slotCount_ = 0;
+  slots_.clear();
+  freeSlots_.clear();
+  written_.clear();
+  valid_.clear();
+
   if (valuesGroup_ != nullptr) {
     wgpuBindGroupRelease(valuesGroup_);
+    valuesGroup_ = nullptr;
   }
   destroyBuffer(valuesBuffer_);
+  valuesCapacity_ = 0;
+  values_.clear();
 }
 
-void RenderCache::destroy(MeshBuffers &m)
+void RenderCache::releaseRanges(MeshRanges &m)
 {
-  destroyBuffer(m.positions);
-  destroyBuffer(m.normals);
-  destroyBuffer(m.indices);
-  destroyBuffer(m.faces);
-  destroyBuffer(m.turned);
-  for (UvBuffer &u : m.uvs) {
-    destroyBuffer(u.buffer);
-  }
-  m.uvs.clear();
-  m.facesVersion = m.turnedVersion = 0;
-  m.vertexCapacity = m.indexCapacity = 0;
+  pages_.release(&m.vertices);
+  pages_.release(&m.indices);
+  pages_.release(&m.turned);
 }
 
-WGPUBuffer RenderCache::makeBuffer(const char *label, WGPUBufferUsage usage, uint64_t bytes)
+WGPUBuffer RenderCache::makeBuffer(const char *label, WGPUBufferUsage usage, uint64_t bytes, SyncCounts *counts)
 {
   WGPUBufferDescriptor bd = WGPU_BUFFER_DESCRIPTOR_INIT;
   bd.label = {label, WGPU_STRLEN};
   bd.size = bytes;
   bd.usage = WGPUBufferUsage(usage | WGPUBufferUsage_CopyDst);
+  counts->buffersCreated++;
   return wgpuDeviceCreateBuffer(device_.device(), &bd);
 }
 
@@ -117,6 +130,14 @@ void RenderCache::write(WGPUBuffer buffer, uint64_t offset, const void *data, ui
     return;
   }
   wgpuQueueWriteBuffer(device_.queue(), buffer, offset, data, bytes);
+  counts->bytesUploaded += bytes;
+  bytesUploaded_ += bytes;
+}
+
+void RenderCache::writeRange(RangeId range, int stream, uint32_t first, uint32_t count, const void *data,
+                             SyncCounts *counts)
+{
+  const uint64_t bytes = pages_.write(range, stream, first, count, data);
   counts->bytesUploaded += bytes;
   bytesUploaded_ += bytes;
 }
@@ -133,15 +154,20 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
     return Status::error(StatusCode::InvalidArgument, "the cache needs the images of each of the world's shaders");
   }
   const MeshIndex index(world);
+  pages_.begin();
   Status s = syncMeshes(world, index, counts);
   if (s.ok() && faces) {
     syncFaces(world, counts);
   }
   if (s.ok()) {
-    syncTurned(world, index, counts);
+    s = syncTurned(world, index, counts);
   }
   if (s.ok() && images.size() > 0) {
     syncUvs(world, index, counts);
+  }
+  if (s.ok()) {
+    pages_.end();
+    counts->buffersCreated += pages_.buffersCreated();
   }
   if (s.ok()) {
     s = syncValues(world, layouts.values, counts);
@@ -192,7 +218,7 @@ Status RenderCache::syncValues(const RenderWorld &world, WGPUBindGroupLayout lay
       valuesGroup_ = nullptr;
     }
     destroyBuffer(valuesBuffer_);
-    valuesBuffer_ = makeBuffer("material values", WGPUBufferUsage_Storage, uint64_t(capacity) * 16);
+    valuesBuffer_ = makeBuffer("material values", WGPUBufferUsage_Storage, uint64_t(capacity) * 16, counts);
     valuesCapacity_ = capacity;
     valuesGeneration_ = nextGeneration_++;
     whole = true;
@@ -230,7 +256,7 @@ Status RenderCache::syncMeshes(const RenderWorld &world, const MeshIndex &index,
   bool removed = false;
   for (int i = int(meshes_.size()) - 1; i >= 0; i--) {
     if (index.find(meshes_[i].id) == nullptr) {
-      destroy(meshes_[i]);
+      releaseRanges(meshes_[i]);
       meshes_.remove_at(i);
       removed = true;
     }
@@ -242,60 +268,77 @@ Status RenderCache::syncMeshes(const RenderWorld &world, const MeshIndex &index,
     }
   }
 
+  /* The ranges first, all of them: those outgrown are freed before any is handed out, so that a mesh that grows can
+   * have its old room again. */
+  Vector<const RenderMesh *> changed;
   for (const RenderMesh &m : world.meshes) {
     const int *at = meshIndex_.lookup_ptr(m.id);
     if (at != nullptr && meshes_[*at].version == m.version) {
       continue;
     }
     if (at == nullptr) {
-      meshes_.append(MeshBuffers());
+      meshes_.append(MeshRanges());
       meshes_.last().id = m.id;
       meshIndex_.insert(m.id, int(meshes_.size()) - 1);
       at = meshIndex_.lookup_ptr(m.id);
     }
-    MeshBuffers &b = meshes_[*at];
+    MeshRanges &b = meshes_[*at];
     b.version = m.version;
     b.indexCount = uint32_t(m.indices.size());
     /* No shader reads a set its mesh lacks (RenderWorld::validate), so no list of this sync binds one that goes here. */
     for (int k = int(b.uvs.size()) - 1; k >= 0; k--) {
       if (m.findUvSet(b.uvs[k].name) == nullptr) {
-        destroyBuffer(b.uvs[k].buffer);
         b.uvs.remove_at(k);
       }
     }
     counts->meshesUploaded++;
-    const uint32_t vertices = m.vertexCount(), indices = uint32_t(m.indices.size());
-    const bool whole = m.changedVertices.size() == 0 && m.changedIndices.size() == 0;
-    if (vertices > b.vertexCapacity || indices > b.indexCapacity || b.positions == nullptr) {
-      /* New buffers, sized to the mesh: a new generation, so the lists that draw it are encoded again. */
-      destroy(b);
-      b.generation = nextGeneration_++;
-      if (indices == 0) {
-        continue;
+    if (b.indexCount == 0) {
+      if (b.vertices != 0) {
+        releaseRanges(b);
+        b.generation = nextGeneration_++;
       }
-      b.positions = makeBuffer("mesh positions", WGPUBufferUsage_Vertex, uint64_t(vertices) * 12);
-      b.normals = makeBuffer("mesh normals", WGPUBufferUsage_Vertex, uint64_t(vertices) * 12);
-      b.indices = makeBuffer("mesh indices", WGPUBufferUsage_Index, uint64_t(indices) * 4);
-      b.vertexCapacity = vertices;
-      b.indexCapacity = indices;
-      write(b.positions, 0, m.positions.data(), uint64_t(vertices) * 12, counts);
-      write(b.normals, 0, m.normals.data(), uint64_t(vertices) * 12, counts);
-      write(b.indices, 0, m.indices.data(), uint64_t(indices) * 4, counts);
       continue;
     }
-    if (whole) {
-      write(b.positions, 0, m.positions.data(), uint64_t(vertices) * 12, counts);
-      write(b.normals, 0, m.normals.data(), uint64_t(vertices) * 12, counts);
-      write(b.indices, 0, m.indices.data(), uint64_t(indices) * 4, counts);
+    Status s = pages_.want(PageKind::Vertex, m.vertexCount(), &b.vertices);
+    if (s.ok()) {
+      s = pages_.want(PageKind::Index, b.indexCount, &b.indices);
+    }
+    if (!s.ok()) {
+      return s;
+    }
+    if (pages_.range(b.indices).page < 0) {
+      pages_.release(&b.turned); /* syncTurned asks for another if a mirrored object is still drawn */
+    }
+    changed.append(&m);
+  }
+  pages_.place();
+
+  for (const RenderMesh *mesh : changed) {
+    const RenderMesh &m = *mesh;
+    MeshRanges &b = meshes_[*meshIndex_.lookup_ptr(m.id)];
+    const bool verticesMoved = pages_.moved(b.vertices), moved = verticesMoved || pages_.moved(b.indices);
+    if (moved) {
+      b.generation = nextGeneration_++;
+    }
+    if (verticesMoved) {
+      b.faces = Held();
+      for (UvSet &u : b.uvs) {
+        u.held = Held();
+      }
+    }
+    /* A range that moved holds nothing of the mesh, so what changed since the last version isn't enough. */
+    if (moved || (m.changedVertices.size() == 0 && m.changedIndices.size() == 0)) {
+      writeRange(b.vertices, kPositionStream, 0, m.vertexCount(), m.positions.data(), counts);
+      writeRange(b.vertices, kNormalStream, 0, m.vertexCount(), m.normals.data(), counts);
+      writeRange(b.indices, kIndexStream, 0, b.indexCount, m.indices.data(), counts);
       continue;
     }
     for (const Range &r : m.changedVertices) {
-      write(b.positions, uint64_t(r.first) * 12, m.positions.data() + size_t(r.first) * 3, uint64_t(r.count) * 12,
-            counts);
-      write(b.normals, uint64_t(r.first) * 12, m.normals.data() + size_t(r.first) * 3, uint64_t(r.count) * 12, counts);
+      writeRange(b.vertices, kPositionStream, r.first, r.count, m.positions.data() + size_t(r.first) * 3, counts);
+      writeRange(b.vertices, kNormalStream, r.first, r.count, m.normals.data() + size_t(r.first) * 3, counts);
     }
     for (const Range &r : m.changedIndices) {
-      write(b.indices, uint64_t(r.first) * 4, m.indices.data() + r.first, uint64_t(r.count) * 4, counts);
+      writeRange(b.indices, kIndexStream, r.first, r.count, m.indices.data() + r.first, counts);
     }
   }
   return Status();
@@ -309,12 +352,9 @@ void RenderCache::syncFaces(const RenderWorld &world, SyncCounts *counts)
     if (at == nullptr) {
       continue;
     }
-    MeshBuffers &b = meshes_[*at];
-    if (b.positions == nullptr || (b.faces != nullptr && b.facesVersion == m.version)) {
+    MeshRanges &b = meshes_[*at];
+    if (b.vertices == 0 || b.faces.is(m.version)) {
       continue;
-    }
-    if (b.faces == nullptr) {
-      b.faces = makeBuffer("mesh faces", WGPUBufferUsage_Vertex, uint64_t(b.vertexCapacity) * 4);
     }
     const uint32_t vertices = m.vertexCount();
     const float *data = m.faces.data();
@@ -325,8 +365,8 @@ void RenderCache::syncFaces(const RenderWorld &world, SyncCounts *counts)
       }
       data = none.data();
     }
-    write(b.faces, 0, data, uint64_t(vertices) * 4, counts);
-    b.facesVersion = m.version;
+    writeRange(b.vertices, kFaceStream, 0, vertices, data, counts);
+    b.faces = {true, m.version};
   }
 }
 
@@ -334,56 +374,75 @@ void RenderCache::syncUvs(const RenderWorld &world, const MeshIndex &index, Sync
 {
   for (const RenderObject &o : world.objects) {
     const int *at = meshIndex_.lookup_ptr(o.mesh);
-    if (at == nullptr || !o.visible || o.material.shader < 0 || meshes_[*at].positions == nullptr) {
+    if (at == nullptr || !o.visible || o.material.shader < 0 || meshes_[*at].vertices == 0) {
       continue;
     }
-    MeshBuffers &b = meshes_[*at];
+    MeshRanges &b = meshes_[*at];
     for (const litestl::util::string &name : world.shaders[o.material.shader].uvSets) {
-      UvBuffer *u = nullptr;
-      for (UvBuffer &have : b.uvs) {
+      UvSet *u = nullptr;
+      int stream = kUvStream;
+      for (UvSet &have : b.uvs) {
         u = have.name == name ? &have : u;
       }
       if (u == nullptr) {
-        b.uvs.append(UvBuffer());
+        /* The first stream that no other set of the mesh has. */
+        for (int k = 0; k < int(b.uvs.size()); k++) {
+          if (b.uvs[k].stream == stream) {
+            stream++;
+            k = -1;
+          }
+        }
+        b.uvs.append({name, stream, Held()});
         u = &b.uvs.last();
-        u->name = name;
-        u->buffer = makeBuffer("mesh UVs", WGPUBufferUsage_Vertex, uint64_t(b.vertexCapacity) * 8);
+        b.generation = nextGeneration_++;
       }
-      else if (u->version == b.version) {
+      else if (u->held.is(b.version)) {
         continue;
       }
       const RenderUvSet *set = index.find(o.mesh)->findUvSet(name);
-      write(u->buffer, 0, set->uvs.data(), uint64_t(set->uvs.size()) * 4, counts);
-      u->version = b.version;
+      writeRange(b.vertices, u->stream, 0, uint32_t(set->uvs.size() / 2), set->uvs.data(), counts);
+      u->held = {true, b.version};
     }
   }
 }
 
-void RenderCache::syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts)
+Status RenderCache::syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts)
 {
-  Vector<uint32_t> turned;
+  Vector<uint64_t> wanted;
   for (const RenderObject &o : world.objects) {
     const int *at = meshIndex_.lookup_ptr(o.mesh);
     if (at == nullptr || !o.visible || !mirrors(o.world)) {
       continue;
     }
-    MeshBuffers &b = meshes_[*at];
-    if (b.positions == nullptr || (b.turned != nullptr && b.turnedVersion == b.version)) {
+    MeshRanges &b = meshes_[*at];
+    if (b.indices == 0 || (b.turned != 0 && b.turnedHeld.is(b.version))) {
       continue;
     }
-    if (b.turned == nullptr) {
-      b.turned = makeBuffer("mesh indices, turned", WGPUBufferUsage_Index, uint64_t(b.indexCapacity) * 4);
+    Status s = pages_.want(PageKind::Index, b.indexCount, &b.turned);
+    if (!s.ok()) {
+      return s;
+    }
+    b.turnedHeld = {true, b.version};
+    wanted.append(o.mesh);
+  }
+  pages_.place();
+
+  Vector<uint32_t> turned;
+  for (uint64_t id : wanted) {
+    MeshRanges &b = meshes_[*meshIndex_.lookup_ptr(id)];
+    if (pages_.moved(b.turned)) {
+      b.generation = nextGeneration_++;
     }
     /* The first corner stays first: the prepass takes a triangle's face number from it. */
-    turned = index.find(o.mesh)->indices;
+    turned = index.find(id)->indices;
     for (int t = 0; t + 2 < int(turned.size()); t += 3) {
       const uint32_t second = turned[t + 1];
       turned[t + 1] = turned[t + 2];
       turned[t + 2] = second;
     }
-    write(b.turned, 0, turned.data(), uint64_t(turned.size()) * 4, counts);
-    b.turnedVersion = b.version;
+    writeRange(b.turned, kIndexStream, 0, uint32_t(turned.size()), turned.data(), counts);
   }
+  return Status();
 }
 
 Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
@@ -434,7 +493,7 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
       objectGroup_ = nullptr;
     }
     destroyBuffer(objects_);
-    objects_ = makeBuffer("objects", WGPUBufferUsage_Storage, uint64_t(capacity) * sizeof(GpuObject));
+    objects_ = makeBuffer("objects", WGPUBufferUsage_Storage, uint64_t(capacity) * sizeof(GpuObject), counts);
     objectCapacity_ = capacity;
     objectGeneration_ = nextGeneration_++;
     for (uint8_t &v : valid_) {
@@ -502,7 +561,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
   static const Vector<litestl::util::string> kNoSets;
   Vector<DrawList> next;
   for (const RenderObject &o : world.objects) {
-    const MeshBuffers *m = mesh(o.mesh);
+    const MeshRanges *m = mesh(o.mesh);
     if (m == nullptr || m->indexCount == 0 || !o.visible) {
       continue;
     }
@@ -545,7 +604,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       h.add(g);
     }
     for (const DrawItem &item : l.items) {
-      const MeshBuffers *m = mesh(item.mesh);
+      const MeshRanges *m = mesh(item.mesh);
       h.add(uint64_t(item.scatters) << 33 | uint64_t(item.mirrored) << 32 | item.slot);
       h.add(m->generation);
       h.add(m->indexCount);
@@ -578,7 +637,7 @@ void RenderCache::syncBounds(const RenderWorld &world, const MeshIndex &index)
   objectBounds_.resize(world.objects.size());
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
-    const MeshBuffers *m = mesh(o.mesh);
+    const MeshRanges *m = mesh(o.mesh);
     objectBounds_[i] = Bounds3d();
     if (m != nullptr && m->indexCount > 0 && o.visible) {
       objectBounds_[i] = worldBounds(index.find(o.mesh)->bounds, o.world);
@@ -593,7 +652,7 @@ void RenderCache::syncCasts(const RenderWorld &world)
   Vector<int> objectOf;
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
-    const MeshBuffers *m = mesh(o.mesh);
+    const MeshRanges *m = mesh(o.mesh);
     if (m != nullptr && m->indexCount > 0 && o.visible && o.castsShadows) {
       objectOf.append(i);
       casters.append({o.id, objectBounds_[i]});
@@ -609,7 +668,7 @@ void RenderCache::syncCasts(const RenderWorld &world)
       const RenderObject &o = world.objects[object];
       /* The bounds stay out of the hash: a caster that moves doesn't encode its group's bundles again. */
       g.items[k] = {o.id, *slots_.lookup_ptr(o.id), o.mesh, objectBounds_[object]};
-      const MeshBuffers *m = mesh(o.mesh);
+      const MeshRanges *m = mesh(o.mesh);
       h.add(g.items[k].slot);
       h.add(m->generation);
       h.add(m->indexCount);
@@ -660,7 +719,7 @@ void RenderCache::syncCasts(const RenderWorld &world)
   castGroups_ = static_cast<Vector<CastGroup> &&>(next);
 }
 
-const RenderCache::MeshBuffers *RenderCache::mesh(uint64_t id) const
+const RenderCache::MeshRanges *RenderCache::mesh(uint64_t id) const
 {
   const int *at = meshIndex_.lookup_ptr(id);
   return at == nullptr ? nullptr : &meshes_[*at];
