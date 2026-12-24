@@ -1,6 +1,7 @@
 # Packing meshes into shared GPU buffers
 
-**State:** draft 2 (2026-12-23), pressure-tested, approved by the owner without merged draws (2026-12-23); stage 1 is being built. It is stage 2 of the
+**State:** draft 2 (2026-12-23), pressure-tested, approved by the owner without merged draws (2026-12-23); stage 1 is built, see
+"Stage 1, as built". It is stage 2 of the
 [design report](../research/2026-12-24-mesh-gpu-packing.md), which has the measurements and the options that were turned down.
 It builds on the report's stage 1, the lookups ([forgedcc#74](https://github.com/joeedh/forgedcc/pull/74)).
 
@@ -49,7 +50,7 @@ vertex buffers.
 Rules for pages:
 - **Size of a new page:** twice the largest shared page now alive, from 16 Ki vertices up to 1 Mi, and from 64 Ki indices up to 4 Mi. A range
   that wouldn't fit gets the next power of two that holds it.
-- **Large meshes:** a range over 1/8 of the largest page gets a page of its own, with a quarter more room than it needs, up to the 256 MiB that a
+- **Large meshes:** a range over 1/8 of the largest size a shared page can have (131,072 vertices, 524,288 indices) gets a page of its own, with a quarter more room than it needs, up to the 256 MiB that a
   buffer may have. That page goes when the mesh leaves it.
 - **Order in a sync:** first free the ranges of meshes that are gone or have outgrown theirs, then hand out new ones. Freeing first lets a growing
   mesh use its old room again.
@@ -99,6 +100,56 @@ Each is a PR of its own.
    - The figures under "Goal", written here, in the report and in `docs/headless.md`.
 
 **Stop and think again** if stage 2 misses the first two goals. It isn't merged then.
+
+## Stage 1, as built (2026-12-24)
+`render/pages/ranges.h` and `page_plan.h`, tested by `tests/render/test_mesh_pages.cc` (`ctest -R render_mesh_pages`). Nothing uses them yet.
+
+**What stage 2 calls in a sync:** `begin()`, then `release()` and `want()` for the meshes' ranges, `place()`, and `end()`. After `place()`,
+`made()` lists the pages that need buffers and `moved()` says which ranges to write whole. After `end()`, `released()` lists the pages whose
+buffers go. A range that is found to be needed later, such as turned indices, can be asked for before a second `place()`.
+
+**What the rules left open, and what was chosen**
+- **"1/8 of the largest page"** is of the largest size possible, not of the largest page alive. Otherwise a first mesh would have nothing to be compared
+  with. A range of exactly 1/8 still shares.
+- **A range in a shared page has no spare room.** So a mesh that grows there moves with every edit and is written whole, as today. Only a page
+  of its own has the extra quarter.
+- **An outgrown range counts as moved even if it starts at the same element again.** That costs a bundle now and then, and keeps the
+  rule for generations simple.
+- **Pages of their own also go only at the end of the sync.** While a large mesh moves, its old and new buffers both exist. Today the old
+  ones are destroyed first.
+- **An empty page of its own isn't given to another large mesh.** So a second cut makes no buffers only if its meshes share pages. Meshes over the
+  limit get new buffers with each cut, as today.
+- **Over 256 MiB:** `want()` returns an error above 22,369,621 vertices or 67,108,864 indices, and changes nothing.
+
+**Measured.** Fill is the part of the pages in use that meshes asked for; an empty spare page isn't counted. A box has 24 vertices and 36
+indices. A cut makes two meshes for each box, with random sizes: 24 to 30 vertices and 36 to 60 indices, and a face of 3 to 6 corners.
+
+| Input | Vertex pages made | Alive (empty) | Fill | Index pages made | Alive (empty) | Fill |
+|---|---|---|---|---|---|---|
+| 4,000 boxes | 3 | 3 | 84% | 2 | 2 | 73% |
+| Then a first cut | 1 | 4 | 90% | 1 | 3 | 79% |
+| Three more cuts in a row, each | 0 | 4 | 90% | 0 | 3 | 80% |
+| Then no cut | 0 | 4 (1) | 84% | 0 | 3 (1) | 73% |
+| Then a cut again | 0 | 4 | 90% | 0 | 3 | 80% |
+| Ten meshes of 530,000 vertices, 3,180,000 indices | 10 | 10 | 80% | 10 | 10 | 80% |
+| A first mesh of 900,000 vertices, 5,400,000 indices | 1 | 1 | 80% | 1 | 1 | 80% |
+| Then 4,000 boxes | 3 | 4 | 80% | 2 | 3 | 80% |
+
+A mesh of 100,000 vertices and 150,000 indices that grows 8,000 times beside 4,000 boxes. "Made" includes the first picture's pages, and "lowest" is the
+lowest fill after any edit:
+
+| Growth an edit (vertices, indices) | Mesh is | Vertex pages made | Most alive | Fill: lowest, end | Index pages made | Most alive | Fill: lowest, end |
+|---|---|---|---|---|---|---|---|
+| 16, 24 | after the boxes | 7 | 5 | 80%, 87% | 4 | 4 | 56%, 67% |
+| 160, 240 | after the boxes | 15 | 5 | 80%, 90% | 11 | 4 | 56%, 82% |
+| 16, 24 | before the boxes | 5 | 3 | 41%, 50% | 2 | 2 | 37%, 62% |
+| 160, 240 | before the boxes | 13 | 3 | 41%, 77% | 10 | 4 | 35%, 67% |
+
+- **40,000 random extrusions** of 4,000 boxes, 16 vertices and 24 indices each: 71% of the vertex pages and 54% of the index pages are
+  full at the end. The lowest was 43% and 38%, below the 50% given under "No compaction". A new page is larger than all the smaller ones together, so the fill
+  drops whenever one is made. The rule against compaction stays as it is.
+- **Time:** the plan's part of a sync with 8,000 new ranges of each kind took about 1 ms for two of the cuts and 11 ms for the third, in one
+  run on a machine that was also doing other work.
 
 ## Risks
 - **A stale range draws another mesh's triangles, without an error.** Dawn checks the range of indices, but not the vertices that `baseVertex` leads
