@@ -321,6 +321,7 @@ What `changes` says:
 - **`cutAreas` and `overlaps` list at most 200 each,** those with the largest areas. `cutAreaCount` and `overlapCount` are the numbers
   of all of them.
 - **Scenes with thousands of objects draw faster on a graphics card.** Start forgedcc with `FORGEDCC_ADAPTER=hardware`: with 4,000 boxes
-  a second picture took 0.3 to 0.4 seconds on an RTX 5050, against 0.6 to 0.7 on the software adapter. The pixels can differ slightly between the two.
+  a second picture took about 0.25 seconds on an RTX 5050, against 0.4 to 0.6 on the software adapter. A cut through all of them took 0.6 to 0.7
+  seconds, against 1.0 to 1.2, and forgedcc's process then used about 1.9 GB of memory on either. The pixels can differ slightly between the two.
 - **Relative image paths of a material** start at the folder of the document's file, so save the document first. An environment light's
   image needs an absolute path.

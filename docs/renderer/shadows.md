@@ -25,7 +25,7 @@ too.
 | The camera turned or moved | 0 | 0 |
 | A mesh edited in place, with the same number of indices | 0 | 0 |
 | A mesh edited in place, with another number of indices | the lists that draw it | the groups that draw it |
-| A mesh with new buffers | the lists that draw it | the groups that draw it |
+| A mesh that moved to another range or page | the lists that draw it | the groups that draw it |
 | A mesh becomes empty, or stops being empty | as an object removed, or added | as an object removed, or added |
 | An object given another mesh | its list | its group |
 | Objects reordered, as reparenting can do | the lists whose order changed | 0 |
