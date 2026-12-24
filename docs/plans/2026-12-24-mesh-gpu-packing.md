@@ -1,6 +1,6 @@
 # Packing meshes into shared GPU buffers
 
-**State:** draft 2 (2026-12-23), pressure-tested, not approved. It is stage 2 of the
+**State:** draft 2 (2026-12-23), pressure-tested, approved by the owner without merged draws (2026-12-23); stage 1 is being built. It is stage 2 of the
 [design report](../research/2026-12-24-mesh-gpu-packing.md), which has the measurements and the options that were turned down.
 It builds on the report's stage 1, the lookups ([forgedcc#74](https://github.com/joeedh/forgedcc/pull/74)).
 
@@ -25,6 +25,8 @@ pressure test and thrown away.
 - Pictures, ids, depth and normals are the same, byte for byte, on both adapters.
 
 ## Decisions for the owner
+Both decided as recommended (2026-12-23): build this, after the first picture's startup, and leave merged draws out.
+
 1. **Build this?** It helps scenes with thousands of separate meshes, most of all when they are cut. With under about 100 objects it saves tens
    of milliseconds at most. *Recommended: yes, if you expect such scenes. If not, startup (6 to 8 s) is the better target.*
 2. **Leave merged draws out?** They are the report's stage 3: about 0.1 s off later pictures on WARP, nothing clear on the RTX 5050, and
