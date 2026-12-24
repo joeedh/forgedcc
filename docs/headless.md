@@ -315,8 +315,9 @@ What `changes` says:
   costs about a quarter of a second. Changing that mesh itself costs about 0.4 seconds, and making 4,000 boxes 0.9 seconds. The answer comes
   first, so it is the next request that waits. Many small edits of a large document are faster in one script.
 - **That copy is also kept in memory,** up to three times: in both of forgedcc's processes, and once more for the parts that are reused.
-- **The first render of a session is slow:** 4 to 11 seconds on the software adapter. Later ones of a small scene take about 0.1 seconds at
-  768 pixels.
+- **The very first render on a machine is slow:** 6 to 8 seconds, more when the machine is busy. What it compiles is kept on disk
+  ([rendering.md](rendering.md) says where), so the first render of a later session takes 0.6 seconds on the software adapter and about 1.1 on a
+  graphics card. A look not drawn before (a new environment, say) can add up to 3 seconds. Later renders of a small scene take 0.1 to 0.25 seconds at 768 pixels.
 - **`cutAreas` and `overlaps` list at most 200 each,** those with the largest areas. `cutAreaCount` and `overlapCount` are the numbers
   of all of them.
 - **Scenes with thousands of objects draw faster on a graphics card.** Start forgedcc with `FORGEDCC_ADAPTER=hardware`: with 4,000 boxes

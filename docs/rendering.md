@@ -13,6 +13,10 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
   settings and the result (`using`).
 - A render that fails has only its `status` (and `adapter`). Its message says what is wrong and what to do.
 - The renderer is one per process, on the adapter `FORGEDCC_ADAPTER` names: `warp` (the default) or `hardware`.
+- **What it compiles is kept on disk,** in `%LOCALAPPDATA%\forgedcc\render-cache`: shader programs, the driver's pipelines, and on WARP the
+  environment's reflections. The first render ever takes 6 to 8 seconds, and the first of a later process about 1.
+  - `FORGEDCC_RENDER_CACHE` names another folder, or turns it off with `off`.
+  - Pictures are the same with and without it. The folder stays under about 256 MB, and it can be deleted at any time.
 
 ## Settings
 | Field | Default | Meaning |
