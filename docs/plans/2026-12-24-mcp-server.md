@@ -1,7 +1,7 @@
 # forgedcc as an MCP server
 
-**State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner has decided
-the names and the recovery folder (2026-12-24); the SDK is open, and building is not approved yet.
+**State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner approved the SDK and
+building stages 1 to 3 (2026-12-24). Stage 1 is being built.
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
@@ -63,21 +63,26 @@ This machine, WARP, the build of master (`afe0752`), 150 boxes in the scene.
 - `Supervisor` and the queue live outside the SDK's server object, which may be made twice when a client changes to the older protocol.
 - **Relative paths** start at `CLAUDE_PROJECT_DIR` when it is set, as Claude Code advises, and at the working folder otherwise. Answers give
   full paths.
+- **A slow first start does no harm.** Bundling with a cold file cache takes 7 s, and Claude Code may then use the older protocol for that
+  session. The server speaks that one as well, with the same tools, and is well within the 30 s. `docs/mcp.md` has the user
+  run `--prepare` before `claude mcp add`, which avoids it; nothing runs it by itself. A question that the client gave up on may still be
+  waiting in stdin when the server is ready, with `initialize` behind it, so a test sends both at once.
 - **The worker starts with the first tool call that needs it.** Clients may start a server only to ask about its protocol; the SDK's
   own client starts a second process just for that.
 
 ### The protocol code: the official SDK
-**Recommended:** `@modelcontextprotocol/server` 2.6.0 (2026-12-17, Apache-2.0, by the protocol's own project).
+**Decided:** `@modelcontextprotocol/server` 2.6.0 (2026-12-17, Apache-2.0, by the protocol's own project).
 - It serves both eras from one definition, and does version errors, cancellation signals and the required fields.
 - The protocol changed fundamentally in July and more revisions are announced. With the SDK, following them is an update.
 - Its lower layer, `Server`, takes our JSON Schemas as they are. We keep our own checks, whose messages are written for a model.
 - It is bundled like the rest, and brings `zod` and `@opentelemetry/api`. It goes in `tests/node/package.json`, where esbuild is. esbuild
   finds it from `source/` only through `NODE_PATH`; an alias to its folder doesn't work.
-- **The first thing stage 1 does is measure it.** If the SDK adds more than 0.2 s to the 0.4 s start, the builder stops and reports.
+- **It adds 0.1 s to a start,** measured before stage 1: 190 ms from start to the first answer, against 82 ms for a bare Node script
+  (medians of 15). The bundle is 850 KB. The limit set for it was 0.2 s. One definition answered both `initialize` and `server/discover`.
 - Its input buffer ends the connection above 10 MiB by default. It is raised to 32 MiB.
 - `@modelcontextprotocol/client` comes with it for the tests, so the server is tested against somebody else's reading of the protocol.
-- *The alternative* is code of our own, a few hundred lines for both eras. It saves the dependency, but every new revision is ours to
-  read and follow.
+- *The alternative* was code of our own, a few hundred lines for both eras. It would have saved the dependency, but every new revision
+  would have been ours to read and follow.
 
 ### Tools
 - **Only the MCP tools get new names** (owner, 2026-12-24): the method `document.new` is the tool `document_new`. The headless mode keeps its
@@ -107,7 +112,8 @@ This machine, WARP, the build of master (`afe0752`), 150 boxes in the scene.
 - **Refusals** (`-32000`), **wrong parameters** (`-32602`) and **a process that ended** (`-32002`) become results with `isError`: the message
   first, then the status and the rest, such as what a script printed.
 - **Sizes.** One rule for every tool, since names, cuts, comparisons and scripts can all make a long result:
-  - Text over 40,000 characters is cut there. A line says how long it was and how to ask for less.
+  - Text over 30,000 characters is cut there. A line says how long it was and how to ask for less. The limit in tokens decides this
+    number: 25,000 tokens are 30,000 characters even at 1.2 characters a token, and lists of numbers and ids have few characters a token.
   - An error's text is cut at 10,000, with the message first.
   - `document_summary` also gets a parameter `limit`, 1 to 200 items a list. The headless mode's default stays 200; for MCP it is 20.
 
@@ -175,12 +181,12 @@ A ctest, `forgedcc_mcp`: the SDK's client starts the real launcher. No model, WA
 - Cancelling: a waiting call, each kind of running one, two in a row. The call after it says what happened.
 - The worker dies during a call, between two, and three times in a row: the server still answers, with the document.
 - Closing stdin with unsaved changes, idle and during a script, and killing the processes after 300 ms: the recovered file opens.
-- A client that only asks `server/discover` starts no worker.
+- A client that only asks `server/discover` starts no worker. One that sends `server/discover` and then `initialize` gets the older protocol.
 - Closing stdin ends every process. stdout holds only messages.
 
 ## Stages
 A new builder agent and a PR for each.
-1. **The server:** measuring the SDK, the tools' names, `--mcp`, the queue, tools, results, sizes, paths, instructions, `forgedcc_mcp`, and the guide
+1. **The server:** the tools' names, `--mcp`, the queue, tools, results, sizes, paths, instructions, `forgedcc_mcp`, and the guide
    `docs/mcp.md`. Cancelled calls that still wait are dropped. A command, `tools/headless.mjs --prepare`, bundles without starting, so that
    the first start is quick too.
 2. **When things go wrong:** notices after a cancellation, starting again after three deaths, and unsaved work.
@@ -194,7 +200,7 @@ A new builder agent and a PR for each.
 - An entry in this repository's `.mcp.json`: every session here would start the server, also in worktrees without a build.
 
 ## The owner's decisions
-1. **The SDK as a dependency.** Recommended: yes. **Open.**
+1. **The SDK as a dependency:** yes, and with it building stages 1 to 3 (2026-12-24).
 2. **Names:** only the MCP tools are renamed; the headless mode keeps its own (2026-12-24). Draft 2 had proposed renaming both.
 3. **Unsaved work goes to a recovery folder** (part of stage 2): yes (2026-12-24).
 4. **Stage 4, the trial.** It uses paid model calls, so it needs its own yes when stage 3 is done. **Open.**
@@ -206,7 +212,7 @@ esbuild, and a TypeScript index. It read the SDK's source and didn't install it.
 | Claim of draft 1 | Result |
 |---|---|
 | The SDK's `Server` takes our schemas and serves both eras | held, read only |
-| The SDK can be bundled from `source/` | only with `NODE_PATH`; its start time is not measured |
+| The SDK can be bundled from `source/` | only with `NODE_PATH`; its start time was measured later (0.1 s) |
 | `Supervisor` works without `front.ts` | **broke:** two calls at once, and the first got no answer while the second got the first one's |
 | A cancelled request can be ended without counting as a death | not today: three ended the session |
 | Tools marked as reading only don't change the document | held |
@@ -228,3 +234,6 @@ esbuild, and a TypeScript index. It read the SDK's source and didn't install it.
 - The front process writes unsaved work before anything else. It moved to stage 2, with the restarts.
 - The headless mode's default for a summary is 200 items a list, not 100.
 - Several documents at once are no longer prepared for, since each agent can have its own server.
+
+**After the review of the pull request:** the cut went from 40,000 to 30,000 characters because of the limit in tokens, and the plan now says what
+a slow first start does.
