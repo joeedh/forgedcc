@@ -1,6 +1,8 @@
 # Packing many meshes into shared GPU buffers
 
-Design report, 2026-12-24. Nothing here is built. The numbers come from a throwaway prototype on `0028dd4`, since removed.
+Design report, 2026-12-24. **Step 1, the lookups, is built** (2026-12-23, branch `forgedcc/mesh-lookups`): `MeshIndex` in
+`render/world.h`. The rest isn't, and the line numbers below are from before it. The numbers come from a throwaway
+prototype on `0028dd4`, since removed.
 
 ## Conclusion
 - **Pack the meshes, mainly for cuts and memory.** Each small mesh gets four GPU buffers of its own. Making those buffers
@@ -135,6 +137,14 @@ The edit extruded one face of one box. Small parts are left out, so columns don'
 ## 3. The options
 
 ### A. Lookups through a map (no change to the buffers)
+- **Built.** Whole headless requests on the RTX 5050, the lowest of three runs each, old and new in turn. Other work kept the CPU at
+  100%, so only the lowest are compared:
+
+  | Boxes | Later picture | Later picture of a cut |
+  |---|---|---|
+  | 1,000 | 0.16 → 0.18 s | 0.25 → 0.22 s |
+  | 4,000 | 0.33 → 0.24 s | 0.85 → 0.62 s |
+  | 8,000 | 0.75 → 0.36 s | 2.81 → 0.97 s |
 - Keep a map from mesh id to place, and check for duplicate ids with a set.
 - **Measured gain:** about 0.15 s on each later picture on both adapters, and 0.5 s on a first cut.
 - No effect on pictures, ids, materials or memory.
