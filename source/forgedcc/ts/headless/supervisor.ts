@@ -7,13 +7,11 @@
  */
 import type {Checkpoint, Unsaved, WorkerOptions} from './messages.ts'
 import {ErrorCode, type Incoming, type RpcError} from './rpc.ts'
+import {styleOf} from './style.ts'
 import {WorkerProcess, type Kept} from './worker_process.ts'
 
 /** So many workers in a row may end without a successful request between them. The last one ends the session. */
 const deathLimit = 3
-
-/* What a client can do when a render took too long. */
-const slowRender = ' Ask for a smaller size or fewer views, or start the session with a longer --time-limit.'
 
 type Request = Extract<Incoming, {kind: 'request'}>
 
@@ -46,6 +44,8 @@ export class Supervisor {
   /** What the next request about a document has to be told. */
   private notice: string | null = null
   private deaths = 0
+  /** Set by `end`: no worker is started any more. */
+  private ending = false
 
   constructor(private readonly options: SupervisorOptions) {
     this.worker = this.start()
@@ -54,7 +54,7 @@ export class Supervisor {
   /** Runs a request, on a new worker if the last one died. One at a time. */
   async run(request: Request): Promise<Outcome> {
     for (;;) {
-      if (!(await this.workerReady())) return {over: true, message: this.over as string}
+      if (!(await this.workerReady())) return {over: true, message: this.over ?? 'the session is ending'}
       const {worker} = this
       const {answer, kept} = worker.request(request.text)
       const a = await answer
@@ -70,10 +70,14 @@ export class Supervisor {
     }
   }
 
-  /** Ends the worker. Returns what was unsaved. */
-  async end(): Promise<Unsaved | null> {
+  /**
+   * Ends the worker, and returns what was unsaved. A request that still runs has @p limit milliseconds to end, if that
+   * is given; its outcome then means nothing.
+   */
+  async end(limit?: number): Promise<Unsaved | null> {
+    this.ending = true
     await this.keeping?.done
-    const unsaved = await this.worker.end()
+    const unsaved = await this.worker.end(limit)
     if (unsaved !== undefined) return unsaved
     return this.document?.unsaved ? {file: this.document.file} : null
   }
@@ -100,7 +104,7 @@ export class Supervisor {
   private async workerReady(): Promise<boolean> {
     await this.keeping?.done
     this.keeping = undefined
-    if (this.over) return false
+    if (this.over || this.ending) return false
     while (this.worker.why !== undefined) {
       const {why} = this.worker
       if (!(await this.worker.ready)) return this.giveUp(`forgedcc's process can't start: ${why}`)
@@ -131,12 +135,17 @@ export class Supervisor {
       if (request.id !== undefined) this.notice = null
       const back = this.isBack()
       if (await this.restart(why)) {
-        const hint = request.method === 'render' && timedOut ? slowRender : ''
+        const hint = timedOut && request.method.startsWith('render') ? this.slowRender : ''
         const error: RpcError = {code: ErrorCode.restarted, message: `${what}.${hint} ${back}`, data: {status: 'Ended'}}
         return {over: false, ok: false, body: JSON.stringify(error), end: false}
       }
     }
-    return {over: true, message: this.over as string}
+    return {over: true, message: this.over ?? 'the session is ending'}
+  }
+
+  /** What a client can do when a render took too long. */
+  private get slowRender(): string {
+    return ` Ask for a smaller size or fewer views, or ${styleOf(this.options.worker.frontEnd).moreTime}.`
   }
 
   /** What a client finds after the restart. */
@@ -155,6 +164,7 @@ export class Supervisor {
 
   /** Starts a new worker and opens the checkpoint in it. */
   private async restart(why: string): Promise<boolean> {
+    if (this.ending) return false
     this.worker = this.start()
     const {worker} = this
     const kept = (await worker.ready) ? await worker.restore(this.document, this.notice) : undefined

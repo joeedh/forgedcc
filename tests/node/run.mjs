@@ -51,7 +51,9 @@ if (!installed()) {
   console.error(`skipped: missing dev dependencies; run "npm ci" in ${here}`)
   process.exit(77)
 }
-const bundle = (entry, outfile) => bundleTs(entry, outfile, gen)
+/* The MCP client has CommonJS packages in it, which ask for Node's own modules with require. */
+const withRequire = "--banner:js=import {createRequire as makeRequire} from 'node:module'; const require = makeRequire(import.meta.url);"
+const bundle = (entry, outfile) => bundleTs(entry, outfile, gen, 'inherit', [withRequire])
 
 console.log('== generating the bindings TS')
 if (generateBindings(addonPath, gen, out) !== 0) {
@@ -65,7 +67,7 @@ if (bundle(join(here, 'gen_paths.ts'), pathsBundle) !== 0 || run([pathsBundle, a
 }
 
 console.log('== tsc: generated TS + coredcc TS layer + forgedcc and UberTopo TS + suites')
-const headless = ['front.ts', 'worker.ts'].map((f) => join(root, 'source/forgedcc/ts/headless', f))
+const headless = ['front.ts', 'mcp/serve.ts', 'worker.ts'].map((f) => join(root, 'source/forgedcc/ts/headless', f))
 const tsconfig = join(out, 'tsconfig.json')
 writeFileSync(
   tsconfig,

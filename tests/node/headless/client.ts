@@ -25,6 +25,8 @@ export interface ClientOptions {
   ignoreStderr?: boolean
 }
 
+const toolNames = /\b(document_(new|open|save|summary)|command_run|path_(get|describe|set)|script_run|render_to_file)\b/
+
 let sessions = 0
 /** The sessions that have not ended. */
 export const running = new Set<Client>()
@@ -39,12 +41,14 @@ export class Client {
   stderr = ''
   /** The exit code, once the session is over and all its output is read. */
   readonly ended: Promise<number | null>
+  private readonly mcp: boolean
   private rest = ''
   private count = 0
   private readonly waiting = new Map<string | number | null, (r: Response) => void>()
   private failed: ((e: Error) => void)[] = []
 
   constructor({args = [], env = {}, ignoreStderr = false}: ClientOptions = {}) {
+    this.mcp = args.includes('--mcp')
     const all = [launcher, '--addon', addon, '--bundles', join(out, 'bundles'), '--log', this.log, ...args]
     this.child = spawn(process.execPath, all, {stdio: 'pipe', cwd: out, env: {...process.env, ...env}})
     running.add(this)
@@ -132,6 +136,8 @@ export class Client {
   checkClean() {
     assert.deepEqual(this.junk, [])
     assert.equal(this.rest, '')
+    /* Those are the MCP server's names. */
+    if (!this.mcp) for (const {error} of this.responses) assert.doesNotMatch(error?.message ?? '', toolNames)
   }
 }
 

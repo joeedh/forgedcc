@@ -9,7 +9,11 @@ import type {Cut, PictureSpec} from '../render/kept.ts'
 import {warningsOf, type RenderResult} from '../render/native.ts'
 import {activeScene, blockOf, objectNames, objectsGiven} from '../render/objects.ts'
 import type {Server} from '../server.ts'
+import type {Style} from '../style.ts'
 import {documentMethod, type Params, type ParamSchema, type ValueSchema} from './method.ts'
+
+/** The MCP server's tool that writes a file. The headless mode has no method of its own for that. */
+export const renderToFile = 'render_to_file'
 
 /** The largest side of one view, in pixels, and of several together. */
 const sizeLimit = 2048
@@ -23,6 +27,7 @@ const objects = (description: string): ParamSchema => ({
   description: `${description} Each is {"ref": "..."} or {"path": "scene.objects[0]"}; its children aren't included.`,
 })
 
+/** What every way to render takes. */
 const params: Record<string, ParamSchema> = {
   views: {
     type: 'array',
@@ -50,49 +55,51 @@ const params: Record<string, ParamSchema> = {
   },
   hide: objects('Objects to leave out.'),
   isolate: objects('The only objects to draw.'),
-  compareWith: {
-    type: 'string',
-    description:
-      'The id of an earlier render: draws the same picture of the document as it is now and says what changed. Only path can be given with it.',
-  },
-  path: {
-    type: 'string',
-    description:
-      "A .png file to write instead of returning the picture. A relative path starts at the session's working folder. The picture with the changes marked goes beside it, as <name>-changes.png.",
-  },
 }
 
-function cutOf(cut: Record<string, unknown> | undefined): Cut | undefined {
+const compareWith = (others: string): ParamSchema => ({
+  type: 'string',
+  description: `The id of an earlier render: draws the same picture of the document as it is now and says what changed. ${others} can be given with it.`,
+})
+
+const pathParam = (style: Style, what: string): ParamSchema => ({
+  type: 'string',
+  description: `${what} ${style.relativePath} The picture with the changes marked goes beside it, as <name>-changes.png.`,
+})
+
+/* These take the name that their errors start with: a method of the headless mode, or one of the two tools. */
+
+function cutOf(name: string, cut: Record<string, unknown> | undefined): Cut | undefined {
   if (!cut) return undefined
   const given = Object.keys(cut).sort().join(' ')
   if (given !== 'at side' && given !== 'normal point') {
-    throw new ParamsError('render: \'cut\' takes either "side" and "at", or "point" and "normal"')
+    throw new ParamsError(`${name}: 'cut' takes either "side" and "at", or "point" and "normal"`)
   }
   return cut as unknown as Cut
 }
 
-function specOf({ctx}: OpenDocument, p: Params): PictureSpec {
+function specOf(name: string, {ctx}: OpenDocument, p: Params): PictureSpec {
   const isolate = p.isolate as unknown[] | undefined
-  if (isolate?.length === 0) throw new ParamsError("render: 'isolate' is empty. Leave it out to draw every object")
+  if (isolate?.length === 0) throw new ParamsError(`${name}: 'isolate' is empty. Leave it out to draw every object`)
   return {
     size: (p.size as number | undefined) ?? 768,
     preset: (p.preset as string | undefined) ?? 'inspect',
-    cut: cutOf(p.cut as Record<string, unknown> | undefined),
+    cut: cutOf(name, p.cut as Record<string, unknown> | undefined),
     hide: objectsGiven(ctx, 'hide', (p.hide as unknown[] | undefined) ?? []),
     isolate: isolate && objectsGiven(ctx, 'isolate', isolate),
   }
 }
 
-function viewsOf(p: Params, size: number): string[] {
+function viewsOf(name: string, p: Params, size: number): string[] {
   const given = (p.views as string[] | undefined) ?? ['iso']
   if (given.length === 1) return given
-  if (given.includes(cameraView)) throw new ParamsError(`render: the view '${cameraView}' can't be combined with others`)
+  if (given.includes(cameraView)) throw new ParamsError(`${name}: the view '${cameraView}' can't be combined with others`)
   /* As the renderer lays them out. */
   const columns = given.length <= 3 ? given.length : Math.ceil(Math.sqrt(given.length))
   if (columns * size > sheetLimit) {
     const most = Math.floor(sheetLimit / columns)
     throw new ParamsError(
-      `render: ${given.length} views of ${size} pixels make a picture ${columns * size} pixels wide, over the limit of ${sheetLimit}: use a size of at most ${most}`
+      `${name}: ${given.length} views of ${size} pixels make a picture ${columns * size} pixels wide, over the limit of ${sheetLimit}: use a size of at most ${most}`
     )
   }
   return given
@@ -154,7 +161,7 @@ function common(result: RenderResult, spec: PictureSpec, named: Named) {
   return {width, height, warnings: warningsOf(result), ...(spec.cut && cutFaces(result, named))}
 }
 
-/* ---- the two ways to render ---- */
+/* ---- rendering anew, and an earlier picture again ---- */
 
 interface Files {
   /** The worker's own, for the renderer to write. */
@@ -164,11 +171,11 @@ interface Files {
   path: string | undefined
 }
 
-function renderNew(document: OpenDocument, p: Params, files: Files) {
+function renderNew(name: string, document: OpenDocument, p: Params, files: Files) {
   const scene = activeScene(document.ctx)
   const size = (p.size as number | undefined) ?? 768
-  const given = viewsOf(p, size)
-  const spec = specOf(document, p)
+  const given = viewsOf(name, p, size)
+  const spec = specOf(name, document, p)
   const digest = document.current()?.digest
   const result = draw(document, spec, given, files.picture)
   let kept = false
@@ -209,19 +216,19 @@ function renderAgain(document: OpenDocument, id: string, files: Files) {
   }
 }
 
-function run(document: OpenDocument, p: Params, {options}: Server) {
+function run(name: string, document: OpenDocument, p: Params, {options}: Server) {
   const path = p.path as string | undefined
-  if (path !== undefined && !/\.png$/i.test(path)) throw new ParamsError("render: 'path' must end in .png")
+  if (path !== undefined && !/\.png$/i.test(path)) throw new ParamsError(`${name}: 'path' must end in .png`)
   const files: Files = {
     picture: join(options.scratch, 'picture.png'),
     marked: join(options.scratch, 'marked.png'),
     path: path === undefined ? undefined : resolve(path),
   }
   try {
-    if (p.compareWith === undefined) return renderNew(document, p, files)
+    if (p.compareWith === undefined) return renderNew(name, document, p, files)
     const others = Object.keys(p).filter((k) => !['document', 'compareWith', 'path'].includes(k))
     if (others.length > 0) {
-      throw new ParamsError(`render: '${others[0]}' can't be given with 'compareWith', which draws the same picture again`)
+      throw new ParamsError(`${name}: '${others[0]}' can't be given with 'compareWith', which draws the same picture again`)
     }
     return renderAgain(document, p.compareWith as string, files)
   } finally {
@@ -230,12 +237,41 @@ function run(document: OpenDocument, p: Params, {options}: Server) {
   }
 }
 
-export const renderMethods = [
-  documentMethod({
-    name: 'render',
-    description:
-      'Draws the active scene as a PNG: from any side, cut open, or with only some objects. Gives an id to compare a later render with, which shows what an edit changed.',
-    params,
-    run,
-  }),
-]
+const looks = 'from any side, cut open, or with only some objects'
+const comparing = 'Gives an id to compare a later render with, which shows what an edit changed.'
+
+type RenderSpec = {name: string; description: string; params: Record<string, ParamSchema>; required?: string[]}
+
+const renderMethod = (style: Style, spec: RenderSpec) =>
+  documentMethod(style, {...spec, run: (document, p, server) => run(spec.name, document, p, server)})
+
+/**
+ * The headless mode has one method, whose picture goes into the answer or to a file. The MCP server has a tool for each,
+ * so that a user can always allow looking without also allowing files to be written.
+ */
+export function renderMethods(style: Style) {
+  const name = style.name('render')
+  if (style.frontEnd === 'headless') {
+    const path = pathParam(style, 'A .png file to write instead of returning the picture.')
+    return [
+      renderMethod(style, {
+        name,
+        description: `Draws the active scene as a PNG: ${looks}. ${comparing}`,
+        params: {...params, compareWith: compareWith('Only path'), path},
+      }),
+    ]
+  }
+  return [
+    renderMethod(style, {
+      name,
+      description: `Shows the active scene as a picture: ${looks}. ${comparing}`,
+      params: {...params, compareWith: compareWith('Nothing else')},
+    }),
+    renderMethod(style, {
+      name: renderToFile,
+      description: `Draws the active scene like ${name}, and writes the picture to a .png file instead of showing it. A file that is there is replaced.`,
+      params: {...params, compareWith: compareWith('Only path'), path: pathParam(style, 'The .png file to write.')},
+      required: ['path'],
+    }),
+  ]
+}

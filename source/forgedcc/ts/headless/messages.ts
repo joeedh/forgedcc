@@ -1,4 +1,5 @@
 /** What the front process and the worker send each other over Node's IPC. */
+import type {FrontEnd} from './style.ts'
 
 /** What the worker is started with, as JSON in its first argument. */
 export interface WorkerOptions {
@@ -10,6 +11,10 @@ export interface WorkerOptions {
   timeLimit: number
   /** A folder for its temporary files. The front process makes it, and removes it at the end. */
   scratch: string
+  /** The worker's working folder, where the relative paths of requests and scripts start. */
+  folder: string
+  /** Whose clients it answers: they know the methods by different names (style.ts). */
+  frontEnd: FrontEnd
   versions: Versions
 }
 

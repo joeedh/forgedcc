@@ -37,6 +37,14 @@ forgedcc_add_test(NAME forgedcc_headless
     --suites headless.test.ts)
 set_tests_properties(forgedcc_headless PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
 
+# The MCP server (docs/mcp.md), driven the same way by the SDK's client.
+forgedcc_add_test(NAME forgedcc_mcp
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi>
+    --out "${CMAKE_CURRENT_BINARY_DIR}/mcp/$<CONFIG>"
+    --suites mcp.test.ts)
+set_tests_properties(forgedcc_mcp PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
+
 # The document host (C3 step 1): its kits, and the collection of its scenes. No GPU.
 add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)

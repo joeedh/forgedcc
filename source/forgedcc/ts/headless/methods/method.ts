@@ -2,6 +2,7 @@
 import type {OpenDocument} from '../document.ts'
 import {ParamsError} from '../errors.ts'
 import type {Server} from '../server.ts'
+import type {Style} from '../style.ts'
 
 /** A value's JSON Schema: only what `checkValue` knows. Without a type, any value. */
 export interface ValueSchema {
@@ -30,7 +31,7 @@ export interface ParamsSchema {
 }
 export type Params = Record<string, unknown>
 
-/** One entry of the table. An MCP server can later offer each as a tool. */
+/** One entry of the table. The MCP server offers each as a tool (mcp/tools.ts). */
 export interface Method {
   name: string
   description: string
@@ -55,13 +56,14 @@ export function method(spec: MethodSpec<(server: Server, params: Params) => unkn
 
 /** A method about the open document, which every request names. `changes`: it may change the document. */
 export function documentMethod(
+  style: Style,
   spec: MethodSpec<(document: OpenDocument, params: Params, server: Server) => unknown> & {changes?: boolean}
 ): Method {
   const {name, description, params, required = [], run, changes} = spec
   return method({
     name,
     description,
-    params: {document: {type: 'string', description: "The open document's id, from document.new or document.open."}, ...params},
+    params: {document: {type: 'string', description: `The open document's id, from ${style.name('document.new')} or ${style.name('document.open')}.`}, ...params},
     required: ['document', ...required],
     run(server, given) {
       const document = server.documentNamed(given.document as string)

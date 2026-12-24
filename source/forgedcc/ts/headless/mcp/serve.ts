@@ -1,0 +1,115 @@
+/**
+ * The MCP server (docs/mcp.md): it offers the headless mode's methods to a language model as tools, over stdin and stdout.
+ * It takes the place of front.ts. The SDK speaks the protocol, in its revision of 2026-07-28 and the older ones.
+ * tools/headless.mjs --mcp starts it.
+ */
+import {statSync} from 'node:fs'
+import {resolve} from 'node:path'
+
+import {ProtocolError, ProtocolErrorCode, Server, type CallToolResult} from '@modelcontextprotocol/server'
+import {serveStdio, StdioServerTransport} from '@modelcontextprotocol/server/stdio'
+
+import type {FrontOptions} from '../front.ts'
+import type {RpcError} from '../rpc.ts'
+import {instructions} from './instructions.ts'
+import {errorContent, resultContent} from './results.ts'
+import {Session} from './session.ts'
+import {howToShorten, tools} from './tools.ts'
+
+/** The largest message taken, in bytes. A longer one ends the connection. */
+const messageLimit = 32 * 1024 * 1024
+
+/** Tells when the connection is over, whichever side ended it. */
+class Transport extends StdioServerTransport {
+  readonly closed: Promise<void>
+  private readonly done: () => void
+
+  constructor() {
+    super(process.stdin, process.stdout, {maxBufferSize: messageLimit})
+    let done = () => {}
+    this.closed = new Promise((r) => (done = r))
+    this.done = done
+  }
+
+  override async close() {
+    await super.close()
+    this.done()
+  }
+}
+
+/** Where relative paths start: the project's folder, which Claude Code names, or else the working folder. */
+function startFolder(say: (text: string) => void): string {
+  const project = process.env.CLAUDE_PROJECT_DIR
+  if (!project) return process.cwd()
+  if (statSync(project, {throwIfNoEntry: false})?.isDirectory()) return resolve(project)
+  say(`CLAUDE_PROJECT_DIR is not a folder: ${project}. Relative paths start at ${process.cwd()}`)
+  return process.cwd()
+}
+
+/**
+ * The arguments as JSON text for forgedcc's process. The SDK has parsed them, and a number that didn't survive that
+ * can't be told from one that was meant.
+ */
+function paramsText(tool: string, args: unknown): string {
+  return JSON.stringify(args, (_key, value: unknown) => {
+    if (typeof value !== 'number') return value
+    if (!Number.isFinite(value)) throw new RangeError(`${tool}: a number is too large`)
+    /* From 1e21 on, a number is written with an exponent, and is a float in any case. */
+    if (Number.isInteger(value) && Math.abs(value) > 2 ** 53 && Math.abs(value) < 1e21) {
+      throw new RangeError(`${tool}: ${value} is a whole number past 2^53, which may not have arrived exactly. Set it with script_run`)
+    }
+    return value
+  })
+}
+
+async function call(session: Session, tool: string, args: unknown, signal: AbortSignal): Promise<CallToolResult> {
+  let params: string
+  try {
+    params = paramsText(tool, args)
+  } catch (e) {
+    return errorContent({message: (e as Error).message})
+  }
+  try {
+    const outcome = await session.call(tool, params, signal)
+    /* Nobody gets the answer of a cancelled call. */
+    if (!outcome) return errorContent({message: 'cancelled before it ran'})
+    if (outcome.over) {
+      const next = 'No call will work until this server is started again (in Claude Code, by /mcp). Then open the last saved file.'
+      return errorContent({message: `${outcome.message}. ${next}`})
+    }
+    if (outcome.ok) return resultContent(outcome.body, howToShorten(tool), tool.startsWith('render'))
+    return errorContent(JSON.parse(outcome.body) as RpcError)
+  } catch (e) {
+    return errorContent({message: `the server failed: ${(e as Error).message}`, data: {status: 'Internal'}})
+  }
+}
+
+/** Serves one client until it closes stdin. Resolves with the exit code. */
+export async function serve(options: FrontOptions): Promise<number> {
+  process.stderr.on('error', () => {})
+  const say = (text: string) => void process.stderr.write(`forgedcc mcp: ${text}\n`)
+  const session = new Session(options, startFolder(say), say)
+
+  /* Called again when a client that asked for the new protocol goes on with the old one. The session stays. */
+  const makeServer = () => {
+    const about = {name: 'forgedcc', version: options.versions.forgedcc?.slice(0, 12) ?? 'unknown'}
+    const server = new Server(about, {capabilities: {tools: {}}, instructions})
+    server.setRequestHandler('tools/list', () => ({tools: [...tools]}))
+    server.setRequestHandler('tools/call', (request, {mcpReq}) => {
+      const {name, arguments: args = {}} = request.params
+      if (!tools.some((t) => t.name === name)) {
+        const names = tools.map((t) => t.name).join(', ')
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, `there is no tool '${name}': there are ${names}`)
+      }
+      return call(session, name, args, mcpReq.signal)
+    })
+    return server
+  }
+
+  const transport = new Transport()
+  serveStdio(makeServer, {transport, onerror: (e) => say(e.message)})
+  await transport.closed
+  await session.end()
+  /* Without the end of stdin, it was an error that closed the connection. */
+  return process.stdin.readableEnded || process.stdin.destroyed ? 0 : 1
+}

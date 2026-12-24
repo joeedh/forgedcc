@@ -43,6 +43,7 @@ export class WorkerProcess {
     /* fork passes windowsHide on to spawn, though its types don't say so. */
     const how: ForkOptions & {windowsHide: boolean} = {
       stdio: ['ignore', logFile, logFile, 'ipc'],
+      cwd: options.folder,
       serialization: 'advanced',
       windowsHide: true,
       /* So that a script's import() can be answered with an error that says what to do (script/compile.ts). */
@@ -87,12 +88,15 @@ export class WorkerProcess {
     return kept
   }
 
-  /** Ends the worker, by force if it takes too long. Says what was unsaved; undefined if it was gone before. */
-  async end(): Promise<Unsaved | null | undefined> {
-    const ended = this.within(endLimit, this.expect('ended'))
+  /**
+   * Ends the worker once it is done with its request, or by force after @p limit milliseconds. Says what was unsaved;
+   * undefined if it was gone before.
+   */
+  async end(limit = endLimit): Promise<Unsaved | null | undefined> {
+    const ended = this.within(limit, this.expect('ended'))
     this.send({type: 'end'})
     const r = await ended
-    if (r) await this.within(endLimit, this.gone)
+    if (r) await this.within(limit, this.gone)
     return r && r.unsaved
   }
 

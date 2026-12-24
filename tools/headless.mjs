@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // forgedcc without a window, driven by the program that starts it: JSON-RPC 2.0 over stdin and stdout
-// (docs/headless.md).
+// (docs/headless.md), or with --mcp as a server of tools for language models (docs/mcp.md).
 //
-//   node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]
+//   node tools/headless.mjs [--mcp] [--prepare] [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>]
+//                           [--bundles <folder>]
 //
+// --mcp         speak the Model Context Protocol
+// --prepare     only bundle the TypeScript, so that the next start is quick, and end
 // --addon       the native image; by default this checkout's RelWithDebInfo build
 // --log         where to write what forgedcc prints; by default a new file in the system's temporary folder
 // --time-limit  how long a request may take before forgedcc's process is ended and started again; 120 by default
@@ -23,7 +26,8 @@ import {parseArgs, promisify} from 'node:util'
 
 import {bundle, generateBindings, installed, root, sources, testsNode} from './bundle-ts.mjs'
 
-const usage = 'usage: node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]'
+const usage =
+  'usage: node tools/headless.mjs [--mcp] [--prepare] [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]'
 const fail = (message, code = 1) => {
   console.error(`forgedcc headless: ${message}`)
   process.exit(code)
@@ -32,7 +36,8 @@ const fail = (message, code = 1) => {
 function options() {
   try {
     const text = {type: 'string'}
-    const all = {addon: text, log: text, 'time-limit': {...text, default: '120'}, bundles: text, help: {type: 'boolean'}}
+    const flag = {type: 'boolean'}
+    const all = {mcp: flag, prepare: flag, addon: text, log: text, 'time-limit': {...text, default: '120'}, bundles: text, help: flag}
     return parseArgs({options: all}).values
   } catch (e) {
     return fail(`${e.message}\n${usage}`, 2)
@@ -72,7 +77,7 @@ function bundleName(addon) {
 }
 
 /**
- * The folder with front.mjs and worker.mjs. A new one is built under another name and then renamed, so that it is
+ * The folder with front.mjs, mcp.mjs and worker.mjs. A new one is built under another name and then renamed, so that it is
  * whole whenever it is there: of two sessions that start at once, the second finds the first's and drops its own.
  */
 function bundles(addon, folder) {
@@ -90,7 +95,9 @@ function bundles(addon, folder) {
   const headless = join(root, 'source/forgedcc/ts/headless')
   const failed =
     generateBindings(addon, gen, scratch, stdio) ||
-    ['front', 'worker'].some((name) => bundle(join(headless, `${name}.ts`), join(work, `${name}.mjs`), gen, stdio) !== 0)
+    Object.entries({front: 'front.ts', mcp: 'mcp/serve.ts', worker: 'worker.ts'}).some(
+      ([name, entry]) => bundle(join(headless, entry), join(work, `${name}.mjs`), gen, stdio) !== 0
+    )
   rmSync(scratch, {recursive: true, force: true})
   if (failed) {
     rmSync(work, {recursive: true, force: true})
@@ -179,8 +186,15 @@ const timeLimit = seconds(opts['time-limit'])
 if (!nodeModule.stripTypeScriptTypes) fail(`it needs Node 22.13 or newer, not ${process.version}`)
 const addon = findAddon(opts.addon)
 const folder = bundles(addon, resolve(opts.bundles ?? join(root, 'build/headless')))
+if (opts.prepare) {
+  console.error(`forgedcc headless: ready to start: ${folder}`)
+  process.exit(0)
+}
 markUsed(folder)
 const started = new Date().toISOString().replace(/[:.]/g, '-')
 const log = resolve(opts.log ?? join(tmpdir(), 'forgedcc-headless', `${started}-${process.pid}.log`))
-const {serve} = await import(pathToFileURL(join(folder, 'front.mjs')).href)
-process.exit(await serve({addon, log, timeLimit, worker: join(folder, 'worker.mjs'), versions: await versions()}))
+const [{serve}, commits] = await Promise.all([
+  import(pathToFileURL(join(folder, opts.mcp ? 'mcp.mjs' : 'front.mjs')).href),
+  versions(),
+])
+process.exit(await serve({addon, log, timeLimit, worker: join(folder, 'worker.mjs'), versions: commits}))
