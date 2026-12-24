@@ -204,6 +204,8 @@ struct FrameCounts {
   uint32_t imagesUploaded = 0;
   /** Into mesh, object and uniform buffers. */
   uint64_t bytesUploaded = 0;
+  /** Buffers the cache made: the meshes' pages, the objects and the material values. */
+  uint32_t buffersCreated = 0;
   uint32_t lists = 0;
   /** Lists the main pass left out, as outside the view. */
   uint32_t listsCulled = 0;

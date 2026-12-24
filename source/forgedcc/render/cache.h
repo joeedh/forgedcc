@@ -6,10 +6,14 @@
  * and drops it before the renderer goes.
  *
  * What a frame's sync() does, and what makes a list's bundles stale:
- * - **Meshes** keep their buffers across versions. A new version uploads its changed ranges (all of it when
- *   none are given). A mesh that outgrows its buffers gets new ones, with a new generation.
+ * - **Meshes** are ranges in pages, buffers that they share (pages/mesh_pages.h). A mesh keeps its ranges across versions, and
+ *   a new version uploads its changed parts (all of it when none are given). A mesh that outgrows a range gets
+ *   another and is written whole.
+ * - **A mesh's generation** changes whenever something changes that a bundle uses for it: a page, a range, or the
+ *   stream of a UV set. A generation is never used twice. A stale bundle would draw another mesh's
+ *   triangles without an error, so this rule is what keeps pictures right (tests/render/test_pages.cc).
  * - **Mirrored objects:** a matrix that mirrors turns the triangles round, and the passes cull by which way they go.
- *   So such an object is drawn with a second index buffer, each triangle the other way round. The shadow maps draw
+ *   So such an object is drawn with a second range of indices, each triangle the other way round. The shadow maps draw
  *   both sides and don't need it.
  * - **Objects** keep a slot from frame to frame, by id; a removed object's slot is reused. Each slot's
  *   GpuObject is kept on the CPU, and only slots whose bytes changed are written. The GPU's matrices are
@@ -19,21 +23,25 @@
  *   (group 1); an object's `ObjectData.id.y` is where its material's start. Only the `float4`s that changed
  *   are written. The buffer grows by doubling, from one `float4`, as a new buffer with a new generation.
  * - **Lists:** one per material program, its objects in the world's order, with the union of their world
- *   bounds, for the prepass and the main pass. Its signature covers each item's slot, its mesh's buffers'
- *   generation and index count, and the object and values buffers' generations. When the signature changes, so does
- *   the version, and the list's bundles are re-encoded. A bundle therefore never draws from a buffer that was
- *   destroyed or replaced.
+ *   bounds, for the prepass and the main pass. Its signature covers each item's slot, its mesh's generation and index
+ *   count, and the object and values buffers' generations. When the signature changes, so does the version, and the
+ *   list's bundles are re-encoded. A bundle therefore never draws from a range that its mesh has left, nor from a buffer
+ *   that was destroyed or replaced.
  * - **Groups of casters** (stage 4a), for the shadow maps only, ignore materials: their members follow
  *   lights/cast_groups.h, by id, and their bounds are worked out on every sync. A group's signature covers each
  *   item's slot, its mesh's generation and index count, and the object buffer's generation, not the values'. A group
  *   whose signature was some group's last frame takes that group's bundles and version; any other gets a new
  *   version. So moves, reordered objects, new material values, programs and the renderer's view groups encode no
  *   shadow bundle.
+ *
+ * **When a frame fails** after its sync began, nobody knows which buffers and writes were lost. Renderer::render then
+ * calls clear(), and the next frame uploads everything again.
  */
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/lights/cast_groups.h"
+#include "forgedcc/render/pages/mesh_pages.h"
 #include "forgedcc/render/world.h"
 
 #include "litestl/util/map.h"
@@ -54,58 +62,67 @@ constexpr int kCastKinds = 2;
 struct SyncCounts {
   uint32_t objectsWritten = 0;
   uint32_t meshesUploaded = 0;
-  /** Into mesh and object buffers. */
+  /** Into mesh, object and values buffers: the bytes asked for, however they were sent. */
   uint64_t bytesUploaded = 0;
+  /** Buffers made: the meshes' pages, the objects and the material values. */
+  uint32_t buffersCreated = 0;
 };
 
 class RenderCache {
 public:
-  /** A UV set of a mesh, a float2 a vertex. */
-  struct UvBuffer {
-    litestl::util::string name;
-    WGPUBuffer buffer = nullptr;
-    /** The mesh's version it was written for. */
+  /** Which version of its mesh a range or a stream holds, if any. */
+  struct Held {
+    bool any = false;
     uint64_t version = 0;
+    bool is(uint64_t v) const
+    {
+      return any && version == v;
+    }
   };
 
-  struct MeshBuffers {
+  /** A UV set of a mesh, a float2 a vertex. */
+  struct UvSet {
+    litestl::util::string name;
+    /** Its stream in the pages of the mesh's vertex range. It keeps it while the mesh has the set. */
+    int stream = 0;
+    Held held;
+  };
+
+  /** Where a mesh is in the pages. */
+  struct MeshRanges {
     uint64_t id = 0;
     uint64_t version = 0;
-    /** Changes whenever the buffers are made again. */
+    /** Changes whenever a page, a range or a UV set's stream does. */
     uint64_t generation = 0;
-    WGPUBuffer positions = nullptr;
-    WGPUBuffer normals = nullptr;
-    WGPUBuffer indices = nullptr;
-    /** The face numbers, a float a vertex, -1 for a mesh without them: made in the first frame that needs them
-     * (stage 3b), written again when the mesh's version moved, and kept. */
-    WGPUBuffer faces = nullptr;
-    uint64_t facesVersion = 0;
-    /** The sets drawn so far: each made in the first picture that draws it, written again when the mesh's version moved,
-     * and kept while the mesh has the set. */
-    litestl::util::Vector<UvBuffer> uvs;
-    /** The buffer of a set; null for one not drawn yet. */
-    WGPUBuffer uvSet(const litestl::util::string &name) const
+    /** 0 for a mesh without triangles, which has no ranges at all. */
+    uint32_t indexCount = 0;
+    RangeId vertices = 0;
+    RangeId indices = 0;
+    /** The indices with each triangle the other way round, for objects whose matrix mirrors: made in the first frame
+     * that draws one, and kept until the mesh outgrows its indices. */
+    RangeId turned = 0;
+    Held turnedHeld;
+    /** The face numbers, a float a vertex, -1 for a mesh without them: written in the first frame that needs them
+     * (stage 3b), and from then on in the frames that do. */
+    Held faces;
+    /** The sets drawn so far, each kept while the mesh has it. */
+    litestl::util::Vector<UvSet> uvs;
+    /** The stream of a set; -1 for one not drawn yet. */
+    int uvStream(const litestl::util::string &name) const
     {
-      for (const UvBuffer &u : uvs) {
+      for (const UvSet &u : uvs) {
         if (u.name == name) {
-          return u.buffer;
+          return u.stream;
         }
       }
-      return nullptr;
+      return -1;
     }
-    /** The indices with each triangle the other way round, for objects whose matrix mirrors: made in the first frame
-     * that draws one, written again when the mesh's version moved, and kept. */
-    WGPUBuffer turned = nullptr;
-    uint64_t turnedVersion = 0;
-    uint32_t indexCount = 0;
-    uint32_t vertexCapacity = 0;
-    uint32_t indexCapacity = 0;
   };
 
   struct DrawItem {
     uint32_t slot = 0;
     uint64_t mesh = 0;
-    /** The object's matrix mirrors: drawn with MeshBuffers::turned. */
+    /** The object's matrix mirrors: drawn with MeshRanges::turned. */
     bool mirrored = false;
     /** Its material scatters, so the pass scatter_light draws it too. */
     bool scatters = false;
@@ -155,7 +172,7 @@ public:
     Bundle bundles[kCastKinds];
   };
 
-  explicit RenderCache(gpu::Device &device) : device_(device) {}
+  explicit RenderCache(gpu::Device &device) : device_(device), pages_(device) {}
   /** Destroys every buffer and releases every bundle. */
   ~RenderCache();
   RenderCache(const RenderCache &) = delete;
@@ -170,14 +187,27 @@ public:
   /**
    * Brings the copies up to @p world: meshes, the material values, the objects relative to @p origin, and the
    * lists. @p programs has the program of each of the world's shaders (0 for the fixed material's), which
-   * keys the lists. @p images has the images of each, for a picture; without them no UVs go to the GPU either.
+   * keys the lists. @p images has the images of each, for a picture; without them no UVs go to the GPU either. After an
+   * error, clear() the cache before it is used again.
    */
   coredcc::Status sync(const RenderWorld &world, const double3 &origin, std::span<const uint32_t> programs,
                        const Layouts &layouts, SyncCounts *counts, bool faces = false,
                        std::span<const litestl::util::Vector<uint64_t>> images = {});
 
-  /** A mesh's buffers after sync(); null for an unknown id. */
-  const MeshBuffers *mesh(uint64_t id) const;
+  /** Forgets everything: the next sync() uploads the whole world again. */
+  void clear();
+
+  /** Where a mesh is after sync(); null for an unknown id. */
+  const MeshRanges *mesh(uint64_t id) const;
+  /** The pages that the meshes' ranges are in. */
+  const MeshPages &pages() const
+  {
+    return pages_;
+  }
+  MeshPages &pages()
+  {
+    return pages_;
+  }
   /** The lists after sync(), by program, images and UV sets, in the order their programs first appear in the world. */
   litestl::util::Vector<DrawList> &lists()
   {
@@ -207,16 +237,17 @@ public:
   }
 
 private:
-  void destroy(MeshBuffers &m);
-  WGPUBuffer makeBuffer(const char *label, WGPUBufferUsage usage, uint64_t bytes);
+  void releaseRanges(MeshRanges &m);
+  WGPUBuffer makeBuffer(const char *label, WGPUBufferUsage usage, uint64_t bytes, SyncCounts *counts);
   void write(WGPUBuffer buffer, uint64_t offset, const void *data, uint64_t bytes, SyncCounts *counts);
+  void writeRange(RangeId range, int stream, uint32_t first, uint32_t count, const void *data, SyncCounts *counts);
   coredcc::Status syncMeshes(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
-  /* The face buffers of meshes whose numbers aren't on the GPU yet for their version. */
+  /* The face numbers of meshes whose numbers aren't on the GPU yet for their version. */
   void syncFaces(const RenderWorld &world, SyncCounts *counts);
   /* The UV sets that drawn objects' shaders read, likewise. */
   void syncUvs(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
   /* The turned indices of the meshes that mirrored objects draw, likewise. */
-  void syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
+  coredcc::Status syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                               SyncCounts *counts);
   coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);
@@ -227,7 +258,8 @@ private:
   void syncCasts(const RenderWorld &world);
 
   gpu::Device &device_;
-  litestl::util::Vector<MeshBuffers> meshes_;
+  MeshPages pages_;
+  litestl::util::Vector<MeshRanges> meshes_;
   litestl::util::Map<uint64_t, int> meshIndex_;
   uint64_t nextGeneration_ = 1;
 

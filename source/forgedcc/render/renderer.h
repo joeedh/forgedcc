@@ -90,7 +90,8 @@ public:
   /** Read by init(): set it before. */
   RendererTuning tuning;
 
-  /** Draws @p world, with @p cache holding its GPU copies, and reads the outputs back. */
+  /** Draws @p world, with @p cache holding its GPU copies, and reads the outputs back. A frame that fails after the
+   * cache's sync began clears the cache, so the next one uploads everything again. */
   coredcc::Status render(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
                          FrameOutputs *out);
 
@@ -207,6 +208,9 @@ private:
   /* Lines and sharpening (passes/lines.cc): their layouts, modules and stand-ins; their pipelines; their settings'
    * check; their uniform. */
   coredcc::Status initLines();
+  /* The frame itself. @p synced is set once the cache's sync has begun: a failure from then on leaves it unusable. */
+  coredcc::Status drawFrame(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
+                            FrameOutputs *out, bool *synced);
   /** The casters' layout, module, pipeline and the sun's matrix with its group (passes/shadow.cc, stage 4a). */
   coredcc::Status initCast();
   /* The point lights' cubes (passes/local_shadows.cc, stage 4b): their records, group and stand-in; the cube array,
