@@ -120,5 +120,6 @@ A fresh agent built a prototype of draft 1 and tried to break it. The design hel
 - A program from the cache had lost its warnings. They are now kept with it. (forgedcc shows them only when a compile fails, and a failure isn't kept.)
 - A module made from text could be imported by a later one, but not when it came from the cache; and the later one's key didn't have its text. Nothing did this.
   Now it always fails: such a module has a name that no `import` can say. Files of the session can be imported as before.
+- Cache files that may be read but not written were never found, because loading asked for the right to change their time. Now they are read, and only their time stays old.
 
 **Not checked:** a real driver update, a full disk, a process killed while writing.

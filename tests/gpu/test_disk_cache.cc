@@ -286,6 +286,18 @@ void testRefused()
   CHECK(got == v || got == w);
   CHECK(filesIn(folder).size() == 1); /* no temporary file is left */
   fs::permissions(file, fs::perms::owner_write, fs::perm_options::add);
+
+  /* A file that everyone may only read, last used three days ago: still found, and its time stays. */
+  c.store(CacheKind::Dawn, "key", 3, v.data(), v.size());
+  fs::last_write_time(file, fs::file_time_type::clock::now() - std::chrono::hours(72));
+  const auto used = fs::last_write_time(file);
+  const std::string name = "\"" + file.string() + "\"";
+  CHECK(system(("icacls " + name + " /deny *S-1-1-0:(WA,WD,AD) > NUL").c_str()) == 0);
+  CHECK(get(c, CacheKind::Dawn, "key", 3) == v);
+  CHECK(fs::last_write_time(file) == used);
+  CHECK(system(("icacls " + name + " /reset > NUL").c_str()) == 0);
+  CHECK(get(c, CacheKind::Dawn, "key", 3) == v);
+  CHECK(fs::last_write_time(file) > used);
 }
 
 struct Compiled {

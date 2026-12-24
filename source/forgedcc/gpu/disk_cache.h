@@ -59,11 +59,7 @@ public:
   /** Deletes temporary files older than a day, and the files used longest ago when all are over the limit. */
   void trim();
 
-  /** Values found by this process (Dawn's count twice), and values stored. For tests. */
-  uint64_t hits() const
-  {
-    return hits_;
-  }
+  /** Values stored through this object. For tests. */
   uint64_t stores() const
   {
     return stores_;
@@ -75,7 +71,7 @@ private:
   std::wstring folder_;
   DiskCacheLimits limits_;
   std::mutex trimming_;
-  std::atomic<uint64_t> hits_ = 0, stores_ = 0, storedBytes_ = 0;
+  std::atomic<uint64_t> stores_ = 0, storedBytes_ = 0;
   std::atomic<uint32_t> temporaries_ = 0;
 };
 
