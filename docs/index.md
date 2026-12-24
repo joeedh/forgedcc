@@ -6,6 +6,7 @@
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
 - [Geometry from scripts](scripting-geometry.md): making, reading and editing UberTopo complexes from TS: keys, views, the operators, columns, picks, undo groups and drags, saving script object types, and what to do when no command fits.
 - [Headless mode](headless.md): forgedcc without a window, driven by another program over stdin and stdout: a whole session, every method, values, errors, scripts, and checking an edit with pictures.
+- [MCP server](mcp.md): the headless mode as tools for language models: adding it to Claude Code, the tools, what a script can do, and allowing or denying single tools.
 
 ## How it works
 - [The renderer, inside](renderer/README.md): passes, the target pool, shadows, lights, readable data, and the rules for a change.

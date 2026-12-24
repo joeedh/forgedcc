@@ -2,11 +2,12 @@
 
 forgedcc without a window, driven by another program: a script, a test, or a language model with tools. The program
 starts it, sends requests on its stdin and reads answers from its stdout. This guide is for whoever writes that program,
-and for a model that uses one. The design is [the headless plan](plans/2026-12-23-headless-mode.md).
+and for a model that uses one. For Claude Code and other clients of the Model Context Protocol, the same methods are
+tools of an [MCP server](mcp.md), so no program is needed. The design is [the headless plan](plans/2026-12-23-headless-mode.md).
 
 ## Starting it
 ```
-node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]
+node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>] [--prepare]
 ```
 - **What it needs:** Node 22.13 or newer, a RelWithDebInfo build ([building.md](building.md)), and `npm ci` run once in
   `tests/node`.
@@ -16,6 +17,7 @@ node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <
 - **`--time-limit`:** how long one request may take, 120 seconds by default.
 - **`--bundles`:** where the bundled TypeScript is kept, `build/headless` by default. The first start after a change bundles it
   again, which takes about 5 seconds. Later starts take about half a second.
+- **`--prepare`:** only bundles, and ends, so that the next start is a quick one.
 - **`FORGEDCC_ADAPTER`**, an environment variable, chooses what renders: `warp` (software, the default) or `hardware`.
 - **To end it,** send `shutdown` or close its stdin. Requests that were already sent are answered first. The exit code is 0, or
   1 if forgedcc's process ended too often to go on.
@@ -107,7 +109,7 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
 - Both refuse while the open document has unsaved changes. `discard: true` drops them.
 - **`document.save`** (`path?`) saves to the document's file, or to `path`, which then becomes its file. An existing file is
   replaced. Nothing else ever writes the document's file.
-- **`document.summary`** (`list?`, `from?`) lists what is in the document:
+- **`document.summary`** (`list?`, `from?`, `limit?`) lists what is in the document:
 
   | List | What each item has |
   |---|---|
@@ -118,7 +120,7 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
   | `lights` | `path`, `ref`, `name`, `kind`, `color` |
   | `cameras` | `path`, `ref`, `name`, `projection`, `fieldOfView` |
 
-  - Each list has a `count` and at most 200 `items`. For the next ones, ask for that list alone:
+  - Each list has a `count` and at most 200 `items`, or as many as `limit` says. For the next ones, ask for that list alone:
     `{"list": "objects", "from": 200}`.
   - `path` goes by index, so it holds until something is added to or removed from that list. `ref` always holds.
 
