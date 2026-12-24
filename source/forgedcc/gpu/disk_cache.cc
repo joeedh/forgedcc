@@ -51,6 +51,12 @@ struct File {
   File &operator=(const File &) = delete;
 };
 
+HANDLE openExisting(const std::wstring &path, DWORD access)
+{
+  return CreateFileW(path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
 Hash128 hashFile(Header header, const void *key, const void *value)
 {
   header.hash = Hash128();
@@ -154,9 +160,8 @@ std::wstring DiskCache::pathOf(CacheKind kind, const void *key, size_t keySize) 
 
 size_t DiskCache::load(CacheKind kind, const void *key, size_t keySize, void *out, size_t capacity)
 {
-  File f(CreateFileW(pathOf(kind, key, keySize).c_str(), GENERIC_READ | FILE_WRITE_ATTRIBUTES,
-                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                     FILE_ATTRIBUTE_NORMAL, nullptr));
+  const std::wstring path = pathOf(kind, key, keySize);
+  File f(openExisting(path, GENERIC_READ));
   if (f.h == INVALID_HANDLE_VALUE) {
     return 0;
   }
@@ -169,14 +174,16 @@ size_t DiskCache::load(CacheKind kind, const void *key, size_t keySize, void *ou
   if (out != nullptr && capacity >= size) {
     memcpy(out, value, size);
   }
-  /* The write time says when a file was last used, to a day. */
+  /* The write time says when a file was last used, to a day. A file that may only be read keeps its time. */
   FILETIME written;
   if (GetFileTime(f.h, nullptr, nullptr, &written) && now() > ticks(written) + kDay) {
-    FILETIME t;
-    GetSystemTimeAsFileTime(&t);
-    SetFileTime(f.h, nullptr, nullptr, &t);
+    File touched(openExisting(path, FILE_WRITE_ATTRIBUTES));
+    if (touched.h != INVALID_HANDLE_VALUE) {
+      FILETIME t;
+      GetSystemTimeAsFileTime(&t);
+      SetFileTime(touched.h, nullptr, nullptr, &t);
+    }
   }
-  hits_++;
   return size;
 }
 
