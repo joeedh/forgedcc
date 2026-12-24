@@ -383,12 +383,16 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     }
   }
 
+  MeshPlaces places;
+  for (int i = 0; i < int(world->meshes.size()); i++) {
+    places.add(world->meshes[i].id, i);
+  }
   for (const Drawn &d : drawn) {
     const coredcc::ObjectEval &e = results[d.index];
     const BlockHandle object = handles[int(d.index)];
     const uint64_t meshId = d.source.computeHash();
     if (!used.contains(meshId)) {
-      coredcc::Result<bool> read = buildMesh(ctx, d.source, *asked.lookup_ptr(meshId), world, counts);
+      coredcc::Result<bool> read = buildMesh(ctx, d.source, *asked.lookup_ptr(meshId), world, &places, counts);
       CDCC_TRY(read.status());
       used.insert(meshId, 0);
       if (!*read) {
@@ -430,9 +434,10 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     counts->objects++;
   }
 
-  /* Meshes no object uses any more go, with what the extractor knew of them. */
+  /* Meshes no object uses any more go, with what the extractor knew of them, and old ones of data now unreadable. */
   for (int i = int(world->meshes.size()) - 1; i >= 0; i--) {
-    if (!used.contains(world->meshes[i].id)) {
+    const uint64_t id = world->meshes[i].id;
+    if (!used.contains(id) || meshes_.lookup_ptr(id)->failed) {
       world->meshes.remove_at(i);
     }
   }
@@ -478,7 +483,7 @@ void Extractor::warnUnreadable(const Library &lib, std::span<const BlockHandle> 
 }
 
 coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle data, const Asked &asked, RenderWorld *world,
-                                           ExtractCounts *counts)
+                                           MeshPlaces *places, ExtractCounts *counts)
 {
   /* An error that something else left would be taken for the block's. */
   if (ctx.runtime().hasStickyError()) {
@@ -487,7 +492,8 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
   const uint64_t meshId = data.computeHash();
   const double version = asked.version;
   const MeshEntry *had = meshes_.lookup_ptr(meshId);
-  const RenderMesh *mesh = world->findMesh(meshId);
+  const int *place = places->lookup_ptr(meshId);
+  RenderMesh *mesh = place == nullptr ? nullptr : &world->meshes[*place];
   const bool sameVersion = had != nullptr && had->read == version;
   if (sameVersion && had->failed) {
     return false;
@@ -520,12 +526,6 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
       entry.failed = true;
       entry.failure = status.message();
       meshes_.add_overwrite(meshId, std::move(entry));
-      for (int i = 0; i < int(world->meshes.size()); i++) {
-        if (world->meshes[i].id == meshId) {
-          world->meshes.remove_at(i);
-          break;
-        }
-      }
       return false;
     }
     read.id = meshId;
@@ -535,10 +535,11 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     }
     meshes_.add_overwrite(meshId, std::move(entry));
     if (mesh == nullptr) {
+      places->add(meshId, int(world->meshes.size()));
       world->meshes.append(RenderMesh());
       mesh = &world->meshes.last();
     }
-    *const_cast<RenderMesh *>(mesh) = std::move(read);
+    *mesh = std::move(read);
     counts->meshesBuilt++;
     counts->facesSkipped += facts.skipped;
     counts->facesUnnumbered += facts.faces.unnumbered;

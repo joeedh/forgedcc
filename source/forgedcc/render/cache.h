@@ -210,18 +210,18 @@ private:
   void destroy(MeshBuffers &m);
   WGPUBuffer makeBuffer(const char *label, WGPUBufferUsage usage, uint64_t bytes);
   void write(WGPUBuffer buffer, uint64_t offset, const void *data, uint64_t bytes, SyncCounts *counts);
-  coredcc::Status syncMeshes(const RenderWorld &world, SyncCounts *counts);
+  coredcc::Status syncMeshes(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
   /* The face buffers of meshes whose numbers aren't on the GPU yet for their version. */
   void syncFaces(const RenderWorld &world, SyncCounts *counts);
   /* The UV sets that drawn objects' shaders read, likewise. */
-  void syncUvs(const RenderWorld &world, SyncCounts *counts);
+  void syncUvs(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
   /* The turned indices of the meshes that mirrored objects draw, likewise. */
-  void syncTurned(const RenderWorld &world, SyncCounts *counts);
+  void syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                               SyncCounts *counts);
   coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);
   /* The drawn objects' world bounds, by the world's object index; empty for one that isn't drawn. */
-  void syncBounds(const RenderWorld &world);
+  void syncBounds(const RenderWorld &world, const MeshIndex &index);
   void syncLists(const RenderWorld &world, std::span<const uint32_t> programs,
                  std::span<const litestl::util::Vector<uint64_t>> images);
   void syncCasts(const RenderWorld &world);

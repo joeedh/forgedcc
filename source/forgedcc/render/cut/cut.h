@@ -126,6 +126,7 @@ private:
    * again by each call. A key's number in its table is its place. */
   struct Places {
     KeyTable<1> meshes;
+    KeyTable<1> world; /* the ids of the world's own meshes, which no mesh made here may take */
     KeyTable<2> sources;
     KeyTable<7> clipped;
   } places_;
@@ -143,14 +144,14 @@ private:
 
   /* find(), through places_: for use within a call. */
   const RenderMesh *kept(uint64_t id) const;
-  uint64_t keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out);
+  uint64_t keep(RenderMesh &&mesh, CutResult *out);
   int sourceOf(const RenderMesh &mesh);
-  int clip(const RenderMesh &mesh, const CutPlane &local, bool flat, const RenderWorld &world, CutResult *out);
+  int clip(const RenderMesh &mesh, const CutPlane &local, bool flat, CutResult *out);
   void shareFaces(const RenderWorld &world, const CutPlane &plane, const litestl::util::Vector<int> &clippedOf,
                   CutResult *out);
   static bool same(const litestl::util::Vector<Member> &a, const litestl::util::Vector<Member> &b);
   const Group &groupFor(const CutPlane &plane, std::span<const FaceInput> inputs,
-                        const litestl::util::Vector<Member> &members, const RenderWorld &world, CutResult *out);
+                        const litestl::util::Vector<Member> &members, CutResult *out);
   void dropUnused();
 };
 

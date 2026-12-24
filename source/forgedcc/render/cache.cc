@@ -132,15 +132,16 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
   if (images.size() != 0 && images.size() != world.shaders.size()) {
     return Status::error(StatusCode::InvalidArgument, "the cache needs the images of each of the world's shaders");
   }
-  Status s = syncMeshes(world, counts);
+  const MeshIndex index(world);
+  Status s = syncMeshes(world, index, counts);
   if (s.ok() && faces) {
     syncFaces(world, counts);
   }
   if (s.ok()) {
-    syncTurned(world, counts);
+    syncTurned(world, index, counts);
   }
   if (s.ok() && images.size() > 0) {
-    syncUvs(world, counts);
+    syncUvs(world, index, counts);
   }
   if (s.ok()) {
     s = syncValues(world, layouts.values, counts);
@@ -149,7 +150,7 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
     s = syncObjects(world, origin, layouts.objects, counts);
   }
   if (s.ok()) {
-    syncBounds(world);
+    syncBounds(world, index);
     syncLists(world, programs, images);
     syncCasts(world);
   }
@@ -223,12 +224,12 @@ Status RenderCache::syncValues(const RenderWorld &world, WGPUBindGroupLayout lay
   return Status();
 }
 
-Status RenderCache::syncMeshes(const RenderWorld &world, SyncCounts *counts)
+Status RenderCache::syncMeshes(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts)
 {
   /* Drop what's gone, and index what's left. */
   bool removed = false;
   for (int i = int(meshes_.size()) - 1; i >= 0; i--) {
-    if (world.findMesh(meshes_[i].id) == nullptr) {
+    if (index.find(meshes_[i].id) == nullptr) {
       destroy(meshes_[i]);
       meshes_.remove_at(i);
       removed = true;
@@ -329,7 +330,7 @@ void RenderCache::syncFaces(const RenderWorld &world, SyncCounts *counts)
   }
 }
 
-void RenderCache::syncUvs(const RenderWorld &world, SyncCounts *counts)
+void RenderCache::syncUvs(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts)
 {
   for (const RenderObject &o : world.objects) {
     const int *at = meshIndex_.lookup_ptr(o.mesh);
@@ -351,14 +352,14 @@ void RenderCache::syncUvs(const RenderWorld &world, SyncCounts *counts)
       else if (u->version == b.version) {
         continue;
       }
-      const RenderUvSet *set = world.findMesh(o.mesh)->findUvSet(name);
+      const RenderUvSet *set = index.find(o.mesh)->findUvSet(name);
       write(u->buffer, 0, set->uvs.data(), uint64_t(set->uvs.size()) * 4, counts);
       u->version = b.version;
     }
   }
 }
 
-void RenderCache::syncTurned(const RenderWorld &world, SyncCounts *counts)
+void RenderCache::syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts)
 {
   Vector<uint32_t> turned;
   for (const RenderObject &o : world.objects) {
@@ -374,7 +375,7 @@ void RenderCache::syncTurned(const RenderWorld &world, SyncCounts *counts)
       b.turned = makeBuffer("mesh indices, turned", WGPUBufferUsage_Index, uint64_t(b.indexCapacity) * 4);
     }
     /* The first corner stays first: the prepass takes a triangle's face number from it. */
-    turned = world.findMesh(o.mesh)->indices;
+    turned = index.find(o.mesh)->indices;
     for (int t = 0; t + 2 < int(turned.size()); t += 3) {
       const uint32_t second = turned[t + 1];
       turned[t + 1] = turned[t + 2];
@@ -572,7 +573,7 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
   lists_ = static_cast<Vector<DrawList> &&>(next);
 }
 
-void RenderCache::syncBounds(const RenderWorld &world)
+void RenderCache::syncBounds(const RenderWorld &world, const MeshIndex &index)
 {
   objectBounds_.resize(world.objects.size());
   for (int i = 0; i < int(world.objects.size()); i++) {
@@ -580,7 +581,7 @@ void RenderCache::syncBounds(const RenderWorld &world)
     const MeshBuffers *m = mesh(o.mesh);
     objectBounds_[i] = Bounds3d();
     if (m != nullptr && m->indexCount > 0 && o.visible) {
-      objectBounds_[i] = worldBounds(world.findMesh(o.mesh)->bounds, o.world);
+      objectBounds_[i] = worldBounds(index.find(o.mesh)->bounds, o.world);
     }
   }
 }

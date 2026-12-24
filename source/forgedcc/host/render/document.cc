@@ -695,8 +695,9 @@ RenderResult drawnObjects(Host &h)
     r.warningList.append(w);
   }
   /* The renderer's own test (render/renderer.cc, the id table), without the GPU's copies. */
+  const render::MeshIndex index(st->world);
   for (const render::RenderObject &o : st->world.objects) {
-    const render::RenderMesh *m = st->world.findMesh(o.mesh);
+    const render::RenderMesh *m = index.find(o.mesh);
     if (m != nullptr && m->indices.size() > 0) {
       r.idList.append(int32_t(o.id));
       r.objectList.append(objectText(ctx, st->extractor.objectOf(o.id)));

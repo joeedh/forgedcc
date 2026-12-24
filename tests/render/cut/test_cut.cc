@@ -384,6 +384,18 @@ void kept()
   s.add(boxMesh({0, 0, 0}, {1, 1, 1}), Mat4d::translation({0.5, 0, 0}));
   s.add(ball(12), Mat4d::translation({10, 0, 0}));
   Cut c(s.world, kMiddle);
+
+  /* The cut numbers its meshes from 2^63 on, and skips the ids that the world's own meshes have. */
+  Scene taken = s;
+  for (uint64_t i = 0; i < 3; i++) {
+    taken.world.meshes[int(i)].id = taken.world.objects[int(i)].mesh = (uint64_t(1) << 63) + 1 + i * 2;
+  }
+  const Cut beside(taken.world, kMiddle);
+  CHECK(beside.r.made == c.r.made);
+  for (const RenderMesh &m : beside.cut.meshes) {
+    CHECK(taken.world.findMesh(m.id) == nullptr);
+  }
+
   const CutResult first = c.r;
   CHECK(first.made > 0 && first.overlaps.size() == 1);
   auto same = [](const CutResult &a, const CutResult &b) {

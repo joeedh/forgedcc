@@ -104,7 +104,7 @@ private:
   struct MeshEntry {
     /* The block's version that was read, or that couldn't be. */
     double read = 0.0;
-    /* Why it couldn't be read. The world then has no such mesh. */
+    /* Why it couldn't be read. After an extract, the world then has no such mesh. */
     bool failed = false;
     litestl::util::string failure;
     /* The UV sets on the mesh, and for each what to warn of while it is asked for: said in every extract, not only in
@@ -133,9 +133,12 @@ private:
     litestl::util::string first;
     double version = 0.0;
   };
-  /* False when the block can't be read. An error is one that isn't the block's. */
+  /* Where each mesh is in the world's list, by id, during an extract. */
+  using MeshPlaces = litestl::util::Map<uint64_t, int>;
+  /* False when the block can't be read, and the world's mesh of it is then an old one, for extract() to drop. An error is
+   * one that isn't the block's. */
   coredcc::Result<bool> buildMesh(coredcc::Context &ctx, coredcc::BlockHandle data, const Asked &asked, RenderWorld *world,
-                                  ExtractCounts *counts);
+                                  MeshPlaces *places, ExtractCounts *counts);
   void warnUnreadable(const coredcc::Library &lib, std::span<const coredcc::BlockHandle> objects, const MeshEntry &entry,
                       ExtractCounts *counts) const;
 

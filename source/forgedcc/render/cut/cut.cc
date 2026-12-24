@@ -96,11 +96,11 @@ void WorldCut::clear()
   met_ = {};
 }
 
-uint64_t WorldCut::keep(RenderMesh &&mesh, const RenderWorld &world, CutResult *out)
+uint64_t WorldCut::keep(RenderMesh &&mesh, CutResult *out)
 {
   do {
     lastId_++;
-  } while (world.findMesh(lastId_) != nullptr); /* a source's id can be a hash */
+  } while (places_.world.lookup({{lastId_}}) != kNoIndex); /* a source's id can be a hash */
   mesh.id = lastId_;
   mesh.version = 1;
   places_.meshes.add({{lastId_}});
@@ -127,7 +127,7 @@ int WorldCut::sourceOf(const RenderMesh &mesh)
 }
 
 /* @p flat: the object's matrix flattens it. */
-int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, const RenderWorld &world, CutResult *out)
+int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, CutResult *out)
 {
   const KeyTable<7>::Key key = {{mesh.id, mesh.version, std::bit_cast<uint64_t>(local.normal[0]),
                                  std::bit_cast<uint64_t>(local.normal[1]), std::bit_cast<uint64_t>(local.normal[2]),
@@ -148,7 +148,7 @@ int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, con
   RenderMesh kept;
   c.side = clipMesh(mesh, local, snapTolerance(mesh), &kept);
   if (c.side == PlaneSide::Crossing) {
-    c.mesh = keep(static_cast<RenderMesh &&>(kept), world, out);
+    c.mesh = keep(static_cast<RenderMesh &&>(kept), out);
     c.source = sourceOf(mesh);
     const Source &s = sources_[c.source];
     RenderMesh face;
@@ -162,7 +162,7 @@ int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, con
              (!c.crossing && !filled && ((c.section.cutsOpen && !notes.emptied) || notes.lost));
     c.wallLost = notes.lost && !c.open;
     if (filled) {
-      c.face = keep(static_cast<RenderMesh &&>(face), world, out);
+      c.face = keep(static_cast<RenderMesh &&>(face), out);
     }
   }
   clipped_.append(static_cast<Clipped &&>(c));
@@ -175,18 +175,18 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
   if (!(std::fabs(plane.normal.dot(plane.normal) - 1.0) < 1e-9) || !std::isfinite(plane.distance)) {
     return Status::error(StatusCode::InvalidArgument, "the cut's plane isn't finite, or its normal isn't unit length");
   }
-  Map<uint64_t, const RenderMesh *> byId;
-  for (const RenderMesh &m : world.meshes) {
-    byId.insert(m.id, &m);
-  }
+  const MeshIndex index(world);
   for (const RenderObject &o : world.objects) {
-    if (o.visible && (!byId.contains(o.mesh) || !o.world.finite())) {
+    if (o.visible && (index.find(o.mesh) == nullptr || !o.world.finite())) {
       char text[96];
       snprintf(text, sizeof(text), "object %u can't be cut: its mesh is missing or its matrix isn't finite", o.id);
       return Status::error(StatusCode::InvalidArgument, text);
     }
   }
   places_ = Places();
+  for (const RenderMesh &m : world.meshes) {
+    places_.world.add({{m.id}});
+  }
   for (const RenderMesh &m : meshes) {
     places_.meshes.add({{m.id}});
   }
@@ -210,7 +210,7 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
       r.state = CutState::Hidden;
       continue;
     }
-    const RenderMesh &mesh = **byId.lookup_ptr(o.mesh);
+    const RenderMesh &mesh = *index.find(o.mesh);
     CutPlane local;
     PlaneSide side;
     int at = -1;
@@ -221,7 +221,7 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
     else {
       side = sideOf(mesh, local, snapTolerance(mesh));
       if (side == PlaneSide::Crossing) {
-        at = clip(mesh, local, determinantOf(o.world) == 0.0, world, out);
+        at = clip(mesh, local, determinantOf(o.world) == 0.0, out);
         side = clipped_[at].side;
       }
     }
@@ -273,7 +273,7 @@ void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const
       in.last().face = kept(members[p].face); /* the last group's meshes may have moved it */
       of.append(members[p]);
     }
-    const Group &g = groupFor(plane, std::span<const FaceInput>(in.data(), in.size()), of, world, out);
+    const Group &g = groupFor(plane, std::span<const FaceInput>(in.data(), in.size()), of, out);
     for (const Member &m : of) {
       out->objects[m.object].overlapsUnknown = !g.ok;
     }
@@ -308,7 +308,7 @@ bool WorldCut::same(const Vector<Member> &a, const Vector<Member> &b)
 }
 
 const WorldCut::Group &WorldCut::groupFor(const CutPlane &plane, std::span<const FaceInput> inputs,
-                                          const Vector<Member> &members, const RenderWorld &world, CutResult *out)
+                                          const Vector<Member> &members, CutResult *out)
 {
   for (Group &g : groups_) {
     if (!g.used && samePlane(g.plane, plane) && same(g.members, members)) {
@@ -324,11 +324,11 @@ const WorldCut::Group &WorldCut::groupFor(const CutPlane &plane, std::span<const
   g.overlaps = split.overlaps;
   for (SplitFace &f : split.faces) {
     const bool empty = f.mesh.indices.size() == 0;
-    g.faces.append({f.object, empty ? 0 : keep(static_cast<RenderMesh &&>(f.mesh), world, out)});
+    g.faces.append({f.object, empty ? 0 : keep(static_cast<RenderMesh &&>(f.mesh), out)});
   }
   for (SplitFace &f : split.shared) {
     if (f.mesh.indices.size() > 0) {
-      g.shared.append({f.object, keep(static_cast<RenderMesh &&>(f.mesh), world, out)});
+      g.shared.append({f.object, keep(static_cast<RenderMesh &&>(f.mesh), out)});
     }
   }
   groups_.append(static_cast<Group &&>(g));
