@@ -29,6 +29,16 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `e7ff0b0` (pinned 2026-12-24, its master)
+- UberTopo `6927c5b` to `e7ff0b0` (31 commits). coredcc `bd20970`, litestl `818e036` and `UBERTOPO_COREDCC_TAG` `bd20970` unchanged.
+  - **The evaluator core** ([UberTopo#10](https://github.com/joeedh/UberTopo/pull/10)): lists, grids of samples, `switch`, a cache with a limit, and tables of rows for
+    procedural graphs. forgedcc uses none of it yet.
+  - **Coordinates are checked** ([UberTopo#9](https://github.com/joeedh/UberTopo/pull/9)): a position that isn't finite or is larger than 2^200 is refused with `BadCoordinate`, and
+    a size below 2^-150 is stored as 0. This also holds for a script's `makeComplex` and `setPositions`.
+  - **`FaceGrid` has levels of cells,** so a very large face takes at most 64 cells for each triangle.
+- Checked: `forgedcc_smoke`, `forgedcc_script_geometry`, `host_kits`, UberTopo's `test_proc_*`, `test_dcc_proc*`, `test_dcc_make`, `test_dcc_ops` and `test_dcc_positions`. The other
+  tests and MSVC are left to CI.
+
 ## UberTopo `6927c5b` (pinned 2026-12-23, its master)
 - UberTopo `a10b843` to `6927c5b` (31 commits, [UberTopo#7](https://github.com/joeedh/UberTopo/pull/7) and [UberTopo#8](https://github.com/joeedh/UberTopo/pull/8)): the
   graph evaluator `proc/`, its bridge from coredcc's `GraphDef` in `dcc/proc/`, and the procedural decisions PD-010 to PD-012. coredcc `bd20970`,
