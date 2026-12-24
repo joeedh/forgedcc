@@ -4,6 +4,7 @@
 #include "forgedcc/host/render/frame.h"
 
 #include "forgedcc/gpu/device.h"
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/cache.h"
@@ -88,7 +89,7 @@ ProcessRenderer *processRenderer()
   }
   p->started = gpu::loadLibraries();
   if (p->started.ok()) {
-    p->started = p->device.init(choice);
+    p->started = p->device.init(choice, gpu::processDiskCache());
   }
   if (p->started.ok()) {
     p->adapter = p->device.adapter().toString();

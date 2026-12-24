@@ -13,6 +13,8 @@ set(_forgedcc_not_rwdi "$<NOT:$<CONFIG:RelWithDebInfo>>")
 # add_test(NAME <name> <rest>...) registered for RelWithDebInfo only. Each test runs in a folder of its own,
 # <build>/test-folders/<name>: ctest runs a case on WARP and on the hardware adapter at the same time, and
 # both write files with the same relative names.
+#
+# What the process's renderer keeps on disk (gpu/disk_cache.h) goes in a folder of the build, not in the user's.
 function(forgedcc_add_test)
   set(_args ${ARGV})
   list(POP_FRONT _args _name_keyword _name)
@@ -22,6 +24,8 @@ function(forgedcc_add_test)
   set(_folder "${CMAKE_BINARY_DIR}/test-folders/${_name}")
   file(MAKE_DIRECTORY "${_folder}")
   add_test(${_name_keyword} ${_name} CONFIGURATIONS RelWithDebInfo WORKING_DIRECTORY "${_folder}" ${_args})
+  set_tests_properties(${_name} PROPERTIES
+    ENVIRONMENT_MODIFICATION "FORGEDCC_RENDER_CACHE=set:${CMAKE_BINARY_DIR}/render-cache")
 endfunction()
 
 # Test executables of forgedcc itself: left out of every config but RelWithDebInfo.

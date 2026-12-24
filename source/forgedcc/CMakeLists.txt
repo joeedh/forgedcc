@@ -44,10 +44,15 @@ coredcc_target_flags(forgedcc_extract)
 # forgedcc_dawn.dll and Slang, both delay-loaded and loaded by full path (gpu/loader.h).
 if(FORGEDCC_GPU)
   add_library(forgedcc_gpu STATIC gpu/loader.cc gpu/device.cc gpu/shader_compiler.cc gpu/layouts.cc
-    gpu/embedded_files.cc gpu/pipelines.cc gpu/textures.cc gpu/readback.cc)
+    gpu/embedded_files.cc gpu/pipelines.cc gpu/textures.cc gpu/readback.cc gpu/disk_cache.cc)
   # gpu/'s own shaders, compiled into the binary (gpu/embedded_files.h).
   include(ForgedccEmbed)
   forgedcc_embed_files(forgedcc_gpu SYMBOL gpu_shaders FILES gpu/shaders/mips.slang)
+  # Hashed into the keys of what is kept on disk (gpu/disk_cache.h): a change to the pins, or to the code that makes
+  # a value, gives it another key.
+  forgedcc_embed_files(forgedcc_gpu SYMBOL gpu_pins FILES "${PROJECT_SOURCE_DIR}/tools/gpu-deps.json")
+  forgedcc_embed_files(forgedcc_gpu SYMBOL gpu_program_sources FILES gpu/shader_compiler.cc gpu/shader_compiler.h)
+  forgedcc_embed_files(forgedcc_gpu SYMBOL gpu_texture_sources FILES gpu/textures.cc)
   target_include_directories(forgedcc_gpu PUBLIC "${PROJECT_SOURCE_DIR}/source"
     "${FORGEDCC_DAWN_INCLUDE}" "${FORGEDCC_SLANG_INCLUDE}")
   target_link_libraries(forgedcc_gpu PUBLIC coredcc_base forgedcc_dawn "${FORGEDCC_SLANG_IMPLIB}" dxgi delayimp.lib)
@@ -77,6 +82,8 @@ if(FORGEDCC_GPU)
     render/shaders/lines.slang render/shaders/sharpen.slang render/shaders/cast.slang
     render/shaders/average.slang render/shaders/area.slang
     render/shaders/soft.slang render/shaders/combine.slang render/shaders/scatter.slang)
+  # Hashed into the prefiltered cube's key, as gpu/'s sources are.
+  forgedcc_embed_files(forgedcc_renderer SYMBOL render_ibl_sources FILES render/ibl.cc)
   # The area lights' table, made by tools/fit_ltc (docs/building.md).
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_data FILES render/data/ggx_area_64.bin)
   target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu)

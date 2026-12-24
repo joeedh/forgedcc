@@ -1,8 +1,17 @@
 #include "forgedcc/render/ibl.h"
 
+#include "forgedcc/gpu/disk_cache.h"
+#include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/gpu/pipelines.h"
+#include "forgedcc/gpu/readback.h"
 
 #include <cstdio>
+#include <vector>
+
+FORGEDCC_EMBEDDED_FILES(gpu_shaders)
+FORGEDCC_EMBEDDED_FILES(gpu_texture_sources)
+FORGEDCC_EMBEDDED_FILES(render_shaders)
+FORGEDCC_EMBEDDED_FILES(render_ibl_sources)
 
 namespace forgedcc::render {
 
@@ -106,6 +115,97 @@ void dispatch(gpu::Device &device, WGPUCommandEncoder enc, const char *label, WG
   wgpuComputePassEncoderEnd(pass);
   wgpuComputePassEncoderRelease(pass);
   wgpuBindGroupRelease(group);
+}
+
+/* Everything the prefiltered cube depends on: the image, the sizes, the code that makes it and the adapter, whose
+ * description has its driver's version. */
+litestl::io::ByteWriter prefilteredKey(const gpu::Device &device, const PreparedEnvironment &prepared,
+                                       uint32_t environmentSize, uint32_t specularSize)
+{
+  litestl::io::ByteWriter k;
+  const litestl::hash::Hash128 hashes[] = {
+      litestl::hash::hash128(prepared.rgba.data(), size_t(prepared.rgba.size()) * sizeof(uint16_t)),
+      gpu::gpuPinsHash(),
+      gpu::hashOf(embedded::gpu_shaders),
+      gpu::hashOf(embedded::gpu_texture_sources),
+      gpu::hashOf(embedded::render_shaders),
+      gpu::hashOf(embedded::render_ibl_sources)};
+  k.put(hashes, sizeof(hashes));
+  for (uint32_t v : {prepared.width, prepared.height, environmentSize, specularSize, kSpecularLevels,
+                     kPrefilterSamples}) {
+    k.u32(v);
+  }
+  k.str(device.adapter().toString().c_str());
+  k.str(device.adapter().description.c_str());
+  return k;
+}
+
+/* The bytes of one face of a level @p size square. */
+size_t faceBytes(uint32_t size)
+{
+  return size_t(size) * size * 4 * sizeof(uint16_t);
+}
+
+/* Every level's six faces, read back, into the cache. A failure keeps nothing. */
+void storePrefiltered(gpu::Device &device, WGPUTexture cube, uint32_t size, uint32_t levels,
+                      const litestl::io::ByteWriter &key)
+{
+  gpu::ReadbackRing ring(device, int(levels * 6));
+  WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device.device(), nullptr);
+  Vector<int> tickets;
+  bool ok = true;
+  for (uint32_t i = 0; i < levels * 6 && ok; i++) {
+    gpu::TextureRegion region;
+    region.texture = cube;
+    region.mip = i / 6;
+    region.layer = i % 6;
+    const Result<int> ticket = ring.copy(enc, region);
+    ok = ticket.ok();
+    tickets.append(ok ? ticket.value() : -1);
+  }
+  WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
+  wgpuQueueSubmit(device.queue(), 1, &cmd);
+  wgpuCommandBufferRelease(cmd);
+  wgpuCommandEncoderRelease(enc);
+  ring.submitted();
+  std::vector<uint8_t> all;
+  for (uint32_t i = 0; i < levels * 6 && ok; i++) {
+    gpu::Readback b;
+    ok = ring.take(tickets[int(i)], &b).ok() && size_t(b.data.size()) == faceBytes(size >> (i / 6));
+    if (ok) {
+      all.insert(all.end(), b.data.data(), b.data.data() + b.data.size());
+    }
+  }
+  if (ok) {
+    device.cache()->store(gpu::CacheKind::PrefilteredCube, key.data(), key.size(), all.data(), all.size());
+  }
+}
+
+/* The cube that storePrefiltered() kept, into @p cube; false if there is none. */
+bool loadPrefiltered(gpu::Device &device, WGPUTexture cube, uint32_t size, uint32_t levels,
+                     const litestl::io::ByteWriter &key)
+{
+  std::vector<uint8_t> all;
+  size_t expected = 0;
+  for (uint32_t level = 0; level < levels; level++) {
+    expected += faceBytes(size >> level) * 6;
+  }
+  if (!device.cache()->load(gpu::CacheKind::PrefilteredCube, key, &all) || all.size() != expected) {
+    return false;
+  }
+  const uint8_t *p = all.data();
+  for (uint32_t i = 0; i < levels * 6; i++) {
+    gpu::TextureRegion region;
+    region.texture = cube;
+    region.mip = i / 6;
+    region.layer = i % 6;
+    const size_t bytes = faceBytes(size >> region.mip);
+    if (!gpu::uploadTexture(device, region, p, bytes).ok()) {
+      return false; /* the caller makes the cube, over what was written */
+    }
+    p += bytes;
+  }
+  return true;
 }
 
 } // namespace
@@ -260,7 +360,7 @@ Status EnvironmentLighting::record(const PreparedEnvironment &prepared, uint32_t
                                            WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc));
   specular_ = makeCube(device_, "prefiltered cube", specularSize, specularLevels_,
                        WGPUTextureUsage(WGPUTextureUsage_TextureBinding | WGPUTextureUsage_StorageBinding |
-                                        WGPUTextureUsage_CopySrc));
+                                        WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst));
   environmentView_ = faces(environment_, WGPUTextureViewDimension_Cube, 0, environmentLevels);
   specularView_ = faces(specular_, WGPUTextureViewDimension_Cube, 0, specularLevels_);
 
@@ -277,8 +377,14 @@ Status EnvironmentLighting::record(const PreparedEnvironment &prepared, uint32_t
   if (s.ok()) {
     s = mips_.generate(enc, environment_);
   }
+  const bool keep = device_.cache() != nullptr && device_.adapter().type == WGPUAdapterType_CPU;
+  litestl::io::ByteWriter key;
+  if (keep) {
+    key = prefilteredKey(device_, prepared, environmentSize, specularSize);
+  }
+  const bool kept = keep && loadPrefiltered(device_, specular_, specularSize, specularLevels_, key);
   /* Each prefiltered level from the whole environment cube. */
-  for (uint32_t level = 0; level < specularLevels_; level++) {
+  for (uint32_t level = 0; level < specularLevels_ && !kept; level++) {
     const uint32_t size = specularSize >> level;
     const float roughness = specularLevels_ > 1 ? float(level) / float(specularLevels_ - 1) : 0.0f;
     params.append(
@@ -299,6 +405,9 @@ Status EnvironmentLighting::record(const PreparedEnvironment &prepared, uint32_t
   }
   destroyTexture(image);
   const Status scope = device_.popErrorScopes("the environment's cubes");
+  if (s.ok() && scope.ok() && keep && !kept) {
+    storePrefiltered(device_, specular_, specularSize, specularLevels_, key);
+  }
   return s.ok() ? scope : s;
 }
 

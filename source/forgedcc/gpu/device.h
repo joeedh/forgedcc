@@ -10,6 +10,8 @@
  * - The instance requires `TimedWaitAny`, so every asynchronous call is waited on with a timeout.
  * - The device asks for the adapter's largest 2D texture size (C2's environment images); the
  *   other limits are WebGPU's defaults.
+ * - With a DiskCache, Dawn keeps what it compiles (shader bytecode, pipelines) in it. Dawn's keys name its own
+ *   version, the adapter and the driver; ours adds the pinned DXC, which they leave out.
  * - Uncaptured errors and Dawn's log messages are kept, not printed; takeErrors() turns the
  *   errors into a Status.
  *
@@ -26,6 +28,8 @@
 #include <cstdint>
 
 namespace forgedcc::gpu {
+
+class DiskCache;
 
 enum class AdapterChoice { Warp, Hardware };
 
@@ -52,7 +56,8 @@ public:
   Device(const Device &) = delete;
   Device &operator=(const Device &) = delete;
 
-  coredcc::Status init(AdapterChoice choice);
+  /** @p cache may be null, and must outlive the device. */
+  coredcc::Status init(AdapterChoice choice, DiskCache *cache = nullptr);
 
   WGPUInstance instance() const
   {
@@ -69,6 +74,11 @@ public:
   const AdapterIdentity &adapter() const
   {
     return identity_;
+  }
+  /** What init() was given: null for none. */
+  DiskCache *cache() const
+  {
+    return cache_;
   }
   /** The device's limits. */
   const WGPULimits &limits() const
@@ -100,6 +110,7 @@ private:
   WGPUAdapter adapter_ = nullptr;
   WGPUDevice device_ = nullptr;
   WGPUQueue queue_ = nullptr;
+  DiskCache *cache_ = nullptr;
   AdapterIdentity identity_;
   WGPULimits limits_ = WGPU_LIMITS_INIT;
   litestl::util::Vector<litestl::util::string> errors_;

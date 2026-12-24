@@ -92,7 +92,7 @@ Renderer::~Renderer()
 
 Status Renderer::init()
 {
-  Status s = compiler_.init();
+  Status s = compiler_.init(device_.cache());
   if (s.ok()) {
     s = compiler_.newSession(Vector<const gpu::EmbeddedFiles *>({&embedded::render_shaders}));
   }

@@ -13,6 +13,9 @@
  *   sample's share of the lobe.
  * - **The irradiance** is environment.h's nine harmonics, from the CPU.
  *
+ * On a CPU adapter with a DiskCache (gpu::Device::cache()), the prefiltered cube is kept between processes: WARP takes
+ * 1.7 s to make it, a graphics card 0.01 s.
+ *
  * A change is found by environment.h's hash and the two sizes; the intensity isn't part of it, since the
  * shaders apply it.
  */

@@ -95,6 +95,10 @@ public:
                          FrameOutputs *out);
 
   ProgramStats programStats() const;
+  const gpu::ShaderCompiler &compiler() const
+  {
+    return compiler_;
+  }
   /** Image Texture nodes' textures, kept for the process; a host calls beginCall() once a call to render. */
   ImageTextures &imageTextures()
   {

@@ -1,5 +1,6 @@
 #include "forgedcc/gpu/shader_compiler.h"
 
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/embedded_files.h"
 
 #include <slang-com-ptr.h>
@@ -7,6 +8,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string>
+#include <vector>
+
+FORGEDCC_EMBEDDED_FILES(gpu_program_sources)
 
 namespace forgedcc::gpu {
 
@@ -17,14 +22,34 @@ using litestl::util::string;
 using litestl::util::Vector;
 
 struct ShaderCompiler::Impl {
-  Slang::ComPtr<slang::IGlobalSession> global;
-  Slang::ComPtr<slang::ISession> session;
-  Slang::ComPtr<slang::ISession> generated;
+  /* A session as it was asked for, and the session once something needed it. */
+  struct Session {
+    bool asked = false;
+    /* What it reads: embedded files, or else the search paths. */
+    bool embedded = false;
+    Vector<string> paths;
+    Vector<const EmbeddedFiles *> files;
+    /* Of the embedded files' names and contents, for the disk cache's keys. */
+    litestl::hash::Hash128 filesHash;
+    Slang::ComPtr<slang::ISession> made;
+  };
 
-  Slang::ComPtr<slang::ISession> &of(SessionKind kind)
+  Slang::ComPtr<slang::IGlobalSession> global;
+  Session main, generated;
+  DiskCache *cache = nullptr;
+  uint32_t compiled = 0, fromCache = 0;
+
+  Session &of(SessionKind kind)
   {
-    return kind == SessionKind::Generated ? generated : session;
+    return kind == SessionKind::Generated ? generated : main;
   }
+  Status makeGlobal();
+  Status make(Session &session);
+  /* The key of a program of @p session: @p what is its module's name or its source. */
+  static litestl::io::ByteWriter key(const Session &session, bool source, const char *what,
+                                     const Vector<const char *> &entryPoints);
+  bool load(const Session &session, const litestl::io::ByteWriter &key, CompiledProgram *out);
+  void store(const Session &session, const litestl::io::ByteWriter &key, const CompiledProgram &program);
 };
 
 namespace {
@@ -322,11 +347,11 @@ ShaderCompiler::~ShaderCompiler()
   delete impl_;
 }
 
-Status ShaderCompiler::init()
+Status ShaderCompiler::init(DiskCache *cache)
 {
-  SlangGlobalSessionDesc desc = {};
-  if (SLANG_FAILED(slang_createGlobalSession2(&desc, impl_->global.writeRef()))) {
-    return Status::error(StatusCode::Internal, "Slang made no global session");
+  impl_->cache = cache;
+  if (cache == nullptr) {
+    CDCC_TRY(impl_->makeGlobal());
   }
   return newSession(Vector<string>());
 }
@@ -336,43 +361,171 @@ const char *ShaderCompiler::buildTag() const
   return impl_->global ? impl_->global->getBuildTagString() : "";
 }
 
+uint32_t ShaderCompiler::compiled() const
+{
+  return impl_->compiled;
+}
+
+uint32_t ShaderCompiler::fromCache() const
+{
+  return impl_->fromCache;
+}
+
 Status ShaderCompiler::newSession(const Vector<string> &searchPaths)
 {
+  Impl::Session s;
+  s.asked = true;
+  s.paths = searchPaths;
+  impl_->main = s;
+  return impl_->cache == nullptr ? impl_->make(impl_->main) : Status();
+}
+
+Status ShaderCompiler::newSession(const Vector<const EmbeddedFiles *> &files, SessionKind kind)
+{
+  Impl::Session s;
+  s.asked = s.embedded = true;
+  s.files = files;
+  litestl::hash::SipHash128 h;
+  for (const EmbeddedFiles *set : files) {
+    const litestl::hash::Hash128 one = hashOf(*set);
+    h.put(&one, sizeof(one));
+  }
+  s.filesHash = h.finish();
+  Impl::Session &session = impl_->of(kind);
+  session = s;
+  return impl_->cache == nullptr ? impl_->make(session) : Status();
+}
+
+Status ShaderCompiler::Impl::makeGlobal()
+{
+  if (global) {
+    return Status();
+  }
+  SlangGlobalSessionDesc desc = {};
+  if (SLANG_FAILED(slang_createGlobalSession2(&desc, global.writeRef()))) {
+    return Status::error(StatusCode::Internal, "Slang made no global session");
+  }
+  return Status();
+}
+
+Status ShaderCompiler::Impl::make(Session &s)
+{
+  if (s.made) {
+    return Status();
+  }
+  if (!s.asked) {
+    return Status::error(StatusCode::FailedPrecondition, "the shader compiler has no such session yet");
+  }
+  CDCC_TRY(makeGlobal());
   slang::TargetDesc target = {};
   target.format = SLANG_WGSL;
   target.floatingPointMode = SLANG_FLOATING_POINT_MODE_PRECISE;
-  Vector<const char *> paths;
-  for (const string &p : searchPaths) {
-    paths.append(p.c_str());
-  }
   slang::SessionDesc desc = {};
   desc.targets = &target;
   desc.targetCount = 1;
-  desc.searchPaths = paths.size() > 0 ? paths.data() : nullptr;
-  desc.searchPathCount = SlangInt(paths.size());
-  impl_->session = nullptr;
-  if (SLANG_FAILED(impl_->global->createSession(desc, impl_->session.writeRef()))) {
+  Vector<const char *> paths;
+  Slang::ComPtr<ISlangFileSystem> fs;
+  if (s.embedded) {
+    fs = new MemoryFileSystem(s.files);
+    desc.fileSystem = fs;
+  }
+  else {
+    for (const string &p : s.paths) {
+      paths.append(p.c_str());
+    }
+    desc.searchPaths = paths.size() > 0 ? paths.data() : nullptr;
+    desc.searchPathCount = SlangInt(paths.size());
+  }
+  if (SLANG_FAILED(global->createSession(desc, s.made.writeRef()))) {
     return Status::error(StatusCode::Internal, "Slang made no session");
   }
   return Status();
 }
 
-Status ShaderCompiler::newSession(const Vector<const EmbeddedFiles *> &files, SessionKind kind)
+/* Slang's version is one of the pins, and the session's options are in this file, which is hashed too. */
+litestl::io::ByteWriter ShaderCompiler::Impl::key(const Session &session, bool source, const char *what,
+                                                  const Vector<const char *> &entryPoints)
 {
-  slang::TargetDesc target = {};
-  target.format = SLANG_WGSL;
-  target.floatingPointMode = SLANG_FLOATING_POINT_MODE_PRECISE;
-  Slang::ComPtr<ISlangFileSystem> fs(new MemoryFileSystem(files));
-  slang::SessionDesc desc = {};
-  desc.targets = &target;
-  desc.targetCount = 1;
-  desc.fileSystem = fs;
-  Slang::ComPtr<slang::ISession> &session = impl_->of(kind);
-  session = nullptr;
-  if (SLANG_FAILED(impl_->global->createSession(desc, session.writeRef()))) {
-    return Status::error(StatusCode::Internal, "Slang made no session");
+  static const litestl::hash::Hash128 code = hashOf(embedded::gpu_program_sources);
+  litestl::io::ByteWriter k;
+  k.put(&gpuPinsHash(), sizeof(code));
+  k.put(&code, sizeof(code));
+  k.put(&session.filesHash, sizeof(code));
+  k.u32(source ? 1 : 0);
+  k.str(what);
+  for (const char *name : entryPoints) {
+    k.str(name);
   }
-  return Status();
+  return k;
+}
+
+bool ShaderCompiler::Impl::load(const Session &session, const litestl::io::ByteWriter &key, CompiledProgram *out)
+{
+  std::vector<uint8_t> bytes;
+  if (cache == nullptr || !session.embedded || !cache->load(CacheKind::Program, key, &bytes)) {
+    return false;
+  }
+  litestl::io::ByteReader r(bytes.data(), bytes.size());
+  const auto text = [&]() { return string(std::string(r.str()).c_str()); };
+  CompiledProgram p;
+  p.wgsl = text();
+  for (uint32_t n = r.u32(); n > 0 && !r.failed(); n--) {
+    EntryPointInfo e;
+    e.name = text();
+    e.stage = WGPUShaderStage(r.u64());
+    p.entryPoints.append(e);
+  }
+  for (uint32_t n = r.u32(); n > 0 && !r.failed(); n--) {
+    ShaderBinding b;
+    b.name = text();
+    b.group = r.u32();
+    b.binding = r.u32();
+    b.kind = BindingKind(r.u32());
+    b.dimension = WGPUTextureViewDimension(r.u32());
+    b.sampleType = WGPUTextureSampleType(r.u32());
+    b.format = WGPUTextureFormat(r.u32());
+    b.access = WGPUStorageTextureAccess(r.u32());
+    b.size = r.u64();
+    b.visibility = WGPUShaderStage(r.u64());
+    b.usedBy = r.u32();
+    p.bindings.append(b);
+  }
+  if (!r.at_end()) {
+    return false;
+  }
+  *out = p;
+  fromCache++;
+  return true;
+}
+
+void ShaderCompiler::Impl::store(const Session &session, const litestl::io::ByteWriter &key,
+                                 const CompiledProgram &program)
+{
+  if (cache == nullptr || !session.embedded) {
+    return;
+  }
+  litestl::io::ByteWriter w;
+  w.str(program.wgsl.c_str());
+  w.u32(uint32_t(program.entryPoints.size()));
+  for (const EntryPointInfo &e : program.entryPoints) {
+    w.str(e.name.c_str());
+    w.u64(uint64_t(e.stage));
+  }
+  w.u32(uint32_t(program.bindings.size()));
+  for (const ShaderBinding &b : program.bindings) {
+    w.str(b.name.c_str());
+    w.u32(b.group);
+    w.u32(b.binding);
+    w.u32(uint32_t(b.kind));
+    w.u32(uint32_t(b.dimension));
+    w.u32(uint32_t(b.sampleType));
+    w.u32(uint32_t(b.format));
+    w.u32(uint32_t(b.access));
+    w.u64(b.size);
+    w.u64(uint64_t(b.visibility));
+    w.u32(b.usedBy);
+  }
+  cache->store(CacheKind::Program, key.data(), key.size(), w.data(), w.size());
 }
 
 namespace {
@@ -468,12 +621,17 @@ Result<CompiledProgram> ShaderCompiler::compileSource(const char *moduleName, co
                                                       const Vector<const char *> &entryPoints, string *diagnostics,
                                                       SessionKind kind)
 {
-  slang::ISession *session = impl_->of(kind);
-  if (session == nullptr) {
-    return Status::error(StatusCode::FailedPrecondition, "the shader compiler has no such session yet");
+  Impl::Session &session = impl_->of(kind);
+  /* Not the module's name: generated programs are numbered, and the number doesn't reach the WGSL. */
+  const litestl::io::ByteWriter key = Impl::key(session, true, source, entryPoints);
+  CompiledProgram kept;
+  if (impl_->load(session, key, &kept)) {
+    return kept;
   }
+  CDCC_TRY(impl_->make(session));
   Slang::ComPtr<slang::IBlob> diag;
-  slang::IModule *module = session->loadModuleFromSourceString(moduleName, moduleName, source, diag.writeRef());
+  slang::IModule *module =
+      session.made->loadModuleFromSourceString(moduleName, moduleName, source, diag.writeRef());
   if (module == nullptr) {
     return Status::error(StatusCode::InvalidArgument,
                          string(moduleName) + ": loading failed\n" + blobText(diag).c_str());
@@ -481,21 +639,38 @@ Result<CompiledProgram> ShaderCompiler::compileSource(const char *moduleName, co
   if (diagnostics != nullptr && diag) {
     *diagnostics += blobText(diag);
   }
-  return link(session, module, moduleName, entryPoints, diagnostics);
+  impl_->compiled++;
+  Result<CompiledProgram> program = link(session.made, module, moduleName, entryPoints, diagnostics);
+  if (program.ok()) {
+    impl_->store(session, key, program.value());
+  }
+  return program;
 }
 
 Result<CompiledProgram> ShaderCompiler::compileModule(const char *moduleName, const Vector<const char *> &entryPoints,
                                                       string *diagnostics)
 {
+  Impl::Session &session = impl_->main;
+  const litestl::io::ByteWriter key = Impl::key(session, false, moduleName, entryPoints);
+  CompiledProgram kept;
+  if (impl_->load(session, key, &kept)) {
+    return kept;
+  }
+  CDCC_TRY(impl_->make(session));
   Slang::ComPtr<slang::IBlob> diag;
-  slang::IModule *module = impl_->session->loadModule(moduleName, diag.writeRef());
+  slang::IModule *module = session.made->loadModule(moduleName, diag.writeRef());
   if (module == nullptr) {
     return Status::error(StatusCode::NotFound, string(moduleName) + ": loading failed\n" + blobText(diag).c_str());
   }
   if (diagnostics != nullptr && diag) {
     *diagnostics += blobText(diag);
   }
-  return link(impl_->session, module, moduleName, entryPoints, diagnostics);
+  impl_->compiled++;
+  Result<CompiledProgram> program = link(session.made, module, moduleName, entryPoints, diagnostics);
+  if (program.ok()) {
+    impl_->store(session, key, program.value());
+  }
+  return program;
 }
 
 } // namespace forgedcc::gpu
