@@ -2,7 +2,8 @@
  *
  * - `random*`: a world changes at random, and after each step its frame must be the one that a new cache draws, byte for
  *   byte: the picture, ids, depth, normals and face numbers. Freed ranges are filled with numbers that draw
- *   something wrong (MeshPages::Testing), so a bundle that still draws from one shows it.
+ *   something wrong (MeshPages::Testing), so a bundle that still draws from one shows it. The rule for a mesh's
+ *   generation is also checked itself.
  * - `second_cut`: the cut view's meshes find room in the pages of the cut before.
  * - `failed_frame`: a frame that fails is followed by a right one. */
 #include "forgedcc/gpu/loader.h"
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
 
 using namespace forgedcc;
@@ -120,6 +122,59 @@ int pagesOf(const RenderCache &cache, PageKind kind, bool own)
   }
   return n;
 }
+
+/* The rule the lists rely on, checked itself, since pictures show only the breaks that a list has no other sign of: a mesh's
+ * generation is new, and never one used before, whenever its ranges, its buffers or a UV set's stream are. */
+class Generations {
+public:
+  bool hold(const RenderCache &cache, const RenderWorld &w)
+  {
+    bool ok = true;
+    for (const RenderMesh &mesh : w.meshes) {
+      const RenderCache::MeshRanges &m = *cache.mesh(mesh.id);
+      if (m.vertices == 0) {
+        continue;
+      }
+      Places now;
+      now["vertices"] = place(cache, m.vertices, kPositionStream);
+      now["indices"] = place(cache, m.indices, kIndexStream);
+      if (m.turned != 0) {
+        now["turned"] = place(cache, m.turned, kIndexStream);
+      }
+      for (const RenderCache::UvSet &u : m.uvs) {
+        now[std::string("uv ") + u.name.c_str()] = {nullptr, uint32_t(u.stream)};
+      }
+      Seen &before = seen_[mesh.id];
+      for (const auto &[name, at] : now) {
+        const auto was = before.places.find(name);
+        if ((was == before.places.end() || was->second != at) && m.generation == before.generation) {
+          printf("  mesh %llu: its %s moved, and its generation stayed\n", (unsigned long long)mesh.id, name.c_str());
+          ok = false;
+        }
+      }
+      if (m.generation != before.generation && !used_.insert(m.generation).second) {
+        printf("  mesh %llu: a generation used before\n", (unsigned long long)mesh.id);
+        ok = false;
+      }
+      before = {m.generation, now};
+    }
+    return ok;
+  }
+
+private:
+  using Places = std::map<std::string, std::pair<WGPUBuffer, uint32_t>>;
+  struct Seen {
+    uint64_t generation = 0;
+    Places places;
+  };
+  static std::pair<WGPUBuffer, uint32_t> place(const RenderCache &cache, RangeId id, int stream)
+  {
+    const PageRange &r = cache.pages().range(id);
+    return {cache.pages().buffer(r.page, stream), r.first};
+  }
+  std::map<uint64_t, Seen> seen_;
+  std::set<uint64_t> used_;
+};
 
 FrameSettings allOutputs()
 {
@@ -476,11 +531,12 @@ void testRandom(Renderer &r, uint32_t seed, bool shadows, bool cuts, int steps)
   RenderCache cache(r.device());
   cache.pages().testing.fillFreed = true;
   SceneCut cut;
+  Generations generations;
   uint32_t large = 0;
   int mostPages = 0, own = 0, faces = 0, dataOnly = 0, moved = 0;
   FrameSettings s = allOutputs();
   FrameOutputs out;
-  if (!draw(r, cache, c.w, s, &out) || !asNew(r, c.w, s, out)) {
+  if (!draw(r, cache, c.w, s, &out) || !asNew(r, c.w, s, out) || !generations.hold(cache, c.w)) {
     check(false, "the first frame is right", __LINE__);
     return;
   }
@@ -512,7 +568,8 @@ void testRandom(Renderer &r, uint32_t seed, bool shadows, bool cuts, int steps)
       what += ", cut";
       c.done["cut"]++;
     }
-    const bool ok = checkOk(c.w.validate(), "the changed world") && draw(r, cache, c.w, s, &out) && asNew(r, c.w, s, out);
+    const bool ok = checkOk(c.w.validate(), "the changed world") && draw(r, cache, c.w, s, &out) &&
+                    asNew(r, c.w, s, out) && generations.hold(cache, c.w);
     if (cutNow) {
       cut.restore(&c.w);
     }
