@@ -1,7 +1,7 @@
 # Packing meshes into shared GPU buffers
 
 **State:** draft 2 (2026-12-23), pressure-tested, approved by the owner without merged draws (2026-12-23); both stages are
-built, see "Stage 1, as built" and "Stage 2, as built"; stage 2 is in review. It is stage 2 of the
+built, see "Stage 1, as built" and "Stage 2, as built"; merged ([forgedcc#79](https://github.com/joeedh/forgedcc/pull/79)). It is stage 2 of the
 [design report](../research/2026-12-24-mesh-gpu-packing.md), which has the measurements and the options that were turned down.
 It builds on the report's stage 1, the lookups ([forgedcc#74](https://github.com/joeedh/forgedcc/pull/74)).
 
