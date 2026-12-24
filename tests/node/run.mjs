@@ -43,8 +43,10 @@ const gen = join(out, 'gen')
 rmSync(gen, {recursive: true, force: true})
 mkdirSync(gen, {recursive: true})
 
-/* Seconds: the suite takes up to 40 on CI. */
-const suiteLimit = Number(process.env.FORGEDCC_SMOKE_LIMIT ?? 150)
+/* Seconds. The suite gets what is left of ctest's 300 once the steps before it are done, less 30 for the hang report.
+ * On a busy CI runner, with --full, the steps took 50 s and the smoke suite more than 150 s (run 51447683535). */
+const ctestLimit = 300
+const reportTime = 30
 if (!installed()) {
   console.error(`skipped: missing dev dependencies; run "npm ci" in ${here}`)
   process.exit(77)
@@ -109,6 +111,7 @@ const suite = spawn(
   ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=tap', `--test-reporter-destination=${tap}`, ...suites.map(mjs)],
   {stdio: 'inherit', env: {...process.env, FORGEDCC_ADDON: addonPath, FORGEDCC_PROGRESS: progress, FORGEDCC_ROOT: root, FORGEDCC_OUT: out}}
 )
+const suiteLimit = Number(process.env.FORGEDCC_SMOKE_LIMIT ?? Math.max(60, Math.floor(ctestLimit - reportTime - process.uptime())))
 const watchdog = setTimeout(() => {
   console.error(`the suite is still running after ${suiteLimit} s`)
   reportHang(suite.pid, progress, hang, addonPath)
