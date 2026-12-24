@@ -1,6 +1,6 @@
 # A faster first picture
 
-**State:** built (2026-12-23). Asked for by the owner ("Do the 6 to 8 startup fix"). Draft 2: pressure-tested, see the end, with the times it reached.
+**State:** built (2026-12-23) and merged (2026-12-24, [forgedcc#76](https://github.com/joeedh/forgedcc/pull/76)). Asked for by the owner ("Do the 6 to 8 startup fix"). Draft 2: pressure-tested, see the end, with the times it reached.
 
 ## Goal
 The first picture of a process takes 6 to 8 s, and the ones after it 0.1 to 0.25 s. Every test, script and headless session pays that again.
