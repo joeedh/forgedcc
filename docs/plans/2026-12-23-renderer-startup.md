@@ -48,7 +48,7 @@ The first four rows give the same result every time. **So keep the results on di
 - Tests that draw through `forgedcc::render` use the process's renderer, so `forgedcc_add_test` gives them a folder in the build.
 
 ### What goes in
-1. **Compiled programs** (`gpu/shader_compiler.cc`): `CompiledProgram`, that is, the WGSL, entry points and bindings. Not the warnings: they depend on what was compiled before.
+1. **Compiled programs** (`gpu/shader_compiler.cc`): `CompiledProgram`, that is, the WGSL, entry points and bindings, and the warnings it was compiled with.
    - Key: the pins, our compiler code (which has the options of the session), the names and contents of all the session's embedded files, the module's name or its source text, and the entry points. Not the
      name of a module made from text: networks' modules are numbered.
    - Only sessions made from embedded files. A session with search paths reads files that can change, so it isn't cached.
@@ -110,10 +110,15 @@ A fresh agent built a prototype of draft 1 and tried to break it. The design hel
 
 **Held:**
 - A blob from another driver isn't used: Dawn's key has the driver's version. Damaged blobs gave the same pictures.
-- Slang's WGSL and bindings don't depend on the session or the order. The warnings do.
+- Slang's WGSL and bindings don't depend on the session or the order. The warnings do: a file's come once a session, with the first program that reads it.
 - A cube read back and uploaded has the same bits, on both adapters.
 - Nothing needs Slang's sessions when all programs come from the cache.
 - Dawn calls from three threads, and destroying the device waits for them.
 - Nothing else takes over 0.3 s but the hardware device.
+
+**Found in review (2026-12-24):**
+- A program from the cache had lost its warnings. They are now kept with it. (forgedcc shows them only when a compile fails, and a failure isn't kept.)
+- A module made from text could be imported by a later one, but not when it came from the cache; and the later one's key didn't have its text. Nothing did this.
+  Now it always fails: such a module has a name that no `import` can say. Files of the session can be imported as before.
 
 **Not checked:** a real driver update, a full disk, a process killed while writing.

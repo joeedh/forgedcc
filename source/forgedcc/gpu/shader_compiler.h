@@ -119,8 +119,8 @@ public:
   /**
    * Compiles the module @p moduleName, given as @p source, with the given entry points into one
    * WGSL program, in the session @p kind (which must have been made). Warnings are appended to
-   * @p diagnostics when it isn't null. A module's name must be new to its session. A program from the disk
-   * cache has no warnings.
+   * @p diagnostics when it isn't null; a program from the disk cache gives those it was compiled with. A module's
+   * name must be new to its session. No other module can import this one, only the session's files.
    */
   coredcc::Result<CompiledProgram> compileSource(const char *moduleName, const char *source,
                                                  const litestl::util::Vector<const char *> &entryPoints,

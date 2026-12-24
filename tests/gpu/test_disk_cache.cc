@@ -1,10 +1,13 @@
 /* The results kept on disk (gpu/disk_cache.h, docs/plans/2026-12-23-renderer-startup.md), without a GPU:
  *
- *   forgedcc_disk_cache_tests files|damage|trim|threads|refused
+ *   forgedcc_disk_cache_tests files|damage|trim|threads|refused|programs
  *   forgedcc_disk_cache_tests fill <folder> <seed>   (what `threads` starts as other processes)
  *
  * Every case works in a folder of its own under the current one. */
 #include "forgedcc/gpu/disk_cache.h"
+#include "forgedcc/gpu/embedded_files.h"
+#include "forgedcc/gpu/loader.h"
+#include "forgedcc/gpu/shader_compiler.h"
 
 #include <chrono>
 #include <cstdio>
@@ -15,6 +18,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+FORGEDCC_EMBEDDED_FILES(cache_test_shaders)
 
 using namespace forgedcc::gpu;
 namespace fs = std::filesystem;
@@ -283,6 +288,84 @@ void testRefused()
   fs::permissions(file, fs::perms::owner_write, fs::perm_options::add);
 }
 
+struct Compiled {
+  bool ok = false;
+  std::string wgsl, said; /* the warnings, or why it failed */
+};
+
+const char *const kImportsFile = R"(import warns;
+[shader("compute")] [numthreads(1, 1, 1)] void main(uint3 at : SV_DispatchThreadID) { result[at.x] = rounded(2.5); }
+)";
+const char *const kLibrary = R"([[vk::binding(0, 0)]] RWStructuredBuffer<int> numbers;
+int seven(float x) { int y = x; return y + 7; }
+[shader("compute")] [numthreads(1, 1, 1)] void main(uint3 at : SV_DispatchThreadID) { numbers[at.x] = seven(at.x); }
+)";
+const char *const kImportsText = R"(import library;
+[shader("compute")] [numthreads(1, 1, 1)] void main(uint3 at : SV_DispatchThreadID) { numbers[at.x] = seven(1.0); }
+)";
+
+/* Four programs in one session: a file with a warning, a text that imports that file, a text with a warning, and a
+ * text that imports the text before it, which must fail. */
+std::vector<Compiled> compileAll(DiskCache *cache, uint32_t *compiled)
+{
+  ShaderCompiler slang;
+  CHECK(slang.init(cache).ok());
+  CHECK(slang.newSession(litestl::util::Vector<const EmbeddedFiles *>{&forgedcc::embedded::cache_test_shaders}).ok());
+  std::vector<Compiled> out;
+  const auto add = [&](const coredcc::Result<CompiledProgram> &r, const litestl::util::string &said) {
+    out.push_back({r.ok(), r.ok() ? r.value().wgsl.c_str() : "", r.ok() ? said.c_str() : r.status().message()});
+  };
+  {
+    litestl::util::string said;
+    const auto r = slang.compileModule("warns", {"warnsMain"}, &said);
+    add(r, said);
+  }
+  const std::pair<const char *, const char *> texts[] = {
+      {"imports_file", kImportsFile}, {"library", kLibrary}, {"imports_text", kImportsText}};
+  for (const auto &[name, text] : texts) {
+    litestl::util::string said;
+    const auto r = slang.compileSource(name, text, {"main"}, &said);
+    add(r, said);
+  }
+  *compiled = slang.compiled();
+  return out;
+}
+
+/* A program and its warnings are the same without a cache, filling it and from it; and so is what can be imported. */
+void testPrograms()
+{
+  CHECK(loadLibraries().ok());
+  freshFolder("cache_programs");
+  uint32_t compiled = 0;
+  const std::vector<Compiled> without = compileAll(nullptr, &compiled);
+  CHECK(compiled == 3);
+  CHECK(without[0].ok && without[1].ok && without[2].ok && !without[3].ok);
+  CHECK(without[0].said.find("warning") != std::string::npos);
+  CHECK(without[2].said.find("warning") != std::string::npos);
+  CHECK(without[3].said.find("library") != std::string::npos);
+  for (int i = 0; i < 2; i++) {
+    DiskCache cache("cache_programs");
+    const std::vector<Compiled> got = compileAll(&cache, &compiled);
+    CHECK(compiled == (i == 0 ? 3u : 0u));
+    for (size_t k = 0; k < got.size(); k++) {
+      const bool same = got[k].ok == without[k].ok && got[k].wgsl == without[k].wgsl && got[k].said == without[k].said;
+      if (!same) {
+        printf("program %d, %s: %s\n  without a cache: %s\n", int(k), i == 0 ? "filling" : "full", got[k].said.c_str(),
+               without[k].said.c_str());
+      }
+      CHECK(same);
+    }
+  }
+  /* The file from the cache, then a new text that imports it: Slang reads the file for it. */
+  DiskCache cache("cache_programs");
+  ShaderCompiler slang;
+  CHECK(slang.init(&cache).ok());
+  CHECK(slang.newSession(litestl::util::Vector<const EmbeddedFiles *>{&forgedcc::embedded::cache_test_shaders}).ok());
+  CHECK(slang.compileModule("warns", {"warnsMain"}).ok() && slang.fromCache() == 1);
+  const std::string changed = std::string(kImportsFile) + "// changed\n";
+  CHECK(slang.compileSource("changed", changed.c_str(), {"main"}).ok() && slang.compiled() == 1);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -307,8 +390,11 @@ int main(int argc, char **argv)
   else if (which == "refused") {
     testRefused();
   }
+  else if (which == "programs") {
+    testPrograms();
+  }
   else {
-    printf("usage: forgedcc_disk_cache_tests files|damage|trim|threads|refused\n");
+    printf("usage: forgedcc_disk_cache_tests files|damage|trim|threads|refused|programs\n");
     return 1;
   }
   printf(failures ? "%d failed\n" : "passed\n", failures);
