@@ -30,6 +30,14 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `6a963fe`, coredcc `9f51321` (pinned 2026-12-24, masters)
+- UberTopo `1ce7eae` to `6a963fe` (3 commits, [UberTopo#14](https://github.com/joeedh/UberTopo/pull/14)): an enum can be a socket of a procedural graph, and
+  `register_proc_graphs` registers the socket types itself. `UBERTOPO_COREDCC_TAG` `bd20970` to `9f51321`. litestl `818e036` unchanged.
+- coredcc `bd20970` to `9f51321` (14 commits, 5 of them code): enum socket types and payload socket types registered by name, and edits inside a stored
+  list that no longer fits its definition are refused. forgedcc uses none of it yet.
+- Checked: `forgedcc_smoke`, `forgedcc_script_geometry`, `host_kits`, `host_scenes`, `renderkit_*`, UberTopo's `test_dcc_proc_*` and `test_dcc_make`. The other
+  tests and MSVC are left to CI. UberTopo's full CI run passed on the pull request's commit.
+
 ## UberTopo `1ce7eae` (pinned 2026-12-24, its master)
 - UberTopo `e7ff0b0` to `1ce7eae` (22 commits). coredcc `bd20970`, litestl `818e036` and `UBERTOPO_COREDCC_TAG` `bd20970` unchanged.
   - **The placement record** ([UberTopo#13](https://github.com/joeedh/UberTopo/pull/13)): frames, prototypes with named connectors, the ops `place.*`, and `read_assembly`, which lists the
@@ -525,8 +533,8 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `bd20970` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` `bd20970` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
-| UberTopo | `1ce7eae` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `validate`, `contentHash` |
+| coredcc | `9f51321` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` `9f51321` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
+| UberTopo | `6a963fe` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `validate`, `contentHash` |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
