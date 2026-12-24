@@ -1,8 +1,9 @@
 # Packing many meshes into shared GPU buffers
 
 Design report, 2026-12-24. **Step 1, the lookups, is built** (2026-12-23, branch `forgedcc/mesh-lookups`): `MeshIndex` in
-`render/world.h`. The rest isn't, and the line numbers below are from before it. The numbers come from a throwaway
-prototype on `0028dd4`, since removed.
+`render/world.h`. **Step 2, the pages, is built** (2026-12-24, `render/pages/`), and section 3C has its figures. Step 3 was turned
+down. The line numbers below are from before both steps. Unless a figure is marked as built, it comes from a throwaway prototype on `0028dd4`,
+since removed.
 
 ## Conclusion
 - **Pack the meshes, mainly for cuts and memory.** Each small mesh gets four GPU buffers of its own. Making those buffers
@@ -161,7 +162,16 @@ A *page* is a set of parallel buffers: positions, normals and indices, plus face
 a range of vertices and a range of indices in one page, and is drawn with `firstIndex` and `baseVertex`. WebGPU's direct
 `drawIndexed` takes both [4], so no feature is needed.
 
-- **Measured gain:** a first cut 1.2 s faster on both adapters, a first picture about 0.4 to 0.5 s faster, and about 3.2 GB less
+- **Built.** Whole headless requests with 4,000 boxes, medians of four rounds, old and new in turn, with a load of 11 to 21%. "Old" has the
+  lookups. The [plan](../plans/2026-12-24-mesh-gpu-packing.md) has the spread and the other figures.
+
+  | | RTX 5050 | WARP |
+  |---|---|---|
+  | First cut | 1.81 → 0.70 s | 2.60 → 1.18 s |
+  | First picture | 1.94 → 1.38 s | 2.14 → 1.68 s |
+  | Later picture | 0.26 → 0.24 s | 0.54 → 0.53 s |
+  | Process memory after four different cuts | 9.8 → 1.9 GB | 9.7 → 1.9 GB |
+- **Measured gain of the prototype:** a first cut 1.2 s faster on both adapters, a first picture about 0.4 to 0.5 s faster, and about 3.2 GB less
   memory after one cut.
 - **Later pictures:** no clear change. On hardware `wgpuQueueSubmit` fell from about 13 ms to 2 to 5 ms, which is lost in the noise of a
   whole request.

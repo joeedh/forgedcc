@@ -672,7 +672,7 @@ void testFailedFrame(Renderer &r)
   };
   RenderWorld w = rtest::makeScene();
   RenderCache cache(r.device());
-  /* The first frame, then one with a mesh that needs another page, then one that only moves an object. */
+  /* The first frame, then one with a new mesh that needs another page. */
   fails(cache, w);
   rightAgain(cache, w);
   w.meshes.append(testing::makeUvSphere(20, 0.5f, 150, 140));

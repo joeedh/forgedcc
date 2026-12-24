@@ -102,7 +102,7 @@ Each is a PR of its own.
 **Stop and think again** if stage 2 misses the first two goals. It isn't merged then.
 
 ## Stage 1, as built (2026-12-24)
-`render/pages/ranges.h` and `page_plan.h`, tested by `tests/render/test_mesh_pages.cc` (`ctest -R render_mesh_pages`). Nothing uses them yet.
+`render/pages/ranges.h` and `page_plan.h`, tested by `tests/render/test_mesh_pages.cc` (`ctest -R render_mesh_pages`). Stage 2 uses them.
 
 **What stage 2 calls in a sync:** `begin()`, then `release()` and `want()` for the meshes' ranges, `place()`, and `end()`. After `place()`,
 `made()` lists the pages that need buffers and `moved()` says which ranges to write whole. After `end()`, `released()` lists the pages whose
@@ -151,10 +151,58 @@ lowest fill after any edit:
 - **Time:** the plan's part of a sync with 8,000 new ranges of each kind took about 1 ms for two of the cuts and 11 ms for the third, in one
   run on a machine that was also doing other work.
 
+## Stage 2, as built (2026-12-24)
+- `render/pages/mesh_pages.h` has the pages' buffers and the uploads. `RenderCache::MeshRanges` replaces `MeshBuffers`.
+- `MeshDraws` in `passes/lists.cc` sets a buffer only when it differs from the last one set.
+- The new test is `tests/render/test_pages.cc` (`ctest -R render_pages`).
+
+**The goals.** 4,000 unit boxes with a mesh each, whole headless requests at 768×768 with the preset `inspect`, after a one-box document had made the
+pipelines ready. Four rounds on each adapter, a new process for each run, old and new in turn. Medians, with the lowest and highest in brackets. The
+machine's load before the runs was 11 to 21%.
+
+| | RTX 5050, before | RTX 5050, pages | WARP, before | WARP, pages |
+|---|---|---|---|---|
+| First cut | 1.81 s (1.76 to 1.87) | 0.70 s (0.66 to 0.71) | 2.60 s (2.48 to 2.66) | 1.18 s (1.14 to 1.23) |
+| The next three cuts | 1.70 s (1.09 to 2.04) | 0.65 s (0.62 to 0.74) | 3.40 s (2.21 to 4.28) | 1.12 s (1.03 to 1.21) |
+| First picture of the boxes | 1.94 s (1.88 to 2.00) | 1.38 s (1.36 to 1.40) | 2.14 s (2.06 to 2.15) | 1.68 s (1.60 to 1.72) |
+| Later picture | 0.26 s (0.23 to 0.29) | 0.24 s (0.22 to 0.27) | 0.54 s (0.47 to 0.58) | 0.53 s (0.42 to 0.57) |
+| Memory before any cut | 2.9 GB | 1.8 GB | 2.9 GB | 1.8 GB |
+| Memory after four different cuts | 9.8 GB | 1.9 GB | 9.7 GB (9.6 to 9.8) | 1.9 GB (1.8 to 2.0) |
+
+- **First cut, at most half the time: met.** It takes 38% of the time on the RTX 5050 and 45% on WARP. On WARP the slowest new run took just
+  under half as long as the fastest old one.
+- **At most 2.5 GB after four cuts: met.** This is the memory that forgedcc's process has committed.
+- **Later pictures no slower: met.** The difference is within the spread.
+- **The small scene at most 3% slower: met.** `forgedcc_render_times 100 warp 512 --cores 3 --repeat 15`, eight rounds, load 11 to 26%. The median render time
+  went from 46.4 ms (45.9 to 47.8) to 45.2 ms (45.0 to 48.4), so it is about 3% faster.
+- **The same pictures: met.** `forgedcc_render_dump` wrote 104 files on each adapter, before and after, and all are the same byte for byte. So are the
+  PNGs of all the runs in the table.
+
+**What the plan left open, and what was chosen**
+- **A new UV set gets the lowest stream number that is free in its mesh.** The sets that the mesh already has keep theirs.
+- **All ranges are asked for before any is handed out,** so a mesh that grows can use the room that others gave up in the same sync.
+- **A mesh whose index range moves gives up its turned indices.** They are made again in the same sync if a mirrored object is still drawn.
+- **A mesh without triangles has no ranges.** It gets new ones, and is written whole, when it has triangles again.
+- **Writes wait in one run for each buffer.** That memory is freed at the end of the sync.
+- **Clearing the cache is `Renderer::render`'s work,** so every caller gets it, not only documents.
+
+**The tests**
+- **The random test** runs 60 steps with each of three seeds: plain, with shadows, and with shadows and cuts. Several changes are made in a step. It compares
+  the picture, ids, depth, normals and face numbers with a new cache's.
+- **It also checks the generation rule itself.** Pictures alone showed only one of three deliberate breaks:
+  - With no new generation for a moved range, two of the three seeds drew wrong ids or a wrong picture.
+  - With none for moved turned indices, or for a UV set's stream, every picture was still right. The lists' signatures have other
+    signs of those changes today: whether an object is mirrored, the index count, and the program's list.
+  - With the rule checked itself, all three breaks fail the test.
+- **A second cut** of 1,024 boxes makes no buffers. Nor do the third, going back to no cut, and a cut after that.
+- **A failed frame** is made by giving a new page's buffer a usage that WebGPU refuses. The next frame uploads every mesh and is right, and the one after it writes
+  0 bytes.
+
+**Not checked:** running out of memory for real, several documents at once, real models, and meshes near the 256 MiB limit.
+
 ## Risks
 - **A stale range draws another mesh's triangles, without an error.** Dawn checks the range of indices, but not the vertices that `baseVertex` leads
   to. The one rule for generations and the random test are the guard.
-- **The small scene's 3% isn't settled.** The pressure test's runs were too noisy to tell. Stage 2 measures it with `forgedcc_render_times`.
 - **Small documents** take about 0.7 MB for their first pages, against 0.25 MB for one box today.
 - **Large meshes gain nothing,** and take up to a quarter more memory than today.
 
