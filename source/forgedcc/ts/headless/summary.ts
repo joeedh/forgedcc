@@ -9,7 +9,7 @@ import {toJson, typeOf, type Json} from './values.ts'
 export const listNames = ['scenes', 'objects', 'complexes', 'materials', 'lights', 'cameras'] as const
 export type ListName = (typeof listNames)[number]
 
-/** How many items a list gives at once. */
+/** The most items that a list gives at once. */
 export const itemLimit = 200
 
 type Item = {[name: string]: Json}
@@ -133,9 +133,9 @@ function listOf(document: OpenDocument, name: ListName): List {
   }
 }
 
-/** At most `itemLimit` items of a list, from the item @p from on, and how many it has. */
-export function part(document: OpenDocument, name: ListName, from = 0) {
+/** At most @p limit items of a list, from the item @p from on, and how many it has. */
+export function part(document: OpenDocument, name: ListName, from: number, limit: number) {
   const {count, item} = listOf(document, name)
-  const items = Array.from({length: Math.max(0, Math.min(count - from, itemLimit))}, (_, i) => item(from + i))
+  const items = Array.from({length: Math.max(0, Math.min(count - from, limit))}, (_, i) => item(from + i))
   return {count, from, items}
 }

@@ -102,6 +102,10 @@ describe('document.summary', () => {
     }
     assert.deepEqual(names, Array.from({length: 450}, (_, i) => `Object ${i}`))
     assert.deepEqual((await summary({list: 'objects', from: 450})).objects.items, [])
+    const few = await summary({limit: 3})
+    assert.deepEqual([few.objects.count, few.objects.items.length, few.scenes.items.length], [450, 3, 1])
+    assert.deepEqual((await summary({list: 'objects', from: 448, limit: 3})).objects.items.map((o: Any) => o.name), ['Object 448', 'Object 449'])
+    for (const limit of [0, 201]) await c.refuses('document.summary', {limit}, /'limit' must be at (least 1|most 200)/)
     await c.refuses('document.summary', {from: 5}, /'from' needs 'list'/)
     await c.refuses('document.summary', {list: 'object'}, /'list' must be one of scenes, objects/)
     await c.refuses('document.summary', {list: 'objects', from: -1}, /'from' must be at least 0/)

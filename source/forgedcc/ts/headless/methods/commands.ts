@@ -3,14 +3,15 @@ import * as cdcc from 'coredcc-script'
 import type {Writable} from 'coredcc-script'
 
 import {ParamsError} from '../errors.ts'
+import type {Style} from '../style.ts'
 import {fromJson, toJson, type Json, type ValueDef} from '../values.ts'
 import {documentMethod} from './method.ts'
 
-export const commandMethods = [
-  documentMethod({
-    name: 'catalog',
+export const commandMethods = (style: Style) => [
+  documentMethod(style, {
+    name: style.name('catalog'),
     description:
-      'Lists the commands that command.run takes: ids and descriptions, those that match a search, or one command in full with its inputs and outputs.',
+      `Lists the commands that ${style.name('command.run')} takes: ids and descriptions, those that match a search, or one command in full with its inputs and outputs.`,
     params: {
       match: {type: 'string', description: 'Words that must all be in the id, the name or the description. Upper and lower case are the same.'},
       command: {type: 'string', description: 'The id of one command, for its full entry.'},
@@ -32,13 +33,13 @@ export const commandMethods = [
         .map((c) => ({id: c.id, description: c.description ?? c.uiName}))
     },
   }),
-  documentMethod({
-    name: 'command.run',
+  documentMethod(style, {
+    name: style.name('command.run'),
     description:
       'Runs a command as one undo step and returns its outputs. Inputs that are not given have their defaults, never the values of an earlier run.',
     params: {
       id: {type: 'string', description: "The command's id, such as ubertopo.complex.box."},
-      inputs: {type: 'object', description: 'The inputs by name. catalog says which a command takes.'},
+      inputs: {type: 'object', description: `The inputs by name. ${style.name('catalog')} says which a command takes.`},
     },
     required: ['id'],
     changes: true,

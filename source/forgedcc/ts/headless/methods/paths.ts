@@ -2,6 +2,7 @@
 import * as cdcc from 'coredcc-script'
 import {Ref, ScriptError, type CatalogStruct, type Context, type PathMeta, type PropMeta} from 'coredcc-script'
 
+import type {Style} from '../style.ts'
 import {fromJson, toJson, typeOf} from '../values.ts'
 import {documentMethod, type ParamSchema} from './method.ts'
 
@@ -69,9 +70,9 @@ function describe(ctx: Context, at: string) {
   return {...out, value: toJson(ref), type, members: membersOf(ctx, type)}
 }
 
-export const pathMethods = [
-  documentMethod({
-    name: 'path.get',
+export const pathMethods = (style: Style) => [
+  documentMethod(style, {
+    name: style.name('path.get'),
     description: 'Reads the value at a path.',
     params: {path},
     required: ['path'],
@@ -80,18 +81,18 @@ export const pathMethods = [
       return toJson(cdcc.get(ctx, at, {names: true}), cdcc.meta(ctx, at))
     },
   }),
-  documentMethod({
-    name: 'path.describe',
+  documentMethod(style, {
+    name: style.name('path.describe'),
     description:
       `Describes what is at a path: its kind, range, unit and default; the members of a struct, or of what a pointer points to; how many items a collection has, and the first ${itemLimit} of them.`,
     params: {path},
     required: ['path'],
     run: ({ctx}, params) => describe(ctx, params.path as string),
   }),
-  documentMethod({
-    name: 'path.set',
+  documentMethod(style, {
+    name: style.name('path.set'),
     description: 'Writes the value at a path, as one undo step.',
-    params: {path, value: {description: 'As path.get returns it. A pointer may also be {"path": "..."}.'}},
+    params: {path, value: {description: `As ${style.name('path.get')} returns it. A pointer may also be {"path": "..."}.`}},
     required: ['path', 'value'],
     changes: true,
     run({ctx}, params) {

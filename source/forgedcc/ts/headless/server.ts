@@ -2,8 +2,9 @@
 import {OpenDocument} from './document.ts'
 import {Refusal, Restarted, UnknownMethod} from './errors.ts'
 import type {Checkpoint, FromWorker, WorkerOptions} from './messages.ts'
-import {methods} from './methods/index.ts'
-import {checkParams, type Params} from './methods/method.ts'
+import {methodTable} from './methods/index.ts'
+import {checkParams, type Method, type Params} from './methods/method.ts'
+import {styleOf, type Style} from './style.ts'
 
 export class Server {
   /** Set by `shutdown`: this answer is the last. */
@@ -13,16 +14,21 @@ export class Server {
   private current: OpenDocument | undefined
   /* Whether the notice was given, or has no use any more, since the last answer. */
   private noticed = false
+  private readonly style: Style
+  private readonly methods: ReadonlyMap<string, Method>
 
-  constructor(readonly options: WorkerOptions) {}
+  constructor(readonly options: WorkerOptions) {
+    this.style = styleOf(options.frontEnd)
+    this.methods = methodTable(this.style)
+  }
 
   get document(): OpenDocument | undefined {
     return this.current
   }
 
   call(name: string, params: Params): unknown {
-    const method = methods.get(name)
-    if (!method) throw new UnknownMethod(`no method '${name}': there are ${[...methods.keys()].join(', ')}`)
+    const method = this.methods.get(name)
+    if (!method) throw new UnknownMethod(`no method '${name}': there are ${[...this.methods.keys()].join(', ')}`)
     checkParams(name, method.params, params)
     return method.run(this, params)
   }
@@ -35,9 +41,12 @@ export class Server {
       this.dropNotice()
       throw new Restarted(notice)
     }
-    if (!this.current) throw new Refusal('FailedPrecondition', 'no document is open: use document.new or document.open')
+    const {name} = this.style
+    if (!this.current) {
+      throw new Refusal('FailedPrecondition', `no document is open: use ${name('document.new')} or ${name('document.open')}`)
+    }
     if (this.current.id !== id) {
-      throw new Refusal('NotFound', `document '${id}' is not open any more, or never was: info says which one is`)
+      throw new Refusal('NotFound', `document '${id}' is not open any more, or never was: ${name('info')} says which one is`)
     }
     return this.current
   }

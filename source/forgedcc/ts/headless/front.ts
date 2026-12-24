@@ -3,17 +3,15 @@
  * writes the answers to stdout. It never loads forgedcc, so nothing else can print there. supervisor.ts replaces a
  * worker that dies. tools/headless.mjs starts it.
  */
-import {closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeSync} from 'node:fs'
-import {tmpdir} from 'node:os'
-import {dirname, join} from 'node:path'
-
 import {LineReader} from './lines.ts'
 import type {WorkerOptions} from './messages.ts'
 import {RequestQueue} from './queue.ts'
 import {ErrorCode, errorLine, lineLimit, readLine, resultLine, tooLong, type Incoming, type RpcError} from './rpc.ts'
+import {SessionFiles} from './session_files.ts'
 import {Supervisor} from './supervisor.ts'
 
-export interface FrontOptions extends Omit<WorkerOptions, 'scratch'> {
+/** What tools/headless.mjs gives a front end: this one, and the MCP server's (mcp/serve.ts). */
+export interface FrontOptions extends Omit<WorkerOptions, 'scratch' | 'frontEnd' | 'folder'> {
   /** The worker's script. */
   worker: string
 }
@@ -24,9 +22,7 @@ const write = (stream: NodeJS.WriteStream, text: string) =>
 
 /** Serves one client until it closes stdin or asks for a shutdown. Resolves with the exit code. */
 export async function serve(options: FrontOptions): Promise<number> {
-  mkdirSync(dirname(options.log), {recursive: true, mode: 0o700})
-  const logFile = openSync(options.log, 'a')
-  const log = (text: string) => writeSync(logFile, `[front ${new Date().toISOString()}] ${text}\n`)
+  const files = new SessionFiles(options.log)
   const say = (text: string) => write(process.stderr, `forgedcc headless: ${text}\n`)
 
   const queue = new RequestQueue()
@@ -42,9 +38,9 @@ export async function serve(options: FrontOptions): Promise<number> {
   process.stdin.on('error', () => queue.close())
 
   const {worker: script, ...rest} = options
-  const scratch = mkdtempSync(join(tmpdir(), 'forgedcc-headless-'))
+  const worker: WorkerOptions = {...rest, scratch: files.scratch, frontEnd: 'headless', folder: process.cwd()}
   /* Not waited for: a client that doesn't read stderr must not stop the session. */
-  const session = new Supervisor({script, worker: {...rest, scratch}, logFile, log, say: (text) => void say(text)})
+  const session = new Supervisor({script, worker, logFile: files.logFile, log: files.log, say: (text) => void say(text)})
   void say(`what forgedcc prints goes to ${options.log}`)
 
   const answerEnded = (item: Incoming, message: string) => {
@@ -77,11 +73,6 @@ export async function serve(options: FrontOptions): Promise<number> {
   if (session.over) await say(session.over)
   const unsaved = await session.end()
   if (unsaved) await say(`the unsaved changes of ${unsaved.file ?? 'a document that was never saved'} are lost`)
-  try {
-    rmSync(scratch, {recursive: true, force: true, maxRetries: 5})
-  } catch (e) {
-    log(`could not remove ${scratch}: ${(e as Error).message}`)
-  }
-  closeSync(logFile)
+  files.close()
   return session.over ? 1 : 0
 }

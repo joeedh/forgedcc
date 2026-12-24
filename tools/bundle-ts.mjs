@@ -28,23 +28,26 @@ export const sources = [
 
 export const tsc = join(testsNode, 'node_modules', 'typescript', 'bin', 'tsc')
 const esbuild = join(testsNode, 'node_modules', 'esbuild', 'bin', 'esbuild')
-export const installed = () => existsSync(tsc) && existsSync(esbuild)
+/* The MCP server's SDK. The sources that import it are outside tests/node, so both tools have to be told where it is. */
+const packages = join(testsNode, 'node_modules')
+const mcpSdk = join(packages, '@modelcontextprotocol/server')
+export const installed = () => [tsc, esbuild, mcpSdk].every((f) => existsSync(f))
 
 /* Seconds: a preparing step takes a few. */
 const stepLimit = 60
 
 /** Runs a script with Node, up to @p tries times if it hangs, and returns its exit code. */
-export function run(args, {tries = 1, stdio = 'inherit'} = {}) {
+export function run(args, {tries = 1, stdio = 'inherit', env = process.env} = {}) {
   for (let i = 1; ; i++) {
-    const r = spawnSync(process.execPath, args, {stdio, timeout: stepLimit * 1000})
+    const r = spawnSync(process.execPath, args, {stdio, env, timeout: stepLimit * 1000})
     if (r.error) console.error(`${r.error.message}: ${args[0]} (limit ${stepLimit} s)`)
     if (r.error?.code !== 'ETIMEDOUT' || i >= tries) return r.status ?? 1
     console.error(`trying it again (${i + 1} of ${tries})`)
   }
 }
 
-/** Bundles @p entry into @p outfile, with the bindings generated into @p gen. Returns the exit code. */
-export function bundle(entry, outfile, gen, stdio = 'inherit') {
+/** Bundles @p entry into @p outfile, with the bindings generated into @p gen and more options for esbuild. Returns the exit code. */
+export function bundle(entry, outfile, gen, stdio = 'inherit', more = []) {
   const aliases = [
     `--alias:@litestl/typescript-runtime=${runtime}`,
     `--alias:coredcc-script/gen_paths.ts=${genPaths}`,
@@ -59,9 +62,9 @@ export function bundle(entry, outfile, gen, stdio = 'inherit') {
     [
       esbuild,
       entry, '--bundle', '--platform=node', '--format=esm', '--target=node20',
-      ...aliases, `--outfile=${outfile}`, '--log-level=warning',
+      ...aliases, ...more, `--outfile=${outfile}`, '--log-level=warning',
     ],
-    {tries: 2, stdio}
+    {tries: 2, stdio, env: {...process.env, NODE_PATH: packages}}
   )
 }
 
@@ -73,6 +76,8 @@ export const typePaths = (gen) => ({
   'coredcc-gen/*': [join(gen, '*')],
   'forgedcc-script': [forgedccTs],
   'ubertopo-dcc': [ubertopoTs],
+  '@modelcontextprotocol/server': [join(mcpSdk, 'dist/index.d.mts')],
+  '@modelcontextprotocol/server/stdio': [join(mcpSdk, 'dist/stdio.d.mts')],
 })
 
 /** Writes the bindings' TypeScript into @p gen with coredcc's generator, run against @p addon. Its bundle goes to @p out. */

@@ -3,6 +3,7 @@ import * as cdcc from 'coredcc-script'
 import type {Context, IoIssue, LoadReport, ReportList} from 'coredcc-script'
 
 import {OpenDocument} from '../document.ts'
+import type {Style} from '../style.ts'
 import {documentMethod, method, type ParamSchema} from './method.ts'
 
 const discard: ParamSchema = {
@@ -30,9 +31,9 @@ function missingTypes(ctx: Context, report: LoadReport) {
   return [...found.values()]
 }
 
-export const documentMethods = [
+export const documentMethods = (style: Style) => [
   method({
-    name: 'document.new',
+    name: style.name('document.new'),
     description: 'Makes a new document with an empty scene, in place of the open one. Returns the id that other requests name it by.',
     params: {discard},
     run(server, params) {
@@ -41,10 +42,10 @@ export const documentMethods = [
     },
   }),
   method({
-    name: 'document.open',
+    name: style.name('document.open'),
     description:
       'Opens a file in place of the open document. Returns the id that other requests name it by, and what the load could not read. If it fails, the open document stays.',
-    params: {path: {type: 'string', description: "The file. A relative path starts at the session's working folder."}, discard},
+    params: {path: {type: 'string', description: `The file. ${style.relativePath}`}, discard},
     required: ['path'],
     run(server, params) {
       server.checkMayReplace(params.discard === true)
@@ -60,10 +61,10 @@ export const documentMethods = [
       }
     },
   }),
-  documentMethod({
-    name: 'document.save',
+  documentMethod(style, {
+    name: style.name('document.save'),
     description: 'Saves the document, to its own file unless a path is given. An existing file is replaced. A path becomes the document\'s file.',
-    params: {path: {type: 'string', description: "The file. A relative path starts at the session's working folder."}},
+    params: {path: {type: 'string', description: `The file. ${style.relativePath}`}},
     run(document, params) {
       const {path, bytes, report} = document.save(params.path as string | undefined)
       return {path, bytes, issues: issuesOf(report.issues)}
