@@ -26,8 +26,9 @@ constexpr double kCoarseShare = 1.0 / 50.0;
 bool smallestCaster(const RenderWorld &world, const ViewMatrices &v, Bounds3d *out)
 {
   double best = INFINITY;
+  const MeshIndex index(world);
   for (const RenderObject &o : world.objects) {
-    const RenderMesh *m = world.findMesh(o.mesh);
+    const RenderMesh *m = index.find(o.mesh);
     if (m == nullptr || m->indices.size() == 0 || !o.visible || !o.castsShadows) {
       continue;
     }

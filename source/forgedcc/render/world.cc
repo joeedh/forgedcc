@@ -8,6 +8,7 @@ namespace forgedcc::render {
 
 using coredcc::Status;
 using coredcc::StatusCode;
+using litestl::util::Map;
 
 namespace {
 
@@ -248,33 +249,41 @@ const RenderMesh *RenderWorld::findMesh(uint64_t id) const
   return nullptr;
 }
 
+MeshIndex::MeshIndex(const RenderWorld &world)
+{
+  meshes_.reserve(world.meshes.size());
+  for (const RenderMesh &m : world.meshes) {
+    meshes_.add(m.id, &m);
+  }
+}
+
 Status RenderWorld::validate() const
 {
+  Map<uint64_t, int> meshIds;
   for (int i = 0; i < int(meshes.size()); i++) {
     if (meshes[i].id == 0) {
       return invalid("mesh %d has the id 0", i);
     }
-    for (int j = 0; j < i; j++) {
-      if (meshes[j].id == meshes[i].id) {
-        return invalid("two meshes have the id %llu", (unsigned long long)meshes[i].id);
-      }
+    if (!meshIds.add(meshes[i].id, i)) {
+      return invalid("two meshes have the id %llu", (unsigned long long)meshes[i].id);
     }
     Status s = meshes[i].validate();
     if (!s.ok()) {
       return s;
     }
   }
+  const MeshIndex index(*this);
+  Map<uint32_t, int> objectIds;
   for (int i = 0; i < int(objects.size()); i++) {
     const RenderObject &o = objects[i];
     if (o.id == 0) {
       return invalid("object %d has the id 0, which is the background's", i);
     }
-    for (int j = 0; j < i; j++) {
-      if (objects[j].id == o.id) {
-        return invalid("two objects have the id %u", o.id);
-      }
+    if (!objectIds.add(o.id, i)) {
+      return invalid("two objects have the id %u", o.id);
     }
-    if (findMesh(o.mesh) == nullptr) {
+    const RenderMesh *mesh = index.find(o.mesh);
+    if (mesh == nullptr) {
       return invalid("object %u's mesh %llu isn't in the world", o.id, (unsigned long long)o.mesh);
     }
     if (!o.world.finite()) {
@@ -289,7 +298,7 @@ Status RenderWorld::validate() const
     }
     for (int k = 0; o.material.shader >= 0 && k < int(shaders[o.material.shader].uvSets.size()); k++) {
       const litestl::util::string &set = shaders[o.material.shader].uvSets[k];
-      if (findMesh(o.mesh)->findUvSet(set) == nullptr) {
+      if (mesh->findUvSet(set) == nullptr) {
         return invalid("object %u's mesh lacks the UV set '%s' that its shader reads", o.id, set.c_str());
       }
     }
@@ -312,8 +321,9 @@ Status RenderWorld::validate() const
 Bounds3d RenderWorld::bounds() const
 {
   Bounds3d all;
+  const MeshIndex index(*this);
   for (const RenderObject &o : objects) {
-    const RenderMesh *m = findMesh(o.mesh);
+    const RenderMesh *m = index.find(o.mesh);
     if (m == nullptr || !o.visible) {
       continue;
     }

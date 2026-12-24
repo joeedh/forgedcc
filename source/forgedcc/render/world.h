@@ -16,6 +16,7 @@
 #include "forgedcc/render/mat4.h"
 
 #include "coredcc/base/status.h"
+#include "litestl/util/map.h"
 #include "litestl/util/string.h"
 #include "litestl/util/vector.h"
 
@@ -336,6 +337,7 @@ struct RenderWorld {
    * the part changes; else empty. */
   Bounds3d whole;
 
+  /** The mesh with that id, or null. It looks at each mesh in turn: to find many, make a MeshIndex. */
   const RenderMesh *findMesh(uint64_t id) const;
   /**
    * Checks every mesh, material, the camera and the lights, and that ids are nonzero and unique
@@ -346,6 +348,24 @@ struct RenderWorld {
   Bounds3d bounds() const;
   /** `whole`, or bounds() without it. */
   Bounds3d sceneBounds() const;
+};
+
+/**
+ * A world's meshes by id, for work that looks up a mesh for each object. Make one where the work starts and let it go
+ * at the end: it points into `RenderWorld::meshes`, and any change to that list's length or order leaves it out of date.
+ */
+class MeshIndex {
+public:
+  explicit MeshIndex(const RenderWorld &world);
+  /** What RenderWorld::findMesh gives: the first mesh with that id, or null. */
+  const RenderMesh *find(uint64_t id) const
+  {
+    const RenderMesh *const *at = meshes_.lookup_ptr(id);
+    return at == nullptr ? nullptr : *at;
+  }
+
+private:
+  litestl::util::Map<uint64_t, const RenderMesh *> meshes_;
 };
 
 /** @p local through @p world: the smallest box holding the transformed box (exact, by Arvo's method). */

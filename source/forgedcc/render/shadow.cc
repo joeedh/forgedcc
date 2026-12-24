@@ -108,10 +108,12 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
   }
   const LightFrame frame = lightFrame(direction);
 
+  const MeshIndex index(world);
+
   /* The receivers, in the world and seen from the sun. */
   Bounds3d seen;
   for (const RenderObject &o : world.objects) {
-    const RenderMesh *m = world.findMesh(o.mesh);
+    const RenderMesh *m = index.find(o.mesh);
     if (m == nullptr || m->indices.size() == 0 || !o.visible) {
       continue;
     }
@@ -139,7 +141,7 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
   /* Depth: from the receivers' far side to the nearest point towards the sun of anything over them. */
   double nearest = seen.max[2], farthest = seen.min[2];
   for (const RenderObject &o : world.objects) {
-    const RenderMesh *m = world.findMesh(o.mesh);
+    const RenderMesh *m = index.find(o.mesh);
     if (m == nullptr || m->indices.size() == 0 || !o.visible || !o.castsShadows) {
       continue;
     }

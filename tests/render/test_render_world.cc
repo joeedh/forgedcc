@@ -269,6 +269,28 @@ void caseValidate()
   w = makeWorld();
   w.objects[0].id = 0;
   REFUSED(w.validate(), "background");
+
+  /* Many meshes, ids in no order, and a double at the far end from the first. */
+  w = makeWorld();
+  for (uint32_t i = 0; i < 300; i++) {
+    w.meshes.append(testing::makePlane(1000 + (i * 7919) % 300, 1, 1));
+    RenderObject o = w.objects[1];
+    o.id = 3 + i;
+    o.mesh = 1000 + i;
+    w.objects.append(o);
+  }
+  CHECK(w.validate().ok());
+  const MeshIndex index(w);
+  for (const RenderMesh &m : w.meshes) {
+    CHECK(index.find(m.id) == &m && w.findMesh(m.id) == &m);
+  }
+  CHECK(index.find(1300) == nullptr && index.find(0) == nullptr);
+  w.objects.last().id = 1;
+  REFUSED(w.validate(), "two objects have the id 1");
+  w.objects.last().id = 302;
+  w.meshes.last().id = 10;
+  REFUSED(w.validate(), "two meshes have the id 10");
+  CHECK(MeshIndex(w).find(10) == &w.meshes[0]);
   w = makeWorld();
   w.objects[1].mesh = 99;
   REFUSED(w.validate(), "mesh 99 isn't in the world");
