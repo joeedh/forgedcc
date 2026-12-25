@@ -54,25 +54,8 @@ foreach(_case kits scenes)
   set_tests_properties(host_${_case} PROPERTIES LABELS forgedcc TIMEOUT 60)
 endforeach()
 
-# The kit `render` (C3 step 2) in a bare coredcc Runtime: no forgedcc host, no UberTopo.
-add_executable(forgedcc_renderkit_tests renderkit/test_renderkit.cc renderkit/test_light_units.cc renderkit/test_light_area.cc render/lights_v1.cc
-  "${FORGEDCC_NO_DIALOGS}")
-# coredcc_bind for the catalog, which light_alias reads.
-target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit coredcc_bind)
-target_compile_definitions(forgedcc_renderkit_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
-coredcc_target_flags(forgedcc_renderkit_tests)
-foreach(_case kit material discard save assign object_shadows duplicate light light_v1 light_alias light_v2 light_area camera network nodes
-    newNetwork image)
-  forgedcc_add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
-  set_tests_properties(renderkit_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
-endforeach()
-# Its sources include nothing of forgedcc or UberTopo; the planted directory proves the scan can fail.
-forgedcc_add_test(NAME renderkit_scan COMMAND "${CMAKE_COMMAND}" "-DDIR=${PROJECT_SOURCE_DIR}/kits/renderkit"
-  -P "${CMAKE_CURRENT_SOURCE_DIR}/renderkit/scan_includes.cmake")
-forgedcc_add_test(NAME renderkit_scan_planted COMMAND "${CMAKE_COMMAND}" "-DDIR=${CMAKE_CURRENT_SOURCE_DIR}/renderkit/planted"
-  -P "${CMAKE_CURRENT_SOURCE_DIR}/renderkit/scan_includes.cmake")
-set_tests_properties(renderkit_scan renderkit_scan_planted PROPERTIES LABELS renderkit TIMEOUT 60)
-set_tests_properties(renderkit_scan_planted PROPERTIES WILL_FAIL TRUE)
+# The kit `render` in a bare coredcc Runtime: no forgedcc host, no UberTopo.
+add_subdirectory(renderkit)
 
 # The area lights' table (renderer pipeline, stage 6b): the tool that fits it, run by hand (docs/building.md), and the
 # check of the committed one. No GPU, and only the standard library.
@@ -445,7 +428,7 @@ if(FORGEDCC_GPU)
 endif()
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
-forgedcc_test_targets(forgedcc_host_tests forgedcc_renderkit_tests forgedcc_render_world_tests
+forgedcc_test_targets(forgedcc_host_tests forgedcc_render_world_tests
   forgedcc_extract_tests forgedcc_extract_uvs_tests forgedcc_read_mesh_tests forgedcc_environment_tests forgedcc_gpu_tests forgedcc_disk_cache_tests forgedcc_render_tests forgedcc_image_tests
   forgedcc_scene_tests forgedcc_network_tests forgedcc_scatter_tests forgedcc_render_times forgedcc_render_dump
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b16 forgedcc_experiment_b8 forgedcc_experiment_scatter forgedcc_view_tests
