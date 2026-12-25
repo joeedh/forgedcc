@@ -2,7 +2,8 @@
  *
  *   forgedcc_host_tests <case>
  *
- * Cases: kits (C3 step 1, docs/plans/2026-12-03-c3-neutral-blocks.md); scenes (the document's collection `scenes`). No GPU. Exits 0 on success, 1 on a failure. */
+ * Cases: kits (C3 step 1, docs/plans/2026-12-03-c3-neutral-blocks.md); scenes (the document's collection `scenes`);
+ * generated (the collections `graphs` and `generated`, docs/plans/2026-12-25-generated-output.md). No GPU. Exits 0 on success, 1 on a failure. */
 #include "forgedcc/host/host.h"
 
 #include "coredcc/api/ref_text.h"
@@ -13,6 +14,7 @@
 #include "coredcc/command/block_commands.h"
 #include "coredcc/command/command.h"
 #include "coredcc/command/executor.h"
+#include "coredcc/graph/provider.h"
 #include "coredcc/lib/library.h"
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
@@ -20,6 +22,8 @@
 #include "coredcc/scene/scene_bvh.h"
 
 #include "ubertopo/dcc/complex_api.h"
+#include "ubertopo/dcc/proc/generated_commands.h"
+#include "ubertopo/dcc/proc/kind.h"
 
 #include <cstdio>
 #include <cstring>
@@ -57,6 +61,8 @@ void testKits()
   const Kit *forgedcc = kits.find("forgedcc");
   CHECK(ubertopo != nullptr && ubertopo->state() == KitState::Loaded);
   CHECK(forgedcc != nullptr && forgedcc->state() == KitState::Loaded);
+  const Kit *procedural = kits.find("ubertopo.procedural");
+  CHECK(procedural != nullptr && procedural->state() == KitState::Loaded);
   const Kit *render = kits.find("render");
   CHECK(render != nullptr && render->state() == KitState::Loaded);
   CHECK(kits.strict() && kits.unownedCount() == 0 && kits.validate().ok());
@@ -68,6 +74,7 @@ void testKits()
   /* Who owns what: the root struct is forgedcc's, the complex's commands UberTopo's, scenes coredcc's. */
   CHECK(ownedBy(kits.ownerOf<ApiRegistry>("forgedcc.Document"), "forgedcc"));
   CHECK(ownedBy(kits.ownerOf<CommandRegistry>(ubertopo::dcc::kComplexNewObjectCommand), "ubertopo"));
+  CHECK(ownedBy(kits.ownerOf<CommandRegistry>(ubertopo::dcc::kNewGeneratedCommand), "ubertopo.procedural"));
   CHECK(ownedBy(kits.ownerOf<CommandRegistry>("core.object.new"), "core"));
   CHECK(ownedBy(kits.ownerOf<CommandRegistry>("render.material.new"), "render"));
 
@@ -168,6 +175,33 @@ void testScenes()
   CHECK(scenesOf(host, &back) == "Scene Two Two" && back == refs);
 }
 
+/* The procedural graphs and generated blocks by path. Graphs of other kinds aren't in `graphs`. */
+void testGenerated()
+{
+  Host host;
+  Context &ctx = host.context();
+  const auto count = [&](const char *path) {
+    const Result<PropValue> n = getValue(ctx, path);
+    return checkOk(n.status(), path) ? int(n->asInt()) : -1;
+  };
+  CHECK(count("graphs.length") == 0 && count("generated.length") == 0);
+  CHECK(!getValue(ctx, "graphs[0]").status().ok());
+
+  CHECK(checkOk(invoke(ctx, "ubertopo.generated.new(name='House')").status(), "a generated object"));
+  CHECK(checkOk(newGraph(*ctx.library(), "part", ubertopo::dcc::kProcKind).status(), "a graph of its own"));
+  CHECK(checkOk(newGraph(*ctx.library(), "paint", "render.shader").status(), "a shading network"));
+  CHECK(count("graphs.length") == 2 && count("generated.length") == 1 && count("scene.objects.length") == 1);
+  CHECK(refAt(host, "graphs[\"part\"]") == refAt(host, "graphs[1]"));
+  CHECK(refAt(host, "generated[0].graph") == refAt(host, "graphs[\"House\"]"));
+  CHECK(refAt(host, "scene.objects[\"House\"].data") == refAt(host, "generated[\"House\"]"));
+  CHECK(!getValue(ctx, "graphs[\"paint\"]").status().ok());
+
+  /* The command's one step: its block and graph are only kept for redo then, and not listed. */
+  CHECK(checkOk(ctx.executor()->undo(ctx), "undo"));
+  CHECK(count("graphs.length") == 1 && count("generated.length") == 0 && refAt(host, "graphs[0]") != "");
+  CHECK(checkOk(ctx.executor()->redo(ctx), "redo") && count("generated.length") == 1);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -179,8 +213,11 @@ int main(int argc, char **argv)
   else if (strcmp(which, "scenes") == 0) {
     testScenes();
   }
+  else if (strcmp(which, "generated") == 0) {
+    testGenerated();
+  }
   else {
-    printf("usage: forgedcc_host_tests kits|scenes\n");
+    printf("usage: forgedcc_host_tests kits|scenes|generated\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

@@ -122,6 +122,7 @@ export interface RenderResult extends Disposable {
   networksRefilled: number
   networksCompiled: number
   imagesUploaded: number
+  generateMs: number
   extractMs: number
   renderMs: number
   totalMs: number

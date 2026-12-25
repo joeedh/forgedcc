@@ -17,7 +17,7 @@ describe('document.summary', () => {
     const {scenes, ...others} = await summary()
     assert.deepEqual(scenes, {count: 1, from: 0, items: [{path: 'scenes[0]', ref: (await c.get('scene')).ref, name: 'Scene', active: true}]})
     const empty = {count: 0, from: 0, items: []}
-    assert.deepEqual(others, {objects: empty, complexes: empty, materials: empty, lights: empty, cameras: empty})
+    assert.deepEqual(others, {objects: empty, complexes: empty, graphs: empty, generated: empty, materials: empty, lights: empty, cameras: empty})
   })
 
   test('objects with their places in the world, and what the document holds', async () => {
