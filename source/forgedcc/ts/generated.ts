@@ -1,0 +1,63 @@
+/**
+ * Generated objects for scripts (docs/plans/2026-12-25-generated-output.md): the blocks `ubertopo.Generated`, which show
+ * what a procedural graph makes. The guide is docs/scripting-geometry.md, "Generated objects".
+ */
+import {Ref, ScriptError, type Context} from 'coredcc-script'
+import * as fd from 'coredcc-gen/forgedcc/functions'
+
+/** What `updateGenerated` did for one block whose graph it ran, or that has none that can run. */
+export interface GeneratedUpdate {
+  /** The block `ubertopo.Generated`. */
+  block: Ref
+  /** The block's name. */
+  name: string
+  /** `Ready`; `Failed`, if the graph has an error or its output can't be drawn; `NoGraph` without a graph. The block shows
+   * nothing in the last two. */
+  state: 'Ready' | 'Failed' | 'NoGraph'
+  /** Why it is `Failed`: the graph, the id of the node and the reason, such as `building/12: ...`. '' without an error. */
+  error: string
+  /** Whether the block shows something else than before. */
+  changed: boolean
+  /** Wires in what it shows. They aren't drawn. */
+  wires: number
+  /** Nodes that ran, and nodes whose result was known from an earlier run. */
+  opRuns: number
+  cacheHits: number
+  /** Milliseconds for reading the graph, running it and making the mesh. */
+  translateMs: number
+  runMs: number
+  meshMs: number
+}
+
+interface Texts extends Disposable {
+  status: Parameters<typeof ScriptError.from>[0] & {ok(): boolean}
+  value: string
+}
+/** The JSON in a native result, which is disposed of. Throws its error. */
+function read<T>(result: Texts): T {
+  try {
+    if (!result.status.ok()) throw ScriptError.from(result.status)
+    return JSON.parse(result.value) as T
+  } finally {
+    result[Symbol.dispose]()
+  }
+}
+
+/**
+ * Runs the graphs of the document's generated blocks (`generated["<name>"]`) where the graph or what it uses has changed,
+ * so that the blocks show what their graphs make now. Returns the blocks it ran; an empty list if all were up to date.
+ * A block with an error is in the list once, and again when that error changes: its members `state` and `error` always
+ * have it.
+ *
+ * Rendering, `pickKey` and the headless methods call it themselves. Call it before you use coredcc's own functions, such as
+ * `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, or read a block's members: they would see the last output.
+ * It makes no undo step. Throws Busy while coredcc evaluates or a render runs.
+ */
+export function updateGenerated(ctx: Context): GeneratedUpdate[] {
+  const ran = read<(Omit<GeneratedUpdate, 'block'> & {block: string})[]>(fd.updateGenerated(ctx) as unknown as Texts)
+  return ran.map((run) => ({...run, block: new Ref(run.block)}))
+}
+
+/** For the headless mode: one sentence for each reason why objects of the active scene aren't drawn, or not whole, because
+ * of their generated blocks. It updates the blocks and evaluates the scene first. */
+export const generatedProblems = (ctx: Context) => read<string[]>(fd.generatedProblems(ctx) as unknown as Texts)
