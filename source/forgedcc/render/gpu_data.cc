@@ -147,11 +147,16 @@ GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t v
   memset(&g, 0, sizeof(g));
   storeRows(g.model, relativeTo(o.world, origin));
   storeRows(g.normalMatrix, normalMatrix(o.world));
-  store3(g.baseColorMetallic, o.material.baseColor, o.material.metallic);
-  store3(g.emissionRoughness, o.material.emission, o.material.roughness);
   g.id[0] = o.id;
-  g.id[1] = valuesStart;
+  storeMaterial(&g, o.material, valuesStart);
   return g;
+}
+
+void storeMaterial(GpuObject *g, const RenderMaterial &m, uint32_t valuesStart)
+{
+  store3(g->baseColorMetallic, m.baseColor, m.metallic);
+  store3(g->emissionRoughness, m.emission, m.roughness);
+  g->id[1] = valuesStart;
 }
 
 } // namespace forgedcc::render

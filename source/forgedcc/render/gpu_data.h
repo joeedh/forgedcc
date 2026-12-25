@@ -124,7 +124,9 @@ void storePlace(GpuView *g, int light, const LightPlace &place);
 /** The sample's direction into the environment, its light times @p intensity, and its map (stage 7). */
 void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float intensity, const ShadowView &shadow);
 
-/** One object, relative to @p origin. */
+/** One object drawn with its `material`, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart = 0);
+/** Gives @p g another material, whose program's values start at @p valuesStart. */
+void storeMaterial(GpuObject *g, const RenderMaterial &m, uint32_t valuesStart);
 
 } // namespace forgedcc::render

@@ -54,8 +54,8 @@ public:
       vertex_[slot] = buffer;
     }
   }
-  /* Draws the mesh with one of its ranges of indices, as the object in slot @p instance. */
-  void draw(const RenderCache::MeshRanges &m, RangeId indices, uint32_t instance)
+  /* Draws @p count of the mesh's indices from @p first, in one of its ranges of them, as slot @p instance. */
+  void draw(const RenderCache::MeshRanges &m, RangeId indices, uint32_t first, uint32_t count, uint32_t instance)
   {
     const PageRange &range = pages_.range(indices);
     const WGPUBuffer buffer = pages_.buffer(range.page, kIndexStream);
@@ -63,7 +63,7 @@ public:
       setIndexBuffer(enc_, buffer);
       index_ = buffer;
     }
-    drawIndexed(enc_, m.indexCount, range.first, int32_t(pages_.range(m.vertices).first), instance);
+    drawIndexed(enc_, count, range.first + first, int32_t(pages_.range(m.vertices).first), instance);
   }
 
 private:
@@ -135,7 +135,7 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
         draws.bind(uint32_t(2 + k), *m, m->uvStream(list.uvSets[k]));
       }
     }
-    draws.draw(*m, item.mirrored ? m->turned : m->indices, item.slot);
+    draws.draw(*m, item.mirrored ? m->turned : m->indices, item.firstIndex, item.indexCount, item.slot);
   }
   WGPURenderBundleDescriptor bd = WGPU_RENDER_BUNDLE_DESCRIPTOR_INIT;
   bd.label = {kLabels[int(kind)], WGPU_STRLEN};
@@ -148,7 +148,7 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
                              FrameOutputs *out)
 {
   Vector<WGPURenderBundle> bundles;
-  uint32_t drawn = 0;
+  Vector<const RenderCache::DrawList *> drawn;
   const bool scatter = kind == PassKind::Scatter || kind == PassKind::ScatterMsaa;
   for (RenderCache::DrawList &l : cache.lists()) {
     int pipeline = -1;
@@ -185,12 +185,12 @@ uint32_t Renderer::drawLists(WGPURenderPassEncoder pass, RenderCache &cache, Pas
       out->counts.bundlesEncoded++;
     }
     bundles.append(b.bundle);
-    drawn += scatter ? l.scattering : uint32_t(l.items.size());
+    drawn.append(&l);
   }
   if (bundles.size() > 0) {
     wgpuRenderPassEncoderExecuteBundles(pass, bundles.size(), bundles.data());
   }
-  return drawn;
+  return cache.objectsIn(std::span<const RenderCache::DrawList *const>(drawn.data(), drawn.size()), scatter);
 }
 
 WGPURenderBundle Renderer::encodeCastBundle(RenderCache &cache, const RenderCache::CastGroup &group, CastKind kind,
@@ -210,7 +210,7 @@ WGPURenderBundle Renderer::encodeCastBundle(RenderCache &cache, const RenderCach
   for (const RenderCache::CastItem &item : group.items) {
     const RenderCache::MeshRanges *m = cache.mesh(item.mesh);
     draws.bind(0, *m, kPositionStream);
-    draws.draw(*m, m->indices, item.slot);
+    draws.draw(*m, m->indices, 0, m->indexCount, item.slot);
   }
   WGPURenderBundleDescriptor bd = WGPU_RENDER_BUNDLE_DESCRIPTOR_INIT;
   bd.label = {label, WGPU_STRLEN};
@@ -267,7 +267,7 @@ void Renderer::drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKin
       }
       const RenderCache::MeshRanges *m = cache.mesh(item.mesh);
       draws.bind(0, *m, kPositionStream);
-      draws.draw(*m, m->indices, item.slot);
+      draws.draw(*m, m->indices, 0, m->indexCount, item.slot);
       out->counts.castersDrawn++;
     }
   }
