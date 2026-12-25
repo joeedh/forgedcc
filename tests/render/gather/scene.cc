@@ -133,6 +133,41 @@ bool Scene::blocked(const double3 &origin, const double3 &to) const
                     tree_.rayAny(ray, [&](const coredcc::RayHit &x) { return surface(x.primitive).casts; });
 }
 
+bool Scene::empty(const Bounds3d &box) const
+{
+  double3 lo, hi;
+  for (int k = 0; k < 3; k++) {
+    lo[k] = box.min[k] - offset_;
+    hi[k] = box.max[k] + offset_;
+  }
+  const auto apart = [&](const float *min, const float *max) {
+    return double(min[0]) > hi[0] || double(max[0]) < lo[0] || double(min[1]) > hi[1] || double(max[1]) < lo[1] ||
+           double(min[2]) > hi[2] || double(max[2]) < lo[2];
+  };
+  const double3 middle = (lo + hi) * 0.5, half = (hi - lo) * 0.5;
+  bool found = false;
+  tree_.bvh().traverse([&](const coredcc::BvhNode<float> &n) { return !apart(n.min, n.max); },
+                       [&](int first, int count) {
+                         for (int i = first; i < first + count && !found; i++) {
+                           const coredcc::Box3f b = tree_.source().bounds(i);
+                           if (apart(b.min, b.max)) {
+                             continue;
+                           }
+                           /* Its box meets this one; its plane may still pass by. */
+                           const float3 &n = normals_[tree_.bvh().order()[i]];
+                           double away = 0.0, reach = offset_;
+                           const double3 from = middle - tree_.source().corner(i, 0);
+                           for (int k = 0; k < 3; k++) {
+                             away += double(n[k]) * from[k];
+                             reach += std::fabs(double(n[k])) * half[k] + 2e-7 * std::fabs(from[k]);
+                           }
+                           found = std::fabs(away) <= reach;
+                         }
+                         return !found;
+                       });
+  return !found;
+}
+
 bool Scene::open(const double3 &origin, const double3 &dir) const
 {
   Ray ray;

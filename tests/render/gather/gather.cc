@@ -237,30 +237,72 @@ private:
     return hit.back ? n * -1.0 : n;
   }
 
+  /* By a bucket of the cell's number, then sorted in each bucket. The buckets, and the pieces that are counted and
+   * moved, don't depend on the threads. */
   void sortHits()
   {
-    order_.clear();
-    for (int i = 0; i < int(hits_.size()); i++) {
-      if (hits_[i].triangle >= 0) {
-        order_.append({cellOf(hits_[i]), i});
+    constexpr int kBuckets = 256, kPiece = 1 << 14;
+    const int count = int(hits_.size()), pieces = (count + kPiece - 1) / kPiece;
+    Vector<uint64_t> cellOfHit;
+    cellOfHit.resize(size_t(count));
+    /* By piece and bucket: how many, then where they go. */
+    Vector<int32_t> places;
+    places.resize(size_t(pieces) * kBuckets);
+    const auto bucketOf = [](uint64_t cell) { return int(mixed(cell) >> 56); };
+    inChunks(pieces, 1, s_.threads, [&](int piece, int) {
+      int32_t *mine = places.data() + piece * kBuckets;
+      std::fill(mine, mine + kBuckets, 0);
+      for (int i = piece * kPiece; i < (std::min)(count, (piece + 1) * kPiece); i++) {
+        if (hits_[i].triangle >= 0) {
+          cellOfHit[i] = cellOf(hits_[i]);
+          mine[bucketOf(cellOfHit[i])]++;
+        }
       }
+    });
+    int32_t starts[kBuckets + 1] = {0};
+    for (int b = 0; b < kBuckets; b++) {
+      int32_t at = starts[b];
+      for (int piece = 0; piece < pieces; piece++) {
+        const int32_t here = places[piece * kBuckets + b];
+        places[piece * kBuckets + b] = at;
+        at += here;
+      }
+      starts[b + 1] = at;
     }
-    std::sort(order_.data(), order_.data() + order_.size(), [](const Placed &a, const Placed &b) {
-      return a.cell != b.cell ? a.cell < b.cell : a.hit < b.hit;
+    order_.resize(size_t(starts[kBuckets]));
+    inChunks(pieces, 1, s_.threads, [&](int piece, int) {
+      int32_t *mine = places.data() + piece * kBuckets;
+      for (int i = piece * kPiece; i < (std::min)(count, (piece + 1) * kPiece); i++) {
+        if (hits_[i].triangle >= 0) {
+          order_[mine[bucketOf(cellOfHit[i])]++] = {cellOfHit[i], i};
+        }
+      }
+    });
+    Vector<Vector<Run>> found;
+    found.resize(kBuckets);
+    inChunks(kBuckets, 1, s_.threads, [&](int b, int) {
+      std::sort(order_.data() + starts[b], order_.data() + starts[b + 1], [](const Placed &x, const Placed &y) {
+        return x.cell != y.cell ? x.cell < y.cell : x.hit < y.hit;
+      });
+      for (int i = starts[b]; i < starts[b + 1]; i++) {
+        if (i == starts[b] || order_[i].cell != order_[i - 1].cell) {
+          found[b].append({i, 0});
+        }
+        found[b].last().count++;
+      }
     });
     cells_.clear();
-    for (int i = 0; i < int(order_.size()); i++) {
-      if (i == 0 || order_[i].cell != order_[i - 1].cell) {
-        cells_.append({i, 0});
+    for (const Vector<Run> &bucket : found) {
+      for (const Run &cell : bucket) {
+        cells_.append(cell);
       }
-      cells_[int(cells_.size()) - 1].count++;
     }
     out_.counts.hits = int64_t(order_.size());
     out_.counts.cells = int64_t(cells_.size());
   }
 
   /* The walls: a hit joins the first group whose first hit it sees, else it starts one. The ray runs a 16th of the
-   * cell above both. */
+   * cell above both. In a cell whose box holds no triangle at that height, every hit sees every other without a ray. */
   void findGroups()
   {
     const int cells = int(cells_.size());
@@ -295,11 +337,22 @@ private:
     Placed *placed = order_.data() + cell.first;
     const int level = int(placed[0].cell >> 54) - 512;
     const double height = std::ldexp(1.0, level - 4);
+    Vector<double3> places;
+    places.resize(size_t(cell.count));
+    Bounds3d box;
+    for (int i = 0; i < cell.count; i++) {
+      places[i] = above(hits_[placed[i].hit], height);
+      box.add(places[i]);
+    }
+    if (cell.count == 1 || scene_.empty(box)) {
+      groups->append(cell);
+      return;
+    }
     Vector<double3> firsts;
     Vector<int> groupOf;
     groupOf.resize(size_t(cell.count));
     for (int i = 0; i < cell.count; i++) {
-      const double3 p = above(hits_[placed[i].hit], height);
+      const double3 &p = places[i];
       int g = 0;
       for (; g < int(firsts.size()); g++) {
         ++*sent;
@@ -375,11 +428,13 @@ private:
   {
     Vector<int32_t> groupOfHit;
     groupOfHit.resize(hits_.size());
-    for (int g = 0; g < int(groups_.size()); g++) {
-      for (int i = 0; i < groups_[g].count; i++) {
-        groupOfHit[order_[groups_[g].first + i].hit] = g;
+    inChunks(int(groups_.size()), 64, s_.threads, [&](int first, int last) {
+      for (int g = first; g < last; g++) {
+        for (int i = 0; i < groups_[g].count; i++) {
+          groupOfHit[order_[groups_[g].first + i].hit] = g;
+        }
       }
-    }
+    });
     inChunks(int(out_.points.size()), 256, s_.threads, [&](int first, int last) {
       for (int i = first; i < last; i++) {
         float3 sum(0.0f, 0.0f, 0.0f);
