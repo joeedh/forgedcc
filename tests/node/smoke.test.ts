@@ -269,7 +269,7 @@ test('render: a whole scene from commands draws from its own lights and camera',
   rmSync(dir, {recursive: true, force: true})
 })
 
-/* rendering.md, "A transparent background" and "The `.hdr` file". */
+/* docs/rendering/outputs.md, "A transparent background" and "The `.hdr` file". */
 test('a transparent background and an .hdr file', {skip: shaders ? false : 'FORGEDCC_GPU is off'}, () => {
   using session = open()
   const ctx = session.ctx

@@ -2,7 +2,13 @@
 
 ## Guides
 - [Building and testing](building.md): prerequisites, presets, the S3 run, the build cache, CI.
-- [Rendering from a script](rendering.md): what `forgedcc::render` can be asked for and what its result says: files, pixels, ids and their colors, positions, the camera, views and sheets, back faces, ambient occlusion, faces, outlines, cavity, sharpening, the presets, and comparing two renders.
+- [Rendering from a script](rendering.md): calling `forgedcc::render`, every setting, the result, and the presets.
+  - [Views, sheets, hiding and cutting](rendering/views.md)
+  - [Lights and shadows](rendering/lights.md), with averaged samples
+  - [Showing shapes](rendering/shapes.md): back faces, ambient occlusion, faces, outlines, cavity and sharpening
+  - [Materials, images and objects of scripts](rendering/surfaces.md)
+  - [Files and pixel data](rendering/outputs.md): ids and their colors, depth, positions, `.hdr` files and transparent backgrounds
+  - [Comparing renders](rendering/comparing.md)
 - [Bounced light](rendering/bounced-light.md): light that goes from surface to surface: the setting, what it costs, exposure for rooms, comparing renders, and what it doesn't do.
 - [Several materials in one object](materials.md): which material the name of a part means, assigning one to a name, asking what is drawn, and the warnings.
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.

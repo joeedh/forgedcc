@@ -291,7 +291,7 @@ Undo doesn't take that back.
 - **A room inside thick walls** can come out filled, as if it were solid, until it is marked as empty. The command
   `ubertopo.complex.setOccupancyAt` does that: its `object` is the object with the room, its `point` any point in the room, in world coordinates,
   and its `value` is `EMPTY`.
-  - [Rendering](rendering.md#cutting) has more about it, under "Rooms that stay open". <!-- not in the guide tool -->
+  - [Rendering](rendering/views.md#cutting) has more about it, under "Rooms that stay open". <!-- not in the guide tool -->
 - **`overlaps`** gives the area where the cut faces of two objects lie on each other. An empty list means that nothing overlaps in this
   plane. It says nothing about other planes.
 
