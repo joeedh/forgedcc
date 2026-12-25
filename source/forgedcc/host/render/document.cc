@@ -6,6 +6,7 @@
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/loader.h"
+#include "forgedcc/host/generated.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/cache.h"
 #include "forgedcc/render/environment.h"
@@ -281,6 +282,13 @@ std::vector<int> largest(const std::vector<double> &areas, int most)
   return places;
 }
 
+void addGeneratedWarnings(coredcc::Context &ctx, RenderResult *r)
+{
+  for (const string &w : generatedWarnings(ctx)) {
+    r->warningList.append(w);
+  }
+}
+
 /* What the result says about the cut: the areas, the overlaps and the warnings. The world is whole again. */
 void describeCut(coredcc::Context &ctx, const RenderState &st, const RenderSettings &s, RenderResult *r)
 {
@@ -320,6 +328,18 @@ void describeCut(coredcc::Context &ctx, const RenderState &st, const RenderSetti
   const bool marked = s.backFaces == string("marked");
   for (const string &w : cutWarnings(cut, st.cut.plane, st.world.bounds(), marked, name)) {
     r->warningList.append(w);
+  }
+  /* UberTopo says which spaces are rooms for a complex only. */
+  Vector<int> asSolid;
+  for (const int place : cutPlaces) {
+    const render::cut::CutObject &o = cut.objects[place];
+    if (!o.open && !o.crossing && isGenerated(lib, st.extractor.dataOf(st.world.objects[place].id))) {
+      asSolid.append(place);
+    }
+  }
+  if (asSolid.size() > 0) {
+    r->warningList.append(string("The cut fills ") + namesListed(asSolid, name) +
+                          " as if solid: which spaces of a generated object are rooms isn't known yet.");
   }
 }
 
@@ -496,6 +516,9 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   for (const string &w : ec.warnings) {
     r.warningList.append(w);
   }
+  if (r.status.ok()) {
+    addGeneratedWarnings(ctx, &r);
+  }
   /* The scene's lights, pre-exposed: then the post pass's exposure is 1 (the plan's §3.2 and §3.8). */
   render::extract::SceneLights sl;
   if (r.status.ok()) {
@@ -656,9 +679,16 @@ RenderResult renderDocument(Host &h, const RenderSettings &settings)
     r.status = RenderCall::refusal();
     return r;
   }
+  const auto start = std::chrono::steady_clock::now();
+  r.status = bringGeneratedUpToDate(h.context());
+  if (!r.status.ok()) {
+    return r;
+  }
+  r.generateMs = millisecondsSince(start);
   render::FrameOutputs out;
   beginRenderCall();
   if (renderFrame(h, settings, &r, &out)) {
+    r.totalMs += r.generateMs;
     finishRender(settings, out, &r);
   }
   return r;
@@ -687,7 +717,10 @@ RenderResult drawnObjects(Host &h)
   }
   RenderState *st = renderStateOf(h, p);
   coredcc::Context &ctx = h.context();
-  r.status = coredcc::evaluateScene(ctx);
+  r.status = bringGeneratedUpToDate(ctx);
+  if (r.status.ok()) {
+    r.status = coredcc::evaluateScene(ctx);
+  }
   render::extract::ExtractCounts ec;
   render::extract::ExtractOptions eo;
   eo.exposure = render::extract::exposureScale(RenderSettings().ev100);
@@ -700,6 +733,7 @@ RenderResult drawnObjects(Host &h)
   for (const string &w : ec.warnings) {
     r.warningList.append(w);
   }
+  addGeneratedWarnings(ctx, &r);
   /* The renderer's own test (render/renderer.cc, the id table), without the GPU's copies. */
   const render::MeshIndex index(st->world);
   for (const render::RenderObject &o : st->world.objects) {
