@@ -34,8 +34,10 @@ public struct ViewData
                                  // z: 1 / the samples, in a frame with soft shadows (stage 6c)
     public float4 sunToward;     // xyz towards the sun, unit
     public float4 sunRadiance;   // rgb: color times intensity
-    public float4 environment;   // x: the environment's intensity; y: the prefiltered cube's last level
-    public float4 irradiance[9]; // rgb: the irradiance's harmonics times the intensity (render/environment.h)
+    public float4 environment;   // x: the environment's intensity; y: the prefiltered cube's last level; zw: with
+                                 // bounced light, how far the sample shifts the picture, in pixels
+    public float4 irradiance[9]; // rgb: the irradiance's harmonics times the intensity (render/environment.h);
+                                 // [0].w and [1].w: with bounced light, the picture's width and height
     public uint4 counts;         // x: point lights
     public LightData points[kMaxPointLights];
     public float4 origin;        // xyz: the camera's origin in the world, which positions here are relative to

@@ -1,8 +1,10 @@
 #include "forgedcc/render/cache.h"
 
+#include "forgedcc/render/gather/gather.h"
 #include "forgedcc/render/view.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -69,13 +71,30 @@ struct Hasher {
 
 } // namespace
 
+RenderCache::RenderCache(gpu::Device &device) : device_(device), pages_(device)
+{
+  static std::atomic<uint64_t> made{0};
+  serial_ = ++made;
+}
+
 RenderCache::~RenderCache()
 {
   clear();
 }
 
+gather::LightGatherer &RenderCache::gatherer()
+{
+  if (!gatherer_) {
+    gatherer_ = std::make_unique<gather::LightGatherer>();
+  }
+  return *gatherer_;
+}
+
 void RenderCache::clear()
 {
+  if (gatherer_) {
+    gatherer_->clear();
+  }
   for (DrawList &l : lists_) {
     releaseBundles(l);
   }

@@ -51,6 +51,9 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
       const PixelShift shift = pixelShift(number);
       storeViewProjection(&record, shiftedView(v, shift.x, shift.y, settings.width, settings.height));
       record.ao[3] = view.ao[2] != 0.0f ? aoTurn(number) : 0.0f;
+      /* Bounced light is the unshifted camera's: the lookup takes the shift back. */
+      record.environment[2] = gathered_ ? float(shift.x) : 0.0f;
+      record.environment[3] = gathered_ ? float(shift.y) : 0.0f;
     }
     storeScatterSample(&record, number);
     if (settings.picture && shadow.valid && (i == 0 || turns)) {

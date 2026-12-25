@@ -23,11 +23,11 @@ constexpr float kShadowSlopeBias = -3.0f;
 int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, uint32_t uvSets)
 {
   char label[128];
-  snprintf(label, sizeof(label), "%s: program %u, %s, %u sample%s%s%s", key.scatter ? "scatter_light" : "main",
+  snprintf(label, sizeof(label), "%s: program %u, %s, %u sample%s%s%s%s", key.scatter ? "scatter_light" : "main",
            key.program,
            key.version == ProgramVersion::Plain ? "plain" : (key.version == ProgramVersion::Full ? "full" : "sized"),
            key.samples, key.samples > 1 ? "s" : "", key.targets > 1 ? ", soft shadows" : "",
-           key.tint ? ", base color after" : "");
+           key.tint ? ", base color after" : "", key.gathered ? ", bounced light" : "");
   /* Positions, normals, then a buffer a UV set. */
   WGPUVertexAttribute attributes[2 + kMaxUvSets];
   WGPUVertexBufferLayout buffers[2 + kMaxUvSets];
@@ -82,7 +82,7 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, 
   frag.targets = colors;
   /* The version, mesh_interface.slang's kProgramVersion, by its id. The plain one is its default, and sets none:
    * a program whose code doesn't read the version has no such constant. separateFragment has one version (stage 6c). */
-  WGPUConstantEntry constants[2] = {WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT};
+  WGPUConstantEntry constants[3] = {WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT};
   if (key.version != ProgramVersion::Plain && key.targets == 1) {
     constants[0].key = {"0", WGPU_STRLEN};
     constants[0].value = double(uint32_t(key.version));
@@ -94,9 +94,22 @@ int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, 
     constants[frag.constantCount].value = 1.0;
     frag.constantCount++;
   }
+  /* kGatheredLight, likewise. */
+  if (key.gathered) {
+    constants[frag.constantCount].key = {"65534", WGPU_STRLEN};
+    constants[frag.constantCount].value = 1.0;
+    frag.constantCount++;
+  }
   frag.constants = frag.constantCount > 0 ? constants : nullptr;
   desc.fragment = &frag;
   return pipelines_.addRender(desc);
+}
+
+ProgramKey Renderer::frameKey(uint32_t program, ProgramVersion version, uint32_t samples, uint32_t targets) const
+{
+  ProgramKey key{program, version, samples, targets, environmentShadows_};
+  key.gathered = gathered_;
+  return key;
 }
 
 ProgramKey Renderer::keyFor(const ProgramKey &asked) const
@@ -106,6 +119,7 @@ ProgramKey Renderer::keyFor(const ProgramKey &asked) const
     if (p.id == key.program && !p.versioned) {
       key.version = ProgramVersion::Plain;
       key.environment = false;
+      key.gathered = false;
     }
   }
   return key;

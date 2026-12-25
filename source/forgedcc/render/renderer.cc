@@ -35,7 +35,8 @@ constexpr int kReadbackSlots = 14;
 } // namespace
 
 Renderer::Renderer(gpu::Device &device)
-    : device_(device), pipelines_(device), ring_(device, kReadbackSlots), environment_(device), images_(device), pool_(device)
+    : device_(device), pipelines_(device), ring_(device, kReadbackSlots), environment_(device), images_(device),
+      bounced_(device), pool_(device)
 {
 }
 
@@ -117,6 +118,8 @@ Status Renderer::init()
                         textureEntry(0, 8, WGPUTextureViewDimension_CubeArray, WGPUTextureSampleType_Depth),
                         textureEntry(0, 9, WGPUTextureViewDimension_2D),
                         textureEntry(0, 10, WGPUTextureViewDimension_2D, WGPUTextureSampleType_Depth),
+                        textureEntry(0, 11, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
+                        textureEntry(0, 12, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
                         storageBufferEntry(1, 0, true),
                         storageBufferEntry(2, 0, true)};
   ImageTextures::layoutEntries(&mainEntries);
@@ -234,6 +237,9 @@ Status Renderer::init()
   noAoView_ = wgpuTextureCreateView(noAo_, nullptr);
   s = device_.popErrorScopes("the renderer's samplers");
   if (s.ok()) {
+    s = bounced_.init();
+  }
+  if (s.ok()) {
     s = view_.init(device_, "view", sizeof(GpuView), 1);
   }
   if (s.ok()) {
@@ -283,7 +289,8 @@ Status Renderer::makeViewGroups()
                          {bufferEntry(0, view_.buffer()), viewEntry(1, lutView_), samplerBinding(2, linearClamp_),
                           viewEntry(3, map), samplerBinding(4, shadowSampler_), viewEntry(5, specular),
                           viewEntry(6, sky), viewEntry(7, ao), viewEntry(8, cubes), viewEntry(9, areaTableView_),
-                          viewEntry(10, environmentMapView_ != nullptr ? environmentMapView_ : noShadowView_)});
+                          viewEntry(10, environmentMapView_ != nullptr ? environmentMapView_ : noShadowView_),
+                          viewEntry(11, bounced_.light()), viewEntry(12, bounced_.points())});
   Status s = device_.popErrorScopes("the view's bind groups");
   viewGroupsStale_ = !s.ok();
   viewGeneration_++;
@@ -408,6 +415,9 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     return Status::error(StatusCode::InvalidArgument, buf);
   }
   s = checkLines(settings);
+  if (s.ok()) {
+    s = BouncedLight::check(settings.bouncedLight);
+  }
   if (!s.ok()) {
     return s;
   }
@@ -434,8 +444,17 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
   /* Stage 6c: with soft shadows the main pass draws four targets, through pipelines of their own. */
   mainTargets_ = soft ? 4 : 1;
-  /* Stage 7: one sample would be one direction's shadow, so a single frame has none. */
-  environmentShadows_ = picture && accumulate > 1 && settings.environmentShadows &&
+  /* A scene too large for bounced light is drawn without it, and says so. */
+  gathered_ = picture && settings.bouncedLight.on;
+  if (gathered_) {
+    const string refusal = BouncedLight::refusal(world);
+    if (refusal.size() > 0) {
+      gathered_ = false;
+      out->problems.append(refusal);
+    }
+  }
+  /* Stage 7: one sample would be one direction's shadow, so a single frame has none. Bounced light has them already. */
+  environmentShadows_ = picture && !gathered_ && accumulate > 1 && settings.environmentShadows &&
                         world.lights.environment.intensity > 0.0f;
   if (accumulate > 1 && withSize * accumulate > kManySizedSamples) {
     char buf[240];
@@ -453,7 +472,7 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   scatter_ = picture && settings.scatter.on && worldScatters(world);
   scatterTint_ = scatter_ && settings.scatter.colorAfter;
   if (picture) {
-    fixed = pipelineFor({0, version_, msaa, mainTargets_, environmentShadows_});
+    fixed = pipelineFor(frameKey(0, version_, msaa, mainTargets_));
     requestScatter(0, msaa);
     requestPrograms(world, msaa, version_, out);
   }
@@ -481,6 +500,11 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   if (s.ok() && environmentShadows_ && environmentPointsOf_ != environment_.builds()) {
     environmentPoints_.build(world.lights.environment);
     environmentPointsOf_ = environment_.builds();
+  }
+  if (s.ok() && gathered_) {
+    bool remade = false;
+    s = bounced_.update(cache, world, settings, environment_.builds(), &out->counts, &remade);
+    viewGroupsStale_ = viewGroupsStale_ || remade;
   }
   if (s.ok() && (environmentChanged || viewGroupsStale_)) {
     s = makeViewGroups();
@@ -520,7 +544,7 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
   out->counts.objectsWritten = written.objectsWritten;
   out->counts.meshesUploaded = written.meshesUploaded;
-  out->counts.bytesUploaded = written.bytesUploaded;
+  out->counts.bytesUploaded += written.bytesUploaded;
   out->counts.buffersCreated = written.buffersCreated;
   out->counts.lists = uint32_t(cache.lists().size());
   out->counts.castGroups = uint32_t(cache.castGroups().size());
@@ -554,6 +578,9 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
   storeEnvironment(&view, environment_.irradiance(), world.lights.environment.intensity,
                    environment_.specularLevels());
+  if (gathered_) {
+    storeBouncedLight(&view, settings.width, settings.height);
+  }
   storeShading(&view, world.shading, v.origin);
   storeScatter(&view, v, settings.height, scatter_, settings.scatter.colorAfter, accumulate);
   if (scatter_) {

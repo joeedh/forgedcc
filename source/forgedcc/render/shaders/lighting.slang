@@ -72,21 +72,31 @@ public float specularOcclusion(float NoV, float ao, float roughness)
 
 // The environment by the split sum: the prefiltered cube's level for the roughness, along the
 // reflection, and the irradiance through Lambert. With @p occluded, AO @p ao darkens the highlight by
-// specularOcclusion, and the diffuse part unless @p mapped: then shadow maps darken that (blockedEnvironment).
+// specularOcclusion, and the diffuse part unless @p mapped: then shadow maps darken that (blockedEnvironment). With
+// @p bounced, the diffuse light is @p gathered's, which has its shadows (gathered.slang), and the highlight is
+// multiplied by the share of the environment's light that arrives.
 public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
                                TextureCube<float4> specularCube, Surface s, float3 v, float ao, bool occluded,
-                               bool mapped)
+                               bool mapped, bool bounced, float4 gathered)
 {
     float NoV = saturate(dot(s.normal, v));
     float2 ab = lut.SampleLevel(linearClamp, float2(NoV, s.roughness), 0.0).rg;
     float3 r = reflect(-v, s.normal);
     float3 radiance = specularCube.SampleLevel(linearClamp, r, s.roughness * view.environment.y).rgb;
     float3 specular = radiance * view.environment.x * ((baseReflectance(s) * ab.x + ab.y) * s.specularShare);
-    float3 diffuse = irradiance(view, s.normal) * (1.0 - s.metallic) * s.diffuseColor * (1.0 / kPi);
+    float3 arriving;
+    if (bounced)
+    {
+        arriving = gathered.rgb;
+        specular *= gathered.a;
+    }
+    else
+        arriving = irradiance(view, s.normal);
+    float3 diffuse = arriving * (1.0 - s.metallic) * s.diffuseColor * (1.0 / kPi);
     if (occluded)
     {
         specular *= specularOcclusion(NoV, ao, s.roughness);
-        if (!mapped)
+        if (!mapped && !bounced)
             diffuse *= ao;
     }
     return specular + diffuse;
@@ -214,14 +224,16 @@ float3 sizedLight(Surface s, float3 v, LightData l, AreaLobe lobe, float3 streng
 // @p full (the full program version), AO @p ao darkens the environment, and each other light is multiplied by its
 // visibility in @p lights. With @p sized, lights have their size and their cone; @p areaTable is read only then. With
 // @p separate, the lights that cast soft shadows are left to softLights. With
-// @p mapped, AO leaves the environment's diffuse light to blockedEnvironment.
+// @p mapped, AO leaves the environment's diffuse light to blockedEnvironment. @p bounced and @p gathered are for
+// environmentLight.
 public float3 shadeLit(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
                        TextureCube<float4> specularCube, Texture2D<float4> areaTable, Surface s, float sun, float ao,
                        float lights[kMaxPointLights], bool full, bool sized,
-                       bool separate, bool mapped)
+                       bool separate, bool mapped, bool bounced, float4 gathered)
 {
     float3 v = normalize(view.eye.xyz - s.position);
-    float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v, ao, full, mapped);
+    float3 color = s.emission + environmentLight(view, lut, linearClamp, specularCube, s, v, ao, full, mapped,
+                                                 bounced, gathered);
     color += directLight(s, v, view.sunToward.xyz, view.sunRadiance.rgb * sun);
     AreaLobe lobe;
     float3 strength = float3(0.0);

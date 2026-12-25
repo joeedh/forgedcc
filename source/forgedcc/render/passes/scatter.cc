@@ -162,7 +162,7 @@ void Renderer::addScatterPipelines()
 
 ProgramKey Renderer::scatterKey(uint32_t program, uint32_t samples) const
 {
-  ProgramKey k{program, version_, samples, mainTargets_, environmentShadows_};
+  ProgramKey k = frameKey(program, version_, samples, mainTargets_);
   k.scatter = true;
   k.tint = scatterTint_;
   return k;
@@ -180,7 +180,7 @@ int Renderer::scatterPipelineFor(uint32_t program, PassKind kind)
   const uint32_t samples = kind == PassKind::ScatterMsaa ? 4 : 1;
   /* A program drawn with the fixed material instead has id.z 0, so the main pass drew all its light: none here. */
   if (program != 0) {
-    const int own = findPipeline({program, version_, samples, mainTargets_, environmentShadows_});
+    const int own = findPipeline(frameKey(program, version_, samples, mainTargets_));
     if (own < 0 || pipelines_.state(own) != gpu::PipelineState::Ready) {
       return -1;
     }

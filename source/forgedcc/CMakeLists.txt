@@ -71,6 +71,7 @@ endif()
 # The renderer on the GPU (C2), with its shaders compiled into the binary.
 if(FORGEDCC_GPU)
   add_library(forgedcc_renderer STATIC render/cache.cc render/pages/mesh_pages.cc render/renderer.cc render/programs.cc render/ibl.cc render/image_textures.cc
+    render/bounced_light.cc
     render/pipeline/plan.cc render/pipeline/targets.cc render/pipeline/records.cc render/pipeline/pipelines.cc
     render/passes/frame.cc render/passes/lists.cc render/passes/shadow.cc render/passes/local_shadows.cc render/passes/prepass.cc
     render/passes/main.cc render/passes/tone_map.cc render/passes/back_faces.cc render/passes/ao.cc render/passes/lines.cc
@@ -88,12 +89,13 @@ if(FORGEDCC_GPU)
     render/shaders/prefilter.slang render/shaders/ao.slang render/shaders/ao_blur.slang
     render/shaders/lines.slang render/shaders/sharpen.slang render/shaders/cast.slang
     render/shaders/average.slang render/shaders/area.slang
-    render/shaders/soft.slang render/shaders/combine.slang render/shaders/scatter.slang)
+    render/shaders/soft.slang render/shaders/combine.slang render/shaders/scatter.slang
+    render/shaders/gathered.slang)
   # Hashed into the prefiltered cube's key, as gpu/'s sources are.
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_ibl_sources FILES render/ibl.cc)
   # The area lights' table, made by tools/fit_ltc (docs/building.md).
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_data FILES render/data/ggx_area_64.bin)
-  target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu)
+  target_link_libraries(forgedcc_renderer PUBLIC forgedcc_render forgedcc_gpu PRIVATE forgedcc_gather)
   coredcc_target_flags(forgedcc_renderer)
 endif()
 
