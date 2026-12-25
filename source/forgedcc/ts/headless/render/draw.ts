@@ -20,6 +20,7 @@ function settingsOf({ctx, file}: OpenDocument, spec: PictureSpec, repeated: bool
   const s = newSettings(spec.size)
   try {
     check(s.usePreset(spec.preset))
+    s.accumulate = spec.samples
     if (file !== null) s.imageFolder = dirname(file)
     if (spec.cut) cutBy(s, spec.cut)
     for (const object of hidden) s.hide(object)

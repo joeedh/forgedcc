@@ -26,6 +26,7 @@ export interface RenderSettings extends Disposable {
   faces: boolean
   view: string
   cameraFrom: string
+  accumulate: number
   imageFolder: string
   displayPath: string
   ao: {radius: number}
@@ -112,4 +113,6 @@ export const renderSheet = (ctx: Context, s: RenderSettings, views: readonly str
   good(renderer().renderSheet(hostOf(ctx), s, views.join(',')))
 export const compareRenders = (before: RenderResult, after: RenderResult) => good(renderer().compareRenders(before, after))
 
-export const warningsOf = (r: RenderResult) => Array.from({length: r.warningCount()}, (_, i) => r.warning(i))
+/** With the setting that `render` calls 'samples' under that name. */
+export const warningsOf = (r: RenderResult) =>
+  Array.from({length: r.warningCount()}, (_, i) => r.warning(i).replace(/\baccumulate\b/g, 'samples'))
