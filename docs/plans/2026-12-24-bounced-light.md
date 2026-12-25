@@ -224,10 +224,11 @@ Each ends with something that can be judged.
 
 ## 7. For forge-planner
 - [Several materials in one object](https://github.com/joeedh/forgedcc/blob/forgedcc/mesh-materials/docs/plans/2026-12-24-object-materials.md)
-  (draft 1, its sections 4 and 5) and this plan don't conflict, but this one adds a reader of `RenderObject::material`.
+  (draft 2, approved; its sections 4 and 5) and this plan don't conflict, but this one adds a reader of
+  `RenderObject::material`.
 - A ray's hit gives a triangle of a mesh, and needs that triangle's material. With parts that is a search in
   `RenderMesh::parts` by index, then `partMaterials`. `forEachMaterial` alone doesn't answer it, so a second function,
-  `materialOfTriangle(world, object, triangle)`, is wanted beside it. Whichever plan is built second adds it.
+  `materialOfTriangle(world, object, triangle)`, is wanted beside it. This plan adds it, if that one is built first as expected.
 - The cut view's own faces have no parts, so for them it returns `material`.
 - The tree is built from `RenderMesh::indices` in their order, which parts keep.
 
