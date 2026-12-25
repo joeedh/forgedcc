@@ -92,4 +92,50 @@ EnvironmentPlace EnvironmentPoints::place(uint32_t sample) const
   return p;
 }
 
+bool EnvironmentPoints::dark() const
+{
+  return height_ == 0 || !(rows_[int(height_)] > 0.0);
+}
+
+size_t EnvironmentPoints::texel(const double3 &toward) const
+{
+  const double across = (0.5 + std::atan2(toward[1], toward[0]) / (2.0 * kPi)) * width_;
+  const double down = std::acos(std::fmin(1.0, std::fmax(-1.0, toward[2]))) / kPi * height_;
+  const uint32_t c = std::min(uint32_t(std::fmax(across, 0.0)), width_ - 1);
+  const uint32_t r = std::min(uint32_t(std::fmax(down, 0.0)), height_ - 1);
+  return (size_t(r) * width_ + c) * 3;
+}
+
+double3 EnvironmentPoints::light(const double3 &toward) const
+{
+  if (height_ == 0) {
+    return double3(0.0, 0.0, 0.0);
+  }
+  const float *t = rgb_.data() + texel(toward);
+  return double3(t[0], t[1], t[2]);
+}
+
+double3 EnvironmentPoints::pick(double x, double y) const
+{
+  const double down = y * rows_[int(height_)];
+  const uint32_t r = partOf(rows_.data(), height_, down);
+  const double *sums = columns_.data() + size_t(r) * (width_ + 1);
+  const double across = x * sums[width_];
+  const uint32_t c = partOf(sums, width_, across);
+  const double top = std::cos(kPi * r / height_), bottom = std::cos(kPi * (r + 1) / height_);
+  const double z = top + (bottom - top) * through(rows_.data(), r, down);
+  const double turn = 2.0 * kPi * ((c + through(sums, c, across)) / width_ - 0.5);
+  const double flat = std::sqrt(std::fmax(0.0, 1.0 - z * z));
+  return double3(flat * std::cos(turn), flat * std::sin(turn), z);
+}
+
+double EnvironmentPoints::chance(const double3 &toward) const
+{
+  if (dark()) {
+    return 0.0;
+  }
+  const double3 l = light(toward);
+  return (l[0] + l[1] + l[2]) / rows_[int(height_)];
+}
+
 } // namespace forgedcc::render

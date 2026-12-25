@@ -1,19 +1,19 @@
-/* Stage 0 of docs/plans/2026-12-24-bounced-light.md: how long gathered light takes. Reported, not judged. Run by hand;
- * not a test.
+/* How long gathered light takes (docs/plans/2026-12-24-bounced-light.md). Reported, not judged. Run by hand; not a test.
  *
- *   forgedcc_gather_times [times] [--scene PART] [--runs N] [--sizes 512,768] [--threads 1,8] [--draft1 no|also|only]
- *                         [--cell-pixels N] [--picture PREFIX]
- *   forgedcc_gather_times checks
+ *   forgedcc_gather_times [times] [--scene PART] [--runs N] [--sizes 512,768] [--threads 1,8] [--all-lamps]
+ *                         [--cell-pixels N] [--covered N] [--picture PREFIX]
+ *   forgedcc_gather_times checks [--scene PART] [--settings NAME,NAME] [--share N]
  *
- * It gathers on the CPU, for render worlds made here in C++ (worlds.h), as section 3 of the plan has it (gather.h).
- * `--scene` takes the scene of that name, or else those whose name has PART in it. For each scene, size, number of threads and setting it prints
- * the median of N runs (5 by default) of the whole and of each part, and the least whole. The tree is timed apart, as
- * it is built once for a scene, and isn't in the whole. "Other work" is what the machine's other programs kept busy
- * meanwhile, in cores. The hash is that of the light, so it must be the same for every run and number of threads;
- * the program says so if it isn't, and exits 1. `--picture` writes each scene as PREFIX<scene>.ppm instead: its lit
- * surfaces at 512 x 512, with a point at every pixel. `checks` compares the light with what is known and with path tracing. */
+ * `--scene` takes the scene of that name, or else those whose name has PART in it. For each scene, size and number of
+ * threads it prints the median of N runs (5 by default) of the whole and of each part, and the least whole. The tree is
+ * timed apart, as it is built once for a scene, and isn't in the whole. "Other work" is what the machine's other
+ * programs kept busy meanwhile, in cores. The hash is that of the light, so it must be the same for every run and
+ * number of threads; the program says so if it isn't, and exits 1.
+ *
+ * `--picture` writes each scene as PREFIX<scene>.ppm instead: its lit surfaces at 512 x 512, with a point at every
+ * pixel. `checks` compares the light with what is known and with path tracing (checks.h). */
 #include "checks.h"
-#include "gather.h"
+#include "reference.h"
 #include "worlds.h"
 
 #include <algorithm>
@@ -74,19 +74,23 @@ struct Options {
   std::string scene, picture;
   int runs = 5;
   std::vector<int> sizes{512, 768}, threads{1, 8};
-  bool now = true, draft1 = true;
-  double cellPixels = 0.0;
+  GatherSettings settings;
 };
 
 bool same = true;
 
-void measure(const Scene &scene, const GatherSettings &settings, int size, int runs, const char *setting, uint64_t *hash)
+void measure(LightGatherer &gatherer, const RenderWorld &world, const GatherSettings &settings, int size, int runs,
+             uint64_t *hash)
 {
   std::vector<GatherTimes> all;
   Gathered g;
   const Busy before;
   for (int i = 0; i < runs; i++) {
-    gather::gather(scene, settings, uint32_t(size), uint32_t(size), &g);
+    if (!gatherer.gather(world, settings, uint32_t(size), uint32_t(size), &g).ok()) {
+      printf("NOT GATHERED\n");
+      same = false;
+      return;
+    }
     all.push_back(g.times);
     const uint64_t h = g.hash();
     if (*hash != 0 && *hash != h) {
@@ -103,11 +107,10 @@ void measure(const Scene &scene, const GatherSettings &settings, int size, int r
     }
     return v;
   };
-  const std::vector<double> whole = of(&GatherTimes::total);
+  const std::vector<double> whole = of(&GatherTimes::gather);
   const double total = median(whole);
-  printf("| %s | %d | %d | %.0f | %.0f | %.1f | %.0f | %.0f | %.0f | %.0f | %.0f | %.1f | %.2f | %.0f | %.1f | %016llx |\n", setting,
-         size, settings.threads, total, *std::min_element(whole.begin(), whole.end()), median(of(&GatherTimes::camera)),
-         median(of(&GatherTimes::first)), median(of(&GatherTimes::sort)), median(of(&GatherTimes::walls)),
+  printf("| %d | %d | %.0f | %.0f | %.1f | %.0f | %.0f | %.0f | %.0f | %.0f | %.1f | %.2f | %.0f | %.1f | %016llx |\n", size, settings.threads, total, *std::min_element(whole.begin(), whole.end()),
+         median(of(&GatherTimes::camera)), median(of(&GatherTimes::first)), median(of(&GatherTimes::sort)), median(of(&GatherTimes::walls)),
          median(of(&GatherTimes::paths)), median(of(&GatherTimes::sum)), median(of(&GatherTimes::blur)),
          double(g.counts.rays()) * 1e-6, total * 1e6 / double(g.counts.rays()),
          ((after.all - before.all) - (after.own - before.own)) / (after.clock - before.clock),
@@ -124,46 +127,52 @@ void measure(const Scene &scene, const GatherSettings &settings, int size, int r
 
 void timeScene(const char *name, const RenderWorld &world, const Options &o)
 {
-  Scene scene;
+  LightGatherer gatherer;
   printf("\n**%s:** %u triangles, %d objects.", name, drawnTriangles(world), int(world.objects.size()));
   for (const int threads : o.threads) {
-    std::vector<double> built;
+    std::vector<double> built, kept;
     for (int i = 0; i < o.runs; i++) {
-      const double start = now();
-      if (!scene.build(world, threads).ok()) {
-        printf(" Not built.\n");
-        same = false;
-        return;
+      Gathered g;
+      GatherSettings s;
+      s.threads = threads;
+      gatherer.clear();
+      for (std::vector<double> *times : {&built, &kept}) {
+        if (!gatherer.gather(world, s, 4, 4, &g).ok()) {
+          printf(" Not gathered.\n");
+          same = false;
+          return;
+        }
+        times->push_back((g.times.tree + g.times.scene) * 1000.0);
       }
-      built.push_back((now() - start) * 1000.0);
     }
-    printf(" Tree with %d thread%s: %.0f ms.", threads, threads == 1 ? "" : "s", median(built));
+    printf(" Tree and lights with %d thread%s: %.0f ms, and %.1f when kept.", threads, threads == 1 ? "" : "s", median(built),
+           median(kept));
   }
-  printf("\n\n| Setting | Size | Threads | Whole, ms | Least | Camera | First rays | Sorting | Walls | Paths | Adding | Blur | "
+  printf("\n\n| Size | Threads | Whole, ms | Least | Camera | First rays | Sorting | Walls | Paths | Adding | Blur | "
          "Million rays | ns a ray | Other work, cores | Hash |\n|%s\n",
-         "---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
-  for (int draft = 0; draft < 2; draft++) {
-    if (!(draft == 0 ? o.now : o.draft1)) {
-      continue;
-    }
-    for (const int size : o.sizes) {
-      uint64_t hash = 0;
-      for (const int threads : o.threads) {
-        GatherSettings s = draft == 0 ? GatherSettings() : GatherSettings::draft1();
-        s.threads = threads;
-        s.cellPixels = o.cellPixels > 0.0 ? o.cellPixels : s.cellPixels;
-        measure(scene, s, size, o.runs, draft == 0 ? "default" : "draft 1", &hash);
-      }
+         "---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const int size : o.sizes) {
+    uint64_t hash = 0;
+    for (const int threads : o.threads) {
+      GatherSettings s = o.settings;
+      s.threads = threads;
+      measure(gatherer, world, s, size, o.runs, &hash);
     }
   }
 }
 
-void draw(const std::string &path, const Scene &scene)
+void draw(const std::string &path, const RenderWorld &world)
 {
   GatherSettings s;
   s.step = 1;
   Gathered g;
-  gather::gather(scene, s, 512, 512, &g);
+  LightGatherer gatherer;
+  if (!gatherer.gather(world, s, 512, 512, &g).ok()) {
+    printf("Not gathered\n");
+    return;
+  }
+  const Traced traced(world);
+  const Scene &scene = traced.scene();
   FILE *f = fopen(path.c_str(), "wb");
   if (f == nullptr) {
     printf("Can't write %s\n", path.c_str());
@@ -173,7 +182,7 @@ void draw(const std::string &path, const Scene &scene)
   for (int i = 0; i < int(g.points.size()); i++) {
     double3 color(0.5, 0.6, 0.8);
     if (g.points[i].triangle >= 0) {
-      const Surface &surface = scene.surface(g.points[i].triangle);
+      const Surface surface = scene.surface(g.points[i].triangle);
       const double3 direct = directAt(scene, g.points[i]);
       for (int c = 0; c < 3; c++) {
         color[c] = (direct[c] + double(g.light[i][c])) * double(surface.reflects[c]) / 3.14159 + double(surface.glows[c]);
@@ -201,11 +210,17 @@ int main(int argc, char **argv)
 {
   Options o;
   bool checks = false;
+  std::string settings = "default";
+  double share = 1.0;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     const char *value = i + 1 < argc ? argv[i + 1] : "";
     if (a == "times" || a == "checks") {
       checks = a == "checks";
+      continue;
+    }
+    if (a == "--all-lamps") {
+      o.settings.oneLamp = false;
       continue;
     }
     i++;
@@ -221,15 +236,20 @@ int main(int argc, char **argv)
     else if (a == "--threads") {
       o.threads = numbers(value);
     }
-    else if (a == "--draft1") {
-      o.now = strcmp(value, "only") != 0;
-      o.draft1 = strcmp(value, "no") != 0;
-    }
     else if (a == "--picture") {
       o.picture = value;
     }
     else if (a == "--cell-pixels") {
-      o.cellPixels = atof(value);
+      o.settings.cellPixels = atof(value);
+    }
+    else if (a == "--covered") {
+      o.settings.coveredBelow = atof(value);
+    }
+    else if (a == "--settings") {
+      settings = value;
+    }
+    else if (a == "--share") {
+      share = atof(value);
     }
     else {
       fprintf(stderr, "unknown: %s (see the top of times.cc)\n", a.c_str());
@@ -237,7 +257,7 @@ int main(int argc, char **argv)
     }
   }
   if (checks) {
-    return runChecks(8) ? 0 : 1;
+    return runChecks(8, o.scene, settings, share) ? 0 : 1;
   }
   const struct {
     const char *name;
@@ -263,11 +283,8 @@ int main(int argc, char **argv)
         continue;
       }
       const RenderWorld world = s.make();
-      Scene scene;
-      if (scene.build(world, 8).ok()) {
-        std::string name = s.name;
-        draw(o.picture + name.substr(0, name.find(':')) + ".ppm", scene);
-      }
+      std::string name = s.name;
+      draw(o.picture + name.substr(0, name.find(':')) + ".ppm", world);
     }
   }
   printf("\nThe same light with every number of threads: %s\n", same ? "yes" : "NO");

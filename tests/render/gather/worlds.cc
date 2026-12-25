@@ -1,6 +1,6 @@
 #include "worlds.h"
 
-#include "paths.h"
+#include "forgedcc/render/gather/sampling.h"
 
 #include "forgedcc/render/testing/meshes.h"
 #include "forgedcc/render/view.h"
@@ -156,7 +156,7 @@ struct Maker {
     world.lights.sun.color = float3(1.0f, 0.95f, 0.85f);
     world.lights.sun.intensity = 12.0f;
   }
-  /** Half of its 2 cm are in the ceiling: a gap above it is a place that the test for walls doesn't see into. */
+  /** 2 cm thick. */
   void glowingPanel(const double3 &middle, double size, float radiance)
   {
     slab(middle - double3(size / 2, size / 2, 0.01), middle + double3(size / 2, size / 2, 0.01), float3(0.8f, 0.8f, 0.8f))
@@ -327,7 +327,7 @@ RenderWorld houseWith(int detail, HouseLight light)
 
 } // namespace
 
-RenderWorld emptyRoom(RoomLight light, double panel)
+RenderWorld emptyRoom(RoomLight light, double panel, double gap)
 {
   Maker m;
   constexpr double kX = 6.0, kY = 5.0, kZ = 3.0, kThick = 0.2;
@@ -353,7 +353,7 @@ RenderWorld emptyRoom(RoomLight light, double panel)
     m.lamp({3.4, 2.7, 2.2}, 3.0f);
   }
   if (light == RoomLight::Panel) {
-    m.glowingPanel({3.0, 2.5, kZ}, panel, 20.0f);
+    m.glowingPanel({3.0, 2.5, gap > 0.0 ? kZ - gap - 0.01 : kZ}, panel, 20.0f);
   }
   m.look({0.4, 0.5, 1.7}, {4.6, 4.0, 1.2}, 1.05);
   return m.done();
