@@ -10,6 +10,8 @@ export interface PictureSpec {
   preset: string
   /** How many the renderer averages into the picture; 1 is a single frame. */
   samples: number
+  /** Undefined: as the preset has it. */
+  bouncedLight?: boolean
   cut?: Cut
   hide: ReadonlySet<string>
   /** Undefined: every object. */

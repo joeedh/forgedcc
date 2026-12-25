@@ -78,7 +78,7 @@ describe('render', () => {
     await c.refuses('render', {views: ['camera', 'top']}, /can't be combined with others/)
   })
 
-  test('light from the sky stays out of a room only with samples', async () => {
+  test('without bounced light, the sky stays out of a room only with samples', async () => {
     await c.open('document.new', {discard: true})
     /* A room of 4 × 4 × 3 m, with no front wall. */
     await box('Floor', [4, 4, 0.2], [0, 0, -0.2])
@@ -88,7 +88,7 @@ describe('render', () => {
     await box('Back', [4, 0.2, 3], [0, 4, 0])
     await c.run('render.light.newObject', {name: 'Sky', kind: 'environment'})
     const back = async (more: Any) => {
-      const r = await render({views: ['front'], preset: 'studio', size: 64, ...more})
+      const r = await render({views: ['front'], preset: 'studio', bouncedLight: false, size: 64, ...more})
       return {id: r.id, light: colorAt(r.png, 32, 32)[1]}
     }
     const one = await back({})
@@ -96,9 +96,47 @@ describe('render', () => {
     assert.ok(many.light < one.light * 0.8, `the back wall: ${one.light} with one, ${many.light} with 32`)
     const same = await again(many)
     assert.deepEqual([same.changes.same, same.changes.shadedPixels], [true, 0], 'the same samples again')
-    const sheet = await render({views: ['front', 'top'], preset: 'studio', size: 64, samples: 32})
+    const sheet = await render({views: ['front', 'top'], preset: 'studio', bouncedLight: false, size: 64, samples: 32})
     assert.ok(Math.abs(colorAt(sheet.png, 32, 32)[1] - many.light) <= 2, 'in a picture of two views too')
     await c.refuses('render', {samples: 257}, /'samples' must be at most 256/)
+  })
+
+  test('light bounces with studio, unless it is turned off, and a comparison keeps what was given', async () => {
+    await c.open('document.new', {discard: true})
+    /* A lamp above a table top. The camera looks under it, at a part of the back wall that is in its shadow. */
+    await box('Floor', [4, 4, 0.2], [0, 0, -0.2])
+    await box('Left', [0.2, 4, 3], [-0.2, 0, 0])
+    await box('Right', [0.2, 4, 3], [4, 0, 0])
+    await box('Back', [4, 0.2, 3], [0, 4, 0])
+    await box('Table', [3, 3, 0.05], [0.5, 0.5, 1])
+    await c.run('render.light.newObject', {name: 'Lamp', kind: 'point', location: [2, 2, 2.5]})
+    const {object: camera} = await c.run('render.camera.newObject', {name: 'Eye', location: [2, -3, 0.25]})
+    await c.run('render.lookAt', {object: camera, target: [2, 4, 0.25]})
+    await c.set('scene.objects["Eye"].data.exposure', 6)
+    const picture = (more: Any) => render({views: ['camera'], size: 64, ...more})
+    const under = (r: Any) => colorAt(r.png, 32, 32)[1]
+
+    /* Each is compared with itself at once, as only the last few renders are kept. */
+    const drawnAgain = async (more: Any) => {
+      const r = await picture(more)
+      const {changes} = await again(r)
+      assert.deepEqual([changes.same, changes.changedPixels, changes.shadedPixels], [true, 0, 0], JSON.stringify(more))
+      return r
+    }
+    const studio = await drawnAgain({preset: 'studio'})
+    const on = await picture({preset: 'studio', bouncedLight: true})
+    const off = await drawnAgain({preset: 'studio', bouncedLight: false})
+    assert.equal(studio.png, on.png, 'on by default')
+    assert.ok(under(off) < 5 && under(on) > 20, `under the table: ${under(off)} without, ${under(on)} with`)
+    assert.deepEqual(studio.warnings, [])
+
+    /* Like `samples`, it can be given with inspect. There it is off by default. */
+    const inspect = await drawnAgain({})
+    assert.equal(inspect.png, (await picture({bouncedLight: false})).png)
+    const both = await drawnAgain({bouncedLight: true})
+    assert.notEqual(inspect.png, both.png)
+    await c.refuses('render', {bouncedLight: 'yes'}, /'bouncedLight' must be/)
+    await c.refuses('render', {compareWith: both.id, bouncedLight: false}, /'bouncedLight' can't be given with 'compareWith'/)
   })
 
   test('a cut gives the exact areas of what it cuts, and of what overlaps', async () => {

@@ -30,6 +30,7 @@ export interface RenderSettings extends Disposable {
   imageFolder: string
   displayPath: string
   ao: {radius: number}
+  bouncedLight: {on: boolean}
   cut: {on: boolean; point: Double3; normal: Double3; most: number}
   usePreset(name: string): OwnedStatus
   cutAt(side: string, at: number): OwnedStatus
@@ -113,6 +114,8 @@ export const renderSheet = (ctx: Context, s: RenderSettings, views: readonly str
   good(renderer().renderSheet(hostOf(ctx), s, views.join(',')))
 export const compareRenders = (before: RenderResult, after: RenderResult) => good(renderer().compareRenders(before, after))
 
-/** With the setting that `render` calls 'samples' under that name. */
+/** With the settings `accumulate` and `bouncedLight.on` under the names that `render` has for them. */
 export const warningsOf = (r: RenderResult) =>
-  Array.from({length: r.warningCount()}, (_, i) => r.warning(i).replace(/\baccumulate\b/g, 'samples'))
+  Array.from({length: r.warningCount()}, (_, i) =>
+    r.warning(i).replace(/\baccumulate\b/g, 'samples').replace(/\bbouncedLight\.on\b/g, 'bouncedLight')
+  )
