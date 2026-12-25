@@ -13,4 +13,5 @@ repeated. The throwaway programs are gone; the ones kept are in `tests/render/ex
   - [4a and 4b](results-stage-4.md): groups of casters, point light shadows.
   - [5 and 6a](results-stages-5-6a.md): accumulated frames, light units.
   - [6b to 7](results-stages-6b-7.md): area lights, soft shadows, HDR and transparency, environment shadows.
+- [Bounced light, stage 0](results-bounced-light.md): times and errors of light gathered on the CPU (2026-12-25).
 - [Claims and pressure test](pressure-test.md).

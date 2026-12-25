@@ -1,7 +1,8 @@
 # Bounced light (global illumination)
 
-State: **draft 2, 2026-12-24.** Pressure-tested by a fresh agent (section 8). The owner approved stage 0, and stage 1 if stage 0
-meets its limit (2026-12-24). Stage 0 is in progress on branch `forgedcc/bounced-light`.
+State: **draft 3, 2026-12-25.** Draft 1 was pressure-tested by a fresh agent (section 8); draft 2 has its changes, and stage 0
+measured them. **Stage 0 is done and met its limit;** stage 1, which the owner approved for that case, is in progress on branch
+`forgedcc/bounced-light`.
 
 - **Asked for by the owner (2026-12-24):** basic global illumination in the renderer.
 - **The recommendation changed.** The owner said yes to a plan for *bounce lights* (small temporary lights in accumulated
@@ -100,22 +101,27 @@ environment picture, or anything thinner than the distance between points. Its r
   - Metals reflect as if they were matt, with their base color.
   - The GPU applies the exposure to emission, while lights arrive with it. The CPU does the same.
 - **Light arriving at the hit:** the sun, the point, area and spot lights, the environment, and further bounces along a path.
+  - **Many lamps:** a shadow ray to every lamp at every bounce makes six lamps cost twice as much as one. Stage 1 tries one lamp
+    a bounce, picked by the light it could give there, and keeps it if the errors stay as they are.
   - A light with `shadowed` false gets no shadow ray, so that direct and bounced light agree.
 - **Paths are ended by chance:** from the second bounce on, a path goes on with the chance of the surface's brightest channel,
   and its light is divided by that chance. On average nothing is lost, and dark scenes stop early. So there is no setting for
   the number of bounces. A path stops at 64 in any case.
 - **The cache:** hits are sorted into cells by position and by the main direction of their normal. A cell's light is the mean
   of up to 128 paths, each from a different hit in it.
-  - **Cell size** follows the size of a pixel in the world at the hit, in powers of two. It works for orthographic views, which
+  - **Cell size** follows the size of a pixel in the world at the hit: the smallest power of two that is at least 32 pixels. It works for orthographic views, which
     most named views are, and for any field of view.
   - **Walls:** a cell can hold points on both sides of a wall, such as the floor inside and the ground outside. Hits share light
     only if they can see each other, tested with a short ray just above the surface. Its height is a share of the cell's size,
     not a fixed length, since a part may be 20 mm wide or drawn in millimetres.
+  - **Thin gaps:** points above a panel that hangs 1 cm below the ceiling see the points beside it, and mustn't share light with
+    them. Stage 0 found rooms 2 to 5% too bright from this. One idea is to keep apart the hits whose normal soon meets a
+    surface; stage 1 has to find what works.
 
 ### Rays aimed at what is small and bright
 - Chance finds small sources too rarely. In a closed room lit only by a glowing panel, 16 rays gave these errors: 20% (95%
   are below) for a panel 1.2 m wide, 41% for 0.6 m, 72% for 0.3 m and 248% for 0.1 m.
-- Each point and each path therefore also aims rays at sources, and the two ways of choosing are weighted against each other
+- Each point therefore also aims 8 rays at sources, and each bounce of a path one, and the two ways of choosing are weighted against each other
   (the balance heuristic):
   - at **glowing triangles**, picked by power;
   - at the **environment picture's** bright parts, picked by `EnvironmentPoints`. It needs a new function that gives the chance
@@ -182,15 +188,16 @@ environment picture, or anything thinner than the distance between points. Its r
 
 - Draft 1 estimated 0.2 to 0.4 s and was wrong: a ray in a furnished room took 2.2 to 3.5 µs with its shading, not 0.8.
 - **Building the tree** takes 0.24 s for 552,000 triangles and 0.9 s for 2.3 million, once for each change of the scene.
-- **Expected now,** not measured: about a third fewer rays, so perhaps 0.7 to 1.2 s for the furnished rooms, and more with the
-  aimed rays. About 0.28 s of each room was one thread sorting hits, which can be made faster.
+- **Stage 0 measured this plan's default** ([times and errors](../research/renderer-pipeline/results-bounced-light.md)): 0.6 to
+  0.9 s for a furnished house with one lamp at 512² and 8 threads, and 1.5 to 1.7 s with six lamps. All of these stay under the
+  owner's 2 s. At 768² the house takes 1.5 s, and 3.1 s with six lamps.
 - The headless mode's 768² picture has 2.25 times the points. Each more light adds shadow rays.
 - For comparison, 64 samples at 512² on WARP take 0.65 s without lights (100 boxes; [rendering.md](../rendering.md)).
 
 ## 5. Stages
 Each ends with something that can be judged.
 
-- **Stage 0: measure.** A program run by hand, on real render worlds: a furnished house made by script and 1,000 boxes. It
+- **Stage 0: measure. Done 2026-12-25, limit met.** A program run by hand, on real render worlds: a furnished house made by script and 1,000 boxes. It
   times the new default, with the aimed rays, the test for walls and the blur, on 1 thread and on 8.
   - **Go on if** a furnished room at 512² takes at most 2 s with 8 threads, without building the tree (the owner's answer to
     question 2; it was 1 s before). If it takes longer, bring the numbers to the owner.
@@ -198,12 +205,13 @@ Each ends with something that can be judged.
   - a closed box whose surfaces all glow with L and reflect a share a: every point gets πL / (1 − a), within a stated error;
   - an open plane under an even sky gets the sky's light, up to rounding;
   - the window room against long path tracing with no limit on bounces, within the errors of section 2;
-  - rooms lit by glowing panels from 1.2 m down to 0.1 m;
+  - rooms lit by glowing panels from 1.2 m down to 0.1 m, set into the ceiling and hanging 1 cm below it;
   - a dark room beside sunlit ground, both in one picture, and two rooms seen from above with walls of 5, 10 and 20 cm: the dark
     room stays dark. The simulation's own dark room can't be used, as rays slip through the seams between its boxes;
   - the same scene in metres and in millimetres, in perspective and orthographic views;
   - objects that are hidden, left out of shadows, mirrored, or open meshes; a sphere with 16 sides;
-  - the same bytes with 1 thread and with 12.
+  - the same bytes with 1 thread and with 12;
+  - the times of stage 0's scenes again: the furnished house, also with six lamps, stays under 2 s at 512² with 8 threads.
 - **Stage 2: the renderer.** The textures, the constant and the shader, with the usual rules: `forgedcc_render_dump` unchanged
   with the setting off, at most 3% slower by default, no writes for an unchanged frame. Also:
   - documents A, B and A again, and two views in turn: each picture is the one a fresh process draws;
