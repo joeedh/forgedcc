@@ -36,8 +36,8 @@ public:
    * picture), which must all outlive this. */
   Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture);
 
-  /** The closest hit from @p origin along the unit @p dir, passing through what casts no shadow, and none beyond @p to. */
-  SurfaceHit closest(const double3 &origin, const double3 &dir, double to = HUGE_VAL) const;
+  /** The closest hit from @p origin along the unit @p dir, passing through what casts no shadow. */
+  SurfaceHit closest(const double3 &origin, const double3 &dir) const;
   /** The same for a ray from the camera, between two distances: it meets every object, and fronts only. */
   SurfaceHit closestFront(const double3 &origin, const double3 &dir, double from, double to) const;
   /** Whether something that casts shadows is between @p origin and @p origin + @p to. */

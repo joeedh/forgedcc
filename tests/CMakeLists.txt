@@ -179,13 +179,27 @@ foreach(_case turned prisms complexes csg)
   set_tests_properties(render_cut_random_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()
 
-# Bounced light (docs/plans/2026-12-24-bounced-light.md): how long gathering takes, and how exact it is. No GPU. Run by
-# hand; not a test.
-add_executable(forgedcc_gather_times render/gather/times.cc render/gather/checks.cc render/gather/reference.cc
-  render/gather/worlds.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_gather_times PRIVATE forgedcc_gather)
-coredcc_target_flags(forgedcc_gather_times)
-forgedcc_test_targets(forgedcc_gather_times)
+# Bounced light, gathered on the CPU (docs/plans/2026-12-24-bounced-light.md, stage 1). No GPU. The first program, run by
+# hand, tells how long it takes and how exact it is; the second has the tests.
+add_library(forgedcc_gather_worlds STATIC EXCLUDE_FROM_ALL render/gather/maker.cc render/gather/worlds.cc
+  render/gather/reference.cc)
+target_link_libraries(forgedcc_gather_worlds PUBLIC forgedcc_gather)
+coredcc_target_flags(forgedcc_gather_worlds)
+add_executable(forgedcc_gather_times render/gather/times.cc render/gather/checks.cc "${FORGEDCC_NO_DIALOGS}")
+add_executable(forgedcc_gather_tests render/gather/test_gather.cc render/gather/test_known.cc render/gather/test_rooms.cc
+  render/gather/test_walls.cc render/gather/test_objects.cc render/gather/test_kept.cc "${FORGEDCC_NO_DIALOGS}")
+foreach(_target forgedcc_gather_times forgedcc_gather_tests)
+  target_link_libraries(${_target} PRIVATE forgedcc_gather_worlds)
+  coredcc_target_flags(${_target})
+  forgedcc_test_targets(${_target})
+endforeach()
+foreach(_case box plane lamps picture exposure windows panels hanging sized units walls gap hidden shadowless mirrored open
+  sphere kept threads limits long)
+  forgedcc_add_test(NAME render_gather_${_case} COMMAND forgedcc_gather_tests ${_case})
+  set_tests_properties(render_gather_${_case} PROPERTIES LABELS render TIMEOUT 300)
+endforeach()
+# Ten times the paths: minutes, not seconds.
+set_tests_properties(render_gather_long PROPERTIES LABELS "render;long" TIMEOUT 1800)
 
 # The readable outputs (renderer pipeline, stage 2a): id colors and the depth as grey. No GPU.
 add_executable(forgedcc_output_tests render/test_output.cc "${FORGEDCC_NO_DIALOGS}")

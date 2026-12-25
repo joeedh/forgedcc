@@ -1,8 +1,8 @@
 /* How long gathered light takes (docs/plans/2026-12-24-bounced-light.md). Reported, not judged. Run by hand; not a test.
  *
  *   forgedcc_gather_times [times] [--scene PART] [--runs N] [--sizes 512,768] [--threads 1,8] [--all-lamps]
- *                         [--cell-pixels N] [--covered N] [--picture PREFIX]
- *   forgedcc_gather_times checks [--scene PART] [--settings NAME,NAME] [--share N]
+ *                         [--cell-pixels N] [--picture PREFIX]
+ *   forgedcc_gather_times checks [--scene PART] [--settings NAME,NAME] [--share N] [--every N]
  *
  * `--scene` takes the scene of that name, or else those whose name has PART in it. For each scene, size and number of
  * threads it prints the median of N runs (5 by default) of the whole and of each part, and the least whole. The tree is
@@ -212,6 +212,8 @@ int main(int argc, char **argv)
   bool checks = false;
   std::string settings = "default";
   double share = 1.0;
+  /* 25 and 128 points across share no factor, so the places are spread. */
+  int every = 25;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
     const char *value = i + 1 < argc ? argv[i + 1] : "";
@@ -242,11 +244,11 @@ int main(int argc, char **argv)
     else if (a == "--cell-pixels") {
       o.settings.cellPixels = atof(value);
     }
-    else if (a == "--covered") {
-      o.settings.coveredBelow = atof(value);
-    }
     else if (a == "--settings") {
       settings = value;
+    }
+    else if (a == "--every") {
+      every = (std::max)(1, atoi(value));
     }
     else if (a == "--share") {
       share = atof(value);
@@ -257,7 +259,7 @@ int main(int argc, char **argv)
     }
   }
   if (checks) {
-    return runChecks(8, o.scene, settings, share) ? 0 : 1;
+    return runChecks(8, o.scene, settings, share, every) ? 0 : 1;
   }
   const struct {
     const char *name;

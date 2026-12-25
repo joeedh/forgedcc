@@ -72,10 +72,9 @@ double3 Scene::environment(const double3 &toward) const
   return picture_ != nullptr ? picture_->light(toward) * environmentScale_ : sky_;
 }
 
-SurfaceHit Scene::closest(const double3 &origin, const double3 &dir, double to) const
+SurfaceHit Scene::closest(const double3 &origin, const double3 &dir) const
 {
-  Ray ray = rayFrom(origin, dir);
-  ray.tMax = to;
+  const Ray ray = rayFrom(origin, dir);
   const RayHit h = allCast_ ? tree_.tree().rayClosest(ray) :
                               tree_.tree().rayClosest(ray, [&](const RayHit &x) { return casts(x.primitive); });
   return {h.primitive, h.t, h.u, h.v, h.backFacing};
@@ -121,7 +120,7 @@ bool Scene::empty(const Bounds3d &box) const
                [&](int first, int count) {
                  for (int i = first; i < first + count && !found; i++) {
                    const coredcc::Box3f b = source.bounds(i);
-                   if (apart(b.min, b.max)) {
+                   if (apart(b.min, b.max) || !casts(bvh.order()[i])) {
                      continue;
                    }
                    /* Its box meets this one; its plane may still pass by. */
