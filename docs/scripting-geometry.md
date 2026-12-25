@@ -4,7 +4,7 @@ How a TypeScript script in forgedcc makes, reads and edits UberTopo complexes, w
 [the script geometry plan](plans/2026-12-22-script-geometry.md). `tests/node/house.test.ts` is a worked example: a
 two-storey house with openings and a chimney, built, checked across two documents, undone and rendered.
 The [headless mode](headless.md) runs such scripts for another program, and gives them `forgedcc-script` as `forgedcc` and
-`coredcc-script` as `cdcc`, without imports.
+`coredcc-script` as `cdcc`, without imports. There, put `forgedcc.` before the functions that this guide names without a prefix.
 
 ## The libraries
 - **`forgedcc-script`** (`source/forgedcc/ts/`): forgedcc's helpers. It re-exports `ubertopo-dcc`, so a script needs
@@ -81,6 +81,21 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   inputs came from. A refused edit changes nothing, but the version still moves (the rollback writes the columns
   back), so read it again after catching one.
 - Each helper is one undo step, and each throws a ScriptError naming the element when the command refuses.
+
+## An example
+A table top with a raised part, as the headless mode and the MCP server take it. It finds a face by its position, extrudes it, and
+reads the result.
+```ts
+const top = forgedcc.box(ctx, [2, 1, 0.1], {name: 'Top', location: [0, 0, 0.9]})
+// The face whose corners are all at the top. Positions are relative to the complex, not to the world.
+const face = [...forgedcc.topology(ctx, 'Top').faces()].find((f) => [...f.verts()].every((v) => v.position()[2] === 0.1))
+const {sideKeys} = forgedcc.extrude(ctx, 'Top', [face.key()], [0, 0, 0.05])
+// The view is from before the extrusion, so ask for a new one.
+const view = forgedcc.topology(ctx, 'Top')
+const heights = [...view.verts()].map((v) => v.position()[2])
+return {object: top.object, sides: sideKeys().length, faces: view.count('face'), height: Math.max(...heights)}
+```
+It returns 4 new sides, 10 faces and a height of 0.15.
 
 ## Picks
 - `pickKey(ctx, view, x, y)` gives the key of the vertex, edge or face nearest a pixel, with its domain, the complex's

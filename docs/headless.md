@@ -120,8 +120,9 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
   | `lights` | `path`, `ref`, `name`, `kind`, `color` |
   | `cameras` | `path`, `ref`, `name`, `projection`, `fieldOfView` |
 
-  - Each list has a `count` and at most 200 `items`, or as many as `limit` says. For the next ones, ask for that list alone:
+  - Each list has a `count`, and at most as many `items` as `limit` says. For the next ones, ask for that list alone:
     `{"list": "objects", "from": 200}`.
+  - `limit` is 200 if you don't give it. <!-- not in the guide tool -->
   - `path` goes by index, so it holds until something is added to or removed from that list. `ref` always holds.
 
 ### Commands
@@ -142,10 +143,10 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
   step each.
 
 ### Scripts
-- **`script.run`** (`code`) runs TypeScript. See "Scripts" below.
+- **`script.run`** (`code`) runs TypeScript. See [Scripts](#scripts-1).
 
 ### Pictures
-**`render`** draws the active scene. See "Looking inside a model, and checking an edit" below for how to use it.
+**`render`** draws the active scene. See [Looking inside a model](#looking-inside-a-model-and-checking-an-edit) for how to use it.
 
 | Parameter | Meaning |
 |---|---|
@@ -159,7 +160,7 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 | `path?` | A `.png` file to write, instead of getting the picture in the answer |
 
 The result:
-- `png`: the picture as base64. With `path`, the file's full `path` instead.
+- `png`: the picture as base64. With `path`, the file's full `path` instead. <!-- not in the guide tool -->
 - `id`, to compare a later render with. A picture of several views has `tiles` instead, which say where each view is.
 - `width`, `height`, and `warnings`, which are worth reading: they say what the renderer could not draw as asked. Some
   suggest a setting that only a build's own code can use, such as `backFaces`.
@@ -181,7 +182,8 @@ The result:
   one of the above.
 
 ## Errors
-An error has a `code`, a `message` that says what is wrong, and mostly `data.status`.
+### Codes
+An error has a `code`, a `message` that says what is wrong, and mostly `data` with a `status`.
 
 | Code | What it means | What to do |
 |---|---|---|
@@ -189,26 +191,29 @@ An error has a `code`, a `message` that says what is wrong, and mostly `data.sta
 | -32600 | It is JSON but not a request, or it is a batch or too long | Correct the client |
 | -32601 | There is no such method | The message lists the methods |
 | -32602 | A parameter is missing, unknown or of the wrong kind | The message names it |
-| -32000 | forgedcc refused the request | Read the message, which often has a suggestion. The document is unchanged |
-| -32002 | forgedcc's process ended and was started again | See below |
+| -32000 | forgedcc refused the request | See [Refused requests](#refused-requests) |
+| -32002 | forgedcc's process ended and was started again | See [When forgedcc's process ends](#when-forgedccs-process-ends) |
 | -32001 | The session is over | Start a new one, and open the last saved file |
 | -32603 | A mistake in forgedcc | Report it, with the log file |
 
-**The common statuses of -32000:**
+### Refused requests
+The message says why, often with a suggestion, and the document is unchanged. The `status` is the kind of refusal. These are the common ones:
 - `NotFound`: no such command, input, path, file, document or kept render.
 - `InvalidArgument`, `TypeMismatch`, `OutOfRange`: a value that doesn't fit.
 - `FailedPrecondition`: not possible now, such as opening a file while there are unsaved changes.
 - `ScriptThrew`: the script itself threw. Errors from a script also have `line`, `column` and `printed`.
 - `Unsupported`: not in this build, such as rendering in a build without the renderer.
 
-**After -32002 the document is back at its state after the last successful request, and its undo history is gone.** The document's id
-still holds. `data.status` says which of two things happened:
+### When forgedcc's process ends
+It is started again. **The document is then back at its state after the last successful request, and its undo history is gone.** The
+document's id still holds. The `status` says which of two things happened:
 - `Ended`: the process ended during this request, because it crashed or ran out of time. Don't send the same request again
-  unchanged. For a render that took too long, ask for a smaller size or fewer views, or start the session with a longer
-  `--time-limit`.
-- `NotRun`: the process had ended earlier, so this request was not run. Check that it still fits, and send it again.
+  unchanged. For a render that took too long, ask for a smaller size or fewer views. If a request needs more time, forgedcc has to be
+  started with a longer `--time-limit`.
+- `NotRun`: something happened before this request that you have to know first, such as an earlier end of the process, so it was not
+  run. Check that it still fits, and send it again.
 
-If the process ends three times without a successful request in between, the session is over.
+If the process ends three times without a successful request in between, the session is over. <!-- not in the guide tool -->
 
 ## Scripts
 Use a script to make a mesh from numbers, to read a whole mesh, or to do many edits as one step.
@@ -217,10 +222,13 @@ Use a script to make a mesh from numbers, to read a whole mesh, or to do many ed
   - `ctx`, the document, which most functions take first;
   - `cdcc`, coredcc's library: `cdcc.run`, `cdcc.get`, `cdcc.set` and more;
   - `forgedcc`, the library for geometry: `forgedcc.box`, `forgedcc.makeComplex`, `forgedcc.extrude`, `forgedcc.cutHole`,
-    `forgedcc.topology` and more. [Geometry from scripts](scripting-geometry.md) describes it.
+    `forgedcc.topology` and more. See [Geometry from scripts](scripting-geometry.md).
+- **`cdcc.run(ctx, id, inputs)` runs any command** that `catalog` lists, and returns its outputs. For some commands an input that isn't
+  given has the value of an earlier run, unlike with `command.run`. For the defaults, add `{lastUsed: false}` as a fourth parameter.
+- **`cdcc.get(ctx, path)` and `cdcc.set(ctx, path, value)`** read and write one value, by the paths that `path.describe` explains.
 - **A script is one undo step.** If it throws, the document is as it was before.
   - Undo doesn't cover everything a script can do, such as changing the active scene. If such a script fails, the document is loaded
-    again, and `data.undoHistoryLost` says that the undo history is gone.
+    again, and `undoHistoryLost` in the error says that the undo history is gone.
 - **Types are allowed but not checked.** `import`, `enum` and `await` don't work, and a script can't return a promise.
 - **Declare variables** with `const` or `let`. Nothing is kept from one script to the next.
 - **A script can't render.** Render between two scripts.
@@ -267,8 +275,10 @@ Undo doesn't take that back.
 - `{"point": …, "normal": …}` is any other plane. What the normal points to is left out.
 - **`cutAreas`** gives the area of each object's cut face. `filled: false` means that the object isn't a closed solid, so it has no cut
   face. A warning says so too.
-- **A room inside thick walls** can come out filled, as if it were solid, until it is marked as empty: see "Rooms that stay open" in
-  [rendering.md](rendering.md#cutting).
+- **A room inside thick walls** can come out filled, as if it were solid, until it is marked as empty. The command
+  `ubertopo.complex.setOccupancyAt` does that: its `object` is the object with the room, its `point` any point in the room, in world coordinates,
+  and its `value` is `EMPTY`.
+  - [Rendering](rendering.md#cutting) has more about it, under "Rooms that stay open". <!-- not in the guide tool -->
 - **`overlaps`** gives the area where the cut faces of two objects lie on each other. An empty list means that nothing overlaps in this
   plane. It says nothing about other planes.
 
@@ -289,8 +299,8 @@ What `changes` says:
   selection counts too. It is null if forgedcc could not tell.
 - `objects`: what is seen at the changed pixels, before or after.
 - `faces`: how many of their faces are seen there, and the first 100.
-- `png`: the new picture with the changes marked, orange for shape and blue for color. With `path` it is a second file, named
-  `<name>-changes.png`.
+- `png`, a second picture: the new one with the changes marked, orange for shape and blue for color. With `path` it is a second file,
+  named `<name>-changes.png`.
 - Neither picture is given when no pixel differs.
 
 **Commands that check geometry** answer without a picture. `catalog` with `command` describes each in full.
@@ -310,16 +320,17 @@ What `changes` says:
 ## Limits
 - **There is no sandbox.** A script can do anything that the user who started forgedcc can do, with files and the network too. Run only
   scripts you would run yourself.
-- **Only the program that started it can use it.** Nothing listens on a port.
+- **Only the program that started it can use it.** Nothing listens on a port. <!-- not in the guide tool -->
 - **The undo history is lost** when forgedcc's process has to be started again.
 - **Each change costs a save of the whole document** to memory, which is what a restart goes back to. For a few boxes that takes a few
   milliseconds. What didn't change is taken from the last save, so with 4,000 boxes, or with a mesh of 90,000 faces, moving one object
   costs about a quarter of a second. Changing that mesh itself costs about 0.4 seconds, and making 4,000 boxes 0.9 seconds. The answer comes
   first, so it is the next request that waits. Many small edits of a large document are faster in one script.
 - **That copy is also kept in memory,** up to three times: in both of forgedcc's processes, and once more for the parts that are reused.
-- **The very first render on a machine is slow:** 6 to 8 seconds, more when the machine is busy. What it compiles is kept on disk
-  ([rendering.md](rendering.md) says where), so the first render of a later session takes 0.6 seconds on the software adapter and about 1.1 on a
+- **The very first render on a machine is slow:** 6 to 8 seconds, more when the machine is busy. What it compiles is kept on disk,
+  so the first render of a later session takes 0.6 seconds on the software adapter and about 1.1 on a
   graphics card. A look not drawn before (a new environment, say) can add up to 3 seconds. Later renders of a small scene take 0.1 to 0.25 seconds at 768 pixels.
+  - [Rendering](rendering.md) says where on the disk that is. <!-- not in the guide tool -->
 - **`cutAreas` and `overlaps` list at most 200 each,** those with the largest areas. `cutAreaCount` and `overlapCount` are the numbers
   of all of them.
 - **Scenes with thousands of objects draw faster on a graphics card.** Start forgedcc with `FORGEDCC_ADAPTER=hardware`: with 4,000 boxes
