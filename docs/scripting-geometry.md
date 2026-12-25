@@ -11,6 +11,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   only this import and `coredcc-script`.
   - `geometry.ts`: making, editing, columns, views.
   - `pick.ts`: picks as keys.
+  - `generated.ts`: running procedural graphs.
   - `steps.ts`: undo steps.
 - **`ubertopo-dcc`** (`extern/UberTopo/source/ubertopo/dcc/ts/`): keys, topology views and their iterators.
 - **`coredcc-script`**: commands, paths, undo (`cdcc.run`, `cdcc.get`, `cdcc.set`, `cdcc.undo`, `cdcc.undoGroup`).
@@ -109,6 +110,24 @@ It returns 4 new sides, 10 faces and a height of 0.15.
   name and the object. It picks and reads the key through a current view with nothing in between; a script that
   calls `cdcc.pick` itself must do the same, since an edit between the two makes the row name another element.
 - `complexOf(ctx, object)` is the name of the complex an object shows; `objectPath(ctx, object)` its path.
+
+## Generated objects
+A procedural graph of UberTopo can make a building. An object shows it through a block `ubertopo.Generated`, which saves the graph and not
+the geometry. `tests/node/procedural.test.ts` is a worked example.
+- **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
+  `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
+- **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
+  `materials` and `wires`.
+- **Changing it:** set a value in the graph, such as `graphs["Name"].nodes[#5].inputs.x`. Undo, redo and saving work as for any other value.
+- **The graphs run by themselves** before a render, `pickKey` and the headless methods. Only what changed runs.
+- **`updateGenerated(ctx)`** runs them now, and returns the blocks that ran, with their state, error and times. Call it before coredcc's own
+  `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, and before you read a block's members. Otherwise they give the last output.
+- **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. Renders,
+  `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
+- **What doesn't work yet:**
+  - Faces have no keys. `pickKey` gives undefined on a generated object.
+  - A cut fills the whole building as if it were solid, and a warning says so.
+  - Wires aren't drawn, and a warning counts them.
 
 ## Undo
 - **Several edits as one step:** `undoGroup(ctx, label, body)`. Every command the body runs is one undo step under
