@@ -1,8 +1,8 @@
 # forgedcc as an MCP server
 
 **State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner approved the SDK and
-building stages 1 to 3 (2026-12-24). Stages 1 and 2 are merged (#83, #84). Stage 3 is built and in review (#85), with what stage 4,
-the trial, found to fix in the guide.
+building stages 1 to 3 (2026-12-24). Stages 1 and 2 are merged (#83, #84). Stages 3 and 4 are merged (#85): stage 4,
+the trial, changed the guide. **The plan is done.**
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
@@ -332,7 +332,6 @@ a slow first start does.
   - `validate` accepts an open mesh, and looks at one mesh only. Nothing said that no command finds overlaps.
   - Deleting an object leaves its mesh behind.
   - No function adds a face.
-  - The empty place in a picture of five views is black and looks like a view that failed. **Open:** filling it with the background is a change to
-    `renderSheet`.
+  - The empty place in a picture of five views is black and looked like a view that failed. `renderSheet` now fills it with the background's color.
 - **What the trial doesn't show:** three runs, one a task, with one model, and with no other tools beside forgedcc's. In a usual session Claude Code may load
   the tools only when it searches for them. The fixed guide hasn't been tried with a model.
