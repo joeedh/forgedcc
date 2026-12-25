@@ -141,10 +141,20 @@ ObjectMaterials objectMaterials(Host &h, const Vector<string> &objects)
       }
       had.insert(name, 0);
       const renderkit::FoundMaterial found = renderkit::materialForName(lib, object, data, viewOf(name), byName);
+      string material;
+      if (found.material) {
+        const coredcc::PropValue pointer = coredcc::detail::pointerTo(lib, found.material);
+        const coredcc::StableRef *ref = pointer.tryPointer();
+        if (ref == nullptr) {
+          return fail(Status::error(StatusCode::NotFound,
+                                    (string("objectMaterials: no reference can be made to the material that '") + name +
+                                     "' means on '" + text + "'")
+                                        .c_str()));
+        }
+        material = string(coredcc::formatRef(ctx.runtime(), *ref).c_str());
+      }
       entry.names.append(name);
-      entry.materials.append(
-          found.material ? string(coredcc::formatRef(ctx.runtime(), *coredcc::detail::pointerTo(lib, found.material).tryPointer()).c_str())
-                         : string());
+      entry.materials.append(std::move(material));
       entry.from.append(string(stepName(found.from)));
       entry.several.append(found.several ? 1 : 0);
     }
