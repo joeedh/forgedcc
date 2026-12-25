@@ -19,6 +19,11 @@
 #include "coredcc/lib/block_io.h"
 #include "coredcc/lib/library.h"
 
+#include "litestl/util/string.h"
+#include "litestl/util/vector.h"
+
+#include <string_view>
+
 namespace renderkit {
 
 inline constexpr const char *kKitId = "render";
@@ -29,6 +34,7 @@ inline constexpr const char *kMaterialStruct = "render.Material";
 inline constexpr const char *kNewMaterialCommand = "render.material.new";
 inline constexpr const char *kMaterialSlotType = "render.MaterialSlot";
 inline constexpr const char *kMaterialSlotStruct = "render.MaterialSlot";
+inline constexpr const char *kNamedMaterialStruct = "render.NamedMaterial";
 inline constexpr const char *kAssignMaterialCommand = "render.material.assign";
 inline constexpr const char *kObjectShadowsType = "render.ObjectShadows";
 inline constexpr const char *kObjectShadowsStruct = "render.ObjectShadows";
@@ -116,13 +122,24 @@ struct Image {
   litestl::util::Vector<coredcc::BlockEntry> unread;
 };
 
+/** The material for the parts of a mesh with one name, such as `brick`. */
+struct NamedMaterial {
+  litestl::util::string name;
+  coredcc::RefCell material{coredcc::RefKind::OptStrong};
+};
+
 /**
- * An attachment on an object, or on object data: the material it is drawn with. The reference is OptStrong, so it
- * reads empty while the material is deleted and comes back with an undo. One material per slot until per-face
- * materials (the plan's §3.4).
+ * An attachment on an object, or on object data: the materials it is drawn with. Every reference is OptStrong, so it
+ * reads empty while its material is deleted and comes back with an undo. materialForName says which one a part gets.
+ *
+ * Payload version 2, which added `named`: an older file reads as a slot without pairs. Set it with
+ * `render.material.assign`.
  */
 struct MaterialSlot {
+  /** For the parts that find no material by their name, and those without a name. */
   coredcc::RefCell material{coredcc::RefKind::OptStrong};
+  /** In the order of the names' bytes, each name once and none empty. */
+  litestl::util::Vector<NamedMaterial> named;
 };
 
 /**
@@ -266,6 +283,60 @@ const Light *lightOf(const coredcc::Library &lib, coredcc::BlockHandle h);
  */
 coredcc::BlockHandle assignedMaterial(const coredcc::Library &lib, coredcc::BlockHandle object,
                                       coredcc::BlockHandle data);
+
+/** The slot of an object or of its data; null without one, or for a null handle. */
+const MaterialSlot *materialSlotOf(const coredcc::Library &lib, coredcc::BlockHandle h);
+
+/**
+ * The document's Live materials by name, built once for many questions. It doesn't follow the document: build it
+ * again after a material was made, renamed, deleted or brought back.
+ */
+class MaterialsByName {
+public:
+  explicit MaterialsByName(const coredcc::Library &lib);
+  /** The material called exactly @p name, if one alone is; `several` says whether more than one is. An empty name
+   * finds nothing. */
+  coredcc::BlockHandle find(std::string_view name, bool *several = nullptr) const;
+
+private:
+  struct Entry {
+    litestl::util::string name;
+    coredcc::BlockHandle material;
+  };
+  litestl::util::Vector<Entry> entries_; /* sorted by name */
+};
+
+/** Where a material came from: the steps of materialForName, in their order. */
+enum class MaterialFrom : int32_t {
+  /** The object's slot has it for the name. */
+  ObjectPair,
+  /** The data's slot has it for the name. */
+  DataPair,
+  /** It is the document's only material with the name. */
+  Name,
+  /** The object's single material. */
+  Object,
+  /** The data's single material. */
+  Data,
+  /** Nothing was found: the host's default. */
+  None,
+};
+
+struct FoundMaterial {
+  /** Null for MaterialFrom::None. */
+  coredcc::BlockHandle material;
+  MaterialFrom from = MaterialFrom::None;
+  /** Neither slot has one for the name, and more than one material is called that, so none was taken by its name. */
+  bool several = false;
+};
+
+/**
+ * The material for the parts of an object's mesh called @p name: the first of MaterialFrom's steps that gives a Live
+ * material. Parts without a name (an empty @p name) start at the object's single material, so they get what
+ * assignedMaterial gives. `data` may be null.
+ */
+FoundMaterial materialForName(const coredcc::Library &lib, coredcc::BlockHandle object, coredcc::BlockHandle data,
+                              std::string_view name, const MaterialsByName &byName);
 
 /** Whether an object casts shadows: true unless its render.ObjectShadows says otherwise. */
 bool castsShadows(const coredcc::Library &lib, coredcc::BlockHandle object);

@@ -16,6 +16,10 @@ add_executable(forgedcc_material_names_tests test_material_names.cc "${FORGEDCC_
 target_link_libraries(forgedcc_material_names_tests PRIVATE forgedcc_renderkit)
 target_compile_definitions(forgedcc_material_names_tests PRIVATE "FORGEDCC_TEST_DATA=\"${PROJECT_SOURCE_DIR}/tests/data\"")
 coredcc_target_flags(forgedcc_material_names_tests)
+foreach(_case rule missing assign remembered path v1 save damaged copies)
+  forgedcc_add_test(NAME renderkit_names_${_case} COMMAND forgedcc_material_names_tests ${_case})
+  set_tests_properties(renderkit_names_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
+endforeach()
 
 # Its sources include nothing of forgedcc or UberTopo; the planted directory proves the scan can fail.
 forgedcc_add_test(NAME renderkit_scan COMMAND "${CMAKE_COMMAND}" "-DDIR=${PROJECT_SOURCE_DIR}/kits/renderkit"
