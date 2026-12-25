@@ -75,6 +75,15 @@ BlockHandle MaterialsByName::find(std::string_view name, bool *several) const
   return found && !more ? first->material : BlockHandle();
 }
 
+int MaterialsByName::count(std::string_view name) const
+{
+  int n = 0;
+  for (const Entry &e : entries_) {
+    n += viewOf(e.name) == name ? 1 : 0;
+  }
+  return n;
+}
+
 FoundMaterial materialForName(
     const Library &lib, BlockHandle object, BlockHandle data, std::string_view name, const MaterialsByName &byName)
 {

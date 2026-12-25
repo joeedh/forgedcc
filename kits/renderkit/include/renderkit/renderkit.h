@@ -297,6 +297,8 @@ public:
   /** The material called exactly @p name, if one alone is; `several` says whether more than one is. An empty name
    * finds nothing. */
   coredcc::BlockHandle find(std::string_view name, bool *several = nullptr) const;
+  /** How many materials are called exactly @p name. */
+  int count(std::string_view name) const;
 
 private:
   struct Entry {

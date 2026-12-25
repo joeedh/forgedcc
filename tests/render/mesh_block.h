@@ -37,10 +37,15 @@ struct Mesh {
   std::vector<uint32_t> indices;
   /* Empty: it gives none. */
   std::vector<float> normals;
+  /* One number for each triangle, and what the numbers are called; empty: it states none. */
+  std::vector<uint32_t> materials;
+  std::vector<std::string> names;
   double current = 1.0;
   /* Its fill fails with this. */
   std::string refuses;
-  mutable int fills = 0;
+  /* Its materialNames gives more names than coredcc takes, which fails. */
+  bool tooManyNames = false;
+  mutable int fills = 0, named = 0;
 
   double version() const
   {
@@ -55,6 +60,9 @@ struct Mesh {
     CDCC_TRY(sink.begin(uint32_t(positions.size() / 3), uint32_t(indices.size())));
     CDCC_TRY(sink.writePositions(0, positions));
     CDCC_TRY(sink.writeIndices(0, indices));
+    if (!materials.empty()) {
+      CDCC_TRY(sink.writeMaterials(0, materials));
+    }
     for (int a = 0; a < sink.attributeCount(); a++) {
       if (sink.attributeName(a) == "normal" && !normals.empty()) {
         CDCC_TRY(sink.writeAttribute(a, 0, normals));
@@ -62,11 +70,22 @@ struct Mesh {
     }
     return Status();
   }
+  void materialNames(coredcc::MaterialNames &out) const
+  {
+    named++;
+    for (const std::string &name : names) {
+      (void)out.add(name);
+    }
+    for (uint32_t i = 0; tooManyNames && i <= coredcc::kGeometryMaxMaterials; i++) {
+      (void)out.add("again");
+    }
+  }
   static lbt::Struct<Mesh> *defineBindings()
   {
     auto *st = new lbt::Struct<Mesh>("testmesh::Mesh", sizeof(Mesh));
     BIND_STRUCT_METHOD(st, version, MARGS());
     BIND_STRUCT_METHOD(st, fill, MARGS("sink"));
+    BIND_STRUCT_METHOD(st, materialNames, MARGS("out"));
     return st;
   }
 };
@@ -151,6 +170,24 @@ inline void triangle(Mesh *m, float a, float b)
 {
   m->positions = {0, 0, 0, a, 0, 0, 0, b, 0};
   m->indices = {0, 1, 2};
+}
+
+/** One triangle for each of @p legs, in z = 0 and beside each other, with legs of 1 in y and that length in x: its area is half
+ * of it. Their numbers are @p materials, called @p names. */
+inline void triangles(Mesh *m, const std::vector<float> &legs, const std::vector<uint32_t> &materials,
+                      const std::vector<std::string> &names)
+{
+  m->positions.clear();
+  m->indices.clear();
+  float x = 0.0f;
+  for (const float leg : legs) {
+    const uint32_t first = uint32_t(m->positions.size() / 3);
+    m->positions.insert(m->positions.end(), {x, 0, 0, x + leg, 0, 0, x, 1, 0});
+    m->indices.insert(m->indices.end(), {first, first + 1, first + 2});
+    x += leg;
+  }
+  m->materials = materials;
+  m->names = names;
 }
 
 } // namespace meshblock

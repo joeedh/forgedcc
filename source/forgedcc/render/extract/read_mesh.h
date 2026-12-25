@@ -11,6 +11,7 @@
 #include "coredcc/api/context.h"
 #include "coredcc/lib/block.h"
 
+#include <memory>
 #include <optional>
 #include <span>
 
@@ -19,6 +20,43 @@ namespace forgedcc::render::extract {
 /** The version of @p data's render geometry: another number means that it may have changed. None if the block has none, so
  * that one query answers both. */
 std::optional<double> geometryVersion(const coredcc::Library &lib, coredcc::BlockHandle data);
+
+/** What a block calls the materials of its triangles (coredcc's RenderGeometry::materialNames, docs/materials.md). */
+struct MeshNames {
+  /** By number, as the block states them: a name may come twice, and an empty one is none. */
+  litestl::util::Vector<litestl::util::string> byNumber;
+  /** Each name once, in the order of their first numbers. */
+  litestl::util::Vector<litestl::util::string> names;
+  /** By number: where its name is in `names`, or -1. */
+  litestl::util::Vector<int> placeOf;
+
+  void set(const litestl::util::Vector<litestl::util::string> &stated);
+  /** Where the name of the triangles with number @p number is in `names`, or -1. */
+  int nameOf(uint32_t number) const
+  {
+    return number < placeOf.size() ? placeOf[int(number)] : -1;
+  }
+};
+
+/** A mesh with material names. */
+struct NamedMesh {
+  MeshNames names;
+  /** One for each of its parts, in their order: neighbours never have the same name. A mesh with one part has it here, and
+   * none in RenderMesh::parts. */
+  struct Part {
+    /** Into `names.names`, or -1. */
+    int name = -1;
+    /** In the mesh's own space. */
+    double area = 0.0;
+  };
+  litestl::util::Vector<Part> parts;
+  /** How many parts it would have, when they are more than kMaxMeshParts: `parts` is then empty. */
+  uint32_t tooMany = 0;
+};
+
+/** The names of @p data's material numbers, without reading a triangle; none for a block that states none. An error is the
+ * block's own, and leaves none pending. No error may be pending in the runtime. */
+coredcc::Status geometryNames(coredcc::Context &ctx, coredcc::BlockHandle data, MeshNames *out);
 
 /** What one readMesh() found. */
 struct MeshFacts {
@@ -31,11 +69,14 @@ struct MeshFacts {
   litestl::util::Vector<bool> uvFound;
   /** The names of the block's own sets, when one asked for isn't among them. */
   litestl::util::Vector<litestl::util::string> uvNames;
+  /** Null for a mesh without material names. */
+  std::shared_ptr<const NamedMesh> named;
 };
 
 /**
  * Fills all of @p mesh but its id and version, bounds included, with the UV sets named @p uvSets, each name once.
- * RenderMesh::validate() accepts what it makes. An error leaves @p mesh as it was: the block's own, or a size that the GPU has
+ * RenderMesh::validate() accepts what it makes. The triangles are in the order of their material numbers, in parts by the
+ * numbers' names. An error leaves @p mesh as it was: the block's own, or a size that the GPU has
  * no buffer for. No error may be pending in the runtime.
  */
 /** Reads @p data's triangles and the UV sets named. The set "" is its active UV set, @p active, or with none the
