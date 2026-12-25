@@ -116,6 +116,8 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
   | `scenes` | `path`, `ref`, `name`, and whether it is `active` |
   | `objects` (of the active scene) | `path`, `ref`, `name`, `type`, `parent`, `position`, `bounds`, `data`, `hidden`. Positions and bounds are in world space. If its mesh names its parts, `materials`: for each `name` the `material`, and `from`, how it was found; or `materialsError` |
   | `complexes` | `path`, `ref`, `name`, the counts `verts`, `edges` and `faces`, and `bounds` in its own coordinates |
+  | `graphs` | `path`, `ref`, `name`, and how many `nodes` it has. These are procedural graphs, such as one that makes a building |
+  | `generated` | `path`, `ref`, `name`, `graph`, `output`, `state`, `error`, `materials`, `wires`. Such a block shows what a graph makes |
   | `materials` | `path`, `ref`, `name`, `baseColor`, `metallic`, `roughness`, `network` |
   | `lights` | `path`, `ref`, `name`, `kind`, `color` |
   | `cameras` | `path`, `ref`, `name`, `projection`, `fieldOfView` |
@@ -124,6 +126,9 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
     `{"list": "objects", "from": 200}`.
   - `limit` is 200 if you don't give it. <!-- not in the guide tool -->
   - The bounds of a complex don't have the location of its object in them. For where something is in the scene, take the bounds of the object.
+  - The graphs that have changed run first, so the bounds and states are those of now.
+  - `warnings` is there if objects aren't drawn because their graph failed or is missing, or if they have wires, which can't be drawn yet. It
+    comes with the lists `objects` and `generated`.
   - `path` goes by index, so it holds until something is added to or removed from that list. `ref` always holds.
 
 ### Commands

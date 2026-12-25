@@ -5,7 +5,7 @@
 - [Rendering from a script](rendering.md): what `forgedcc::render` can be asked for and what its result says: files, pixels, ids and their colors, positions, the camera, views and sheets, back faces, ambient occlusion, faces, outlines, cavity, sharpening, the presets, and comparing two renders.
 - [Several materials in one object](materials.md): which material the name of a part means, assigning one to a name, asking what is drawn, and the warnings.
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
-- [Geometry from scripts](scripting-geometry.md): making, reading and editing UberTopo complexes from TS: keys, views, the operators, columns, picks, undo groups and drags, saving script object types, and what to do when no command fits.
+- [Geometry from scripts](scripting-geometry.md): making, reading and editing UberTopo complexes from TS: keys, views, the operators, columns, picks, generated objects, undo groups and drags, saving script object types, and what to do when no command fits.
 - [Headless mode](headless.md): forgedcc without a window, driven by another program over stdin and stdout: a whole session, every method, values, errors, scripts, and checking an edit with pictures.
 - [MCP server](mcp.md): the headless mode as tools for language models: adding it to Claude Code, the tools, what a script can do, and allowing or denying single tools.
 
@@ -45,6 +45,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [Large scenes: faster headless requests](plans/2026-12-23-large-scene-speed.md): saves to memory that reuse what didn't change, across coredcc, UberTopo and forgedcc; lists and cuts of thousands of objects. Pressure-tested, with times before and after.
 - [Packing meshes into shared GPU buffers](plans/2026-12-24-mesh-gpu-packing.md): meshes as ranges in a few large buffers, for faster first cuts and less memory with thousands of objects. Draft 2, pressure-tested, approved without merged draws (2026-12-23); both stages built, with the times and memory reached.
 - [Several materials in one object](plans/2026-12-24-object-materials.md): which material a name such as `brick` means, and drawing an object whose triangles have different materials. Pressure-tested, approved and built (2026-12-25); how to use it: [materials.md](materials.md).
+- [Generated buildings in forgedcc](plans/2026-12-25-generated-output.md): objects that UberTopo's procedural graphs make, drawn and changed by scripts. Built; materials by name are open (2026-12-25).
 - [A faster first picture](plans/2026-12-23-renderer-startup.md): what the renderer compiles is kept on disk between processes; the first picture of a process takes 0.6 to 1.1 s in place of 6 to 8. Pressure-tested and built.
 - [The agent harness](plans/2026-12-23-agent-harness.md): modeling tasks with geometric checks. Put off by the owner (2026-12-23); the headless mode comes first.
 - [D1: path.ux's model hook](plans/2026-12-15-d1-pathux-model-hook.md): a native model under a path prefix in path.ux, one undo record per drag, and the model's own unit text.

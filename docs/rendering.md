@@ -74,7 +74,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 |---|---|
 | `status`, `adapter`, `width`, `height` | Whether it worked, on which adapter, at what size |
 | counts: `objectsDrawn`, `bundlesEncoded`, `meshesBuilt`, `castGroups`, `castersDrawn`, `shadowMaps`, `shadowedLights`, … | What the frame did (`result.h` lists them all); the last four are the groups of objects the shadow maps draw, the objects drawn times the maps and cube faces that drew them, the maps (the sun's and each point light's cube), and the point lights that cast shadows |
-| `startMs`, `extractMs`, `renderMs`, `writeMs`, `totalMs`, `compileMs`, `cutMs` | Its times, in milliseconds |
+| `startMs`, `generateMs`, `extractMs`, `renderMs`, `writeMs`, `totalMs`, `compileMs`, `cutMs` | Its times, in milliseconds. `generateMs` is for [procedural graphs](scripting-geometry.md#generated-objects) that had changed |
 | `lightsFrom`, `cameraFrom`, `lights`, `cameras` | Whose lights and camera were used; the scene's lights and cameras |
 | `passes()` | The passes that ran, in order |
 | `warningCount()`, `warning(i)` | The frame's problems and Dawn's log, one sentence each |
