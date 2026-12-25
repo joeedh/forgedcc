@@ -1,6 +1,6 @@
 # Bounced light (global illumination)
 
-State: **draft 1, 2026-12-24.** Not pressure-tested yet, not approved. Nothing is built.
+State: **draft 2, 2026-12-24.** Pressure-tested by a fresh agent (section 8), not approved. Nothing is built.
 
 - **Asked for by the owner (2026-12-24):** basic global illumination in the renderer.
 - **The recommendation changed.** The owner said yes to a plan for *bounce lights* (small temporary lights in accumulated
@@ -10,14 +10,14 @@ State: **draft 1, 2026-12-24.** Not pressure-tested yet, not approved. Nothing i
 
 ## 1. The problem
 - Light doesn't bounce from walls ([headless.md](../headless.md), "Light and materials").
-  - With \`accumulate\` at 1 the sky lights a room as if its walls weren't there.
-  - With 64 samples and \`environmentShadows\`, only what sees a window is lit, and most of a room is almost black.
+  - With `accumulate` at 1 the sky lights a room as if its walls weren't there.
+  - With 64 samples and `environmentShadows`, only what sees a window is lit, and most of a room is almost black.
 - In the simulated rooms (section 2) bounced light is about half of all light: 49% with sky through a window, 53% with sun
   as well, 56% in a closed room with a lamp. Seen from outside, the house gets 5% of its light that way.
 
 ### Goals
 - Rooms by day and by lamplight look right, without a made-up environment light.
-- It works with \`accumulate\` at 1 and above.
+- It works with `accumulate` at 1 and above.
 - The same call gives the same bytes. With the setting off, every output is byte for byte what it is today.
 - It works on WARP, the default adapter, and on hardware.
 
@@ -29,154 +29,236 @@ State: **draft 1, 2026-12-24.** Not pressure-tested yet, not approved. Nothing i
 ## 2. What was compared
 A standalone C++ simulation, not the renderer. Four scenes of boxes with grey surfaces: a 6 × 5 × 3 m room seen from inside
 (sky through a window; sky and sun through it; closed, with a lamp) and the same house from outside. The reference is path
-tracing with 8 more bounces. An error is a share of all light at the point.
+tracing. An error is a share of all light at the point.
 
-**Bounce lights.** N is lights × samples, so 2 lights in each of 64 samples is N = 128. The best of the ways tried to choose
-them at each N, starting from 2,048 candidate points found from the visible surfaces:
+**Bounce lights against gathered light,** both with 9 bounces, as the reference had:
+- Bounce lights: N is lights × samples, so 2 lights in each of 64 samples is N = 128. The best of the ways tried to choose
+  them, from 2,048 or 4,096 candidate points found from the visible surfaces.
+- Gathered light: 256 × 192 points, 16 rays each, a cache with 0.5 m cells, a 9 × 9 blur that keeps edges.
 
-| Scene | N | Median error | 95% are below |
+| Scene | Bounce lights, N = 128: median, 95% below | N = 1,024 | Gathered: median, 95% below |
 |---|---|---|---|
-| Window, sky | 128 | 9.5% | 39% |
-| Window, sky | 1,024 | 6.2% | 26% |
-| Window, sky and sun | 128 | 12% | 38% |
-| Window, sky and sun | 1,024 | 5.8% | 25% |
-| Closed, lamp | 128 | 6.6% | 28% |
-| Closed, lamp | 1,024 | 3.4% | 17% |
-
-**Gathered light.** 256 × 192 points, 16 rays each, a cache with 0.5 m cells, a 9 × 9 blur that keeps edges:
-
-| Scene | Median error | 95% are below | Rays for the picture |
-|---|---|---|---|
-| Window, sky | 4.4% | 17% | 1.5 million |
-| Window, sky and sun | 4.3% | 14% | 1.9 million |
-| Closed, lamp | 1.6% | 5.8% | 2.3 million |
-| House from outside | 0.2% | 1.8% | 0.7 million |
+| Window, sky | 9.5%, 39% | 6.2%, 26% | 4.4%, 17% |
+| Window, sky and sun | 12%, 38% | 5.8%, 25% | 4.3%, 14% |
+| Closed, lamp | 6.6%, 28% | 3.4%, 17% | 1.6%, 5.8% |
 
 - **Why bounce lights lose:** their error is the same over large areas, so it shows as blotches and false shadows, and no blur
-  removes it. Their brightness must also be limited near corners, which darkens the picture: by 7 to 12% of the bounced light
+  removes it. Their brightness must also be limited near corners, which darkens the picture: by 7 to 13% of the bounced light
   at N = 128. They would also share the limit of 16 lights.
-- **The sky's own light gains too.** With the sky gathered in the same rays (cells of 0.2 m), 95% of the points in the window
-  room are within 19% of all light. \`environmentShadows\` with 64 samples has an error of up to 82% there from the sky's part
-  alone, since few of its directions pass through the window.
-  - From outside the two are alike: 1.0% against 1.9%.
-- **What the simulation doesn't show:** real meshes, colors, textures, curved surfaces, light sources with a size, an
-  environment picture, or times. Its rays are tested against 12 boxes.
+- **The reference has noise of its own,** most in the window rooms, where it is a large part of gathered light's error. That
+  counts against gathered light, so the comparison stands.
+
+**How far to follow the light, and how many points.** A second run, read at the pixels of a 512 × 384 picture, with a better
+reference (30,000 paths a point, no limit on bounces) and 0.5 m cells. "Ended by chance" is explained in section 3.
+
+| Points, rays, blur, bounces | Window, sky | Window, sky and sun | Closed, lamp | Million rays |
+|---|---|---|---|---|
+| every 2nd pixel, 16, 9 × 9, 4 bounces | 13%, 26% | 17%, 35% | 11%, 17% | 1.2 to 1.5 |
+| every 2nd pixel, 16, 9 × 9, ended by chance | 3.6%, 15% | 4.6%, 19% | 1.4%, 5.2% | 1.1 to 1.5 |
+| every 4th pixel, 16, 5 × 5, ended by chance | 4.1%, 18% | 5.5%, 19% | 1.9%, 6.8% | 0.5 to 0.8 |
+| **every 4th pixel, 32, 5 × 5, ended by chance** | 3.2%, 15% | 4.3%, 14% | 1.4%, 5.4% | 0.7 to 1.0 |
+
+- Four bounces lose 16% of the bounced light in all three rooms. Draft 1 had that as its default.
+- **The bold row is this plan's default.** It is as exact as every second pixel with 16 rays, for about a third fewer rays.
+
+**The sky's own light gains too.** With the sky gathered in the same rays (cells of 0.2 m), 95% of the points in the window
+room are within 19% of all light. With `environmentShadows` and 64 samples, 95% are within 82% from the sky's part alone,
+since few of its directions pass through the window. From outside the two are alike: 1.0% against 1.9%.
+
+**What the simulation doesn't show:** real meshes, colors, textures, curved surfaces, light sources with a size, an
+environment picture, or anything thinner than the distance between points. Its rays are tested against 12 boxes.
 
 ## 3. The design
 
 ### In short
-1. Before the frame, the CPU finds the surface point behind every second pixel in each direction.
-2. From each point it sends 16 rays over the hemisphere, more of them near the normal.
+1. Before the frame, the CPU finds the surface point behind every fourth pixel in each direction.
+2. From each point it sends 32 rays over the hemisphere, more of them near the normal.
 3. A ray that leaves the scene brings the environment's light. One that hits a surface brings the light which that surface
    reflects, taken from a cache.
-4. The result is blurred along surfaces and uploaded as a half-size texture.
-5. The shader reads it in place of the environment's diffuse light, as it reads AO today (\`aoAt\`).
+4. The result is blurred along surfaces and uploaded as a quarter-size texture.
+5. The shader reads it in place of the environment's diffuse light, in the way it reads AO today (`aoAt`).
 
 ### The scene for the rays
-- coredcc's \`GeometryBvh<TriangleSource<float>>\`, over the render world's triangles in world space, less the scene's centre.
+- coredcc's `GeometryBvh<TriangleSource<float>>`, over the drawn triangles in world space, less the scene's centre.
   - It finds the closest hit, may be asked by several threads, and breaks ties by the lowest triangle, so its answers don't
     depend on the order of work.
-  - A \`RenderWorld\` is what is drawn: hidden objects are out of it and the cut view has cut it. Rays see the same scene.
-- **Objects left out of shadows** (\`castsShadows\` false) are left out here too: they are lit, but block and reflect nothing.
-- **Kept between calls** with the document's render state, not in the shared renderer. It is built again when a mesh, a
-  transform or the set of objects changes.
-- **Memory:** a copy of every triangle of every object, also of objects that share a mesh. A limit (8 million triangles)
-  turns gathered light off for the frame, with a warning. Trees shared between such objects can come later.
+- **Objects with `visible` false are skipped.** They stay in the `RenderWorld`: hiding and the cut only mark them. The cut view
+  also swaps meshes, so rays see the scene as it was cut.
+- **All drawn objects are in the tree.** Those left out of shadows (`castsShadows` false) are found by the rays from the camera,
+  since they receive light, and passed through by all other rays.
+- **Back faces:** rays from the camera pass through them, as the main pass doesn't draw them. Mirrored objects count as the
+  renderer counts them. Other rays are stopped by both sides, as in the shadow maps.
+- **Kept in the document's render state,** and built again when a mesh, a transform, or the set of visible objects changes.
+  Two trees are kept, so that a cut view and a whole view in turn don't rebuild it every time.
+- **Memory:** a copy of every triangle of every object, also of objects that share a mesh. Above 8 million triangles (about
+  0.4 GB, an estimate) the frame is drawn without gathered light, with a warning.
 
 ### The light a hit reflects
-- **Color:** the hit's material. Fixed materials use their base color. A shading network uses one average color, worked out
-  when it is compiled: the constant or the image's mean behind its base color, else the block's own base color.
+- **Color:** the hit's material. Fixed materials use their base color. A shading network uses averages worked out when it is
+  compiled, of its base color and of its emission: the constant or the image's mean, else the block's own values.
   - Metals reflect as if they were matt, with their base color.
-  - Emission counts, so glowing panels light a room.
-- **Light arriving at the hit:** the sun, the point, area and spot lights, each with a shadow ray, the environment, and
-  further bounces by following a path, up to \`bounces\` in all.
+  - The GPU applies the exposure to emission, while lights arrive with it. The CPU does the same.
+- **Light arriving at the hit:** the sun, the point, area and spot lights, the environment, and further bounces along a path.
+  - A light with `shadowed` false gets no shadow ray, so that direct and bounced light agree.
+- **Paths are ended by chance:** from the second bounce on, a path goes on with the chance of the surface's brightest channel,
+  and its light is divided by that chance. On average nothing is lost, and dark scenes stop early. So there is no setting for
+  the number of bounces. A path stops at 64 in any case.
 - **The cache:** hits are sorted into cells by position and by the main direction of their normal. A cell's light is the mean
   of up to 128 paths, each from a different hit in it.
-  - **Cell size** follows the distance from the camera, in powers of two, so that near and far cells cover about the same
-    number of pixels.
+  - **Cell size** follows the size of a pixel in the world at the hit, in powers of two. It works for orthographic views, which
+    most named views are, and for any field of view.
   - **Walls:** a cell can hold points on both sides of a wall, such as the floor inside and the ground outside. Hits share light
-    only if they can see each other, tested with a short ray 1 cm above the surface. In the simulation this cost 0.8 million
-    more rays at 16 rays a point.
-    - The simulation had no scene where this mattered: its dark room never had hits outside. Stage 1 needs such a test.
+    only if they can see each other, tested with a short ray just above the surface. Its height is a share of the cell's size,
+    not a fixed length, since a part may be 20 mm wide or drawn in millimetres.
+
+### Rays aimed at what is small and bright
+- Chance finds small sources too rarely. In a closed room lit only by a glowing panel, 16 rays gave these errors: 20% (95%
+  are below) for a panel 1.2 m wide, 41% for 0.6 m, 72% for 0.3 m and 248% for 0.1 m.
+- Each point and each path therefore also aims rays at sources, and the two ways of choosing are weighted against each other
+  (the balance heuristic):
+  - at **glowing triangles**, picked by power;
+  - at the **environment picture's** bright parts, picked by `EnvironmentPoints`. It needs a new function that gives the chance
+    of a direction. An environment of one color gets no such rays.
+
+### The blur
+- It compares depth and normals, and that isn't enough: the floors on both sides of a thin wall lie in one plane. Seen from
+  above, a dark room's floor got 31% of the lit room's bounced light in the first point beside a 5 or 10 cm wall.
+- **It therefore works outwards from the centre and stops at the first edge it meets,** first along rows, then along columns.
+- **What remains:** a wall that falls between two points isn't seen by the blur, and may leak into the points beside it. The
+  same goes for the reading at full size. A short ray between two neighbours before they share light is a possible remedy.
+  Stage 1 measures whether it is needed.
 
 ### Noise that doesn't change
 - Each point turns a fixed sequence of directions by an amount that depends only on its pixel. No clock and no thread number
   goes in, and cells are worked out in sorted order.
-- Work is split over threads by rows and by cells, and each writes only its own results.
-
-### Bright spots in an environment picture
-- A small bright sun in a picture would be found by few rays and give bright specks. \`EnvironmentPoints\` already picks
-  directions by brightness, on the CPU. Each point sends 4 of its rays there, and the two ways of choosing are weighted
-  against each other (the balance heuristic).
+- Threads take small chunks of work, and each writes only its own results. Fixed bands were 14 to 66% slower with 8 threads.
+  litestl's pool uses at most 12 threads.
 
 ### The renderer
-- **Two half-size textures of the renderer's own,** as AO's is, since bind group 0 may hold nothing from the pool:
-  - light (\`rgba16float\`; the fourth channel is the share of rays that reached the environment);
-  - depth and normal, so that reading between texels doesn't cross an edge or a corner.
-- **A specialization constant,** \`kGatheredLight\` with id 65534, beside \`kEnvironmentShadows\`. A program without it stays what
-  it is, and \`ProgramKey\` gets a field for it.
-- **What it replaces:** \`irradiance(view, s.normal)\` in \`environmentLight\`. Every material, network and the scattering pass gets
-  it from there.
-- **With \`environmentShadows\` on,** the map along the environment isn't drawn: gathered light holds the sky's shadows already.
-- **AO** then darkens only the environment's highlights, as it does with \`environmentShadows\`.
-- **Highlights of the environment** are also multiplied by the fourth channel, compared with an open surface. Otherwise a metal
-  chair in a closed room shines with the sky.
+- **Two textures of the renderer's own,** as AO's is, since bind group 0 may hold nothing from the pool:
+  - light (`rgba16float`; the fourth channel is the share of the environment's light that arrives);
+  - depth and normal (`rgba32float`: a half float can't hold a depth above 65,504), so that reading between points doesn't cross
+    an edge or a corner.
+- **A specialization constant,** `kGatheredLight` with id 65534, beside `kEnvironmentShadows`. A program without it stays what
+  it is, and `ProgramKey` gets a field for it.
+- **What it replaces:** `irradiance(view, s.normal)` in `environmentLight`. That function doesn't know the pixel, so the light is
+  looked up in `reachingAt`, beside AO, and handed on. Every material, network and the scattering pass gets it from there.
+- **With `environmentShadows` on,** the map along the environment isn't drawn: gathered light holds the sky's shadows already.
+- **AO** then darkens only the environment's highlights, as it does with `environmentShadows`.
+- **Highlights of the environment** are multiplied by the fourth channel, or a metal chair in a closed room would shine with the
+  sky. This may go too far: metal in a room lit by a lamp could turn almost black. Stage 2 draws that case, and a glossy floor
+  before a window, before this is settled.
 - **Accumulated frames** gather once, for the unshifted camera, and every sample reads the same texture. The cost doesn't grow
-  with \`accumulate\`.
-- **An unchanged frame** gathers nothing and writes nothing: the document's state keeps a hash of the camera, size, lights,
-  materials, objects and mesh versions that the textures were made from.
+  with `accumulate`.
+- **An unchanged frame** gathers nothing and writes nothing.
+  - One renderer serves every document of the process, so the textures say what they were made from: a hash of the document,
+    camera, size, settings, lights, materials, visible objects and mesh versions is kept beside them, in the renderer.
+  - Two documents or views drawn in turn gather every time.
+- **A sheet** gathers once for each of its views.
 
 ### Settings
 | Field | Default | Meaning |
 |---|---|---|
-| \`bouncedLight.on\` | false | Gathers light |
-| \`bouncedLight.rays\` | 16 | Rays from each point, 4 to 256 |
-| \`bouncedLight.bounces\` | 4 | How often light may bounce, 1 to 16 |
+| `bouncedLight.on` | false | Gathers light |
+| `bouncedLight.rays` | 32 | Rays from each point, 4 to 256 |
 
-- The result says how long it took (\`gatherMs\`) and how many rays it sent.
-- The headless mode's \`render\` gets \`bouncedLight\`, for \`studio\`.
+- The result says how long it took (`gatherMs`) and how many rays it sent.
+- The headless mode's `render` gets `bouncedLight`, for `studio`.
 
 ## 4. What it costs
-Estimates, to be replaced by stage 0's measurements:
-- A 512² picture has 65,536 points. From the simulation, 16 rays a point and 0.5 m cells need 2.0 to 3.1 million rays for
-  the rooms, and up to 4.1 million with the test for walls.
-- coredcc measured 0.81 µs for a random ray among 10,000 triangles on one thread. That gives 1.6 to 3.3 s of work, or 0.2 to
-  0.4 s if 8 threads share it perfectly. Larger scenes are slower.
-- The headless mode's 768² picture has 2.25 times the points.
-- For comparison, 64 samples at 512² on WARP take 0.65 s without lights and 0.95 s with one point light (100 boxes).
+- **Measured by the pressure test,** with coredcc's tree in a separate program: 512², 8 threads, a Core Ultra 9 386H with 16
+  cores and other work on it. This was draft 1's default: every 2nd pixel, 16 rays, 4 bounces.
+  - It has no blur, no aimed rays and no material lookups. The last column adds the test for walls, assuming that it divides
+    evenly over the threads.
+
+| Scene | Triangles | Time | With the test for walls |
+|---|---|---|---|
+| Bare room | 144 | 0.48 s | 0.57 s |
+| Room, 200 things | 28,924 | 0.94 s | 1.1 s |
+| Room, 1,000 things | 551,804 | 1.28 s | 1.4 s |
+| The same, finer meshes | 2,265,212 | 1.56 s | 1.75 s |
+| 1,000 boxes from outside | 12,012 | 0.51 s | 0.54 s |
+
+- Draft 1 estimated 0.2 to 0.4 s and was wrong: a ray in a furnished room took 2.2 to 3.5 µs with its shading, not 0.8.
+- **Building the tree** takes 0.24 s for 552,000 triangles and 0.9 s for 2.3 million, once for each change of the scene.
+- **Expected now,** not measured: about a third fewer rays, so perhaps 0.7 to 1.2 s for the furnished rooms, and more with the
+  aimed rays. About 0.28 s of each room was one thread sorting hits, which can be made faster.
+- The headless mode's 768² picture has 2.25 times the points. Each more light adds shadow rays.
+- For comparison, 64 samples at 512² on WARP take 0.65 s without lights (100 boxes; [rendering.md](../rendering.md)).
 
 ## 5. Stages
 Each ends with something that can be judged.
 
-- **Stage 0: measure.** A program run by hand, on real render worlds: a house made by script and 1,000 boxes. It gives times
-  for the tree and for the rays, on 1 thread and on all.
-  - **Go on if** a room at 512² with 16 rays takes at most 1 s with 8 threads. If not, bring the numbers to the owner.
-- **Stage 1: the CPU part,** \`source/forgedcc/render/gather/\`, with no GPU. Tests:
-  - a closed box whose surfaces all glow with L and reflect a share a: every point gets exactly πL(1 − aⁿ⁺¹)/(1 − a) after n
-    bounces;
-  - an open plane under an even sky gets exactly the sky's light;
-  - the window room against long path tracing, within the errors of section 2;
-  - a dark room beside sunlit ground, both seen in one picture: the room stays dark;
-  - the same bytes with 1 thread and with 16.
-- **Stage 2: the renderer.** The textures, the constant and the shader, with the usual rules: \`forgedcc_render_dump\` unchanged
-  with the setting off, at most 3% slower by default, no writes for an unchanged frame.
-- **Stage 3: settings and guide.** The script and headless settings, the warnings, \`rendering.md\`, \`headless.md\` and pictures of
+- **Stage 0: measure.** A program run by hand, on real render worlds: a furnished house made by script and 1,000 boxes. It
+  times the new default, with the aimed rays, the test for walls and the blur, on 1 thread and on 8.
+  - **Go on if** a furnished room at 512² takes at most 1 s with 8 threads. Draft 1's default would have failed this. If the new
+    one does too, bring the numbers to the owner.
+- **Stage 1: the CPU part,** `source/forgedcc/render/gather/`, with no GPU. Tests:
+  - a closed box whose surfaces all glow with L and reflect a share a: every point gets πL / (1 − a), within a stated error;
+  - an open plane under an even sky gets the sky's light, up to rounding;
+  - the window room against long path tracing with no limit on bounces, within the errors of section 2;
+  - rooms lit by glowing panels from 1.2 m down to 0.1 m;
+  - a dark room beside sunlit ground, both in one picture, and two rooms seen from above with walls of 5, 10 and 20 cm: the dark
+    room stays dark. The simulation's own dark room can't be used, as rays slip through the seams between its boxes;
+  - the same scene in metres and in millimetres, in perspective and orthographic views;
+  - objects that are hidden, left out of shadows, mirrored, or open meshes; a sphere with 16 sides;
+  - the same bytes with 1 thread and with 12.
+- **Stage 2: the renderer.** The textures, the constant and the shader, with the usual rules: `forgedcc_render_dump` unchanged
+  with the setting off, at most 3% slower by default, no writes for an unchanged frame. Also:
+  - documents A, B and A again, and two views in turn: each picture is the one a fresh process draws;
+  - full-size pictures against path tracing, with railings and blinds thinner than the distance between points;
+  - the two pictures of highlights from section 3.
+- **Stage 3: settings and guide.** The script and headless settings, the warnings, `rendering.md`, `headless.md` and pictures of
   rooms.
 
 ## 6. Questions for the owner
 1. **Gathered light in place of bounce lights?** Recommended, for section 2's reasons.
-2. **Should \`studio\` turn it on?** Recommended, once stage 2's times are known. It would make rooms right with one sample, but
-   it changes every \`studio\` picture and adds the time of section 4.
-3. **Is it all right that this work stays on the CPU, also with a hardware adapter?** WebGPU has no ray tracing. A compute
+2. **How long may it take?** The plan asks for 1 s for a furnished room at 512², which is this session's own number. Would
+   2 s still be useful?
+3. **Should `studio` turn it on?** Recommended, once stage 2's times are known. It would make rooms right with one sample, but
+   it changes every `studio` picture and adds the time of section 4.
+4. **Should the sky light a room that a cut opens?** Recommended: yes. Shadows already see the scene as it was cut, and the
+   rooms are then easy to look into. The other way keeps the light of the whole house.
+5. **Is it all right that this work stays on the CPU, also with a hardware adapter?** WebGPU has no ray tracing. A compute
    shader with its own tree could come later behind the same texture.
 
 ## 7. For forge-planner
 - [Several materials in one object](https://github.com/joeedh/forgedcc/blob/forgedcc/mesh-materials/docs/plans/2026-12-24-object-materials.md)
-  (draft 1, its sections 4 and 5) and this plan don't conflict, but this one adds a reader of \`RenderObject::material\`.
+  (draft 1, its sections 4 and 5) and this plan don't conflict, but this one adds a reader of `RenderObject::material`.
 - A ray's hit gives a triangle of a mesh, and needs that triangle's material. With parts that is a search in
-  \`RenderMesh::parts\` by index, then \`partMaterials\`. \`forEachMaterial\` alone doesn't answer it, so a second function,
-  \`materialOfTriangle(world, object, triangle)\`, is wanted beside it. Whichever plan is built second adds it.
-- The tree is built from \`RenderMesh::indices\` in their order, which parts keep.
+  `RenderMesh::parts` by index, then `partMaterials`. `forEachMaterial` alone doesn't answer it, so a second function,
+  `materialOfTriangle(world, object, triangle)`, is wanted beside it. Whichever plan is built second adds it.
+- The cut view's own faces have no parts, so for them it returns `material`.
+- The tree is built from `RenderMesh::indices` in their order, which parts keep.
 
 ## 8. Pressure test
-Not done yet.
+By a fresh agent, 2026-12-24, on draft 1. It read the code, ran the simulation with changes, and timed the method with
+coredcc's tree. This session read the code behind the first three findings again, and ran the simulation again for the fifth.
+
+### What broke
+| Finding in draft 1 | Change |
+|---|---|
+| The textures belong to one renderer for all documents, but the check for an unchanged frame was kept with each document: A, B, A drew A with B's light | The hash is kept beside the textures |
+| Objects left out of shadows were left out of the tree, so the points behind them were lit in their place | All drawn objects are in the tree; only rays that aren't the camera's pass through them |
+| Hidden objects do stay in the `RenderWorld` | They are skipped, and hiding one changes the tree |
+| The cost was 2 to 5 times too low, and furnished rooms fail stage 0's limit | Fewer points, measured numbers, a question to the owner |
+| 4 bounces lose 15 to 23% of the bounced light, and section 2 had tested 9 | Paths ended by chance |
+| Small glowing panels are far too noisy | Rays aimed at glowing triangles |
+| The blur carries light through walls of 5 and 10 cm seen from above | It stops at the first edge; a test |
+| Cells sized by distance don't work for orthographic views | Sized by the pixel |
+| The test for walls used a fixed 1 cm | A share of the cell's size |
+| The open plane can't be exact with rays aimed at the environment, and `EnvironmentPoints` can't give a direction's chance | None for an environment of one color; a new function |
+| Nothing was said of lights without shadows, of exposure on emission, of networks that glow, or of back faces | Each has a rule |
+| Section 2 called a 95% figure the largest error, and gave a time that no document has | Corrected |
+
+### What survived
+- Gathered light beats bounce lights, and the tables are what the simulations print.
+- coredcc's tree: the closest hit, ties, and queries from several threads.
+- The same bytes with 1, 4, 8, 12 and 16 threads, in five scenes.
+- The test for walls doesn't grow out of hand: 1.0 to 1.4 million more rays in the rooms, at most 20 groups in a cell.
+- One place in the shaders serves fixed materials, networks and scattering; constant id 65534 is free; two more textures fit.
+- Section 7 agrees with the plan for several materials in one object.
+
+### Still open
+- The highlights' factor, thin railings at full size, and coarse meshes with smooth normals: stages 1 and 2 test them.
+- The new default's time, and the exactness of the aimed rays: stage 0 and stage 1.
