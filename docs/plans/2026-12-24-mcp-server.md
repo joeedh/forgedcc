@@ -196,6 +196,17 @@ A new builder agent and a PR for each.
 4. **A trial with a real model,** if the owner agrees: a few modeling tasks in Claude Code, to see which descriptions mislead and which
    results are too long. The fixes are part of it.
 
+## For forge-planner
+Not urgent. `script_api` shows a model the comments in `bind/ts` of coredcc, so a function without one is only a signature. In the order of use:
+- **`run`:** its comment doesn't say that an input left out can have the value of an earlier run (`lastUsed` is true by default). That is the one a
+  script is most likely to get wrong. forgedcc's guide says it for now.
+- **Without a comment:** `undo`, `redo`, `canUndo`, `canRedo`, `historyState`; `float`, `list`, `quat`, `payload`, `enumParam`, `flagsParam`,
+  `pointerParam`; `removeGraphNode`, `removeGraphLink`, `graphDiagnostics`, `disableDrivers`, `driverDiagnostics`.
+
+## For the UberTopo session
+Not urgent, for the same reason. In `dcc/ts` these have no comment: `DOMAIN_EDGE`, `DOMAIN_FACE`, and the classes `Topology`, `VertView`, `EdgeView`,
+`FaceView`, `LoopView` and `CoedgeView`.
+
 ## Not in this plan
 - HTTP, so no server for other machines. Several open documents. Long calls as MCP tasks. Prompts and resources.
 - Seeing the model in a window while the agent works.
