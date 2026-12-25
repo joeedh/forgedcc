@@ -1,11 +1,11 @@
 # Generated buildings in forgedcc: plan and outcome
 
 forgedcc draws what UberTopo's procedural graphs make. This is stage 3 of UberTopo's plan `docs/plans/2026-12-24-generated-output.md`
-([on its branch](https://github.com/joeedh/UberTopo/blob/procedural/generated-output/docs/plans/2026-12-24-generated-output.md)),
+([in its repository](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-24-generated-output.md)),
 whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md`. That plan was pressure-tested there. For users:
 [Geometry from scripts, "Generated objects"](../scripting-geometry.md#generated-objects).
 
-**State (2026-12-25): built, on the branch `procedural-generated-output`. Open:** the pin is a commit of a branch of UberTopo that isn't merged.
+**State (2026-12-25): built, on the branch `procedural-generated-output`.** UberTopo's half is merged ([UberTopo#21](https://github.com/joeedh/UberTopo/pull/21)).
 
 ## What is built
 - **The kit** `ubertopo.procedural` is loaded after `ubertopo`. forgedcc's own kit names it as a dependency.
