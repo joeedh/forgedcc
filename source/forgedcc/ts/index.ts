@@ -5,6 +5,7 @@
  */
 export * from 'ubertopo-dcc'
 export {
+  addFace,
   box,
   cutHole,
   dropView,
@@ -18,6 +19,7 @@ export {
   setPositions,
   topology,
   uvCoords,
+  type AddFaceOptions,
   type ColumnDomain,
   type ColumnInfo,
   type ColumnType,

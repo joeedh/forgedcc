@@ -76,7 +76,10 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   parallel id lists. An offset along an axis keeps every side exactly planar.
 - **`cutHole(ctx, name, face, polygon, {seed, expectVersion})`** cuts a hole in a face. The polygon is 3 numbers a
   corner, exactly in the face's plane, inside its outline and clear of its other holes.
-- **Nothing here adds a missing face or removes one.** To do that, make the complex again: read it with `topology`, delete the object and its complex,
+- **`addFace(ctx, name, corners, {loopSizes, seed, expectVersion})`** adds a face over corners that exist, for example to close a hole.
+  - The `openLoops` of `ubertopo.complex.validate` have the corners of each hole in order, also of the outside of a sheet.
+  - The face is turned to fit its neighbours. Corners that don't lie in one plane are refused: use several faces, such as triangles.
+- **Nothing here removes a face.** To do that, make the complex again: read it with `topology`, delete the object and its complex,
   and give `makeComplex` the changed arrays, with the old ids as `vertIds` and `faceIds` so that the keys stay. Its material and the
   values in its columns aren't carried over.
 - **Columns:** `ensureColumn(ctx, name, domain, column, type)` adds one if it is missing, and

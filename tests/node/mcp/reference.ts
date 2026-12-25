@@ -55,6 +55,7 @@ describe('script_api', () => {
 
   test('words find functions by their names and comments, and all of them must fit', () => {
     assert.match(first('cut hole'), /^forgedcc\.cutHole/)
+    assert.match(first('close hole'), /^forgedcc\.addFace/)
     assert.match(first('move vertices'), /^forgedcc\.setPositions/)
     assert.match(first('cylinder'), /^forgedcc\.prism/)
   })
@@ -134,8 +135,11 @@ describe('guide and script_api from the server', () => {
     assert.equal(results.length, 4)
     const [house, open, top] = results
     assert.deepEqual(Object.keys(house), ['walls', 'roof'])
-    assert.deepEqual(open, {Walls: 4})
-    assert.match(topicText('scripts'), /`\{"Walls": 4\}`/)
+    assert.deepEqual(Object.keys(open), ['Walls'])
+    assert.deepEqual(open.Walls.map((loop: string[]) => loop.length), [4])
+    const close = "forgedcc.addFace(ctx, 'Walls', open.Walls[0])"
+    assert.ok(topicText('scripts').includes(close))
+    assert.match((await t.script(`const open = ${JSON.stringify(open)}; return ${close}`)).faceKey, /^[0-9a-f]{32}$/)
     assert.deepEqual([top.sides, top.faces], [4, 10])
     assert.ok(Math.abs(top.height - 0.15) < 1e-6, String(top.height))
     const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64})))

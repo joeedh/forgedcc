@@ -253,7 +253,7 @@ export function setPositions(
 
 /* ---- operators (§3.7) ---- */
 
-/** The options of extrude and cutHole. */
+/** The options of extrude, cutHole and addFace. */
 export interface OperatorOptions {
   /** What new ids derive from, with the inputs; "" by default. One seed on two touching regions, one after the
    * other, collides, and is refused as DuplicateId. */
@@ -340,6 +340,39 @@ export function cutHole(
   dropView(ctx, name)
   const vertIds = out.vertIds instanceof Uint8Array ? out.vertIds : new Uint8Array(0)
   return {version: Number(out.version), vertIds, vertKeys: () => keysOf(vertIds)}
+}
+
+export interface AddFaceOptions extends OperatorOptions {
+  /** The corners of each loop, the outer one first, if the face has holes. One loop by default. */
+  loopSizes?: readonly number[]
+}
+
+/**
+ * Adds a face over corners that exist to the complex `complexes["<name>"]` with `ubertopo.complex.addFace`, such as one
+ * that closes a hole. `corners` are keys of vertices, or ids 16 bytes a corner, in order round the face; for a face
+ * with holes, loop after loop. The `vertKeys` of one of `openLoops`, an output of `ubertopo.complex.validate`, can be
+ * passed as they are. The face is turned to fit its neighbours; `turned` says if that is against the order given.
+ * One undo step; drops the cached view. Returns the face's key and the complex's version.
+ *
+ * Refused, naming the element: corners that don't lie in one plane (use several faces, such as triangles), and a face
+ * that lies on another or runs through one.
+ */
+export function addFace(
+  ctx: Context,
+  name: string,
+  corners: readonly string[] | Uint8Array,
+  opts: AddFaceOptions = {}
+): {version: number; faceKey: string; turned: boolean} {
+  const inputs: Record<string, cdcc.Writable | undefined> = {
+    block: complexRef(ctx, 'addFace', name),
+    loopSizes: opts.loopSizes && [...opts.loopSizes],
+    seed: opts.seed,
+    expectVersion: opts.expectVersion,
+  }
+  elementInputs(inputs, corners)
+  const out = run(ctx, 'ubertopo.complex.addFace', inputs)
+  dropView(ctx, name)
+  return {version: Number(out.version), faceKey: String(out.faceKey), turned: Boolean(out.turned)}
 }
 
 /* ---- columns (§3.6) ---- */
