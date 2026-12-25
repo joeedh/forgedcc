@@ -1,4 +1,6 @@
 #include "forgedcc/host/host.h"
+
+#include "forgedcc/host/generated.h"
 #include "forgedcc/host/materials.h"
 
 #include "coredcc/bind/foreign_command.h"
@@ -10,6 +12,7 @@
 #include "coredcc/drive/drive.h"
 #include "coredcc/drive/driver_list.h"
 #include "coredcc/graph/commands.h"
+#include "coredcc/graph/provider.h"
 #include "coredcc/lib/library.h"
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/evaluated.h"
@@ -23,6 +26,8 @@
 #include "renderkit/renderkit.h"
 
 #include "ubertopo/dcc/complex_api.h"
+#include "ubertopo/dcc/proc/kind.h"
+#include "ubertopo/dcc/proc/kit.h"
 #include "ubertopo/topo/schema.h"
 
 #include "litestl/binding/manager.h"
@@ -67,6 +72,13 @@ bool isScene(const Library &lib, BlockHandle h)
 {
   const Datablock *b = lib.get(h);
   return b && b->type() == TypeId::of(kSceneType) && b->state() == BlockState::Live;
+}
+
+/* Also the groups that other graphs use. */
+bool isProceduralGraph(const Library &lib, BlockHandle h)
+{
+  const GraphDef *graph = graphDefOf(lib, h);
+  return graph && graph->kind() == litestl::util::string(dcc::kProcKind);
 }
 
 PointerRef complexRoot(Context &ctx, BlockHandle h)
@@ -166,6 +178,10 @@ Status registerHost(Runtime &rt, Root &root)
   s.addPointer(PropertyDef::pointerProp("scene", scene.target).access(PropAccess::Optional), std::move(scene));
   s.addCollection(PropertyDef::collectionProp("complexes", StructId::of(dcc::kComplexStruct)),
                   blocksAccessor(StructId::of(dcc::kComplexStruct), isComplex, complexRoot));
+  s.addCollection(PropertyDef::collectionProp("graphs", StructId::of(kGraphDefType)),
+                  blocksAccessor(StructId::of(kGraphDefType), isProceduralGraph, coredcc::detail::blockRoot));
+  s.addCollection(PropertyDef::collectionProp("generated", StructId::of(dcc::kGeneratedType)),
+                  blocksAccessor(StructId::of(dcc::kGeneratedType), isGenerated, coredcc::detail::blockRoot));
   s.addCollection(PropertyDef::collectionProp("scenes", StructId::of(kSceneType)),
                   blocksAccessor(StructId::of(kSceneType), isScene, coredcc::detail::blockRoot));
   rt.ext<LastUsedStore>().addCollectionTo(s);
@@ -190,12 +206,14 @@ Context makeContext(Runtime &rt, Library &lib, Root &root)
 #endif
   ubertopo::topo::register_column_types(); /* process-wide, outside the Runtime's registries */
   CDCC_CHECK(rt.kits().add(dcc::ubertopo_kit()).ok(), "forgedcc: loading the kit ubertopo");
+  CDCC_CHECK(rt.kits().add(dcc::ubertopo_procedural_kit()).ok(), "forgedcc: loading the kit ubertopo.procedural");
   CDCC_CHECK(rt.kits().add(renderkit::kit()).ok(), "forgedcc: loading the kit render");
   KitDef def(kHostKit);
   def.version(1)
       .uiName("forgedcc")
       .description("The document: its scene, its complexes and what forgedcc adds to them.")
       .dependency("ubertopo", 1)
+      .dependency(dcc::kProcKit, 1)
       .dependency(renderkit::kKitId, 1)
       .registerFn([&root](Runtime &r) { return registerHost(r, root); });
   CDCC_CHECK(rt.kits().add(std::move(def)).ok(), "forgedcc: loading the kit forgedcc");
@@ -213,6 +231,7 @@ public:
   {
     ctx.setExecutor(&ex);
     ctx.setTools(&tools);
+    rt.ext<DocumentGenerators>().generators = &generators;
     if (withScene) {
       Result<BlockHandle> scene = newScene(lib, "Scene");
       CDCC_CHECK(scene.ok(), "forgedcc: making the document's scene");
@@ -230,6 +249,8 @@ public:
 
   Runtime rt;
   Library lib;
+  /* Before the Library, and after the render state, which reads the meshes. */
+  dcc::Generators generators{lib};
   Root root;
   LinearHistory history;
   CommandExecutor ex{&rt, &history};
@@ -315,6 +336,7 @@ litestl::binding::BindingManager *manager()
     BIND_FUNCTION(mgr, "forgedcc::addSolid", forgedcc::addSolid,
                   MARGS("h", "name", "xyz", "loops", "sizes", "x", "y", "z"));
     addMaterialBindings(mgr);
+    addGeneratedBindings(mgr);
 #ifdef FORGEDCC_GPU
     addGpuBindings(mgr);
     addRenderBindings(mgr);

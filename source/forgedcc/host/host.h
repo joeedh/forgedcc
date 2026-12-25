@@ -25,12 +25,15 @@ struct RenderState;
 /**
  * One document, owning in destruction order everything it needs:
  * - a Runtime with coredcc's scene types and commands, graph commands, drivers and built-in
- *   tools, and UberTopo's `ubertopo.Complex` block type with its datapath and command;
+ *   tools, UberTopo's `ubertopo.Complex` block type with its datapath and command, and its procedural
+ *   graphs with the block `ubertopo.Generated`;
  * - a Library, a LinearHistory, a CommandExecutor and a ToolManager;
  * - a Context whose root is the runtime owner `document`, of the struct `forgedcc.Document`,
- *   with the members `scene`, `complexes` (the complex blocks, by name), `commandDefaults`,
+ *   with the members `scene`, `complexes` (the complex blocks, by name), `graphs` (procedural graphs),
+ *   `generated` (the blocks that show what such a graph makes), `commandDefaults`,
  *   `toolSettings`, `evaluated` and `driverGraphs`;
  * - unless made empty, a scene named "Scene", the Context's (C2), made outside the history;
+ * - Generators, which run those graphs before forgedcc evaluates the scene (host/generated.h);
  * - with the GPU, its render state: the extractor's ids and meshes, and the renderer's cache.
  */
 class Host {
