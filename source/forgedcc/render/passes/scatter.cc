@@ -16,6 +16,7 @@
 #include "forgedcc/render/renderer.h"
 
 #include <cmath>
+#include <optional>
 
 namespace forgedcc::render {
 
@@ -43,21 +44,39 @@ double radiusOver(double share)
   return 0.5 * (lo + hi);
 }
 
-bool scatters(const RenderWorld &world, const RenderObject &o)
-{
-  return o.material.shader >= 0 ? world.shaders[o.material.shader].scatters : o.material.subsurface > 0.0f;
-}
+/* An object's mesh, looked up only when the object has several materials: the index is made for the first such one. */
+class PartedMeshes {
+public:
+  explicit PartedMeshes(const RenderWorld &world) : world_(world) {}
+  const RenderMesh *of(const RenderObject &o)
+  {
+    if (o.partMaterials < 0) {
+      return nullptr;
+    }
+    if (!index_) {
+      index_.emplace(world_);
+    }
+    return index_->find(o.mesh);
+  }
+
+private:
+  const RenderWorld &world_;
+  std::optional<MeshIndex> index_;
+};
 
 } // namespace
 
 bool Renderer::worldScatters(const RenderWorld &world)
 {
-  for (const RenderObject &o : world.objects) {
-    if (o.visible && scatters(world, o)) {
-      return true;
+  PartedMeshes meshes(world);
+  bool any = false;
+  for (int i = 0; i < int(world.objects.size()) && !any; i++) {
+    const RenderObject &o = world.objects[i];
+    if (o.visible) {
+      forEachMaterial(world, o, meshes.of(o), [&](const RenderMaterial &m, int) { any = any || world.scatters(m); });
     }
   }
-  return false;
+  return any;
 }
 
 void Renderer::storeScatter(GpuView *g, const ViewMatrices &v, uint32_t height, bool on, bool colorAfter,
@@ -240,17 +259,27 @@ string Renderer::scatterTooSmall(const RenderWorld &world, const ViewMatrices &v
   const double over = 2.0 / (v.projection.at(1, 1) * double(height));
   const double3 forward(-v.view.at(2, 0), -v.view.at(2, 1), -v.view.at(2, 2));
   int small = 0;
+  PartedMeshes meshes(world);
   for (const RenderObject &o : world.objects) {
-    if (!o.visible || !scatters(world, o) || o.material.shader >= 0) {
+    /* The narrowest of its fixed materials that scatter, each by its widest d; negative for none. */
+    double narrowest = -1.0;
+    if (o.visible) {
+      forEachMaterial(world, o, meshes.of(o), [&](const RenderMaterial &m, int) {
+        if (m.shader < 0 && world.scatters(m)) {
+          const float3 &d = m.scatterDistance;
+          const double widest = std::fmax(d[0], std::fmax(d[1], d[2]));
+          narrowest = narrowest < 0.0 ? widest : std::fmin(narrowest, widest);
+        }
+      });
+    }
+    if (narrowest < 0.0) {
       continue;
     }
     const double3 centre(o.world.at(0, 3) - v.origin[0], o.world.at(1, 3) - v.origin[1],
                          o.world.at(2, 3) - v.origin[2]);
     const double depth = centre.dot(forward);
     const double pixel = over * (std::fabs(v.projection.at(3, 2)) * depth + v.projection.at(3, 3));
-    const float3 &d = o.material.scatterDistance;
-    const double widest = std::fmax(d[0], std::fmax(d[1], d[2]));
-    small += pixel > 0.0 && widest < 0.5 * pixel ? 1 : 0;
+    small += pixel > 0.0 && narrowest < 0.5 * pixel ? 1 : 0;
   }
   if (small == 0) {
     return string();

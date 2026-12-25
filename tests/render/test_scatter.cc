@@ -16,7 +16,13 @@
  *   pixels are no brighter than unscattered, and their alpha is the same.
  * - scatter_data: depth, normals and ids are the same bytes with scattering on.
  * - scatter_again: drawn again unchanged, a frame encodes no bundle and uploads nothing; counts.scatterObjects.
- * - scatter_small: distances under half a pixel give the warning. */
+ * - scatter_small: distances under half a pixel give the warning.
+ * - scatter_parts: one object in three materials, of which only the smallest part scatters: its light is blurred within
+ *   the part, within 3% of the reference, and the other parts' bytes are the unscattered ones; the warning counts the
+ *   object once.
+ * - scatter_parts_failed: the first part's program fails, so it is drawn with the fixed material and doesn't scatter,
+ *   and the part after it does; with a program that works the picture is the one that fixed materials give. (A frame
+ *   waits for its programs, so none is drawn while one is still being compiled.) */
 #include "test_scatter.h"
 
 #include "forgedcc/render/testing/meshes.h"
@@ -24,6 +30,7 @@
 #include "harness.h"
 #include "scene.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -482,6 +489,179 @@ void testSmall(Renderer &r)
   check(fine.problems.size() == 0, "no warning at 4.8 pixels", __LINE__);
 }
 
+/* Three strips of one plane, a part each: x from -10 to -1, to 1 and to 10, so the middle one is columns 32 to 95. */
+RenderWorld stripsWorld(const RenderMaterial (&materials)[3])
+{
+  RenderWorld w = flatWorld(Look{0.0f, float3(0.15f, 0.15f, 0.15f), float3(0.8f, 0.8f, 0.8f), true});
+  RenderMesh strips;
+  strips.id = 3;
+  strips.version = 1;
+  const float ends[4] = {-10.0f, -1.0f, 1.0f, 10.0f};
+  for (int i = 0; i < 3; i++) {
+    const uint32_t base = strips.vertexCount();
+    for (const float3 &at : {float3(ends[i], -10.0f, 0.0f), float3(ends[i + 1], -10.0f, 0.0f),
+                             float3(ends[i + 1], 10.0f, 0.0f), float3(ends[i], 10.0f, 0.0f)})
+    {
+      for (int c = 0; c < 3; c++) {
+        strips.positions.append(at[c]);
+      }
+      for (float v : {0.0f, 0.0f, 1.0f}) {
+        strips.normals.append(v);
+      }
+    }
+    strips.parts.append({uint32_t(strips.indices.size()), 6});
+    for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u}) {
+      strips.indices.append(base + k);
+    }
+  }
+  strips.computeBounds();
+  w.meshes.append(strips);
+  w.objects[0].mesh = 3;
+  w.objects[0].material = materials[2];
+  w.objects[0].partMaterials = 0;
+  for (const RenderMaterial &m : materials) {
+    w.partMaterials.append(m);
+  }
+  return w;
+}
+
+RenderMaterial stripMaterial(float subsurface, float gray)
+{
+  RenderMaterial m;
+  m.baseColor = float3(gray, gray, gray);
+  m.roughness = 1.0f;
+  m.subsurface = subsurface;
+  m.scatterDistance = float3(0.15f, 0.15f, 0.15f);
+  return m;
+}
+
+/* The columns' means where only columns @p first to @p last scatter: taps on others are left out, and the rest count
+ * for more. */
+double expectedWithin(const std::vector<double> &off, const std::vector<double> &specular, const std::vector<double> &k,
+                      int x, int first, int last)
+{
+  const int half = int(k.size() / 2);
+  double sum = 0.0, weight = 0.0;
+  for (int at = std::max(first, x - half); at <= std::min(last, x + half); at++) {
+    const double here = k[size_t(at - x + half)];
+    sum += here * (off[size_t(at)] - specular[size_t(at)]);
+    weight += here;
+  }
+  return specular[size_t(x)] + sum / weight;
+}
+
+/* Whether column @p x of the two is the same bytes. */
+bool sameColumn(const FrameOutputs &a, const FrameOutputs &b, uint32_t x)
+{
+  for (uint32_t y = 0; y < kSize; y++) {
+    for (int c = 0; c < 3; c++) {
+      if (hdrAt(a, x, y, c) != hdrAt(b, x, y, c)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/* How far columns 36 to 91 of @p on are from the reference for the middle strip alone, of the lit side's level. */
+double middleStripOff(Renderer &r, const FrameOutputs &off, const FrameOutputs &on)
+{
+  FrameOutputs dark;
+  if (!draw(r, stripsWorld({stripMaterial(0, 0), stripMaterial(0, 0), stripMaterial(0, 0)}), settingsFor(false), &dark)) {
+    return INFINITY;
+  }
+  const std::vector<double> o = columns(off, 0), s = columns(dark, 0), g = columns(on, 0);
+  const std::vector<double> k = kernel(0.15 / (kHeight / kSize), 100);
+  double worst = 0.0;
+  for (int x = 32; x < 96; x++) {
+    worst = std::fmax(worst, std::fabs(g[size_t(x)] - expectedWithin(o, s, k, x, 32, 95)) / o[90]);
+  }
+  printf("strips: worst %.4f of the lit side; column 56: off %.4f, on %.4f\n", worst, o[56], g[56]);
+  check(g[56] > o[56] + 0.02 * o[90], "light reaches into the shade", __LINE__);
+  return worst;
+}
+
+void testParts(Renderer &r)
+{
+  const RenderWorld w = stripsWorld({stripMaterial(0, 0.8f), stripMaterial(1, 0.8f), stripMaterial(0, 0.8f)});
+  FrameOutputs off, on;
+  if (!checkOk(w.validate(), "the world") || !draw(r, w, settingsFor(false), &off) ||
+      !draw(r, w, settingsFor(true), &on)) {
+    return;
+  }
+  check(on.counts.scatterObjects == 1 && on.counts.objectsDrawn == 2, "one object scatters", __LINE__);
+  check(middleStripOff(r, off, on) <= 0.03, "the part's light is blurred within it", __LINE__);
+  int changed = 0;
+  for (uint32_t x = 0; x < kSize; x++) {
+    changed += (x < 32 || x > 95) && !sameColumn(off, on, x);
+  }
+  check(changed == 0, "the other parts are the same bytes", __LINE__);
+  /* Two parts under half a pixel: one object in the warning. */
+  RenderWorld thin = w;
+  for (int i = 0; i < 2; i++) {
+    thin.partMaterials[i].subsurface = 1.0f;
+    thin.partMaterials[i].scatterDistance = float3(1e-4f, 1e-4f, 1e-4f);
+  }
+  if (draw(r, thin, settingsFor(true), &on)) {
+    check(on.problems.size() == 1 && strstr(on.problems[0].c_str(), "1 object scatters") != nullptr, "the warning",
+          __LINE__);
+  }
+}
+
+const char *kStripText = R"(import mesh_interface;
+Lit litAt(FragmentIn i, Shading shading)
+{
+    Surface s;
+    s.position = i.position;
+    s.normal = normalize(i.normal);
+    s.baseColor = materialValues[objects[i.slot].id.y].rgb;
+    s.metallic = 0.0;
+    s.roughness = 1.0;
+    s.emission = float3(0.0);
+    s.subsurface = 1.0;
+    s.scatterDistance = float3(0.15);
+    return litBy(s, reachingAt(i, shading), shading);
+}
+)";
+
+void testPartsFailed(Renderer &r)
+{
+  const RenderWorld fixed = stripsWorld({stripMaterial(1, 0.8f), stripMaterial(1, 0.8f), stripMaterial(0, 0.8f)});
+  RenderWorld w = fixed;
+  RenderShader network;
+  network.source = "import mesh_interface;\nLit litAt(FragmentIn i, Shading shading) { return nothing; }\n";
+  network.scatters = true;
+  for (float v : {0.8f, 0.8f, 0.8f, 0.0f}) {
+    network.values.append(v);
+  }
+  w.shaders.append(network);
+  w.partMaterials[0].shader = 0;
+  const FrameSettings s = settingsFor(true);
+  FrameOutputs off, failed, ready, reference;
+  RenderCache cache(r.device());
+  if (!draw(r, w, settingsFor(false), &off) || !checkOk(r.render(cache, w, s, &failed), "rendering")) {
+    return;
+  }
+  check(failed.counts.programsFailed == 1, "the program fails", __LINE__);
+  int changed = 0;
+  for (uint32_t x = 0; x < 32; x++) {
+    changed += !sameColumn(off, failed, x);
+  }
+  check(changed == 0, "the failed part is unscattered", __LINE__);
+  check(middleStripOff(r, off, failed) <= 0.03, "the part after it scatters", __LINE__);
+  w.shaders[0].source = kStripText;
+  if (!checkOk(r.render(cache, w, s, &ready), "rendering") || !draw(r, fixed, s, &reference)) {
+    return;
+  }
+  changed = 0;
+  for (uint32_t x = 0; x < kSize; x++) {
+    changed += !sameColumn(reference, ready, x);
+  }
+  printf("with a program that works, %d columns aren't the fixed materials'\n", changed);
+  check(ready.counts.programsFailed == 0 && ready.counts.scatterObjects == 1 && changed == 0,
+        "with a program that works, it is the fixed materials' picture", __LINE__);
+}
+
 } // namespace
 
 bool runScatterCase(const char *which, Renderer &r, bool hardware)
@@ -515,6 +695,12 @@ bool runScatterCase(const char *which, Renderer &r, bool hardware)
   }
   else if (strcmp(which, "scatter_small") == 0) {
     testSmall(r);
+  }
+  else if (strcmp(which, "scatter_parts") == 0) {
+    testParts(r);
+  }
+  else if (strcmp(which, "scatter_parts_failed") == 0) {
+    testPartsFailed(r);
   }
   else {
     return false;

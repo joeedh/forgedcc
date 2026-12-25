@@ -196,8 +196,9 @@ struct IdEntry {
 
 /** What one frame did. */
 struct FrameCounts {
-  /** Objects in the lists the main pass drew. */
+  /** Objects in the lists the main pass drew, each once, however many materials it has. */
   uint32_t objectsDrawn = 0;
+  /** Slots of the object buffer: one for each object that changed, or for each part of one with several materials. */
   uint32_t objectsWritten = 0;
   uint32_t meshesUploaded = 0;
   /** Image Texture nodes' images made into textures (image_textures.h). */
