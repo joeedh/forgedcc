@@ -80,7 +80,7 @@ A render lists them in its result. They only speak of names that some triangle h
 | `'House' has a material for 'brik', but its mesh has no such name. It has 'brick', 'glass'.` | Assign it to the right name, and take this one off |
 | `'Red', assigned to 'House', isn't drawn: every part of its mesh has a material of its own. ...` | Assign it with a `name`, or take it off |
 | `'House' has a mesh of 300 parts with materials, and at most 256 can be drawn, so it is drawn with its single material.` | Use fewer names |
-| `Object 'House' wasn't drawn: ...` | The script's `materialNames` failed, or it gave other names without a new `version` |
+| `Object 'House' wasn't drawn: ...` | The script's `materialNames` failed, or it gave other names without a new `version`. One line names all objects that share the mesh |
 
 - **A part is all triangles with one number,** and parts whose numbers follow each other and have the same name are joined. A mesh with a number for each
   name therefore has a part for each name that is used, and one more for triangles without a name.

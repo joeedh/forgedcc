@@ -110,6 +110,22 @@ Vector<string> uvWarnings(const string &object, const string &name, const string
  * extract is walking. `who` names the object, else `block` does. */
 Status unchangedBy(const Library &lib, uint64_t epoch, BlockHandle block, const string &who = string());
 
+/* The objects' names for a warning: "'a', 'b'", and only a number for those after the eighth. */
+string listed(const Library &lib, std::span<const BlockHandle> objects)
+{
+  constexpr size_t kNamed = 8;
+  string text;
+  for (size_t i = 0; i < objects.size() && i < kNamed; i++) {
+    text += string(i == 0 ? "'" : ", '") + lib.get(objects[i])->name() + "'";
+  }
+  if (objects.size() > kNamed) {
+    char more[32];
+    snprintf(more, sizeof(more), " and %zu more", objects.size() - kNamed);
+    text += more;
+  }
+  return text;
+}
+
 /* A change fails the frame. A throw from the same call is part of that failure, so it is taken and not left
  * pending, where the next frame would report it as no object's. */
 Status unchangedOrTaken(coredcc::Context &ctx, Status changed)
@@ -177,7 +193,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   const Vector<BlockHandle> &handles = scene->evaluatedObjects();
 
   litestl::util::Map<uint64_t, int> used;
-  /* By mesh, where it is in `asked`, which has room for as many as last time. */
+  /* By mesh, where it is in `asked`, which has room for as many as last time; or -1 - its place in `namesFailed`. */
   litestl::util::Map<uint64_t, int> askedPlaces;
   Vector<Asked> asked;
   askedPlaces.reserve(meshes_.size());
@@ -187,6 +203,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   /* For the meshes with names: what they mean, on each object with a slot, and once for the others of a mesh. */
   Vector<NamedMaterials> meanings;
   Vector<Naming> namings;
+  Vector<NamesFailed> namesFailed;
   MaterialWarnings nameWarnings(lib);
   world->objects.clear();
   world->shaders.clear();
@@ -241,7 +258,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     const BlockHandle object = handles[int(i)];
     const uint64_t meshId = source.computeHash();
     const int *had = askedPlaces.lookup_ptr(meshId);
-    const int place = had != nullptr ? *had : int(asked.size());
+    int place = had != nullptr ? *had : int(asked.size());
     if (had == nullptr) {
       asked.append(Asked());
       Asked &first = asked.last();
@@ -249,20 +266,23 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       Status named;
       CDCC_TRY(askNames(ctx, source, object, *version, &first, &named));
       if (!named.ok()) {
-        counts->warnings.append(string("Object '") + lib.get(object)->name() +
-                                "' wasn't drawn: its renderGeometry.materialNames failed: " + named.message() + ".");
         asked.remove_at(place);
-        unreadable_.append(object);
-        counts->objectsSkipped++;
-        continue;
-      }
-      if (first.named != nullptr) {
+        place = -1 - int(namesFailed.size());
+        namesFailed.append(NamesFailed());
+        namesFailed.last().message = named.message();
+      } else if (first.named != nullptr) {
         const MeshEntry *before = meshes_.lookup_ptr(meshId);
         first.naming = int(namings.size());
         namings.append(Naming());
         namings.last().partsKnown = before != nullptr && before->named == first.named && !before->failed;
       }
       askedPlaces.insert(meshId, place);
+    }
+    if (place < 0) {
+      namesFailed[-1 - place].objects.append(object);
+      unreadable_.append(object);
+      counts->objectsSkipped++;
+      continue;
     }
     Asked &of = asked[place];
     of.version = *version;
@@ -301,6 +321,10 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       }
     }
     drawn.append({i, RenderMaterial(), source, place, meaning, false});
+  }
+
+  for (const NamesFailed &failed : namesFailed) {
+    warnNamesFailed(lib, failed, counts);
   }
 
   MeshPlaces places;
@@ -437,22 +461,22 @@ void Extractor::warnUvSets(const MeshEntry &entry, const Asked &asked, ExtractCo
   }
 }
 
+void Extractor::warnNamesFailed(const Library &lib, const NamesFailed &failed, ExtractCounts *counts) const
+{
+  const bool one = failed.objects.size() == 1;
+  const string who = listed(lib, std::span<const BlockHandle>(failed.objects.data(), failed.objects.size()));
+  counts->warnings.append(string(one ? "Object " : "Objects ") + who +
+                          (one ? " wasn't drawn: its" : " weren't drawn: their") + " renderGeometry.materialNames failed: " +
+                          failed.message + ".");
+}
+
 void Extractor::warnUnreadable(const Library &lib, std::span<const BlockHandle> objects, const MeshEntry &entry,
                                ExtractCounts *counts) const
 {
-  constexpr size_t kNamed = 8;
-  string text;
-  for (size_t i = 0; i < objects.size() && i < kNamed; i++) {
-    text += string(i == 0 ? "'" : ", '") + lib.get(objects[i])->name() + "'";
-  }
-  if (objects.size() > kNamed) {
-    char more[32];
-    snprintf(more, sizeof(more), " and %zu more", objects.size() - kNamed);
-    text += more;
-  }
-  text += objects.size() == 1 ? " wasn't drawn, because its geometry can't be read: "
-                              : " weren't drawn, because their geometry can't be read: ";
-  counts->warnings.append(text + entry.failure + ".");
+  counts->warnings.append(listed(lib, objects) +
+                          (objects.size() == 1 ? " wasn't drawn, because its geometry can't be read: "
+                                               : " weren't drawn, because their geometry can't be read: ") +
+                          entry.failure + ".");
 }
 
 coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle data, const Asked &asked, RenderWorld *world,
