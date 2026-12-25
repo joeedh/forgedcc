@@ -108,6 +108,9 @@ void testSky()
   RenderSettings studio = plain(1), old = plain(1);
   CHECK(studio.usePreset("studio").ok() && studio.environmentShadows);
   CHECK(studio.usePreset("studio").ok()); /* twice: still the preset's, so no note below */
+  /* the preset has a light of its own (scene_preset checks it); here both have the plain one */
+  studio.sunDirection = old.sunDirection;
+  studio.environmentColor = old.environmentColor;
   old.ao.on = old.sharpen.on = true;
   old.sharpen.strength = 0.3;
   const RenderResult preset = render(studio, "studio"), before = render(old, "studio before stage 7");
