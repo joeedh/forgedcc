@@ -42,13 +42,19 @@ const params: Record<string, ParamSchema> = {
   preset: {
     type: 'string',
     enum: ['inspect', 'studio'],
-    description: "inspect, the default, shows shapes, in even light with lines at the edges. studio uses the scene's lights, or a plain light if it has none.",
+    description:
+      "inspect, the default, shows shapes, in even light with lines at the edges. studio is for how it looks: it uses the scene's lights, or a plain light if it has none, and light bounces between surfaces.",
   },
   samples: {
     type: 'integer',
     minimum: 1,
     maximum: sampleLimit,
-    description: 'For studio: 64 keeps light from the sky out of closed rooms, and gives soft shadows to lights with a size. 1 by default.',
+    description: 'For studio: 64 gives soft shadows to lights with a size, and smooth edges. 1 by default.',
+  },
+  bouncedLight: {
+    type: 'boolean',
+    description:
+      'Whether light bounces between surfaces, and the sky lights only what it reaches: true by default for studio. It takes about a second for a furnished house, for each view. false for a quick look, or to compare colors.',
   },
   cut: {
     type: 'object',
@@ -93,6 +99,7 @@ function specOf(name: string, {ctx}: OpenDocument, p: Params): PictureSpec {
     size: (p.size as number | undefined) ?? 768,
     preset: (p.preset as string | undefined) ?? 'inspect',
     samples: (p.samples as number | undefined) ?? 1,
+    bouncedLight: p.bouncedLight as boolean | undefined,
     cut: cutOf(name, p.cut as Record<string, unknown> | undefined),
     hide: objectsGiven(ctx, 'hide', (p.hide as unknown[] | undefined) ?? []),
     isolate: isolate && objectsGiven(ctx, 'isolate', isolate),

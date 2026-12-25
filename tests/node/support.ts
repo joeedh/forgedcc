@@ -80,6 +80,7 @@ export interface RenderSettings extends Disposable {
   backFaces: string
   environmentIntensity: number
   ao: {on: boolean; radius: number; strength: number}
+  bouncedLight: {on: boolean; rays: number}
   cut: {on: boolean; point: Double3; normal: Double3; colorFrom: string; color: Double3; overlapColor: Double3}
   outline: {on: boolean; strength: number; width: number; smoothAngle: number}
   cavity: {on: boolean; ridge: number; valley: number; width: number}
@@ -118,6 +119,8 @@ export interface RenderResult extends Disposable {
   programsFailed: number
   scatterObjects: number
   compileMs: number
+  gatherMs: number
+  gatherRays: number
   networksKept: number
   networksRefilled: number
   networksCompiled: number

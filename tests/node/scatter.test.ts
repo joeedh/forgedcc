@@ -107,10 +107,10 @@ test('render: a block of wax scatters light into a shadow', {skip: gpu}, (t) => 
   assert.equal(warnings.length, 1, JSON.stringify(warnings))
   assert.match(warnings[0], /half a pixel.*Subsurface Scale/)
 
-  /* The preset turns it on. */
+  /* The preset turns it on, and bounced light. */
   using studio = settings(64, 64)
   ok(studio.usePreset('studio'))
-  assert.equal(studio.scatter.on, true)
+  assert.deepEqual([studio.scatter.on, studio.bouncedLight.on, studio.bouncedLight.rays], [true, true, 32])
 
   const keep = process.env.FORGEDCC_RENDER_OUT
   if (keep) {
