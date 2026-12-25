@@ -43,10 +43,6 @@ struct GatherSettings {
   double cellPixels = 32.0;
   /** The height of the rays that look for walls inside a cell, as a share of the cell. */
   double wallHeight = 1.0 / 16.0;
-  /** Hits that a surface covers within this share of the cell share light only with others like them. 0 for none. */
-  double coveredBelow = 0.0;
-  /** Whether two points must see each other for the blur to join them. */
-  bool blurSees = false;
 };
 
 /** Seconds. */
@@ -83,6 +79,8 @@ struct GatherPoint {
   int triangle = -1;
 };
 
+constexpr uint8_t kLinkRight = 1, kLinkDown = 2;
+
 struct Gathered {
   /** Empty, unless there is no light to give although nothing is wrong: then it says why, for the user. */
   litestl::util::string warning;
@@ -94,7 +92,10 @@ struct Gathered {
   /** For each point the irradiance and, last, the share that arrives of the light that the environment would give with
    * nothing in the way. 0 where the camera sees nothing. */
   litestl::util::Vector<litestl::math::Vec<float, 4>> light;
-  /** The same before the blur. */
+  /** For each point, whether light may be shared with the next one in its row (kLinkRight) and in its column
+   * (kLinkDown): both lie on one smooth surface, and nothing, such as a thin wall, is between them. */
+  litestl::util::Vector<uint8_t> links;
+  /** The light before the blur. */
   litestl::util::Vector<litestl::math::Vec<float, 4>> raw;
   GatherTimes times;
   GatherCounts counts;

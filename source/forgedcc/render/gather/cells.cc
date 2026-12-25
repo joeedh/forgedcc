@@ -148,55 +148,32 @@ void HitGroups::divide(GatherCounts *counts)
 void HitGroups::divide(const Run &cell, Vector<Run> *groups, int64_t *sent)
 {
   Placed *placed = order_.data() + cell.first;
-  const double size = std::ldexp(1.0, levelOf(placed[0].cell));
-  const double height = size * s_.wallHeight, reach = size * s_.coveredBelow;
+  const double height = std::ldexp(s_.wallHeight, levelOf(placed[0].cell));
   Vector<double3> places;
   places.resize(size_t(cell.count));
   Bounds3d box;
   for (int i = 0; i < cell.count; i++) {
     const Hit &hit = hits_[placed[i].hit];
-    const double3 p = wide(hit.position), n = normalAt(scene_, hit);
-    places[i] = p + n * height;
+    places[i] = wide(hit.position) + normalAt(scene_, hit) * height;
     box.add(places[i]);
-    if (reach > 0.0) {
-      box.add(p + n * (height / 16.0));
-      box.add(p + n * reach);
-    }
   }
   if (cell.count == 1 || scene_.empty(box)) {
     groups->append(cell);
     return;
   }
-  struct First {
-    double3 place;
-    bool covered;
-  };
-  Vector<First> firsts;
+  Vector<double3> firsts;
   Vector<int> groupOf;
   groupOf.resize(size_t(cell.count));
   for (int i = 0; i < cell.count; i++) {
-    double3 p = places[i];
-    bool covered = false;
-    if (reach > 0.0) {
-      const Hit &hit = hits_[placed[i].hit];
-      const double3 n = normalAt(scene_, hit), from = wide(hit.position) + n * scene_.offset();
-      ++*sent;
-      const SurfaceHit above = scene_.closest(from, n, reach);
-      covered = above.triangle >= 0;
-      p = covered ? from + n * (std::fmin)(height, 0.5 * above.t) : p;
-    }
     int g = 0;
     for (; g < int(firsts.size()); g++) {
-      if (firsts[g].covered != covered) {
-        continue;
-      }
       ++*sent;
-      if (!scene_.blocked(p, firsts[g].place - p)) {
+      if (!scene_.blocked(places[i], firsts[g] - places[i])) {
         break;
       }
     }
     if (g == int(firsts.size())) {
-      firsts.append({p, covered});
+      firsts.append(places[i]);
       groups->append({0, 0});
     }
     groupOf[i] = g;

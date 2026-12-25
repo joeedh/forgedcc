@@ -49,6 +49,8 @@ struct Errors {
 /** Gathered light at some of the points, against path tracing. Errors are shares of all light at the point. */
 struct Judged {
   double median = 0.0, most = 0.0;
+  /** Errors as shares of the mean light of all the places, so that dark ones count little: 95% below, and the worst. */
+  double ofMeanMost = 0.0, ofMeanWorst = 0.0;
   /** All the gathered light over all of the reference's. */
   double whole = 0.0;
   /** About how much of an error is the reference's own: from its two halves. */

@@ -41,6 +41,15 @@ inline void evenPoint(int i, double shiftX, double shiftY, double *x, double *y)
   *y = b - std::floor(b);
 }
 
+/** Point @p i of the same kind of sequence in three dimensions, in [0, 1)³. */
+inline void evenPoint3(int i, double *x, double *y, double *z)
+{
+  const double a = (i + 0.5) * 0.8191725133961645, b = (i + 0.5) * 0.6710436067037893, c = (i + 0.5) * 0.5497004779019703;
+  *x = a - std::floor(a);
+  *y = b - std::floor(b);
+  *z = c - std::floor(c);
+}
+
 /** Two unit vectors at right angles to unit @p n and to each other (Duff and others, 2017: no axis is special). */
 inline void across(const double3 &n, double3 *s, double3 *t)
 {

@@ -103,7 +103,9 @@ Reference::Reference(const Scene &scene, const Gathered &g, int every, int paths
     light_.append((halves[0][k] + halves[1][k]) * 0.5);
     direct_.append(meanOf(directAt(scene, g.points[places_[k]])));
     /* Half the difference of two halves is what the mean of both is off by, about. */
-    noise_.add(0.5 * std::fabs(meanOf(halves[0][k] - halves[1][k])) / (meanOf(light_[k]) + direct_[k]));
+    if (meanOf(light_[k]) + direct_[k] > 0.0) {
+      noise_.add(0.5 * std::fabs(meanOf(halves[0][k] - halves[1][k])) / (meanOf(light_[k]) + direct_[k]));
+    }
   }
   noise_.sort();
 }
@@ -116,16 +118,23 @@ double lightAt(const Gathered &g, int point)
 
 Judged Reference::judge(const Gathered &g) const
 {
-  Errors errors;
-  double got = 0.0, right = 0.0;
+  Errors errors, ofMean;
+  double got = 0.0, right = 0.0, mean = 0.0;
+  for (int k = 0; k < int(places_.size()); k++) {
+    mean += (meanOf(light_[k]) + direct_[k]) / double(places_.size());
+  }
   for (int k = 0; k < int(places_.size()); k++) {
     const double here = lightAt(g, places_[k]), there = meanOf(light_[k]);
     got += here;
     right += there;
-    errors.add(std::fabs(here - there) / (there + direct_[k]));
+    ofMean.add(std::fabs(here - there) / mean);
+    if (there + direct_[k] > 0.0) {
+      errors.add(std::fabs(here - there) / (there + direct_[k]));
+    }
   }
   errors.sort();
-  return {errors.at(0.5), errors.at(0.95), got / right, noise_.at(0.5), noise_.at(0.95), int(places_.size())};
+  ofMean.sort();
+  return {errors.at(0.5), errors.at(0.95), ofMean.at(0.95), ofMean.at(1.0), got / right, noise_.at(0.5), noise_.at(0.95), int(places_.size())};
 }
 
 } // namespace forgedcc::render::gather

@@ -113,7 +113,7 @@ Status check(const GatherSettings &s, uint32_t width, uint32_t height)
     return refused("gathered light: from 1 to 12 threads");
   }
   if (s.step < 1 || s.aimed < 0 || s.pathsPerCell < 1 || s.blur < 0 || s.maxBounces < 1 || !(s.cellPixels > 0.0) ||
-      !(s.wallHeight > 0.0) || !(s.coveredBelow >= 0.0)) {
+      !(s.wallHeight > 0.0)) {
     return refused("gathered light: a setting out of its range");
   }
   if (width == 0 || height == 0) {

@@ -51,11 +51,14 @@ void findPoints(const Scene &scene, const GatherSettings &settings, uint32_t wid
 
 namespace {
 
-/* One point's rays. */
+/* One point's rays.
+ *
+ * The points that the blur joins, 5 x 5 with its default, take turns in one even sequence of directions, so that
+ * together they look evenly all round. Each has a `turn`, and any 5 x 5 points have all of the turns. */
 class FirstRays {
 public:
-  FirstRays(const Scene &scene, const GatherSettings &settings, int index, const GatherPoint &point, Hit *hits)
-      : scene_(scene), random_(uint64_t(index)), n_(wide(point.normal)), flat_(wide(point.flat)),
+  FirstRays(const Scene &scene, const GatherSettings &settings, int turn, const GatherPoint &point, Hit *hits)
+      : scene_(scene), turn_(turn), n_(wide(point.normal)), flat_(wide(point.flat)),
         p_(point.position + flat_ * scene.offset()), rays_(settings.rays), hits_(hits),
         atGlow_(scene.glowing.size() > 0 ? settings.aimed : 0),
         picture_(settings.aimed > 0 ? scene.aimedPicture() : nullptr), atPicture_(picture_ != nullptr ? settings.aimed : 0)
@@ -64,10 +67,9 @@ public:
 
   float4 cast(int64_t *sent)
   {
-    const double shiftX = random_.next(), shiftY = random_.next();
     for (int k = 0; k < rays_; k++) {
       double x, y;
-      evenPoint(k, shiftX, shiftY, &x, &y);
+      evenPoint(turn_ * rays_ + k, 0.0, 0.0, &x, &y);
       double3 dir = aroundNormal(n_, x, y);
       /* A smoothed normal's hemisphere reaches below the triangle: such a ray is turned back up. */
       const double below = dir.dot(flat_);
@@ -79,7 +81,8 @@ public:
     *sent += rays_;
     for (int k = 0; k < atGlow_; k++) {
       GlowAim aim;
-      const double pick = (k + random_.next()) / atGlow_, x = random_.next(), y = random_.next();
+      double pick, x, y;
+      evenPoint3(turn_ * atGlow_ + k, &pick, &x, &y);
       if (!aimAtGlow(scene_, p_, n_, pick, x, y, &aim) || aim.to.dot(flat_) <= 0.0) {
         continue;
       }
@@ -89,7 +92,8 @@ public:
       }
     }
     for (int k = 0; k < atPicture_; k++) {
-      const double y = (k + random_.next()) / atPicture_, x = random_.next();
+      double x, y;
+      evenPoint(turn_ * atPicture_ + k, 0.0, 0.0, &x, &y);
       const double3 toward = picture_->pick(x, y);
       const double here = toward.dot(n_);
       if (here <= 0.0 || toward.dot(flat_) <= 0.0) {
@@ -149,7 +153,7 @@ private:
   }
 
   const Scene &scene_;
-  Random random_;
+  const int turn_;
   const double3 n_, flat_, p_;
   const int rays_;
   Hit *hits_;
@@ -166,6 +170,7 @@ private:
 void castFirst(const Scene &scene, const GatherSettings &settings, Gathered *out, litestl::util::Vector<Hit> *hits)
 {
   const int count = int(out->points.size()), rays = settings.rays;
+  const int across = int(out->width), turns = 2 * settings.blur + 1;
   hits->resize(size_t(count) * size_t(rays));
   out->raw.resize(size_t(count));
   std::atomic<int64_t> all{0};
@@ -178,7 +183,8 @@ void castFirst(const Scene &scene, const GatherSettings &settings, Gathered *out
         out->raw[i] = float4(0.0f);
         continue;
       }
-      out->raw[i] = FirstRays(scene, settings, i, out->points[i], mine).cast(&sent);
+      const int turn = i % across % turns + i / across % turns * turns;
+      out->raw[i] = FirstRays(scene, settings, turn, out->points[i], mine).cast(&sent);
     }
     all += sent;
   });

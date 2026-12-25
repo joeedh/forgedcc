@@ -1,19 +1,13 @@
 #include "worlds.h"
 
-#include "forgedcc/render/gather/sampling.h"
+#include "maker.h"
 
 #include "forgedcc/render/testing/meshes.h"
 #include "forgedcc/render/view.h"
 
-#include <cstdio>
-#include <cstdlib>
-
 namespace forgedcc::render::gather {
 
 namespace {
-
-const float3 kWall(0.75f, 0.74f, 0.70f), kCeiling(0.82f, 0.82f, 0.82f), kFloor(0.45f, 0.31f, 0.20f),
-    kWood(0.50f, 0.33f, 0.18f), kGround(0.25f, 0.30f, 0.17f);
 
 /** A tube around z from 0 to 1, its radius @p bottom to @p top, closed, with smooth sides in @p rings rows. */
 RenderMesh makeTube(uint64_t id, float bottom, float top, int sides, int rings)
@@ -68,119 +62,6 @@ RenderMesh makeTube(uint64_t id, float bottom, float top, int sides, int rings)
   m.computeBounds();
   return m;
 }
-
-struct Maker {
-  RenderWorld world;
-  Random random{7};
-  uint64_t box = 0;
-
-  Maker()
-  {
-    world.lights.sun.intensity = 0.0f;
-    world.lights.environment.color = float3(0.0f, 0.0f, 0.0f);
-    box = add(testing::makeBox(1, float3(0.5f, 0.5f, 0.5f)));
-  }
-
-  uint64_t add(RenderMesh mesh)
-  {
-    mesh.id = world.meshes.size() + 1;
-    world.meshes.append(mesh);
-    return mesh.id;
-  }
-  RenderObject &put(uint64_t mesh, const Mat4d &place, const float3 &color)
-  {
-    RenderObject o;
-    o.id = uint32_t(world.objects.size()) + 1;
-    o.mesh = mesh;
-    o.world = place;
-    o.material.baseColor = color;
-    world.objects.append(o);
-    return world.objects.last();
-  }
-  RenderObject &slab(const double3 &from, const double3 &to, const float3 &color, const Mat4d &place = Mat4d())
-  {
-    return put(box, place * Mat4d::translation((from + to) * 0.5) * Mat4d::scaling(to - from), color);
-  }
-  double between(double a, double b)
-  {
-    return a + (b - a) * random.next();
-  }
-  float3 anyColor()
-  {
-    return float3(float(between(0.1, 0.8)), float(between(0.1, 0.8)), float(between(0.1, 0.8)));
-  }
-
-  /**
-   * A wall from @p from to @p to along x (`axis` 0) or y, with an opening from @p a to @p b along it and from @p low to
-   * @p high, unless a = b. Its parts reach 1 cm into each other and into floor and ceiling, so no ray slips between.
-   */
-  void wall(int axis, const double3 &from, const double3 &to, double a, double b, double low, double high)
-  {
-    const auto part = [&](double start, double end, double bottom, double top) {
-      double3 p = from, q = to;
-      p[axis] = start;
-      q[axis] = end;
-      p[2] = bottom;
-      q[2] = top;
-      slab(p, q, kWall);
-    };
-    const double in = 0.01, bottom = from[2] - in, top = to[2] + in;
-    if (a >= b) {
-      part(from[axis], to[axis], bottom, top);
-      return;
-    }
-    part(from[axis], a, bottom, top);
-    part(b, to[axis], bottom, top);
-    part(a - in, b + in, high, top);
-    if (low > from[2]) {
-      part(a - in, b + in, bottom, low);
-    }
-  }
-
-  void lamp(const double3 &place, float intensity)
-  {
-    PointLight l;
-    l.position = place;
-    l.color = float3(1.0f, 0.85f, 0.65f);
-    l.intensity = intensity;
-    l.shadowed = true;
-    world.lights.points.append(l);
-  }
-  void sky()
-  {
-    world.lights.environment.color = float3(0.8f, 0.95f, 1.2f);
-  }
-  void sun(const float3 &direction)
-  {
-    world.lights.sun.direction = direction;
-    world.lights.sun.color = float3(1.0f, 0.95f, 0.85f);
-    world.lights.sun.intensity = 12.0f;
-  }
-  /** 2 cm thick. */
-  void glowingPanel(const double3 &middle, double size, float radiance)
-  {
-    slab(middle - double3(size / 2, size / 2, 0.01), middle + double3(size / 2, size / 2, 0.01), float3(0.8f, 0.8f, 0.8f))
-        .material.emission = float3(radiance, radiance, radiance);
-  }
-  void look(const double3 &eye, const double3 &at, double fov)
-  {
-    world.camera.projection = Projection::Perspective;
-    world.camera.world = lookAt(eye, at, double3(0.0, 0.0, 1.0));
-    world.camera.fovY = fov;
-    world.camera.nearClip = 0.05;
-    world.camera.farClip = 200.0;
-  }
-
-  RenderWorld done()
-  {
-    const coredcc::Status s = world.validate();
-    if (!s.ok()) {
-      fprintf(stderr, "a world of the program's own isn't valid\n");
-      exit(1);
-    }
-    return std::move(world);
-  }
-};
 
 /** The furniture of one room, whose floor's low corner is at @p corner; 5 x 4 m. */
 struct Furniture {
@@ -332,15 +213,14 @@ RenderWorld emptyRoom(RoomLight light, double panel, double gap)
   Maker m;
   constexpr double kX = 6.0, kY = 5.0, kZ = 3.0, kThick = 0.2;
   const bool window = light == RoomLight::Sky || light == RoomLight::SkyAndSun;
-  const float3 grey(0.7f, 0.7f, 0.7f);
-  m.slab({-kThick, -kThick, -0.2}, {kX + kThick, kY + kThick, 0.0}, grey);
-  m.slab({-kThick, -kThick, kZ}, {kX + kThick, kY + kThick, kZ + 0.2}, grey);
+  m.slab({-kThick, -kThick, -0.2}, {kX + kThick, kY + kThick, 0.0}, kGrey);
+  m.slab({-kThick, -kThick, kZ}, {kX + kThick, kY + kThick, kZ + 0.2}, kGrey);
   m.wall(0, {-kThick, -kThick, 0.0}, {kX + kThick, 0.0, kZ}, window ? 2.0 : 0.0, window ? 4.0 : 0.0, 0.9, 2.3);
   m.wall(0, {-kThick, kY, 0.0}, {kX + kThick, kY + kThick, kZ}, 0.0, 0.0, 0.0, 0.0);
   m.wall(1, {-kThick, -kThick, 0.0}, {0.0, kY + kThick, kZ}, 0.0, 0.0, 0.0, 0.0);
   m.wall(1, {kX, -kThick, 0.0}, {kX + kThick, kY + kThick, kZ}, 0.0, 0.0, 0.0, 0.0);
   for (RenderObject &o : m.world.objects) {
-    o.material.baseColor = grey;
+    o.material.baseColor = kGrey;
   }
   if (window) {
     m.slab({-30.0, -30.0, -0.5}, {36.0, 35.0, -0.1}, float3(0.3f, 0.3f, 0.3f));
@@ -357,6 +237,23 @@ RenderWorld emptyRoom(RoomLight light, double panel, double gap)
   }
   m.look({0.4, 0.5, 1.7}, {4.6, 4.0, 1.2}, 1.05);
   return m.done();
+}
+
+RenderWorld manyLamps()
+{
+  RenderWorld w = emptyRoom(RoomLight::Lamp);
+  PointLight l = w.lights.points[0];
+  w.lights.points.clear();
+  l.intensity = 0.5f;
+  for (int i = 0; i < 6; i++) {
+    l.position = double3(1.0 + (i % 3) * 2.0, i < 3 ? 1.3 : 3.7, 2.7);
+    w.lights.points.append(l);
+  }
+  for (int i = 0; i < 2; i++) {
+    l.position = i == 0 ? double3(5.7, 4.6, 0.4) : double3(0.4, 4.6, 1.5);
+    w.lights.points.append(l);
+  }
+  return w;
 }
 
 RenderWorld furnishedHouse(uint32_t triangles, HouseLight light)
@@ -385,6 +282,43 @@ RenderWorld thousandBoxes()
   boxes.add({0.0, 0.0, 0.0});
   boxes.add({39.8, 24.8, 0.8});
   frameAll(&m.world.camera, boxes, 512, 512, double3(kFrameFrom[0], kFrameFrom[1], kFrameFrom[2]));
+  return m.done();
+}
+
+RenderWorld roomsFromAbove(double thick, double gap)
+{
+  Maker m;
+  constexpr double kX = 4.0, kY = 4.0, kZ = 2.7, kOut = 0.2;
+  /* Longer on the left, so that no wall stands where cells meet, which are counted from the scene's centre. */
+  m.slab({-kX - kOut - 0.7, -kOut - 0.3, -0.2}, {kX + kOut, kY + kOut, 0.0}, kGrey);
+  m.wall(0, {-kX - kOut, -kOut, 0.0}, {kX + kOut, 0.0, kZ}, 0.0, 0.0, 0.0, 0.0);
+  m.wall(0, {-kX - kOut, kY, 0.0}, {kX + kOut, kY + kOut, kZ}, 0.0, 0.0, 0.0, 0.0);
+  m.wall(1, {-kX - kOut, -kOut, 0.0}, {-kX, kY + kOut, kZ}, 0.0, 0.0, 0.0, 0.0);
+  m.wall(1, {kX, -kOut, 0.0}, {kX + kOut, kY + kOut, kZ}, 0.0, 0.0, 0.0, 0.0);
+  m.slab({-thick / 2, -0.01, gap > 0.0 ? gap : -0.01}, {thick / 2, kY + 0.01, kZ + 0.01}, kWall);
+  m.sheet({-kX - 0.1, -0.1, kZ}, {kX + 0.1, kY + 0.1, kZ}, false, kCeiling);
+  m.lamp({-1.2, 1.7, 2.0}, 3.0f);
+  m.lookDown({0.0, 2.0, 11.0}, 9.0);
+  return m.done();
+}
+
+RenderWorld darkRoomOutdoors(double thick, double gap)
+{
+  Maker m;
+  constexpr double kX = 4.0, kY = 3.5, kZ = 2.7;
+  const double bottom = gap > 0.0 ? gap : -0.01;
+  m.slab({-15.7, -15.4, -0.5}, {19.0, 18.5, 0.0}, kGrey); /* off the middle, as above */
+  const auto side = [&](double x0, double y0, double x1, double y1) {
+    m.slab({x0, y0, bottom}, {x1, y1, kZ + 0.01}, kWall);
+  };
+  side(-thick, -thick, kX + thick, 0.0);
+  side(-thick, kY, kX + thick, kY + thick);
+  side(-thick, -thick / 2, 0.0, kY + thick / 2);
+  side(kX, -thick / 2, kX + thick, kY + thick / 2);
+  m.sheet({-thick / 2, -thick / 2, kZ}, {kX + thick / 2, kY + thick / 2, kZ}, false, kCeiling);
+  m.sky();
+  m.sun(float3(0.45f, 0.5f, -0.7f));
+  m.lookDown({2.0, 1.75, 11.0}, 9.0);
   return m.done();
 }
 
