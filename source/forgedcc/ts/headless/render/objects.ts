@@ -4,6 +4,7 @@
  */
 import * as cdcc from 'coredcc-script'
 import {Ref, type Context} from 'coredcc-script'
+import {updateGenerated} from 'forgedcc-script'
 
 import {ParamsError, Refusal} from '../errors.ts'
 import {fromJson} from '../values.ts'
@@ -21,6 +22,7 @@ export function activeScene(ctx: Context): string {
 
 /** The blocks of the objects that a client listed, as {"ref"} or {"path"}. Refuses what the active scene doesn't have. */
 export function objectsGiven(ctx: Context, name: string, given: readonly unknown[]): Set<string> {
+  updateGenerated(ctx)
   cdcc.evaluateScene(ctx)
   const inScene = new Set(cdcc.sceneObjects(ctx).map((r) => r && blockOf(r.text)))
   return new Set(
