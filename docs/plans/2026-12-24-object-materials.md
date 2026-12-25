@@ -1,6 +1,6 @@
 # Several materials in one object
 
-Status: draft 2, 2026-12-24, pressure-tested (section 12). Nothing is built before the owner approves it.
+Status: draft 2, pressure-tested (section 12). The owner approved it on 2026-12-24, with the three recommendations of section 11.
 Written by `forge-planner`. coredcc's half is built: [mesh-materials.md](https://github.com/joeedh/coredcc/blob/master/docs/mesh-materials.md).
 
 ## 1. What this is for
