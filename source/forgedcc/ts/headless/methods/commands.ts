@@ -7,6 +7,12 @@ import type {Style} from '../style.ts'
 import {fromJson, toJson, type Json, type ValueDef} from '../values.ts'
 import {documentMethod} from './method.ts'
 
+/** What a language model gets wrong, and where it can read more. The headless mode has no guide to call. */
+const howToWrite = {
+  headless: '',
+  mcp: ' A vector is [x, y, z], an object {"ref": "..."} or {"path": "scene.objects[0]"}, and an enum its key. The topic "values" of guide has the rest.',
+}
+
 export const commandMethods = (style: Style) => [
   documentMethod(style, {
     name: style.name('catalog'),
@@ -39,7 +45,7 @@ export const commandMethods = (style: Style) => [
       'Runs a command as one undo step and returns its outputs. Inputs that are not given have their defaults, never the values of an earlier run.',
     params: {
       id: {type: 'string', description: "The command's id, such as ubertopo.complex.box."},
-      inputs: {type: 'object', description: `The inputs by name. ${style.name('catalog')} says which a command takes.`},
+      inputs: {type: 'object', description: `The inputs by name. ${style.name('catalog')} says which a command takes.${howToWrite[style.frontEnd]}`},
     },
     required: ['id'],
     changes: true,

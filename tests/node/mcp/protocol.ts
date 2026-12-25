@@ -18,7 +18,7 @@ test('--prepare bundles, says so on stderr and ends; the next start has nothing 
   assert.match(first.stderr, /bundling.*\n.*ready to start/)
   const [bundle, ...others] = readdirSync(folder)
   assert.deepEqual(others, [])
-  assert.deepEqual(readdirSync(join(folder, bundle)).sort(), ['front.mjs', 'mcp.mjs', 'worker.mjs'])
+  assert.deepEqual(readdirSync(join(folder, bundle)).sort(), ['front.mjs', 'mcp.mjs', 'script-api.json', 'worker.mjs'])
   assert.doesNotMatch(prepare().stderr, /bundling/)
   assert.deepEqual(readdirSync(folder), [bundle])
 })
@@ -94,7 +94,7 @@ for (const [version, mode] of [...eras, ['2026-07-28', 'auto']] as const) {
     assert.equal(t.client.getNegotiatedProtocolVersion(), version)
     assert.equal(t.client.getServerVersion()?.name, 'forgedcc')
     assert.match(t.client.getInstructions()!, /catalog/)
-    assert.equal((await t.client.listTools()).tools.length, 15)
+    assert.equal((await t.client.listTools()).tools.length, 17)
     assert.deepEqual(t.workerPids(), [], 'nothing needed it yet')
     await t.open()
     const pids = [t.pid, ...t.workerPids()]

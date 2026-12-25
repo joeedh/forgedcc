@@ -10,14 +10,22 @@ import {ProtocolError, ProtocolErrorCode, Server, type CallToolResult} from '@mo
 import {serveStdio, StdioServerTransport} from '@modelcontextprotocol/server/stdio'
 
 import type {FrontOptions} from '../front.ts'
+import type {Params} from '../methods/method.ts'
 import type {RpcError} from '../rpc.ts'
 import {instructions} from './instructions.ts'
-import {errorContent, resultContent} from './results.ts'
+import {answerOf, asTool, referenceTools, type Reference} from './reference.ts'
+import {errorContent, resultContent, textContent} from './results.ts'
 import {Session} from './session.ts'
 import {howToShorten, tools} from './tools.ts'
 
 /** The largest message taken, in bytes. A longer one ends the connection. */
 const messageLimit = 32 * 1024 * 1024
+
+/** What tools/headless.mjs gives this front end. */
+export interface McpOptions extends FrontOptions {
+  /** The file with the index of the scripts' libraries, for `script_api`. */
+  scriptApi: string
+}
 
 /** Tells when the connection is over, whichever side ended it. */
 class Transport extends StdioServerTransport {
@@ -64,6 +72,15 @@ function paramsText(tool: string, args: unknown): string {
   })
 }
 
+/** Calls a tool that needs neither forgedcc's process nor its turn. */
+function explain(reference: Reference, args: Params): CallToolResult {
+  try {
+    return textContent(answerOf(reference, args))
+  } catch (e) {
+    return errorContent({message: (e as Error).message})
+  }
+}
+
 async function call(session: Session, tool: string, args: unknown, signal: AbortSignal): Promise<CallToolResult> {
   let params: string
   try {
@@ -83,7 +100,7 @@ async function call(session: Session, tool: string, args: unknown, signal: Abort
 }
 
 /** Serves one client until it closes stdin. Resolves with the exit code. */
-export async function serve(options: FrontOptions): Promise<number> {
+export async function serve({scriptApi, ...options}: McpOptions): Promise<number> {
   process.stderr.on('error', () => {})
   const say = (text: string) => void process.stderr.write(`forgedcc mcp: ${text}\n`)
   /* Written before this process ends, but a client that doesn't read stderr must not keep it from ending. */
@@ -93,16 +110,20 @@ export async function serve(options: FrontOptions): Promise<number> {
       new Promise<void>((done) => setTimeout(done, 200)),
     ])
   const session = new Session(options, startFolder(say), say)
+  const references = referenceTools(scriptApi)
+  const all = [...references.map(asTool), ...tools]
 
   /* Called again when a client that asked for the new protocol goes on with the old one. The session stays. */
   const makeServer = () => {
     const about = {name: 'forgedcc', version: options.versions.forgedcc?.slice(0, 12) ?? 'unknown'}
     const server = new Server(about, {capabilities: {tools: {}}, instructions})
-    server.setRequestHandler('tools/list', () => ({tools: [...tools]}))
+    server.setRequestHandler('tools/list', () => ({tools: all}))
     server.setRequestHandler('tools/call', (request, {mcpReq}) => {
       const {name, arguments: args = {}} = request.params
+      const reference = references.find((r) => r.name === name)
+      if (reference) return explain(reference, args)
       if (!tools.some((t) => t.name === name)) {
-        const names = tools.map((t) => t.name).join(', ')
+        const names = all.map((t) => t.name).join(', ')
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, `there is no tool '${name}': there are ${names}`)
       }
       return call(session, name, args, mcpReq.signal)

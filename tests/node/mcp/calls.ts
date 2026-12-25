@@ -97,7 +97,7 @@ describe('calls', () => {
     await t.fails('render_to_file', {}, /^render_to_file.*'path'/)
     await t.fails('render_to_file', {path: 'x.jpg'}, /^render_to_file: 'path' must end in \.png/)
     await t.fails('path_get', {document: 'doc-old', path: 'scene.name'}, /info says which one is/)
-    await assert.rejects(t.about('shutdown'), {code: -32602, message: /no tool 'shutdown': there are info, document_new/})
+    await assert.rejects(t.about('shutdown'), {code: -32602, message: /no tool 'shutdown': there are guide, script_api, info, document_new/})
     const thrown = await t.fails('script_run', {code: "console.log('so far')\nthrow new Error('no luck')"}, /^line 2.*no luck/)
     assert.match(thrown, /"status":"ScriptThrew".*so far/)
   })

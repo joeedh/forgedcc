@@ -13,17 +13,22 @@ export const testsNode = join(root, 'tests/node')
 
 const runtime = join(root, 'extern/UberTopo/source/litestl/binding/typescriptRuntime/index.ts')
 const coredccTs = join(root, 'extern/coredcc/source/coredcc/bind/ts')
-const script = join(coredccTs, 'index.ts')
+/** coredcc's TS library for scripts, `coredcc-script`. */
+export const coredccScript = join(coredccTs, 'index.ts')
 const genPaths = join(coredccTs, 'gen_paths.ts')
 const genScript = join(coredccTs, 'gen.ts')
 /* forgedcc's TS library and UberTopo's, which it re-exports (docs/plans/2026-12-22-script-geometry.md §3.9). */
 export const forgedccTs = join(root, 'source/forgedcc/ts/index.ts')
 const ubertopoTs = join(root, 'extern/UberTopo/source/ubertopo/dcc/ts/index.ts')
 
-/** The folders and files whose TypeScript ends up in a bundle. */
+/** Makes the index of what a script can call (docs/mcp.md). */
+export const scriptApi = join(root, 'tools/script-api.mjs')
+
+/** The folders and files that a bundle is made from. The MCP server's tool `guide` has the texts of the two documents. */
 export const sources = [
   dirname(runtime), coredccTs, dirname(ubertopoTs), dirname(forgedccTs), join(testsNode, 'package-lock.json'),
-  fileURLToPath(import.meta.url),
+  ...['headless.md', 'scripting-geometry.md'].map((f) => join(root, 'docs', f)),
+  scriptApi, fileURLToPath(import.meta.url),
 ]
 
 export const tsc = join(testsNode, 'node_modules', 'typescript', 'bin', 'tsc')
@@ -51,7 +56,7 @@ export function bundle(entry, outfile, gen, stdio = 'inherit', more = []) {
   const aliases = [
     `--alias:@litestl/typescript-runtime=${runtime}`,
     `--alias:coredcc-script/gen_paths.ts=${genPaths}`,
-    `--alias:coredcc-script=${script}`,
+    `--alias:coredcc-script=${coredccScript}`,
     `--alias:coredcc-gen=${gen}`,
     `--alias:forgedcc-script=${forgedccTs}`,
     `--alias:ubertopo-dcc=${ubertopoTs}`,
@@ -61,7 +66,7 @@ export function bundle(entry, outfile, gen, stdio = 'inherit', more = []) {
   return run(
     [
       esbuild,
-      entry, '--bundle', '--platform=node', '--format=esm', '--target=node20',
+      entry, '--bundle', '--platform=node', '--format=esm', '--target=node20', '--loader:.md=text',
       ...aliases, ...more, `--outfile=${outfile}`, '--log-level=warning',
     ],
     {tries: 2, stdio, env: {...process.env, NODE_PATH: packages}}
@@ -71,7 +76,7 @@ export function bundle(entry, outfile, gen, stdio = 'inherit', more = []) {
 /** The compiler options' `paths` that say the same as the aliases. */
 export const typePaths = (gen) => ({
   '@litestl/typescript-runtime': [runtime],
-  'coredcc-script': [script],
+  'coredcc-script': [coredccScript],
   'coredcc-script/gen_paths.ts': [genPaths],
   'coredcc-gen/*': [join(gen, '*')],
   'forgedcc-script': [forgedccTs],

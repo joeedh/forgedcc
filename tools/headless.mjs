@@ -15,7 +15,7 @@
 //
 // It bundles the TypeScript for the addon when no bundle of the same sources and addon is there yet. This process
 // then becomes the front process, and starts the worker. stdout carries only answers: all else goes to stderr.
-import {execFile} from 'node:child_process'
+import {execFile, spawn} from 'node:child_process'
 import {createHash, randomBytes} from 'node:crypto'
 import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import * as nodeModule from 'node:module'
@@ -24,7 +24,7 @@ import {join, relative, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {parseArgs, promisify} from 'node:util'
 
-import {bundle, generateBindings, installed, root, sources, testsNode} from './bundle-ts.mjs'
+import {bundle, generateBindings, installed, root, scriptApi, sources, testsNode} from './bundle-ts.mjs'
 
 const usage =
   'usage: node tools/headless.mjs [--mcp] [--prepare] [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]'
@@ -77,10 +77,10 @@ function bundleName(addon) {
 }
 
 /**
- * The folder with front.mjs, mcp.mjs and worker.mjs. A new one is built under another name and then renamed, so that it is
+ * The folder with front.mjs, mcp.mjs, worker.mjs and script-api.json. A new one is built under another name and then renamed, so that it is
  * whole whenever it is there: of two sessions that start at once, the second finds the first's and drops its own.
  */
-function bundles(addon, folder) {
+async function bundles(addon, folder) {
   const done = join(folder, bundleName(addon))
   if (existsSync(done)) return done
   removeUnused(folder)
@@ -93,11 +93,16 @@ function bundles(addon, folder) {
   /* stdin is the client's, and stdout is for answers. */
   const stdio = ['ignore', 2, 2]
   const headless = join(root, 'source/forgedcc/ts/headless')
-  const failed =
-    generateBindings(addon, gen, scratch, stdio) ||
-    Object.entries({front: 'front.ts', mcp: 'mcp/serve.ts', worker: 'worker.ts'}).some(
+  let failed = generateBindings(addon, gen, scratch, stdio) !== 0
+  if (!failed) {
+    /* It takes longer than the bundling, which goes on beside it. */
+    const index = spawn(process.execPath, [scriptApi, gen, join(work, 'script-api.json')], {stdio, timeout: 60_000})
+    const indexed = new Promise((done) => index.on('error', () => done(false)).on('exit', (code) => done(code === 0)))
+    failed = Object.entries({front: 'front.ts', mcp: 'mcp/serve.ts', worker: 'worker.ts'}).some(
       ([name, entry]) => bundle(join(headless, entry), join(work, `${name}.mjs`), gen, stdio) !== 0
     )
+    failed = !(await indexed) || failed
+  }
   rmSync(scratch, {recursive: true, force: true})
   if (failed) {
     rmSync(work, {recursive: true, force: true})
@@ -185,7 +190,7 @@ if (opts.help) {
 const timeLimit = seconds(opts['time-limit'])
 if (!nodeModule.stripTypeScriptTypes) fail(`it needs Node 22.13 or newer, not ${process.version}`)
 const addon = findAddon(opts.addon)
-const folder = bundles(addon, resolve(opts.bundles ?? join(root, 'build/headless')))
+const folder = await bundles(addon, resolve(opts.bundles ?? join(root, 'build/headless')))
 if (opts.prepare) {
   console.error(`forgedcc headless: ready to start: ${folder}`)
   process.exit(0)
@@ -197,4 +202,5 @@ const [{serve}, commits] = await Promise.all([
   import(pathToFileURL(join(folder, opts.mcp ? 'mcp.mjs' : 'front.mjs')).href),
   versions(),
 ])
-process.exit(await serve({addon, log, timeLimit, worker: join(folder, 'worker.mjs'), versions: commits}))
+const about = {addon, log, timeLimit, worker: join(folder, 'worker.mjs'), versions: commits}
+process.exit(await serve(opts.mcp ? {...about, scriptApi: join(folder, 'script-api.json')} : about))
