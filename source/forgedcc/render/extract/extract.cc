@@ -177,11 +177,16 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   const Vector<BlockHandle> &handles = scene->evaluatedObjects();
 
   litestl::util::Map<uint64_t, int> used;
-  litestl::util::Map<uint64_t, Asked> asked;
+  /* By mesh, where it is in `asked`, which has room for as many as last time. */
+  litestl::util::Map<uint64_t, int> askedPlaces;
+  Vector<Asked> asked;
+  askedPlaces.reserve(meshes_.size());
+  asked.ensure_capacity(meshes_.size());
   Vector<Drawn> drawn;
   FrameMaterials materials(lib, &networks_, ++extracts_, counts, world);
   /* For the meshes with names: what they mean, on each object with a slot, and once for the others of a mesh. */
   Vector<NamedMaterials> meanings;
+  Vector<Naming> namings;
   MaterialWarnings nameWarnings(lib);
   world->objects.clear();
   world->shaders.clear();
@@ -235,28 +240,42 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
 
     const BlockHandle object = handles[int(i)];
     const uint64_t meshId = source.computeHash();
-    if (asked.lookup_ptr(meshId) == nullptr) {
-      Asked first;
-      first.first = lib.get(object)->name();
+    const int *had = askedPlaces.lookup_ptr(meshId);
+    const int place = had != nullptr ? *had : int(asked.size());
+    if (had == nullptr) {
+      asked.append(Asked());
+      Asked &first = asked.last();
+      first.first = object;
       Status named;
       CDCC_TRY(askNames(ctx, source, object, *version, &first, &named));
       if (!named.ok()) {
-        counts->warnings.append(string("Object '") + first.first + "' wasn't drawn: its renderGeometry.materialNames failed: " +
-                                named.message() + ".");
+        counts->warnings.append(string("Object '") + lib.get(object)->name() +
+                                "' wasn't drawn: its renderGeometry.materialNames failed: " + named.message() + ".");
+        asked.remove_at(place);
         unreadable_.append(object);
         counts->objectsSkipped++;
         continue;
       }
-      asked.insert(meshId, std::move(first));
+      if (first.named != nullptr) {
+        const MeshEntry *before = meshes_.lookup_ptr(meshId);
+        first.naming = int(namings.size());
+        namings.append(Naming());
+        namings.last().partsKnown = before != nullptr && before->named == first.named && !before->failed;
+      }
+      askedPlaces.insert(meshId, place);
     }
-    Asked &of = *asked.lookup_ptr(meshId);
+    Asked &of = asked[place];
     of.version = *version;
     if (of.named == nullptr) {
       const RenderMaterial material = materials.of(renderkit::assignedMaterial(lib, object, e.data));
-      drawn.append({i, material, source, -1});
+      const renderkit::MaterialSlot *slot = renderkit::materialSlotOf(lib, object);
+      const renderkit::MaterialSlot *dataSlot = renderkit::materialSlotOf(lib, e.data);
+      const bool pairs = (slot != nullptr && slot->named.size() > 0) ||
+                         (dataSlot != nullptr && dataSlot->named.size() > 0);
+      drawn.append({i, material, source, place, -1, pairs});
       if (material.shader >= 0 && world->shaders[material.shader].uvSets.size() > 0) {
         if (of.names.size() == 0) {
-          of.object = lib.get(object)->name();
+          of.object = object;
         }
         for (const string &name : world->shaders[material.shader].uvSets) {
           if (!has(of.names, name)) {
@@ -268,19 +287,20 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     }
     /* Its materials go into the world only once the mesh is read, as only then the names with triangles are known. */
     const bool shares = renderkit::materialSlotOf(lib, object) == nullptr;
-    int meaning = shares ? of.shared : -1;
+    Naming &naming = namings[of.naming];
+    int meaning = shares ? naming.shared : -1;
     if (meaning < 0) {
       meaning = int(meanings.size());
       meanings.append(materials.meaningOf(object, e.data, of.named->names));
-      of.meanings.append(meaning);
-      of.shared = shares ? meaning : of.shared;
+      naming.meanings.append(meaning);
+      naming.shared = shares ? meaning : naming.shared;
       const bool none = of.names.size() == 0;
-      materials.addUvSets(meanings[meaning], *of.named, of.partsKnown, &of.names);
+      materials.addUvSets(meanings[meaning], *of.named, naming.partsKnown, &of.names);
       if (none && of.names.size() > 0) {
-        of.object = lib.get(object)->name();
+        of.object = object;
       }
     }
-    drawn.append({i, RenderMaterial(), source, meaning});
+    drawn.append({i, RenderMaterial(), source, place, meaning, false});
   }
 
   MeshPlaces places;
@@ -292,15 +312,15 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     const BlockHandle object = handles[int(d.index)];
     const uint64_t meshId = d.source.computeHash();
     if (!used.contains(meshId)) {
-      Asked &of = *asked.lookup_ptr(meshId);
+      Asked &of = asked[d.asked];
       coredcc::Result<bool> read = buildMesh(ctx, d.source, of, world, &places, counts);
       CDCC_TRY(read.status());
       used.insert(meshId, 0);
       if (*read) {
         const MeshEntry &entry = *meshes_.lookup_ptr(meshId);
-        if (of.named != nullptr && !of.partsKnown) {
+        if (of.named != nullptr && !namings[of.naming].partsKnown) {
           of.names.clear(); /* only what the names with triangles ask for is missed */
-          for (const int m : of.meanings) {
+          for (const int m : namings[of.naming].meanings) {
             materials.addUvSets(meanings[m], *entry.named, true, &of.names);
           }
         }
@@ -348,7 +368,9 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       o.material = meaning->material;
       o.partMaterials = meaning->partMaterials;
     }
-    nameWarnings.add(object, e.data, entry.named.get(), meaning);
+    if (meaning != nullptr || d.pairs) {
+      nameWarnings.add(object, e.data, entry.named.get(), meaning);
+    }
     world->objects.append(o);
     counts->objects++;
   }
@@ -391,7 +413,6 @@ Status Extractor::askNames(coredcc::Context &ctx, BlockHandle source, BlockHandl
   const MeshEntry *had = meshes_.lookup_ptr(source.computeHash());
   if (had != nullptr && had->read == version) {
     asked->named = had->named;
-    asked->partsKnown = !had->failed;
     return Status();
   }
   const Library &lib = *ctx.library();
@@ -471,9 +492,11 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     MeshEntry entry;
     entry.read = version;
     entry.active = active;
+    /* Now, as a script could delete the object. */
+    const string first = ctx.library()->get(asked.first)->name();
     const uint64_t epoch = ctx.library()->epoch();
     Status status = readMesh(ctx, data, std::span<const string>(sets.data(), sets.size()), active, &read, &facts);
-    CDCC_TRY(unchangedOrTaken(ctx, unchangedBy(*ctx.library(), epoch, data, asked.first)));
+    CDCC_TRY(unchangedOrTaken(ctx, unchangedBy(*ctx.library(), epoch, data, first)));
     /* With other names, a material could be drawn whose UV sets weren't asked for. */
     if (status.ok() && !sameNames(facts.named.get(), asked.named.get())) {
       status = Status::error(StatusCode::FailedPrecondition, "its material names changed while its version stayed the same");
@@ -487,8 +510,9 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     }
     read.id = meshId;
     read.version = ++lastVersion_;
+    const string object = asked.object ? ctx.library()->get(asked.object)->name() : string();
     for (int i = 0; i < int(sets.size()); i++) {
-      entry.uvSets.append({sets[i], uvWarnings(asked.object, sets[i], active, facts, i)});
+      entry.uvSets.append({sets[i], uvWarnings(object, sets[i], active, facts, i)});
     }
     meshes_.add_overwrite(meshId, std::move(entry));
     if (mesh == nullptr) {

@@ -107,6 +107,9 @@ private:
   struct MeshEntry {
     /* The block's version that was read, or that couldn't be. */
     double read = 0.0;
+    /* Null for a mesh without material names. They and its parts belong to the version that was read. Beside `read`,
+     * since both are looked at for every mesh in every extract. */
+    std::shared_ptr<const NamedMesh> named;
     /* Why it couldn't be read. After an extract, the world then has no such mesh. */
     bool failed = false;
     litestl::util::string failure;
@@ -120,8 +123,6 @@ private:
     /* The block's active UV set when it was read: the set "" holds its UVs. Its version doesn't move when this
      * changes, so each extract compares. */
     litestl::util::string active;
-    /* Null for a mesh without material names. They and its parts belong to the version that was read. */
-    std::shared_ptr<const NamedMesh> named;
   };
   /* An object to draw, and what the first pass found of it. */
   struct Drawn {
@@ -129,18 +130,28 @@ private:
     RenderMaterial material;
     /* Its data block, or the object itself when it gives its own geometry (a script's object type). */
     coredcc::BlockHandle source;
+    /* What is asked of its mesh, in extract()'s list. */
+    int asked = -1;
     /* What its mesh's names mean on it, in extract()'s list; -1 for a mesh without names, which has `material`. */
     int meaning = -1;
+    /* Without names, whether its slot or its data's has pairs: they do nothing, which is worth a warning. */
+    bool pairs = false;
   };
   /* The UV sets the drawn objects' shaders ask of one mesh, and its version now. */
   struct Asked {
-    litestl::util::Vector<litestl::util::string> names;
-    litestl::util::string object;
-    /* The first object drawn with it, for a script's error. */
-    litestl::util::string first;
-    double version = 0.0;
-    /* Its material names, or null, and whether its parts are known too: not before this version is read. */
+    /* Its material names, or null. */
     std::shared_ptr<const NamedMesh> named;
+    /* Where the rest about its names is in extract()'s list, or -1. */
+    int naming = -1;
+    litestl::util::Vector<litestl::util::string> names;
+    /* The object to name in a warning about them, and the first one drawn with the mesh, for a script's error.
+     * Handles, not names: there is one of these for each mesh, in every extract. */
+    coredcc::BlockHandle object, first;
+    double version = 0.0;
+  };
+  /* What only a mesh with names has, apart from Asked: most meshes have none. */
+  struct Naming {
+    /* Whether its parts are known too: not before this version is read. */
     bool partsKnown = false;
     /* What the names mean on its objects: all of them, and the one for the objects without a slot, or -1. */
     litestl::util::Vector<int> meanings;
