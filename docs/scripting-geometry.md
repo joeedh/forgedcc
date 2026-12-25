@@ -122,6 +122,8 @@ the geometry. `tests/node/procedural.test.ts` is a worked example.
 - **The graphs run by themselves** before a render, `pickKey` and the headless methods. Only what changed runs.
 - **`updateGenerated(ctx)`** runs them now, and returns the blocks that ran, with their state, error and times. Call it before coredcc's own
   `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, and before you read a block's members. Otherwise they give the last output.
+- **Materials:** the graph gives its faces names, such as `brick`, which [Several materials in one object](materials.md) explains. Make a material called
+  `brick`, or assign one with `name`. A name without a material is drawn grey, with a warning.
 - **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. Renders,
   `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
 - **What doesn't work yet:**

@@ -5,9 +5,7 @@ forgedcc draws what UberTopo's procedural graphs make. This is stage 3 of UberTo
 whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md`. That plan was pressure-tested there. For users:
 [Geometry from scripts, "Generated objects"](../scripting-geometry.md#generated-objects).
 
-**State (2026-12-25): built, on the branch `procedural-generated-output`. Open:**
-- Materials by name. They wait for [forgedcc#99](https://github.com/joeedh/forgedcc/pull/99), so the pictures have one material.
-- The pin is a commit of a branch of UberTopo that isn't merged.
+**State (2026-12-25): built, on the branch `procedural-generated-output`. Open:** the pin is a commit of a branch of UberTopo that isn't merged.
 
 ## What is built
 - **The kit** `ubertopo.procedural` is loaded after `ubertopo`. forgedcc's own kit names it as a dependency.
@@ -22,6 +20,8 @@ whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md
   - "Object 'House' isn't drawn: graph building/12: ..." for a block that is `Failed`, with the graph and the node. `NoGraph` and `NotRun` have a sentence each.
   - "Object 'Line' has 32 wires, which can't be drawn yet."
   - "The cut fills 'House' as if solid: which spaces of a generated object are rooms isn't known yet." It comes only when the cut goes through one.
+- **Materials by name** ([materials.md](../materials.md)): the faces' names, such as `brick` and `glass`, are drawn with the materials they mean. The block's
+  mesh needed nothing more. `objectMaterials` runs changed graphs first.
 - **`generateMs`** in a render's result: the time for running graphs. `totalMs` contains it.
 - **The headless mode and the MCP server** list `graphs` and `generated` in the summary.
 
@@ -35,6 +35,7 @@ Each of them calls `update` before its own evaluation, and none is called by a r
 | `forgedcc::drawnObjects` | `host/render/document.cc` |
 | `updateGenerated` and `generatedProblems` | `host/generated.cc` |
 | `pickKey` | `ts/pick.ts` |
+| `objectMaterials` | `ts/materials.ts` |
 | The headless lists of objects (`hide`, `isolate`) | `ts/headless/render/objects.ts` |
 | The summary's list of objects, its list `generated`, and its warnings | `ts/headless/summary.ts`, `ts/headless/methods/summary.ts` |
 
@@ -59,13 +60,13 @@ Each of them calls `update` before its own evaluation, and none is called by a r
     differs on WARP and 3 on an RTX 5050. Normals differ by at most 0.00006.
   - `states`, `undo` (also saved and loaded), `wires`, `cut`, `two_documents`.
 - **`host_generated` and `host_kits`:** the kit in the strict host, and the two collections.
-- **`forgedcc_procedural`** (Node): the building G1 made by a script in 372 calls, drawn, changed to 6 storeys, undone, saved and loaded, picked.
+- **`forgedcc_procedural`** (Node): the building G1 made by a script in 372 calls, drawn, changed to 6 storeys, undone, saved and loaded, picked;
+  and its materials: found by name or by an assignment, one taken off, and a wall material that nobody has made.
 - **`forgedcc_headless`:** the summary and renders of a document with two buildings, also when the graph of one fails.
 - **Also run:** `cut_view` (46), `forgedcc_mcp` (59), `forgedcc_smoke`, `forgedcc_script_geometry`, and 8 cases of `render_extract` (the 7 others weren't built).
 
 ## Not tested
 - The other `scene_` tests, the renderer's own tests and MSVC. CI runs them.
-- Several materials in one building.
 - Buildings with more than 9 storeys or many blocks in forgedcc. UberTopo measured those without drawing.
 - A Debug build with the write guard.
 
@@ -94,9 +95,8 @@ The tests have helpers in `tests/node/graph_maker.ts` and `tests/node/building.t
   - Each value is a call and an undo step of its own, unless the script uses `undoGroup`.
 
 ## Notes for the next steps
-- **When forgedcc#99 is merged:**
-  - `tests/node/procedural.test.ts` already assigns brick, glass, wood, concrete and bitumen by name. Draw the pictures again.
-  - Check that the names in the block's mesh need nothing more, and that a name without a material is drawn and reported as the documents say.
+- **A document with buildings and no materials gives a warning for each name,** at most 8, and is drawn grey. UberTopo's kept documents are such
+  documents, so the tests add materials to them.
 - **Stage 4, faces of a building:**
   - `pickKey` has the place where it now returns undefined.
   - `complex_facts.cc` gives face paths and spaces for complexes only. A second case for generated blocks also removes the cut's warning.
