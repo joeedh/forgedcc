@@ -12,7 +12,7 @@ foreach(_target forgedcc_gather_times forgedcc_gather_tests)
   coredcc_target_flags(${_target})
   forgedcc_test_targets(${_target})
 endforeach()
-foreach(_case box plane lamps picture exposure windows panels hanging sized units walls gap hidden shadowless mirrored open
+foreach(_case box plane lamps picture exposure windows panels hanging small_panels sized units walls gap hidden shadowless mirrored open
   sphere kept threads limits long)
   forgedcc_add_test(NAME render_gather_${_case} COMMAND forgedcc_gather_tests ${_case})
   set_tests_properties(render_gather_${_case} PROPERTIES LABELS render TIMEOUT 300)

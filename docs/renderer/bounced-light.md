@@ -25,7 +25,7 @@ How `source/forgedcc/render/gather/` works. The renderer doesn't use it yet: tha
 | Camera | `points.h` | A ray through every 4th pixel finds the points |
 | First rays | `points.h` | 32 rays from each point over its hemisphere, and 8 aimed ones if something small may be bright |
 | Cells | `cells.h` | Sorts the hits into cells, and divides a cell where a wall is between its hits |
-| Paths | `paths.h` | Up to 128 paths from each group's hits; the group's light is their mean |
+| Paths | `paths.h` | Up to 256 paths from each group's hits; the group's light is their mean |
 | Blur | `blur.h` | 5 × 5 points, which stops at edges and walls |
 
 ### The tree

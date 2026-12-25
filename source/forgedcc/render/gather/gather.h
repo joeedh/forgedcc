@@ -30,7 +30,7 @@ struct GatherSettings {
   int step = 4;
   /** Rays from each point at glowing triangles if there are any, and as many at an environment picture. */
   int aimed = 8;
-  int pathsPerCell = 128;
+  int pathsPerCell = 256;
   /** The blur's reach, in points: 2 is 5 x 5. */
   int blur = 2;
   /** Surfaces that a path's light may have reflected off. */

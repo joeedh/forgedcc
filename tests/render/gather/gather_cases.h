@@ -55,6 +55,7 @@ void testExposure();
 void testWindows();
 void testPanels();
 void testHanging();
+void testSmallPanels();
 void testSizedLamps();
 void testUnits();
 void testLongRooms();
