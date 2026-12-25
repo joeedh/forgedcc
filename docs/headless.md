@@ -370,6 +370,7 @@ Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
 - **What `samples` costs:** on a graphics card almost nothing. The software adapter takes about 5 seconds for 64 samples at 768 pixels, and 30 at 2048.
 - **Materials:** `render.material.new` makes one, and `render.material.assign` gives it to an object or to a mesh. Colors are linear, so 0.2 is a
   medium grey and brick red is about `[0.4, 0.06, 0.04]`. Nothing is transparent: for a window, leave the opening empty.
+  - Leave out the command's input `name`. It stores a material for the parts of a mesh with that name, and pictures don't use those yet.
 
 ## Limits
 - **There is no sandbox.** A script can do anything that the user who started forgedcc can do, with files and the network too. Run only

@@ -649,6 +649,8 @@ An object type that a script defines with `defineObjectType` and a `renderGeomet
 - **Materials, shadows and turning** work as for any object: `render.material.assign`, `render.object.setCastShadows` and
   `render.lookAt`, which turns it through the type's `writeChannels`. It can't be the scene's camera, as a camera's
   settings live in its data block.
+  - `render.material.assign` also takes a `name`, for the material of the parts with that name. It is stored in the slot,
+    and undone and saved with it, but a render doesn't use it yet: it draws the whole object with its single material.
 - **UVs:** write the set `uv`. With no active set, an empty UV Map reads `uv`.
 - **`faceAt` gives `""`** on its pixels, since face paths come only from UberTopo's models.
 - **A throw in `fill`** leaves that object out, with a warning naming it and the message, and the rest of the frame is drawn.
