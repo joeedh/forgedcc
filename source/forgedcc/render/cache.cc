@@ -16,6 +16,8 @@ namespace {
 
 /* RenderCache::Piece::row of a piece without one. */
 constexpr uint32_t kNoRow = 0xffffffffu;
+/* RenderCache::Piece::slot before a piece has one. */
+constexpr uint32_t kNoSlot = 0xffffffffu;
 
 void destroyBuffer(WGPUBuffer &b)
 {
@@ -473,14 +475,29 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
 {
   /* Free the slots of pieces that are gone, then give new pieces a slot. */
   auto keyOf = [&world](const Piece &p) { return SlotKey{world.objects[int(p.object)].id, p.part}; };
-  litestl::util::Map<SlotKey, uint32_t> seen;
-  for (const Piece &p : pieces_) {
-    seen.insert(keyOf(p), 0);
+  int fresh = 0;
+  for (Piece &p : pieces_) {
+    const uint32_t *have = slots_.lookup_ptr(keyOf(p));
+    p.slot = have == nullptr ? kNoSlot : *have;
+    fresh += have == nullptr ? 1 : 0;
   }
+  /* With a slot for each piece, old or new, none is gone: the usual frame needs no search for them. */
   Vector<SlotKey> gone;
-  for (const auto &pair : slots_) {
-    if (!seen.contains(pair.key)) {
-      gone.append(pair.key);
+  if (slots_.size() + size_t(fresh) != pieces_.size()) {
+    Vector<uint8_t> kept;
+    kept.resize(slotCount_);
+    for (uint8_t &k : kept) {
+      k = 0;
+    }
+    for (const Piece &p : pieces_) {
+      if (p.slot != kNoSlot) {
+        kept[int(p.slot)] = 1;
+      }
+    }
+    for (const auto &pair : slots_) {
+      if (kept[int(pair.value)] == 0) {
+        gone.append(pair.key);
+      }
     }
   }
   for (const SlotKey &key : gone) {
@@ -490,7 +507,11 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
     valid_[int(slot)] = 0;
   }
   for (Piece &p : pieces_) {
+    if (p.slot != kNoSlot) {
+      continue;
+    }
     if (const uint32_t *have = slots_.lookup_ptr(keyOf(p))) {
+      /* Two objects with the same id share a slot. */
       p.slot = *have;
       continue;
     }
