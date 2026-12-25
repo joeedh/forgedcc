@@ -1,7 +1,7 @@
 # forgedcc as an MCP server
 
 **State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner approved the SDK and
-building stages 1 to 3 (2026-12-24). Stage 1 is merged (#83). Stage 2 is built and in review.
+building stages 1 to 3 (2026-12-24). Stage 1 is merged (#83). Stage 2 is built and in review (#84).
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
