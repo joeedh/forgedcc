@@ -1,7 +1,7 @@
 #pragma once
 
-/* What forgedcc_renderkit_tests' files share: the checks and the least host, a bare coredcc Runtime with the kit
- * `render` (test_renderkit.cc has main). */
+/* What the tests of the kit `render` share: the checks, the least host, a bare coredcc Runtime with the kit, and
+ * documents read and written. */
 #include "renderkit/renderkit.h"
 
 #include "coredcc/api/library_io.h"
@@ -24,7 +24,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace renderkitTests {
 
@@ -156,6 +159,40 @@ struct Bare {
 inline bool near(double a, double b)
 {
   return std::fabs(a - b) < 1e-6;
+}
+
+inline bool readFile(const char *path, std::vector<uint8_t> *out)
+{
+  FILE *f = fopen(path, "rb");
+  if (f == nullptr) {
+    return false;
+  }
+  for (int c = fgetc(f); c != EOF; c = fgetc(f)) {
+    out->push_back(uint8_t(c));
+  }
+  fclose(f);
+  return true;
+}
+
+/** A bare Runtime with @p bytes loaded; null, counting a failure, if they don't load cleanly. */
+inline std::unique_ptr<Bare> loaded(std::span<const uint8_t> bytes, const char *what)
+{
+  auto b = std::make_unique<Bare>(false);
+  Result<LoadReport> r = loadLibrary(b->ctx, bytes);
+  if (!checkOk(r.status(), what)) {
+    return nullptr;
+  }
+  printf("%s: %lld records, %lld issues, %lld placeholders\n", what, (long long)r->records,
+         (long long)r->issues.total, (long long)r->missingType);
+  CHECK(r->issues.total == 0 && r->missingType == 0);
+  return b;
+}
+
+inline litestl::util::Vector<uint8_t> saved(Bare &b)
+{
+  Result<litestl::util::Vector<uint8_t>> s = saveLibrary(b.lib);
+  checkOk(s.status(), "saving");
+  return s.ok() ? std::move(s).value() : litestl::util::Vector<uint8_t>();
 }
 
 } // namespace renderkitTests
