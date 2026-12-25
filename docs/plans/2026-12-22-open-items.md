@@ -32,6 +32,7 @@ forgedcc's (Tracks C and D). Item 5 is a pin, and items 6 and 7 cross into cored
    - Queries for the clearance or overlap between two solids, and for wall thickness. A picture can suggest a gap;
      only the kernel can say how big it is.
    - This is UberTopo's work (Track B), proposed by forgedcc.
+   - **Done (2026-12-24):** the commands `ubertopo.complex.clearance`, `thickness`, `thicknessAt` and `overlaps`.
 8. **The renderer's speed and its tests:**
    - **Fewer draws per cube face:** a point light's shadow cube draws its casters once per face
      (`2026-12-17-renderer-pipeline.md`, "A bundle per list and pass").

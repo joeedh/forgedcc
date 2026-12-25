@@ -132,6 +132,24 @@ describe('values', () => {
     assert.equal(await c.get('complexes["Moved"].faces.length'), 10)
   })
 
+  test('overlaps: a post sunk into a slab is found, and a stool that stands on it is not', async () => {
+    const make = async (name: string, size: number[], location: number[]) =>
+      (await c.run('ubertopo.complex.box', {name, size, location})).object as {ref: string}
+    const slab = await make('Slab', [2, 2, 0.5], [40, 0, 0])
+    const post = await make('Post', [0.25, 0.25, 1], [41, 1, 0.25])
+    const stool = await make('Stool', [0.5, 0.5, 0.5], [40, 0, 0.5])
+    const r = await c.run('ubertopo.complex.overlaps', {objects: [slab, post, stool], onlyEachOther: true})
+    assert.deepEqual([r.overlapCount, r.undecidedCount, r.objectCount, r.notes], [1, 0, 3, []])
+    const [hit] = r.overlaps
+    assert.deepEqual([hit.nameA, hit.nameB].sort(), ['Post', 'Slab'])
+    assert.ok(hit.ballDiameter > 0.249 && hit.ballDiameter <= 0.25, `${hit.ballDiameter}`)
+    assert.deepEqual(hit.sharedBox, [0.25, 0.25, 0.25])
+    assert.equal((await c.run('ubertopo.complex.overlaps', {objects: [stool]})).overlapCount, 0)
+    const all = await c.run('ubertopo.complex.overlaps')
+    assert.ok(all.overlaps.some((x: {nameA: string; nameB: string}) => [x.nameA, x.nameB].includes('Post')))
+    await c.refuses('command.run', {id: 'ubertopo.complex.overlaps', inputs: {onlyEachOther: true}}, /needs objects/, 'InvalidArgument')
+  })
+
   test('feedback on a complex: no wall is null, faults name both faces, and a hash tells a change', async () => {
     const {object, complex, faceIds} = await c.run('ubertopo.complex.box', {name: 'Block', size: [4, 3, 3], location: [20, 0, 0]})
     await c.run('ubertopo.complex.setOccupancyAt', {object, point: [22, 1.5, 1.5], value: 'SOLID'})

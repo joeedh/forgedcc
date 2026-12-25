@@ -214,7 +214,7 @@ Not urgent, for the same reason. In `dcc/ts` these have no comment: `DOMAIN_EDGE
 
 From the trial (stage 4), in the order of use:
 - **A check whether two solids overlap.** `clearance` gives `MEETING` for parts that touch and for parts that run into each other, so the model that
-  built a house tested 327,888 points by script.
+  built a house tested 327,888 points by script. **Built:** `ubertopo.complex.overlaps` ([UberTopo#16](https://github.com/joeedh/UberTopo/pull/16)).
 - **`validate` accepts an open mesh,** and its description doesn't say so. An output with the number of open edges, or a sentence, would do.
 - **Adding a face** to a complex, to close a hole. Now the whole complex has to be made again.
 
@@ -356,5 +356,5 @@ a slow first start does.
   software adapter takes 5 seconds for them at 768 pixels.
 - **Small things,** now in the guide or the descriptions: angles are in radians; bounds of a complex don't have its object's location; what `faceLoops`
   holds; a comparison covers only what its picture shows; 200 objects don't fit into one answer; nothing is transparent.
-- **Still open:** each model wrote its own test for overlaps, which is in the request to the UberTopo session. Nothing adds a face.
+- **Still open:** each model wrote its own test for overlaps, which was in the request to the UberTopo session and is a command now. Nothing adds a face.
 - **What it doesn't show:** still one model and one run a task, with no other tools beside forgedcc's. The topic `light` hasn't been tried with a model.
