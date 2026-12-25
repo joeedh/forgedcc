@@ -160,8 +160,9 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 |---|---|
 | `views?` | A list of `iso` (the default), `front`, `back`, `left`, `right`, `top`, `bottom`. Several make one picture with a tile for each. `camera` is the scene's own camera, and works only alone |
 | `size?` | The width and height of each view in pixels: 16 to 2048, 768 by default. Several views together may be 4096 wide |
-| `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights, or a plain light if it has none. See [Light and materials](#light-and-materials) |
-| `samples?` | For `studio`: how many frames are averaged into the picture, 1 to 256, 1 by default. 64 keeps light from the sky out of closed rooms, and gives soft shadows to lights with a size |
+| `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights, or a plain light if it has none, and light bounces between surfaces. See [Light and materials](#light-and-materials) |
+| `samples?` | For `studio`: how many frames are averaged into the picture, 1 to 256, 1 by default. 64 gives soft shadows to lights with a size, and smooth edges |
+| `bouncedLight?` | For `studio`: whether light bounces between surfaces, and the sky lights only what it reaches. True by default |
 | `cut?` | Cuts the scene by a plane: `{"side": "front", "at": 1.5}`, or `{"point": [x, y, z], "normal": [x, y, z]}` |
 | `hide?` | Objects to leave out |
 | `isolate?` | The only objects to draw |
@@ -307,6 +308,8 @@ What `changes` says:
 - **It covers only what this picture shows.** A part that is hidden behind another in it isn't listed, also if it was added or deleted.
 - `same`: no shape changed in the picture. `changedPixels` counts the pixels where one did.
 - `shadedPixels`: pixels where only the color changed. **After a change of a material `same` is true** and this is above 0.
+  - **Compare `inspect` pictures,** or give the first render `"bouncedLight": false`. With bounced light, moving one object changes the
+    color of most of a room a little.
 - `documentChanged`: something in the document changed, seen or not. **If it is true, `same` is true and `shadedPixels` is 0, the edit
   is not in this picture:** it is cut away, hidden, behind something, outside the picture or very small. Look from another side. Changing the
   selection counts too. It is null if forgedcc could not tell.
@@ -366,12 +369,15 @@ Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
   dark. One step less makes the picture twice as bright. `render.scene.setCamera` chooses between several cameras.
 - **Soft shadows** need samples and a light with a size: a sun's `angle` (0.0093 for the real one), a point light's or a spot's `radius`, or an area light.
 - **Angles are in radians,** also a camera's `fieldOfView`.
-- **Rooms by day:** light doesn't bounce from walls.
-  - With `samples` at 1 the sky lights a room as if the walls weren't there. That gives an even picture of the inside, at an exposure of about 13.
-  - With 64 only what sees a window is lit, so most of a room is almost black.
+- **Light bounces between surfaces,** and the sky lights only what it reaches. A room that no light reaches is really dark: give it a lamp.
+  - It takes about a second for each new picture of a furnished house, and for each view. `"bouncedLight": false` leaves it out, for a quick look.
+  - Dim rooms lit only through a window have soft blotches on their walls. Mirrors show one color, not the room.
+  - [Bounced light](rendering/bounced-light.md) has times and limits. <!-- not in the guide tool -->
+- **Rooms by day** need a lower exposure than the outside: about 10 with the sky of the example, where the outside has 14.
 - **Rooms by lamplight** make the best pictures of an inside. Without a sun, a point light below the ceiling with its first 1 000 candela and an
-  exposure of about 6 suit a large room. An environment light of only 20 nits stands for the light that would bounce, and `samples` stays at 1.
-- **What `samples` costs:** on a graphics card almost nothing. The software adapter takes about 5 seconds for 64 samples at 768 pixels, and 30 at 2048.
+  exposure of about 6 suit a large room.
+- **What `samples` costs:** on a graphics card almost nothing. The software adapter takes 5 to 30 seconds for 64 samples at 768 pixels, the
+  most inside a furnished room. At 2048 that can take over 2 minutes, longer than a request may take, so use 8 to 16 there.
 - **Materials:** `render.material.new` makes one, and `render.material.assign` gives it to an object or to a mesh. Colors are linear, so 0.2 is a
   medium grey and brick red is about `[0.4, 0.06, 0.04]`. Nothing is transparent: for a window, leave the opening empty.
   - **A mesh can name its parts,** such as `brick` and `glass`. Each is drawn with the material assigned to the object with that `name`, or else with the
@@ -393,6 +399,8 @@ Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
   so the first render of a later session takes 0.6 seconds on the software adapter and about 1.1 on a
   graphics card. A look not drawn before (a new environment, say) can add up to 3 seconds. Later renders of a small scene take 0.1 to 0.25 seconds at 768 pixels.
   - [Rendering](rendering.md) says where on the disk that is. <!-- not in the guide tool -->
+- **A new `studio` picture of a furnished house** takes about 1 second more at 512 pixels, and 2.0 to 2.7 at 1024 by 768, for each view: light
+  is gathered on the processor. An unchanged picture is quick again.
 - **`cutAreas` and `overlaps` list at most 200 each,** those with the largest areas. `cutAreaCount` and `overlapCount` are the numbers
   of all of them.
 - **Scenes with thousands of objects draw faster on a graphics card.** Start forgedcc with `FORGEDCC_ADAPTER=hardware`: with 4,000 boxes
