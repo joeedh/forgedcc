@@ -1,6 +1,6 @@
 # forgedcc's host and forgedcc.node (docs/plans/2026-12-01-s3-one-native-image.md).
 
-add_library(forgedcc_host STATIC host/host.cc host/box.cc)
+add_library(forgedcc_host STATIC host/host.cc host/box.cc host/materials.cc)
 target_include_directories(forgedcc_host PUBLIC "${PROJECT_SOURCE_DIR}/source")
 target_link_libraries(forgedcc_host PUBLIC coredcc_bind ubertopo_dcc forgedcc_renderkit binding_generators)
 coredcc_target_flags(forgedcc_host)

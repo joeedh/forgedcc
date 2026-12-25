@@ -1,4 +1,5 @@
 #include "forgedcc/host/host.h"
+#include "forgedcc/host/materials.h"
 
 #include "coredcc/bind/foreign_command.h"
 #include "coredcc/api/struct.h"
@@ -313,6 +314,7 @@ litestl::binding::BindingManager *manager()
     BIND_FUNCTION(mgr, "forgedcc::addBoxAt", forgedcc::addBoxAt, MARGS("h", "name", "size", "x", "y", "z"));
     BIND_FUNCTION(mgr, "forgedcc::addSolid", forgedcc::addSolid,
                   MARGS("h", "name", "xyz", "loops", "sizes", "x", "y", "z"));
+    addMaterialBindings(mgr);
 #ifdef FORGEDCC_GPU
     addGpuBindings(mgr);
     addRenderBindings(mgr);

@@ -55,6 +55,44 @@ describe('document.summary', () => {
     assert.deepEqual([s.cameras.items[0].name, s.cameras.items[0].projection], ['Cam', 'perspective'])
   })
 
+  test('the materials that the names of an object mean, and why there are none', async () => {
+    await c.open('document.new', {discard: true})
+    await c.script(`
+      const names = [['walls', 'roof', 'trim'], ['p'], []]
+      names[1] = () => { throw new Error('no names today') }
+      cdcc.defineKit(ctx, {id: 'named'}, () => cdcc.defineObjectType(ctx, {
+        id: 'named.shape',
+        transformType: 'core.transform.trs',
+        read: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+        writeChannels: () => {},
+        renderGeometry: {
+          version: () => 1,
+          materialNames: (key) => typeof names[key] === 'function' ? names[key]() : names[key],
+          fill: () => { throw new Error('the summary reads no triangles') },
+        },
+      }))
+      for (const [key, name] of ['House', 'Broken', 'Plain'].entries()) {
+        cdcc.invoke(ctx, 'core.scene.link(object="' + cdcc.newForeignObject(ctx, 'named.shape', key, name).text + '")')
+      }`)
+    const {material: walls} = await c.run('render.material.new', {name: 'walls'})
+    const {material: red} = await c.run('render.material.new', {name: 'Red'})
+    for (let i = 0; i < 2; i++) await c.run('render.material.new', {name: 'trim'})
+    await c.run('render.material.assign', {target: {path: 'scene.objects["House"]'}, material: red, name: 'roof'})
+    const {items} = (await summary({list: 'objects'})).objects
+    const [house, broken, plain] = items
+    const block = ({ref}: Any) => ref.split(' : ')[0]
+    assert.deepEqual(
+      house.materials.map((m: Any) => ({...m, material: m.material && block(m.material)})),
+      [
+        {name: 'walls', material: block(walls), from: 'name'},
+        {name: 'roof', material: block(red), from: 'objectPair'},
+        {name: 'trim', material: null, from: 'none', several: true},
+      ]
+    )
+    assert.match(broken.materialsError, /no names today/)
+    assert.ok(!('materials' in broken) && !('materials' in plain) && !('materialsError' in plain) && !('materialsError' in house))
+  })
+
   test('the bounds of a complex leave out vertices that are gone', async () => {
     await c.open('document.new', {discard: true})
     const top = await c.script("return forgedcc.box(ctx, [1, 1, 1], {name: 'Box'}).faceKeys()[1]")

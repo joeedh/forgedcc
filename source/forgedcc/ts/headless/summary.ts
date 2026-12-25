@@ -2,6 +2,7 @@
 import * as cdcc from 'coredcc-script'
 import {Ref, type Context, type SceneResults} from 'coredcc-script'
 
+import {objectMaterials} from '../materials.ts'
 import type {OpenDocument} from './document.ts'
 import {blockOf} from './render/objects.ts'
 import {toJson, typeOf, type Json} from './values.ts'
@@ -11,12 +12,16 @@ export type ListName = (typeof listNames)[number]
 
 /** The most items that a list gives at once. */
 export const itemLimit = 200
+/** The most names of parts that it gives for one object. */
+const nameLimit = 50
 
 type Item = {[name: string]: Json}
 interface List {
   count: number
   /** The item at @p i. */
   item(i: number): Item
+  /** Adds to items what is found faster for all of them at once. */
+  complete?(items: Item[]): void
 }
 
 const numbers = (values: ArrayLike<number>, from: number, count: number) => Array.from({length: count}, (_, i) => values[from + i])
@@ -50,6 +55,7 @@ function objects({ctx}: OpenDocument): List {
   const {results, places} = evaluated(ctx)
   return {
     count: Number(cdcc.get(ctx, 'scene.objects.length')),
+    complete: (items) => addMaterials(ctx, items),
     item(i) {
       const path = `scene.objects[${i}]`
       const ref = cdcc.get(ctx, path) as Ref
@@ -69,6 +75,21 @@ function objects({ctx}: OpenDocument): List {
       }
     },
   }
+}
+
+/** The materials that the names of the objects' parts mean (docs/materials.md); nothing for an object without names. */
+function addMaterials(ctx: Context, items: Item[]) {
+  objectMaterials(ctx, items.map((item) => new Ref(item.ref as string))).forEach(({parts, error}, i) => {
+    if (error !== undefined) items[i].materialsError = error
+    if (parts.length === 0) return
+    items[i].materials = parts.slice(0, nameLimit).map(({name, material, from, several}) => ({
+      name,
+      material: toJson(material),
+      from,
+      ...(several ? {several} : {}),
+    }))
+    if (parts.length > nameLimit) items[i].materialCount = parts.length
+  })
 }
 
 /** The document's blocks of one kind, with some of their members. */
@@ -135,7 +156,8 @@ function listOf(document: OpenDocument, name: ListName): List {
 
 /** At most @p limit items of a list, from the item @p from on, and how many it has. */
 export function part(document: OpenDocument, name: ListName, from: number, limit: number) {
-  const {count, item} = listOf(document, name)
+  const {count, item, complete} = listOf(document, name)
   const items = Array.from({length: Math.max(0, Math.min(count - from, limit))}, (_, i) => item(from + i))
+  complete?.(items)
   return {count, from, items}
 }
