@@ -128,6 +128,8 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
 ### Commands
 - **`catalog`** (`match?` or `command?`) lists the commands. `match` gives those that have all its words in their id, name or
   description. `command` gives one command in full, with its inputs and outputs, their types and defaults.
+  - **To delete an object,** run `core.object.delete` with a list of `objects`. Its mesh stays in the document: `core.block.delete`, with the mesh as
+    `block`, deletes that. Do it after the object, or the object is left without one.
 - **`command.run`** (`id`, `inputs?`) runs a command as one undo step and returns its outputs. An input that isn't given has its
   default, never the value of an earlier run.
 
@@ -161,7 +163,8 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 
 The result:
 - `png`: the picture as base64. With `path`, the file's full `path` instead. <!-- not in the guide tool -->
-- `id`, to compare a later render with. A picture of several views has `tiles` instead, which say where each view is.
+- `id`, to compare a later render with. A picture of several views has `tiles` instead, which say where each view is. A place that no view
+  fills, such as the sixth of five views, is black.
 - `width`, `height`, and `warnings`, which are worth reading: they say what the renderer could not draw as asked. Some
   suggest a setting that only a build's own code can use, such as `backFaces`.
 - `cutAreas` and `overlaps`, with `cut`, and how many there are of each in `cutAreaCount` and `overlapCount`.
@@ -170,13 +173,14 @@ The result:
 ## Values
 - Numbers, texts, booleans, lists and structs are plain JSON. A value that is absent is null.
 - **An object or other block is `{"ref": "@block(…) : coredcc.Object"}`.** Where a method takes one, `{"path": "scene.objects[0]"}`
-  works too.
+  works too, but not inside a script.
   - A ref names the same thing for as long as the document lives, also after a restart or in the saved file.
   - A ref can't be used as a path, or as the start of one.
   - The type after ` : ` can differ for one and the same object. To compare two refs, compare what is before it.
 - **Two objects may have the same name.** A path with a name then gives the first. Use refs, or paths by index.
 - **Bytes are `{"hex": "…"}`.** The ids of vertices, edges and faces are 16 bytes each, so every 32 digits are one key.
-- **An enum is its key,** and flags are a list of keys.
+- **An enum is its key,** and flags are a list of keys. In a script, `cdcc.get` and `cdcc.run` give an enum as its number, and take the key
+  as well as the number. `path.describe` and `catalog` list both.
 - **Whole numbers past 2^53, infinities and NaN come back as texts.** To write one, use a script.
 - **A struct with a single field named `ref`, `path`, `hex` or `struct`** is written `{"struct": {"path": "…"}}`, so that it isn't taken for
   one of the above.
@@ -225,6 +229,9 @@ Use a script to make a mesh from numbers, to read a whole mesh, or to do many ed
     `forgedcc.topology` and more. See [Geometry from scripts](scripting-geometry.md).
 - **`cdcc.run(ctx, id, inputs)` runs any command** that `catalog` lists, and returns its outputs. For some commands an input that isn't
   given has the value of an earlier run, unlike with `command.run`. For the defaults, add `{lastUsed: false}` as a fourth parameter.
+  - Commands name their inputs differently, so look one up with `catalog` and `command` before its first use.
+  - Where an input takes an object, a mesh or another block, give what `cdcc.get` returns for its path:
+    `cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes[0]')})`. `{path: …}` doesn't work in a script.
 - **`cdcc.get(ctx, path)` and `cdcc.set(ctx, path, value)`** read and write one value, by the paths that `path.describe` explains.
 - **A script is one undo step.** If it throws, the document is as it was before.
   - Undo doesn't cover everything a script can do, such as changing the active scene. If such a script fails, the document is loaded
@@ -306,6 +313,10 @@ What `changes` says:
 **Commands that check geometry** answer without a picture. `catalog` with `command` describes each in full.
 - `ubertopo.complex.validate` lists the faults of a complex, such as faces that cross, each with the key of the face. Edits check only what
   they touch, so run it after building or editing.
+  - **It accepts a mesh that isn't closed.** To check for that, see the second example in [Scripts](#scripts-1).
+  - **It looks at one mesh only,** so it doesn't notice two objects that run into each other.
+- **No command says whether two objects overlap.** `clearance` gives `MEETING` both when they only touch and when they run into each other. Compare their
+  `bounds` in `document.summary`, and cut through the places where they meet: `overlaps` tells the two apart in that plane.
 - `ubertopo.complex.contentHash` gives a text that changes when anything stored in the complex does. It isn't a test for equal shapes.
 - `ubertopo.complex.thickness`, `thicknessAt` and `clearance` measure walls and gaps. An output that has no value is null: a
   solid block has no wall, so its `min` is null and `wallCount` is 0. In a script the output is missing instead.

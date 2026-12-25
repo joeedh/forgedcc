@@ -75,6 +75,9 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   parallel id lists. An offset along an axis keeps every side exactly planar.
 - **`cutHole(ctx, name, face, polygon, {seed, expectVersion})`** cuts a hole in a face. The polygon is 3 numbers a
   corner, exactly in the face's plane, inside its outline and clear of its other holes.
+- **Nothing here adds a missing face or removes one.** To do that, make the complex again: read it with `topology`, delete the object and its complex,
+  and give `makeComplex` the changed arrays, with the old ids as `vertIds` and `faceIds` so that the keys stay. Its material and the
+  values in its columns aren't carried over.
 - **Columns:** `ensureColumn(ctx, name, domain, column, type)` adds one if it is missing, and
   `setColumn(ctx, name, domain, column, elements, values)` writes the values of the elements given.
 - **`expectVersion`** refuses an edit unless the complex is at that version, such as the version of the view the
