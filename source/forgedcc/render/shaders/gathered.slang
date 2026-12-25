@@ -167,11 +167,15 @@ public float4 gatheredAt(ViewData view, Texture2D<float4> light, Texture2D<float
     if (weights > 0.0)
         return sum / weights;
 
-    // None: 4 by 4 points, by their distance in space and their normals. A point behind this surface, or one that has
-    // this surface behind its own, hardly counts, as both are lit from other sides; one across a wall doesn't.
-    for (int k = 0; k < 16; k++)
+    // None: 8 by 8 points, by their distance in space and above all their normals: a slat's edge faces the room, and
+    // the edge of the next slat knows its light better than the bright side of its own. A point behind this surface, or
+    // one that has this surface behind its own, hardly counts, unless the two face the same way, as steps do: they are
+    // lit from other sides. One across a wall doesn't count.
+    for (int k = 0; k < 64; k++)
     {
-        int2 there = clamp(base - 1 + int2(k & 3, k >> 2), int2(0), last);
+        int2 there = base - 3 + int2(k & 7, k >> 3);
+        if (any(there < 0) || any(there > last))
+            continue;
         Point q = pointAt(points, there);
         if (!q.seen)
             continue;
@@ -182,8 +186,10 @@ public float4 gatheredAt(ViewData view, Texture2D<float4> light, Texture2D<float
             continue;
         float3 between = q.position - position;
         float distance = length(between);
-        bool behind = min(dot(between, normal), -dot(between, q.normal)) < -0.1 * distance - slack;
-        float w = (0.1 + max(dot(normal, q.normal), 0.0)) * (behind ? 1e-3 : 1.0) /
+        float same = max(dot(normal, q.normal), 0.0);
+        bool behind = same < 0.9 && min(dot(between, normal), -dot(between, q.normal)) < -0.1 * distance - slack;
+        same *= same;
+        float w = (1e-3 + same * same) * (behind ? 1e-3 : 1.0) /
                   (distance * distance + 100.0 * slack * slack);
         sum += w * light.Load(int3(there, 0));
         weights += w;

@@ -73,8 +73,9 @@ public float specularOcclusion(float NoV, float ao, float roughness)
 // The environment by the split sum: the prefiltered cube's level for the roughness, along the
 // reflection, and the irradiance through Lambert. With @p occluded, AO @p ao darkens the highlight by
 // specularOcclusion, and the diffuse part unless @p mapped: then shadow maps darken that (blockedEnvironment). With
-// @p bounced, the diffuse light is @p gathered's, which has its shadows (gathered.slang), and the highlight is
-// multiplied by the share of the environment's light that arrives.
+// @p bounced, the diffuse light is @p gathered's, which has its shadows (gathered.slang), the highlight is multiplied by
+// the share of the environment's light that arrives, and the rest of the light is reflected too, without an image of
+// where it comes from: else metal in a room lit by a lamp is black.
 public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerState linearClamp,
                                TextureCube<float4> specularCube, Surface s, float3 v, float ao, bool occluded,
                                bool mapped, bool bounced, float4 gathered)
@@ -83,15 +84,17 @@ public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerStat
     float2 ab = lut.SampleLevel(linearClamp, float2(NoV, s.roughness), 0.0).rg;
     float3 r = reflect(-v, s.normal);
     float3 radiance = specularCube.SampleLevel(linearClamp, r, s.roughness * view.environment.y).rgb;
-    float3 specular = radiance * view.environment.x * ((baseReflectance(s) * ab.x + ab.y) * s.specularShare);
-    float3 arriving;
+    float3 reflects = (baseReflectance(s) * ab.x + ab.y) * s.specularShare;
+    float3 specular = radiance * view.environment.x * reflects;
+    float3 arriving = irradiance(view, s.normal);
+    float3 around = float3(0.0);
     if (bounced)
     {
+        // What didn't come from the environment, as if the surroundings shone evenly.
+        around = max(gathered.rgb - gathered.a * arriving, float3(0.0)) * (1.0 / kPi) * reflects;
         arriving = gathered.rgb;
         specular *= gathered.a;
     }
-    else
-        arriving = irradiance(view, s.normal);
     float3 diffuse = arriving * (1.0 - s.metallic) * s.diffuseColor * (1.0 / kPi);
     if (occluded)
     {
@@ -99,7 +102,7 @@ public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerStat
         if (!mapped && !bounced)
             diffuse *= ao;
     }
-    return specular + diffuse;
+    return specular + around + diffuse;
 }
 
 // Whether the sample's direction into the environment reaches @p position, from 0 to 1: one comparison with the map

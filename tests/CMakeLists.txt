@@ -255,6 +255,9 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_render_tests)
   forgedcc_gpu_runtime(forgedcc_render_tests)
 
+  # Bounced light in the renderer.
+  add_subdirectory(render/bounced)
+
   # C2 step 10: forgedcc::render's times for a number of boxes. Run by hand; not a test.
   # The scene's lights through forgedcc::render (C3 step 4), on WARP and on the hardware adapter.
   add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc render/test_scene_shadows.cc
