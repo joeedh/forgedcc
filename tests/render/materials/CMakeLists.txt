@@ -1,4 +1,4 @@
-# Materials by name (docs/materials.md): what the extractor makes of a mesh whose triangles have names. No GPU.
+# Materials by name (docs/materials.md). First, what the extractor makes of a mesh whose triangles have names: no GPU.
 add_executable(forgedcc_named_parts_tests test_named_parts.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_named_parts_tests PRIVATE forgedcc_host forgedcc_extract)
 coredcc_target_flags(forgedcc_named_parts_tests)
@@ -7,3 +7,18 @@ foreach(_case parts rule plain shared edits unused assigned limits failing uvs l
   forgedcc_add_test(NAME render_named_parts_${_case} COMMAND forgedcc_named_parts_tests ${_case})
   set_tests_properties(render_named_parts_${_case} PROPERTIES LABELS render TIMEOUT 60)
 endforeach()
+
+# Pictures of such objects through forgedcc::render, on WARP and on the hardware adapter.
+if(FORGEDCC_GPU)
+  add_executable(forgedcc_scene_materials_tests test_scene_materials.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_scene_materials_tests PRIVATE forgedcc_host)
+  coredcc_target_flags(forgedcc_scene_materials_tests)
+  forgedcc_gpu_runtime(forgedcc_scene_materials_tests)
+  forgedcc_test_targets(forgedcc_scene_materials_tests)
+  foreach(_case whole cut)
+    forgedcc_add_test(NAME scene_materials_${_case} COMMAND forgedcc_scene_materials_tests ${_case} warp)
+    forgedcc_add_test(NAME scene_materials_${_case}_hw COMMAND forgedcc_scene_materials_tests ${_case} hardware)
+    set_tests_properties(scene_materials_${_case} scene_materials_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
+    set_tests_properties(scene_materials_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
+  endforeach()
+endif()
