@@ -1,7 +1,8 @@
 # forgedcc as an MCP server
 
 **State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner approved the SDK and
-building stages 1 to 3 (2026-12-24). Stages 1 and 2 are merged (#83, #84). Stage 3 is built and in review (#85). Stage 4 needs its own yes.
+building stages 1 to 3 (2026-12-24). Stages 1 and 2 are merged (#83, #84). Stage 3 is built and in review (#85), with what stage 4,
+the trial, found to fix in the guide.
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
@@ -202,10 +203,20 @@ Not urgent. `script_api` shows a model the comments in `bind/ts` of coredcc, so 
   script is most likely to get wrong. forgedcc's guide says it for now.
 - **Without a comment:** `undo`, `redo`, `canUndo`, `canRedo`, `historyState`; `float`, `list`, `quat`, `payload`, `enumParam`, `flagsParam`,
   `pointerParam`; `removeGraphNode`, `removeGraphLink`, `graphDiagnostics`, `disableDrivers`, `driverDiagnostics`.
+- **From the trial (stage 4):**
+  - An unknown input is refused with `has no input 'complex' (at offset 0)`. The names of the inputs there are would have saved the model a call.
+  - An unknown member `rotation` of a transform suggests `location`, not `rotationEuler`.
+  - `core.object.delete` and `core.block.delete` have no description, so `catalog` doesn't say that the first leaves the object's data behind.
 
 ## For the UberTopo session
 Not urgent, for the same reason. In `dcc/ts` these have no comment: `DOMAIN_EDGE`, `DOMAIN_FACE`, and the classes `Topology`, `VertView`, `EdgeView`,
 `FaceView`, `LoopView` and `CoedgeView`.
+
+From the trial (stage 4), in the order of use:
+- **A check whether two solids overlap.** `clearance` gives `MEETING` for parts that touch and for parts that run into each other, so the model that
+  built a house tested 327,888 points by script.
+- **`validate` accepts an open mesh,** and its description doesn't say so. An output with the number of open edges, or a sentence, would do.
+- **Adding a face** to a complex, to close a hole. Now the whole complex has to be made again.
 
 ## Not in this plan
 - HTTP, so no server for other machines. Several open documents. Long calls as MCP tasks. Prompts and resources.
@@ -216,7 +227,8 @@ Not urgent, for the same reason. In `dcc/ts` these have no comment: `DOMAIN_EDGE
 1. **The SDK as a dependency:** yes, and with it building stages 1 to 3 (2026-12-24).
 2. **Names:** only the MCP tools are renamed; the headless mode keeps its own (2026-12-24). Draft 2 had proposed renaming both.
 3. **Unsaved work goes to a recovery folder** (part of stage 2): yes (2026-12-24).
-4. **Stage 4, the trial.** It uses paid model calls, so it needs its own yes when stage 3 is done. **Open.**
+4. **Stage 4, the trial.** It uses paid model calls, so it needed its own yes. The owner answered the request with having Claude Max
+   and the holidays' doubled usage, which was taken as a yes (2026-12-24).
 
 ## The pressure test
 A fresh agent, 2026-12-24. It ran the headless mode, a prototype that drives `Supervisor` without `front.ts`, a stand-in package through
@@ -300,3 +312,27 @@ a slow first start does.
   `script_api` answers in about 20 ms the first time, when it reads the index, and in 5 ms or less after that.
 - **Not covered:** a pull request that changes only the documents doesn't start CI (`paths-ignore` in `ci.yml`), although `forgedcc_mcp` tests
   their texts now. The next one with code would show a mistake.
+
+**Stage 4, the trial** (2026-12-24)
+- **How:** three runs of Claude Code 2.1.358 with Sonnet 5.6, each a fresh session with only the 17 tools of forgedcc and a limit of $3, on the software
+  adapter. The prompts named no tools and asked at the end what was unclear.
+
+  | Task | Turns | Time | Cost | Failed calls of forgedcc |
+  |---|---|---|---|---|
+  | A round side table with four legs | 15 | 29 s | $0.14 | 0 |
+  | A house with walls, a door and three windows, checked for overlaps | 21 | 92 s | $0.30 | 1 |
+  | A bookcase with two faults, a shelf through its side and a shelf without a bottom | 31 | 82 s | $0.35 | 3, one of them thrown on purpose |
+
+- **All three were right,** checked afterwards from the saved files: all parts closed and valid, no overlap in 20 cuts, both faults repaired, and the
+  original bookcase unchanged.
+- **What worked without a hint:** each run read `guide` before its first script, and looked functions up in `script_api` and commands in `catalog`. No box
+  was made from two corners. No result was cut.
+- **What misled,** and is now in the guide:
+  - `{"path": …}` for a block doesn't work in a script, and an enum is a number there.
+  - `validate` accepts an open mesh, and looks at one mesh only. Nothing said that no command finds overlaps.
+  - Deleting an object leaves its mesh behind.
+  - No function adds a face.
+  - The empty place in a picture of five views is black and looks like a view that failed. **Open:** filling it with the background is a change to
+    `renderSheet`.
+- **What the trial doesn't show:** three runs, one a task, with one model, and with no other tools beside forgedcc's. In a usual session Claude Code may load
+  the tools only when it searches for them. The fixed guide hasn't been tried with a model.
