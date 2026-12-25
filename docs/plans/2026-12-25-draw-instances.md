@@ -1,6 +1,7 @@
 # Drawing many copies of one mesh
 
-Status: draft 2 (2026-12-25), pressure-tested (section 11), not approved. Nothing is built.
+Status: draft 2 (2026-12-25), pressure-tested (section 11), approved by the owner with both recommendations of section 10 (2026-12-25).
+Stage 1 is being built.
 Written by `forge-planner`. coredcc's half is built: [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md).
 
 ## 1. What this is for
@@ -199,7 +200,7 @@ What the pressure test found is in section 11.
 11. Groups of casters work with clumps as casters, with the identity and the size limit of section 3.
 12. 100,000 boxes in 391 draws take under 12 ms on an RTX 5050.
 
-## 10. For the owner
+## 10. For the owner (both answered yes, 2026-12-25)
 1. **Is one object the right answer for a whole list?** Hiding, comparing and the legend then work on the whole power line, and only `instanceAt`
    tells copies apart. I recommend it: with 100,000 rows in those lists nobody could read them.
 2. **May the cut view and bounced light come last?** I recommend it. A power line is visible after stage 2, and neither is needed to look at it.
