@@ -29,6 +29,17 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# A building that a script makes with a procedural graph, and forgedcc draws (docs/plans/2026-12-25-generated-output.md).
+forgedcc_add_test(NAME forgedcc_procedural
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi>
+    --out "${CMAKE_CURRENT_BINARY_DIR}/procedural/$<CONFIG>"
+    --suites procedural.test.ts)
+if(FORGEDCC_GPU)
+  set_tests_properties(forgedcc_procedural PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
+endif()
+set_tests_properties(forgedcc_procedural PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # The headless mode (docs/plans/2026-12-23-headless-mode.md): a client starts tools/headless.mjs and
 # drives it through its pipes. The sessions load the addon, not the suite's own process.
 forgedcc_add_test(NAME forgedcc_headless
@@ -50,7 +61,7 @@ set_tests_properties(forgedcc_mcp PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77
 add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)
 coredcc_target_flags(forgedcc_host_tests)
-foreach(_case kits scenes)
+foreach(_case kits scenes generated)
   forgedcc_add_test(NAME host_${_case} COMMAND forgedcc_host_tests ${_case})
   set_tests_properties(host_${_case} PROPERTIES LABELS forgedcc TIMEOUT 60)
 endforeach()
@@ -305,6 +316,9 @@ if(FORGEDCC_GPU)
     set_tests_properties(cut_view_${_case} cut_view_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)
     set_tests_properties(cut_view_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
+
+  # Generated objects, which procedural graphs make.
+  add_subdirectory(render/generated)
 
   # The render cache's pages (docs/plans/2026-12-24-mesh-gpu-packing.md, stage 2), on WARP and on the hardware adapter.
   add_executable(forgedcc_page_tests render/test_pages.cc render/harness.cc render/scene.cc render/reference.cc
