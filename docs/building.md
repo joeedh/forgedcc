@@ -59,8 +59,8 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
 - Exceptions and RTTI are off for every target.
 - Variables for the subprojects are cache variables with `FORCE`: UberTopo and litestl run with policy CMP0126
   OLD, which drops a parent's normal variable on the first configure.
-- Configuring stops if coredcc didn't come from `extern/coredcc`, or if `extern/coredcc` isn't at UberTopo's
-  `UBERTOPO_COREDCC_TAG`. Move both together.
+- Configuring stops if coredcc didn't come from `extern/coredcc`, or if `extern/coredcc` doesn't contain UberTopo's
+  `UBERTOPO_COREDCC_TAG`. It may be newer: UberTopo's dcc tests, built and run here, then say whether that works.
 - `LITESTL_WRITE_GUARD` is `AUTO`: on in Debug, off in RelWithDebInfo. `test_dcc_guard`'s death cases run in Debug, the one test built there.
 - `COREDCC_WERROR` is on: coredcc's and forgedcc's targets build with `/W4 /WX`. coredcc marks litestl's include
   roots `SYSTEM` for its own targets (since coredcc `d8eec30`), although UberTopo's layout turns
