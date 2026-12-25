@@ -491,10 +491,15 @@ void testFailing()
   CHECK(d.extract() && d.world.objects.size() == 1 && d.counts.objectsSkipped == 2 && m->fills == 0);
   LOOK(d, "House", "not drawn");
   LOOK(d, "Other", "wall");
-  CHECK(d.counts.warnings.size() == 2 && !d.ctx().runtime().hasStickyError());
-  CHECK(d.said().find("Object 'House' wasn't drawn: its renderGeometry.materialNames failed: ") == 0);
-  CHECK(d.said().find("Object 'Twin' wasn't drawn: its renderGeometry.materialNames failed: ") != std::string::npos);
+  /* Asked once and said once, for both objects that share the mesh. */
+  CHECK(d.counts.warnings.size() == 1 && m->named == 1 && !d.ctx().runtime().hasStickyError());
+  CHECK(d.said().find("Objects 'House', 'Twin' weren't drawn: their renderGeometry.materialNames failed: ") == 0);
   CHECK(d.extractor.unreadable().size() == 2);
+  o->tooManyNames = true;
+  o->current = 2.0;
+  CHECK(d.extract() && d.world.objects.size() == 0 && d.counts.objectsSkipped == 3 && d.counts.warnings.size() == 2);
+  CHECK(m->named == 2 && d.said().find("Object 'Other' wasn't drawn: its renderGeometry.materialNames failed: ") != std::string::npos);
+  o->tooManyNames = false;
   m->tooManyNames = false;
   CHECK(d.extract() && d.world.objects.size() == 3);
   LOOK(d, "House", "wall: wall door");

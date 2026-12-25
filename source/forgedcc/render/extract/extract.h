@@ -157,6 +157,11 @@ private:
     litestl::util::Vector<int> meanings;
     int shared = -1;
   };
+  /* A mesh whose names couldn't be asked, and the objects that aren't drawn for it. */
+  struct NamesFailed {
+    litestl::util::string message;
+    litestl::util::Vector<coredcc::BlockHandle> objects;
+  };
   /* Where each mesh is in the world's list, by id, during an extract. */
   using MeshPlaces = litestl::util::Map<uint64_t, int>;
   /* False when the block can't be read, and the world's mesh of it is then an old one, for extract() to drop. An error is
@@ -168,6 +173,7 @@ private:
   coredcc::Status askNames(coredcc::Context &ctx, coredcc::BlockHandle source, coredcc::BlockHandle object, double version,
                            Asked *asked, coredcc::Status *failure) const;
   void warnUvSets(const MeshEntry &entry, const Asked &asked, ExtractCounts *counts) const;
+  void warnNamesFailed(const coredcc::Library &lib, const NamesFailed &failed, ExtractCounts *counts) const;
   void warnUnreadable(const coredcc::Library &lib, std::span<const coredcc::BlockHandle> objects, const MeshEntry &entry,
                       ExtractCounts *counts) const;
 
