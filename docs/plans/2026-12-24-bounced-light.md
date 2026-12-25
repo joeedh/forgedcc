@@ -1,6 +1,7 @@
 # Bounced light (global illumination)
 
-State: **draft 2, 2026-12-24.** Pressure-tested by a fresh agent (section 8), not approved. Nothing is built.
+State: **draft 2, 2026-12-24.** Pressure-tested by a fresh agent (section 8). The owner approved stage 0, and stage 1 if stage 0
+meets its limit (2026-12-24). Stage 0 is in progress on branch `forgedcc/bounced-light`.
 
 - **Asked for by the owner (2026-12-24):** basic global illumination in the renderer.
 - **The recommendation changed.** The owner said yes to a plan for *bounce lights* (small temporary lights in accumulated
@@ -212,6 +213,9 @@ Each ends with something that can be judged.
   rooms.
 
 ## 6. Questions for the owner
+The owner agreed to 1 and 5 on 2026-12-24. Questions 2, 3 and 4 are open; stage 1 needs none of them, unless stage 0 misses its
+limit.
+
 1. **Gathered light in place of bounce lights?** Recommended, for section 2's reasons.
 2. **How long may it take?** The plan asks for 1 s for a furnished room at 512², which is this session's own number. Would
    2 s still be useful?
