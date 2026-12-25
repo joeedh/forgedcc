@@ -102,6 +102,10 @@ struct RenderResult {
   int32_t overlapCount = 0;
   /** Cutting the scene (RenderSettings::cut), within totalMs; 0 without it. */
   double cutMs = 0.0;
+  /** Gathering bounced light (RenderSettings::bouncedLight), within renderMs, and the rays it followed. Both are 0
+   * without it, and when nothing had changed since the light was last gathered. A sheet has its views' sums. */
+  double gatherMs = 0.0;
+  double gatherRays = 0.0;
   /** Compiling those programs, within renderMs; their pipelines are made afterwards, also within it. */
   double compileMs = 0.0;
 

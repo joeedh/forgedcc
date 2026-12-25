@@ -622,12 +622,18 @@ int main(int argc, char **argv)
   else if (strcmp(which, "transparent") == 0) {
     sceneTests::testTransparent();
   }
+  else if (strcmp(which, "bounced") == 0) {
+    sceneTests::testBounced();
+  }
+  else if (strcmp(which, "bounced_large") == 0) {
+    sceneTests::testBouncedLarge();
+  }
   else if (strcmp(which, "preset") == 0) {
     sceneTests::testPreset();
   }
   else {
     printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset|shadows_off|"
-           "lights_v1|lights_v2|materials_v1|area_units|area_scale|area_left_out|area_soft|hdr|transparent|sky warp|hardware\n");
+           "lights_v1|lights_v2|materials_v1|area_units|area_scale|area_left_out|area_soft|hdr|transparent|sky|bounced|bounced_large warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

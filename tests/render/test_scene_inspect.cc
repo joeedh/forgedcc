@@ -94,7 +94,8 @@ std::string describe(const RenderSettings &s)
                                                                "," + std::to_string(v[2]); };
   snprintf(buf, sizeof(buf),
            "%d %d %d %s|%s|%s ao %d %g %g outline %d %g %g %g cavity %d %g %g %g sharpen %d %g frame %d %s %s %s %d "
-           "%g %g %g %g sun %s %s %g %d env %s %s %g exp %g %g %s %s %s %d paths %s|%s|%s|%s|%s|%s|%s|%s out %d %d %d %d hdr %s %d acc %d %d sky %d",
+           "%g %g %g %g sun %s %s %g %d env %s %s %g exp %g %g %s %s %s %d paths %s|%s|%s|%s|%s|%s|%s|%s out %d %d %d %d hdr %s %d acc %d %d sky %d "
+           "bounced %d %d",
            s.width, s.height, int(s.picture), s.view.c_str(), s.frameOn.c_str(), s.backFaces.c_str(), int(s.ao.on),
            s.ao.radius, s.ao.strength, int(s.outline.on), s.outline.strength, s.outline.width, s.outline.smoothAngle,
            int(s.cavity.on), s.cavity.ridge, s.cavity.valley, s.cavity.width, int(s.sharpen.on), s.sharpen.strength,
@@ -105,7 +106,7 @@ std::string describe(const RenderSettings &s)
            s.displayPath.c_str(), s.depthPath.c_str(), s.normalPath.c_str(), s.idPath.c_str(), s.idPngPath.c_str(),
            s.idColorsPath.c_str(), s.depthPngPath.c_str(), s.faceColorsPath.c_str(), int(s.depth), int(s.ids),
            int(s.normals), int(s.faces), s.hdrPath.c_str(), int(s.transparent), s.accumulate, s.pointShadowSize,
-           int(s.environmentShadows));
+           int(s.environmentShadows), int(s.bouncedLight.on), s.bouncedLight.rays);
   return buf;
 }
 
@@ -180,13 +181,14 @@ void testPreset()
                            inspect.toneMap == litestl::util::string("plain") &&
                            inspect.lightsFrom == litestl::util::string("inspection");
   RenderSettings studioBack = studio;
-  studioBack.ao.on = studioBack.sharpen.on = studioBack.environmentShadows = false;
+  studioBack.ao.on = studioBack.sharpen.on = studioBack.environmentShadows = studioBack.bouncedLight.on = false;
   studioBack.sharpen.strength = plain.sharpen.strength;
   studioBack.scatter.on = plain.scatter.on;
   studioBack.sunDirection = plain.sunDirection;
   studioBack.environmentColor = plain.environmentColor;
   const bool studioSets = studio.ao.on && studio.sharpen.on && studio.sharpen.strength == 0.3 &&
                           studio.environmentShadows && !inspect.environmentShadows && studio.scatter.on &&
+                          studio.bouncedLight.on && !inspect.bouncedLight.on &&
                           studio.environmentColor[0] == 0.3 && studio.sunDirection[0] == 0.45;
   RenderSettings other;
   const coredcc::Status unknown = other.usePreset("bright");

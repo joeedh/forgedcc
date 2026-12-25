@@ -136,8 +136,10 @@ litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes
   if (triangles <= kMostTriangles) {
     return litestl::util::string();
   }
-  char text[160];
-  snprintf(text, sizeof(text), "the scene has no bounced light: it has %llu triangles in view, and the most is %llu",
+  char text[240];
+  snprintf(text, sizeof(text),
+           "The picture has no bounced light: its objects have %llu triangles, and the most is %llu. Hide or isolate "
+           "objects to draw fewer, or set bouncedLight.on to false.",
            static_cast<unsigned long long>(triangles), static_cast<unsigned long long>(kMostTriangles));
   return litestl::util::string(text);
 }

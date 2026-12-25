@@ -453,6 +453,7 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
       out->problems.append(refusal);
     }
   }
+  out->bouncedLight = gathered_;
   /* Stage 7: one sample would be one direction's shadow, so a single frame has none. Bounced light has them already. */
   environmentShadows_ = picture && !gathered_ && accumulate > 1 && settings.environmentShadows &&
                         world.lights.environment.intensity > 0.0f;
@@ -592,7 +593,8 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   if (ao) {
     out->aoRadius = aoRadius(world, settings.ao);
     storeAo(&view, settings.ao, out->aoRadius, aoWidth_, aoHeight_, aoTextureWidth_, aoTextureHeight_);
-    const string weak = aoTooWeak(world);
+    /* With bounced light AO only darkens the environment's highlights, so its light needn't be stronger. */
+    const string weak = gathered_ ? string() : aoTooWeak(world);
     if (weak.size() > 0) {
       out->problems.append(weak);
     }

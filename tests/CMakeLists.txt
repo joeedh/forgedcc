@@ -272,7 +272,7 @@ if(FORGEDCC_GPU)
   # C2 step 10: forgedcc::render's times for a number of boxes. Run by hand; not a test.
   # The scene's lights through forgedcc::render (C3 step 4), on WARP and on the hardware adapter.
   add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc render/test_scene_shadows.cc
-    render/test_scene_lights.cc render/test_scene_area.cc render/test_scene_hdr.cc render/test_scene_sky.cc render/lights_v1.cc render/materials_v1.cc "${FORGEDCC_NO_DIALOGS}")
+    render/test_scene_lights.cc render/test_scene_area.cc render/test_scene_hdr.cc render/test_scene_sky.cc render/test_scene_bounced.cc render/lights_v1.cc render/materials_v1.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
   target_compile_definitions(forgedcc_scene_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
   coredcc_target_flags(forgedcc_scene_tests)
@@ -280,7 +280,7 @@ if(FORGEDCC_GPU)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
       compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
       compare_edges compare_refused shadows_off lights_v1 lights_v2 materials_v1 area_units area_scale area_left_out area_soft
-      hdr transparent sky)
+      hdr transparent sky bounced bounced_large)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
     set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
