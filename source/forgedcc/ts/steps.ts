@@ -57,6 +57,9 @@ export interface Recovered {
  * (`cdcc.closeGroups`), so that commands, undo and redo run again. What those groups ran is undone and can't be
  * redone; what earlier steps did stays. For test suites after each case, and for a host after a script it ran stopped
  * part way. A rewind that fails throws, with the groups it hadn't reached still open.
+ *
+ * Not for a script of the headless mode or the MCP server: that script is an undo group itself, and this would take back all
+ * it did so far.
  */
 export function recover(ctx: Context): Recovered {
   const cancelled = cdcc.interactiveId(ctx)

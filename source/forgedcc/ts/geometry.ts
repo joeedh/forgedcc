@@ -13,8 +13,11 @@ import {BYTES_CAP, DatapathSource, Topology, keysOf} from 'ubertopo-dcc'
 
 const views = new WeakMap<Context, Map<string, Topology>>()
 
-/** The view of the complex `complexes["<name>"]` at its current version. Throws ViewGone when there
- * is no such complex. */
+/**
+ * The faces, edges and vertices of the complex `complexes["<name>"]` as they are now: `for (const f of
+ * topology(ctx, 'Walls').faces()) f.key()`. It is a copy, so ask for it again after an edit. The same one is returned as
+ * long as the complex doesn't change. Throws ViewGone when there is no such complex.
+ */
 export function topology(ctx: Context, name: string): Topology {
   let byName = views.get(ctx)
   if (byName === undefined) {
@@ -34,7 +37,8 @@ export function topology(ctx: Context, name: string): Topology {
   return view
 }
 
-/** Forgets the cached view of a complex, after an edit. */
+/** Forgets the view that `topology` keeps of the complex `name`. The functions here that edit do it themselves. A script needs
+ * it only to free the memory: after `cdcc.run`, `topology` finds by itself that the complex changed. */
 export function dropView(ctx: Context, name: string) {
   views.get(ctx)?.delete(name)
 }
@@ -42,6 +46,7 @@ export function dropView(ctx: Context, name: string) {
 /* ---- making a complex (§3.7) ---- */
 
 type Numbers = ArrayLike<number>
+/** x, y and z, as an array: `[1, 2, 3]`. */
 type Vec3 = [number, number, number]
 
 /** A mesh as flat arrays: `positions` 3 a vertex, relative to the origin; `loops` the vertex indices of every loop
@@ -57,6 +62,7 @@ export interface MeshArrays {
   faceIds?: Uint8Array
 }
 
+/** The options of makeComplex, box and prism. All can be left out. */
 export interface MakeOptions {
   /** The block's and object's name; "Complex" by default. */
   name?: string
@@ -72,7 +78,9 @@ export interface MakeOptions {
   object?: boolean
   /** Return the ids (true by default); pass false past 4.19 million vertices or faces and read them from a view. */
   returnIds?: boolean
+  /** The object to put the new one under, such as another complex's `object`. */
   parent?: cdcc.Ref
+  /** Select the new object, and only that. */
   select?: boolean
   /** Where the object goes in the world; the origin by default. */
   location?: Vec3
@@ -159,14 +167,17 @@ function makeInputs(opts: MakeOptions): Record<string, cdcc.Writable | undefined
 }
 
 /**
- * A box from the origin to the origin + `size`, with `ubertopo.complex.box`: makeComplex with six quads, so the same
- * options, ids and undo step. Corner i is at x = i & 1, y = i >> 1 & 1, z = i >> 2 & 1 of the size; its name is
- * "Box" by default.
+ * Makes a box, and an object for it: `box(ctx, [4, 3, 2.5], {name: 'Walls', location: [0, 0, 1]})`. `size` is its lengths along
+ * x, y and z, not two corners. It goes from the origin to the origin + `size`, so it isn't centered. Its name is "Box" by default.
+ *
+ * With `ubertopo.complex.box`: makeComplex with six quads, so the same options, ids and undo step. The faces are bottom,
+ * top, y = 0, y = size, x = 0, x = size, and corner i is at x = i & 1, y = i >> 1 & 1, z = i >> 2 & 1 of the size.
  */
 export function box(ctx: Context, size: Vec3, opts: MakeOptions = {}): MadeComplex {
   return madeFrom(run(ctx, 'ubertopo.complex.box', {size, ...makeInputs(opts)}))
 }
 
+/** What `prism` makes. */
 export interface PrismShape {
   /** 3 or more; a cylinder for many. */
   sides: number
@@ -177,7 +188,9 @@ export interface PrismShape {
 }
 
 /**
- * An upright prism around the origin's z axis, from the origin up to `height`, with `ubertopo.complex.prism`:
+ * Makes an upright prism, or a cylinder, and an object for it: `prism(ctx, {sides: 32, radius: 0.5, height: 2}, {name: 'Post'})`.
+ *
+ * It is around the origin's z axis, from the origin up to `height`, with `ubertopo.complex.prism`:
  * makeComplex with its sides, a bottom and a top, every face exactly planar. Its name is "Prism" by default.
  */
 export function prism(ctx: Context, shape: PrismShape, opts: MakeOptions = {}): MadeComplex {
@@ -240,6 +253,7 @@ export function setPositions(
 
 /* ---- operators (§3.7) ---- */
 
+/** The options of extrude and cutHole. */
 export interface OperatorOptions {
   /** What new ids derive from, with the inputs; "" by default. One seed on two touching regions, one after the
    * other, collides, and is refused as DuplicateId. */
@@ -266,7 +280,8 @@ export interface Extruded {
 
 /**
  * Moves faces of the complex `complexes["<name>"]` by `offset` with `ubertopo.complex.extrude`, joining them to where
- * they were with side quads. Faces that share edges move as one region; the moved faces keep their keys and values.
+ * they were with side quads. `faces` are keys, or ids 16 bytes a face: from the result of a make, or `key()` of a face of
+ * `topology`. Faces that share edges move as one region; the moved faces keep their keys and values.
  * An offset along an axis keeps every side exactly planar. One undo step; drops the cached view.
  *
  * Refused, naming the element: an offset parallel to an edge of the region's outline (a side of no area), a face
@@ -303,9 +318,10 @@ export function extrude(
 
 /**
  * Cuts a hole in the face `face` (a key) of the complex `complexes["<name>"]` with `ubertopo.complex.cutHole`.
- * `polygon` is 3 numbers a corner, relative to the origin as `co`, exactly in the face's plane, inside its outline and
- * clear of its other holes: on a face along an axis, give that coordinate exactly. One undo step; drops the cached
- * view. Returns the corners' ids and the complex's version.
+ * `polygon` is one flat list, 3 numbers a corner, such as `[1, 0, 1, 2, 0, 1, 2, 0, 2, 1, 0, 2]`. They are relative to
+ * the origin as `co`, exactly in the face's plane, inside its outline and clear of its other holes: on a face along an
+ * axis, give that coordinate exactly. One undo step; drops the cached view. Returns the corners' ids and the complex's
+ * version.
  */
 export function cutHole(
   ctx: Context,
@@ -361,7 +377,8 @@ function valuesOf(type: string): {Kind: ValuesKind; width: number} {
   return {Kind, width: m[2] === undefined ? 1 : Number(m[2])}
 }
 
-/** Every column of the complex `complexes["<name>"]`, builtins too, with `ubertopo.complex.listColumns`. */
+/** Every column of the complex `complexes["<name>"]`, builtins too, with `ubertopo.complex.listColumns`. A column holds one
+ * value for each vertex, edge or face, such as a weight. */
 export function listColumns(ctx: Context, name: string): ColumnInfo[] {
   const out = cdcc.run(ctx, 'ubertopo.complex.listColumns', {block: complexRef(ctx, 'listColumns', name)})
   const col = (k: string) => (Array.isArray(out[k]) ? (out[k] as unknown[]) : [])
