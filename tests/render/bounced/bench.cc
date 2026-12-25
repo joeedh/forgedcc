@@ -107,6 +107,16 @@ bool sameBytes(const FrameOutputs &a, const FrameOutputs &b)
          memcmp(a.display.data.data(), b.display.data.data(), a.display.data.size()) == 0;
 }
 
+double highlightAt(const reference::Lut &table, const RenderWorld &world, const Pixels &p, int pixel)
+{
+  double3 toEye = world.camera.world.point(double3(0.0, 0.0, 0.0)) - p.place(pixel);
+  toEye.normalize();
+  const double facing = std::fmin(1.0, std::fmax(0.0, wide(p.seen.points[pixel].normal).dot(toEye)));
+  double scale, bias;
+  table.sample(facing, world.objects[p.object[pixel]].material.roughness, &scale, &bias);
+  return 0.04 * scale + bias;
+}
+
 bool flatAt(const Pixels &p, int pixel)
 {
   const int w = int(p.width), h = int(p.height), x = pixel % w, y = pixel / w;
@@ -222,7 +232,6 @@ Judged judge(Bench &b, const RenderWorld &world, uint32_t width, uint32_t height
   const FrameOutputs on = draw(b, world, with), direct = draw(b, withoutSky(world), without);
   reference::Lut table;
   CHECK(rtest::readLut(*b.renderer, &table));
-  const double3 eye(world.camera.world.m[12], world.camera.world.m[13], world.camera.world.m[14]);
   Vector<double> got, right, light;
   double mean = 0.0, sumGot = 0.0, sumRight = 0.0;
   Errors noise, errors, ofMean;
@@ -230,14 +239,10 @@ Judged judge(Bench &b, const RenderWorld &world, uint32_t width, uint32_t height
     const GatherPoint &p = pixels.seen.points[places[k]];
     const uint32_t x = uint32_t(places[k]) % width, y = uint32_t(places[k]) / width;
     double3 added = radianceAt(on, x, y) - radianceAt(direct, x, y);
-    double3 toEye = eye - pixels.place(places[k]);
-    toEye.normalize();
-    double scale, bias;
-    const double facing = std::fmin(1.0, std::fmax(0.0, wide(p.normal).dot(toEye)));
-    table.sample(facing, world.objects[pixels.object[places[k]]].material.roughness, &scale, &bias);
+    const double highlight = highlightAt(table, world, pixels, places[k]);
     const float3 &reflects = scene.surface(p.triangle).reflects;
     for (int c = 0; c < 3; c++) {
-      added[c] *= kPi / (double(reflects[c]) + 0.04 * scale + bias);
+      added[c] *= kPi / (double(reflects[c]) + highlight);
     }
     got.append(meanOf(added));
     right.append(meanOf(halves[0][k] + halves[1][k]) * 0.5);

@@ -1,8 +1,8 @@
 # Bounced light (global illumination)
 
 State: **draft 3, 2026-12-25.** Draft 1 was pressure-tested by a fresh agent (section 8); draft 2 has its changes, and stage 0
-measured them. **Stage 0 is done and met its limit. Stage 1, the CPU part, is built** on branch `forgedcc/bounced-light`
-(its outcome is in section 5).
+measured them. **Stage 0 is done and met its limit. Stage 1, the CPU part, and stage 2, the renderer, are built**
+(their outcomes are in section 5).
 
 - **Asked for by the owner (2026-12-24):** basic global illumination in the renderer.
 - **The recommendation changed.** The owner said yes to a plan for *bounce lights* (small temporary lights in accumulated
@@ -233,6 +233,24 @@ Each ends with something that can be judged.
   - documents A, B and A again, and two views in turn: each picture is the one a fresh process draws;
   - full-size pictures against path tracing, with railings and blinds thinner than the distance between points;
   - the two pictures of highlights from section 3.
+  - **Built 2026-12-25,** on branch `forgedcc/bounced-light-renderer`. [How it works](../renderer/bounced-light.md#in-the-renderer), and
+    its [times, errors and pictures](../research/renderer-pipeline/results-bounced-light.md#stage-2).
+    - **The rules hold:** the dump's 104 files are byte for byte the same on WARP and on hardware with the setting off, the default
+      frame is no slower on WARP, and an unchanged frame gathers, writes and encodes nothing.
+    - **Times:** the furnished house at 512² takes 1.3 s on WARP and 0.9 s on hardware when its light is gathered new.
+    - **Objects in several materials** give and reflect light by their parts (`materialOfTriangle`).
+  - **What turned out differently:**
+    - **Highlights: the share alone wasn't enough.** It turned metal black in a room lit by a lamp, as section 3 feared. Without it,
+      metal and glossy floors in closed rooms shine with the sky. So the share stays, and the rest of the gathered light is
+      reflected as if it came evenly from all round. A mirror shows one color, not the room.
+    - **The second texture holds a position,** not a depth, with the normal and the links packed into one number. The shader then
+      needs no camera matrix to find a point's plane, and the links need no texture of their own.
+    - **The links aren't enough at full size:** they say that a wall stands between two points, not which pixels are on which side.
+      The library now says where the wall stands, too (`Gathered::walls`).
+    - **Things thinner than 4 pixels** often have no point of their own. They take light from 8 × 8 points around, mostly from
+      those whose normals are like theirs. Balusters come out well; the edges of a blind's slats don't.
+    - **The document's part of the hash** is a serial number of its `RenderCache`, never used twice, since the renderer doesn't
+      know documents.
 - **Stage 3: settings and guide.** The script and headless settings, the warnings, `rendering.md`, `headless.md` and pictures of
   rooms.
 
