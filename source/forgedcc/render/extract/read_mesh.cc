@@ -4,6 +4,9 @@
 #include "coredcc/scene/geometry_buffers.h"
 #include "coredcc/scene/render_geometry.h"
 
+#include "litestl/util/map.h"
+
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <utility>
@@ -38,7 +41,82 @@ void makeUnit(Vector<float> *normals)
   }
 }
 
+double triangleArea(const RenderMesh &m, size_t first)
+{
+  const float3 a = m.position(m.indices[int(first)]);
+  const float3 u = m.position(m.indices[int(first + 1)]) - a, v = m.position(m.indices[int(first + 2)]) - a;
+  const double3 n = double3(u[0], u[1], u[2]).cross(double3(v[0], v[1], v[2]));
+  return 0.5 * std::sqrt(n.dot(n));
+}
+
+/* The mesh's parts from the groups of its triangles, which are by number: neighbours that end at one name, or at none, are one
+ * part. A mesh without names has one part, which isn't listed. */
+std::shared_ptr<const NamedMesh> partsOf(std::span<const coredcc::MaterialGroup> groups, const Vector<string> &stated,
+                                         RenderMesh *mesh)
+{
+  MeshNames names;
+  names.set(stated);
+  if (names.names.size() == 0) {
+    return nullptr;
+  }
+  auto named = std::make_shared<NamedMesh>();
+  named->names = std::move(names);
+  Vector<MeshPart> parts;
+  for (const coredcc::MaterialGroup &g : groups) {
+    const int name = named->names.nameOf(g.material);
+    if (parts.size() > 0 && named->parts.last().name == name) {
+      parts.last().indexCount += g.indexCount;
+      continue;
+    }
+    parts.append({g.firstIndex, g.indexCount});
+    named->parts.append({name, 0.0});
+  }
+  if (parts.size() > size_t(kMaxMeshParts)) {
+    named->tooMany = uint32_t(parts.size());
+    named->parts.clear();
+    return named;
+  }
+  if (parts.size() > 1) {
+    for (int i = 0; i < int(parts.size()); i++) {
+      for (size_t t = 0; t < parts[i].indexCount; t += 3) {
+        named->parts[i].area += triangleArea(*mesh, parts[i].firstIndex + t);
+      }
+    }
+    mesh->parts = std::move(parts);
+  }
+  return named;
+}
+
 } // namespace
+
+void MeshNames::set(const Vector<string> &stated)
+{
+  byNumber = stated;
+  names.clear();
+  placeOf.clear();
+  litestl::util::Map<string, int> places;
+  for (const string &name : stated) {
+    const int *had = name.size() == 0 ? nullptr : places.lookup_ptr(name);
+    placeOf.append(name.size() == 0 ? -1 : had != nullptr ? *had : int(names.size()));
+    if (name.size() > 0 && had == nullptr) {
+      places.insert(name, int(names.size()));
+      names.append(name);
+    }
+  }
+}
+
+Status geometryNames(coredcc::Context &ctx, BlockHandle data, MeshNames *out)
+{
+  *out = MeshNames();
+  const coredcc::RenderGeometry geometry = ctx.library()->query<coredcc::RenderGeometry>(data);
+  if (!geometry || !geometry.hasMaterialNames()) {
+    return Status();
+  }
+  coredcc::MaterialNames stated;
+  CDCC_TRY(coredcc::geometryMaterialNames(ctx.runtime(), geometry, stated));
+  out->set(stated.names());
+  return Status();
+}
 
 std::optional<double> geometryVersion(const Library &lib, BlockHandle data)
 {
@@ -94,7 +172,10 @@ Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string>
   out.id = mesh->id;
   out.version = mesh->version;
   out.positions = buffers.positions();
-  out.indices = buffers.indices();
+  const coredcc::GroupedIndices grouped = buffers.groupedIndices();
+  out.indices.resize(grouped.indices.size());
+  std::copy(grouped.indices.begin(), grouped.indices.end(), out.indices.data());
+  facts->named = partsOf(grouped.groups, buffers.materialNames(), &out);
   out.normals = buffers.attribute(kNormal);
   makeUnit(&out.normals);
   out.faces = buffers.attribute(kFace);

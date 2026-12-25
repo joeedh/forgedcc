@@ -181,6 +181,7 @@ endforeach()
 
 # Bounced light, gathered on the CPU. No GPU.
 add_subdirectory(render/gather)
+add_subdirectory(render/materials)
 
 # The readable outputs (renderer pipeline, stage 2a): id colors and the depth as grey. No GPU.
 add_executable(forgedcc_output_tests render/test_output.cc "${FORGEDCC_NO_DIALOGS}")

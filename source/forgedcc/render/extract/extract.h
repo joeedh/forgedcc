@@ -6,6 +6,8 @@
  * - Objects: the scene's members that the last evaluation found Ok, not hidden, whose data is a Live block with coredcc's
  *   RenderGeometry. Each is drawn with its `dataWorld()` and the material the kit `render` assigns it (its own slot's,
  *   else its data's, else the default; C3, docs/plans/2026-12-03-c3-neutral-blocks.md §3.4).
+ * - Materials by name (docs/materials.md): a mesh whose triangles have names is in parts, and an object that uses it has a
+ *   material for each (materials.h). A name that no triangle has changes nothing in the world.
  * - Meshes: one per data block, read through RenderGeometry (read_mesh.h), and made again only when the block's version of
  *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh. A block that can't be read
  *   leaves its objects out, with a warning in each extract until its version changes.
@@ -26,6 +28,7 @@
 
 #include "litestl/util/map.h"
 
+#include <memory>
 #include <span>
 
 namespace forgedcc::render::extract {
@@ -117,6 +120,8 @@ private:
     /* The block's active UV set when it was read: the set "" holds its UVs. Its version doesn't move when this
      * changes, so each extract compares. */
     litestl::util::string active;
+    /* Null for a mesh without material names. They and its parts belong to the version that was read. */
+    std::shared_ptr<const NamedMesh> named;
   };
   /* An object to draw, and what the first pass found of it. */
   struct Drawn {
@@ -124,6 +129,8 @@ private:
     RenderMaterial material;
     /* Its data block, or the object itself when it gives its own geometry (a script's object type). */
     coredcc::BlockHandle source;
+    /* What its mesh's names mean on it, in extract()'s list; -1 for a mesh without names, which has `material`. */
+    int meaning = -1;
   };
   /* The UV sets the drawn objects' shaders ask of one mesh, and its version now. */
   struct Asked {
@@ -132,6 +139,12 @@ private:
     /* The first object drawn with it, for a script's error. */
     litestl::util::string first;
     double version = 0.0;
+    /* Its material names, or null, and whether its parts are known too: not before this version is read. */
+    std::shared_ptr<const NamedMesh> named;
+    bool partsKnown = false;
+    /* What the names mean on its objects: all of them, and the one for the objects without a slot, or -1. */
+    litestl::util::Vector<int> meanings;
+    int shared = -1;
   };
   /* Where each mesh is in the world's list, by id, during an extract. */
   using MeshPlaces = litestl::util::Map<uint64_t, int>;
@@ -139,6 +152,11 @@ private:
    * one that isn't the block's. */
   coredcc::Result<bool> buildMesh(coredcc::Context &ctx, coredcc::BlockHandle data, const Asked &asked, RenderWorld *world,
                                   MeshPlaces *places, ExtractCounts *counts);
+  /* Fills in the names of @p source, at @p version, for a mesh asked for the first time in an extract. What the block failed
+   * with goes to @p failure; an error is one that isn't the block's. */
+  coredcc::Status askNames(coredcc::Context &ctx, coredcc::BlockHandle source, coredcc::BlockHandle object, double version,
+                           Asked *asked, coredcc::Status *failure) const;
+  void warnUvSets(const MeshEntry &entry, const Asked &asked, ExtractCounts *counts) const;
   void warnUnreadable(const coredcc::Library &lib, std::span<const coredcc::BlockHandle> objects, const MeshEntry &entry,
                       ExtractCounts *counts) const;
 
