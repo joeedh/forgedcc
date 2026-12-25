@@ -420,6 +420,85 @@ void caseView()
     CHECK(within(gv.forward[i], -cam.world.at(i, 2), 1e-7));
   }
 }
+/* An object's parts (docs/plans/2026-12-24-object-materials.md): what validate() refuses, and forEachMaterial(). */
+void caseParts()
+{
+  /* The second mesh's 12 triangles in three parts, the middle one empty, and object 2 drawn with it. */
+  auto parted = [] {
+    RenderWorld w = makeWorld();
+    w.meshes[1] = testing::makeBox(11, float3(1, 1, 1));
+    for (const MeshPart &p : {MeshPart{0, 12}, MeshPart{12, 0}, MeshPart{12, 24}}) {
+      w.meshes[1].parts.append(p);
+    }
+    w.objects[1].mesh = 11;
+    for (int i = 0; i < 5; i++) {
+      w.partMaterials.append(RenderMaterial());
+      w.partMaterials[i].roughness = 0.1f * float(i);
+    }
+    w.objects[1].partMaterials = 2;
+    return w;
+  };
+  auto rows = [](const RenderWorld &w, const RenderObject &o) {
+    std::string s;
+    forEachMaterial(w, o, w.findMesh(o.mesh), [&](const RenderMaterial &m, int part) {
+      s += std::to_string(part) + (&m == &o.material ? "own " : "at" + std::to_string(&m - w.partMaterials.data()) + " ");
+    });
+    return s;
+  };
+  const RenderWorld good = parted();
+  CHECK(good.validate().ok());
+  CHECK(rows(good, good.objects[1]) == "0at2 2at4 " && rows(good, good.objects[0]) == "-1own ");
+  RenderWorld w = parted();
+  forEachMaterial(w, w.objects[1], nullptr, [](const RenderMaterial &, int) { CHECK(false); });
+  /* Parts that no object gives materials to are fine, and so are materials that no object has. */
+  w.objects[1].partMaterials = -1;
+  CHECK(w.validate().ok() && rows(w, w.objects[1]) == "-1own ");
+
+  w = parted();
+  w.meshes[1].parts[1].firstIndex = 15;
+  REFUSED(w.validate(), "part 1");
+  w = parted();
+  w.meshes[1].parts[0].indexCount = 11;
+  w.meshes[1].parts[1] = {11, 1};
+  REFUSED(w.validate(), "part 0");
+  w = parted();
+  w.meshes[1].parts[2].indexCount = 21;
+  REFUSED(w.validate(), "parts");
+  w = parted();
+  w.meshes[1].parts[2].indexCount = 27;
+  REFUSED(w.validate(), "parts");
+  w = parted();
+  w.meshes[1].parts[2].indexCount = 0xffffffffu; /* its end is past what 32 bits hold */
+  REFUSED(w.validate(), "parts");
+  w = parted();
+  while (int(w.meshes[1].parts.size()) < kMaxMeshParts) {
+    w.meshes[1].parts.append({36, 0});
+    w.partMaterials.append(RenderMaterial());
+  }
+  CHECK(w.validate().ok());
+  w.meshes[1].parts.append({36, 0});
+  w.partMaterials.append(RenderMaterial());
+  REFUSED(w.validate(), "256");
+
+  w = parted();
+  w.objects[1].partMaterials = 3;
+  REFUSED(w.validate(), "object 2");
+  w.objects[1].partMaterials = 0x7fffffff;
+  REFUSED(w.validate(), "object 2");
+  w = parted();
+  w.meshes[1].parts.clear();
+  REFUSED(w.validate(), "object 2");
+  /* The empty part's material counts too: a cut or an edit may give it triangles. */
+  for (int i : {2, 3, 4}) {
+    w = parted();
+    w.partMaterials[i].metallic = 2.0f;
+    REFUSED(w.validate(), "metallic and roughness");
+    w = parted();
+    w.partMaterials[i].shader = 0;
+    REFUSED(w.validate(), "object 2");
+  }
+}
+
 /* The sun's shadow view: which objects receive, and that the map holds them and what casts on them. */
 void caseShadow()
 {
@@ -599,7 +678,7 @@ void caseLookAt()
 int main(int argc, char **argv)
 {
   if (argc != 2) {
-    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|view|shadow|frame|lookat>\n");
+    printf("usage: forgedcc_render_world_tests <mat4|bounds|meshes|validate|parts|view|shadow|frame|lookat>\n");
     return 1;
   }
   const char *name = argv[1];
@@ -614,6 +693,9 @@ int main(int argc, char **argv)
   }
   else if (strcmp(name, "validate") == 0) {
     caseValidate();
+  }
+  else if (strcmp(name, "parts") == 0) {
+    caseParts();
   }
   else if (strcmp(name, "view") == 0) {
     caseView();

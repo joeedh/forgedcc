@@ -82,6 +82,20 @@ Status RenderMesh::validate() const
       return invalid("mesh %llu: index %d is %u, past its %u vertices", mid, i, indices[i], n);
     }
   }
+  if (parts.size() > size_t(kMaxMeshParts)) {
+    return invalid("mesh %llu: %zu parts, more than %d", mid, parts.size(), kMaxMeshParts);
+  }
+  uint64_t end = 0;
+  for (int i = 0; i < int(parts.size()); i++) {
+    if (parts[i].firstIndex != end || parts[i].indexCount % 3 != 0) {
+      return invalid("mesh %llu: part %d is %u indices from %u: it needs whole triangles from %llu", mid, i,
+                     parts[i].indexCount, parts[i].firstIndex, (unsigned long long)end);
+    }
+    end += parts[i].indexCount;
+  }
+  if (parts.size() > 0 && end != indices.size()) {
+    return invalid("mesh %llu: its parts are %llu indices, of %zu", mid, (unsigned long long)end, indices.size());
+  }
   if (sides.size() != (spaces.size() > 0 ? size_t(n) * 2 : 0)) {
     return invalid("mesh %llu: %zu side numbers for %u vertices", mid, sides.size(), n);
   }
@@ -257,6 +271,29 @@ MeshIndex::MeshIndex(const RenderWorld &world)
   }
 }
 
+namespace {
+
+/* One of an object's materials: its values, its shader, and the UV sets that the shader reads. */
+Status validMaterial(const RenderWorld &w, const RenderObject &o, const RenderMesh &mesh, const RenderMaterial &m)
+{
+  Status s = m.validate();
+  if (!s.ok()) {
+    return invalid("object %u: %s", o.id, s.message());
+  }
+  if (m.shader < -1 || m.shader >= int32_t(w.shaders.size())) {
+    return invalid("object %u's shader %d isn't in the world", o.id, int(m.shader));
+  }
+  for (int k = 0; m.shader >= 0 && k < int(w.shaders[m.shader].uvSets.size()); k++) {
+    const litestl::util::string &set = w.shaders[m.shader].uvSets[k];
+    if (mesh.findUvSet(set) == nullptr) {
+      return invalid("object %u's mesh lacks the UV set '%s' that its shader reads", o.id, set.c_str());
+    }
+  }
+  return Status();
+}
+
+} // namespace
+
 Status RenderWorld::validate() const
 {
   Map<uint64_t, int> meshIds;
@@ -289,18 +326,20 @@ Status RenderWorld::validate() const
     if (!o.world.finite()) {
       return invalid("object %u's matrix isn't finite", o.id);
     }
-    Status s = o.material.validate();
+    Status s = validMaterial(*this, o, *mesh, o.material);
+    if (s.ok() && (o.partMaterials < -1 ||
+                   (o.partMaterials >= 0 &&
+                    (mesh->parts.size() == 0 ||
+                     uint64_t(o.partMaterials) + mesh->parts.size() > partMaterials.size()))))
+    {
+      return invalid("object %u's materials start at %d of %zu, for a mesh of %zu parts", o.id, int(o.partMaterials),
+                     partMaterials.size(), mesh->parts.size());
+    }
+    for (int k = 0; s.ok() && o.partMaterials >= 0 && k < int(mesh->parts.size()); k++) {
+      s = validMaterial(*this, o, *mesh, partMaterials[o.partMaterials + k]);
+    }
     if (!s.ok()) {
-      return invalid("object %u: %s", o.id, s.message());
-    }
-    if (o.material.shader < -1 || o.material.shader >= int32_t(shaders.size())) {
-      return invalid("object %u's shader %d isn't in the world", o.id, int(o.material.shader));
-    }
-    for (int k = 0; o.material.shader >= 0 && k < int(shaders[o.material.shader].uvSets.size()); k++) {
-      const litestl::util::string &set = shaders[o.material.shader].uvSets[k];
-      if (mesh->findUvSet(set) == nullptr) {
-        return invalid("object %u's mesh lacks the UV set '%s' that its shader reads", o.id, set.c_str());
-      }
+      return s;
     }
   }
   for (int i = 0; i < int(shaders.size()); i++) {
