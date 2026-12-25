@@ -1,7 +1,7 @@
 # forgedcc as an MCP server
 
 **State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner approved the SDK and
-building stages 1 to 3 (2026-12-24). Stage 1 is built and in review (#83).
+building stages 1 to 3 (2026-12-24). Stage 1 is merged (#83). Stage 2 is built and in review.
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
@@ -246,3 +246,24 @@ a slow first start does.
 - When the client closes, a call that still runs has 1.5 s to end, not the headless mode's 30 s. The SDK's client kills the server after 2 s, and
   forgedcc's process would outlive it.
 - A prepared start takes 0.3 s to the answer to `initialize`.
+
+**What stage 2 changed**
+- **`undo` and `redo` that were cancelled** get a notice as well. The list under "Cancelling" had left them out.
+- **What counts as a change** is the undo history first, and the document's bytes second. Setting a value that was already set changes no bytes but adds a
+  step, and without a notice `undo` would take back the wrong one. A change that `undo` doesn't take back, such as another active scene, is said
+  to be one.
+- **A script that failed** gives a notice too if it cost the undo history.
+- **Notices have kinds.** One about the document goes when another document is opened, and one about a file stays. After a restart, "undo takes it
+  back" is left out of those that wait, since the history is gone.
+- **What a script did outside the document,** such as writing a file, isn't known, so there is no notice for it.
+- **After three deaths** two more cases came up. If forgedcc's process can't start at all, the document is kept and each call tries again. If a document
+  that can't be opened can't be written to a file either, it stays in memory.
+- **A copy is written twice** if a call that still ran ends in time: first what was known when stdin closed, then the newer one, which replaces it.
+  If that call saved the document, the copy is removed.
+- **The original file and the time** are in a small JSON file beside each copy. It is written first, so a copy never lacks one.
+- **Copies that somebody saved to** are never removed. A model that opens a copy and saves without a path would otherwise lose its work to the limit
+  of ten.
+- **The folder** has a fallback for systems without `LOCALAPPDATA`, and `FORGEDCC_RECOVERED` names another. The tests use that, so the
+  renderer's cache stays where it is.
+- **Measured:** from closing stdin until the copy is there, 10 ms for one box and 27 ms for 4,000 boxes (14 MB).
+- **Not covered:** a cancellation that arrives when the answer is already on its way. The client drops that answer, and there is no notice.
