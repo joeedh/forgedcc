@@ -9,6 +9,7 @@ names such as `brick` to its triangles, and this guide says which material a nam
   [mesh-materials.md](https://github.com/joeedh/coredcc/blob/master/docs/mesh-materials.md) is the guide for writing them.
 - **UberTopo's complexes state none yet.** `forgedcc.box`, `makeComplex` and the `ubertopo` commands make meshes without names, which are drawn with
   their single material.
+- **[Generated objects](scripting-geometry.md#generated-objects) do:** a procedural graph names its faces, such as `brick`, `glass` and `wood`.
 - **An object type of a script can,** with `materialNames` and `writeMaterials`. This one is two squares:
 ```ts
 cdcc.defineKit(ctx, {id: 'mykit'}, () =>
