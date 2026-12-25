@@ -54,6 +54,8 @@ public:
   SurfaceHit closestFront(const double3 &origin, const double3 &dir, double from, double to) const;
   /** Whether something that casts shadows is between @p origin and @p origin + @p to. */
   bool blocked(const double3 &origin, const double3 &to) const;
+  /** Whether no triangle is in @p box, so that nothing blocks a ray inside it. True only when that is certain. */
+  bool empty(const Bounds3d &box) const;
   /** Whether nothing at all is that way. */
   bool open(const double3 &origin, const double3 &dir) const;
 
