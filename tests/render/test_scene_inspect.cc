@@ -5,7 +5,8 @@
  *   bottom view's pixels names the face that is gone. The face colors PNG is written.
  * - scene_preset: usePreset("inspect") and ("studio") change exactly their fields, and another name is an error that
  *   names the two. On the design's part, inspect's ids, depths and normals are those without it, and its passes and
- *   lights are what it promises. Writes scene_inspect.png and scene_inspect_faces.png. */
+ *   lights are what it promises. Writes scene_inspect.png and scene_inspect_faces.png. "studio" lights a scene
+ *   without lights so that a box's three sides differ, and changes nothing under the scene's own. */
 #include "doc_solids.h"
 #include "scene_cases.h"
 
@@ -118,6 +119,53 @@ bool samePixels(const RenderResult &a, const RenderResult &b)
 
 } // namespace
 
+/* What a box looks like from `iso` with "studio": in a scene without lights its three sides are bright and each has a
+ * tone of its own. With a light in the scene, the preset's own light changes nothing. */
+static void testStudioLight()
+{
+  Host h;
+  if (!checkOk(forgedcc::addBoxAt(h, "box", 1.0, 0.0, 0.0, 0.0), "a box")) {
+    return;
+  }
+  RenderSettings s;
+  s.width = s.height = 64;
+  s.view = "iso";
+  s.normals = true;
+  CHECK(s.usePreset("studio").ok());
+  const RenderResult r = forgedcc::renderDocument(h, s);
+  if (!checkOk(r.status, "studio without lights")) {
+    return;
+  }
+  /* the mean of the green channel on the front, the right and the top */
+  double sum[3] = {}, count[3] = {};
+  for (int y = 0; y < r.height; y++) {
+    for (int x = 0; x < r.width; x++) {
+      const litestl::math::double3 n = r.normalAt(x, y);
+      const int side = n[1] < -0.9 ? 0 : n[0] > 0.9 ? 1 : n[2] > 0.9 ? 2 : -1;
+      if (side >= 0) {
+        sum[side] += double((r.displayPixels[y * r.width + x] >> 8) & 0xff);
+        count[side]++;
+      }
+    }
+  }
+  const double front = sum[0] / count[0], right = sum[1] / count[1], top = sum[2] / count[2];
+  printf("studio without lights: front %.0f, right %.0f, top %.0f of 255; %d warnings\n", front, right, top,
+         r.warningCount());
+  CHECK(right > 80.0 && front > right + 25.0 && top > front + 5.0 && top < 250.0 && r.warningCount() == 0);
+
+  if (!checkOk(coredcc::invoke(h.context(), "render.light.newObject(name='Sun' kind='sun')").status(), "a sun")) {
+    return;
+  }
+  const RenderResult lit = forgedcc::renderDocument(h, s);
+  const RenderSettings plain;
+  s.sunDirection = plain.sunDirection;
+  s.environmentColor = plain.environmentColor;
+  const RenderResult same = forgedcc::renderDocument(h, s);
+  CHECK(lit.status.ok() && same.status.ok() && lit.lightsFrom == litestl::util::string("scene"));
+  CHECK(lit.displayPixels.size() > 0 && lit.displayPixels.size() == same.displayPixels.size() &&
+        memcmp(lit.displayPixels.data(), same.displayPixels.data(), lit.displayPixels.size() * sizeof(uint32_t)) == 0);
+}
+
 void testPreset()
 {
   const RenderSettings plain;
@@ -134,8 +182,12 @@ void testPreset()
   RenderSettings studioBack = studio;
   studioBack.ao.on = studioBack.sharpen.on = studioBack.environmentShadows = false;
   studioBack.sharpen.strength = plain.sharpen.strength;
+  studioBack.scatter.on = plain.scatter.on;
+  studioBack.sunDirection = plain.sunDirection;
+  studioBack.environmentColor = plain.environmentColor;
   const bool studioSets = studio.ao.on && studio.sharpen.on && studio.sharpen.strength == 0.3 &&
-                          studio.environmentShadows && !inspect.environmentShadows;
+                          studio.environmentShadows && !inspect.environmentShadows && studio.scatter.on &&
+                          studio.environmentColor[0] == 0.3 && studio.sunDirection[0] == 0.45;
   RenderSettings other;
   const coredcc::Status unknown = other.usePreset("bright");
   const std::string message = unknown.message();
@@ -177,6 +229,7 @@ void testPreset()
   CHECK(samePixels(without, with) && with.lightsFrom == litestl::util::string("inspection"));
   CHECK(passes == " prepass_faces ao ao_blur main lines tone_map");
   CHECK(with.faceAt(with.width / 2, with.height / 2).size() > 0);
+  testStudioLight();
 }
 
 void testFaces()
