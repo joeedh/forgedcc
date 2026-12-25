@@ -121,6 +121,10 @@ export class OpenDocument {
     return this.session.ctx
   }
 
+  get history(): cdcc.HistoryState {
+    return cdcc.historyState(this.ctx)
+  }
+
   /** Writes the file through a temporary one beside it, so a failure leaves the old file whole. */
   save(path: string | undefined): {path: string; bytes: number; report: SaveReport} {
     if (path === undefined && this.file === null) {

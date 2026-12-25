@@ -9,6 +9,9 @@ export const out = join(process.env.FORGEDCC_OUT as string, 'headless')
 export const addon = process.env.FORGEDCC_ADDON as string
 export const launcher = join(root, 'tools/headless.mjs')
 mkdirSync(out, {recursive: true})
+/** Where the MCP servers of the tests keep unsaved documents, in place of the user's own folder. */
+export const recoveredFiles = join(out, 'recovered')
+process.env.FORGEDCC_RECOVERED = recoveredFiles
 
 export type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
 export interface Response {

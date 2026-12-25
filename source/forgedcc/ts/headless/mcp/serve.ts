@@ -24,7 +24,8 @@ class Transport extends StdioServerTransport {
   readonly closed: Promise<void>
   private readonly done: () => void
 
-  constructor() {
+  /** @p onEnd is called before the SDK aborts the calls that still run, which it does as if the client had cancelled them. */
+  constructor(private readonly onEnd: () => void) {
     super(process.stdin, process.stdout, {maxBufferSize: messageLimit})
     let done = () => {}
     this.closed = new Promise((r) => (done = r))
@@ -32,6 +33,7 @@ class Transport extends StdioServerTransport {
   }
 
   override async close() {
+    this.onEnd()
     await super.close()
     this.done()
   }
@@ -70,15 +72,11 @@ async function call(session: Session, tool: string, args: unknown, signal: Abort
     return errorContent({message: (e as Error).message})
   }
   try {
-    const outcome = await session.call(tool, params, signal)
+    const answer = await session.call(tool, params, signal)
     /* Nobody gets the answer of a cancelled call. */
-    if (!outcome) return errorContent({message: 'cancelled before it ran'})
-    if (outcome.over) {
-      const next = 'No call will work until this server is started again (in Claude Code, by /mcp). Then open the last saved file.'
-      return errorContent({message: `${outcome.message}. ${next}`})
-    }
-    if (outcome.ok) return resultContent(outcome.body, howToShorten(tool), tool.startsWith('render'))
-    return errorContent(JSON.parse(outcome.body) as RpcError)
+    if (!answer) return errorContent({message: 'cancelled before it ran'})
+    if (answer.ok) return resultContent(answer.body, howToShorten(tool), tool.startsWith('render'))
+    return errorContent(JSON.parse(answer.body) as RpcError)
   } catch (e) {
     return errorContent({message: `the server failed: ${(e as Error).message}`, data: {status: 'Internal'}})
   }
@@ -88,6 +86,12 @@ async function call(session: Session, tool: string, args: unknown, signal: Abort
 export async function serve(options: FrontOptions): Promise<number> {
   process.stderr.on('error', () => {})
   const say = (text: string) => void process.stderr.write(`forgedcc mcp: ${text}\n`)
+  /* Written before this process ends, but a client that doesn't read stderr must not keep it from ending. */
+  const sayLast = (text: string) =>
+    Promise.race([
+      new Promise<void>((done) => process.stderr.write(`forgedcc mcp: ${text}\n`, () => done())),
+      new Promise<void>((done) => setTimeout(done, 200)),
+    ])
   const session = new Session(options, startFolder(say), say)
 
   /* Called again when a client that asked for the new protocol goes on with the old one. The session stays. */
@@ -106,10 +110,11 @@ export async function serve(options: FrontOptions): Promise<number> {
     return server
   }
 
-  const transport = new Transport()
+  const transport = new Transport(() => session.stop())
   serveStdio(makeServer, {transport, onerror: (e) => say(e.message)})
   await transport.closed
-  await session.end()
+  const unsaved = await session.end()
+  if (unsaved) await sayLast(unsaved)
   /* Without the end of stdin, it was an error that closed the connection. */
   return process.stdin.readableEnded || process.stdin.destroyed ? 0 : 1
 }

@@ -35,7 +35,7 @@ const server = new Server(options)
  * answer is on its way while the document is saved.
  */
 function finish(answer: {ok: boolean; body: string}) {
-  send({type: 'answer', ...answer, end: server.ended, noticed: server.takeNoticed()})
+  send({type: 'answer', ...answer, end: server.ended, notices: server.notices, history: server.historySince()})
   send({type: 'checkpoint', ...server.takeCheckpoint()})
 }
 
@@ -45,9 +45,10 @@ function failed(e: unknown) {
   finish({ok: false, body: JSON.stringify(error)})
 }
 
-function request(text: string) {
+function request({text, notices}: Extract<ToWorker, {type: 'request'}>) {
   send({type: 'started'})
   try {
+    server.begin(notices)
     const {method, params = {}} = parseJson(text) as {method: string; params?: Params}
     const result = server.call(method, params)
     if (result instanceof Promise) result.then((r) => finish({ok: true, body: JSON.stringify(r ?? null)}), failed)
@@ -59,7 +60,7 @@ function request(text: string) {
 
 function restore(m: Extract<ToWorker, {type: 'restore'}>) {
   try {
-    server.restore(m.document, m.notice)
+    server.restore(m.document)
     send({type: 'checkpoint', ...server.takeCheckpoint()})
   } catch (e) {
     console.error(e)
@@ -77,7 +78,7 @@ function end() {
 try {
   cdcc.load(createRequire(import.meta.url)(options.addon))
   process.on('message', (m: ToWorker) => {
-    if (m.type === 'request') request(m.text)
+    if (m.type === 'request') request(m)
     else if (m.type === 'restore') restore(m)
     else end()
   })

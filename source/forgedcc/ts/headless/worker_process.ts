@@ -1,11 +1,10 @@
 /** The front process's side of the worker: starting it, asking it, and noticing that it ended. */
 import {fork, type ChildProcess, type ForkOptions} from 'node:child_process'
 
-import type {Checkpoint, FromWorker, ToWorker, Unsaved, WorkerOptions} from './messages.ts'
+import type {Answer, Checkpoint, FromWorker, Kept, ToWorker, Unsaved, WorkerOptions} from './messages.ts'
+import type {Notice} from './notices.ts'
 
 type Message<T extends FromWorker['type']> = Extract<FromWorker, {type: T}>
-export type Answer = Message<'answer'>
-export type Kept = Message<'checkpoint'>
 
 /* How long the worker may take to close its document before it is stopped. */
 const endLimit = 30_000
@@ -73,18 +72,18 @@ export class WorkerProcess {
    * Runs one request; its answer is undefined if the worker ended without giving one, which it is made to do after
    * the time limit. `kept` is the checkpoint that follows. One request at a time, once the worker is ready.
    */
-  request(text: string): {answer: Promise<Answer | undefined>; kept: Promise<Kept | undefined>} {
+  request(text: string, notices: Notice[]): {answer: Promise<Answer | undefined>; kept: Promise<Kept | undefined>} {
     this.started = false
     const kept = this.expect('checkpoint')
     const answer = this.within(this.limit, this.expect('answer'))
-    this.send({type: 'request', text})
+    this.send({type: 'request', text, notices})
     return {answer, kept: answer.then((a) => (a ? this.within(Math.max(this.limit, ownLimit), kept) : undefined))}
   }
 
   /** Opens the document of a worker that died. Undefined if this one ended over it. */
-  restore(document: Checkpoint | null, notice: string | null): Promise<Kept | undefined> {
+  restore(document: Checkpoint | null): Promise<Kept | undefined> {
     const kept = this.within(Math.max(this.limit, ownLimit), this.expect('checkpoint'))
-    this.send({type: 'restore', document, notice})
+    this.send({type: 'restore', document})
     return kept
   }
 

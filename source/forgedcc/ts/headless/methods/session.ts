@@ -1,15 +1,19 @@
 /** Methods about the session itself. */
 import {statSync} from 'node:fs'
 
+import {noticeText} from '../notices.ts'
 import type {Style} from '../style.ts'
 import {method} from './method.ts'
+
+const unlessEmpty = <T>(list: T[] | undefined) => (list?.length ? list : undefined)
 
 const info = (style: Style) =>
   method({
     name: style.name('info'),
     description:
-      'Describes this session: the versions of forgedcc and its libraries, the open document and its file, whether it has unsaved changes, the render adapter, the log file and the time limit in seconds.',
-    run({options, document, notice}) {
+      'Describes this session: the versions of forgedcc and its libraries, the open document and its file, whether it has unsaved changes, the render adapter, the log file and the time limit in seconds.' +
+      (style.frontEnd === 'mcp' ? ` "recovered" lists documents that were not saved when a server ended: ${style.name('document.open')} opens them.` : ''),
+    run({options, document, notices, recovered}) {
       return {
         protocol: 1,
         versions: {...options.versions, node: process.versions.node},
@@ -19,8 +23,9 @@ const info = (style: Style) =>
         adapter: process.env.FORGEDCC_ADAPTER ?? 'warp',
         log: options.log,
         timeLimit: options.timeLimit,
-        /* That forgedcc's process was started again; the next request about the document is refused with it too. */
-        restarted: notice ?? undefined,
+        /* The next request about the document is refused with it too. */
+        ...(notices.length > 0 && {[style.frontEnd === 'mcp' ? 'notice' : 'restarted']: noticeText(notices)}),
+        recovered: unlessEmpty(recovered?.list()),
       }
     },
   })

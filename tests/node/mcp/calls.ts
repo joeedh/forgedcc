@@ -37,11 +37,13 @@ for (const [version, mode] of eras) {
       const make = (name: string, ms: number) => ({code: `${busy(ms)} forgedcc.box(ctx, [1, 1, 1], {name: '${name}'})`})
       const first = t.about('script_run', make('Ran', 600), running.signal)
       const second = t.about('script_run', make('Waited', 0), waiting.signal)
-      const names = t.call('document_summary', {list: 'complexes'})
+      const next = t.fails('document_summary', {list: 'complexes'}, /script_run, was cancelled while it ran, but finished.*This request was not run/)
       setTimeout(() => (waiting.abort(), running.abort()), 200)
       await assert.rejects(first)
       await assert.rejects(second)
-      assert.deepEqual((await names).complexes.items.map((c: Any) => c.name), ['Ran'])
+      await next
+      const {complexes} = await t.call('document_summary', {list: 'complexes'})
+      assert.deepEqual(complexes.items.map((c: Any) => c.name), ['Ran'])
     })
 
     test('a render comes as a picture, a comparison as two, and one with no difference as none', async () => {
@@ -140,16 +142,4 @@ describe('calls', () => {
     assert.match(other.stderr, /CLAUDE_PROJECT_DIR is not a folder: .*none/)
     await other.close()
   })
-})
-
-test('after three ends in a row every call says how to go on, and the server stays', async () => {
-  const t = await Tools.start()
-  await t.open()
-  for (let i = 0; i < 2; i++) await t.fails('script_run', {code: 'process.exit(4)'}, /ended during this request/)
-  const over = /The session is over\. No call will work until this server is started again .*\/mcp/
-  await t.fails('script_run', {code: 'process.exit(4)'}, over)
-  await t.fails('info', {}, over)
-  assert.equal((await t.client.listTools()).tools.length, 15)
-  await t.close()
-  assert.ok(existsSync(t.log))
 })
