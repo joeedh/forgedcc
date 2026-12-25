@@ -1,7 +1,7 @@
 # forgedcc as an MCP server
 
 **State:** draft 2 (2026-12-24), asked for by the owner. Pressure-tested; what broke is at the end. The owner approved the SDK and
-building stages 1 to 3 (2026-12-24). Stage 1 is merged (#83). Stage 2 is built and in review (#84).
+building stages 1 to 3 (2026-12-24). Stages 1 and 2 are merged (#83, #84). Stage 3 is built and in review (#PRNUM). Stage 4 needs its own yes.
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
@@ -267,3 +267,24 @@ a slow first start does.
   renderer's cache stays where it is.
 - **Measured:** from closing stdin until the copy is there, 10 ms for one box and 27 ms for 4,000 boxes (14 MB).
 - **Not covered:** a cancellation that arrives when the answer is already on its way. The client drops that answer, and there is no notice.
+
+**What stage 3 changed**
+- **Names in the texts.** The plan said that there was nothing to keep in step, but the documents name the headless mode's methods, such as
+  `document.summary`, and a model has `document_summary`. `guide` replaces those names in code, and leaves `cdcc.run` and paths alone. A test checks
+  that none is left. Links become the name of a topic or plain text.
+- **Seven topics, not four:** `documents`, `errors` and `limits` came on top of scripts, geometry, values and pictures.
+- **Left out of the topics:** the parts about JSON-RPC and `shutdown`, marked in the documents with a comment where they are single lines, and four sections
+  of the geometry guide. A script of `script_run` is one undo step and has no window, so "Undo" and "Picks" would mislead there, and
+  "Saving" and "When no command fits" are about code in a kit.
+- **The index is made with the bundle,** not at first use: beside the bundling, in a process of its own, so a prepared start doesn't wait for it and the
+  first search is quick. Without TypeScript's compiler, which `npm ci` installs with esbuild, there is no bundle at all.
+- **The index has more than 164 functions:** 210 functions, classes and constants, and the types they name. All that a script is given is in it, and
+  a test compares the two.
+- **The documents were reworded** where a model would have been misled: what the statuses mean, the statuses of a restart, the room that
+  comes out filled, and `cdcc.run`'s inputs, which can have the values of an earlier run.
+- **An example was added to the geometry guide,** and the scripts of all topics are now run by the test. Those of `headless.md` had never been tested.
+- **Comments of forgedcc's library** were extended, first of all `box`: its size is three lengths, not two corners.
+- **`script_api` finds no commands.** When nothing matches, it says that `catalog` does.
+- **Measured:** MEASURED
+- **Not covered:** a pull request that changes only the documents doesn't start CI (`paths-ignore` in `ci.yml`), although `forgedcc_mcp` tests
+  their texts now. The next one with code would show a mistake.

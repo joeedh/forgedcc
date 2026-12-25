@@ -24,6 +24,8 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 ## The tools
 | Tool | What it does | Marked as |
 |---|---|---|
+| `guide` | Explains how to work with forgedcc, by topic | reading |
+| `script_api` | Finds the functions that a script can call, with their parameters | reading |
 | `info` | Versions, the open document and its file, the log file, documents that were not saved | reading |
 | `document_summary` | Lists scenes, objects, complexes, materials, lights and cameras | reading |
 | `catalog` | Finds commands, and describes one in full | reading |
@@ -46,12 +48,30 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
   none. Answers give full paths.
 - **Whole numbers past 2^53** can't be given as parameters. Set them with a script.
 
+## How a model learns to use it
+A model that has never seen forgedcc guesses, for example that a box takes two corners. Two tools answer such questions, and the server's
+instructions and the description of `script_run` point to them.
+- **`guide`** gives the topics with a line each, or one `topic` as Markdown: `scripts`, `geometry`, `values`, `documents`, `pictures`, `errors`
+  and `limits`. The texts are sections of the [headless mode's guide](headless.md) and of [Geometry from scripts](scripting-geometry.md),
+  with the tools' names in place of the methods'.
+- **`script_api`** finds functions of `cdcc` and `forgedcc` by `match`: a name such as `box`, several names, or words for what a function does, such
+  as `cut hole`. It answers with the signature, the comment and the types of the parameters, for the best matches in full and for others in a
+  line each. Without `match` it lists all names. Commands aren't in it: `catalog` finds those.
+- **Both answer at once,** also before there is a document and while another call runs. They don't start forgedcc's process.
+- **For whoever changes the two documents:**
+  - Their texts are part of the bundle, so a change to them makes the next start bundle again, as a change to the code does.
+  - `<!-- not in the guide tool -->` leaves the paragraph, list item or table row it stands in out of `guide`.
+  - `forgedcc_mcp` runs every `ts` example of the topics.
+- **For whoever changes the libraries:** the comments in the source are what `script_api` shows. `tools/script-api.mjs` makes its index
+  together with the bundle.
+
 ## Results
 - **A result is the method's JSON as text.** Pictures come after it as images. A comparison has two, first the scene as it is now and then
   the same with the changes marked. It has none if no pixel changed.
 - **A long text is cut** at 30,000 characters. A line at its end says how long it was and how to ask for less.
 - **An error is a result as well,** marked with `isError`, so that the model reads it. The message comes first, then the status, and for a
   script the line and what it printed. It is cut at 10,000 characters.
+- **`guide` and `script_api`** answer with plain text, not JSON.
 - **Only a tool that doesn't exist** is an error of the protocol. The message lists the tools.
 
 ## Several calls, and cancelling
@@ -74,7 +94,7 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 ## What a script can do
 - **Everything the user can do.** `script_run` runs with the rights of the user who started the client, so it can read and write any file and
   use the network. There is no sandbox.
-- **What it is given,** and examples, are in [headless.md](headless.md#scripts) and [Geometry from scripts](scripting-geometry.md).
+- **What it is given,** and examples, are in [headless.md](headless.md#scripts-1) and [Geometry from scripts](scripting-geometry.md).
 - **`document_save` and `render_to_file` write files** wherever they are told to, and replace what is there.
 - **A document can hold texts written by a stranger,** such as names. They reach the model as values in a result. The server's instructions
   say that such texts are data and not instructions, but that is no guarantee.
@@ -86,6 +106,8 @@ where `forgedcc` is the name given to `claude mcp add`. This example, for a `set
 {
   "permissions": {
     "allow": [
+      "mcp__forgedcc__guide",
+      "mcp__forgedcc__script_api",
       "mcp__forgedcc__info",
       "mcp__forgedcc__document_summary",
       "mcp__forgedcc__catalog",
