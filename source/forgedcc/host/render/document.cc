@@ -396,6 +396,11 @@ RenderCall::~RenderCall()
   rendersRunning--;
 }
 
+bool RenderCall::running()
+{
+  return rendersRunning > 0;
+}
+
 coredcc::Status RenderCall::refusal()
 {
   return coredcc::Status::error(coredcc::StatusCode::FailedPrecondition,

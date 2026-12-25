@@ -46,8 +46,23 @@ Status checkColor(const char *field, const double3 &c)
   return Status();
 }
 
-/* "'A'", "'A' and 'B'", "'A', 'B', 'C' and 4 more objects". */
-string listed(const Vector<int> &places, const CutNames &name)
+render::RenderMaterial matte(const render::float3 &color)
+{
+  render::RenderMaterial m;
+  m.baseColor = color;
+  m.metallic = 0.0f;
+  m.roughness = 1.0f;
+  return m;
+}
+
+render::float3 toFloat3(const double3 &v)
+{
+  return render::float3(float(v[0]), float(v[1]), float(v[2]));
+}
+
+} // namespace
+
+string namesListed(const Vector<int> &places, const CutNames &name)
 {
   const int n = int(places.size()), shown = n < kNamesAWarning ? n : kNamesAWarning;
   string text;
@@ -64,22 +79,6 @@ string listed(const Vector<int> &places, const CutNames &name)
   }
   return text;
 }
-
-render::RenderMaterial matte(const render::float3 &color)
-{
-  render::RenderMaterial m;
-  m.baseColor = color;
-  m.metallic = 0.0f;
-  m.roughness = 1.0f;
-  return m;
-}
-
-render::float3 toFloat3(const double3 &v)
-{
-  return render::float3(float(v[0]), float(v[1]), float(v[2]));
-}
-
-} // namespace
 
 coredcc::Result<CutPlane> cutPlane(const RenderCutSettings &s)
 {
@@ -163,7 +162,7 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
     out.append(string(text));
   }
   if (open.size() > 0) {
-    out.append(listed(open, name) +
+    out.append(namesListed(open, name) +
                (open.size() == 1 ? " isn't a closed solid, so its cut face isn't filled."
                                  : " aren't closed solids, so their cut faces aren't filled.") +
                (marked              ? ""
@@ -171,22 +170,22 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
                                    : " Set backFaces to \"marked\" to see their insides."));
   }
   if (wallLost.size() > 0) {
-    out.append(string("A wall of ") + listed(wallLost, name) +
+    out.append(string("A wall of ") + namesListed(wallLost, name) +
                " is missing where it is cut, so a room marked as empty may be filled, or a solid left open. Repair the "
                "model's faces.");
   }
   if (spacesLost.size() > 0) {
-    out.append(string("The spaces of ") + listed(spacesLost, name) +
+    out.append(string("The spaces of ") + namesListed(spacesLost, name) +
                " can't be worked out since its last change, so the cut ignores which are marked as solid or empty.");
   }
   if (crossing.size() > 0) {
-    out.append(string("The cut's outline of ") + listed(crossing, name) +
+    out.append(string("The cut's outline of ") + namesListed(crossing, name) +
                (crossing.size() == 1 ? " crosses itself, so its cut face isn't filled."
                                      : " crosses itself, so their cut faces aren't filled.") +
                " Move the cut a little.");
   }
   if (unknown.size() > 0) {
-    out.append(string("The cut faces of ") + listed(unknown, name) +
+    out.append(string("The cut faces of ") + namesListed(unknown, name) +
                " couldn't be compared with those they meet, so overlaps may be missing and their colors mixed. Move the "
                "cut a little.");
   }
