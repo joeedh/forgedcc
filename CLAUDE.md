@@ -55,8 +55,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Layout
 - `extern/UberTopo` (supplies litestl, `source/litestl`) and `extern/coredcc` (its own `extern/litestl` stays
   uninitialized). Never initialize submodules recursively.
-- `CMakeLists.txt`: adds UberTopo, which adds litestl and then coredcc; checks that coredcc is the submodule at
-  UberTopo's `UBERTOPO_COREDCC_TAG`.
+- `CMakeLists.txt`: adds UberTopo, which adds litestl and then coredcc; checks that the coredcc submodule
+  contains UberTopo's `UBERTOPO_COREDCC_TAG`.
 - `source/forgedcc/host/`: the document (`forgedcc::Host`, on coredcc's ScriptDocument pattern, plus UberTopo's
   complex block; its root has the scenes and the complexes as collections) and its bindings. `source/forgedcc/napi/`: `forgedcc.node`.
 - `source/forgedcc/gpu/`: Dawn and Slang (device, reflection, layouts, pipelines, textures, readback, shaders compiled
@@ -86,15 +86,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `tests/render/cut_view/` (`ctest -R cut_view`): the cut view through `forgedcc::render`, against rays through solids that `parts.h` describes as boxes less boxes, and against models made already cut, `test_cut_linked.cc` objects that share a complex; `pictures.cc` draws pictures for people, by hand.
   `render/output/readable.h`: id colors, the depth as grey and the back faces' 2×2 rule, without a GPU (`tests/render/test_output.cc`). `tests/render/test_extract.cc`: the extractor, without a GPU, and `test_read_mesh.cc` the reader on UberTopo's shapes and on `mesh_block.h`'s test block. `tests/render/test_network.cc`: networks compiled and drawn against the fixed material; `test_nodes.cc` each node against `node_reference.cc`, nodes.slang in C++. `test_extract_uvs.cc` and `test_uv_nodes.cc`: UV sets, extracted and drawn, with layouts written by `uv_layouts.h`.
 - `kits/renderkit/`: the kit `render` (C3): neutral material, image, light and camera blocks that need only coredcc, so
-  another host can load them; the attachments `render.MaterialSlot` and `render.ObjectShadows` (an object left out of
+  another host can load them; the attachments `render.MaterialSlot` (a single material, and one for each name such as `brick`,
+  payload version 2; `src/slot.cc` has it and `render.material.assign`, `src/material_names.cc` which material a name means,
+  `materialForName`, which nothing draws with yet) and `render.ObjectShadows` (an object left out of
   shadows, `render.object.setCastShadows`). A light has a member for each kind's unit (`illuminance`, `luminousIntensity`,
   `luminance`; payload version 3), sizes for panels, spheres and spots, and `intensity`, without storage, for scripts (`src/light.cc`). Its own include root;
   `tests/renderkit/` runs it in a bare coredcc Runtime (`bare.h`, the harness; `test_light_units.cc` the light's
-  units, version 1 files and `intensity`, `test_light_area.cc` version 2 files, `brightnessIn` and its undo) and scans its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
+  units, version 1 files and `intensity`, `test_light_area.cc` version 2 files, `brightnessIn` and its undo; `test_material_names.cc`, an executable of its own,
+  the slot's names) and scans its sources for forgedcc or UberTopo includes. The host loads it (and `ubertopo`, then its own kit `forgedcc`)
   in `host.cc` and is strict: a registration outside a kit is refused.
 - `third_party/stb/`: `stb_image_write.h` (PNG and `.hdr` output) and `stb_image.h` (reading PNG, JPEG and BMP), vendored.
 - `tests/data/`: saved documents with a text of their values (lights written before the light block changes,
-  materials before subsurface scattering), and `render_dump/`, the dump's pictures and hashes from the renderer before
+  materials before subsurface scattering, material slots before they held names), and `render_dump/`, the dump's pictures and hashes from the renderer before
   its pipeline, and all its hashes before scattering.
 - `tests/node/`: the smoke test under plain Node, through coredcc's TS layer; with the GPU, it renders a box, `network.test.ts` a shading network made by script, `image.test.ts` an image texture and `uv.test.ts` an unwrapped model, `scatter.test.ts` subsurface scattering (`support.ts` is what the suites share). `topology.test.ts`, `geometry.test.ts`, `house.test.ts`, `object_save.test.ts` and `steps.test.ts` (ctest `forgedcc_script_geometry`, `run.mjs --suites`) read complexes through views, make them from arrays, move their vertices, read and write their columns, build a house with the operators (drawn when the GPU is on), save a script's object type defined in a kit, and group edits into undo steps; `gen_paths.ts` writes the typed paths.
 - `source/forgedcc/ts/`: forgedcc's TS library for scripts, `forgedcc-script` (`geometry.ts`: `makeComplex`, `box`, `prism`, `setPositions`, `extrude`, `cutHole`, the column helpers and `uvCoords`, views cached by complex; `pick.ts`: `pickKey`; `steps.ts`: `undoGroup`, `withInteractive`, `recover`), over UberTopo's `source/ubertopo/dcc/ts/` (`ubertopo-dcc`: keys, views, iterators). The guide is `docs/scripting-geometry.md`.
