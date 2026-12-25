@@ -261,7 +261,8 @@ public:
 
   /** What gathers this document's bounced light: it keeps trees of its triangles. Made when first asked for. */
   gather::LightGatherer &gatherer();
-  /** A number that no other cache of this process has or had, so it stands for the document. Not 0. */
+  /** A number that no other cache of this process has or had, so it stands for the document. Not 0. clear() takes a new
+   * one, since what is kept elsewhere for this document is then forgotten too. */
   uint64_t serial() const
   {
     return serial_;

@@ -61,6 +61,12 @@ The frame is a list of passes (`passes/frame.cc`); `renderer.h`'s comment says w
   an open plane".
 - The automatic radius follows the scene's bounds, so two renders to be compared should set it.
 
+## Bounced light
+- Gathered on the CPU before the first pass, into two textures of the renderer's own, and read by the main pass and
+  `scatter_light` in place of the environment's diffuse light ([bounced-light.md](bounced-light.md)).
+- It isn't a pass, and the plan of the frame doesn't know it. With `environmentShadows` on as well, that setting is ignored.
+- When the textures grow, bind group 0 is made again and the bundles are encoded again, as with any other entry of it.
+
 ## Accumulated frames
 With `accumulate` N above 1:
 - One submit a sample, with a wait after every 8th ([B8](../research/renderer-pipeline/results-stages-5-6a.md)).

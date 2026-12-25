@@ -1,6 +1,8 @@
-# Bounced light on the CPU
+# Bounced light
 
-How `source/forgedcc/render/gather/` works. The renderer doesn't use it yet: that is stage 2 of the
+Light is gathered by rays on the CPU (`source/forgedcc/render/gather/`), and the main pass reads it from two textures
+(`render/bounced_light.h`, `shaders/gathered.slang`). It is off unless `FrameSettings::bouncedLight.on` is set. The
+scripts and the headless mode can't ask for it yet: that is stage 3 of the
 [plan](../plans/2026-12-24-bounced-light.md). The measurements behind the choices are in
 [results-bounced-light.md](../research/renderer-pipeline/results-bounced-light.md).
 
@@ -11,6 +13,8 @@ How `source/forgedcc/render/gather/` works. The renderer doesn't use it yet: tha
     the way;
   - `points`: position (less `centre`), depth along the camera's axis, the smooth normal and the triangle's;
   - `links`: whether light may be shared with the next point to the right and below (see "The blur");
+  - `walls`: where two neighbours lie on one surface with something standing between them, how far along the way from one to
+    the other it stands in the picture, from 0 to 1;
   - `warning`, `times` and `counts`.
 - **What the light holds:** the environment, what glows, and everything that surfaces reflect. The sun's and the lamps' own
   light at the points isn't in it, as the renderer adds that.
@@ -42,7 +46,8 @@ How `source/forgedcc/render/gather/` works. The renderer doesn't use it yet: tha
 - **Mirrored objects** have their triangles turned, so that a front stays a front.
 - **Materials** are matt, with the base color. Emission is multiplied by the exposure here, as the GPU does; lights come with
   it.
-  - `materialOfTriangle` is the only place that knows an object's material.
+  - `materialOfTriangle` is the only place that knows which material a triangle has. For an object in several materials it
+    finds the triangle's part by halving `RenderMesh::parts`, so 256 parts take 8 steps.
   - A shading network counts with its average base color and emission, if each is a constant, an RGB node or an image linked
     straight to a Principled node that is the output's surface. An image counts with the mean of up to 65,536 of its pixels.
     In any other network the block's own values count. The compiler works this out (`render/network/average.cc`), and no
@@ -73,13 +78,68 @@ How `source/forgedcc/render/gather/` works. The renderer doesn't use it yet: tha
   is free. The ray is needed: the floors on both sides of a thin wall lie in one plane. Without it, seen from above, the
   points beside a 5 cm wall got up to 97% of the lit room's light.
 
-## What to know when using it (stage 2)
-- Point (x, y) is at the centre of pixel (4x + 2, 4y + 2).
-- Reading between points at full size needs `links` as well as depth and normals, or light gets through thin walls again.
+### For whoever reads it
+- Point (x, y) is at the centre of pixel (4x + 2, 4y + 2). In a picture whose size is no multiple of 4 the last point of a row
+  or column is at the last pixel's centre instead, if that one comes first.
 - Where the camera sees nothing, `triangle` is -1 and the light is 0.
 - `depth` is a float, along the camera's axis, not the GPU's depth.
 - A warning isn't an error: the status is ok, and `points` and `light` are empty.
 - With no environment at all, the share is that of the rays that left.
+
+## In the renderer
+### What the light replaces
+| Part of the shading | With bounced light |
+|---|---|
+| The environment's diffuse light | The gathered light |
+| The environment's highlight | Multiplied by the share of the environment's light that arrives |
+| New: a highlight of everything else | The rest of the gathered light, as if it came evenly from all round |
+| AO | Darkens only the environment's highlight |
+| `environmentShadows` | Ignored, and its maps aren't drawn: gathered light has the sky's shadows |
+| The sun, lamps and emission | As before |
+
+- **The third row** keeps metal in a closed room from turning black. It has no picture of the room in it: a mirror shows one
+  color. The rest is the gathered light less the share times the environment's light on that surface.
+- The light is looked up in `reachingAt`, beside AO, so materials, shading networks, soft shadows and subsurface scattering
+  get it from one place.
+- **Programs:** the specialization constant `kGatheredLight` (id 65534) and `ProgramKey::gathered`. Without the setting,
+  no program is made with it.
+
+### The two textures
+`BouncedLight` owns them: `rgba16float` for the light and the share, and `rgba32float` for the points. They are in bind group
+0, so they can't come from the pool. They grow with the picture and don't shrink; the picture's size is in the view's record.
+- **A point's texel** holds its position less the camera's, and one whole number: its normal in 16 bits, and two links of 4 bits,
+  to the right and down. A link says that the two are on different surfaces, that they may share light, or at which of 14 places
+  between them a wall stands. A float holds whole numbers up to 2^24.
+
+### Reading between points
+1. Of the four points around the pixel, those on its own surface count: a normal like its own, and near its plane.
+2. Where a wall stands between them, only those on the pixel's side of it. `links` alone isn't enough: they say that a wall is
+   there, not which pixels are on which side.
+3. If none is left, as on a railing thinner than the 4 pixels between points, 8 × 8 points around it count by their distance
+   in space and, above all, by how alike their normals are. Points across a wall are left out.
+4. If the camera saw nothing there either, the pixel gets the environment's light, as without the setting.
+
+**Limits:** on things thinner than 4 pixels, light that changes across them is smoothed out. Slats of a blind 3 pixels deep, before
+a bright sky, are off by 13% at the median; balusters 1 or 2 pixels wide in an evenly lit room by 2%.
+
+### When light is gathered
+- **Once a frame,** for the unshifted camera. An accumulated frame's samples shift the picture, and the lookup shifts back.
+- **Not in an unchanged frame.** A hash of all that the light depends on is kept beside the textures: size, rays, camera,
+  exposure, sun, lamps, environment, materials, and the visible objects' meshes, versions and places. Such a frame writes
+  nothing and encodes nothing.
+- **Documents:** one renderer serves them all. Each has a `RenderCache`, whose `serial()` is never used twice in the
+  process, and the serial is kept with the hash. The hash alone wouldn't do: meshes of two documents can have the same ids and
+  versions, and a new cache can be at an old one's address.
+- **The trees** are kept in the document's own `LightGatherer`, in its `RenderCache`. So two documents or views drawn in
+  turn gather each time, but don't build their trees each time.
+
+### What a frame tells
+`FrameCounts::gatherMilliseconds` and `gatherRays`, both 0 when nothing was gathered. A scene that is too large is drawn
+without bounced light, and `FrameOutputs::problems` has the library's warning.
+
+### The cut view
+The scene is cut before the renderer sees it. So light comes in where the cut opened a room, and the cut's own faces are objects
+that get light like others.
 
 ## Tests
 `ctest -R render_gather`, about 30 s; the case `long` has the label `long`. Each prints its errors beside their limits.
@@ -87,7 +147,15 @@ How `source/forgedcc/render/gather/` works. The renderer doesn't use it yet: tha
 - `test_rooms.cc`: rooms against path tracing with `reference.h`, which follows the same kind of paths from
   each point, without cells and without a blur. The reference's own noise is measured from its two halves and added to the limits.
 - `test_walls.cc`: walls of 5, 10 and 20 cm between light and dark, and a wall with a gap below it.
-- `test_objects.cc`: hidden, shadowless, mirrored, open and round objects.
+- `test_objects.cc`: hidden, shadowless, mirrored, open and round objects, and objects in several materials.
 - `test_kept.cc`: trees that are kept, numbers of threads, limits.
 - `test_average.cc`: the average colors of shading networks.
 - `forgedcc_gather_times`, run by hand, tells times, compares settings and draws pictures.
+
+`ctest -R render_bounced` runs the renderer's, in `tests/render/bounced/`, each on WARP and on the hardware adapter.
+- `test_light.cc`: full-size pictures against path tracing at their own pixels, with railings, blinds, a dark room beside a lit
+  one, odd sizes and objects in several materials.
+- `test_kept.cc`: an unchanged frame, every change that must gather again, documents and views in turn, limits.
+- `test_with.cc`: accumulated frames, shadows from the environment, AO, scattering, networks, a transparent background, soft
+  shadows, the cut view, and the highlights.
+- `forgedcc_bounced_pictures`, run by hand, draws pictures and tells what a frame costs.

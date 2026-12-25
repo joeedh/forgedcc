@@ -6,7 +6,7 @@ file-level detail is in the header comments, which these pages don't repeat.
 - [The frame](frame.md): passes, the target pool, program versions, accumulated frames.
 - [Shadows](shadows.md): caster groups, the sun, point light cubes, soft and environment shadows.
 - [Lights](lights.md): the light block, lights with a size, the sample sequences.
-- [Bounced light](bounced-light.md): light gathered by rays on the CPU. Not used by the renderer yet.
+- [Bounced light](bounced-light.md): light gathered by rays on the CPU, and how the main pass reads it.
 - [Readable data](readable-data.md): id colors, views, back faces, faces, lines, comparing renders.
 - [Experiments and test results](../research/renderer-pipeline/README.md): the measurements behind these choices.
 - Design history: [the approved design](../plans/2026-12-17-renderer-pipeline.md).

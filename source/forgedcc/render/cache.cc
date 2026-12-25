@@ -69,13 +69,15 @@ struct Hasher {
   }
 };
 
+uint64_t nextSerial()
+{
+  static std::atomic<uint64_t> last{0};
+  return ++last;
+}
+
 } // namespace
 
-RenderCache::RenderCache(gpu::Device &device) : device_(device), pages_(device)
-{
-  static std::atomic<uint64_t> made{0};
-  serial_ = ++made;
-}
+RenderCache::RenderCache(gpu::Device &device) : device_(device), serial_(nextSerial()), pages_(device) {}
 
 RenderCache::~RenderCache()
 {
@@ -92,6 +94,7 @@ gather::LightGatherer &RenderCache::gatherer()
 
 void RenderCache::clear()
 {
+  serial_ = nextSerial();
   if (gatherer_) {
     gatherer_->clear();
   }
