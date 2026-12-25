@@ -228,6 +228,7 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
     o.id |= bits;
     o.mesh = mesh;
     o.material = matte(color);
+    o.partMaterials = -1; /* a cut face has no parts */
     o.visible = true;
     o.castsShadows = casts;
     w->objects.append(o);

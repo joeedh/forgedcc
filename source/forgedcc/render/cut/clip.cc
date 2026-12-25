@@ -188,7 +188,12 @@ PlaneSide clipMesh(const RenderMesh &mesh, const CutPlane &plane, double toleran
     return append(p, unit, a, b, t);
   };
   bool changed = false;
+  int part = -1; /* the one whose triangles are being written */
   for (int t = 0; t < int(mesh.indices.size()); t += 3) {
+    while (part + 1 < int(mesh.parts.size()) && mesh.parts[part + 1].firstIndex <= uint32_t(t)) {
+      part++;
+      out->parts.append({uint32_t(out->indices.size()), 0});
+    }
     uint32_t v[3], poly[4];
     bool in[3];
     for (int i = 0; i < 3; i++) {
@@ -219,6 +224,15 @@ PlaneSide clipMesh(const RenderMesh &mesh, const CutPlane &plane, double toleran
   }
   if (out->indices.size() == 0) {
     return PlaneSide::LeftOut;
+  }
+  /* Those at the end without triangles, and then where each ends: where the next one starts. */
+  while (out->parts.size() < mesh.parts.size()) {
+    out->parts.append({uint32_t(out->indices.size()), 0});
+  }
+  for (int i = 0; i < int(out->parts.size()); i++) {
+    const bool last = i + 1 == int(out->parts.size());
+    out->parts[i].indexCount =
+        (last ? uint32_t(out->indices.size()) : out->parts[i + 1].firstIndex) - out->parts[i].firstIndex;
   }
   out->computeBounds();
   return PlaneSide::Crossing;

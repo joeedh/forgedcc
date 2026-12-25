@@ -1,7 +1,7 @@
 /* The cut view's geometry on shapes whose sections are known exactly (docs/plans/2026-12-19-cut-view.md, "Tests").
  * No GPU. The random cases are in test_cut_random.cc.
  *
- *   forgedcc_cut_tests box|clip|cells|inside|open|junctions|placed|kept|errors */
+ *   forgedcc_cut_tests box|clip|parts|cells|inside|open|junctions|placed|kept|errors */
 #include "cut_cases.h"
 
 #include "forgedcc/render/cut/arrange.h"
@@ -115,6 +115,48 @@ void clip()
   }
   /* The world isn't touched. */
   CHECK(s.world.meshes[0].positions.size() == box.positions.size() && s.world.objects[0].mesh == 1);
+}
+
+/* The parts of what is kept: each triangle in the part it was in, and a part of its own for each that is gone. */
+void parts()
+{
+  RenderMesh mesh = boxMesh({0, 0, 0}, {1, 1, 1}); /* face k is triangles 2 k and 2 k + 1 */
+  const uint32_t counts[] = {0, 6, 0, 18, 6, 0, 6, 0};
+  uint32_t first = 0;
+  for (uint32_t n : counts) {
+    mesh.parts.append({first, n});
+    first += n;
+  }
+  const auto partOfFace = [&](int face) { return face < 1 ? 1 : face < 4 ? 3 : face < 5 ? 4 : 6; };
+  const CutPlane planes[] = {planeAt({0, 0, 0.4}, {0.2, 0.1, 1}), planeAt({0, 0, 0.5}, {0, 0, 1}),
+                             planeAt({0, 0, 0.5}, {0, 0, -1}),    planeAt({0.5, 0, 0}, {1, 0, 0}),
+                             planeAt({0, 0.5, 0}, {0, -1, 0}),    planeAt({1, 1, 0.9}, {1, 1, 1})};
+  int gone = 0;
+  for (const CutPlane &plane : planes) {
+    Scene s;
+    s.add(mesh);
+    const Cut c(s.world, plane);
+    const RenderMesh *half = c.cut.find(c.r.objects[0].mesh), *face = c.cut.find(c.r.objects[0].face);
+    CHECK(half != nullptr && face != nullptr);
+    if (half == nullptr || face == nullptr) {
+      return;
+    }
+    CHECK(face->parts.size() == 0);
+    CHECK(half->validate().ok() && half->parts.size() == mesh.parts.size());
+    for (int k = 0; k < int(half->parts.size()); k++) {
+      const MeshPart &p = half->parts[k];
+      gone += p.indexCount == 0 && mesh.parts[k].indexCount > 0;
+      for (uint32_t i = p.firstIndex; i < p.firstIndex + p.indexCount; i++) {
+        CHECK(partOfFace(int(half->faces[half->indices[int(i)]])) == k);
+      }
+    }
+  }
+  CHECK(gone >= 3); /* the top, the bottom and the side at x = 0 or 1, each a part of its own at least once */
+  /* A mesh without parts stays so. */
+  Scene s;
+  s.add(boxMesh({0, 0, 0}, {1, 1, 1}));
+  const Cut c(s.world, kMiddle);
+  CHECK(c.cut.find(c.r.objects[0].mesh)->parts.size() == 0);
 }
 
 /* Cells in a grid, made in the order given. */
@@ -504,7 +546,7 @@ void errors()
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"box", box},     {"clip", clip},           {"cells", cells},   {"inside", inside}, {"open", open},
+  const Case cases[] = {{"box", box},     {"clip", clip},           {"parts", parts},   {"cells", cells},   {"inside", inside}, {"open", open},
                         {"junctions", junctions}, {"placed", placed}, {"kept", kept}, {"errors", errors}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

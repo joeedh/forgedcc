@@ -56,8 +56,9 @@ enum class PlaneSide : int32_t { Kept, LeftOut, Crossing };
 PlaneSide sideOf(const RenderMesh &mesh, const CutPlane &plane, double tolerance);
 
 /**
- * The part of @p mesh on the kept side, in @p out: positions, normals, faces, UV sets, indices and bounds; its id and
- * version are the caller's. Returns Kept when no triangle changed and LeftOut when none is left; @p out is then not to be used.
+ * The part of @p mesh on the kept side, in @p out: positions, normals, faces, UV sets, indices, parts and bounds; its id
+ * and version are the caller's. Every part stays, those that are cut away without triangles, so that they still match
+ * RenderObject::partMaterials. Returns Kept when no triangle changed and LeftOut when none is left; @p out is then not to be used.
  */
 PlaneSide clipMesh(const RenderMesh &mesh, const CutPlane &plane, double tolerance, RenderMesh *out);
 
