@@ -540,12 +540,6 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     return false;
   }
 
-  if (settings.picture && settings.environmentShadows && settings.accumulate == 1 &&
-      !settings.environmentShadowsFromPreset)
-  {
-    r.warningList.append(string("environmentShadows does nothing in a single frame. Set accumulate to 64 or more to see "
-                                "shadows from the environment."));
-  }
   if (settings.cut.on) {
     const auto cutting = std::chrono::steady_clock::now();
     r.status = st->cut.apply(settings.cut, &st->world);
@@ -566,6 +560,13 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   st->cut.restore(&st->world);
   for (const string &problem : out.problems) {
     r.warningList.append(problem);
+  }
+  /* Bounced light has these shadows in a single frame too, unless the scene was too large for it. */
+  if (settings.picture && settings.environmentShadows && settings.accumulate == 1 && !out.bouncedLight &&
+      !settings.environmentShadowsFromPreset)
+  {
+    r.warningList.append(string("environmentShadows does nothing in a single frame. Set accumulate to 64 or more to see "
+                                "shadows from the environment."));
   }
   const Vector<string> &log = p->device.log();
   for (int i = p->logSeen; i < int(log.size()); i++) {
@@ -605,6 +606,8 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   r.programsCompiled = int32_t(c.programsCompiled);
   r.scatterObjects = int32_t(c.scatterObjects);
   r.compileMs = c.compileMilliseconds;
+  r.gatherMs = c.gatherMilliseconds;
+  r.gatherRays = double(c.gatherRays);
   r.aoRadius = double(out.aoRadius);
   r.meshesBuilt = int32_t(ec.meshesBuilt);
   r.objectsSkipped = int32_t(ec.objectsSkipped);
@@ -750,6 +753,7 @@ RenderResult drawnObjects(Host &h)
 void addRenderBindings(litestl::binding::BindingManager *mgr)
 {
   mgr->add(litestl::binding::Bind<RenderAoSettings>());
+  mgr->add(litestl::binding::Bind<RenderBouncedLightSettings>());
   mgr->add(litestl::binding::Bind<RenderOutlineSettings>());
   mgr->add(litestl::binding::Bind<RenderCavitySettings>());
   mgr->add(litestl::binding::Bind<RenderSharpenSettings>());

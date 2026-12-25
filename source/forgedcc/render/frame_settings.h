@@ -303,6 +303,8 @@ struct FrameOutputs {
   litestl::util::Vector<litestl::util::string> problems;
   /** The AO radius used, in scene units; 0 with AO off. */
   float aoRadius = 0.0f;
+  /** Whether the picture has bounced light. False with FrameSettings::bouncedLight on means the scene is too large. */
+  bool bouncedLight = false;
   /** The samples averaged into the picture (FrameSettings::accumulate; stage 5). */
   uint32_t samples = 1;
 };

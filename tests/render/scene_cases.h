@@ -2,8 +2,8 @@
 
 /* What forgedcc_scene_tests' files share: test_scene.cc has main and the checks. The stage 3b cases are in
  * test_scene_inspect.cc, stage 3c's in test_scene_compare.cc, stage 4b's in test_scene_shadows.cc, stage 6a's in
- * test_scene_lights.cc, stage 6b's there and in test_scene_area.cc, stage 6d's in test_scene_hdr.cc, and stage 7's in
- * test_scene_sky.cc. */
+ * test_scene_lights.cc, stage 6b's there and in test_scene_area.cc, stage 6d's in test_scene_hdr.cc, stage 7's in
+ * test_scene_sky.cc, and those of bounced light in test_scene_bounced.cc. */
 
 #include "forgedcc/host/host.h"
 
@@ -48,5 +48,8 @@ void testHdr();
 void testTransparent();
 /** scene_sky (test_scene_sky.cc, stage 7). */
 void testSky();
+/** scene_bounced and scene_bounced_large (test_scene_bounced.cc). */
+void testBounced();
+void testBouncedLarge();
 
 } // namespace sceneTests

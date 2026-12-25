@@ -222,6 +222,8 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
       sheet.totalMs += r.totalMs;
       sheet.compileMs += r.compileMs;
       sheet.cutMs += r.cutMs;
+      sheet.gatherMs += r.gatherMs;
+      sheet.gatherRays += r.gatherRays;
       for (const string &w : r.warningList) {
         /* Every tile has the same objects and the same cut, so it would say the same again. */
         if (!has(sheet.warningList, w)) {

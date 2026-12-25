@@ -103,6 +103,8 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->ao.radius = float(s.ao.radius);
   fs->ao.strength = float(s.ao.strength);
   fs->environmentShadows = s.environmentShadows;
+  fs->bouncedLight.on = s.bouncedLight.on;
+  fs->bouncedLight.rays = s.bouncedLight.rays;
   /* Their ranges are checked by the renderer, whose messages name these fields (render/passes/lines.cc). */
   fs->outline.on = s.outline.on;
   fs->outline.strength = float(s.outline.strength);
@@ -132,7 +134,7 @@ Status RenderSettings::usePreset(const string &name)
     return Status();
   }
   if (name == string("studio")) {
-    ao.on = sharpen.on = scatter.on = true;
+    ao.on = sharpen.on = scatter.on = bouncedLight.on = true;
     sharpen.strength = 0.3;
     environmentShadowsFromPreset = environmentShadowsFromPreset || !environmentShadows;
     environmentShadows = true;
@@ -235,6 +237,21 @@ const lbt::Struct<RenderAoSettings> *RenderAoSettings::defineBindings()
   return st;
 }
 
+const lbt::Struct<RenderBouncedLightSettings> *RenderBouncedLightSettings::defineBindings()
+{
+  static lbt::Struct<RenderBouncedLightSettings> *st = nullptr;
+  if (!st) {
+    litestl::alloc::PermanentGuard guard;
+    st = new lbt::Struct<RenderBouncedLightSettings>("forgedcc::RenderBouncedLightSettings",
+                                                     sizeof(RenderBouncedLightSettings));
+    BIND_STRUCT_DEFAULT_CONSTRUCTOR(st);
+    BIND_STRUCT_COPY_CONSTRUCTOR(st);
+    BIND_STRUCT_MEMBER(st, on);
+    BIND_STRUCT_MEMBER(st, rays);
+  }
+  return st;
+}
+
 const lbt::Struct<RenderOutlineSettings> *RenderOutlineSettings::defineBindings()
 {
   static lbt::Struct<RenderOutlineSettings> *st = nullptr;
@@ -310,6 +327,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, frameOn);
     BIND_STRUCT_MEMBER(st, backFaces);
     BIND_STRUCT_MEMBER(st, ao);
+    BIND_STRUCT_MEMBER(st, bouncedLight);
     BIND_STRUCT_MEMBER(st, cut);
     BIND_STRUCT_MEMBER(st, environmentShadows);
     BIND_STRUCT_MEMBER(st, outline);

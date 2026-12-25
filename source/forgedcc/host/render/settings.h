@@ -35,6 +35,21 @@ struct RenderAoSettings {
 };
 
 /**
+ * Bounced light, RenderSettings::bouncedLight (docs/rendering/bounced-light.md): the light that reaches a surface from
+ * other surfaces, and the light of the sky with what stands in its way. It is gathered by rays before the picture is
+ * drawn, in about a second for a furnished house at 512 by 512, and kept while nothing in the scene or the camera
+ * changes (result.gatherMs, result.gatherRays). A scene with more than 8 million triangles is drawn without it, with a
+ * warning.
+ */
+struct RenderBouncedLightSettings {
+  bool on = false;
+  /** Rays from each point where light is gathered, from 4 to 256. More are smoother, and take longer. */
+  int32_t rays = 32;
+
+  static const litestl::binding::types::Struct<RenderBouncedLightSettings> *defineBindings();
+};
+
+/**
  * Outlines, RenderSettings::outline (stage 3b): dark lines where the object or the face changes, or where a surface
  * passes in front of another. They draw face numbers, so outlines on an object without faces fall only at its
  * silhouette and where it meets other objects.
@@ -139,12 +154,15 @@ struct RenderSettings {
   litestl::util::string backFaces = "hidden";
   /** Ambient occlusion: `ao.on`, `ao.radius`, `ao.strength`. */
   RenderAoSettings ao;
+  /** Light from other surfaces: `bouncedLight.on`, `bouncedLight.rays`. */
+  RenderBouncedLightSettings bouncedLight;
   /** Cuts the scene by a plane: see RenderCutSettings. */
   RenderCutSettings cut;
   /**
    * Shadows from the environment (stage 7), with accumulate above 1: objects keep each other's diffuse light from the
    * sky, at any distance, where AO only guesses it from what is near. AO then darkens the sky's highlights alone. Each
-   * sample draws the shadows from one direction, so take 64 samples or more. A single frame ignores it.
+   * sample draws the shadows from one direction, so take 64 samples or more. A single frame ignores it. So does a
+   * picture with bounced light, which has these shadows already, with any number of samples.
    */
   bool environmentShadows = false;
   /** Outlines, cavity and sharpening (stage 3b). usePreset("inspect") and usePreset("studio") set them together. */
@@ -292,8 +310,9 @@ struct RenderSettings {
    * - "inspect", for looking at a part's shape: ao, outline, cavity, faces and ids on, toneMap "plain" and
    *   lightsFrom "inspection". Give idColorsPath or faceColorsPath yourself for their pictures.
    * - "studio", for a picture to show: ao on, light sharpening (sharpen.on, strength 0.3), scattering (scatter.on),
-   *   and environmentShadows, which does nothing until accumulate is above 1. For scenes without lights also a light:
-   *   environmentColor 0.3, and sunDirection (0.45, 0.7, -0.9), from the front left. To use others, set them after.
+   *   bouncedLight.on, and environmentShadows, for a scene too large for bounced light: it needs accumulate above 1.
+   *   For scenes without lights also a light: environmentColor 0.3, and sunDirection (0.45, 0.7, -0.9), from the front
+   *   left. To use others, set them after.
    * Any other name is an error.
    */
   coredcc::Status usePreset(const litestl::util::string &name);
