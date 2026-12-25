@@ -61,6 +61,12 @@ const topics: Record<string, Topic> = {
     from: 'headless.md',
     sections: ['pictures', 'looking-inside-a-model-and-checking-an-edit'],
   },
+  light: {
+    title: 'Light and materials',
+    about: 'daylight with an example, light in rooms, exposure, and materials',
+    from: 'headless.md',
+    sections: ['light-and-materials'],
+  },
   errors: {
     title: 'Errors',
     about: "what the status of an error means, and what is left after forgedcc's process ended",

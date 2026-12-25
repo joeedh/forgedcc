@@ -18,7 +18,7 @@ const readIndex = () => JSON.parse(readFileSync(indexFile(), 'utf8')) as ScriptA
 const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].map((m) => m[1])
 
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
-  assert.deepEqual(topicNames, ['scripts', 'geometry', 'values', 'documents', 'pictures', 'errors', 'limits'])
+  assert.deepEqual(topicNames, ['scripts', 'geometry', 'values', 'documents', 'pictures', 'light', 'errors', 'limits'])
   for (const topic of topicNames) {
     const text = topicText(topic)
     assert.ok(text.length > 1000 && text.length < 10_000, `${topic}: ${text.length} characters`)
@@ -131,12 +131,15 @@ describe('guide and script_api from the server', () => {
     await t.open({discard: true})
     const results: Any[] = []
     for (const topic of topicNames) for (const script of scriptsOf(topicText(topic))) results.push(await t.script(script))
-    assert.equal(results.length, 3)
+    assert.equal(results.length, 4)
     const [house, open, top] = results
     assert.deepEqual(Object.keys(house), ['walls', 'roof'])
     assert.deepEqual(open, {Walls: 4})
     assert.match(topicText('scripts'), /`\{"Walls": 4\}`/)
     assert.deepEqual([top.sides, top.faces], [4, 10])
     assert.ok(Math.abs(top.height - 0.15) < 1e-6, String(top.height))
+    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64})))
+    assert.match(picture.id, /^render-/)
+    assert.deepEqual(picture.warnings, [])
   })
 })
