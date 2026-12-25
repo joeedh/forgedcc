@@ -31,6 +31,16 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `9ebcf9f` (pinned 2026-12-24, its master)
+- UberTopo `6a963fe` to `9ebcf9f` (19 commits, [UberTopo#15](https://github.com/joeedh/UberTopo/pull/15)). coredcc `9f51321`, litestl `818e036` and `UBERTOPO_COREDCC_TAG`
+  `9f51321` unchanged.
+  - **The simple building:** a procedural graph makes a building with storeys, windows, a door and a parapet or a pitched roof. The ops are in the new
+    library `ubertopo_shape`; UberTopo's `docs/design/procedural-buildings.md` is the guide.
+  - forgedcc uses none of it yet: `forgedcc.node` doesn't link the new library, and the build had nothing to relink.
+- Checked: `host_kits`, `host_scenes`, `renderkit_*`, UberTopo's `test_dcc_make` and `test_dcc_proc_*` for buildings, shapes, enums, placements and the bridge.
+  `forgedcc_smoke` and `forgedcc_script_geometry` were skipped (their npm packages weren't installed here) and are left to CI, as are the other tests and MSVC.
+  UberTopo's full CI run passed on the pull request's last commit.
+
 ## UberTopo `6a963fe`, coredcc `9f51321` (pinned 2026-12-24, masters)
 - UberTopo `1ce7eae` to `6a963fe` (3 commits, [UberTopo#14](https://github.com/joeedh/UberTopo/pull/14)): an enum can be a socket of a procedural graph, and
   `register_proc_graphs` registers the socket types itself. `UBERTOPO_COREDCC_TAG` `bd20970` to `9f51321`. litestl `818e036` unchanged.
@@ -535,7 +545,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `9f51321` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` `9f51321` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
-| UberTopo | `6a963fe` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `validate`, `contentHash` |
+| UberTopo | `9ebcf9f` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `validate`, `contentHash` |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
