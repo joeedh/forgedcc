@@ -50,6 +50,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `samples` | 4 | Samples a pixel, 1 or 4. With `accumulate` above 1 the main pass takes one |
 | `accumulate` | 1 | Samples averaged into the picture: 1 to 4096. See "Accumulated frames" below |
 | `environmentShadows` | false | With `accumulate` above 1: objects keep each other's light from the environment. See "Shadows from the environment" below |
+| `bouncedLight.on`, `.rays` | false, 32 | Light goes from surface to surface. See [Bounced light](rendering/bounced-light.md) |
 | `pointShadowSize` | 512 | A point light's shadow cube's faces, in texels square: 128 to 2048. See "Shadows" below |
 | `transparent` | false | Leave the background out: the picture gets an alpha channel. See "A transparent background" below |
 | `displayPath` | "" | The picture as an sRGB PNG |
@@ -94,6 +95,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `aoRadius` | With `ao.on`: the radius used, in scene units; 0 otherwise |
 | `samples` | The samples averaged into the picture: `accumulate` |
 | `scatterObjects` | With `scatter.on`: the objects drawn again because they scatter; 0 means no material drawn scatters |
+| `gatherMs`, `gatherRays` | With `bouncedLight.on`: how long gathering the light took, and its rays. 0 when the last picture's light was used again |
 | `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
 | `isCut(x, y)` | With `cut.on`: whether the pixel shows a cut face |
 | `cutAreas()`, `overlaps()` | With `cut.on`: the area of each object's cut face, and the overlaps between them. See "Cutting" below |
@@ -397,6 +399,7 @@ environment, at any distance.
 - **Objects left out of shadows** (`render.object.setCastShadows`) are left out of these too.
 - **In a single frame** it does nothing. The warning "environmentShadows does nothing in a single frame. Set accumulate to
   64 or more to see shadows from the environment." comes when the script set it, not when the preset "studio" did.
+- **With bounced light** it is ignored, and there is no such warning: [that light](rendering/bounced-light.md) has the sky's shadows in it, also in a single frame.
 - **Cost:** for each sample, at 512², about 3 ms with 100 boxes and 10 ms with 1,000 on WARP, and 0.04 and 0.5 ms on an
   RTX 5050. So the whole frame takes, without and with the setting:
 
@@ -416,7 +419,8 @@ environment, at any distance.
   pixels; `positionAt` uses the camera of the tile the pixel is in, and `tileAt(x, y)` names that view.
 - A sheet has several cameras, so the result's camera fields stay at their defaults, and `useCameraOf` refuses it:
   "This result is a sheet of 4 views. Render one view to use its camera."
-- Each tile is a render of its own. Its counts and times are summed in the result.
+- Each tile is a render of its own. Its counts and times are summed in the result. With bounced light, each tile gathers its
+  own light.
 
 ## Back faces
 With `backFaces` "marked", a back face that is nearer than every front face is drawn pure magenta (#ff00ff). On a
@@ -441,7 +445,7 @@ and beside objects. Light from the sun, from point lights and from emission is n
 - **The warning** "Ambient occlusion is on, but the environment light is too weak to show it. Raise the environment's
   brightness." comes when the environment's mean light is under a tenth of the brightest direct light's. The
   default settings' environment (0.05) is that weak against their sun (3): raise `environmentIntensity` or
-  `environmentColor`.
+  `environmentColor`. It doesn't come with bounced light, where AO darkens only the environment's reflections.
 - **How it works.** GTAO (ground-truth ambient occlusion) on the screen, at half size, from the depth and normals,
   then a blur that keeps edges; the picture reads it bilaterally. It sees only what is on the screen: an occluder
   hidden behind another object or outside the picture doesn't count, and the picture's outermost pixels are less
@@ -530,10 +534,12 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
 | Preset | Sets | For |
 |---|---|---|
 | "inspect" | `ao.on`, `outline.on`, `cavity.on`, `faces`, `ids`; `toneMap` "plain"; `lightsFrom` "inspection" | Looking at a part's shape: every face and edge readable, flat even light, true colors |
-| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3; `scatter.on`; `environmentShadows`; `environmentColor` 0.3; `sunDirection` (0.45, 0.7, −0.9) | A picture to show people, under the scene's lights, or the preset's if it has none |
+| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3; `scatter.on`; `bouncedLight.on`; `environmentShadows`; `environmentColor` 0.3; `sunDirection` (0.45, 0.7, −0.9) | A picture to show people, under the scene's lights, or the preset's if it has none |
 
-- **"studio" and `accumulate`:** the preset leaves `accumulate` alone. In a single frame its `environmentShadows` does
-  nothing, and no warning says so. With `accumulate` above 1 the picture has shadows from the environment.
+- **"studio" and bounced light:** a new picture of a furnished house takes about a second longer at 512². For a quick look, set
+  `bouncedLight.on = false` after the preset.
+- **"studio" and `accumulate`:** the preset leaves `accumulate` alone. More samples give soft shadows and smooth edges. Its
+  `environmentShadows` counts only without bounced light, and then only with `accumulate` above 1.
 - **"studio" without lights in the scene:** the settings' lights are used, and the preset changes two of them.
   - Their usual environment (0.05) leaves every face in the shade almost black, and too dark for ambient occlusion.
   - Their usual sun stands high, so the front and the side of a building look alike. The preset's comes from the front
@@ -710,4 +716,6 @@ a `forgedcc::RenderDifference`, worked out on the CPU from what the two results 
     depths there stay within 1/32 of a footprint.
 - **Shaded pixels** can be anywhere: moving an object refits the sun's shadow map, and a material edit changes color
   only. A material edit is `same`, with `shadedPixels` above 0.
+- **Bounced light** changes the color of a large part of the picture when one object moves. Compare with it off: see
+  [the numbers](rendering/bounced-light.md#comparing-two-renders).
 - **AO's automatic radius** follows the scene's bounds, so set `ao.radius` when comparing with AO on.

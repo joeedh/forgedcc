@@ -1,8 +1,8 @@
 # Bounced light
 
 Light is gathered by rays on the CPU (`source/forgedcc/render/gather/`), and the main pass reads it from two textures
-(`render/bounced_light.h`, `shaders/gathered.slang`). It is off unless `FrameSettings::bouncedLight.on` is set. The
-scripts and the headless mode can't ask for it yet: that is stage 3 of the
+(`render/bounced_light.h`, `shaders/gathered.slang`). It is off unless `FrameSettings::bouncedLight.on` is set.
+How scripts ask for it is in [the guide](../rendering/bounced-light.md), and why it works this way in the
 [plan](../plans/2026-12-24-bounced-light.md). The measurements behind the choices are in
 [results-bounced-light.md](../research/renderer-pipeline/results-bounced-light.md).
 
@@ -136,6 +136,7 @@ a bright sky, are off by 13% at the median; balusters 1 or 2 pixels wide in an e
 ### What a frame tells
 `FrameCounts::gatherMilliseconds` and `gatherRays`, both 0 when nothing was gathered. A scene that is too large is drawn
 without bounced light, and `FrameOutputs::problems` has the library's warning.
+`FrameOutputs::bouncedLight` says whether the picture has bounced light.
 
 ### The cut view
 The scene is cut before the renderer sees it. So light comes in where the cut opened a room, and the cut's own faces are objects

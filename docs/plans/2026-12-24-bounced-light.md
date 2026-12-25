@@ -1,8 +1,8 @@
 # Bounced light (global illumination)
 
 State: **draft 3, 2026-12-25.** Draft 1 was pressure-tested by a fresh agent (section 8); draft 2 has its changes, and stage 0
-measured them. **Stage 0 is done and met its limit. Stage 1, the CPU part, and stage 2, the renderer, are built**
-(their outcomes are in section 5).
+measured them. **Stage 0 is done and met its limit. Stage 1, the CPU part, stage 2, the renderer, and stage 3, the
+settings and the guide, are built** (their outcomes are in section 5).
 
 - **Asked for by the owner (2026-12-24):** basic global illumination in the renderer.
 - **The recommendation changed.** The owner said yes to a plan for *bounce lights* (small temporary lights in accumulated
@@ -253,14 +253,27 @@ Each ends with something that can be judged.
       know documents.
 - **Stage 3: settings and guide.** The script and headless settings, the warnings, `rendering.md`, `headless.md` and pictures of
   rooms.
+  - **Built 2026-12-25,** on branch `forgedcc/bounced-light-settings`. [The guide](../rendering/bounced-light.md) has the settings,
+    the times and the limits.
+    - **The preset `studio` turns it on,** in scripts and in the headless mode.
+    - **`environmentShadows` stays in the preset,** for scenes too large for bounced light. It then needs `accumulate` above 1.
+    - **Times:** a room of a house with 186 objects takes 0.5 s more at 512² and 1.2 s at 1024 × 768 for each new picture.
+  - **What turned out differently:**
+    - **Comparing renders:** moving a vase changes the color of 67% of a room's pixels by day, against 0.9% without bounced light.
+      What changed in shape is still found exactly. By day 12% of the pixels differ by more than 2 levels of 255, so no small
+      threshold would help. The guide says to compare with `inspect`, or with bounced light off.
+    - **WARP pays for each sample too:** 64 samples of that room at 768² take 27 s, against 10 s without. On a graphics card a
+      sample costs nearly the same.
+    - **More rays help against blotches:** 128 make them clearly fainter, for 2.7 times the time. More samples don't help.
+      The headless mode can't set the rays.
 
 ## 6. Questions for the owner
-Answered by the owner on 2026-12-24, all but 3, which waits for stage 2's times.
+Answered by the owner: 3 on 2026-12-25, when stage 2's times were known, and the others on 2026-12-24.
 
 1. **Gathered light in place of bounce lights?** Yes.
 2. **How long may it take?** 2 s for a furnished room at 512² is still useful, for beauty renders. The plan had asked for 1 s.
-3. **Should `studio` turn it on?** Recommended, once stage 2's times are known. It would make rooms right with one sample, but
-   it changes every `studio` picture and adds the time of section 4.
+3. **Should `studio` turn it on?** Yes. It makes rooms right with one sample, but it changes every `studio` picture and adds the
+   time of section 4.
 4. **Should the sky light a room that a cut opens?** Yes. Shadows already see the scene as it was cut.
 5. **Is it all right that this work stays on the CPU, also with a hardware adapter?** Yes. WebGPU has no ray tracing. A compute
    shader with its own tree could come later behind the same texture.
