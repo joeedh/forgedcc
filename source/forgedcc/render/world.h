@@ -309,6 +309,15 @@ struct RenderImage {
   uint64_t generation = 0;
 };
 
+/** What a color of a shading network is on average over a surface, for bounced light (render/gather/). */
+struct AverageColor {
+  /** False where the network works it out from more than one constant or image: then the material's own value counts. */
+  bool known = false;
+  litestl::math::Vec<float, 3> color{1.0f, 1.0f, 1.0f};
+  /** The row of RenderShader::images whose mean `color` is multiplied by, or -1. */
+  int32_t image = -1;
+};
+
 struct RenderShader {
   litestl::util::string source;
   /**
@@ -323,6 +332,8 @@ struct RenderShader {
   /** The UV sets it reads, at most kMaxUvSets, each name once: its text declares `static float2 uv0;` and on, which its
    * entry points fill. Every mesh drawn with it has them. */
   litestl::util::Vector<litestl::util::string> uvSets;
+  /** Its base color, and its emission with the strength. No program reads them. */
+  AverageColor averageBaseColor, averageEmission;
 };
 
 struct RenderWorld {

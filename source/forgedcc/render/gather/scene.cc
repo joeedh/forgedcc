@@ -18,7 +18,7 @@ Ray rayFrom(const double3 &origin, const double3 &dir)
 } // namespace
 
 Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture)
-    : world_(world), tree_(tree)
+    : world_(world), tree_(tree), networks_(world)
 {
   const RenderLights &lights = world.lights;
   environmentScale_ = lights.environment.intensity;
@@ -50,7 +50,7 @@ Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &t
     }
     const PlacedMesh placed(o, mesh, centre());
     for (uint32_t t = 0; t < mesh.triangleCount(); t++) {
-      const Surface s = surfaceOf(world, materialOfTriangle(world, uint32_t(i), t));
+      const Surface s = surfaceOf(world, networks_, materialOfTriangle(world, uint32_t(i), t));
       if (!(s.glow > 0.0f)) {
         continue;
       }

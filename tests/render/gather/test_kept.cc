@@ -149,7 +149,7 @@ void testLimits()
   CHECK(&materialOfTriangle(room, 2, 5) == &room.objects[2].material);
   RenderMaterial odd;
   odd.baseColor = float3(2.0f, -1.0f, 0.5f);
-  const Surface s = surfaceOf(room, odd);
+  const Surface s = surfaceOf(room, NetworkColors(room), odd);
   CHECK(s.reflects[0] == 1.0f && s.reflects[1] == 0.0f && s.reflects[2] == 0.5f);
 }
 

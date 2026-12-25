@@ -58,8 +58,8 @@ void followPaths(const Scene &scene, const GatherSettings &settings, const Vecto
         Random random(uint64_t(id) << 20 | 1);
         double x, y;
         evenPoint(k, shiftX, shiftY, &x, &y);
-        sum += pathLight(scene, settings, PathStart::Hit, settings.aimed > 0, wide(hits[id].position) + n * scene.offset(), n,
-                         x, y, random, &sent);
+        const double3 start = wide(hits[id].position) + n * scene.offset();
+        sum += pathLight(scene, settings, PathStart::Hit, settings.aimed > 0, start, n, x, y, random, &sent);
       }
       (*light)[g] = narrow(sum * (1.0 / count));
     }

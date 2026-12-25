@@ -134,7 +134,8 @@ Judged Reference::judge(const Gathered &g) const
   }
   errors.sort();
   ofMean.sort();
-  return {errors.at(0.5), errors.at(0.95), ofMean.at(0.95), ofMean.at(1.0), got / right, noise_.at(0.5), noise_.at(0.95), int(places_.size())};
+  return {errors.at(0.5), errors.at(0.95), ofMean.at(0.95), ofMean.at(1.0),
+          got / right,    noise_.at(0.5),  noise_.at(0.95), int(places_.size())};
 }
 
 } // namespace forgedcc::render::gather

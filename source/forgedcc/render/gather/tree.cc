@@ -38,7 +38,9 @@ bool RayTree::current(const RenderWorld &world, const MeshIndex &meshes) const
       return false;
     }
     const Part &p = parts_[row++];
-    if (p.mesh != o.mesh || p.version != meshes.find(o.mesh)->version || memcmp(p.world.m, o.world.m, sizeof(p.world.m)) != 0) {
+    if (p.mesh != o.mesh || p.version != meshes.find(o.mesh)->version ||
+        memcmp(p.world.m, o.world.m, sizeof(p.world.m)) != 0)
+    {
       return false;
     }
   }

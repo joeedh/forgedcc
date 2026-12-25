@@ -83,7 +83,8 @@ bool aimAtLamp(const Lamp &lamp, const double3 &p, const double3 &n, double x, d
     out->to = to;
     out->chance = 0.0;
     /* Inside a sphere counts as just outside of it, as in the shader. */
-    out->light = lamp.light * ((lamp.sized() ? kPi * facing / distance : facing / (distanceSq * distance)) * spotShare(lamp, p));
+    const double share = lamp.sized() ? kPi * facing / distance : facing / (distanceSq * distance);
+    out->light = lamp.light * (share * spotShare(lamp, p));
     return meanOf(out->light) > 0.0;
   }
   if (lamp.shape == LightShape::Sphere) {
@@ -94,7 +95,8 @@ bool aimAtLamp(const Lamp &lamp, const double3 &p, const double3 &n, double x, d
     across(ahead, &s, &t);
     const double side = std::sqrt(sinSq);
     const double3 dir = s * (side * std::cos(turn)) + t * (side * std::sin(turn)) + ahead * (1.0 - down);
-    const double reach = distance * (1.0 - down) - std::sqrt(std::fmax(0.0, lamp.radius * lamp.radius - distanceSq * sinSq));
+    const double inside = std::fmax(0.0, lamp.radius * lamp.radius - distanceSq * sinSq);
+    const double reach = distance * (1.0 - down) - std::sqrt(inside);
     out->to = dir * reach;
     out->cosHere = dir.dot(n);
     out->chance = 1.0 / (2.0 * kPi * cap);

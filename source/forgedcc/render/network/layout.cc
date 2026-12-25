@@ -278,6 +278,7 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       }
     }
   }
+  findAverages(view, *layout, out);
   return Status();
 }
 

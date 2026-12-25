@@ -58,7 +58,8 @@ void findLinks(const Scene &scene, const GatherSettings &settings, Gathered *out
 }
 
 /* Along rows (stride 1) or columns. It takes in a point only if each step from the centre to it is linked. */
-void blurOnce(const GatherSettings &settings, const Gathered &g, const Vector<float4> &from, int stride, Vector<float4> *to)
+void blurOnce(const GatherSettings &settings, const Gathered &g, const Vector<float4> &from, int stride,
+              Vector<float4> *to)
 {
   const int w = int(g.width), h = int(g.height), size = stride == 1 ? w : h;
   const uint8_t link = stride == 1 ? kLinkRight : kLinkDown;

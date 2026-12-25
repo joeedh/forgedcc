@@ -217,6 +217,13 @@ foreach(_case box plane lamps picture exposure windows panels hanging sized unit
 endforeach()
 # Ten times the paths: minutes, not seconds.
 set_tests_properties(render_gather_long PROPERTIES LABELS "render;long" TIMEOUT 1800)
+# A shading network's average colors, from a document's network to the surface that a ray meets. No GPU.
+add_executable(forgedcc_gather_average_tests render/gather/test_average.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_gather_average_tests PRIVATE forgedcc_host forgedcc_extract forgedcc_gather)
+coredcc_target_flags(forgedcc_gather_average_tests)
+forgedcc_test_targets(forgedcc_gather_average_tests)
+forgedcc_add_test(NAME render_gather_networks COMMAND forgedcc_gather_average_tests)
+set_tests_properties(render_gather_networks PROPERTIES LABELS render TIMEOUT 60)
 
 # The readable outputs (renderer pipeline, stage 2a): id colors and the depth as grey. No GPU.
 add_executable(forgedcc_output_tests render/test_output.cc "${FORGEDCC_NO_DIALOGS}")

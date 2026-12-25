@@ -334,3 +334,21 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   that esbuild's postinstall didn't run; the suites work without it, since the binary comes in `@esbuild/win32-x64`.
 - **How to spot it next time:** ctest's "The following tests did not run" after a passing run. A skipped test didn't
   pass, so read the reason before counting it.
+
+### Gathered light seems a few percent too bright in all, but only in some rooms
+- **Symptom:** in rooms lit by a glowing panel 1 cm below the ceiling, the sum of the gathered light was 2 to 5% above path
+  tracing's. It looked as if light got out through the gap.
+- **Cause:** only every 25th point was judged. The strip of ceiling beside the panel is far brighter than the rest and narrower
+  than the distance between two points. The blur spreads it to its neighbours, so whether the sum is right depends on which of
+  these points are judged. With every point judged it was 0.999.
+- **Fix:** none to the code. The tests judge the errors point by point, and the sum only loosely.
+- **How to spot it next time:** `forgedcc_gather_times checks --scene "hanging" --every 1` against `--every 25`. If the sum
+  changes by more than the noise, the points are too few.
+
+### A test for light through walls passes although the test for walls is switched off
+- **Symptom:** a dark room beside a lit one stayed dark in every picture, also with `HitGroups::divide` disabled.
+- **Cause:** the wall stood exactly on the border of two cells. Cells are counted from the scene's centre, and the scene was
+  symmetrical about the wall, so no cell ever had both sides in it.
+- **Fix:** the worlds in `tests/render/gather/worlds.cc` aren't symmetrical, and `render_gather_walls` moves the camera a pixel
+  at a time, so that a wall is also met by the blur in every position.
+- **How to spot it next time:** break the code on purpose before trusting a test that expects 0.
