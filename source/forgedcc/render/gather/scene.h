@@ -50,7 +50,7 @@ public:
   /** What the triangle reflects and gives off. */
   Surface surface(int triangle) const
   {
-    return surfaceOf(world_, materialOfTriangle(world_, object(triangle), tree_.inMesh(triangle)));
+    return surfaceOf(world_, networks_, materialOfTriangle(world_, object(triangle), tree_.inMesh(triangle)));
   }
   /** The index in RenderWorld::objects. */
   uint32_t object(int triangle) const
@@ -113,6 +113,7 @@ private:
 
   const RenderWorld &world_;
   const RayTree &tree_;
+  const NetworkColors networks_;
   const EnvironmentPoints *picture_ = nullptr;
   double environmentScale_ = 0.0;
   double3 sky_{0.0, 0.0, 0.0};

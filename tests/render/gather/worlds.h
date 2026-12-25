@@ -1,8 +1,8 @@
 #pragma once
 
 /** \file
- * The render worlds that stage 0 of the bounced light plan measures and checks. They are made here, in C++, not by a
- * script. Every one is the same each time.
+ * The render worlds that bounced light is tested and timed with. They are made here, in C++, not by a script. Every one
+ * is the same each time.
  */
 
 #include "forgedcc/render/world.h"

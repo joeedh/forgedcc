@@ -21,7 +21,29 @@ struct Surface {
   float glow = 0.0f;
 };
 
-/** A material drawn with a shading network counts with its own base color and emission. */
-Surface surfaceOf(const RenderWorld &world, const RenderMaterial &material);
+/**
+ * What the world's shading networks reflect and give off on average: RenderShader::averageBaseColor and averageEmission,
+ * with the means of their images. An image's mean is that of at most 65,536 of its pixels, evenly spread; one without
+ * pixels is magenta, as it is drawn.
+ */
+class NetworkColors {
+public:
+  struct Entry {
+    bool knownBase = false, knownEmission = false;
+    float3 base{0.0f, 0.0f, 0.0f}, emission{0.0f, 0.0f, 0.0f};
+  };
+
+  explicit NetworkColors(const RenderWorld &world);
+  const Entry *of(const RenderMaterial &material) const
+  {
+    return material.shader >= 0 && material.shader < int32_t(entries_.size()) ? &entries_[material.shader] : nullptr;
+  }
+
+private:
+  litestl::util::Vector<Entry> entries_;
+};
+
+/** A material drawn with a shading network has its averages where they are known, else its own values. */
+Surface surfaceOf(const RenderWorld &world, const NetworkColors &networks, const RenderMaterial &material);
 
 } // namespace forgedcc::render::gather

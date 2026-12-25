@@ -14,6 +14,8 @@
  * material's own fields and reports it.
  */
 
+#include "forgedcc/render/world.h"
+
 #include "coredcc/base/sip_hash.h"
 #include "coredcc/base/status.h"
 #include "coredcc/graph/flat.h"
@@ -51,6 +53,8 @@ struct CompiledNetwork {
   /** Whether a Principled node it draws scatters: its Subsurface linked, or above 0. One that doesn't has Subsurface 0
    * in its text, so a raise from 0 compiles once (docs/plans/2026-12-21-subsurface-scattering.md). */
   bool scatters = false;
+  /** RenderShader::averageBaseColor and averageEmission. They follow the values, so a refill makes them again. */
+  AverageColor averageBaseColor, averageEmission;
   /** What was drawn other than as asked, the network still drawn: several active outputs, say. */
   litestl::util::Vector<litestl::util::string> notes;
 };

@@ -1,8 +1,8 @@
 # Bounced light (global illumination)
 
 State: **draft 3, 2026-12-25.** Draft 1 was pressure-tested by a fresh agent (section 8); draft 2 has its changes, and stage 0
-measured them. **Stage 0 is done and met its limit;** stage 1, which the owner approved for that case, is in progress on branch
-`forgedcc/bounced-light`.
+measured them. **Stage 0 is done and met its limit. Stage 1, the CPU part, is built** on branch `forgedcc/bounced-light`
+(its outcome is in section 5).
 
 - **Asked for by the owner (2026-12-24):** basic global illumination in the renderer.
 - **The recommendation changed.** The owner said yes to a plan for *bounce lights* (small temporary lights in accumulated
@@ -212,6 +212,22 @@ Each ends with something that can be judged.
   - objects that are hidden, left out of shadows, mirrored, or open meshes; a sphere with 16 sides;
   - the same bytes with 1 thread and with 12;
   - the times of stage 0's scenes again: the furnished house, also with six lamps, stays under 2 s at 512² with 8 threads.
+  - **Built 2026-12-25,** on branch `forgedcc/bounced-light`. [How it works](../renderer/bounced-light.md), and its
+    [times and errors](../research/renderer-pipeline/results-bounced-light.md#stage-1). All tests above exist and pass.
+    - **Times** at 512² with 8 threads: 0.78 s for the house of 521,616 triangles, and 0.82 s with six lamps.
+    - **One lamp a bounce** is kept: the errors stayed as they were.
+    - **Networks** count with their average colors if these are a constant, an RGB node or an image. Images are averaged when
+      light is gathered, not when the network is compiled, since the compiler doesn't see their pixels.
+  - **What turned out differently:**
+    - **Thin gaps need no rule.** Stage 0's rooms weren't too bright; too few points had been judged. Keeping covered hits apart
+      made errors slightly larger, so it was left out.
+    - **The blur needs the ray between neighbours.** Without it, points beside a 5 cm wall got up to 97% of the lit room's light.
+      The result says which neighbours are linked, and stage 2 needs that for reading at full size.
+    - **The points that the blur joins share one even sequence** of directions, instead of each turning its own. Without it, the sky
+      through a window missed section 2's error: 4.5% instead of 3.2%.
+    - **An object left out of shadows gives no light if it glows,** as rays pass through it.
+    - **256 paths for each cell** instead of 128 would take a third off the largest errors in the room with sky through a window,
+      for 9 to 18% more time in the house. That is left at the plan's 128, for the owner to decide.
 - **Stage 2: the renderer.** The textures, the constant and the shader, with the usual rules: `forgedcc_render_dump` unchanged
   with the setting off, at most 3% slower by default, no writes for an unchanged frame. Also:
   - documents A, B and A again, and two views in turn: each picture is the one a fresh process draws;

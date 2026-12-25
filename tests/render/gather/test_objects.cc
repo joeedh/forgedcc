@@ -159,7 +159,9 @@ void testOpen()
   int ground = 0;
   for (int i = 0; i < int(g[0].points.size()); i++) {
     const GatherPoint &a = g[0].points[i], &b = g[1].points[i];
-    if (a.triangle >= 0 && b.triangle >= 0 && (a.position + g[0].centre)[2] < 0.1 && (b.position + g[1].centre)[2] < 0.1) {
+    if (a.triangle >= 0 && b.triangle >= 0 && (a.position + g[0].centre)[2] < 0.1 &&
+        (b.position + g[1].centre)[2] < 0.1)
+    {
       ground++;
       mean += lightAt(g[0], i);
       most = std::fmax(most, std::fabs(lightAt(g[0], i) - lightAt(g[1], i)));
@@ -175,7 +177,8 @@ void testOpen()
   for (const bool up : {false, true}) {
     Maker m;
     m.sheet({-2.0, -2.0, 0.0}, {2.0, 2.0, 0.0}, true, float3(0.0f, 0.0f, 0.0f));
-    m.sheet({-0.5, -0.5, 1.0}, {0.5, 0.5, 1.0}, up, float3(0.0f, 0.0f, 0.0f)).material.emission = float3(5.0f, 5.0f, 5.0f);
+    RenderObject &sheet = m.sheet({-0.5, -0.5, 1.0}, {0.5, 0.5, 1.0}, up, float3(0.0f, 0.0f, 0.0f));
+    sheet.material.emission = float3(5.0f, 5.0f, 5.0f);
     m.look({0.01, 0.0, 0.9}, {0.0, 0.0, 0.0}, 0.05);
     const Gathered below = gathered(m.done(), 64, 64);
     light[up ? 1 : 0] = lightAt(below, int(below.points.size()) / 2);

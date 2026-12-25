@@ -61,7 +61,8 @@ public:
       : scene_(scene), turn_(turn), n_(wide(point.normal)), flat_(wide(point.flat)),
         p_(point.position + flat_ * scene.offset()), rays_(settings.rays), hits_(hits),
         atGlow_(scene.glowing.size() > 0 ? settings.aimed : 0),
-        picture_(settings.aimed > 0 ? scene.aimedPicture() : nullptr), atPicture_(picture_ != nullptr ? settings.aimed : 0)
+        picture_(settings.aimed > 0 ? scene.aimedPicture() : nullptr),
+        atPicture_(picture_ != nullptr ? settings.aimed : 0)
   {
   }
 

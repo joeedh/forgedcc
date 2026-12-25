@@ -104,6 +104,8 @@ struct Networks {
         sh.images.append(std::move(image));
       }
       sh.uvSets = k.kept.compiled.uvSets;
+      sh.averageBaseColor = k.kept.compiled.averageBaseColor;
+      sh.averageEmission = k.kept.compiled.averageEmission;
       world->shaders.append(std::move(sh));
       e.shader = int32_t(world->shaders.size()) - 1;
       e.notes = k.kept.compiled.notes;

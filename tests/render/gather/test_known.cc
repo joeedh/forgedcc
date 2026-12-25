@@ -97,7 +97,8 @@ double summed(const PointLight &l)
   }
   else {
     /* A sphere: the cone around it, by rings of equal solid angle. */
-    const double distance = l.position.length(), high = 1.0 - std::sqrt(1.0 - std::pow(double(l.radius) / distance, 2.0));
+    const double distance = l.position.length();
+    const double high = 1.0 - std::sqrt(1.0 - std::pow(double(l.radius) / distance, 2.0));
     const double3 ahead = l.position * (1.0 / distance);
     double3 s = ahead.cross(std::fabs(ahead[0]) < 0.5 ? double3(1.0, 0.0, 0.0) : double3(0.0, 1.0, 0.0));
     s.normalize();
@@ -133,7 +134,8 @@ double byPaths(const RenderWorld &world, bool aimed, bool oneLamp, int paths)
     double x, y;
     evenPoint(i, 0.3, 0.7, &x, &y);
     Random random(uint64_t(i) + 77);
-    sum += meanOf(pathLight(scene, s, PathStart::Hit, aimed, scene.centre() * -1.0, double3(0.0, 0.0, 1.0), x, y, random, &rays));
+    sum += meanOf(pathLight(scene, s, PathStart::Hit, aimed, scene.centre() * -1.0, double3(0.0, 0.0, 1.0), x, y, random,
+                            &rays));
   }
   return sum / paths;
 }
@@ -265,7 +267,8 @@ void testPicture()
   for (uint32_t r = 0; r < e.height; r++) {
     const double top = std::cos(kPi * r / e.height), bottom = std::cos(kPi * (r + 1) / e.height);
     for (uint32_t c = 0; c < e.width; c++) {
-      const double z = 0.5 * (top + bottom), flat = std::sqrt(1.0 - z * z), turn = 2.0 * kPi * ((c + 0.5) / e.width - 0.5);
+      const double z = 0.5 * (top + bottom), flat = std::sqrt(1.0 - z * z);
+      const double turn = 2.0 * kPi * ((c + 0.5) / e.width - 0.5);
       const double3 toward(flat * std::cos(turn), flat * std::sin(turn), z);
       const double angle = 2.0 * kPi / e.width * (top - bottom);
       all += points.chance(toward) * angle;
