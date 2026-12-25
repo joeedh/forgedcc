@@ -8,9 +8,21 @@
 
 namespace forgedcc::render::gather {
 
-const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t object, uint32_t /*triangle*/)
+const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t object, const RenderMesh &mesh,
+                                         uint32_t triangle)
 {
-  return world.objects[int(object)].material;
+  const RenderObject &o = world.objects[int(object)];
+  if (o.partMaterials < 0) {
+    return o.material;
+  }
+  /* The last part that starts at or before it. Parts without triangles start where the next one does, so they are
+   * never the last. */
+  int from = 0, to = int(mesh.parts.size());
+  while (to - from > 1) {
+    const int middle = (from + to) / 2;
+    (mesh.parts[middle].firstIndex <= triangle * 3 ? from : to) = middle;
+  }
+  return world.partMaterials[o.partMaterials + from];
 }
 
 namespace {

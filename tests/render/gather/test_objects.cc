@@ -52,6 +52,31 @@ void testHidden()
   CHECK(gathered(world, 256, 192).hash() == without);
 }
 
+/* One object with a material for each part has the light of an object for each: the same bytes. A panel glows, and the
+ * walls don't. */
+void testParts()
+{
+  const RenderWorld apart = inPlace(emptyRoom(RoomLight::Panel, 0.6, 0.5));
+  const uint64_t right = gathered(apart, 256, 192).hash();
+  CHECK(right != gathered(emptyRoom(RoomLight::Lamp), 256, 192).hash());
+  for (const bool shattered : {false, true}) {
+    const RenderWorld one = inOne(apart, shattered);
+    CHECK(one.validate().ok() && one.objects.size() == 1);
+    printf("%d parts\n", int(one.meshes[0].parts.size()));
+    CHECK(gathered(one, 256, 192).hash() == right);
+    const Traced traced(one);
+    CHECK(traced.scene().glowing.size() == 12);
+    /* Each triangle's own part, from the first to the last. */
+    const RenderMesh &mesh = one.meshes[0];
+    for (int p = 0; p < int(mesh.parts.size()); p++) {
+      const MeshPart &part = mesh.parts[p];
+      for (uint32_t t = part.firstIndex / 3; t < (part.firstIndex + part.indexCount) / 3; t++) {
+        CHECK(&materialOfTriangle(one, 0, mesh, t) == &one.partMaterials[p]);
+      }
+    }
+  }
+}
+
 /* An object left out of shadows is seen and gets light, and light passes through it. */
 void testShadowless()
 {

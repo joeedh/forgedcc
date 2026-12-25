@@ -122,6 +122,73 @@ void Maker::lookDown(const double3 &eye, double height)
   world.camera.farClip = 200.0;
 }
 
+RenderWorld inPlace(const RenderWorld &world)
+{
+  RenderWorld out = world;
+  out.meshes.clear();
+  for (RenderObject &o : out.objects) {
+    RenderMesh mesh = *world.findMesh(o.mesh);
+    const Mat4d normals = normalMatrix(o.world);
+    for (uint32_t v = 0; v < mesh.vertexCount(); v++) {
+      const double3 p = o.world.point(wide(mesh.position(v)));
+      double3 n = normals.direction(wide(mesh.normal(v)));
+      n.normalize();
+      for (int k = 0; k < 3; k++) {
+        mesh.positions[int(v) * 3 + k] = float(p[k]);
+        mesh.normals[int(v) * 3 + k] = float(n[k]);
+      }
+    }
+    mesh.computeBounds();
+    mesh.id = out.meshes.size() + 1;
+    out.meshes.append(mesh);
+    o.mesh = mesh.id;
+    o.world = Mat4d();
+  }
+  return out;
+}
+
+RenderWorld inOne(const RenderWorld &world, bool shattered)
+{
+  RenderWorld out = world;
+  out.meshes.clear();
+  out.objects.clear();
+  RenderMesh all;
+  all.id = 1;
+  all.version = 1;
+  RenderObject one;
+  one.id = 1;
+  one.mesh = 1;
+  RenderMaterial wrong;
+  wrong.baseColor = float3(1.0f, 0.0f, 1.0f);
+  wrong.emission = float3(50.0f, 0.0f, 50.0f);
+  one.material = wrong;
+  one.partMaterials = 0;
+  const auto part = [&](uint32_t count, const RenderMaterial &m) {
+    all.parts.append({uint32_t(all.indices.size()), count});
+    out.partMaterials.append(m);
+  };
+  part(0, wrong);
+  for (const RenderObject &o : world.objects) {
+    const RenderMesh &mesh = *world.findMesh(o.mesh);
+    const uint32_t first = all.vertexCount(), step = shattered ? 3 : uint32_t(mesh.indices.size());
+    for (int i = 0; i < int(mesh.positions.size()); i++) {
+      all.positions.append(mesh.positions[i]);
+      all.normals.append(mesh.normals[i]);
+    }
+    for (uint32_t i = 0; i < uint32_t(mesh.indices.size()); i += step) {
+      part(step, o.material);
+      for (uint32_t k = 0; k < step; k++) {
+        all.indices.append(first + mesh.indices[int(i + k)]);
+      }
+    }
+    part(0, wrong);
+  }
+  all.computeBounds();
+  out.meshes.append(all);
+  out.objects.append(one);
+  return out;
+}
+
 RenderWorld Maker::done()
 {
   const coredcc::Status s = world.validate();

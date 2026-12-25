@@ -49,21 +49,25 @@ Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &t
       continue;
     }
     const PlacedMesh placed(o, mesh, centre());
-    for (uint32_t t = 0; t < mesh.triangleCount(); t++) {
-      const Surface s = surfaceOf(world, networks_, materialOfTriangle(world, uint32_t(i), t));
+    forEachMaterial(world, o, &mesh, [&](const RenderMaterial &m, int part) {
+      const Surface s = surfaceOf(world, networks_, m);
       if (!(s.glow > 0.0f)) {
-        continue;
+        return;
       }
-      double3 p[3];
-      placed.corners(t, p);
-      const double3 ab = p[1] - p[0], ac = p[2] - p[0], n = ab.cross(ac);
-      const double twice = n.length();
-      if (twice > 0.0) {
-        glowing.append({p[0], ab, ac, n * (1.0 / twice), s.glows});
-        power += 0.5 * twice * double(s.glow);
-        glowSums.append(power);
+      const uint32_t first = part < 0 ? 0 : mesh.parts[part].firstIndex / 3;
+      const uint32_t count = part < 0 ? mesh.triangleCount() : mesh.parts[part].indexCount / 3;
+      for (uint32_t t = first; t < first + count; t++) {
+        double3 p[3];
+        placed.corners(t, p);
+        const double3 ab = p[1] - p[0], ac = p[2] - p[0], n = ab.cross(ac);
+        const double twice = n.length();
+        if (twice > 0.0) {
+          glowing.append({p[0], ab, ac, n * (1.0 / twice), s.glows});
+          power += 0.5 * twice * double(s.glow);
+          glowSums.append(power);
+        }
       }
-    }
+    });
   }
 }
 

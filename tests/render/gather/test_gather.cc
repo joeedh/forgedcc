@@ -30,6 +30,7 @@ int main(int argc, char **argv)
       {"walls", testWalls},
       {"gap", testGap},
       {"hidden", testHidden},
+      {"parts", testParts},
       {"shadowless", testShadowless},
       {"mirrored", testMirrored},
       {"open", testOpen},

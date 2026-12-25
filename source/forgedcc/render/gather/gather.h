@@ -84,7 +84,8 @@ constexpr uint8_t kLinkRight = 1, kLinkDown = 2;
 struct Gathered {
   /** Empty, unless there is no light to give although nothing is wrong: then it says why, for the user. */
   litestl::util::string warning;
-  /** In points, by rows from the top. Point (x, y) is at the centre of pixel (x, y) * step + step / 2. */
+  /** In points, by rows from the top. Point (x, y) is at the centre of pixel (x, y) * step + step / 2, or of the
+   * picture's last pixel in that direction where there is none. */
   uint32_t width = 0, height = 0;
   int step = 0;
   double3 centre{0.0, 0.0, 0.0};
@@ -95,6 +96,10 @@ struct Gathered {
   /** For each point, whether light may be shared with the next one in its row (kLinkRight) and in its column
    * (kLinkDown): both lie on one smooth surface, and nothing, such as a thin wall, is between them. */
   litestl::util::Vector<uint8_t> links;
+  /** For each point, where something stands between it and the next one in its row and in its column, if both lie on one
+   * surface but aren't linked: how far along in the picture, from 0 to 1, halfway through that thing. Else -1. Between
+   * two such points a reader at full size needs it, to know which side a pixel is on. */
+  litestl::util::Vector<litestl::math::Vec<float, 2>> walls;
   /** The light before the blur. */
   litestl::util::Vector<litestl::math::Vec<float, 4>> raw;
   GatherTimes times;
@@ -106,6 +111,8 @@ struct Gathered {
 
 /** Above this many triangles in view there is a warning in place of light. */
 constexpr uint64_t kMostTriangles = 8000000;
+/** That warning, or nothing if @p world isn't too large. */
+litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes);
 
 /** Gathers light, and keeps two trees between calls. For one document, since a mesh is known by its id and version. */
 class LightGatherer {

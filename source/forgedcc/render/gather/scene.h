@@ -50,7 +50,8 @@ public:
   /** What the triangle reflects and gives off. */
   Surface surface(int triangle) const
   {
-    return surfaceOf(world_, networks_, materialOfTriangle(world_, object(triangle), tree_.inMesh(triangle)));
+    const Drawn &d = drawn_[tree_.row(triangle)];
+    return surfaceOf(world_, networks_, materialOfTriangle(world_, d.object, *d.mesh, tree_.inMesh(triangle)));
   }
   /** The index in RenderWorld::objects. */
   uint32_t object(int triangle) const
