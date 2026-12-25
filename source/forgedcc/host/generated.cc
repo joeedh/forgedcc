@@ -1,0 +1,238 @@
+#include "forgedcc/host/generated.h"
+
+#include "coredcc/api/ref_text.h"
+#include "coredcc/base/json_writer.h"
+#include "coredcc/bind/foreign_command.h"
+#include "coredcc/lib/library.h"
+#include "coredcc/scene/commands.h"
+#include "coredcc/scene/object.h"
+#include "coredcc/scene/scene.h"
+
+#include "litestl/binding/manager.h"
+#include "litestl/util/map.h"
+
+#include <cstdio>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#ifdef FORGEDCC_GPU
+#  include "forgedcc/host/render/frame.h"
+#endif
+
+namespace forgedcc {
+
+using namespace coredcc;
+namespace dcc = ubertopo::dcc;
+using litestl::util::string;
+using litestl::util::Vector;
+using script::StringResult;
+
+namespace {
+
+/* A warning names this many objects, as the cut's do. */
+constexpr size_t kNamesAWarning = 3;
+
+/* Whether a script may ask for it now. A render reads the blocks' meshes, so it mustn't get new ones meanwhile. */
+Status mayRun(Context &ctx, const char *what)
+{
+  CDCC_TRY(script::hostGate(ctx, what, script::HostGate::Read));
+#ifdef FORGEDCC_GPU
+  if (RenderCall::running()) {
+    return Status::error(StatusCode::Busy, (string(what) + " can't run while a render reads the scene.").c_str());
+  }
+#endif
+  return Status();
+}
+
+StringResult answer(Status status, JsonWriter *json = nullptr)
+{
+  StringResult r;
+  r.status = std::move(status);
+  if (r.status.ok() && json != nullptr) {
+    r.value = string(json->take().c_str());
+  }
+  return r;
+}
+
+std::string_view view(const string &s)
+{
+  return std::string_view(s.c_str(), s.size());
+}
+
+/* What is wrong with a block, as the end of a sentence about the objects that show it; empty if nothing is. */
+string trouble(const Library &lib, const dcc::Generated &block, bool many)
+{
+  const char *isnt = many ? " aren't drawn: " : " isn't drawn: ";
+  switch (dcc::generated_state(lib, block)) {
+  case dcc::GeneratedState::NotRun:
+    return string(isnt) + "the graph hasn't run yet. Call updateGenerated.";
+  case dcc::GeneratedState::NoGraph:
+    return string(isnt) + "the generated block has no graph, or the graph was deleted.";
+  case dcc::GeneratedState::Failed:
+    return string(isnt) + "graph " + dcc::generated_error(lib, block).describe() + ".";
+  case dcc::GeneratedState::Stale:
+  case dcc::GeneratedState::Ready:
+    break;
+  }
+  return string();
+}
+
+string wiresOf(const dcc::Generated &block, bool many)
+{
+  const uint64_t wires = block.shown && block.shown->mesh ? block.shown->mesh->wires : 0;
+  if (wires == 0) {
+    return string();
+  }
+  char text[80];
+  snprintf(text, sizeof(text), " %s %llu wire%s, which can't be drawn yet.", many ? "each have" : "has",
+           static_cast<unsigned long long>(wires), wires == 1 ? "" : "s");
+  return string(text);
+}
+
+/* "Object 'A'", "Objects 'A' and 'B'", "Objects 'A', 'B', 'C' and 4 more". */
+string listed(const Library &lib, const std::vector<BlockHandle> &objects)
+{
+  const size_t shown = objects.size() < kNamesAWarning ? objects.size() : kNamesAWarning;
+  string text = objects.size() == 1 ? "Object " : "Objects ";
+  for (size_t i = 0; i < shown; i++) {
+    text = text + (i == 0 ? "'" : i + 1 == objects.size() ? " and '" : ", '") + lib.get(objects[i])->name() + "'";
+  }
+  if (objects.size() > shown) {
+    text = text + " and " + std::to_string(objects.size() - shown).c_str() + " more";
+  }
+  return text;
+}
+
+} // namespace
+
+bool isGenerated(const Library &lib, BlockHandle data)
+{
+  return dcc::generated_of(lib, data) != nullptr;
+}
+
+Status bringGeneratedUpToDate(Context &ctx, GeneratedRuns *runs)
+{
+  dcc::Generators *generators = ctx.runtime().ext<DocumentGenerators>().generators;
+  if (generators == nullptr) {
+    return Status::error(StatusCode::FailedPrecondition, "The document has no generators: it isn't one of forgedcc's.");
+  }
+  Result<GeneratedRuns> ran = generators->update(ctx);
+  if (ran.ok() && runs != nullptr) {
+    *runs = std::move(*ran);
+  }
+  return ran.status();
+}
+
+Vector<string> generatedWarnings(Context &ctx)
+{
+  Vector<string> out;
+  const Library &lib = *ctx.library();
+  const Scene *scene = activeScene(ctx);
+  bool any = false;
+  lib.forEachOfType(TypeId::of(dcc::kGeneratedType), [&](BlockHandle) { any = true; });
+  if (!any || scene == nullptr) {
+    return out;
+  }
+  /* The objects of one reason, in the scene's order. Many houses of one broken graph get one sentence. */
+  struct Reason {
+    string one, many;
+    std::vector<BlockHandle> objects;
+  };
+  std::vector<Reason> reasons;
+  litestl::util::Map<string, int> places;
+  const auto add = [&](const string &one, const string &many, BlockHandle object) {
+    if (one.size() == 0) {
+      return;
+    }
+    const int *known = places.lookup_ptr(one);
+    const int at = known != nullptr ? *known : int(reasons.size());
+    if (known == nullptr) {
+      places.insert(one, at);
+      reasons.push_back({one, many, {}});
+    }
+    reasons[size_t(at)].objects.push_back(object);
+  };
+  const std::span<const ObjectEval> results = scene->results();
+  const Vector<BlockHandle> &handles = scene->evaluatedObjects();
+  for (size_t i = 0; i < results.size(); i++) {
+    const ObjectEval &e = results[i];
+    const bool hidden = (e.flags & uint32_t(ObjectFlags::Hidden)) != 0;
+    const dcc::Generated *block = e.member && !hidden ? dcc::generated_of(lib, e.data) : nullptr;
+    if (block != nullptr) {
+      add(trouble(lib, *block, false), trouble(lib, *block, true), handles[int(i)]);
+      add(wiresOf(*block, false), wiresOf(*block, true), handles[int(i)]);
+    }
+  }
+  for (const Reason &r : reasons) {
+    out.append(listed(lib, r.objects) + (r.objects.size() == 1 ? r.one : r.many));
+  }
+  return out;
+}
+
+StringResult updateGenerated(Context &ctx)
+{
+  GeneratedRuns runs;
+  Status s = mayRun(ctx, "forgedcc::updateGenerated");
+  if (s.ok()) {
+    s = bringGeneratedUpToDate(ctx, &runs);
+  }
+  if (!s.ok()) {
+    return answer(std::move(s));
+  }
+  const Library &lib = *ctx.library();
+  JsonWriter out;
+  out.beginArray();
+  for (const dcc::GeneratedRun &run : runs) {
+    const PropValue at = detail::pointerTo(lib, lib.find(run.block));
+    const string error = run.state == dcc::GeneratedState::Failed ? run.error.describe() : string();
+    out.beginObject();
+    out.key("block").string(formatRef(ctx.runtime(), *at.tryPointer()).c_str());
+    out.key("name").string(view(run.name));
+    out.key("state").string(dcc::generated_state_name(run.state));
+    out.key("error").string(view(error));
+    out.key("changed").boolean(run.changed);
+    out.key("wires").number(double(run.wires));
+    out.key("opRuns").number(double(run.op_runs));
+    out.key("cacheHits").number(double(run.cache_hits));
+    out.key("translateMs").number(run.translate_ms);
+    out.key("runMs").number(run.run_ms);
+    out.key("meshMs").number(run.mesh_ms);
+    out.endObject();
+  }
+  out.endArray();
+  return answer(Status(), &out);
+}
+
+StringResult generatedProblems(Context &ctx)
+{
+  Status s = mayRun(ctx, "forgedcc::generatedProblems");
+  if (s.ok()) {
+    s = bringGeneratedUpToDate(ctx);
+  }
+  if (s.ok() && ctx.scene()) {
+    s = evaluateScene(ctx);
+  }
+  if (!s.ok()) {
+    return answer(std::move(s));
+  }
+  JsonWriter out;
+  out.beginArray();
+  if (ctx.scene()) {
+    for (const string &w : generatedWarnings(ctx)) {
+      out.string(view(w));
+    }
+  }
+  out.endArray();
+  return answer(Status(), &out);
+}
+
+void addGeneratedBindings(litestl::binding::BindingManager *mgr)
+{
+  BIND_FUNCTION(mgr, "forgedcc::updateGenerated", forgedcc::updateGenerated, MARGS("ctx"));
+  BIND_FUNCTION(mgr, "forgedcc::generatedProblems", forgedcc::generatedProblems, MARGS("ctx"));
+}
+
+} // namespace forgedcc

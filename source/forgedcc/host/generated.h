@@ -1,0 +1,67 @@
+#pragma once
+
+/** \file
+ * Generated objects in forgedcc's document (docs/plans/2026-12-25-generated-output.md): the blocks `ubertopo.Generated`,
+ * which show what a procedural graph makes.
+ *
+ * coredcc has no place where such a graph could run by itself. So each document has a ubertopo::dcc::Generators, and
+ * whatever evaluates the scene in forgedcc brings the blocks up to date first. That happens once at the start of a call
+ * (a render, a sheet, a list of objects), and never inside a function that a render or an evaluation calls.
+ */
+
+#include "ubertopo/dcc/proc/generators.h"
+
+#include "coredcc/api/context.h"
+#include "coredcc/base/runtime.h"
+#include "coredcc/base/status.h"
+#include "coredcc/bind/facades.h"
+
+#include "litestl/util/string.h"
+#include "litestl/util/vector.h"
+
+namespace litestl::binding {
+struct BindingManager;
+}
+
+namespace forgedcc {
+
+/** Finds a document's Generators from its Context. The host sets it, and it goes before the Library. */
+struct DocumentGenerators {
+  static constexpr const char *kExtName = "forgedcc.DocumentGenerators";
+  explicit DocumentGenerators(coredcc::Runtime *) {}
+  ubertopo::dcc::Generators *generators = nullptr;
+};
+
+using GeneratedRuns = ubertopo::proc::Vector<ubertopo::dcc::GeneratedRun>;
+
+/** Runs the graphs of all blocks that aren't up to date, for forgedcc's own functions: it asks no hostGate. @p runs, when
+ * given, gets what ran. An unchanged document costs a few lookups for each block. */
+coredcc::Status bringGeneratedUpToDate(coredcc::Context &ctx, GeneratedRuns *runs = nullptr);
+
+/**
+ * One sentence for each reason why an object of the evaluated scene isn't drawn, or not whole, because of its generated
+ * block: no graph, an error in the graph, a graph that hasn't run, and wires, which have no faces. Each names up to 3 of
+ * the objects. They come from the blocks' states and errors, so they are the same whatever ran just now. Hidden objects
+ * aren't named. It evaluates nothing, so call it after evaluateScene.
+ */
+litestl::util::Vector<litestl::util::string> generatedWarnings(coredcc::Context &ctx);
+
+/** Whether @p data is a generated block. */
+bool isGenerated(const coredcc::Library &lib, coredcc::BlockHandle data);
+
+/**
+ * For scripts, `forgedcc::updateGenerated`: brings every generated block up to date, and gives what ran as a JSON list.
+ * An item has `block` (pointer text), `name`, `state`, `error` (empty without one), `changed`, `wires`, `opRuns`,
+ * `cacheHits`, `translateMs`, `runMs` and `meshMs`. Refused from a model slot (hostGate, Read, as a render is), while a
+ * render runs, and while coredcc evaluates.
+ */
+coredcc::script::StringResult updateGenerated(coredcc::Context &ctx);
+
+/** For the headless mode, `forgedcc::generatedProblems`: updates, evaluates the scene, and gives generatedWarnings() as a
+ * JSON list of texts. Refused as updateGenerated is. */
+coredcc::script::StringResult generatedProblems(coredcc::Context &ctx);
+
+/** Binds the two. */
+void addGeneratedBindings(litestl::binding::BindingManager *mgr);
+
+} // namespace forgedcc
