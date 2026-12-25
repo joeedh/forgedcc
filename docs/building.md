@@ -67,7 +67,7 @@ The root `CMakeLists.txt` adds UberTopo, which adds litestl and then coredcc fro
   `COREDCC_LITESTL_SYSTEM` off.
 
 ## Renderer: pictures and times
-Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a change to the renderer
+Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a change to the renderer
 ([renderer/README.md](renderer/README.md), "Rules for a change to the renderer").
 - **`forgedcc_render_dump write <dir> [warp|hardware]`** writes 104 files: the outputs of 8 render worlds, of the same
   scene with each later effect on (AO, lights with a size, soft shadows, shadows from the environment, transparency),
@@ -85,6 +85,11 @@ Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a 
   process on the first N cores. The rule: `100 warp 512 --cores 3 --repeat 15`, the old and new programs in turns,
   at least 4 rounds, with the machine's load written beside them. Copy the old program and its DLLs out of the build
   folder first.
+
+- **`forgedcc_parts_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--rounds N]`** times render worlds made
+  by hand: boxes in one material, the same boxes in 6 materials each, and an object for each side instead. It draws them
+  in turns, unchanged and with the camera moved, with a shadowed sun and without. The second may be no slower than the
+  third, and what the sun's shadow adds no more than for the first (4,000 boxes at 512²).
 
 ## The area lights' table
 `source/forgedcc/render/data/ggx_area_64.bin` (32 KB, committed and compiled into the binary) holds the shape of the

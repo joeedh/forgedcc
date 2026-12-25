@@ -39,6 +39,11 @@ too.
 | One object removed and another added in one frame | the lists whose signature changed: none, if slot, mesh and place in the list are the same | the groups whose signature changed |
 | An object left out of shadows, or put back | 0 | as removed, or as added |
 | An object given another program | its old and its new list | 0 |
+| A part given another program | its old and its new list | 0 |
+| A part given other values of its material | 0 | 0 |
+| The border between two parts moves | the lists that draw those parts | 0 |
+| A part loses its last triangle, or gets its first | its list, and that of the part it traded them with | 0 |
+| An object given a material for each part, or one for all of it again | the lists it leaves and the ones it joins | 0 |
 | A program that was pending becomes ready | main: its list; prepass: 0 | 0 |
 | A program is used again after its release | its list, because it gets a new id | 0 |
 
@@ -47,7 +52,7 @@ too.
 - **A pending program doesn't change lists.** A list is keyed by the program's id, also while the fixed material stands in
   (`programs.cc`, `resolvePrograms`). Only the pipeline in its main bundle's key changes.
 - A pending program doesn't change lists: a list is keyed by the program's id, also while the fixed material stands in.
-- A moved object writes 176 bytes. A changed fit of the sun's map also writes the view and the map's matrix.
+- A moved object writes 176 bytes, and one in several materials as much for each part. A changed fit of the sun's map also writes the view and the map's matrix.
 - `bundlesEncoded` counts shadow bundles too. `castGroups`, `castersDrawn` and `shadowMaps` count the casters' work.
 
 ## The sun

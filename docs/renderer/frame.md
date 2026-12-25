@@ -39,6 +39,21 @@ The frame is a list of passes (`passes/frame.cc`); `renderer.h`'s comment says w
 - A version is compiled when a frame first needs it. A material's own constant may not use the ids the renderer takes.
 - Pipelines are found by `ProgramKey` (`frame_settings.h`, `pipelineFor`).
 
+## Objects in several materials
+- A mesh's triangles can be divided into parts (`RenderMesh::parts`), in the order of its indices, and an object can
+  give each part a material (`RenderObject::partMaterials`, `RenderWorld::partMaterials`). At most 256 parts a mesh.
+- **Ask `forEachMaterial` what an object is drawn with.** `RenderObject::material` is then only the material that covers
+  the largest area, for the cut view's faces. Reading it for anything else misses the other parts.
+- Each part that has triangles is a draw with its own slot in the object buffer, in its program's list. All slots of an
+  object have the same id, so ids, picking and outlines see one object.
+- `objectsDrawn` and `scatterObjects` count an object once. `objectsWritten` counts slots.
+- The shadow maps draw the whole mesh at once, with the first part's slot, which is there even when that part is empty.
+- The cut view keeps the parts of what it clips, also the ones without triangles that are left, so that they still match
+  the object's materials. A cut face has no parts.
+- **Cost:** 4,000 boxes with 6 materials each may be no slower than the 24,000 objects they would otherwise be, and
+  their shadow maps no slower than for 4,000 plain boxes. `forgedcc_parts_times` measures it
+  ([building.md](../building.md)).
+
 ## Ambient occlusion
 - GTAO at half size, 2 directions of 4 steps a side, then a 4×4 blur that keeps edges. `ao` multiplies only the
   environment's light (the highlight through Lagarde's estimate).
