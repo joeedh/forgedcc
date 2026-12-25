@@ -35,6 +35,8 @@ async function during(call: () => Promise<unknown>, meanwhile: () => unknown) {
     await meanwhile()
     rmSync(hold)
     await running
+    /* A cancelled call is over for the client before the process goes on. The next one must not take this file for its own. */
+    for (let i = 0; existsSync(held) && i < 1000; i++) await pause(10)
   } finally {
     rmSync(hold, {force: true})
   }
@@ -188,6 +190,8 @@ describe('cancelling a call that runs', () => {
     await t.open({discard: true})
     await cancel(t, 'command_run', box)
     await cancel(t, 'path_get', {path: 'scene.name'})
+    /* `info` waits for both and uses up no notice. Without it, the process could end before the command is done. */
+    assert.match(JSON.parse(textOf(await t.raw('info'))).notice, /command_run of .*as one undo step/)
     const pid = t.workerPids().at(-1)!
     process.kill(pid, 'SIGKILL')
     await gone(pid)
