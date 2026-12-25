@@ -90,6 +90,8 @@ struct RenderResult {
   /* In milliseconds: starting the renderer (the GPU DLLs, the device and its pipelines; 0 after the first render),
    * the extractor (with the scene's evaluation), the renderer (with readback), writing the files, and all of it. */
   double startMs = 0.0;
+  /** Running the procedural graphs that had changed, before the rest (host/generated.h); within totalMs. */
+  double generateMs = 0.0;
   double extractMs = 0.0;
   double renderMs = 0.0;
   double writeMs = 0.0;

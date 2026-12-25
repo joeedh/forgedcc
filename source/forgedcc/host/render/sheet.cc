@@ -2,6 +2,7 @@
  * its own, composed here, so a sheet drawn again encodes no bundle but writes the objects and the view once a tile. */
 #include "forgedcc/host/render/frame.h"
 
+#include "forgedcc/host/generated.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/render/view.h"
 
@@ -156,6 +157,13 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
   const int n = int(names.size());
   const int cols = n <= 3 ? n : int(std::ceil(std::sqrt(double(n))));
   const int rows = (n + cols - 1) / cols;
+  /* Once, so that all tiles show the same. */
+  const auto start = std::chrono::steady_clock::now();
+  sheet.status = bringGeneratedUpToDate(h.context());
+  if (!sheet.status.ok()) {
+    return sheet;
+  }
+  const double generateMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
   render::FrameOutputs all;
   gpu::Readback cut;
   beginRenderCall();
@@ -224,6 +232,8 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     }
     sheet.tiles.append(t);
   }
+  sheet.generateMs = generateMs;
+  sheet.totalMs += generateMs;
   fillRest(n, cols, rows, &all.display);
   fillRest(n, cols, rows, &all.hdr);
   /* A sheet has several cameras: the result's own stay at their defaults. */

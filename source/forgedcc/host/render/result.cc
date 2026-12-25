@@ -229,6 +229,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, depthPngNear);
     BIND_STRUCT_MEMBER(st, depthPngFar);
     BIND_STRUCT_MEMBER(st, startMs);
+    BIND_STRUCT_MEMBER(st, generateMs);
     BIND_STRUCT_MEMBER(st, extractMs);
     BIND_STRUCT_MEMBER(st, renderMs);
     BIND_STRUCT_MEMBER(st, writeMs);
