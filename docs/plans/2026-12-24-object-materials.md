@@ -350,7 +350,8 @@ The rule, its order and what is stored are those of the plan. What differs, by s
   triangle's part.
 
 **Tests that differ from section 8:**
-- A document's object with parts is compared with an object for each part, whole and cut, on both adapters, in plain materials. Networks and images on
+- A document's object with parts is compared with an object for each part, whole and cut, on both adapters, in plain materials. Every pixel has the same
+  color, depth and normal, but for the last bits of depth and normals on the cut faces, which are filled in other triangles. Networks and images on
   parts are compared on worlds made by hand (stage 1), and the extractor's tests cover their UV sets.
 - The picture is of two houses from outside. It isn't cut.
 
