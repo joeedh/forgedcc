@@ -31,6 +31,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [Open items after scattering](plans/2026-12-22-open-items.md): eight items set aside, handed to forge-planner to distribute (2026-12-22).
 - [Point light shadows: fewer draws, faster tests](plans/2026-12-22-cube-shadow-speed.md): the cube tests' checking code made faster with the same results, and each cube face drawing only the casters it sees. Draft 2, pressure-tested.
 - [The renderer's pipeline](plans/2026-12-17-renderer-pipeline.md): the approved high-level design: a configurable list of passes, AO, cavity, sharpening, scattering, point and area light shadows, accumulated frames.
+- [Bounced light](plans/2026-12-24-bounced-light.md): global illumination: light gathered by rays on the CPU before the frame, compared with bounce lights. Draft 1.
 - [The cut view](plans/2026-12-19-cut-view.md): a plane cuts the scene for one render; solids show filled cut faces, with areas and overlaps. Built.
 - [The cut view leaves rooms open](plans/2026-12-20-cut-view-open-rooms.md): spaces marked empty aren't filled. Built.
 - [C4b: image textures](plans/2026-12-20-c4b-image-textures.md): image files on materials, with box mapping first. Stages 1 to 3 built: reading files, Box and Flat projections drawn, and the guide (rendering.md, "Image textures"). Stage 4: UV sets, the UV Map node, and a model unwrapped by script (rendering.md, "UVs").
