@@ -33,6 +33,13 @@ add_library(forgedcc_cut STATIC render/cut/clip.cc render/cut/closed.cc render/c
 target_link_libraries(forgedcc_cut PUBLIC forgedcc_render ubertopo_geom)
 coredcc_target_flags(forgedcc_cut)
 
+# Bounced light, gathered on the CPU (docs/plans/2026-12-24-bounced-light.md, stage 1), on coredcc's ray tree. No GPU.
+add_library(forgedcc_gather STATIC render/gather/gather.cc render/gather/tree.cc render/gather/scene.cc
+  render/gather/material.cc render/gather/lights.cc render/gather/paths.cc render/gather/points.cc
+  render/gather/cells.cc render/gather/blur.cc)
+target_link_libraries(forgedcc_gather PUBLIC forgedcc_render coredcc_bvh)
+coredcc_target_flags(forgedcc_gather)
+
 # The extractor (C2): the render world from a document's scene, with the complex's geometry source.
 add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/lights.cc render/extract/camera.cc
   render/extract/complex_facts.cc render/extract/read_mesh.cc render/network/compile.cc

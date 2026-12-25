@@ -13,9 +13,10 @@ enum class RoomLight { Sky, SkyAndSun, Lamp, Panel };
 
 /**
  * An empty room, 6 x 5 x 3 m inside, seen from a corner. With Sky and SkyAndSun it has a window; with Lamp and Panel it
- * is closed. A panel is square, on the ceiling, @p panel m wide.
+ * is closed. A panel is square, @p panel m wide and 2 cm thick, half of it in the ceiling, or, if @p gap isn't 0,
+ * hanging that far below it.
  */
-RenderWorld emptyRoom(RoomLight light, double panel = 0.6);
+RenderWorld emptyRoom(RoomLight light, double panel = 0.6, double gap = 0.0);
 
 enum class HouseLight { SunAndLamp, SunAndSixLamps, Panel };
 

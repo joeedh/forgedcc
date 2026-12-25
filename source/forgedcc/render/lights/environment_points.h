@@ -38,7 +38,21 @@ public:
   /** Where sample @p sample looks: the same for the same picture and number. No light when the picture is black. */
   EnvironmentPlace place(uint32_t sample) const;
 
+  /* For rays, which look in directions of their own (gather/, docs/renderer/bounced-light.md). */
+
+  /** Whether no light comes from anywhere. */
+  bool dark() const;
+  /** The radiance from a unit direction, without the intensity: of its texel, so a step from one to the next. */
+  double3 light(const double3 &toward) const;
+  /** A direction for two numbers in [0, 1), picked as place() does. The environment must not be dark. */
+  double3 pick(double x, double y) const;
+  /** The chance of pick() giving @p toward, for each unit of solid angle. */
+  double chance(const double3 &toward) const;
+
 private:
+  /* The texel that a unit direction falls in, as an index into rgb_. */
+  size_t texel(const double3 &toward) const;
+
   uint32_t width_ = 0, height_ = 0;
   litestl::util::Vector<float> rgb_;
   /* Brightness (red plus green plus blue) times solid angle, summed up to each row, and to each column of each row. */
