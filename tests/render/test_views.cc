@@ -8,7 +8,7 @@
  * - hide: hiding a box draws the picture of a document without it; showing it again uploads no mesh; a name that
  *   isn't an object is refused, naming it.
  * - sheet: each tile of "front, top, right, iso" equals its view drawn alone, with positionAt by tile; drawn again,
- *   the sheet encodes no bundle; useCameraOf refuses it.
+ *   the sheet encodes no bundle; useCameraOf refuses it. The place that five views leave has the background's color.
  * - unreadable: an object whose geometry can't be read is left out with a warning, once in a sheet; hiding or isolating it is
  *   accepted, framing on it is refused with the reason.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
@@ -300,6 +300,40 @@ void testSheet()
                                                 coredcc::StatusCode::InvalidArgument);
 }
 
+/* Five views in a grid of 3 × 2: the sixth place looks like background, and has no view, id or depth. */
+void testSheetRest()
+{
+  Host h;
+  if (!addL(h)) {
+    return;
+  }
+  const int w = 64, ht = 48;
+  for (const bool transparent : {false, true}) {
+    RenderSettings s;
+    s.width = w;
+    s.height = ht;
+    s.ids = s.depth = true;
+    s.transparent = transparent;
+    const RenderResult sheet = renderSheet(h, s, "iso, front, right, top, bottom");
+    if (!checkOk(sheet.status, "a sheet of five")) {
+      return;
+    }
+    CHECK(sheet.width == 3 * w && sheet.height == 2 * ht && sheet.idAt(w, ht) == 0);
+    const auto background = sheet.colorAt(w, ht);
+    int differ = 0;
+    for (int y = ht; y < 2 * ht; y++) {
+      for (int x = 2 * w; x < 3 * w; x++) {
+        differ += sheet.colorAt(x, y) != background || sheet.idAt(x, y) != 0 || sheet.depthAt(x, y) != 0.0 ? 1 : 0;
+      }
+    }
+    const uint32_t color = uint32_t(background);
+    printf("a sheet of five%s: %d pixels of the sixth place differ from the background, 0x%08x\n",
+           transparent ? ", transparent" : "", differ, unsigned(color));
+    CHECK(differ == 0 && sheet.tileAt(2 * w + 3, ht + 3).size() == 0);
+    CHECK(transparent ? color >> 24 == 0 : color >> 24 == 0xff && (color & 0xffffff) != 0);
+  }
+}
+
 void testUnreadable()
 {
   Host h;
@@ -389,6 +423,7 @@ int main(int argc, char **argv)
   }
   else if (strcmp(which, "sheet") == 0) {
     testSheet();
+    testSheetRest();
   }
   else {
     printf("usage: forgedcc_view_tests views|hide|sheet|unreadable warp|hardware\n");

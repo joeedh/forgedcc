@@ -163,8 +163,7 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 
 The result:
 - `png`: the picture as base64. With `path`, the file's full `path` instead. <!-- not in the guide tool -->
-- `id`, to compare a later render with. A picture of several views has `tiles` instead, which say where each view is. A place that no view
-  fills, such as the sixth of five views, is black.
+- `id`, to compare a later render with. A picture of several views has `tiles` instead, which say where each view is.
 - `width`, `height`, and `warnings`, which are worth reading: they say what the renderer could not draw as asked. Some
   suggest a setting that only a build's own code can use, such as `backFaces`.
 - `cutAreas` and `overlaps`, with `cut`, and how many there are of each in `cutAreaCount` and `overlapCount`.
