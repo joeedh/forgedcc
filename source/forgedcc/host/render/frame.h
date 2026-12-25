@@ -50,6 +50,8 @@ struct RenderCall {
   RenderCall(const RenderCall &) = delete;
   RenderCall &operator=(const RenderCall &) = delete;
   static coredcc::Status refusal();
+  /** Whether a call to render is running on this thread. */
+  static bool running();
   bool nested = false;
 };
 
