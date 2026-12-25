@@ -108,7 +108,7 @@ environment picture, or anything thinner than the distance between points. Its r
   and its light is divided by that chance. On average nothing is lost, and dark scenes stop early. So there is no setting for
   the number of bounces. A path stops at 64 in any case.
 - **The cache:** hits are sorted into cells by position and by the main direction of their normal. A cell's light is the mean
-  of up to 128 paths, each from a different hit in it.
+  of up to 256 paths, each from a different hit in it (128 until the owner chose 256 on 2026-12-25).
   - **Cell size** follows the size of a pixel in the world at the hit: the smallest power of two that is at least 32 pixels. It works for orthographic views, which
     most named views are, and for any field of view.
   - **Walls:** a cell can hold points on both sides of a wall, such as the floor inside and the ground outside. Hits share light
@@ -227,7 +227,7 @@ Each ends with something that can be judged.
       through a window missed section 2's error: 4.5% instead of 3.2%.
     - **An object left out of shadows gives no light if it glows,** as rays pass through it.
     - **256 paths for each cell** instead of 128 would take a third off the largest errors in the room with sky through a window,
-      for 9 to 18% more time in the house. That is left at the plan's 128, for the owner to decide.
+      for 9 to 18% more time in the house. The owner chose 256 on 2026-12-25.
 - **Stage 2: the renderer.** The textures, the constant and the shader, with the usual rules: `forgedcc_render_dump` unchanged
   with the setting off, at most 3% slower by default, no writes for an unchanged frame. Also:
   - documents A, B and A again, and two views in turn: each picture is the one a fresh process draws;

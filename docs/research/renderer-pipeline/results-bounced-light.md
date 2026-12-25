@@ -151,8 +151,8 @@ Errors before and after.
 | Window, sky and sun | 2.5%, 9.1% | 1.9%, 8.1 to 8.4% |
 | Closed, lamp | 0.9%, 3.6% | 0.9%, 3.3% |
 
-### More paths for each cell: not changed, but worth a thought
-The plan has 128 paths. They are the largest error left in rooms with a window.
+### More paths for each cell: 256
+The owner chose 256 on 2026-12-25, instead of the plan's 128. **The tables above were measured with 128.**
 
 | Paths | Window, sky | Window, sky and sun | House, 30,336 triangles | The same, six lamps |
 |---|---|---|---|---|
@@ -164,3 +164,29 @@ The plan has 128 paths. They are the largest error left in rooms with a window.
 - On a sphere with 16 sides, single points near the edges had no neighbour to share light with, and were up to 13% off. Their
   smooth normal leans away from the triangle, so points of the same triangle seemed to lie in different planes. With either
   normal allowed, the worst point is 5.7% off.
+
+### With 256 paths
+Measured on 2026-12-25, after the owner's choice.
+
+| Room | Median, 95% below | All light |
+|---|---|---|
+| Window, sky | 2.8%, 9.8% | 0.04% off |
+| Window, sky and sun | 1.4%, 6.2% | 0.1% off |
+| Closed, lamp | 0.5%, 2.3% | 0.4% off |
+| Furnished house, 30,336 triangles | 2.3%, 17% | 0.8% off |
+| The same with six lamps | 2.3%, 14% | 0.6% off |
+
+- **Times** at 512² with 8 threads: the house of 521,616 triangles takes 1,000 ms with one lamp and 1,008 with six (medians of 3
+  runs). Other programs kept about 10 of the 16 cores busy, against 2 to 5 for the tables above, so the two don't compare.
+
+### Panels of 0.1 m: no light lost or made up
+- **What went wrong:** with 256 paths, `render_gather_panels` failed for the 0.1 m panel (median 11.6%, limit 9.7%). It had passed
+  with 128 by a lucky draw. Over eight cameras the median was 6 to 15% with either number.
+- **Why:** the panel's sides glow and light a narrow, very bright strip of ceiling. Few rays find it.
+  - A reference of 8,192 paths a point mostly misses the strip. It is too dark, and yet its two halves agree. With 32,768 paths its
+    noise went up, from 1.7 to 4.0%, instead of down to half.
+  - One picture's light is up to 11% off in all, to either side.
+- **No bias:** over 16 cameras and every point, the gathered light was 0.995 of the reference's, and 0.977 of a reference whose
+  rays aren't aimed, which is noisier.
+- **The tests now:** `render_gather_small_panels` compares all the light over four cameras (0.3% and 1.6% off, limit 5%). The errors at
+  points are judged in `render_gather_long`, against 32,768 paths. The limits for them are the same as before.

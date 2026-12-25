@@ -24,6 +24,7 @@ int main(int argc, char **argv)
       {"windows", testWindows},
       {"panels", testPanels},
       {"hanging", testHanging},
+      {"small_panels", testSmallPanels},
       {"sized", testSizedLamps},
       {"units", testUnits},
       {"walls", testWalls},
