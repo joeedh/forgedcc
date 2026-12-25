@@ -10,6 +10,9 @@ import {running} from './mcp/client.ts'
 import './mcp/units.ts'
 import './mcp/protocol.ts'
 import './mcp/calls.ts'
+import './mcp/cancelled.ts'
+import './mcp/restarts.ts'
+import './mcp/recovered.ts'
 
 /* Last: a test that failed may leave its server, which would keep this process from ending. */
 test('every server was ended', async () => {

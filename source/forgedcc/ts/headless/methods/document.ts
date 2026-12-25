@@ -3,6 +3,7 @@ import * as cdcc from 'coredcc-script'
 import type {Context, IoIssue, LoadReport, ReportList} from 'coredcc-script'
 
 import {OpenDocument} from '../document.ts'
+import type {RecoveredFiles} from '../recovered.ts'
 import type {Style} from '../style.ts'
 import {documentMethod, method, type ParamSchema} from './method.ts'
 
@@ -29,6 +30,21 @@ function missingTypes(ctx: Context, report: LoadReport) {
     for (const a of e.attachments) count(a.type, a.kit)
   }
   return [...found.values()]
+}
+
+/** What to know of a file that was just opened, if changes were not saved when a server ended. */
+function aboutRecovered(files: RecoveredFiles | undefined, path: string, style: Style) {
+  if (!files) return {}
+  const [itself, newer] = [files.about(path), files.newerThan(path)]
+  const save = style.name('document.save')
+  return {
+    ...(itself && {
+      recoveredFrom: {file: itself.file, time: itself.time, note: `This is a copy that was kept when a server ended. Give ${save} a path to save it in its own place.`},
+    }),
+    ...(newer && {
+      recovered: {path: newer.path, time: newer.time, note: 'A server ended with changes of this document that were not saved. This file has them, and is newer than the one you opened.'},
+    }),
+  }
 }
 
 export const documentMethods = (style: Style) => [
@@ -58,6 +74,7 @@ export const documentMethods = (style: Style) => [
         missingTypes: missingTypes(document.ctx, report),
         missingBlocks: report.missingBlock,
         issues: issuesOf(report.issues),
+        ...aboutRecovered(server.recovered, document.file as string, style),
       }
     },
   }),

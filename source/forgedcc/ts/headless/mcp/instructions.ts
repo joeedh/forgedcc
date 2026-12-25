@@ -7,7 +7,7 @@ How to work:
 3. Use script_run to make a mesh from numbers, to read a whole mesh, or to do many edits as one step.
 4. Look at the result with render. "views" shows several sides in one picture, "cut" opens the model up and lists parts that overlap, and "isolate" shows only some objects. Read the warnings.
 5. After an edit, render again with compareWith and the earlier render's id: it shows what changed.
-6. Save with document_save. Nothing else writes the document's file, and unsaved work is lost when the server ends.
+6. Save with document_save. Nothing else writes the document's file. If the server ends before that, it keeps a copy of the unsaved work, which info lists as "recovered", but don't count on it: a sudden end can lose it.
 
 Finding things:
 - document_summary lists the objects, complexes (the meshes), materials, lights and cameras, with a path and a ref for each. It gives 20 items of a list at a time.
@@ -19,6 +19,7 @@ When something goes wrong:
 - An error starts with what is wrong, often with a suggestion. A refused call changed nothing.
 - undo takes back the last step. A command, a path_set and a whole script are one step each.
 - If forgedcc's process ends during a call, the document is back at its state after the last successful call, and the undo history is gone. Don't repeat that call unchanged.
+- A call that is cancelled while it runs finishes all the same. If it changed something, the next call that names the document is not run, and says what happened.
 
 Working together:
 - One document is open at a time. All agents that use this server share it and its undo history, so one agent's undo may take back another's edit. Agents that work at the same time need a server each.

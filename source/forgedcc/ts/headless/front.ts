@@ -11,7 +11,7 @@ import {SessionFiles} from './session_files.ts'
 import {Supervisor} from './supervisor.ts'
 
 /** What tools/headless.mjs gives a front end: this one, and the MCP server's (mcp/serve.ts). */
-export interface FrontOptions extends Omit<WorkerOptions, 'scratch' | 'frontEnd' | 'folder'> {
+export interface FrontOptions extends Omit<WorkerOptions, 'scratch' | 'frontEnd' | 'folder' | 'recovered'> {
   /** The worker's script. */
   worker: string
 }
@@ -50,6 +50,7 @@ export async function serve(options: FrontOptions): Promise<number> {
     return write(process.stdout, errorLine(item.id, error))
   }
 
+  const isOver = (why: string) => `${why}. The session is over`
   for (let item = await queue.next(); item; item = await queue.next()) {
     if (item.kind === 'answered') {
       if (!(await write(process.stdout, item.answer))) break
@@ -57,7 +58,7 @@ export async function serve(options: FrontOptions): Promise<number> {
     }
     const outcome = await session.run(item)
     if (outcome.over) {
-      await answerEnded(item, outcome.message)
+      await answerEnded(item, isOver(outcome.message))
       break
     }
     if (item.id !== undefined) {
@@ -67,12 +68,13 @@ export async function serve(options: FrontOptions): Promise<number> {
     if (outcome.end) break
   }
 
+  const over = session.over === undefined ? undefined : isOver(session.over)
   for (const item of queue.stop()) {
-    await answerEnded(item, session.over ?? 'the session was shut down before this request')
+    await answerEnded(item, over ?? 'the session was shut down before this request')
   }
-  if (session.over) await say(session.over)
+  if (over) await say(over)
   const unsaved = await session.end()
   if (unsaved) await say(`the unsaved changes of ${unsaved.file ?? 'a document that was never saved'} are lost`)
   files.close()
-  return session.over ? 1 : 0
+  return over ? 1 : 0
 }

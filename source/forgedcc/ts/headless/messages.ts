@@ -1,4 +1,5 @@
 /** What the front process and the worker send each other over Node's IPC. */
+import type {Notice} from './notices.ts'
 import type {FrontEnd} from './style.ts'
 
 /** What the worker is started with, as JSON in its first argument. */
@@ -15,6 +16,8 @@ export interface WorkerOptions {
   folder: string
   /** Whose clients it answers: they know the methods by different names (style.ts). */
   frontEnd: FrontEnd
+  /** The folder with documents that were not saved (recovered.ts), for a front end that keeps them. */
+  recovered?: string
   versions: Versions
 }
 
@@ -38,13 +41,16 @@ export interface Checkpoint {
 }
 
 export type ToWorker =
-  /** Run the request in this line, which the front process has checked. */
-  | {type: 'request'; text: string}
+  /**
+   * Run the request in this line, which the front process has checked. If there are `notices`, the first request about
+   * the document is refused with them.
+   */
+  | {type: 'request'; text: string; notices: Notice[]}
   /**
    * To a worker that takes the place of one that died: open this document, if there was one. The answer is a
-   * `checkpoint`. The next request about a document is refused with `notice`, if there is one.
+   * `checkpoint`.
    */
-  | {type: 'restore'; document: Checkpoint | null; notice: string | null}
+  | {type: 'restore'; document: Checkpoint | null}
   /** Close the document and exit. */
   | {type: 'end'}
 
@@ -53,8 +59,12 @@ export type FromWorker =
   | {type: 'ready'}
   /** The request arrived and runs now: if the worker ends before the answer, it was during this request. */
   | {type: 'started'}
-  /** The answer to the last request: `body` is JSON text, the result's or the error's. `noticed`: it gave the notice. */
-  | {type: 'answer'; ok: boolean; body: string; end: boolean; noticed: boolean}
+  /**
+   * The answer to the last request: `body` is JSON text, the result's or the error's. `notices` are those that it
+   * didn't give and that still have a use. `history` is what the request did to the undo history of a document that
+   * was open before it: nothing, or it changed it and now there is a step to undo, or none.
+   */
+  | {type: 'answer'; ok: boolean; body: string; end: boolean; notices: Notice[]; history: 'same' | 'step' | 'empty'}
   /**
    * Follows every answer. Without `document`, nothing changed since the last one; null when none is open.
    * `failed` says why the document could not be saved.
@@ -64,6 +74,9 @@ export type FromWorker =
   | {type: 'failed'; message: string}
   /** The answer to `end`: the file with unsaved changes, if there are any. */
   | {type: 'ended'; unsaved: Unsaved | null}
+
+export type Answer = Extract<FromWorker, {type: 'answer'}>
+export type Kept = Extract<FromWorker, {type: 'checkpoint'}>
 
 export interface Unsaved {
   file: string | null

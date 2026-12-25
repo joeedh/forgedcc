@@ -1,25 +1,43 @@
 /** The state of a session in the worker, and the running of one request. */
 import {OpenDocument} from './document.ts'
 import {Refusal, Restarted, UnknownMethod} from './errors.ts'
-import type {Checkpoint, FromWorker, WorkerOptions} from './messages.ts'
+import type {Answer, Checkpoint, FromWorker, WorkerOptions} from './messages.ts'
 import {methodTable} from './methods/index.ts'
 import {checkParams, type Method, type Params} from './methods/method.ts'
+import {noticeText, type Notice} from './notices.ts'
+import {RecoveredFiles} from './recovered.ts'
 import {styleOf, type Style} from './style.ts'
 
 export class Server {
   /** Set by `shutdown`: this answer is the last. */
   ended = false
-  /** What the next request about a document has to be told, after a worker that died between two requests. */
-  notice: string | null = null
+  /** What the next request about a document has to be told. The front process keeps them between requests. */
+  notices: Notice[] = []
+  /** Documents that were not saved, if the front end keeps them. */
+  readonly recovered: RecoveredFiles | undefined
   private current: OpenDocument | undefined
-  /* Whether the notice was given, or has no use any more, since the last answer. */
-  private noticed = false
+  /** The serial of the undo history when the request began. */
+  private serial = 0
   private readonly style: Style
   private readonly methods: ReadonlyMap<string, Method>
 
   constructor(readonly options: WorkerOptions) {
     this.style = styleOf(options.frontEnd)
     this.methods = methodTable(this.style)
+    if (options.recovered !== undefined) this.recovered = new RecoveredFiles(options.recovered)
+  }
+
+  /** A request begins. */
+  begin(notices: Notice[]) {
+    this.notices = notices
+    this.serial = this.current?.history.serial ?? 0
+  }
+
+  /** What the request did to the undo history. */
+  historySince(): Answer['history'] {
+    const history = this.current?.history
+    if (!history || history.serial === this.serial) return 'same'
+    return history.undoId === 0 ? 'empty' : 'step'
   }
 
   get document(): OpenDocument | undefined {
@@ -36,10 +54,10 @@ export class Server {
   /** The open document, if @p id is its id. */
   documentNamed(id: string): OpenDocument {
     /* Before the id is looked at: the document that was made last may be the one that is lost. */
-    if (this.notice !== null) {
-      const {notice} = this
-      this.dropNotice()
-      throw new Restarted(notice)
+    if (this.notices.length > 0) {
+      const text = noticeText(this.notices)
+      this.notices = []
+      throw new Restarted(text)
     }
     const {name} = this.style
     if (!this.current) {
@@ -60,32 +78,19 @@ export class Server {
   replaceDocument(next: OpenDocument): OpenDocument {
     this.current?.close()
     this.current = next
-    /* It was about the document that is gone now. */
-    this.dropNotice()
+    /* The others were about the document that is gone now. */
+    this.notices = this.notices.filter(({about}) => about === 'file')
     return next
   }
 
   /** The document of a worker that died. */
-  restore(document: Checkpoint | null, notice: string | null) {
+  restore(document: Checkpoint | null) {
     if (document) this.current = OpenDocument.restore(document)
-    this.notice = notice
   }
 
   /** What the front process has to know after a request. */
   takeCheckpoint(): Omit<Extract<FromWorker, {type: 'checkpoint'}>, 'type'> {
     return this.current?.takeCheckpoint() ?? {document: null}
-  }
-
-  /** Whether the notice was given since the last call, or has no use any more. */
-  takeNoticed(): boolean {
-    const {noticed} = this
-    this.noticed = false
-    return noticed
-  }
-
-  private dropNotice() {
-    this.noticed ||= this.notice !== null
-    this.notice = null
   }
 
   close() {

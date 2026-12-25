@@ -13,7 +13,7 @@ export class Refusal extends Error {
   }
 }
 
-/** Refuses the first request about a document after a worker that died between two requests. */
+/** Refuses a request about the document because of what the client has to know first (notices.ts). */
 export class Restarted extends Error {}
 
 /** A script that didn't end well. `data` goes to the client. */
