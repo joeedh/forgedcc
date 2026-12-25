@@ -3,18 +3,20 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
 import {instructions} from '../../../source/forgedcc/ts/headless/mcp/instructions.ts'
+import {asTool, referenceTools} from '../../../source/forgedcc/ts/headless/mcp/reference.ts'
 import {errorContent, errorLimit, resultContent, textLimit} from '../../../source/forgedcc/ts/headless/mcp/results.ts'
-import {howToShorten, tools} from '../../../source/forgedcc/ts/headless/mcp/tools.ts'
+import {howToShorten, tools as methodTools} from '../../../source/forgedcc/ts/headless/mcp/tools.ts'
 import {methodTable} from '../../../source/forgedcc/ts/headless/methods/index.ts'
 import {styleOf} from '../../../source/forgedcc/ts/headless/style.ts'
 import {dottedNames, picturesOf, textOf} from './client.ts'
 
+const tools = [...referenceTools('').map(asTool), ...methodTools]
 const names = tools.map((t) => t.name)
-const reading = ['info', 'document_summary', 'catalog', 'path_get', 'path_describe', 'render']
+const reading = ['guide', 'script_api', 'info', 'document_summary', 'catalog', 'path_get', 'path_describe', 'render']
 
-test('there is a tool for each method but shutdown, one more that renders to a file, and each is marked', () => {
+test('there is a tool for each method but shutdown, one that renders to a file and two that explain, and each is marked', () => {
   const methods = [...methodTable(styleOf('headless')).keys()].filter((m) => m !== 'shutdown')
-  assert.deepEqual([...names].sort(), [...methods.map((m) => m.replace('.', '_')), 'render_to_file'].sort())
+  assert.deepEqual([...names].sort(), [...methods.map((m) => m.replace('.', '_')), 'render_to_file', 'guide', 'script_api'].sort())
   for (const {name, annotations, inputSchema} of tools) {
     assert.match(name, /^[a-z_]{1,64}$/)
     assert.deepEqual(annotations, {readOnlyHint: reading.includes(name), openWorldHint: name === 'script_run'}, name)
@@ -30,6 +32,7 @@ test('no text for a model has a name of the headless mode, and no text of the he
   for (const text of texts) assert.deepEqual(dottedNames(text), [])
   const headless = JSON.stringify([...methodTable(styleOf('headless')).values()])
   assert.deepEqual(names.filter((name) => name.includes('_') && headless.includes(name)), [])
+  assert.doesNotMatch(headless, /\bguide\b/)
 })
 
 test('the instructions and descriptions fit in what Claude Code keeps, and the instructions name real tools', () => {
@@ -37,6 +40,8 @@ test('the instructions and descriptions fit in what Claude Code keeps, and the i
   for (const {name, description} of tools) assert.ok(description!.length < 4096, name)
   const named = instructions.match(/\b(document|command|path|script)_[a-z_]+/g)!
   assert.deepEqual(named.filter((name) => !names.includes(name)), [])
+  assert.match(instructions, /\bguide\b/)
+  assert.ok(named.includes('script_api'))
 })
 
 test('a long result is cut, and says how long it was and how to get less', () => {

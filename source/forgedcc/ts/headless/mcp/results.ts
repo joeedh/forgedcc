@@ -52,6 +52,9 @@ export function resultContent(body: string, how: string, pictures: boolean): Cal
   return pictures ? pictureResult(body, how) : {content: [text(cut(body, textLimit, how))]}
 }
 
+/** An answer that is a text and no JSON. */
+export const textContent = (body: string): CallToolResult => ({content: [text(cut(body, textLimit, 'Ask for less.'))]})
+
 /** An error, as text that a model reads: the message first, then the status and what else there is. */
 export function errorContent({message, data}: Pick<RpcError, 'message' | 'data'>): CallToolResult {
   const first = cut(message, messageLimit, 'The rest of the message is left out.')
