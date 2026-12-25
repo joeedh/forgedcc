@@ -227,7 +227,7 @@ Use a script to make a mesh from numbers, to read a whole mesh, or to do many ed
   - `ctx`, the document, which most functions take first;
   - `cdcc`, coredcc's library: `cdcc.run`, `cdcc.get`, `cdcc.set` and more;
   - `forgedcc`, the library for geometry: `forgedcc.box`, `forgedcc.makeComplex`, `forgedcc.extrude`, `forgedcc.cutHole`,
-    `forgedcc.topology` and more. See [Geometry from scripts](scripting-geometry.md).
+    `forgedcc.addFace`, `forgedcc.topology` and more. See [Geometry from scripts](scripting-geometry.md).
 - **`cdcc.run(ctx, id, inputs)` runs any command** that `catalog` lists, and returns its outputs. For some commands an input that isn't
   given has the value of an earlier run, unlike with `command.run`. For the defaults, add `{lastUsed: false}` as a fourth parameter.
   - Commands name their inputs differently, so look one up with `catalog` and `command` before its first use.
@@ -264,15 +264,13 @@ const open = {}
 const count = cdcc.get(ctx, 'complexes.length')
 for (let i = 0; i < count; i++) {
   const name = cdcc.get(ctx, `complexes[${i}].name`)
-  let edges = 0
-  for (const edge of forgedcc.topology(ctx, name).edges()) {
-    if ([...edge.faces()].length === 1) edges++
-  }
-  if (edges > 0) open[name] = edges
+  const found = cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, `complexes[${i}]`)})
+  if (found.openEdgeCount > 0) open[name] = found.openLoops.map((loop) => loop.vertKeys)
 }
 return open
 ```
-After the first example the result is `{"Walls": 4}`: the four edges of the window, because the walls have no thickness.
+After the first example the result has one loop for `Walls`, the four corners of the window, because the walls have no thickness.
+A loop can be the outside of a sheet too. If it is a hole, `forgedcc.addFace(ctx, 'Walls', open.Walls[0])` closes it.
 
 **To make another scene active,** take its ref from `document.summary` and run `cdcc.setScene(ctx, new cdcc.Ref("@block(…) : coredcc.Scene"))`.
 Undo doesn't take that back.
@@ -316,7 +314,8 @@ What `changes` says:
 **Commands that check geometry** answer without a picture. `catalog` with `command` describes each in full.
 - `ubertopo.complex.validate` lists the faults of a complex, such as faces that cross, each with the key of the face. Edits check only what
   they touch, so run it after building or editing.
-  - **It accepts a mesh that isn't closed.** To check for that, see the second example in [Scripts](#scripts-1).
+  - **It accepts a mesh that isn't closed.** `openEdgeCount` is 0 for a closed one. `openLoops` has the corners of each hole, or of the outside of a
+    sheet, and `ubertopo.complex.addFace` closes a hole with them as `keys`.
   - **It looks at one mesh only,** so it doesn't notice two objects that run into each other.
 - `ubertopo.complex.overlaps` finds objects that run into each other: in the whole scene, or `objects` against the scene. Run it after placing or moving
   parts.

@@ -210,13 +210,14 @@ Not urgent. `script_api` shows a model the comments in `bind/ts` of coredcc, so 
 
 ## For the UberTopo session
 Not urgent, for the same reason. In `dcc/ts` these have no comment: `DOMAIN_EDGE`, `DOMAIN_FACE`, and the classes `Topology`, `VertView`, `EdgeView`,
-`FaceView`, `LoopView` and `CoedgeView`.
+`FaceView`, `LoopView` and `CoedgeView`. **Done** in [UberTopo#19](https://github.com/joeedh/UberTopo/pull/19).
 
 From the trial (stage 4), in the order of use:
 - **A check whether two solids overlap.** `clearance` gives `MEETING` for parts that touch and for parts that run into each other, so the model that
   built a house tested 327,888 points by script. **Built:** `ubertopo.complex.overlaps` ([UberTopo#16](https://github.com/joeedh/UberTopo/pull/16)).
 - **`validate` accepts an open mesh,** and its description doesn't say so. An output with the number of open edges, or a sentence, would do.
-- **Adding a face** to a complex, to close a hole. Now the whole complex has to be made again.
+  **Built:** `openEdgeCount`, `openLoops` and a sentence ([UberTopo#19](https://github.com/joeedh/UberTopo/pull/19)).
+- **Adding a face** to a complex, to close a hole. **Built:** `ubertopo.complex.addFace` (the same pull request), and `forgedcc.addFace` for scripts.
 
 ## Not in this plan
 - HTTP, so no server for other machines. Several open documents. Long calls as MCP tasks. Prompts and resources.

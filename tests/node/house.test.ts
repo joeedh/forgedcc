@@ -12,7 +12,7 @@ import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
 import type {Context} from 'coredcc-script'
-import {box, cutHole, extrude, prism, topology} from 'forgedcc-script'
+import {addFace, box, cutHole, extrude, prism, topology} from 'forgedcc-script'
 
 import {gpu, hostOf, open, renderer, rendered, settings} from './support.ts'
 
@@ -99,6 +99,30 @@ test('house: the same script gives the same keys; a crossing hole is refused, na
   assert.equal(faceAt(ctx, 'House', lowerFront).loops, 4)
   const version = Number(cdcc.get(ctx, 'complexes["House"].version'))
   assert.throws(() => extrude(ctx, 'House', [a.faces[TOP]], [0, 0, 1], {expectVersion: version - 1}), /the complex moved on/)
+})
+
+test('house: a window is an open loop, and addFace closes it with a pane', () => {
+  using session = open()
+  const ctx = session.ctx
+  const faces = box(ctx, [4, 3, 3], {name: 'Room'}).faceKeys()
+  cutHole(ctx, 'Room', faces[FRONT], opening(1, 1, 2, 2))
+  const check = () => cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes["Room"]') as cdcc.Ref}) as {
+    valid: boolean
+    openEdgeCount: number
+    openLoops: {vertKeys: string[]}[]
+  }
+  const found = check()
+  assert.deepEqual([found.valid, Number(found.openEdgeCount), found.openLoops.length], [true, 4, 1])
+  const corners = found.openLoops[0].vertKeys
+  assert.throws(() => addFace(ctx, 'Room', corners, {loopSizes: [3]}), /add up to the 4 corners given/)
+  const pane = addFace(ctx, 'Room', corners)
+  assert.equal(pane.turned, false)
+  assert.ok([...topology(ctx, 'Room').faces()].some((f) => f.key() === pane.faceKey))
+  assert.equal(Number(check().openEdgeCount), 0)
+  assert.throws(() => addFace(ctx, 'Room', corners), new RegExp(`RadialTie at face ${pane.faceKey}`))
+  cdcc.undo(ctx)
+  assert.equal(topology(ctx, 'Room').count('face'), 6)
+  assert.throws(() => addFace(ctx, 'Room', [...corners].reverse(), {expectVersion: 1}), /the complex moved on/)
 })
 
 test('house: undo takes the edits back one at a time', () => {

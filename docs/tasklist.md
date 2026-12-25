@@ -33,6 +33,19 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `1deab9a` (pinned 2026-12-25, its master)
+- UberTopo `5a899c7` to `1deab9a` (29 commits). coredcc `172d291`, litestl `818e036` and `UBERTOPO_COREDCC_TAG` `9f51321` unchanged.
+  - **Open edges and `addFace`** ([UberTopo#19](https://github.com/joeedh/UberTopo/pull/19)), asked for in [the MCP server's
+    plan](plans/2026-12-24-mcp-server.md), "For the UberTopo session". `ubertopo.complex.validate` gives the open edges and the loops they form, and
+    `ubertopo.complex.addFace` makes a face over such a loop. forgedcc's script library has it as `addFace`. An `Invalid` refusal of any operator says
+    what the validation found.
+  - **Fences, noise walls and power lines** for procedural graphs ([UberTopo#18](https://github.com/joeedh/UberTopo/pull/18)).
+    forgedcc uses none of it yet.
+- Checked: `forgedcc_smoke`, `host_kits`, `host_scenes`, `forgedcc_script_geometry`, `forgedcc_headless` and `forgedcc_mcp`, the last three with tests of the new
+  commands.
+  - UberTopo's `test_open_edges`, `test_ops_add_face`, `test_dcc_ops` and `test_dcc_validate` on the pull request's last commit.
+  - The other tests and MSVC are left to CI.
+
 ## coredcc `172d291` (pinned 2026-12-24, its master)
 - coredcc `9f51321` to `172d291` (28 commits, 10 of them code). UberTopo `5a899c7`, litestl `818e036` and `UBERTOPO_COREDCC_TAG` `9f51321` unchanged:
   forgedcc's coredcc only has to contain that tag. It is stage 0 of [several materials in one object](plans/2026-12-24-object-materials.md).
@@ -582,7 +595,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `172d291` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` `9f51321` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances |
-| UberTopo | `5a899c7` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate`, `contentHash` |
+| UberTopo | `1deab9a` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash` |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 

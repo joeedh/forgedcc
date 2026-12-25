@@ -160,7 +160,9 @@ describe('values', () => {
     const hash = async () => (await c.run('ubertopo.complex.contentHash', {block: complex})).hash
     const before = await hash()
     assert.match(before, /^[0-9a-f]{32}$/)
-    assert.deepEqual(await c.run('ubertopo.complex.validate', {block: complex}), {valid: true, issueCount: 0, issues: []})
+    assert.deepEqual(await c.run('ubertopo.complex.validate', {block: complex}), {
+      valid: true, issueCount: 0, issues: [], openEdgeCount: 0, openEdges: [], openLoopCount: 0, openLoops: [],
+    })
     await c.run('ubertopo.complex.extrude', {block: complex, keys: [faceIds.hex.slice(0, 32)], offset: [0, 0, -1]})
     assert.notEqual(await hash(), before)
     await c.about('undo')
