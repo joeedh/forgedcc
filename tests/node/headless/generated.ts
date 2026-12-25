@@ -27,7 +27,11 @@ describe('generated objects', () => {
 
   test('the summary runs the graphs, and says what they made', async () => {
     await c.open('document.open', {path: kept})
+    /* A render warns of each name without a material. */
+    await c.script("for (const name of ['bitumen', 'brick', 'concrete', 'glass', 'stone', 'wood']) cdcc.run(ctx, 'render.material.new', {name})")
     const s = await summary()
+    const parts = s.objects.items.filter((o: Any) => o.type === 'ubertopo.Generated').flatMap((o: Any) => o.materials)
+    assert.ok(parts.length >= 10 && parts.every((p: Any) => p.from === 'name'), JSON.stringify(parts))
     assert.ok(!('warnings' in s))
     assert.deepEqual(s.generated.items.map((g: Any) => [g.name, g.state, g.error, g.wires]).sort(), [
       ['House', 'Ready', '', 0],

@@ -13,7 +13,7 @@ import * as cdcc from 'coredcc-script'
 import {Session, type Context, type Ref} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
-import {box, pickKey, updateGenerated} from 'forgedcc-script'
+import {box, objectMaterials, pickKey, updateGenerated} from 'forgedcc-script'
 
 import {makeBuilding, makeBuildingGroup} from './building.ts'
 import {GraphMaker} from './graph_maker.ts'
@@ -67,6 +67,48 @@ test('procedural: the building G1 by script, and what updateGenerated tells', (t
   )
 })
 
+test('procedural: which materials the names of a building mean', () => {
+  using session = open()
+  const ctx = session.ctx
+  const {object, building} = build(ctx)
+  cdcc.run(ctx, 'render.material.new', {name: 'brick'})
+  const {material: oak} = cdcc.run(ctx, 'render.material.new', {name: 'Oak'}) as {material: Ref}
+  cdcc.run(ctx, 'render.material.assign', {target: object, material: oak, name: 'wood'})
+  const from = () => objectMaterials(ctx, [object])[0].parts.map((p) => [p.name, p.from]).sort()
+  const others = [['bitumen', 'none'], ['concrete', 'none'], ['glass', 'none'], ['wood', 'objectPair']]
+  assert.deepEqual(from(), [['brick', 'name'], ...others].sort(), 'it ran the graph, which had not run')
+  building.set('wall_material', 'plaster')
+  assert.deepEqual(from(), [['plaster', 'none'], ...others].sort(), 'and again after the change')
+  cdcc.undo(ctx)
+  assert.deepEqual(from(), [['brick', 'name'], ...others].sort())
+})
+
+test('render: the parts of a building have the materials of their names', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const {object, building} = build(ctx)
+  setTheScene(ctx, object)
+  lookFrom(ctx, [128, -54.5, 8.5], [106.6, -34.3, 5.2])
+  using s = settings(320, 240)
+  s.cameraFrom = 'scene'
+  using all = rendered(renderer()(hostOf(ctx), s))
+  /* Glass off: the panes get the single material, and nothing else changes. */
+  const {material} = cdcc.run(ctx, 'render.material.new', {name: 'Plaster', baseColor: [0.62, 0.55, 0.45]}) as {material: Ref}
+  cdcc.run(ctx, 'render.material.assign', {target: object, material})
+  cdcc.run(ctx, 'render.material.assign', {target: object, name: 'glass'})
+  using noGlass = rendered(renderer()(hostOf(ctx), s))
+  const panes = differing(all, noGlass)
+  assert.ok(panes > 300 && panes < 6000, `${panes} pixels of glass`)
+  /* A name that nobody has painted: the walls get the single material too, and the brick isn't used. */
+  building.set('wall_material', 'marble')
+  using marble = renderer()(hostOf(ctx), s)
+  assert.ok(marble.status.ok(), marble.status.message())
+  const warnings = Array.from({length: marble.warningCount()}, (_, i) => marble.warning(i))
+  assert.ok(differing(noGlass, marble) > 5000)
+  assert.deepEqual(warnings.length, 1, warnings.join('\n'))
+  assert.match(warnings[0], /'G1' has a material for 'brick', but its mesh has no such name/)
+})
+
 /** From above: x and y within 20 of (104, -34), 200 pixels wide. */
 const above: cdcc.ViewSpec = {
   viewport: [0, 0, 200, 200],
@@ -105,8 +147,6 @@ function setTheScene(ctx: Context, object: Ref) {
   paint(ground, 'Grass', [0.11, 0.15, 0.06], 'roughness=1.0')
   /* The sun's shadow map then fits the building alone. */
   made(`render.object.setCastShadows(object='${ground.text}' castShadows=false)`)
-  /* For faces whose name has no material. */
-  paint(object, 'Plaster', [0.62, 0.55, 0.45], 'roughness=0.9')
   paint(object, 'Brick', [0.36, 0.13, 0.08], 'roughness=0.9', 'brick')
   paint(object, 'Glass', [0.05, 0.08, 0.1], 'roughness=0.08', 'glass')
   paint(object, 'Wood', [0.2, 0.09, 0.035], 'roughness=0.6', 'wood')
