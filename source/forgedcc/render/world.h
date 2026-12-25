@@ -73,6 +73,16 @@ struct RenderUvSet {
 /** What is known of a space. UberTopo's topo::Occupancy has the same values. */
 enum class SpaceMark : uint8_t { Unknown = 0, Solid = 1, Empty = 2 };
 
+/** A part of a mesh: a run of whole triangles, which an object can draw with a material of its own. */
+struct MeshPart {
+  /** Into RenderMesh::indices. */
+  uint32_t firstIndex = 0;
+  uint32_t indexCount = 0;
+};
+
+/** The most parts a mesh may have: each is a draw and a slot for every object that gives its parts materials. */
+inline constexpr int kMaxMeshParts = 256;
+
 struct RenderMesh {
   /** Nonzero, unique in the world. */
   uint64_t id = 0;
@@ -84,6 +94,12 @@ struct RenderMesh {
   litestl::util::Vector<float> normals;
   /** Three per triangle. */
   litestl::util::Vector<uint32_t> indices;
+  /**
+   * Empty, or all of `indices` divided in order: each part starts where the one before ends. A part may be without
+   * triangles. So a triangle's part, and with it its material, follows from its place in `indices`
+   * (RenderObject::partMaterials).
+   */
+  litestl::util::Vector<MeshPart> parts;
   /**
    * Empty, or one per vertex: the number of the face the vertex belongs to, a whole number from 0 to
    * kMaxFaceNumber, or -1 for none (coredcc's GeometryRole::Face). A triangle's three vertices have one number.
@@ -126,8 +142,9 @@ struct RenderMesh {
   const RenderUvSet *findUvSet(const litestl::util::string &name) const;
   void computeBounds();
   /**
-   * Checks the arrays agree: whole vertices and triangles, a normal per position, indices in
-   * range, finite unit normals, two finite floats per vertex in each UV set, finite positions inside `bounds`, changed ranges inside the arrays.
+   * Checks the arrays agree: whole vertices and triangles, a normal per position, indices in range, parts that divide the
+   * indices, finite unit normals, two finite floats per vertex in each UV set, finite positions inside `bounds`, changed
+   * ranges inside the arrays.
    */
   coredcc::Status validate() const;
 };
@@ -165,7 +182,13 @@ struct RenderObject {
   /** A RenderMesh's id. */
   uint64_t mesh = 0;
   Mat4d world;
+  /**
+   * What all of it is drawn with; with `partMaterials`, the material that covers the largest area, for what needs one
+   * color for the object (the cut view's faces). forEachMaterial() goes through what it is really drawn with.
+   */
   RenderMaterial material;
+  /** -1, or where its materials start in RenderWorld::partMaterials: one for each of its mesh's parts, in their order. */
+  int32_t partMaterials = -1;
   /** The object it came from, opaque to the renderer: the id table reports it. */
   uint64_t source = 0;
   /**
@@ -339,6 +362,8 @@ struct RenderShader {
 struct RenderWorld {
   litestl::util::Vector<RenderMesh> meshes;
   litestl::util::Vector<RenderObject> objects;
+  /** The materials of objects drawn with several, each object's in a row (RenderObject::partMaterials). */
+  litestl::util::Vector<RenderMaterial> partMaterials;
   RenderCamera camera;
   RenderLights lights;
   RenderShading shading;
@@ -352,9 +377,15 @@ struct RenderWorld {
   const RenderMesh *findMesh(uint64_t id) const;
   /**
    * Checks every mesh, material, the camera and the lights, and that ids are nonzero and unique
-   * and that each object's mesh exists, with the UV sets its shader reads, and its matrix is finite.
+   * and that each object's mesh exists, with the UV sets its shaders read and a material for each part, and its matrix
+   * is finite.
    */
   coredcc::Status validate() const;
+  /** Whether a surface drawn with @p m, one of this world's, scatters light. */
+  bool scatters(const RenderMaterial &m) const
+  {
+    return m.shader >= 0 ? shaders[m.shader].scatters : m.subsurface > 0.0f;
+  }
   /** The union of the visible objects' world bounds; empty when there are none. */
   Bounds3d bounds() const;
   /** `whole`, or bounds() without it. */
@@ -378,6 +409,25 @@ public:
 private:
   litestl::util::Map<uint64_t, const RenderMesh *> meshes_;
 };
+
+/**
+ * Calls @p fn(material, part) for each material that @p o is drawn with: its `material`, with part -1, or with
+ * `partMaterials` that of each part that has triangles. @p mesh is its mesh, and is read only with `partMaterials`.
+ * Whatever asks what an object is made of goes through here: `material` alone is not the answer.
+ */
+template <typename Fn>
+void forEachMaterial(const RenderWorld &world, const RenderObject &o, const RenderMesh *mesh, Fn &&fn)
+{
+  if (o.partMaterials < 0) {
+    fn(o.material, -1);
+    return;
+  }
+  for (int i = 0; mesh != nullptr && i < int(mesh->parts.size()); i++) {
+    if (mesh->parts[i].indexCount > 0) {
+      fn(world.partMaterials[o.partMaterials + i], i);
+    }
+  }
+}
 
 /** @p local through @p world: the smallest box holding the transformed box (exact, by Arvo's method). */
 Bounds3d worldBounds(const Bounds3f &local, const Mat4d &world);
