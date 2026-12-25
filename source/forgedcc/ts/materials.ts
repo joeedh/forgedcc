@@ -6,6 +6,8 @@ import {Ref, ScriptError, type Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
 
+import {updateGenerated} from './generated.ts'
+
 /** Where a material came from: assigned to the object for this name, or to its data; the document's only material with the
  * name; assigned to the object without a name, or to its data. With 'none' the part is drawn in the default grey. */
 export type MaterialStep = 'objectPair' | 'dataPair' | 'name' | 'object' | 'data' | 'none'
@@ -25,8 +27,10 @@ export interface ObjectMaterials {
   error?: string
 }
 
-/** The materials of each of @p objects, in their order. It draws nothing and reads no triangles. */
+/** The materials of each of @p objects, in their order. It draws nothing and reads no triangles. It runs procedural graphs
+ * that have changed first, so that a generated object has the names of what its graph makes now. */
 export function objectMaterials(ctx: Context, objects: readonly Ref[]): ObjectMaterials[] {
+  updateGenerated(ctx)
   const host = (ctx as unknown as {__host: Host}).__host /* coredcc's Session keeps it there */
   using found = fd.objectMaterials(host, objects.map((o) => o.text) as never)
   if (!found.status.ok()) throw ScriptError.from(found.status)

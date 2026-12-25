@@ -13,6 +13,7 @@
  * - wires: one warning for each object with wires.
  * - cut: a warning when the plane goes through a generated object, and none when it doesn't.
  * - two_documents: each document has its own blocks, also after the other one is gone.
+ * The documents have no materials, and a render warns of each name without one. So the cases that count warnings add some.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -113,6 +114,16 @@ struct Document {
     fclose(f);
     return load(bytes);
   }
+  /* A material for each name that the kept documents' faces have. */
+  bool addMaterials()
+  {
+    bool ok = true;
+    for (const char *name : {"bitumen", "brick", "concrete", "glass", "porcelain", "steel", "stone", "wood"}) {
+      const std::string call = std::string("render.material.new(name='") + name + "')";
+      ok = checkOk(coredcc::invoke(ctx(), call.c_str()).status(), call.c_str()) && ok;
+    }
+    return ok;
+  }
   std::string text(const std::string &path)
   {
     const coredcc::Result<PropValue> v = coredcc::getValue(ctx(), path.c_str());
@@ -195,7 +206,7 @@ int coveredPixels(const RenderResult &r)
 void testKept()
 {
   Document d;
-  if (!d.loadKept("building-1")) {
+  if (!d.loadKept("building-1") || !d.addMaterials()) {
     return;
   }
   CHECK(d.text("generated[\"House\"].state") == "NotRun");
@@ -279,7 +290,7 @@ void testSame()
 void testStates()
 {
   Document d;
-  if (!d.loadKept("building-1")) {
+  if (!d.loadKept("building-1") || !d.addMaterials()) {
     return;
   }
   /* Before the first update, for a caller that evaluates without one. */
@@ -375,7 +386,7 @@ void testUndo()
 void testWires()
 {
   Document d;
-  if (!d.loadKept("power-line-1")) {
+  if (!d.loadKept("power-line-1") || !d.addMaterials()) {
     return;
   }
   const RenderResult r = draw(d, sized(192, 144), "the power line");
