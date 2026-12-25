@@ -1,13 +1,14 @@
 /** What is in a document, in lists that stay short for a large one. */
 import * as cdcc from 'coredcc-script'
 import {Ref, type Context, type SceneResults} from 'coredcc-script'
+import {updateGenerated} from 'forgedcc-script'
 
 import {objectMaterials} from '../materials.ts'
 import type {OpenDocument} from './document.ts'
 import {blockOf} from './render/objects.ts'
 import {toJson, typeOf, type Json} from './values.ts'
 
-export const listNames = ['scenes', 'objects', 'complexes', 'materials', 'lights', 'cameras'] as const
+export const listNames = ['scenes', 'objects', 'complexes', 'graphs', 'generated', 'materials', 'lights', 'cameras'] as const
 export type ListName = (typeof listNames)[number]
 
 /** The most items that a list gives at once. */
@@ -44,6 +45,7 @@ function activeScene(ctx: Context): string | undefined {
 
 /** Where the last evaluation put each object of the active scene. */
 function evaluated(ctx: Context): {results: SceneResults; places: Map<string, number>} {
+  updateGenerated(ctx)
   cdcc.evaluateScene(ctx)
   const places = new Map<string, number>()
   cdcc.sceneObjects(ctx).forEach((ref, place) => ref && places.set(blockOf(ref.text), place))
@@ -145,6 +147,11 @@ function listOf(document: OpenDocument, name: ListName): List {
         faces: Number(cdcc.get(ctx, `${path}.faces.length`)),
         bounds: complexBounds(ctx, path),
       }))
+    case 'graphs':
+      return blocks(document, name, [], (path) => ({nodes: Number(cdcc.get(ctx, `${path}.nodes.length`))}))
+    case 'generated':
+      updateGenerated(ctx)
+      return blocks(document, name, ['graph', 'output', 'state', 'error', 'materials', 'wires'])
     case 'materials':
       return blocks(document, name, ['baseColor', 'metallic', 'roughness', 'network'])
     case 'lights':
