@@ -12,6 +12,17 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 
 ## Entries
 
+### MSVC: fatal error C1128 in one of UberTopo's tests or benchmarks
+- **Symptom:** only the `native-msvc-release` job fails, while building, with "number of sections exceeded object
+  file format limit: compile with /bigobj" for a file under `extern/UberTopo/source/ubertopo/tests/dcc/`.
+- **Cause:** a dcc test or benchmark grew past `cl`'s section limit after an UberTopo pin. UberTopo's own CI
+  doesn't build them with `cl` at RelWithDebInfo, so forgedcc's MSVC job is the first to fail.
+- **Fix:** in UberTopo, where the target is made: `ut_test` gives every dcc test `/bigobj` (UberTopo#17), and the
+  benchmarks' loop gives it to them (UberTopo#22). Until the pin contains #22, forgedcc's `CMakeLists.txt` adds it to
+  the benchmarks (a `CLAUDENOTE:` block).
+- **How to spot it next time:** `gh run view <id> --log-failed | grep C1128`. A new test that isn't made with
+  `ut_test` needs `/bigobj` of its own.
+
 ### A subproject ignores a variable the root set (CMP0126)
 - **Symptom:** the first configure behaves as if a variable set in the root `CMakeLists.txt` were unset, and the
   second configure uses it. Here, the first configure would clone coredcc from GitHub instead of using
