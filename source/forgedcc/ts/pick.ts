@@ -26,7 +26,8 @@ export interface PickedKey {
   pick: PickedObject
 }
 
-/** The scene object's path for a Ref, or undefined. O(objects): it walks `scene.objects`. */
+/** The path of an object of the active scene, such as `scene.objects[0]`, for its Ref; undefined if it isn't there. O(objects): it
+ * walks `scene.objects`. */
 export function objectPath(ctx: Context, object: cdcc.Ref): string | undefined {
   const want = blockOf(object)
   const n = Number(cdcc.get(ctx, 'scene.objects.length'))
