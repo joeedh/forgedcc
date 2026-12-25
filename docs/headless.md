@@ -114,7 +114,7 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
   | List | What each item has |
   |---|---|
   | `scenes` | `path`, `ref`, `name`, and whether it is `active` |
-  | `objects` (of the active scene) | `path`, `ref`, `name`, `type`, `parent`, `position`, `bounds`, `data`, `hidden`. Positions and bounds are in world space |
+  | `objects` (of the active scene) | `path`, `ref`, `name`, `type`, `parent`, `position`, `bounds`, `data`, `hidden`. Positions and bounds are in world space. If its mesh names its parts, `materials`: for each `name` the `material`, and `from`, how it was found; or `materialsError` |
   | `complexes` | `path`, `ref`, `name`, the counts `verts`, `edges` and `faces`, and `bounds` in its own coordinates |
   | `materials` | `path`, `ref`, `name`, `baseColor`, `metallic`, `roughness`, `network` |
   | `lights` | `path`, `ref`, `name`, `kind`, `color` |
@@ -369,7 +369,10 @@ Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
 - **What `samples` costs:** on a graphics card almost nothing. The software adapter takes about 5 seconds for 64 samples at 768 pixels, and 30 at 2048.
 - **Materials:** `render.material.new` makes one, and `render.material.assign` gives it to an object or to a mesh. Colors are linear, so 0.2 is a
   medium grey and brick red is about `[0.4, 0.06, 0.04]`. Nothing is transparent: for a window, leave the opening empty.
-  - Leave out the command's input `name`. It stores a material for the parts of a mesh with that name, and pictures don't use those yet.
+  - **A mesh can name its parts,** such as `brick` and `glass`. Each is drawn with the material assigned to the object with that `name`, or else with the
+    document's only material called so, or else with the object's single material. `document.summary` lists the names and what they mean. Meshes made
+    with forgedcc's commands have no names yet, so leave out `name` for them.
+  - [Several materials in one object](materials.md) has the whole rule and the warnings. <!-- not in the guide tool -->
 
 ## Limits
 - **There is no sandbox.** A script can do anything that the user who started forgedcc can do, with files and the network too. Run only

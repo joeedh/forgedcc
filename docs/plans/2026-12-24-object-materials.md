@@ -1,6 +1,7 @@
 # Several materials in one object
 
-Status: draft 2, pressure-tested (section 12). The owner approved it on 2026-12-24, with the three recommendations of section 11.
+Status: built (2026-12-25, section 13). Draft 2, pressure-tested (section 12). The owner approved it on 2026-12-24, with the three recommendations of section 11.
+How to use it: [materials.md](../materials.md).
 Written by `forge-planner`. coredcc's half is built: [mesh-materials.md](https://github.com/joeedh/coredcc/blob/master/docs/mesh-materials.md).
 
 ## 1. What this is for
@@ -323,3 +324,36 @@ pending networks; sheets.
 
 **Not checked:** all times; whether forgedcc builds and passes its tests on coredcc `172d291`, which stage 0 finds out; that the
 dump files stay the same.
+
+## 13. As built
+The rule, its order and what is stored are those of the plan. What differs, by stage:
+
+**Stage 1, the render world, the cache, the passes and the cut** ([forgedcc#94](https://github.com/joeedh/forgedcc/pull/94)):
+- **`forEachMaterial` takes the mesh too,** since an object doesn't know how many parts it has.
+
+**Stage 2, the kit** ([forgedcc#93](https://github.com/joeedh/forgedcc/pull/93)):
+- **The command keeps the materials that its undo and redo write,** so that a purge in between can't free them.
+- **It notifies the `ChangeBus`,** as other edits of an attachment do.
+
+**Stage 3, the extractor, scripts and the guides:**
+- **`forgedcc::objectMaterials` takes a list of objects,** not one, so that `document.summary` makes the table of materials by name once for its list.
+  `forgedcc-script` has it as `objectMaterials(ctx, objects)`.
+- **`document.summary` lists at most 50 names an object,** and then says how many there are (`materialCount`). An entry has `several: true` when more
+  than one material has the name.
+- **The warnings are in a file of their own,** `extract/material_warnings.{h,cc}`. Each kind has at most 8 lines, and one that counts the rest.
+  - Added: one for assignments to a mesh's data, and one for objects whose mesh names no parts at all.
+  - "It isn't drawn" for a single material isn't said when some part is drawn with that material.
+  - An assignment for a name that the mesh states, but no triangle has, gives no warning.
+- **`MaterialsByName::count`** was added to the kit, for the warning's number of materials with one name.
+- **What reads `RenderObject::material` alone:** besides the cut view's color of cut faces, the CPU part of bounced light
+  (`render/gather/material.cc`), which came to master at the same time and which no render uses yet. Its next stage has to ask for the material of a
+  triangle's part.
+
+**Tests that differ from section 8:**
+- A document's object with parts is compared with an object for each part, whole and cut, on both adapters, in plain materials. Networks and images on
+  parts are compared on worlds made by hand (stage 1), and the extractor's tests cover their UV sets.
+- The picture is of two houses from outside. It isn't cut.
+
+**Measured:**
+- All 104 files of `forgedcc_render_dump` on WARP are byte for byte the same before and after stage 3.
+- Stage 1's times for 4,000 boxes with 6 materials each are being measured.
