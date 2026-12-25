@@ -330,6 +330,8 @@ The rule, its order and what is stored are those of the plan. What differs, by s
 
 **Stage 1, the render world, the cache, the passes and the cut** ([forgedcc#94](https://github.com/joeedh/forgedcc/pull/94)):
 - **`forEachMaterial` takes the mesh too,** since an object doesn't know how many parts it has.
+- **An object's first part keeps its slot even when it is empty.**
+- **Moving the border between two parts needs a new version of the mesh.**
 
 **Stage 2, the kit** ([forgedcc#93](https://github.com/joeedh/forgedcc/pull/93)):
 - **The command keeps the materials that its undo and redo write,** so that a purge in between can't free them.
@@ -344,6 +346,7 @@ The rule, its order and what is stored are those of the plan. What differs, by s
   - Added: one for assignments to a mesh's data, and one for objects whose mesh names no parts at all.
   - "It isn't drawn" for a single material isn't said when some part is drawn with that material.
   - An assignment for a name that the mesh states, but no triangle has, gives no warning.
+- **A mesh whose `materialNames` fails is asked once in an extract,** and one warning names all its objects.
 - **`MaterialsByName::count`** was added to the kit, for the warning's number of materials with one name.
 - **What reads `RenderObject::material` alone:** besides the cut view's color of cut faces, the CPU part of bounced light
   (`render/gather/material.cc`), which came to master at the same time and which no render uses yet. Its next stage has to ask for the material of a
@@ -357,4 +360,20 @@ The rule, its order and what is stored are those of the plan. What differs, by s
 
 **Measured:**
 - All 104 files of `forgedcc_render_dump` on WARP are byte for byte the same before and after stage 3.
-- Stage 1's times for 4,000 boxes with 6 materials each are being measured.
+- Stage 1, medians at 512×512:
+
+| What | RTX 5050 | WARP | Limit |
+|---|---|---|---|
+| 4,000 boxes without parts, before and after stage 1 | 10.06 and 10.07 ms | 249.2 and 247.2 ms | 3%: met |
+| 4,000 boxes with 6 materials, against 24,000 objects | 15.5 against 23.9 ms | 338 against 349 ms | faster: met, but on WARP the lead is within the noise |
+| The same with a shadowed sun | 17.1 against 34.4 ms | 403 against 667 ms | faster: met |
+| The shadow map of the boxes with 6 materials, against 4,000 plain boxes | 1.6 to 1.9 against 1.0 to 1.7 ms | 64 to 65 against 71 to 77 ms | no slower: met on WARP, undecided on the RTX 5050 |
+
+  The shadow map's times on the RTX 5050 are too noisy to decide. That needs a timer on the pass.
+- Stage 3, a whole frame (extracting and rendering) of 4,000 boxes without names at 512×512, against master, in turns. Each number is the best frame of a
+  run of 30 or 40, and a range is over several runs, on a machine that other builds were using:
+  - **As first built,** the RTX 5050 took 30.1 to 31.2 ms against master's 28.4 to 29.4, about 6% more and over the limit of 3%. All of it was in the
+    extractor. WARP took 260.3 against 259.4 ms, within the limit.
+  - **After the commit "objects without names cost no more than before",** the RTX 5050 takes 25.1 to 26.9 ms against master's 27.9 to 28.6: met. These
+    are the runs in which the machine wasn't fully loaded and the GPU ran at the same speed.
+  - On WARP, the runs after that commit were too noisy to compare (master's own best frames were from 115 to 296 ms). The commit changes only the extractor.
