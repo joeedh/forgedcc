@@ -130,6 +130,18 @@ Status check(const GatherSettings &s, uint32_t width, uint32_t height)
 
 } // namespace
 
+litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes)
+{
+  const uint64_t triangles = visibleTriangles(world, meshes);
+  if (triangles <= kMostTriangles) {
+    return litestl::util::string();
+  }
+  char text[160];
+  snprintf(text, sizeof(text), "the scene has no bounced light: it has %llu triangles in view, and the most is %llu",
+           static_cast<unsigned long long>(triangles), static_cast<unsigned long long>(kMostTriangles));
+  return litestl::util::string(text);
+}
+
 Status LightGatherer::updateTree(const RenderWorld &world, const MeshIndex &meshes, int threads)
 {
   if (trees_[0].current(world, meshes)) {
@@ -181,12 +193,8 @@ Status LightGatherer::gather(const RenderWorld &world, const GatherSettings &set
   }
   Clock whole, clock;
   const MeshIndex meshes(world);
-  const uint64_t triangles = visibleTriangles(world, meshes);
-  if (triangles > kMostTriangles) {
-    char text[160];
-    snprintf(text, sizeof(text), "the scene has no bounced light: it has %llu triangles in view, and the most is %llu",
-             static_cast<unsigned long long>(triangles), static_cast<unsigned long long>(kMostTriangles));
-    out->warning = text;
+  out->warning = tooLarge(world, meshes);
+  if (out->warning.size() > 0) {
     return Status();
   }
   const Status built = updateTree(world, meshes, settings.threads);

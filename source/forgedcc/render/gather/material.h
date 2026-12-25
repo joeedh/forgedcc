@@ -8,9 +8,10 @@
 
 namespace forgedcc::render::gather {
 
-/** The material that triangle @p triangle of the mesh of object @p object (an index in RenderWorld::objects) is drawn
- * with. Gathered light asks nothing else for a material, so this is the place to change when objects get several. */
-const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t object, uint32_t triangle);
+/** The material that triangle @p triangle of @p mesh is drawn with in object @p object (an index in
+ * RenderWorld::objects), whose mesh it is: that of the triangle's part if the object has a material for each part. */
+const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t object, const RenderMesh &mesh,
+                                         uint32_t triangle);
 
 struct Surface {
   /** The base color, 0 to 1. */

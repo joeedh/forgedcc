@@ -64,6 +64,7 @@ void testWalls();
 void testGap();
 /* test_objects.cc: objects that count in some ways and not in others. */
 void testHidden();
+void testParts();
 void testShadowless();
 void testMirrored();
 void testOpen();

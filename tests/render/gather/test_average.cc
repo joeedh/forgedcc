@@ -87,7 +87,7 @@ Seen seen(Host &h, render::extract::Extractor &x, const render::images::DecodedI
     i.pixels = pixels;
   }
   s.surface = render::gather::surfaceOf(world, render::gather::NetworkColors(world),
-                                        render::gather::materialOfTriangle(world, 0, 0));
+                                        render::gather::materialOfTriangle(world, 0, world.meshes[0], 0));
   s.exposure = world.shading.exposure;
   s.source = world.shaders[0].source;
   s.values = int(world.shaders[0].values.size());

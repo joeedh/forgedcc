@@ -50,4 +50,10 @@ struct Maker {
   RenderWorld done();
 };
 
+/** @p world with each object's triangles moved to their places, in a mesh of its own: no object has a matrix then. */
+RenderWorld inPlace(const RenderWorld &world);
+/** All objects of an inPlace() world as one, whose parts have the objects' materials. Every triangle is a part if
+ * @p shattered. There are parts without triangles among them, whose material would show: it is bright and glows. */
+RenderWorld inOne(const RenderWorld &world, bool shattered);
+
 } // namespace forgedcc::render::gather

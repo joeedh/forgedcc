@@ -26,8 +26,9 @@ void findPoints(const Scene &scene, const GatherSettings &settings, uint32_t wid
   inChunks(count, 64, settings.threads, [&](int first, int last) {
     int found = 0;
     for (int i = first; i < last; i++) {
-      const double x = (i % across) * settings.step + settings.step / 2 + 0.5;
-      const double y = (i / across) * settings.step + settings.step / 2 + 0.5;
+      /* The last ones stay in the picture when its size isn't a multiple of the step. */
+      const double x = (std::min)((i % across) * settings.step + settings.step / 2 + 0.5, width - 0.5);
+      const double y = (std::min)((i / across) * settings.step + settings.step / 2 + 0.5, height - 0.5);
       const Ray ray = pixelRay(camera, width, height, x, y);
       const double3 origin = ray.origin - scene.centre();
       const double along = ray.direction.dot(ahead);
