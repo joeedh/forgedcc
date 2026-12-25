@@ -541,9 +541,13 @@ void testRandom(Renderer &r, uint32_t seed)
   RenderWorld w = partWorld();
   for (int i = 0; i < 3; i++) {
     w.meshes.append(joined(threeBoxes(), kHouseMesh + uint64_t(i)));
+    divide(w.meshes.last());
   }
   /* Every object's part materials are made anew each step, in an order of its own. */
-  std::vector<std::vector<RenderMaterial>> given(5);
+  std::vector<std::vector<RenderMaterial>> given;
+  for (int i = 0; i < 5; i++) {
+    given.push_back({palette[below(6)]});
+  }
   for (int i = 0; i < 5; i++) {
     w.objects.append(rtest::object(uint32_t(2 + i), kHouseMesh + uint64_t(i % 3),
                                    Mat4d::translation(double3(-0.8 + 0.4 * i, -1.5 + 0.7 * i, 0.1 * i)),
@@ -579,8 +583,16 @@ void testRandom(Renderer &r, uint32_t seed)
         case 0:
         case 1: divide(w.meshes[1 + below(3)]); break;
         case 2: given[size_t(i)].assign(1, palette[below(6)]); break;
-        case 3: given[size_t(i)].clear(); break;
-        case 4: o.visible = !o.visible; break;
+        case 3:
+          /* Back to one material, but not for long. */
+          if (given[size_t(i)].empty() || below(2) == 0) {
+            given[size_t(i)].assign(1, palette[below(6)]);
+          }
+          else {
+            given[size_t(i)].clear();
+          }
+          break;
+        case 4: o.visible = !o.visible || below(3) > 0; break;
         case 5: o.world = o.world * Mat4d::scaling(double3(-1, 1, 1)); break;
         default:
           o.material = palette[below(6)];
