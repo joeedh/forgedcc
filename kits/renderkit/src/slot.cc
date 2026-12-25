@@ -1,12 +1,16 @@
-/* render.MaterialSlot and `render.material.assign` (C3 step 3, the plan's §3.4 and §3.6). */
+/* render.MaterialSlot and `render.material.assign` (docs/plans/2026-12-24-object-materials.md, section 3). What a
+ * name means is material_names.cc's. */
 #include "renderkit/renderkit.h"
 
 #include "kit_parts.h"
 
+#include "coredcc/api/change_bus.h"
 #include "coredcc/base/iface/owned.h"
 #include "coredcc/base/iface/registry.h"
+#include "coredcc/base/invalidate.h"
 #include "coredcc/command/attachment_commands.h"
 #include "coredcc/command/command.h"
+#include "coredcc/command/history_block.h"
 #include "coredcc/lib/attachment.h"
 #include "coredcc/lib/block_io.h"
 #include "coredcc/lib/registry.h"
@@ -17,6 +21,8 @@
 #include "litestl/util/alloc.h"
 
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace renderkit {
 
@@ -27,6 +33,28 @@ namespace {
 
 const TypeId kSlotType = TypeId::of(kMaterialSlotType);
 const StructId kSlotStruct = StructId::of(kMaterialSlotStruct);
+const StructId kNamedStruct = StructId::of(kNamedMaterialStruct);
+
+std::string_view textOf(const NamedMaterial &pair)
+{
+  return std::string_view(pair.name.c_str(), size_t(pair.name.size()));
+}
+
+/* Where the pair of @p name is, or would go: names are in the order of their bytes. */
+int placeOf(const MaterialSlot &slot, std::string_view name)
+{
+  int from = 0, to = int(slot.named.size());
+  while (from < to) {
+    const int middle = (from + to) / 2;
+    if (textOf(slot.named[middle]) < name) {
+      from = middle + 1;
+    }
+    else {
+      to = middle;
+    }
+  }
+  return from;
+}
 
 struct SlotProvider {
   void destroy(void *data)
@@ -41,10 +69,17 @@ struct SlotProvider {
   {
     return litestl::alloc::New<MaterialSlot>("renderkit::MaterialSlot", *static_cast<const MaterialSlot *>(data));
   }
-  /* Payload version 1: one reference. Per-face slots will make it a list (version 2). */
+  /* Payload version 2: the single reference, which is all version 1 had, then the number of pairs, and each pair's
+   * name and reference. */
   Status serialize(const Datablock &, const void *data, BlockWriter &out) const
   {
-    out.ref(static_cast<const MaterialSlot *>(data)->material);
+    const MaterialSlot &s = *static_cast<const MaterialSlot *>(data);
+    out.ref(s.material);
+    out.bytes().u32(uint32_t(s.named.size()));
+    for (const NamedMaterial &pair : s.named) {
+      out.bytes().str(pair.name);
+      out.ref(pair.material);
+    }
     return Status();
   }
   Status deserialize(const Datablock &, BlockReader &in)
@@ -52,11 +87,33 @@ struct SlotProvider {
     MaterialSlot *s = litestl::alloc::New<MaterialSlot>("renderkit::MaterialSlot");
     in.setData(s);
     in.ref(s->material);
+    if (in.version() < 2) {
+      return Status();
+    }
+    const uint32_t pairs = in.bytes().count(8); /* a name's length and a reference's index */
+    if (!in.charge(uint64_t(pairs) * sizeof(NamedMaterial))) {
+      return Status(); /* the reader has the failure, and the library destroys the slot */
+    }
+    for (uint32_t i = 0; i < pairs; i++) {
+      NamedMaterial pair;
+      pair.name = std::string(in.bytes().str()).c_str();
+      in.ref(pair.material);
+      if (pair.name.size() == 0 || (i > 0 && !(textOf(s->named.last()) < textOf(pair)))) {
+        in.bytes().fail(StatusCode::InvalidArgument,
+                        "a material slot's names must be in order, each once, and none empty");
+        return Status();
+      }
+      s->named.append(std::move(pair));
+    }
     return Status();
   }
   void forEachRef(const Datablock &, const void *data, RefVisitor &v) const
   {
-    v.visit(const_cast<MaterialSlot *>(static_cast<const MaterialSlot *>(data))->material);
+    MaterialSlot &s = *const_cast<MaterialSlot *>(static_cast<const MaterialSlot *>(data));
+    v.visit(s.material);
+    for (NamedMaterial &pair : s.named) {
+      v.visit(pair.material);
+    }
   }
   static lbt::Struct<SlotProvider> *defineBindings()
   {
@@ -92,13 +149,19 @@ bool canHoldMaterial(Context &ctx, BlockHandle h)
 
 /*
  * `render.material.assign`. With no slot on the target, it attaches one through `core.block.attachData`, whose
- * undo and redo are the whole of it. With a slot, it writes the slot's reference itself and keeps the old and
- * new ids for its undo and redo.
+ * undo and redo are the whole of it. With a slot, it writes the slot itself, and keeps what the reference or the
+ * pair was and became for its undo and redo.
  */
 struct AssignMaterial {
+  /* The slot's single reference, or the pair of `name`, which may not be there. */
+  struct State {
+    bool there = true;
+    BlockId material;
+  };
   BlockId target;
-  BlockId before;
-  BlockId after;
+  std::string name; /* empty: the single material */
+  State before, after;
+  HistoryBlock kept[2]; /* a purge must not free what undo and redo write */
   bool wrote = false;
 
   Status canRun(Context &ctx) const
@@ -122,32 +185,89 @@ struct AssignMaterial {
     if (*m && materialOf(lib, *m) == nullptr) {
       return refused(std::string("'") + lib.get(*m)->name().c_str() + "' isn't a material. Choose a material.");
     }
-    const BlockId id = *m ? lib.get(*m)->id() : BlockId();
-    MaterialSlot *slot = static_cast<MaterialSlot *>(lib.attachment(*t, kSlotType));
+    const PropValue *given = ctx.inputs()->get("name");
+    name = given ? given->asString().c_str() : "";
+    after.material = *m ? lib.get(*m)->id() : BlockId();
+    after.there = name.empty() || *m;
+    const MaterialSlot *slot = materialSlotOf(lib, *t);
     if (slot == nullptr) {
-      MaterialSlot *made = litestl::alloc::New<MaterialSlot>("renderkit::MaterialSlot");
-      made->material.target = id;
-      return attachUndo(ctx, *t, kSlotType, made);
+      return after.there ? attachUndo(ctx, *t, kSlotType, newSlot()) : Status();
+    }
+    before = stateOf(*slot);
+    if (!before.there && !after.there) {
+      return Status();
     }
     target = lib.get(*t)->id();
-    before = slot->material.target;
-    after = id;
+    kept[0] = HistoryBlock(lib, lib.find(before.material));
+    kept[1] = HistoryBlock(lib, *m);
     wrote = true;
-    return lib.writeRef(slot->material, after);
+    return write(ctx, after);
   }
-  Status write(Context &ctx, BlockId to)
+  MaterialSlot *newSlot() const
   {
-    Library &lib = *ctx.library();
-    MaterialSlot *slot = static_cast<MaterialSlot *>(lib.attachment(lib.find(target), kSlotType));
+    MaterialSlot *made = litestl::alloc::New<MaterialSlot>("renderkit::MaterialSlot");
+    if (name.empty()) {
+      made->material.target = after.material;
+      return made;
+    }
+    NamedMaterial pair;
+    pair.name = name.c_str();
+    pair.material.target = after.material;
+    made->named.append(std::move(pair));
+    return made;
+  }
+  State stateOf(const MaterialSlot &slot) const
+  {
+    if (name.empty()) {
+      return State{true, slot.material.target};
+    }
+    const NamedMaterial *pair = detail::pairOf(slot, name);
+    return pair ? State{true, pair->material.target} : State{false, BlockId()};
+  }
+  Status write(Context &ctx, const State &to)
+  {
+    CDCC_TRY(change(*ctx.library(), to));
+    /* As core.block.attachData does, for listeners: the block's materials changed. */
+    ctx.runtime().ext<ChangeBus>().notify(OwnerKey::ofBlock(target), "attachments",
+                                          ChangeAspects(InvalidateKinds::Materials));
+    return Status();
+  }
+  Status change(Library &lib, const State &to)
+  {
+    const BlockHandle owner = lib.find(target);
+    MaterialSlot *slot = static_cast<MaterialSlot *>(lib.attachment(owner, kSlotType));
     if (slot == nullptr) {
       return Status::error(StatusCode::Internal, "render.material.assign: the slot it changed is gone");
     }
-    return lib.writeRef(slot->material, to);
+    if (name.empty()) {
+      return lib.writeRef(owner, slot->material, to.material);
+    }
+    const int at = placeOf(*slot, name);
+    const bool there = detail::pairOf(*slot, name) != nullptr;
+    if (there && to.there) {
+      return lib.writeRef(owner, slot->named[at].material, to.material);
+    }
+    if (there) {
+      const RefCell gone = slot->named[at].material;
+      slot->named.remove_at(at);
+      lib.noteRefRemoved(owner, gone);
+    }
+    else if (to.there) {
+      NamedMaterial pair;
+      pair.name = name.c_str();
+      CDCC_TRY(lib.initRef(pair.material, to.material));
+      slot->named.append(std::move(pair));
+      for (int i = int(slot->named.size()) - 1; i > at; i--) {
+        std::swap(slot->named[i], slot->named[i - 1]);
+      }
+      lib.noteRefAdded(owner, slot->named[at].material);
+    }
+    return Status();
   }
   void undo(Context &ctx)
   {
-    if (wrote) {
-      write(ctx, before).ignore();
+    if (Status s = wrote ? write(ctx, before) : Status(); !s.ok()) {
+      ctx.runtime().setStickyError(std::move(s));
     }
   }
   Status redo(Context &ctx)
@@ -156,10 +276,12 @@ struct AssignMaterial {
   }
   uint64_t byteSize() const
   {
-    return sizeof(*this);
+    return sizeof(*this) + name.size();
   }
   void discard()
   {
+    kept[0].release();
+    kept[1].release();
   }
   static lbt::Struct<AssignMaterial> *defineBindings()
   {
@@ -174,26 +296,62 @@ struct AssignMaterial {
   }
 };
 
-/* The material block a block's own slot holds: null without a slot, an empty one, or a material that isn't Live. */
-BlockHandle slotMaterial(const Library &lib, BlockHandle h)
+/* A pointer to a material stored in a RefCell of the slot, written with the slot's block as its owner. */
+PointerAccessor materialAccessor(RefCell *(*cellOf)(void *data))
 {
-  if (!h) {
-    return BlockHandle();
-  }
-  const MaterialSlot *slot = static_cast<const MaterialSlot *>(lib.attachment(h, kSlotType));
-  const BlockHandle m = slot ? lib.resolveRef(slot->material) : BlockHandle();
-  return materialOf(lib, m) ? m : BlockHandle();
+  PointerAccessor a;
+  a.target = StructId::of(kMaterialStruct);
+  a.get = [cellOf](const PointerRef &self, Context &ctx) {
+    const Library &lib = *ctx.library();
+    return detail::materialRef(lib, lib.resolveRef(*cellOf(self.data)));
+  };
+  a.set = [cellOf](const PointerRef &self, Context &ctx, const PointerRef &to) {
+    Library &lib = *ctx.library();
+    return lib.writeRef(lib.find(self.owner.block), *cellOf(self.data), to.owner.block);
+  };
+  a.cell = [cellOf](const PointerRef &self, Context &) { return cellOf(self.data); };
+  return a;
+}
+
+/* `named`: the slot's pairs, by name. */
+CollectionAccessor namedAccessor()
+{
+  CollectionAccessor c;
+  c.itemStruct = kNamedStruct;
+  c.length = [](const PointerRef &self, Context &) {
+    return int64_t(static_cast<const MaterialSlot *>(self.data)->named.size());
+  };
+  c.at = [](const PointerRef &self, Context &, int64_t i) {
+    MaterialSlot &slot = *static_cast<MaterialSlot *>(self.data);
+    return i >= 0 && i < int64_t(slot.named.size()) ? PointerRef{&slot.named[int(i)], kNamedStruct, self.owner}
+                                                    : PointerRef();
+  };
+  c.lookup = [](const PointerRef &self, Context &, const KeySegment &key) {
+    const NamedMaterial *pair = key.kind == KeySegment::Kind::StringKey
+                                    ? detail::pairOf(*static_cast<const MaterialSlot *>(self.data), key.text.c_str())
+                                    : nullptr;
+    return pair ? PointerRef{const_cast<NamedMaterial *>(pair), kNamedStruct, self.owner} : PointerRef();
+  };
+  c.keyOf = [](const PointerRef &, Context &, const PointerRef &item) {
+    return KeySegment::stringKey(static_cast<const NamedMaterial *>(item.data)->name.c_str());
+  };
+  return c;
 }
 
 } // namespace
 
-BlockHandle assignedMaterial(const Library &lib, BlockHandle object, BlockHandle data)
+const MaterialSlot *materialSlotOf(const Library &lib, BlockHandle h)
 {
-  const BlockHandle m = slotMaterial(lib, object);
-  return m ? m : slotMaterial(lib, data);
+  return h ? static_cast<const MaterialSlot *>(lib.attachment(h, kSlotType)) : nullptr;
 }
 
 namespace detail {
+
+const NamedMaterial *pairOf(const MaterialSlot &slot, std::string_view name)
+{
+  const int at = placeOf(slot, name);
+  return at < int(slot.named.size()) && textOf(slot.named[at]) == name ? &slot.named[at] : nullptr;
+}
 
 Status registerSlot(Runtime &rt)
 {
@@ -205,38 +363,54 @@ Status registerSlot(Runtime &rt)
   AttachmentTypeInfo info;
   info.name = kMaterialSlotType;
   info.dataStruct = kSlotStruct;
-  info.payloadVersion = 1;
+  info.payloadVersion = 2;
   info.onDuplicate = DuplicatePolicy::Copy;
   info.storage = BlockStorage::Payload;
   CDCC_TRY(rt.ext<AttachmentTypeRegistry>().add(info, std::move(p).value()).status());
 
-  /* The struct, for when coredcc puts attachments on the datapath (the plan's §9). The slot may be empty. */
+  ApiStruct n(kNamedMaterialStruct);
+  n.uiName("Named Material").description("The material that the parts of a mesh with one name are drawn with.");
+  ValueAccessor name;
+  name.get = [](const PointerRef &self, Context &) {
+    return PropValue::ofString(static_cast<const NamedMaterial *>(self.data)->name.c_str());
+  };
+  n.add(PropertyDef::stringProp("name").access(PropAccess::ReadOnly).uiName("Name"), std::move(name));
+  n.addPointer(PropertyDef::pointerProp("material", StructId::of(kMaterialStruct))
+                   .access(PropAccess::Optional)
+                   .uiName("Material")
+                   .description("Empty is the same as no material for this name."),
+               materialAccessor([](void *data) { return &static_cast<NamedMaterial *>(data)->material; }));
+  CDCC_TRY(rt.ext<ApiRegistry>().add(std::move(n)).status());
+
   ApiStruct s(kMaterialSlotStruct);
-  s.uiName("Material Slot").description("The material an object, or the mesh it uses, is drawn with.");
-  PointerAccessor material;
-  material.target = StructId::of(kMaterialStruct);
-  material.get = [](const PointerRef &self, Context &ctx) {
-    Library &lib = *ctx.library();
-    const BlockHandle h = lib.resolveRef(static_cast<MaterialSlot *>(self.data)->material);
-    return materialOf(lib, h) ? materialRef(lib, h) : PointerRef();
-  };
-  material.set = [](const PointerRef &self, Context &ctx, const PointerRef &to) {
-    return ctx.library()->writeRef(static_cast<MaterialSlot *>(self.data)->material, to.owner.block);
-  };
-  material.cell = [](const PointerRef &self, Context &) { return &static_cast<MaterialSlot *>(self.data)->material; };
+  s.uiName("Material Slot").description("The materials an object, or the mesh it uses, is drawn with.");
   s.addPointer(PropertyDef::pointerProp("material", StructId::of(kMaterialStruct))
                    .access(PropAccess::Optional)
                    .uiName("Material")
-                   .description("Empty means the mesh's material, or else the default grey."),
-               std::move(material));
+                   .description("For the parts without a material of their own. Empty means the mesh's material, or "
+                                "else the default grey."),
+               materialAccessor([](void *data) { return &static_cast<MaterialSlot *>(data)->material; }));
+  s.addCollection(PropertyDef::collectionProp("named", kNamedStruct)
+                      .uiName("Named Materials")
+                      .description("Materials for the parts of the mesh with a name, such as 'brick', by that name. "
+                                   "render.material.assign adds and removes them."),
+                  namedAccessor());
   CDCC_TRY(rt.ext<ApiRegistry>().add(std::move(s)).status());
 
   CommandDef cmd(kAssignMaterialCommand);
   cmd.uiName("Assign Material")
       .description("Draws an object, or every object that uses a mesh, with a material. An object's own material "
-                   "wins over its mesh's. Leave the material empty to remove the assignment.")
+                   "wins over its mesh's. With a name, the material is for the parts of the mesh with that name. "
+                   "Leave the material empty to remove the assignment.")
       .input(PropertyDef::pointerProp("target", StructId()).uiName("Object or Mesh"))
-      .input(PropertyDef::pointerProp("material", StructId()).access(PropAccess::Optional).uiName("Material"));
+      .input(PropertyDef::pointerProp("material", StructId()).access(PropAccess::Optional).uiName("Material"))
+      /* Not remembered: 'roof', given for a house, isn't meant for the table that comes next. */
+      .input(PropertyDef::stringProp("name")
+                 .defaultValue(PropValue::ofString(""))
+                 .access(PropAccess::NotRemembered)
+                 .uiName("Name")
+                 .description("The name of the parts to draw with it, such as 'brick'. Empty means the parts without "
+                              "a material of their own."));
   return addNativeCommand<AssignMaterial>(rt, std::move(cmd)).status();
 }
 
