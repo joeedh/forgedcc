@@ -1,0 +1,236 @@
+# Drawing many copies of one mesh
+
+Status: draft 2 (2026-12-25), pressure-tested (section 11), not approved. Nothing is built.
+Written by `forge-planner`. coredcc's half is built: [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md).
+
+## 1. What this is for
+- **A power line, a fence or a forest is a few meshes at many places.** UberTopo's generators make such lists from G2 on
+  (barriers and power lines), and G4 (trees) will make many more.
+- **The first user is the power line of G2.** `forgedcc-procedural` calculated its size from the graph: 1,000 poles give about 9,000 copies.
+  - 5,000 are parts of poles, from 3 prototypes.
+  - 4,000 are wires. On uneven ground nearly every span has wires of its own: 2,000 to 4,000 prototypes, each used 1 to 3 times.
+  - A pole can also be one prototype with three materials. Some copies are mirrored.
+  - Moving one pole changes that pole's parts and the wires of 2 spans.
+- **coredcc has the way to say it:** a block with the capability `RenderInstances` gives *prototypes* (the meshes) and
+  *instances* (a transform, a prototype, a key, and optionally a material). forgedcc skips such a block today, so nothing shows.
+- **This plan makes forgedcc draw them,** with materials, shadows, the cut view, bounced light, and a way to ask which copy is at a pixel.
+
+**Not in this plan**
+- Making copies by script or in the interface. Only native blocks give instances, and coredcc doesn't let scripts do it.
+- Drawing ordinary objects that share a mesh in one call. They stay one draw each
+  ([measured](../research/2026-12-24-mesh-gpu-packing.md): almost no gain on WARP).
+- Coarser meshes for distant copies, and leaving out copies that are outside the picture one by one.
+- Values for each copy that a material can read, such as a color. coredcc has none yet.
+
+## 2. What a user gets
+- **An object whose block has instances is drawn,** together with the block's own triangles if it has some.
+- **It stays one object:** one id, one entry in `legend()`, `hide` and `isolate`, and one row in the comparison of two renders.
+- **Materials by name** follow the rule of [materials.md](../materials.md): the object's pair, the data's pair, the document's only material
+  of that name, the object's single material, the data's, grey.
+- **`result.instanceAt(x, y)`** gives the key of the copy at a pixel, as 32 hexadecimal digits, or "". coredcc's `pick` gives the same key.
+  It needs `faces` on, as `faceAt` does.
+- **`document.summary`** has `instances`, the number of copies, for such an object.
+- **Warnings** name the object when its list or one of its prototypes can't be read, and say why.
+
+## 3. How it is drawn
+
+### One draw for up to 256 neighbouring copies
+- An object's instances are sorted into **groups** with the same prototype, the same material of their own and the same handedness
+  (mirrored or not). A transform that flattens the mesh counts as not mirrored.
+- Each group is sorted along a space-filling curve and cut into **clumps** of at most 256 copies. A clump also ends where the next copy would
+  make its box longer than a quarter of the whole list's box. Otherwise two wires at the two ends of a line would be one caster as large as
+  the scene, which fits into no group of casters.
+- **A clump is one draw** with an instance count (for each part of its mesh, if the mesh has several materials).
+- **A clump has a slot** in the object buffer for each part, as a part of an object has today. So 100,000 copies of a mesh with one material
+  take 391 slots and draws instead of 100,000.
+- **Clumps are the units of the shadow maps too.** Each is a caster with its own bounds, so a point light's face draws only the clumps that
+  it sees.
+- **A prototype that is used once costs as much as an object with its own mesh.** Only repeated copies become cheaper.
+- **The cache knows a clump by** its object, prototype key, handedness, own material and its number within the group. The place in the
+  list isn't used: moving one pole would then encode 101 bundles again instead of 6.
+- **Draw lists compare the instance count and the transform buffer's generation too.** Without them, a clump that shrinks from 256 to 200 copies
+  would keep its old bundle.
+
+### Where the transforms are
+- **A second storage buffer** in bind group 2 (and in the shadow maps' group 1) holds each copy's transform: three rows of four floats, 48 bytes.
+  - The transform is relative to **its clump's centre**, and the centre is in the matrix of the clump's slot. The error is then below
+    0.002 mm at any distance. Relative to the list's origin it would reach 2 mm at 10 km.
+  - Moving the camera or the object writes only the clumps' slots.
+  - When any list changes, the buffer is written again as a whole. That is 432 KB for the power line, and keeping track of free ranges
+    isn't worth its code.
+- **The instance index says both the slot and the copy.** A draw passes `firstInstance = slot × 256`, so in the vertex shader
+  `slot = index / 256` and `copy = index mod 256`. Every draw does this, also of an ordinary object, whose `copy` is 0.
+- **`ObjectData.id.w`,** unused today, is 0 for an ordinary object, else 1 + the place of the clump's first transform.
+  With 0 the vertex shader does what it does now.
+- **The normal** of a copy goes through the cofactors of its transform's 3×3 and then through the clump's normal matrix.
+  - The sign for mirrored copies is multiplied into the clump's normal matrix on the CPU, in doubles. The shader can't find it: in float, the
+    determinant of a flat transform has the wrong sign in 15% of cases.
+  - A normal whose length becomes 0 is replaced by a fixed direction, for copies only, so none is NaN.
+- **`LOCAL_POSITION`,** which shader nodes read, stays the prototype's own space: every copy has the same pattern.
+  - **`objectNormal` in `nodes.slang`** must match it: box projection chooses its side by this normal. It undoes the copy's transform after the
+    object's, so the fragment stage reads the transform buffer too. An ordinary object's code path stays as it is.
+- **Mirrored copies:** a clump is drawn with the turned indices if exactly one of the object's matrix and the copies' transforms mirrors.
+
+### The render world
+```cpp
+struct RenderPlacements {
+  uint64_t id;
+  uint64_t version;               /* of the list: rows, places, groups and clumps */
+  uint64_t meshVersion;           /* of the groups' meshes, which materials and UV sets can change alone */
+  Vector<float> rows;             /* 12 for each copy, clump after clump, relative to the clump's centre */
+  Vector<uint32_t> places;        /* for each copy, its place in the block's list */
+  Vector<Group> groups;           /* a mesh, mirrored, and where its materials start */
+  Vector<Clump> clumps;           /* a group, first, count, number in the group, centre (double3, with the list's origin), box, smallest copy */
+};
+/* RenderObject: */
+uint64_t placements = 0;          /* a RenderPlacements' id */
+int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each group, one for each part of its mesh */
+```
+- Two objects with the same data block share the placements, and can have different materials.
+- An object may have `mesh`, `placements` or both. `mesh` 0 is allowed only with placements.
+  - **Every reader of `mesh` is changed or guarded in stage 1,** or it fails: the world's validation and the cut return an error today, and bounced light
+    would read a null pointer (`bounced_light.cc`, `gather/scene.cc`, `gather/tree.cc`). The id table, `drawnObjects` and `frameOn` would leave the object out.
+- **`forEachPlaced(world, object, fn)`** goes through all that an object draws: its mesh with its matrix, and each clump with the matrix of the
+  object and the clump's centre. It is to placements what `forEachMaterial` is to parts, and what asks for an object's
+  bounds, triangles or materials goes through one of the two.
+
+### The extractor
+- It asks `instanceOwner` as well as the block's geometry. The two are independent, and can be different blocks.
+- **One `InstanceBuffers` for each block** reads and checks the list. Rows and clumps are made again only when the list has another version.
+- **One mesh for each combination** of block type, prototype key and UV sets asked for, as coredcc's guide says. It is shared by all blocks.
+  - The UV sets are those that any object with the block asks for, together. When a material or the active UV set changes them, the groups get other
+    meshes and `meshVersion` changes, though the list hasn't.
+  Its id comes from a counter of its own with bit 62 set, so it can't be a block's handle or one of the cut view's meshes.
+- **Its parts follow the material numbers** and not the names, since two prototypes can share a mesh and call its numbers differently. A mesh
+  with more than 256 numbers is drawn with one material, with a warning, as today.
+- A prototype that can't be read leaves its copies out, and the others are drawn.
+
+### Which copy is at a pixel
+- The prepass with face numbers gets a fifth target, a 32-bit number: the copy's place in `rows` plus 1, or 0.
+- When the result is made, each (object, number) seen is turned into its key, as `faceAt`'s paths are. A key stays right when the list
+  changes later. A place doesn't.
+- **The outlines read this target too.** Without it, copies that touch in one plane, such as the boards of a fence, have no line between them.
+- `faceAt` is "" on a copy, because a prototype's face has no path in the document.
+- **`compareRenders`** compares keys, so a copy that moved in the list but not in space is no change.
+
+## 4. The other parts of the renderer
+
+| Part | What it does with copies |
+|---|---|
+| Bounds, framing, fitting the shadow maps | Go through the clumps' boxes |
+| Warning about coarse point light shadows | Uses the size of the smallest copy |
+| Outline and cavity | Work on depth, normals and face numbers, which copies have. Lines between touching copies come with stage 3 |
+| Subsurface scattering | Its pass draws the clumps whose material scatters |
+| Accumulated frames, sheets, transparent background | Nothing new |
+| Cut view | Copies wholly on one side are kept or left out. Each copy that the plane crosses is cut as an object of its own is today (stage 4) |
+| Bounced light | Copies are placed in its ray tree one by one. Its limit of 8 million triangles counts them. What tells it that the scene changed (`hashOf`, `RayTree::current`) includes both versions of the placements (stage 4) |
+
+- **Until stage 4,** the cut view leaves an object's copies out, and bounced light doesn't see them. A warning says so.
+
+## 5. Limits
+- **1,048,576 copies in a document's scene,** 48 MB of transforms. WebGPU allows a storage buffer 128 MiB by default. An object that goes over it
+  isn't drawn, and a warning gives the numbers.
+- **524,288 slots,** because the object buffer doubles its size and a slot has 176 bytes. A clump takes a slot for each part, so 4,096 clumps of a mesh
+  with 256 parts would go over it, and the frame would fail. The renderer counts first, leaves the object out and warns.
+- **The cut view cuts at most 4,096 copies.** With more in the plane, the copies are left out, with a warning.
+- **WARP pays for each copy.** 4,000 copies take about half as long as 4,000 objects (130 against 276 ms), but 100,000 take 1.7 s. A forest needs
+  a graphics card, and headless mode uses WARP by default.
+
+## 6. Stages
+Each is a pull request by a fresh builder agent. The owner merges.
+
+1. **The renderer, with worlds made by hand:** placements, clumps, the cache, shaders, shadow maps, scattering, bounds, the slot limit, and every
+   reader of an object's `mesh`.
+   - forgedcc#100 (bounced light, stage 2) and forgedcc#101 (generated buildings) are merged, so nothing else has to come first.
+2. **The extractor:** lists, prototypes, materials by name, warnings, `document.summary`, and a guide.
+3. **`instanceAt`,** comparing renders, and outlines between touching copies.
+4. **The cut view and bounced light.** Agreed with `forgedcc-gi-planner` first, whose work is in the same files.
+
+After stage 2, UberTopo's block for generated objects can give its wires, poles and trees through `RenderInstances`. That is
+`forgedcc-procedural`'s work, and needs nothing more from here.
+
+## 7. Tests
+- **Copies against objects:** the same scene once with placements and once with an object for each copy. Color, depth and normals agree (last
+  bits of floats excepted), on WARP and hardware. Turned, uneven, sheared, mirrored and flat transforms; a mirrored object with mirrored copies; two
+  materials; a list origin 100 km away; 1, 256 and 257 copies.
+- **Box projection** on turned copies against objects.
+- **Flat copies** have no NaN in color or normals. Comparing with objects can't show it, because flat objects have NaN normals today.
+- **A clump that changes from 256 to 200 copies** and back, in the main pass and the shadow maps.
+- **The power line** of section 1, made by hand: uneven ground, mirrored copies, poles with three materials.
+- **Shadows** of the sun and of point lights against the same scene of objects, also the positions in the maps.
+- **What is written:** an unchanged frame writes nothing; a moved camera writes the slots and no transforms; a changed list writes the
+  transforms and the meshes that are new, and no others.
+- **Nothing else changes:** the 104 files of `forgedcc_render_dump` are the same byte for byte on WARP and hardware.
+- **The extractor,** with a test block: two blocks that share a prototype, another active UV set, two objects whose materials ask for
+  different UV sets of one block, a changed list, a bad list, a prototype whose
+  fill fails, materials by every step of the rule.
+- **`instanceAt`** against coredcc's `pick` at the same pixels.
+- **The cut and bounced light** against the same scene of objects.
+
+## 8. Speed limits
+At 512². Other sessions build on this machine, and medians moved up to five times between runs. So the limits are for the **best** of at least 60 frames,
+old and new taking turns. A stage that misses one stops and reports. "Measured" is the pressure test's prototype.
+
+| What | Limit | Measured |
+|---|---|---|
+| 4,000 ordinary boxes, WARP and RTX 5050 | At most 3% slower than before, by GPU timestamps too | Unclear: 7.93 and 7.91 ms, but 8.0 and 10.7 in the last set |
+| 100,000 copies of a box, unchanged frame, RTX 5050 | 12 ms | 8.1 (median 12.7 and 21.5) |
+| The same with the camera moved | At most 3 ms more | 8.8 |
+| The same with a shadowed sun | 15 ms | 9.4 |
+| Making the placements of 100,000 copies after a change | 50 ms | 27 |
+| 4,000 copies on WARP | No slower than 4,000 objects | 118 against 162 ms |
+| Power line, unchanged, RTX 5050 and WARP | No slower than the same scene as objects | 21 and 21 ms; 19 and 29 with the sun; WARP 192 and 419 (medians) |
+| Power line, one pole moved, from the change to the picture, RTX 5050 | 50 ms, without UberTopo's own time | 21 (median, sun) |
+| Power line, first picture, shaders ready, RTX 5050 | 200 ms, without UberTopo's own time | 43 to 58 |
+
+## 9. What the plan depends on
+What the pressure test found is in section 11.
+1. `ObjectData.id.w` is used by nothing.
+2. `SV_InstanceID` contains `firstInstance` on both adapters, also for large values, in bundles, with an instance count over 1.
+3. Every shader that takes the slot from the instance index is in `mesh_interface.slang`, `mesh.slang`, `cast.slang` or `programs.cc`. Also
+   `nodes.slang` needs the copy's transform.
+4. The extra step in the vertex shader leaves ordinary objects' pictures the same byte for byte, and costs at most 3%.
+5. Depths of the prepass and the main pass agree for copies, as both use `placeVertex`; the shadow maps' `castVertex` gives the same positions.
+6. Bind group 2 can take a second storage buffer in both stages within WebGPU's default limits.
+7. The faces prepass can take a fifth target within WebGPU's default limits (32 bytes a sample).
+8. 48 bytes in float, relative to the clump's centre, are precise enough at any distance.
+9. `GeometryBuffers::update(ctx, instances, prototype)` gives what `readMesh` needs: grouped indices, normals, face numbers, UV sets.
+10. Meshes with bit 62 set in their id meet no other id.
+11. Groups of casters work with clumps as casters, with the identity and the size limit of section 3.
+12. 100,000 boxes in 391 draws take under 12 ms on an RTX 5050.
+
+## 10. For the owner
+1. **Is one object the right answer for a whole list?** Hiding, comparing and the legend then work on the whole power line, and only `instanceAt`
+   tells copies apart. I recommend it: with 100,000 rows in those lists nobody could read them.
+2. **May the cut view and bounced light come last?** I recommend it. A power line is visible after stage 2, and neither is needed to look at it.
+
+## 11. The pressure test (2026-12-25)
+A fresh agent tried to prove draft 1 wrong. It built a throwaway prototype of the drawing on `42b6f8d`, before forgedcc#100, and read the rest, also on master after #100.
+
+**Held**
+- 1, 6, 7 and 10 (6 and 7 by counting WebGPU's limits), and 12 by its best times.
+- 2: right for all 256 copies, directly and in bundles, with `firstInstance` up to 2³² − 256, on WARP and the RTX 5050.
+- 5 for the passes from the camera: depths within 0.00013 of separate objects. The shadow maps' positions weren't compared.
+- 9: normals, faces and grouped indices. UV sets weren't run.
+
+**Broke, or needed a change**
+
+| Claim | Finding | Change in draft 2 |
+|---|---|---|
+| 3 | Box projection was wrong on turned copies: 22,835 of 38,675 pixels differed | `objectNormal` undoes the copy's transform |
+| 8 | Off by up to 0.16 mm at 1 km and 2 mm at 10 km | Transforms are relative to the clump's centre |
+| 11 | Clumps by place encoded 101 bundles after one pole moved; clumps of distant copies filled groups alone (1,127 groups for 3,020 casters) | A clump's identity, and clumps limited in size |
+| 4 | 84 of 104 dump files were the same on each adapter. The other 20 had nothing to compare with. The 3% wasn't settled | Stage 1 has to show both |
+
+**Missing in draft 1**
+- Objects without a mesh of their own make renders fail, and bounced light crash. Stage 1 now changes or guards every reader.
+- One mesh for each group didn't allow for objects whose materials ask for different UV sets.
+- Bundles kept an old instance count.
+- Touching copies in one plane have no outline between them.
+- Flat copies get NaN normals.
+- Slots run out before copies do.
+- Writing only the changed transforms needs code that keeps track of free ranges. Draft 2 writes them all.
+
+**Not checked:** shadows of point lights, scattering and the cut view with copies; the fifth target in a real pass; a real extractor; UberTopo's
+own times; mirrored copies and poles with three materials in the power line; the prototype on top of forgedcc#100. The changes of draft 2 weren't tested again,
+so stage 1 begins with the tests of section 7 that cover them.
