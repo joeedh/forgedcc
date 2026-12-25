@@ -42,39 +42,6 @@ const Expected kV1[] = {
 
 } // namespace
 
-bool readFile(const char *path, std::vector<uint8_t> *out)
-{
-  FILE *f = fopen(path, "rb");
-  if (f == nullptr) {
-    return false;
-  }
-  for (int c = fgetc(f); c != EOF; c = fgetc(f)) {
-    out->push_back(uint8_t(c));
-  }
-  fclose(f);
-  return true;
-}
-
-std::unique_ptr<Bare> loaded(std::span<const uint8_t> bytes, const char *what)
-{
-  auto b = std::make_unique<Bare>(false);
-  Result<LoadReport> r = loadLibrary(b->ctx, bytes);
-  if (!checkOk(r.status(), what)) {
-    return nullptr;
-  }
-  printf("%s: %lld records, %lld issues, %lld placeholders\n", what, (long long)r->records,
-         (long long)r->issues.total, (long long)r->missingType);
-  CHECK(r->issues.total == 0 && r->missingType == 0);
-  return b;
-}
-
-litestl::util::Vector<uint8_t> saved(Bare &b)
-{
-  Result<litestl::util::Vector<uint8_t>> s = saveLibrary(b.lib);
-  checkOk(s.status(), "saving");
-  return s.ok() ? std::move(s).value() : litestl::util::Vector<uint8_t>();
-}
-
 renderkit::Light *lightNamed(Bare &b, const char *name)
 {
   return const_cast<renderkit::Light *>(renderkit::lightOf(b.lib, b.named(renderkit::kLightType, name)));

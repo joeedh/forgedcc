@@ -5,10 +5,7 @@
 
 #include "bare.h"
 
-#include <memory>
-#include <span>
 #include <string>
-#include <vector>
 
 namespace renderkitTests {
 
@@ -22,10 +19,6 @@ void testLightV2();
 void testLightArea();
 
 /* What the two files share. */
-bool readFile(const char *path, std::vector<uint8_t> *out);
-/** A bare Runtime with @p bytes loaded; null, counting a failure, if they don't load cleanly. */
-std::unique_ptr<Bare> loaded(std::span<const uint8_t> bytes, const char *what);
-litestl::util::Vector<uint8_t> saved(Bare &b);
 renderkit::Light *lightNamed(Bare &b, const char *name);
 std::string path(const char *light, const char *member);
 /** A new light called `L` of @p kind, and an undoable write of one of its members. */

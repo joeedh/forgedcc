@@ -1,0 +1,7 @@
+renderkit_slots_v1.coredcc: written by forgedcc_material_names_tests write_slots on 2026-12-24, before render.MaterialSlot held names (payload version 1), in a bare Runtime with only the kit `render`.
+
+Materials: Red, Blue
+Own: an object whose own slot has Red; its data, the light Own, has a slot with Blue
+Shared: an object without a slot; its data, the light Shared, has a slot with Blue
+Emptied: an object whose slot was emptied; its light has no slot
+Plain: an object and a light without slots
