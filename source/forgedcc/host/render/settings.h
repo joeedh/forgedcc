@@ -292,7 +292,8 @@ struct RenderSettings {
    * - "inspect", for looking at a part's shape: ao, outline, cavity, faces and ids on, toneMap "plain" and
    *   lightsFrom "inspection". Give idColorsPath or faceColorsPath yourself for their pictures.
    * - "studio", for a picture to show: ao on, light sharpening (sharpen.on, strength 0.3), scattering (scatter.on),
-   *   and environmentShadows, which does nothing until accumulate is above 1.
+   *   and environmentShadows, which does nothing until accumulate is above 1. For scenes without lights also a light:
+   *   environmentColor 0.3, and sunDirection (0.45, 0.7, -0.9), from the front left. To use others, set them after.
    * Any other name is an error.
    */
   coredcc::Status usePreset(const litestl::util::string &name);

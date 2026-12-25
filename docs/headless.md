@@ -155,7 +155,7 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 |---|---|
 | `views?` | A list of `iso` (the default), `front`, `back`, `left`, `right`, `top`, `bottom`. Several make one picture with a tile for each. `camera` is the scene's own camera, and works only alone |
 | `size?` | The width and height of each view in pixels: 16 to 2048, 768 by default. Several views together may be 4096 wide |
-| `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights. See [Light and materials](#light-and-materials) |
+| `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights, or a plain light if it has none. See [Light and materials](#light-and-materials) |
 | `samples?` | For `studio`: how many frames are averaged into the picture, 1 to 256, 1 by default. 64 keeps light from the sky out of closed rooms, and gives soft shadows to lights with a size |
 | `cut?` | Cuts the scene by a plane: `{"side": "front", "at": 1.5}`, or `{"point": [x, y, z], "normal": [x, y, z]}` |
 | `hide?` | Objects to leave out |
@@ -332,7 +332,8 @@ What `changes` says:
 - The scene that was active at the earlier render has to be active.
 
 ## Light and materials
-`studio` pictures use the scene's lights, each in its real unit, and a camera's exposure. `inspect` ignores both.
+`studio` pictures use the scene's lights, each in its real unit, and a camera's exposure. `inspect` ignores both. In a scene without lights,
+`studio` has a plain light of its own: a sun from the front left and an even grey sky.
 
 **Example: daylight.** A sun, a blue sky, and a camera whose exposure fits them.
 ```ts

@@ -530,10 +530,16 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
 | Preset | Sets | For |
 |---|---|---|
 | "inspect" | `ao.on`, `outline.on`, `cavity.on`, `faces`, `ids`; `toneMap` "plain"; `lightsFrom` "inspection" | Looking at a part's shape: every face and edge readable, flat even light, true colors |
-| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3; `scatter.on`; `environmentShadows` | A picture to show people, under the scene's or the settings' lights |
+| "studio" | `ao.on`; `sharpen.on` with `strength` 0.3; `scatter.on`; `environmentShadows`; `environmentColor` 0.3; `sunDirection` (0.45, 0.7, −0.9) | A picture to show people, under the scene's lights, or the preset's if it has none |
 
 - **"studio" and `accumulate`:** the preset leaves `accumulate` alone. In a single frame its `environmentShadows` does
   nothing, and no warning says so. With `accumulate` above 1 the picture has shadows from the environment.
+- **"studio" without lights in the scene:** the settings' lights are used, and the preset changes two of them.
+  - Their usual environment (0.05) leaves every face in the shade almost black, and too dark for ambient occlusion.
+  - Their usual sun stands high, so the front and the side of a building look alike. The preset's comes from the front
+    left and lower. From `iso` the roof, the front and the side each get a tone of their own.
+  - For another light, set `sunDirection` or `environmentColor` after the preset. A scene with a visible light of its own
+    isn't changed.
 - Another name is an error: `There is no preset "bright": use "inspect" or "studio".`
 - A preset can't guess a path: give `idColorsPath` or `faceColorsPath` for those pictures.
 - **The inspection lights** (`lightsFrom` "inspection") are an even white environment of 0.7 and a light of 0.6

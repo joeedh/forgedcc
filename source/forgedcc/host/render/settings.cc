@@ -136,6 +136,9 @@ Status RenderSettings::usePreset(const string &name)
     sharpen.strength = 0.3;
     environmentShadowsFromPreset = environmentShadowsFromPreset || !environmentShadows;
     environmentShadows = true;
+    /* For a scene without lights: the roof, front and side of a building each get a tone of their own from `iso`. */
+    sunDirection = litestl::math::double3(0.45, 0.7, -0.9);
+    environmentColor = litestl::math::double3(0.3, 0.3, 0.3);
     return Status();
   }
   return Status::error(StatusCode::InvalidArgument,

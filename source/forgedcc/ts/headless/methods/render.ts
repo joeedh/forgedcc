@@ -42,7 +42,7 @@ const params: Record<string, ParamSchema> = {
   preset: {
     type: 'string',
     enum: ['inspect', 'studio'],
-    description: "inspect, the default, shows shapes, in even light with lines at the edges. studio uses the scene's lights.",
+    description: "inspect, the default, shows shapes, in even light with lines at the edges. studio uses the scene's lights, or a plain light if it has none.",
   },
   samples: {
     type: 'integer',
