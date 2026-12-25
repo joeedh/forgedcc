@@ -192,8 +192,8 @@ Each ends with something that can be judged.
 
 - **Stage 0: measure.** A program run by hand, on real render worlds: a furnished house made by script and 1,000 boxes. It
   times the new default, with the aimed rays, the test for walls and the blur, on 1 thread and on 8.
-  - **Go on if** a furnished room at 512² takes at most 1 s with 8 threads. Draft 1's default would have failed this. If the new
-    one does too, bring the numbers to the owner.
+  - **Go on if** a furnished room at 512² takes at most 2 s with 8 threads, without building the tree (the owner's answer to
+    question 2; it was 1 s before). If it takes longer, bring the numbers to the owner.
 - **Stage 1: the CPU part,** `source/forgedcc/render/gather/`, with no GPU. Tests:
   - a closed box whose surfaces all glow with L and reflect a share a: every point gets πL / (1 − a), within a stated error;
   - an open plane under an even sky gets the sky's light, up to rounding;
@@ -213,17 +213,14 @@ Each ends with something that can be judged.
   rooms.
 
 ## 6. Questions for the owner
-The owner agreed to 1 and 5 on 2026-12-24. Questions 2, 3 and 4 are open; stage 1 needs none of them, unless stage 0 misses its
-limit.
+Answered by the owner on 2026-12-24, all but 3, which waits for stage 2's times.
 
-1. **Gathered light in place of bounce lights?** Recommended, for section 2's reasons.
-2. **How long may it take?** The plan asks for 1 s for a furnished room at 512², which is this session's own number. Would
-   2 s still be useful?
+1. **Gathered light in place of bounce lights?** Yes.
+2. **How long may it take?** 2 s for a furnished room at 512² is still useful, for beauty renders. The plan had asked for 1 s.
 3. **Should `studio` turn it on?** Recommended, once stage 2's times are known. It would make rooms right with one sample, but
    it changes every `studio` picture and adds the time of section 4.
-4. **Should the sky light a room that a cut opens?** Recommended: yes. Shadows already see the scene as it was cut, and the
-   rooms are then easy to look into. The other way keeps the light of the whole house.
-5. **Is it all right that this work stays on the CPU, also with a hardware adapter?** WebGPU has no ray tracing. A compute
+4. **Should the sky light a room that a cut opens?** Yes. Shadows already see the scene as it was cut.
+5. **Is it all right that this work stays on the CPU, also with a hardware adapter?** Yes. WebGPU has no ray tracing. A compute
    shader with its own tree could come later behind the same texture.
 
 ## 7. For forge-planner
