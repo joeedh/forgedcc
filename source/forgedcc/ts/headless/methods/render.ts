@@ -18,6 +18,8 @@ export const renderToFile = 'render_to_file'
 /** The largest side of one view, in pixels, and of several together. */
 const sizeLimit = 2048
 const sheetLimit = 4096
+/** The most samples of one picture. The software adapter takes 20 seconds for so many at 768 pixels. */
+const sampleLimit = 256
 /** How many changed faces a comparison lists. */
 const faceLimit = 100
 
@@ -41,6 +43,12 @@ const params: Record<string, ParamSchema> = {
     type: 'string',
     enum: ['inspect', 'studio'],
     description: "inspect, the default, shows shapes, in even light with lines at the edges. studio uses the scene's lights.",
+  },
+  samples: {
+    type: 'integer',
+    minimum: 1,
+    maximum: sampleLimit,
+    description: 'For studio: 64 keeps light from the sky out of closed rooms, and gives soft shadows to lights with a size. 1 by default.',
   },
   cut: {
     type: 'object',
@@ -84,6 +92,7 @@ function specOf(name: string, {ctx}: OpenDocument, p: Params): PictureSpec {
   return {
     size: (p.size as number | undefined) ?? 768,
     preset: (p.preset as string | undefined) ?? 'inspect',
+    samples: (p.samples as number | undefined) ?? 1,
     cut: cutOf(name, p.cut as Record<string, unknown> | undefined),
     hide: objectsGiven(ctx, 'hide', (p.hide as unknown[] | undefined) ?? []),
     isolate: isolate && objectsGiven(ctx, 'isolate', isolate),

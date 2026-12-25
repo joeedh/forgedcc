@@ -8,6 +8,8 @@ import type {RenderResult} from './native.ts'
 export interface PictureSpec {
   size: number
   preset: string
+  /** How many the renderer averages into the picture; 1 is a single frame. */
+  samples: number
   cut?: Cut
   hide: ReadonlySet<string>
   /** Undefined: every object. */

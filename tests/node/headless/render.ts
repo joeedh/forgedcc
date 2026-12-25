@@ -78,6 +78,29 @@ describe('render', () => {
     await c.refuses('render', {views: ['camera', 'top']}, /can't be combined with others/)
   })
 
+  test('light from the sky stays out of a room only with samples', async () => {
+    await c.open('document.new', {discard: true})
+    /* A room of 4 × 4 × 3 m, with no front wall. */
+    await box('Floor', [4, 4, 0.2], [0, 0, -0.2])
+    await box('Ceiling', [4, 4, 0.2], [0, 0, 3])
+    await box('Left', [0.2, 4, 3], [-0.2, 0, 0])
+    await box('Right', [0.2, 4, 3], [4, 0, 0])
+    await box('Back', [4, 0.2, 3], [0, 4, 0])
+    await c.run('render.light.newObject', {name: 'Sky', kind: 'environment'})
+    const back = async (more: Any) => {
+      const r = await render({views: ['front'], preset: 'studio', size: 64, ...more})
+      return {id: r.id, light: colorAt(r.png, 32, 32)[1]}
+    }
+    const one = await back({})
+    const many = await back({samples: 32})
+    assert.ok(many.light < one.light * 0.8, `the back wall: ${one.light} with one, ${many.light} with 32`)
+    const same = await again(many)
+    assert.deepEqual([same.changes.same, same.changes.shadedPixels], [true, 0], 'the same samples again')
+    const sheet = await render({views: ['front', 'top'], preset: 'studio', size: 64, samples: 32})
+    assert.ok(Math.abs(colorAt(sheet.png, 32, 32)[1] - many.light) <= 2, 'in a picture of two views too')
+    await c.refuses('render', {samples: 257}, /'samples' must be at most 256/)
+  })
+
   test('a cut gives the exact areas of what it cuts, and of what overlaps', async () => {
     const {a, b} = await overlapping()
     const front = await render({views: ['front'], size: 128, cut: {side: 'front', at: 1.5}})
