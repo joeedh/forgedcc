@@ -411,7 +411,7 @@ environment, at any distance.
 `forgedcc::renderSheet(host, settings, views)` draws several named views into one picture: `views` is a list such as
 `"front, top, right, iso"`. From TypeScript it is `fd.renderSheet(host, s, views)`.
 - Each view is a tile of `width` × `height`. Up to 3 views make one row; more make a grid of ⌈√n⌉ columns, filled by
-  rows.
+  rows. A place that is left over has the color of the background, and no ids or depth.
 - The result's pixels and files cover the whole sheet. `idAt`, `depthAt`, `positionAt` and the others take sheet
   pixels; `positionAt` uses the camera of the tile the pixel is in, and `tileAt(x, y)` names that view.
 - A sheet has several cameras, so the result's camera fields stay at their defaults, and `useCameraOf` refuses it:

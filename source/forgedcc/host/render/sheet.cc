@@ -65,6 +65,24 @@ void place(const gpu::Readback &tile, int col, int row, int cols, int rows, gpu:
   }
 }
 
+/* Fills the places that @p count tiles leave in the last row with the last tile's first pixel. That is background: a
+ * named view is framed with a margin. Where nothing is drawn, black would look like a view that failed. */
+void fillRest(int count, int cols, int rows, gpu::Readback *sheet)
+{
+  if (sheet->data.size() == 0 || count == cols * rows) {
+    return;
+  }
+  const size_t texel = sheet->bytesPerTexel, rowBytes = size_t(sheet->width) * texel;
+  const size_t tileBytes = rowBytes / size_t(cols), tileRows = sheet->height / uint32_t(rows);
+  const int last = count - 1;
+  const uint8_t *from = &sheet->data[int(size_t(last / cols) * tileRows * rowBytes + size_t(last % cols) * tileBytes)];
+  for (size_t y = size_t(rows - 1) * tileRows; y < sheet->height; y++) {
+    for (size_t x = size_t(count % cols) * tileBytes; x < rowBytes; x += texel) {
+      memcpy(&sheet->data[int(y * rowBytes + x)], from, texel);
+    }
+  }
+}
+
 /* A result's cut pixels as a readback, for place(). */
 gpu::Readback cutOf(RenderResult &&r)
 {
@@ -206,6 +224,8 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
     }
     sheet.tiles.append(t);
   }
+  fillRest(n, cols, rows, &all.display);
+  fillRest(n, cols, rows, &all.hdr);
   /* A sheet has several cameras: the result's own stay at their defaults. */
   RenderResult blank;
   sheet.cameraEye = blank.cameraEye;
