@@ -50,9 +50,14 @@
 
 #include "litestl/util/map.h"
 
+#include <memory>
 #include <span>
 
 namespace forgedcc::render {
+
+namespace gather {
+class LightGatherer;
+}
 
 /** The passes a list is drawn in, each with a render bundle of its own. */
 enum class PassKind : int32_t { Prepass, Main, MainMsaa, BackFaces, PrepassFaces, MainSeparate, Scatter, ScatterMsaa };
@@ -185,7 +190,7 @@ public:
     Bundle bundles[kCastKinds];
   };
 
-  explicit RenderCache(gpu::Device &device) : device_(device), pages_(device) {}
+  explicit RenderCache(gpu::Device &device);
   /** Destroys every buffer and releases every bundle. */
   ~RenderCache();
   RenderCache(const RenderCache &) = delete;
@@ -254,6 +259,14 @@ public:
     return bytesUploaded_;
   }
 
+  /** What gathers this document's bounced light: it keeps trees of its triangles. Made when first asked for. */
+  gather::LightGatherer &gatherer();
+  /** A number that no other cache of this process has or had, so it stands for the document. Not 0. */
+  uint64_t serial() const
+  {
+    return serial_;
+  }
+
 private:
   /* What a slot is for: an object's part, 0 also for an object in one material. */
   struct SlotKey {
@@ -302,6 +315,8 @@ private:
   void syncCasts(const RenderWorld &world);
 
   gpu::Device &device_;
+  uint64_t serial_ = 0;
+  std::unique_ptr<gather::LightGatherer> gatherer_;
   MeshPages pages_;
   litestl::util::Vector<MeshRanges> meshes_;
   litestl::util::Map<uint64_t, int> meshIndex_;

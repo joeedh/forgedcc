@@ -11,6 +11,7 @@ module mesh_interface;
 
 __exported import frame;
 __exported import lighting;
+import gathered;
 import soft;
 
 [[vk::binding(0, 0)]] public ConstantBuffer<ViewData> view;
@@ -28,6 +29,9 @@ import soft;
 [[vk::binding(9, 0)]] public Texture2D<float4> areaTable;
 // The map along the sample's direction into the environment (stage 7).
 [[vk::binding(10, 0)]] public DepthTexture2D environmentShadow;
+// Bounced light at every fourth pixel, and the points it is for (render/bounced_light.h, gathered.slang).
+[[vk::binding(11, 0)]] public Texture2D<float4> gatheredLight;
+[[vk::binding(12, 0)]] public Texture2D<float4> gatheredPoints;
 // A float4 each; an object's material starts at its ObjectData.id.y. The fixed material doesn't read it.
 [[vk::binding(0, 1)]] public StructuredBuffer<float4> materialValues;
 [[vk::binding(0, 2)]] public StructuredBuffer<ObjectData> objects;
@@ -130,16 +134,20 @@ public Shading shadingOf(int version, bool separate, bool scatter)
 // 1 in an accumulated frame with shadows from the environment (stage 7), whatever the version. Set the same way.
 // Its id is the last that WebGPU allows, so that a material's program can have constants of its own from 1 up.
 [vk::constant_id(65535)] public const int kEnvironmentShadows = 0;
+// 1 in a frame with bounced light, whatever the version; kEnvironmentShadows is then 0.
+[vk::constant_id(65534)] public const int kGatheredLight = 0;
 
 // What reaches a point, worked out once a fragment for every surface there: the sun's visibility, AO, whether the
-// sample's direction into the environment is open (1 without kEnvironmentShadows), and each point light's visibility
-// (1 for a light that casts no shadow, and in the plain version).
+// sample's direction into the environment is open (1 without kEnvironmentShadows), each point light's visibility
+// (1 for a light that casts no shadow, and in the plain version), and with kGatheredLight the irradiance of bounced
+// light with, last, the share of the environment's light that arrives.
 public struct Reaching
 {
     public float sun;
     public float ao;
     public float environment;
     public float lights[kMaxPointLights];
+    public float4 gathered;
 };
 
 // What leaves a point towards the eye: all of it in `color`, but with Shading.separate, where the other parts hold
@@ -264,6 +272,13 @@ public Reaching reachingAt(FragmentIn i, Shading shading)
         r.environment = environmentVisibility(view, environmentShadow, shadowSampler, i.position);
     for (uint k = 0; k < kMaxPointLights; k++)
         r.lights[k] = 1.0;
+    r.gathered = float4(0.0);
+    if (kGatheredLight != 0)
+    {
+        // The triangle's own normal, which a coarse mesh's smooth one turns away from.
+        float3 plane = cross(ddx(i.position), ddy(i.position));
+        r.gathered = gatheredAt(view, gatheredLight, gatheredPoints, i.clip.xy, i.position, normalize(i.normal), plane);
+    }
     if (version >= kFull && view.ao.z != 0.0)
         r.ao = aoAt(i.clip.xy, dot(i.position, view.forward.xyz));
     if (version >= kFull)
@@ -305,7 +320,7 @@ public Lit litBy(Surface s, Reaching r, Shading shading)
     }
     Lit l = noLight();
     l.color = shadeLit(view, brdfLut, linearClamp, specularCube, areaTable, s, r.sun, r.ao, r.lights, version >= kFull,
-                       version >= kSized, shading.separate, kEnvironmentShadows != 0);
+                       version >= kSized, shading.separate, kEnvironmentShadows != 0, kGatheredLight != 0, r.gathered);
     if (kEnvironmentShadows != 0)
         l.color -= blockedEnvironment(view, s, r.environment);
     if (shading.separate)

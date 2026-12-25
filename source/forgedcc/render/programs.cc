@@ -199,11 +199,11 @@ void Renderer::requestPrograms(const RenderWorld &world, uint32_t samples, Progr
     /* Only the version, samples and targets this frame draws with; the others when a frame needs them. A version not
      * drawn before counts as one made, and so do the four targets of soft shadows and
      * the shadows from the environment. */
-    const ProgramKey key = keyFor({p->id, version, samples, mainTargets_, environmentShadows_});
+    const ProgramKey key = keyFor(frameKey(p->id, version, samples, mainTargets_));
     bool seen = false;
     for (const KeyedPipeline &k : keyed_) {
       seen = seen || (k.key.program == key.program && k.key.version == key.version && k.key.targets == key.targets &&
-                      k.key.environment == key.environment);
+                      k.key.environment == key.environment && k.key.gathered == key.gathered);
     }
     if (!seen && !counted) {
       out->counts.programsCompiled++;
@@ -242,7 +242,7 @@ ProgramStats Renderer::programStats() const
 int Renderer::mainPipelineFor(uint32_t program, PassKind kind)
 {
   const uint32_t samples = kind == PassKind::MainMsaa ? 4 : 1, targets = kind == PassKind::MainSeparate ? 4 : 1;
-  const int own = program == 0 ? -1 : findPipeline({program, version_, samples, targets, environmentShadows_});
+  const int own = program == 0 ? -1 : findPipeline(frameKey(program, version_, samples, targets));
   /* A program that leaves its scattered light out needs the pass scatter_light's pipeline too, or it loses it. */
   bool scatterReady = true;
   if (own >= 0 && scatter_) {
@@ -256,7 +256,7 @@ int Renderer::mainPipelineFor(uint32_t program, PassKind kind)
   if (own >= 0 && scatterReady && pipelines_.state(own) == gpu::PipelineState::Ready) {
     return own;
   }
-  return findPipeline({0, version_, samples, targets, environmentShadows_});
+  return findPipeline(frameKey(0, version_, samples, targets));
 }
 
 void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs *out)
@@ -275,7 +275,7 @@ void Renderer::checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs 
     for (const Program &have : programs_) {
       p = have.id == l.program ? &have : p;
     }
-    const int pipeline = p == nullptr ? -1 : findPipeline({p->id, version_, samples, mainTargets_, environmentShadows_});
+    const int pipeline = p == nullptr ? -1 : findPipeline(frameKey(p->id, version_, samples, mainTargets_));
     string problem;
     if (p == nullptr || p->module == nullptr) {
       problem = string("A material's program failed, so its objects are drawn with the fixed material: ") +

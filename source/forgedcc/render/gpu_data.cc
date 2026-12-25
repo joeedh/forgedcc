@@ -131,6 +131,12 @@ void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint3
   }
 }
 
+void storeBouncedLight(GpuView *g, uint32_t width, uint32_t height)
+{
+  g->irradiance[0][3] = float(width);
+  g->irradiance[1][3] = float(height);
+}
+
 void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float intensity, const ShadowView &shadow)
 {
   const double3 d = place.toward, e = place.light * double(intensity);

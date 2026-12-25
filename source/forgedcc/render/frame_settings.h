@@ -6,7 +6,9 @@
  */
 
 #include "forgedcc/gpu/readback.h"
+#include "forgedcc/render/lights/cube_shadow.h"
 #include "forgedcc/render/lights/samples.h"
+#include "forgedcc/render/shadow.h"
 #include "forgedcc/render/view.h"
 #include "forgedcc/render/world.h"
 
@@ -92,6 +94,14 @@ struct ScatterSettings {
   bool colorAfter = true;
 };
 
+/** Bounced light (docs/renderer/bounced-light.md): the light that arrives from the environment, from glowing surfaces and
+ * from every surface that light reflects off, gathered on the CPU, in place of the environment's diffuse light. */
+struct BouncedLightSettings {
+  bool on = false;
+  /** From each point over its hemisphere: from 4 to 256. More are exacter and take longer. */
+  int rays = 32;
+};
+
 struct FrameSettings {
   uint32_t width = 512;
   uint32_t height = 512;
@@ -130,8 +140,11 @@ struct FrameSettings {
    * and the main pass are as without it.
    */
   bool backFaces = false;
-  /** AO darkens the environment's light (never the sun's, a point light's or emission). */
+  /** AO darkens the environment's light (never the sun's, a point light's or emission). With bouncedLight only its
+   * highlights. */
   AoSettings ao;
+  /** It has the environment's shadows in it, so environmentShadows then draws no maps. */
+  BouncedLightSettings bouncedLight;
   /**
    * Shadows from the environment (stage 7), with accumulate above 1: the objects' shadow maps along the samples'
    * directions darken its diffuse light in AO's place, and AO still darkens its highlights. A single frame ignores it.
@@ -168,6 +181,8 @@ struct ProgramKey {
   bool environment = false;
   bool scatter = false;
   bool tint = false;
+  /** Reads bounced light. */
+  bool gathered = false;
   bool operator==(const ProgramKey &) const = default;
 };
 
@@ -230,6 +245,9 @@ struct FrameCounts {
   double compileMilliseconds = 0.0;
   /** Objects the pass scatter_light drew: 0 with scattering on means that no material drawn scatters. */
   uint32_t scatterObjects = 0;
+  /** Gathering bounced light: its time and rays, 0 in a frame that had it already, and with it off. */
+  double gatherMilliseconds = 0.0;
+  uint64_t gatherRays = 0;
 };
 
 /** The renderer's material programs, for tests. */

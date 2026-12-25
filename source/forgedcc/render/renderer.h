@@ -59,6 +59,7 @@
 #include "forgedcc/gpu/pipelines.h"
 #include "forgedcc/gpu/readback.h"
 #include "forgedcc/gpu/shader_compiler.h"
+#include "forgedcc/render/bounced_light.h"
 #include "forgedcc/render/cache.h"
 #include "forgedcc/render/ibl.h"
 #include "forgedcc/render/image_textures.h"
@@ -259,6 +260,8 @@ private:
   int findPipeline(const ProgramKey &key) const;
   /** @p key with the plain version when its program's code doesn't read the version. */
   ProgramKey keyFor(const ProgramKey &key) const;
+  /* This frame's key for a program: with shadows from the environment, or bounced light, as the frame has them. */
+  ProgramKey frameKey(uint32_t program, ProgramVersion version, uint32_t samples, uint32_t targets) const;
   /** Counts and reports the lists whose programs draw with the fixed material instead. */
   void checkPrograms(RenderCache &cache, uint32_t samples, FrameOutputs *out);
 
@@ -390,6 +393,9 @@ private:
   uint32_t environmentMapSize_ = 0, environmentPointsOf_ = 0, environmentCasts_ = 1;
   EnvironmentPoints environmentPoints_;
   litestl::util::Vector<Mat4d> environmentViews_;
+  /* Bounced light's textures, and whether this frame reads them. */
+  BouncedLight bounced_;
+  bool gathered_ = false;
   /* AO's texture, which grows and doesn't shrink, and a 1×1 stand-in bound until it is made; the size in use. */
   WGPUTexture aoTexture_ = nullptr, noAo_ = nullptr;
   WGPUTextureView aoView_ = nullptr, noAoView_ = nullptr;

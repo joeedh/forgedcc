@@ -45,7 +45,9 @@ struct GpuView {
   float shadow[4];
   float sunToward[4];
   float sunRadiance[4];
+  /** The intensity, the prefiltered cube's last level, and with bounced light the sample's shift of the picture. */
   float environment[4];
+  /** The harmonics; with bounced light the last numbers of the first two are the picture's width and height. */
   float irradiance[9][4];
   uint32_t counts[4];
   GpuLight points[kMaxPointLights];
@@ -112,6 +114,8 @@ GpuView makeGpuView(const ViewMatrices &v, const RenderLights &lights, const Sha
  * and the irradiance @p sh times the intensity.
  */
 void storeEnvironment(GpuView *g, const IrradianceSh &sh, float intensity, uint32_t specularLevels);
+/** Bounced light's part of @p g, after storeEnvironment: the picture's size. */
+void storeBouncedLight(GpuView *g, uint32_t width, uint32_t height);
 /** The shading's part of @p g: the camera's @p origin, the exposure, and the luminance weights over their sum. */
 void storeShading(GpuView *g, const RenderShading &s, const double3 &origin);
 
