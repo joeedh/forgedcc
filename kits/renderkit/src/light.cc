@@ -168,7 +168,7 @@ detail::Fields lightFields()
                 .range(0.001, kPi)
                 .defaultValue(PropValue::ofFloat(0.8))
                 .uiName("Spot Angle")
-                .description("A spot's whole cone, from edge to edge."),
+                .description("A spot's whole cone, from edge to edge, in radians."),
             FieldType::Float, offsetof(Light, spotAngle)});
   f.append({PropertyDef::floatProp("spotBlend")
                 .range(0.0, 1.0)
@@ -181,7 +181,7 @@ detail::Fields lightFields()
                 .range(0.0, 0.17)
                 .defaultValue(PropValue::ofFloat(0.0))
                 .uiName("Angle")
-                .description("A sun's whole width in the sky: the real one's is about 0.0093 (half a degree). Above 0 its "
+                .description("A sun's whole width in the sky: the real one's is about 0.0093 radians (half a degree). Above 0 its "
                              "shadows are soft when a render accumulates samples, and sharp in a single frame."),
             FieldType::Float, offsetof(Light, angle)});
   return f;

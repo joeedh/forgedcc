@@ -53,7 +53,8 @@ detail::Fields cameraFields()
                 .range(1.0 * kDegree, 179.0 * kDegree)
                 .defaultValue(PropValue::ofFloat(0.8))
                 .uiName("Field of View")
-                .description("How much of the scene the picture shows, top to bottom, for a perspective camera."),
+                .description("How much of the scene the picture shows, top to bottom, for a perspective camera. In radians: "
+                             "0.8 is about 46 degrees."),
             FieldType::Float, offsetof(Camera, fieldOfView)});
   f.append({PropertyDef::floatProp("orthographicHeight")
                 .subtype(PropSubtype::Distance)
