@@ -32,7 +32,8 @@ The [headless mode](headless.md) runs such scripts for another program, and give
 - **`makeComplex(ctx, mesh, opts)`** makes one from flat arrays (`MeshArrays`):
   - `positions`, 3 numbers a vertex, relative to `origin`;
   - `loops`, the vertex indices of every loop back to back, and `loopSizes`, the corners of each;
-  - `faceLoops`, the loops of each face when a face has holes (outer loop first);
+  - `faceLoops`, how many loops each face has, for when a face has holes. The outer loop comes first: `[2, 1]` is a face with one hole and a
+    face without any;
   - `vertIds` and `faceIds`, explicit ids in place of ids from the seed.
 - **`box(ctx, size, opts)`** and **`prism(ctx, {sides, radius, height}, opts)`** make the two shapes UberTopo has.
   A box's faces come bottom, top, y = 0, y = max, x = 0, x = max.

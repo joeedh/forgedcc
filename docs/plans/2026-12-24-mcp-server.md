@@ -335,3 +335,26 @@ a slow first start does.
   - The empty place in a picture of five views is black and looked like a view that failed. `renderSheet` now fills it with the background's color.
 - **What the trial doesn't show:** three runs, one a task, with one model, and with no other tools beside forgedcc's. In a usual session Claude Code may load
   the tools only when it searches for them. The fixed guide hasn't been tried with a model.
+
+**A harder trial** (2026-12-24)
+- **How:** as before, with the corrected guide. The owner allowed three runs. One of them was a session of five requests.
+
+  | Task | Turns | Time | Cost | Failed calls of forgedcc |
+  |---|---|---|---|---|
+  | Five changes to the house of the first trial, one after the other: a door, higher walls, an inner wall, colors with a picture in daylight, the inner wall out again | 61 | 126 s | $0.55 | 0 |
+  | A house with two floors, stairs, a roof, colors and light, and two pictures | 36 | 180 s | $0.58 | 0 |
+  | An office of 685 objects with seven planted faults | 30 | 119 s | $0.51 | 0 |
+
+- **All three were right,** checked from the saved files. The repaired office has the same names and bounds as one built without the faults. All meshes are
+  closed and valid. In 42 cuts through each of the two houses nothing overlaps.
+- **The corrected guide helped:** in the first trial there were four failed calls, one of them on purpose, and now none. The models deleted a mesh with its object and knew that
+  `validate` accepts an open mesh.
+- **What cost the most tries was light.** The guide said nothing about it, so both models that made a picture searched for the exposure and the sky's
+  color. Now there is a topic `light` with an example.
+- **Light from the sky went through walls.** `studio` turns shadows from the environment on, but they need more than one sample, and `render` had
+  no way to ask for that. Now it has `samples`. The default stays 1: light doesn't bounce, so with 64 samples a room by day is almost black, and the
+  software adapter takes 5 seconds for them at 768 pixels.
+- **Small things,** now in the guide or the descriptions: angles are in radians; bounds of a complex don't have its object's location; what `faceLoops`
+  holds; a comparison covers only what its picture shows; 200 objects don't fit into one answer; nothing is transparent.
+- **Still open:** each model wrote its own test for overlaps, which is in the request to the UberTopo session. Nothing adds a face.
+- **What it doesn't show:** still one model and one run a task, with no other tools beside forgedcc's. The topic `light` hasn't been tried with a model.

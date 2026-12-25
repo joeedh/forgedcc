@@ -51,8 +51,8 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 ## How a model learns to use it
 A model that has never seen forgedcc guesses, for example that a box takes two corners. Two tools answer such questions, and the server's
 instructions and the description of `script_run` point to them.
-- **`guide`** gives the topics with a line each, or one `topic` as Markdown: `scripts`, `geometry`, `values`, `documents`, `pictures`, `errors`
-  and `limits`. The texts are sections of the [headless mode's guide](headless.md) and of [Geometry from scripts](scripting-geometry.md),
+- **`guide`** gives the topics with a line each, or one `topic` as Markdown: `scripts`, `geometry`, `values`, `documents`, `pictures`, `light`,
+  `errors` and `limits`. The texts are sections of the [headless mode's guide](headless.md) and of [Geometry from scripts](scripting-geometry.md),
   with the tools' names in place of the methods'.
 - **`script_api`** finds functions of `cdcc` and `forgedcc` by `match`: a name such as `box`, several names, or words for what a function does, such
   as `cut hole`. It answers with the signature, the comment and the types of the parameters, for the best matches in full and for others in a

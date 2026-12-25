@@ -25,7 +25,7 @@ export function referenceTools(index: string): Reference[] {
     {
       name: 'guide',
       description:
-        'Explains how to work with forgedcc: scripts, geometry, paths and values, pictures, errors. Without a topic it lists the topics. Read "scripts" and "geometry" before your first script. Needs no document.',
+        'Explains how to work with forgedcc: scripts, geometry, paths and values, pictures, light, errors. Without a topic it lists the topics. Read "scripts" and "geometry" before your first script. Needs no document.',
       params: {
         type: 'object',
         properties: {topic: {type: 'string', enum: topicNames, description: 'The topic to read. Leave it out for a list with a line about each.'}},

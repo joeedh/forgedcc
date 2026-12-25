@@ -123,6 +123,7 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
   - Each list has a `count`, and at most as many `items` as `limit` says. For the next ones, ask for that list alone:
     `{"list": "objects", "from": 200}`.
   - `limit` is 200 if you don't give it. <!-- not in the guide tool -->
+  - The bounds of a complex don't have the location of its object in them. For where something is in the scene, take the bounds of the object.
   - `path` goes by index, so it holds until something is added to or removed from that list. `ref` always holds.
 
 ### Commands
@@ -154,7 +155,8 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 |---|---|
 | `views?` | A list of `iso` (the default), `front`, `back`, `left`, `right`, `top`, `bottom`. Several make one picture with a tile for each. `camera` is the scene's own camera, and works only alone |
 | `size?` | The width and height of each view in pixels: 16 to 2048, 768 by default. Several views together may be 4096 wide |
-| `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights |
+| `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights. See [Light and materials](#light-and-materials) |
+| `samples?` | For `studio`: how many frames are averaged into the picture, 1 to 256, 1 by default. 64 keeps light from the sky out of closed rooms, and gives soft shadows to lights with a size |
 | `cut?` | Cuts the scene by a plane: `{"side": "front", "at": 1.5}`, or `{"point": [x, y, z], "normal": [x, y, z]}` |
 | `hide?` | Objects to leave out |
 | `isolate?` | The only objects to draw |
@@ -232,6 +234,7 @@ Use a script to make a mesh from numbers, to read a whole mesh, or to do many ed
   - Where an input takes an object, a mesh or another block, give what `cdcc.get` returns for its path:
     `cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes[0]')})`. `{path: …}` doesn't work in a script.
 - **`cdcc.get(ctx, path)` and `cdcc.set(ctx, path, value)`** read and write one value, by the paths that `path.describe` explains.
+- **Read the parts of a transform one by one:** `location`, `rotationEuler` and `scale`. `cdcc.get` of the whole `transform` gives only a reference.
 - **A script is one undo step.** If it throws, the document is as it was before.
   - Undo doesn't cover everything a script can do, such as changing the active scene. If such a script fails, the document is loaded
     again, and `undoHistoryLost` in the error says that the undo history is gone.
@@ -298,6 +301,7 @@ Undo doesn't take that back.
 3. Render with `{"compareWith": id}`. It draws the same picture again: the same camera, size, cut, and hidden or isolated objects.
 
 What `changes` says:
+- **It covers only what this picture shows.** A part that is hidden behind another in it isn't listed, also if it was added or deleted.
 - `same`: no shape changed in the picture. `changedPixels` counts the pixels where one did.
 - `shadedPixels`: pixels where only the color changed. **After a change of a material `same` is true** and this is above 0.
 - `documentChanged`: something in the document changed, seen or not. **If it is true, `same` is true and `shadedPixels` is 0, the edit
@@ -326,6 +330,39 @@ What `changes` says:
   load again.
 - A picture of several views has no id.
 - The scene that was active at the earlier render has to be active.
+
+## Light and materials
+`studio` pictures use the scene's lights, each in its real unit, and a camera's exposure. `inspect` ignores both.
+
+**Example: daylight.** A sun, a blue sky, and a camera whose exposure fits them.
+```ts
+const run = (id, inputs) => cdcc.run(ctx, id, inputs, {lastUsed: false})
+const at = (name) => `scene.objects["${name}"].data`
+const sun = run('render.light.newObject', {name: 'Sun', kind: 'sun', location: [-4, -8, 9]}).object
+run('render.lookAt', {object: sun, target: [2, 1.5, 0]})
+run('render.light.newObject', {name: 'Sky', kind: 'environment'})
+cdcc.set(ctx, at('Sky') + '.color', [0.35, 0.6, 1])
+cdcc.set(ctx, at('Sky') + '.luminance', 12000)
+const camera = run('render.camera.newObject', {name: 'Camera', location: [-4, -7, 3]}).object
+run('render.lookAt', {object: camera, target: [2, 1.5, 1.2]})
+cdcc.set(ctx, at('Camera') + '.exposure', 14)
+run('render.scene.setCamera', {camera})
+```
+Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
+
+- **The sky's color is also the background.** Without a color it is grey. There is no ground until you make one, such as a wide, thin box.
+- **Only the view `camera` uses a camera's exposure.** The other views have 15, for which a sun and a sky with their first values look a little
+  dark. One step less makes the picture twice as bright. `render.scene.setCamera` chooses between several cameras.
+- **Soft shadows** need samples and a light with a size: a sun's `angle` (0.0093 for the real one), a point light's or a spot's `radius`, or an area light.
+- **Angles are in radians,** also a camera's `fieldOfView`.
+- **Rooms by day:** light doesn't bounce from walls.
+  - With `samples` at 1 the sky lights a room as if the walls weren't there. That gives an even picture of the inside, at an exposure of about 13.
+  - With 64 only what sees a window is lit, so most of a room is almost black.
+- **Rooms by lamplight** make the best pictures of an inside. Without a sun, a point light below the ceiling with its first 1 000 candela and an
+  exposure of about 6 suit a large room. An environment light of only 20 nits stands for the light that would bounce, and `samples` stays at 1.
+- **What `samples` costs:** on a graphics card almost nothing. The software adapter takes about 5 seconds for 64 samples at 768 pixels, and 30 at 2048.
+- **Materials:** `render.material.new` makes one, and `render.material.assign` gives it to an object or to a mesh. Colors are linear, so 0.2 is a
+  medium grey and brick red is about `[0.4, 0.06, 0.04]`. Nothing is transparent: for a window, leave the opening empty.
 
 ## Limits
 - **There is no sandbox.** A script can do anything that the user who started forgedcc can do, with files and the network too. Run only

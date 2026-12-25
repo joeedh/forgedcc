@@ -44,7 +44,7 @@ export const tools: readonly Tool[] = [...methodTable(style).values()].map((meth
 
 /** How to get a shorter result of a tool, for one that had to be cut. */
 const shorter: Record<string, string> = {
-  [name('document.summary')]: 'Ask for one list, with a small limit, and use from for the next items.',
+  [name('document.summary')]: 'Ask for one list, with a limit of about 50, and use from for the next items.',
   [name('catalog')]: 'Use match, or command for one command.',
   [name('script.run')]: 'Return or print less, such as counts, or only the items that matter.',
   [name('render')]: `For all of it, read the objects with ${name('script.run')}.`,
