@@ -78,7 +78,8 @@ Two programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around a 
     from the renderer before its pipeline (2026-12-17, this machine). `sha256sum -c` in a dump folder checks against it.
     On hardware `scene_display.png` has differed from it by 2 pixels since stage 6a.
   - `sha256_before_scattering.txt` there: the hashes of all 104 files on 2026-12-21 (`9dafba8`), before subsurface
-    scattering.
+    scattering. Since 2026-12-24 `materials_studio_display.png` differs from them: the preset "studio" has a light
+    of its own for scenes without lights.
 - **`forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--cut]`** times forgedcc::render on a grid
   of boxes. `--repeat` draws the unchanged frame N more times and prints the best and the median; `--cores` keeps the
   process on the first N cores. The rule: `100 warp 512 --cores 3 --repeat 15`, the old and new programs in turns,
