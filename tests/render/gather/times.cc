@@ -6,7 +6,7 @@
  *   forgedcc_gather_times checks
  *
  * It gathers on the CPU, for render worlds made here in C++ (worlds.h), as section 3 of the plan has it (gather.h).
- * `--scene` takes the scenes whose name has PART in it. For each scene, size, number of threads and setting it prints
+ * `--scene` takes the scene of that name, or else those whose name has PART in it. For each scene, size, number of threads and setting it prints
  * the median of N runs (5 by default) of the whole and of each part, and the least whole. The tree is timed apart, as
  * it is built once for a scene, and isn't in the whole. "Other work" is what the machine's other programs kept busy
  * meanwhile, in cores. The hash is that of the light, so it must be the same for every run and number of threads;
@@ -252,8 +252,12 @@ int main(int argc, char **argv)
       {"lamps: house 500k with six lamps", [] { return furnishedHouse(500000, HouseLight::SunAndSixLamps); }},
       {"glow: house 500k with a glowing panel for the lamp", [] { return furnishedHouse(500000, HouseLight::Panel); }},
   };
+  bool whole = false;
   for (const auto &s : scenes) {
-    if (std::string(s.name).find(o.scene) != std::string::npos) {
+    whole = whole || s.name == o.scene;
+  }
+  for (const auto &s : scenes) {
+    if (whole ? s.name == o.scene : std::string(s.name).find(o.scene) != std::string::npos) {
       if (o.picture.empty()) {
         timeScene(s.name, s.make(), o);
         continue;
