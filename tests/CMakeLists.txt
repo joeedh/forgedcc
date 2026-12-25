@@ -196,6 +196,14 @@ foreach(_case turned prisms complexes csg)
   set_tests_properties(render_cut_random_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()
 
+# Stage 0 of the bounced light plan (docs/plans/2026-12-24-bounced-light.md): how long gathered light takes, and how
+# exact it is. No GPU. Run by hand; not a test.
+add_executable(forgedcc_gather_times render/gather/times.cc render/gather/checks.cc render/gather/gather.cc
+  render/gather/paths.cc render/gather/scene.cc render/gather/worlds.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_gather_times PRIVATE forgedcc_render coredcc_bvh)
+coredcc_target_flags(forgedcc_gather_times)
+forgedcc_test_targets(forgedcc_gather_times)
+
 # The readable outputs (renderer pipeline, stage 2a): id colors and the depth as grey. No GPU.
 add_executable(forgedcc_output_tests render/test_output.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_output_tests PRIVATE forgedcc_render)
