@@ -31,6 +31,15 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `8045356` (pinned 2026-12-24, its master)
+- UberTopo `9ebcf9f` to `8045356` (1 commit, [UberTopo#16](https://github.com/joeedh/UberTopo/pull/16)). coredcc `9f51321`, litestl `818e036` and `UBERTOPO_COREDCC_TAG`
+  `9f51321` unchanged.
+  - **`ubertopo.complex.overlaps`** finds objects that run into each other, asked for in [the MCP server's plan](plans/2026-12-24-mcp-server.md), "For the UberTopo
+    session". [The guide](headless.md) says how to read its answer, and the MCP server's instructions name it.
+- Checked: `forgedcc_headless` (a new test runs the command), `forgedcc_mcp`, `forgedcc_smoke`, `forgedcc_script_geometry`, UberTopo's `test_overlap` and
+  `test_dcc_overlaps`, and the scenes of the trial with a model: the office gives its 4 planted overlaps in 59 ms, and the repaired office and the
+  houses give none. The other tests and MSVC are left to CI.
+
 ## UberTopo `9ebcf9f` (pinned 2026-12-24, its master)
 - UberTopo `6a963fe` to `9ebcf9f` (19 commits, [UberTopo#15](https://github.com/joeedh/UberTopo/pull/15)). coredcc `9f51321`, litestl `818e036` and `UBERTOPO_COREDCC_TAG`
   `9f51321` unchanged.
@@ -545,7 +554,7 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `9f51321` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG` `9f51321` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts |
-| UberTopo | `9ebcf9f` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `validate`, `contentHash` |
+| UberTopo | `8045356` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate`, `contentHash` |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 

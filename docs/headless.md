@@ -318,8 +318,14 @@ What `changes` says:
   they touch, so run it after building or editing.
   - **It accepts a mesh that isn't closed.** To check for that, see the second example in [Scripts](#scripts-1).
   - **It looks at one mesh only,** so it doesn't notice two objects that run into each other.
-- **No command says whether two objects overlap.** `clearance` gives `MEETING` both when they only touch and when they run into each other. Compare their
-  `bounds` in `document.summary`, and cut through the places where they meet: `overlaps` tells the two apart in that plane.
+- `ubertopo.complex.overlaps` finds objects that run into each other: in the whole scene, or `objects` against the scene. Run it after placing or moving
+  parts.
+  - **Parts that only touch don't overlap,** such as a chair that stands on a floor. `clearance` gives `MEETING` for both.
+  - Each pair in `overlaps` has a `point` in both objects and `ballDiameter`, the widest ball that fits in both: how thick the shared part is, not how
+    far to move one.
+  - **Read `notes`,** also when nothing overlaps: they name open meshes, which aren't compared, and closed rooms taken as empty. Pairs in `undecided`
+    have no answer.
+  - For round parts in round holes raise `tolerance`: their flat facets overlap a little.
 - `ubertopo.complex.contentHash` gives a text that changes when anything stored in the complex does. It isn't a test for equal shapes.
 - `ubertopo.complex.thickness`, `thicknessAt` and `clearance` measure walls and gaps. An output that has no value is null: a
   solid block has no wall, so its `min` is null and `wallCount` is 0. In a script the output is missing instead.

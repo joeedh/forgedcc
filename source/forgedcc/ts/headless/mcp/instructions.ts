@@ -5,7 +5,7 @@ How to work:
 1. Start with document_new, or document_open for a file. It gives the document's id, which every other call names as "document".
 2. Find commands with catalog: match searches, and command gives one command with its inputs. Run them with command_run. Prefer a command to a script when there is one.
 3. Use script_run to make a mesh from numbers, to read a whole mesh, or to do many edits as one step. Before your first script, read the guide's topics "scripts" and "geometry", which have examples. Look up every function with script_api before you first call it: don't guess its parameters.
-4. Look at the result with render. "views" shows several sides in one picture, "cut" opens the model up and lists parts that overlap, and "isolate" shows only some objects. Read the warnings. For a picture to show to people, read the guide's topic "light" first.
+4. Look at the result with render. "views" shows several sides in one picture, "cut" opens the model up and lists parts that overlap, and "isolate" shows only some objects. Read the warnings. The command ubertopo.complex.overlaps checks the whole scene for objects that run into each other. For a picture to show to people, read the guide's topic "light" first.
 5. After an edit, render again with compareWith and the id of an earlier render of one view: it shows what changed there.
 6. Save with document_save. Nothing else writes the document's file. If the server ends before that, it keeps a copy of the unsaved work, which info lists as "recovered", but don't count on it: a sudden end can lose it.
 
