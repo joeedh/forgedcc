@@ -163,13 +163,19 @@ void testSizes(Bench &b)
   RenderWorld box = gather::glowingBox(0.5f);
   box.camera.nearClip = 0.001; /* a picture 17 pixels wide and 1 high sees nearly half of all directions */
   const uint32_t sizes[][2] = {{1, 1}, {2, 1}, {1, 3}, {4, 4}, {5, 5}, {3, 7}, {7, 9}, {17, 1}, {33, 21}, {130, 63}, {2, 256}};
+  reference::Lut table;
+  CHECK(rtest::readLut(*b.renderer, &table));
   for (const auto &size : sizes) {
+    const Pixels p = pixelsOf(box, size[0], size[1]);
     const FrameOutputs f = draw(b, box, frameOf(size[0], size[1], true));
     double worst = 0.0;
     for (uint32_t y = 0; y < size[1]; y++) {
       for (uint32_t x = 0; x < size[0]; x++) {
-        /* Each surface sends out 1, and half of what comes to it: 2 in all. */
-        worst = std::fmax(worst, std::fabs(radianceAt(f, x, y)[1] / 2.0 - 1.0));
+        /* Each surface sends out 1, and half of what comes to it, so 2 arrives from all round; the highlight adds to that. */
+        const int pixel = int(y * size[0] + x);
+        CHECK(p.object[pixel] == 0);
+        const double right = 2.0 + 2.0 * highlightAt(table, box, p, pixel);
+        worst = std::fmax(worst, std::fabs(radianceAt(f, x, y)[1] / right - 1.0));
       }
     }
     char what[64];

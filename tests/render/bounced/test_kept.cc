@@ -188,12 +188,12 @@ void testLimits(Bench &b)
     s.bouncedLight.on = false; /* checked while it is off, too */
     CHECK(!b.renderer->render(cache, w, s, &f).ok());
   }
-  /* 9 million triangles in one mesh, nearly all of them the same one. */
+  /* 9 million triangles in one mesh, nearly all without area: one with area, drawn so often, took WARP 4 minutes. */
   RenderMesh many = w.meshes[0];
   many.id = 901;
   while (many.triangleCount() < 9000000) {
     for (int k = 0; k < 3; k++) {
-      many.indices.append(uint32_t(k));
+      many.indices.append(0u);
     }
   }
   w.meshes.append(many);

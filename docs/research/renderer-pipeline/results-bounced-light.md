@@ -1,6 +1,6 @@
 # Bounced light: times and errors
 
-Stage 0's measurements come first, then [stage 1's](#stage-1).
+Stage 0's measurements come first, then [stage 1's](#stage-1) and [stage 2's](#stage-2).
 
 For the plan [Bounced light](../../plans/2026-12-24-bounced-light.md). Measured on 2026-12-25 with `forgedcc_gather_times`
 (`tests/render/gather/`, run by hand), without a GPU.
@@ -190,3 +190,85 @@ Measured on 2026-12-25, after the owner's choice.
   rays aren't aimed, which is noisier.
 - **The tests now:** `render_gather_small_panels` compares all the light over four cameras (0.3% and 1.6% off, limit 5%). The errors at
   points are judged in `render_gather_long`, against 32,768 paths. The limits for them are the same as before.
+
+### The long check with 256 paths
+`forgedcc_gather_tests long`, run once on 2026-12-25: passed, in 138 s. The rooms with a window or a lamp gave the numbers above.
+
+| Panel of 0.1 m | Median, 95% below | All light | Noise of the reference | Limits |
+|---|---|---|---|---|
+| Set into the ceiling | 6.6%, 21% | 6.6% off | 4.3%, 16% | 12%, 41%; 20% |
+| 1 cm below it | 16%, 56% | 22% off | 7.9%, 26% | 23%, 76%; 30% |
+
+- One panel hanging below the ceiling stays the hardest case: all light at the judged points was 22% off.
+
+## Stage 2
+Measured on 2026-12-25 with the renderer (`forgedcc_bounced_tests` and `forgedcc_bounced_pictures` in `tests/render/bounced/`), on the
+same machine. Hardware is an RTX 5050 laptop GPU.
+
+### Whole frames
+The furnished house of 108,168 triangles at 512², with a sun and one lamp. Medians in ms.
+
+| | Light off | Gathered new | Of it gathering | Unchanged |
+|---|---|---|---|---|
+| WARP, 3 rounds | 265 | 1,299 | 890 | 393 |
+| Hardware, 3 rounds | 14.7 | 916 | 903 | 10.8 |
+| Hardware again, 2 rounds, quieter machine | 10.5 | 863 | 842 | 15.6 |
+
+- **Load:** about 60% of all cores before the WARP rounds; it wasn't noted during them or the first hardware rounds. About 20%
+  for the last row.
+- **Under the owner's 2 s** at 512² on both. At 1024 × 768 the same house takes 2.0 to 2.7 s to gather.
+- **Reading the light costs WARP** about 130 ms a frame in the house. On hardware the difference is less than the noise.
+
+### The default frame, with the setting off
+`forgedcc_render_times 100 warp 512 --cores 3 --repeat 15`, the build before stage 2 and the one after it in turns. Best render time
+of each run, in ms.
+
+| Load | Before | After |
+|---|---|---|
+| 30 to 67% | 51.8, 51.3, 48.3, 44.6 | 45.9, 49.2, 47.2, 45.2 |
+| 30 to 38% | 46.2, 44.6, 45.1, 44.1 | 43.9, 44.1, 45.5, 44.7 |
+
+- **Not slower:** in the quieter runs the mean of the best times is 1% lower than before. Single runs differ by up to 5%, so
+  a difference of 1 or 2% can't be ruled out.
+
+### Errors at full size
+Against path tracing at the pictures' own pixels. An error is a share of all light at the pixel. WARP and hardware give the same
+numbers to within 0.1%.
+
+| Picture | Median, 95% below | All light | Noise of the reference |
+|---|---|---|---|
+| Closed room, lamp | 1.0%, 4.3% | 0.6% off | 1.1%, 3.4% |
+| Window, sky | 2.2%, 7.6% | 0.2% off | 1.7%, 4.3% |
+| Furnished house | 3.0%, 30% | 1.2% off | 1.7%, 7.8% |
+| Balusters of 1 cm, 1 or 2 pixels wide | 2.1%, 18% | 0.5% off | 1.2%, 4.2% |
+| What is behind them | 1.1%, 3.9% | 0.1% off | 1.0%, 3.1% |
+| Slats of 3 mm before the sky | 14%, 69% | 3.6% off | 1.6%, 7.1% |
+| Of them, the edges alone | 11%, 321% | 38% too bright | 5.7%, 19% |
+| What is around the slats | 3.7%, 15% | 2.9% off | 2.2%, 7.3% |
+| Lit floor within 7.5 cm of a 5 cm wall | 3.7%, 8.1% | 4.6% too bright | 1.2%, 2.9% |
+| Room at 203 × 149 | 1.4%, 4.6% | 1.3% off | 1.0%, 3.2% |
+| Room opened by a cut | 0.6%, 3.9% | 0.0% off | 0.5%, 1.7% |
+
+- **Slats:** the library's own points there are already 8.1%, 54% off. The two sides of a slat get very different light, and its edge
+  is less than a pixel high.
+- **Leaks:** a dark room beside a lit one, and one outdoors, get exactly 0 with walls of 5 cm, in five views. When the shader didn't ask
+  on which side of the wall a pixel is, up to 43% came through.
+- **A glowing box** from 1 × 1 to 130 × 63 and 2 × 256 pixels: the worst pixel is 5.8% off.
+
+### Highlights: the share, and the rest from all round
+Pictures in `C:\dev\artifacts`, named `bounced-light-<what>_forgedcc_gi-planner_2026-12-25.png`.
+
+| Way | Metal in a room with a lamp | Glossy floor before a window |
+|---|---|---|
+| The share alone | `metal-highlight-share-only`: nearly black | `glossy-floor-highlight-share-only`: right, no window mirrored |
+| No share | `metal-highlight-no-share`: shines with a sky that can't be seen | `glossy-floor-highlight-no-share`: the floor glows far too brightly |
+| **The share, and the rest evenly from all round** | `metal-lamp-room-with`: takes the room's color | `glossy-floor-with`: as with the share alone |
+
+- **None shows the window's mirror image** on the floor. That needs rays along the reflection, which the plan leaves out.
+
+### What the pictures show
+- **The house** (`house-with`): no leaks and no halos along edges. A room without lamp or sun is nearly black behind its door.
+- **Blotches** like bricks or streaks on the walls and floor of dim rooms lit through a window (`room-with`, `glossy-floor-with`,
+  `blinds-with`). They are the library's cells, each with its own noise.
+- **Darker strips** in places where a wall meets the floor (`room-with`, `blinds-with`).
+- **Slats** have broken light and dark lines along their edges (`blinds-with`).

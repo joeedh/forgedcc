@@ -54,6 +54,10 @@ struct Pixels {
 };
 Pixels pixelsOf(const RenderWorld &world, uint32_t width, uint32_t height);
 
+/** The share of evenly arriving light that the highlight of a pixel's surface reflects, from the renderer's @p table: its
+ * material isn't metal and has no parts. */
+double highlightAt(const reference::Lut &table, const RenderWorld &world, const Pixels &p, int pixel);
+
 /** Whether a pixel and those up to 2 from it show one flat part of one object. */
 bool flatAt(const Pixels &p, int pixel);
 /** The most that two pictures differ at such pixels, as a share of the first's radiance there; `*pixels` is how many. */
