@@ -114,7 +114,7 @@ All but `info`, `shutdown`, `document.new` and `document.open` also need `docume
   | List | What each item has |
   |---|---|
   | `scenes` | `path`, `ref`, `name`, and whether it is `active` |
-  | `objects` (of the active scene) | `path`, `ref`, `name`, `type`, `parent`, `position`, `bounds`, `data`, `hidden`. Positions and bounds are in world space. If its mesh names its parts, `materials`: for each `name` the `material`, and `from`, how it was found; or `materialsError` |
+  | `objects` (of the active scene) | `path`, `ref`, `name`, `type`, `parent`, `position`, `bounds`, `data`, `hidden`. Positions and bounds are in world space. If it shows many copies of meshes, `instances` is their number. If its parts have names, `materials`: for each `name` the `material`, and `from`, how it was found; or `materialsError` |
   | `complexes` | `path`, `ref`, `name`, the counts `verts`, `edges` and `faces`, and `bounds` in its own coordinates |
   | `graphs` | `path`, `ref`, `name`, and how many `nodes` it has. These are procedural graphs, such as one that makes a building |
   | `generated` | `path`, `ref`, `name`, `graph`, `output`, `state`, `error`, `materials`, `wires`. Such a block shows what a graph makes |

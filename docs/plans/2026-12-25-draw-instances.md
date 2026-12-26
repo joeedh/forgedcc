@@ -1,8 +1,8 @@
 # Drawing many copies of one mesh
 
 Status: draft 2 (2026-12-25), pressure-tested (section 11), approved by the owner with both recommendations of section 10 (2026-12-25).
-Stage 1 is built (2026-12-25, branch `forgedcc/draw-instances-renderer`); what it measured and changed is in section 12, and how it works in
-[copies.md](../renderer/copies.md).
+Stages 1 (2026-12-25) and 2 (2026-12-26, branch `forgedcc/draw-instances-extractor`) are built. What they measured and changed is in
+sections 12 and 13, and how it works in [copies.md](../renderer/copies.md).
 Written by `forge-planner`. coredcc's half is built: [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md).
 
 ## 1. What this is for
@@ -112,7 +112,8 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 - When the result is made, each (object, number) seen is turned into its key, as `faceAt`'s paths are. A key stays right when the list
   changes later. A place doesn't.
 - **The outlines read this target too.** Without it, copies that touch in one plane, such as the boards of a fence, have no line between them.
-- `faceAt` is "" on a copy, because a prototype's face has no path in the document.
+- **`faceAt`** is "" on a copy until stage 3. The faces of a generated object do have paths since forgedcc#108: their keys are
+  `PLACEMENT/FACE`, the placed part and the face in it. Stage 3 decides how a copy and a face number at a pixel become such a key.
 - **`compareRenders`** compares keys, so a copy that moved in the list but not in space is no change.
 
 ## 4. The other parts of the renderer
@@ -144,7 +145,7 @@ Each is a pull request by a fresh builder agent. The owner merges.
 1. **Built (2026-12-25). The renderer, with worlds made by hand:** placements, clumps, the cache, shaders, shadow maps, scattering, bounds, the slot limit, and every
    reader of an object's `mesh`.
    - forgedcc#100 (bounced light, stage 2) and forgedcc#101 (generated buildings) are merged, so nothing else has to come first.
-2. **The extractor:** lists, prototypes, materials by name, warnings, `document.summary`, and a guide.
+2. **Built (2026-12-26). The extractor:** lists, prototypes, materials by name, warnings, `document.summary`, and a guide.
 3. **`instanceAt`,** comparing renders, and outlines between touching copies.
 4. **The cut view and bounced light.** Agreed with `forgedcc-gi-planner` first, whose work is in the same files.
 
@@ -277,3 +278,53 @@ a temporary change to both programs, which isn't committed. The copy shows how m
   objects don't do that. Keeping copies apart would need a number for each copy at a pixel, which stage 3 brings.
 - **Transforms use a buffer only when a scene has copies.** Without any, the binding holds the object buffer, and nothing more is made.
 - **The messages of bounced light and the cut view** are among the result's problems and warnings, until stage 4.
+
+## 13. Stage 2, built (2026-12-26)
+
+**Speed,** by `forgedcc_instances_times` on an RTX 5050: a block's list to a picture at 512² with a shadowed sun, best and median of 15, in milliseconds
+
+| What | Limit | Reached |
+|---|---|---|
+| 100,000 copies of a box after a change: the list read and checked, and the placements made | 50 for the placements alone | 30.6 (35.4) |
+| The same, to the picture | none | 44.3 (47.4) |
+| The extract with an unchanged list of 100,000 | none | 0.003 (0.008) |
+| Power line of 1,000 poles (8,996 copies of 3,000 meshes), one pole moved, to the picture | 50 | 22.4 (30.5); the extract 4.1 (5.4) |
+| The same, first picture, shaders ready | 200 | 74.5 (78.6); the extract 30.2 (31.6) |
+| The extract with the unchanged power line | none | 0.28 (0.45) |
+
+- With whole poles in three materials: 21.2 for a moved pole and 66.8 for the first picture.
+- **Scenes without copies are as fast as before:** `forgedcc_render_times 4000 hardware 512 --repeat 40`, the old and the new program in turns, 5 runs each.
+  The best whole frame was 27.7 to 31.0 ms before and 27.4 to 31.8 ms now (one run of the new program had 14.5, at a higher GPU clock).
+- **The 104 files of `forgedcc_render_dump`** are the same byte for byte as on master `b58b744`, on WARP and the RTX 5050.
+
+**Pictures:** five copies, turned, mirrored, scaled and one with a material of its own, against an object for each. No pixel's color, depth or
+normal differs by more than the tests allow, on WARP and the RTX 5050.
+
+**What differs from draft 2**
+- **UV sets that nobody asks for any more are kept** until the list or the wanted sets change, so that hiding an object reads nothing again.
+- **The face numbers of a copy count down from the largest one.** A copy has the id of its object, and an object can have a mesh of its own too. With
+  numbers from 0, `faceAt` would name a face of that mesh.
+- **The extractor checks the limit of 1,048,576 copies first,** and its warning names the objects. The renderer's own check stays, for the slots
+  and for worlds made by hand.
+- **Only objects hidden for one render count towards that limit** (`hide` and `isolate`). An object that is hidden in the document doesn't: its list isn't
+  read at all, as its mesh isn't. So hiding objects in the document helps against the limit.
+- **A mesh that can't be read is asked for again** only when a list with it changes, since the block could fail for each frame otherwise.
+- **An object whose own mesh can't be read isn't drawn,** and its copies aren't either. If the list is wrong, the object's own mesh is still drawn.
+- **`objectMaterials` knows the names in lists,** and says how many copies an object has. `document.summary` shows that as `instances`.
+
+**Not tested:** `instances` in `document.summary` from the headless mode, because no kit that it can load has a block with copies. The C++ part, which gives the
+number, is tested.
+
+### For UberTopo's session: what `RenderInstances` needs for generated objects
+- **Nothing has to change in forgedcc.** A block type that registers `RenderInstances` is drawn. coredcc's
+  [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md) is the guide.
+- **A prototype's key has to stand for the mesh with its material numbers,** and nothing else may have it, in any block of the type. forgedcc keeps
+  one mesh for a key, and doesn't read it again when only the list changes. A hash of what the mesh is made from is right.
+- **`instancesVersion` has to change with the list,** and should stay the same when only the block's own mesh changes. Making the list
+  again costs far more than asking for its version.
+- **Material names** are looked up like those of the block's own mesh (`materialNames`), so `brick` can mean the same in both.
+- **Keep the keys of copies and prototypes from version to version.** Prototype keys decide what is written to the GPU again.
+  Stage 3 will show the copies' keys.
+- **Copies are missing from the cut view and from bounced light until stage 4.** What moves from the block's own mesh into the list disappears there. For
+  wires that is no loss, as they aren't drawn today. For poles it is.
+- **`faceAt` is "" on copies until stage 3,** also where `pickKey` gives a face.

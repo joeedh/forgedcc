@@ -95,6 +95,8 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   or each as one mesh with three materials. It draws them in turns, unchanged, with the camera moved, with one copy or pole
   moved, and for the first time. The limits are in section 8 of the [plan](plans/2026-12-25-draw-instances.md).
   `forgedcc_copies_tests draw hardware <file.png>` makes a picture of a power line.
+- **`forgedcc_instances_times boxes|poles|whole <count> [warp|hardware] [--repeat N]`** (in `tests/render/instances`) times the same lists
+  as a document's block gives them: the extract when nothing or one copy changed, and from there to the picture.
 
 ## The area lights' table
 `source/forgedcc/render/data/ggx_area_64.bin` (32 KB, committed and compiled into the binary) holds the shape of the
