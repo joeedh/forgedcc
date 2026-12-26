@@ -393,3 +393,12 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   between two bytes, 231 and 232, and the adapters rounded it differently.
 - **Fix:** the test's scene has a sun of its own, which that exposure does make black. The test also checks that blue is the same at every pixel.
 - **How to spot it next time:** draw the scene with the emission off. The picture should be black.
+
+### A picture wider than 2048 pixels has black tiles at the right, and differs from run to run (open)
+- **Symptom:** tiles of 8 or 16 pixels at x ≥ 2048 near the top are black or have an older picture's color. Seen on the RTX 5050 (driver
+  616.56) with `accumulate` above 1, in every picture but the first of a process that draws several documents. About half the runs
+  have it. The materials don't matter.
+- **What is right:** the same scene on WARP, up to 2000 pixels wide, with one sample, and the first document of a process.
+- **Cause:** not known. Nobody has looked for it yet.
+- **How to spot it:** draw 2100 × 780 with four samples in several processes and compare the files. Until it is fixed, draw at most 2048
+  pixels wide, as `forgedcc_relief_pictures` does.
