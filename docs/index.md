@@ -17,7 +17,7 @@
 - [MCP server](mcp.md): the headless mode as tools for language models: adding it to Claude Code, the tools, what a script can do, and allowing or denying single tools.
 
 ## How it works
-- [The renderer, inside](renderer/README.md): passes, the target pool, shadows, lights, readable data, and the rules for a change.
+- [The renderer, inside](renderer/README.md): passes, the target pool, many copies of a mesh, shadows, lights, readable data, and the rules for a change.
 
 ## State
 - [Task list](tasklist.md): the plans, their state, and the pins forgedcc builds against.
