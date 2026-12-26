@@ -350,6 +350,57 @@ RTX 5050 Laptop, 900 × 900 pixels, the plan's tile of 2 km (`forgedcc_sun_times
 - **`scene_shadows_off`** needed no change: the switch stays off there.
 - **Left for later:** blending where two maps meet would hide the step. It costs a second lookup near the borders, and wasn't planned.
 
+## Stage 3: many objects
+
+Branch `forgedcc/sun-shadows-many` (2026-12-26). **No picture changes:** the maps' matrices stay the same to the byte.
+
+### Where the time goes
+Medians in ms, RTX 5050 Laptop, 900 × 900 pixels, 10,000 boxes. One map, then split.
+
+| Part of a frame | One map | Split |
+| --- | --- | --- |
+| Whole frame | 19.7 | 29.9 |
+| Fit on the CPU | 2.4 | 8.9 |
+| Encoding the maps' passes | 0.2 | 0.4 |
+| Submitting | 2.6 | 2.9 |
+| Waiting for the GPU | 6.8 | 10.1 |
+| **16 samples of a sun 5° wide:** whole frame | 107 | 85 |
+| Its fits after the first | 40 | 6.8 |
+
+- **The fit goes through the world three times:** twice for the one map, once for the slices. Each time it looks up the mesh and works out the box in the
+  world again. Once costs 0.6.
+- **The one map's fit turns eight corners** of each box towards the sun: 0.5 for 10,000 boxes. The quarters add up the least and largest
+  products instead: 0.07, with the same numbers for all 10,000.
+- **Cutting boxes to the slices costs 2.1 for only 481 boxes.** Each of up to 72 cuts a box copies a polygon of 400 bytes, mostly to cut nothing off.
+- **A wide sun with one map** collects everything again for each sample. That is the slowest case, and the environment's shadows do the same.
+- **Copies** are fast already: 99,856 in 393 clumps take 0.1 with one map and 0.5 split.
+
+### What is built
+1. **Boxes are collected once a frame** (`lights/fit_boxes.h`), relative to the camera's origin, with whether each casts, is a clump and is in view.
+   The one map, the slices, the quarters and every sample of a wide sun or of the environment read that list. It is made again in each frame,
+   so no edit can leave it out of date. A frame that needs no fit doesn't make it.
+2. **The one map turns boxes as the quarters do.** Rounding never changes the order of two numbers, so the least sum is the sum of the least products, to the bit.
+3. **A cut that cuts nothing off copies nothing** (`ViewSlice::cut`). The points and their order stay the same.
+4. **Whether a box is all in view** is asked once, not again for the farthest surface.
+
+| Expected | Now | After |
+| --- | --- | --- |
+| Fit, one map | 2.7 | 1.2 |
+| Fit, split | 11.3 | 3.5 |
+| Whole frame, split | 30 | 22 |
+| Wide sun, one map: the fits after the first | 40 | 3 |
+| Wide sun, split: the same | 6.8 | 6.5 |
+
+### What is not built
+- **Drawing into a map only the groups that touch it: it is there already.** `drawCasts` asks `boundsInView` for each group with the quarter's own matrix.
+  Of 10,000 boxes the four maps draw 11,888 casters together, where one map draws 9,904.
+- **Leaving out single casters of a group that touches a map: tried, no gain.** 11,888 casters become 9,809, but the bundles are then replaced by single draws.
+  Encoding takes 0.7 more, submitting 0.3 less, and the wait for the GPU didn't get shorter beyond the noise. With 99,856 copies of a mesh
+  of 960 triangles, where 556 clumps become 153, it didn't either.
+- **Keeping the list between frames.** It would save about 1 and would need to know of every edit, move and hidden object.
+- **Taking the boxes from `RenderCache`,** which works them out too. It would save 0.5 and tie the fit to the GPU's cache.
+- **The GPU's 3.3 more** stay: four passes in place of one.
+
 ## Left out
 
 - Marks from flat triangles near the terminator: not found here.
