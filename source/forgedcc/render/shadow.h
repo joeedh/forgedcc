@@ -11,11 +11,31 @@
  *   object whose bounds overlap the map's square. So a caster outside the view still casts.
  * - Reversed, like the camera's: depth 1 is nearest the sun, 0 farthest. Like the camera's matrices,
  *   the map's takes positions relative to the camera's origin.
+ *
+ * Where that map is too coarse for ground that reaches far, the sun gets four in the same texture, its quarters
+ * (lights/sun_maps.h).
  */
 
 #include "forgedcc/render/view.h"
 
 namespace forgedcc::render {
+
+/** Whether the sun's shadow map is split into quarters: where its texels are coarse, always, or never. */
+enum class SunShadowSplit : int32_t { Auto, Always, Never };
+
+/** The quarters of a split map, and how many are beside each other: quarter i has column i % 2 and row i / 2. */
+constexpr uint32_t kSunQuarters = 4, kSunQuarterSide = 2;
+
+/** One of the sun's maps in a quarter of the shadow map. */
+struct SunQuarter {
+  /** False when nothing in its part of the view can receive a shadow. */
+  bool valid = false;
+  /** Relative world to the quarter's own clip space. */
+  Mat4d viewProjection;
+  /** The world's units per texel, across the quarter and up. */
+  double texelWorld[2] = {0.0, 0.0};
+  double depthSpan = 0.0;
+};
 
 struct ShadowView {
   /** False when nothing in view can receive a shadow, or the sun casts none. */
@@ -28,10 +48,18 @@ struct ShadowView {
   double depthSpan = 0.0;
   /** The world bounds of the receivers. */
   Bounds3d receivers;
+  /** The least distance of the receivers' boxes along the view direction; below 0 for one that reaches behind the camera. */
+  double nearestBox = 0.0;
+  /** With quarters, the shadow is in them, and what is above is only what one map would have been. */
+  bool split = false;
+  SunQuarter quarters[kSunQuarters];
 };
 
 /** The texels of margin around the receivers: the 3×3 filter with bilinear taps reaches 2. */
 constexpr double kShadowMarginTexels = 4.0;
+
+/** Moves the two ends of a map's depth apart a little, so that what lies on them is inside. */
+void padDepths(double *nearest, double *farthest);
 
 /**
  * Whether @p bounds (world) may be inside the view @p v: false only when its eight corners are all
