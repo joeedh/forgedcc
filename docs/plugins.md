@@ -126,6 +126,7 @@ COREDCC_PLUGIN("mytools", setup)
   `defaultValue` its default is zero or empty.
 - **In a command,** `in.get("height")` is an input's value, read with `asFloat`, `asInt` or `asBool`.
 - **Values are doubles and meters,** and a mesh is a *complex*: `topo::Complex<double>`.
+- **The new faces have no values,** such as UVs or a column of your own. [Values on elements](#values-on-elements) says how to keep them.
 
 ## Loading, running and replacing
 - **`plugin.load`** (`path` or `code`, `id?`, `optimize?`) compiles a plugin and loads it.
@@ -149,6 +150,11 @@ COREDCC_PLUGIN("mytools", setup)
 - **Correct the first error first.** The others often follow from it.
 - **An error in a header of forgedcc** usually comes from how the plugin used it. The notes after it name the plugin's line.
 - **"There is no such member":** look in the header, in the folders that `plugin.info` gives. Don't guess a second time.
+- **Without a tool that reads files,** a script can read a header: `process.getBuiltinModule('fs').readFileSync(path, 'utf8')`. Return only the lines
+  that you need.
+- **An error at a helper of your own** can be a clash with a private member of `EditCommand`: `refuse`, `refused`, `check`, `data`, `held`, `lost`, `measure`
+  or `notify`. Give it another name.
+- **`ComplexBlock::ed` is private.** A command edits through the `EditSession` that `edit` gets.
 - **"This header changed after forgedcc was built":** the user has to build forgedcc again. The plugin can't correct that.
 
 ## What a plugin must not do
@@ -158,7 +164,8 @@ COREDCC_PLUGIN("mytools", setup)
 - **No pointers, `FaceRef`s or the like kept between runs.** The rows of a complex change. Keys and ids don't.
 - **No threads or timers that go on after the command,** and no data in global variables for the next version.
 - **Nothing registered but commands:** no block types, node types or interfaces.
-- **No writing to a complex past its `Editor`.** It wouldn't be checked, and it clears the complex's undo history.
+- **No writing to a complex past its `Editor`.** It wouldn't be checked, and it clears the complex's undo history. Inside a `txn` it is worse: the
+  whole transaction is then left out of the history without an error, and undoing the command changes nothing but reports success.
 
 ## When a plugin crashes
 - **A bad pointer ends forgedcc's process, and so does an endless loop** at the time limit. It is then started again. The document is as it was
@@ -197,8 +204,67 @@ COREDCC_PLUGIN("mytools", setup)
   | `ed.split_edge(e, point, &v)`, `ed.join_edge(v)` | puts a vertex into an edge, or takes it out |
   | `ed.split_face(f, a, b)`, `ed.join_faces(e)` | cuts a face from corner to corner, or joins the two at an edge |
   | `ed.flip_face(f)` | turns a face over |
+  | `ed.set_attr(group, row, column, bytes)` | writes a value, see [below](#values-on-elements) |
+
+- **`split_edge`** needs a point that is *exactly* on the edge, or it refuses with `NotOnEdge`. Rounding makes that rare on an edge that isn't along an axis.
+- **Both parts get new ids** from `split_edge` and `split_face`. To keep an element's id, remove it and make it again with the id that it had.
+- **`make_face`** refuses flags with projection bits (`ReservedFaceFlags`). To copy the flags of a face, clear them:
+  `uint8_t(k.face_flags(f) & ~topo::face_flags::ProjAxisMask)`.
 
 - **The headers say more:** `ubertopo/topo/edit/editor.h` and `ubertopo/topo/complex.h`. The commands in `ubertopo/dcc/complex_ops.h` are more examples.
+
+### Refusing with your own words
+Return a `Status` from `edit`. Check everything that you can before the first `txn`, so that nothing has to be taken back:
+
+```cpp
+return coredcc::Status::error(coredcc::StatusCode::InvalidArgument, "mytools.poke: the height must be more than 0");
+```
+
+The text is a `const char *`, so a `std::string` needs `.c_str()`, and `Status::message()` gives a `const char *` too.
+
+### Flat faces
+- **Every face has to be exactly flat,** or the edit is refused with `NonPlanarFace`. Rounding is enough to bend a face that isn't square to the axes.
+- **Triangles are always flat.** Split a face that would bend into triangles.
+- **Bent faces need a complex that was made with `projectable: true`** (`makeComplex`, `box` and `prism` take it). `k.allows_projectable()` tells. Nothing
+  can change it for a mesh that exists, and a plugin must not write it. Refuse such a mesh and say why, or have the user make it again as `projectable`.
+
+### Values on elements
+UVs and other values are columns of the groups `k.verts`, `k.edges`, `k.coedges` (a face's corners, where UVs are) and `k.faces`. An element that a
+plugin makes has the defaults. This copies all values of one element to another of the same group:
+
+```cpp
+struct Values {
+  std::vector<std::pair<uint32_t, std::vector<uint8_t>>> columns; // a column and its bytes
+
+  template <typename Group> Values(const Group &group, uint32_t row)
+  {
+    using litestl::attr::ColumnFlags;
+    for (uint32_t i = 0; i < group.column_count(); i++) {
+      const auto &column = group.column(i);
+      if (has_flag(column.flags(), ColumnFlags::Topo) || has_flag(column.flags(), ColumnFlags::Derived) ||
+          has_flag(column.flags(), ColumnFlags::Temp) || group.name(i) == "pos") {
+        continue; // what the editor writes itself
+      }
+      columns.emplace_back(i, std::vector<uint8_t>(column.elem_size()));
+      column.get_bytes(row, columns.back().second.data());
+    }
+  }
+  topo::EditCode write(topo::Editor<double> &ed, topo::Grp group, uint32_t row) const
+  {
+    for (const auto &[column, bytes] : columns) {
+      if (const topo::EditCode c = ed.set_attr(group, row, column, bytes); c != topo::EditCode::Ok) {
+        return c;
+      }
+    }
+    return topo::EditCode::Ok;
+  }
+};
+```
+
+- **Read before you remove the element:** `const Values old(k.faces.group(), f.i);`. Then `old.write(ed, topo::Grp::Faces, made.i)`, where `made` is the
+  `FaceRef` that `make_face` gives through its last argument, after `flags` and two hints: `(verts, sizes, id, 0, ident::kNoId, ident::kNoId, &made)`.
+- **A corner's row** is its coedge's: `Values(k.coedges.group(), c.i)` and `topo::Grp::Coedges`. Walk the new face's loop to find its coedges.
+- **To blend values,** such as UVs between two corners: `column.type().key` starts with `f32` for floats and `f64` for doubles.
 
 ### Ids and undo
 - **Every new vertex and face needs an id.** Derive it from what the element was made of:
