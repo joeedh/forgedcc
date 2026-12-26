@@ -209,7 +209,8 @@ struct RenderPlacements {
     /** Its copies: [first, first + count). */
     uint32_t first = 0;
     uint32_t count = 0;
-    /** Its place among the group's clumps. With the group's key it names the clump from version to version. */
+    /** With the group's key it names the clump from version to version. The numbers rise within a group; a list that the
+     * cut view shortened leaves out those of clumps that are gone. */
     uint32_t number = 0;
     /** In the space of the list, which the object's matrix places in the world. */
     double3 centre{0.0, 0.0, 0.0};
@@ -222,13 +223,20 @@ struct RenderPlacements {
   uint64_t id = 0;
   /** Grows whenever the list changes: rows, places, groups' keys and clumps. */
   uint64_t version = 0;
-  /** Grows whenever only the groups' meshes change, for example when a material asks for another UV set. */
+  /** Grows whenever only the groups' meshes change, and with them perhaps the clumps' boxes: for example when a material
+   * asks for another UV set, or when the cut view's plane moves. */
   uint64_t meshVersion = 0;
   /** Three rows of four for each copy, clump after clump: from the mesh's space to its clump's centre. Relative to the
    * centre, so that a float is enough at any distance. */
   litestl::util::Vector<float> rows;
   /** For each copy its place in the list that it was made from. */
   litestl::util::Vector<uint32_t> places;
+  /** The id of the placements whose list `places` counts in, when it isn't their own: the cut view makes lists with some of
+   * another's copies (render/cut/copies.h). 0 for its own. */
+  uint64_t source = 0;
+  /** What the numbers of that list were relative to, in its own space. They were floats, so a copy's place is known to
+   * within a float step of its distance from here; the cut view asks, to tell copies that touch from copies that overlap. */
+  double3 origin{0.0, 0.0, 0.0};
   litestl::util::Vector<Group> groups;
   litestl::util::Vector<Clump> clumps;
 

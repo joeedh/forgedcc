@@ -21,17 +21,6 @@ constexpr double kFlatShare = 1e-6;
 /* How far apart a clump's copies may be, by the middles of their boxes and as a share of the whole list's longest side. */
 constexpr double kClumpShare = 0.25;
 
-Mat4d matrixOf(const float *rows)
-{
-  Mat4d m;
-  for (int r = 0; r < 3; r++) {
-    for (int c = 0; c < 4; c++) {
-      m.at(r, c) = double(rows[r * 4 + c]);
-    }
-  }
-  return m;
-}
-
 bool mirrorsClearly(const Mat4d &m)
 {
   const double3 a(m.at(0, 0), m.at(1, 0), m.at(2, 0)), b(m.at(0, 1), m.at(1, 1), m.at(2, 1)),
@@ -93,12 +82,36 @@ struct Sorted {
 
 } // namespace
 
+Mat4d copyMatrix(const float *rows)
+{
+  Mat4d m;
+  for (int r = 0; r < 3; r++) {
+    for (int c = 0; c < 4; c++) {
+      m.at(r, c) = double(rows[r * 4 + c]);
+    }
+  }
+  return m;
+}
+
+void fitClump(const RenderPlacements &list, const Bounds3f &mesh, RenderPlacements::Clump *clump)
+{
+  Bounds3d all, smallest;
+  for (uint32_t i = clump->first; i < clump->first + clump->count; i++) {
+    const Bounds3d b = worldBounds(mesh, copyMatrix(&list.rows[int(i * 12)]));
+    join(&all, b);
+    smallest = i == clump->first || longestSide(b) < longestSide(smallest) ? b : smallest;
+  }
+  clump->box = around(all, double3(0, 0, 0));
+  clump->smallest = around(smallest, double3(0, 0, 0));
+}
+
 Status makePlacements(const CopyList &list, RenderPlacements *out, Vector<GroupSource> *sources)
 {
   out->rows.clear();
   out->places.clear();
   out->groups.clear();
   out->clumps.clear();
+  out->origin = list.origin;
   if (sources != nullptr) {
     sources->clear();
   }
@@ -137,7 +150,7 @@ Status makePlacements(const CopyList &list, RenderPlacements *out, Vector<GroupS
     if (kind.mesh == 0 || kind.bounds.empty()) {
       continue;
     }
-    const Mat4d m = matrixOf(&list.transforms[i * 12]);
+    const Mat4d m = copyMatrix(&list.transforms[i * 12]);
     const Bounds3d box = worldBounds(kind.bounds, m);
     boxes[int(i)] = box;
     join(&whole, box);

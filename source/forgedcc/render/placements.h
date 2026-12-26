@@ -49,11 +49,18 @@ struct GroupSource {
 };
 
 /**
- * Fills @p out's rows, places, groups and clumps; its id and versions are the caller's. @p sources, if given, gets for
+ * Fills @p out's rows, places, groups, clumps and origin; its id and versions are the caller's. @p sources, if given, gets for
  * each group what it was made of, so that the caller can fill in the materials, which come in the groups' order. It
  * fails, with @p out empty, for arrays that don't agree and for numbers that aren't finite.
  */
 coredcc::Status makePlacements(const CopyList &list, RenderPlacements *out,
                                litestl::util::Vector<GroupSource> *sources = nullptr);
+
+/** The transform of a copy from its mesh's space to its clump's centre. @p rows: its 12 numbers of RenderPlacements::rows. */
+Mat4d copyMatrix(const float *rows);
+
+/** Sets @p clump's `box` and `smallest` for the copies that @p list has for it now, of a mesh with the box @p mesh, which
+ * isn't empty. */
+void fitClump(const RenderPlacements &list, const Bounds3f &mesh, RenderPlacements::Clump *clump);
 
 } // namespace forgedcc::render

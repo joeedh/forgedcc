@@ -8,7 +8,7 @@
  *
  * An overlap counts when the largest circle in one of its triangles is wider than the meshes' floats can be off:
  * 8 float steps of the mesh's largest coordinate, times the matrix's scale, over the sine of the angle between the cut
- * triangle and the plane. Narrower ones belong to the first object, and the faces stay as they were if all are.
+ * triangle and the plane. For a copy the error of its place is added. Narrower ones belong to the first object, and the faces stay as they were if all are.
  */
 
 #include "forgedcc/render/cut/section.h"
@@ -27,6 +27,8 @@ struct FaceInput {
   const RenderMesh *face = nullptr;
   /** 8 float steps of the mesh's largest coordinate, in its frame. */
   double error = 0.0;
+  /** How far off its matrix may place it, in the world: a copy's comes from floats, an object's doesn't. */
+  double placeError = 0.0;
 };
 
 /** Two objects whose cut faces overlap, first < second, and the overlap's area in the world. */
@@ -51,6 +53,9 @@ struct GroupFaces {
   /** The overlaps' faces, one for each first object. */
   litestl::util::Vector<SplitFace> shared;
 };
+
+/** The length of the longest column of @p m's upper 3×3: how much it can lengthen an axis. */
+double largestColumn(const Mat4d &m);
 
 /** Groups of @p faces that meet, by their places in it; each group has two or more, in ascending order. */
 litestl::util::Vector<litestl::util::Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPlane &plane);
