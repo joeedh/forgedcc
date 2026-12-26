@@ -1,6 +1,6 @@
 # Sun shadows on large objects
 
-- **Status:** draft 1, not pressure-tested.
+- **Status:** draft 2, pressure-tested on 2026-12-26 by an agent that didn't write it ("Pressure test"). Not built.
 - **Branch:** `forgedcc/sun-shadows-prototype` has a prototype with every fix behind a switch that is off, and the
   experiment, `forgedcc_experiment_sun` (`tests/render/sun/`, run by hand). Nothing is merged. Nobody has added this plan to
   `docs/tasklist.md` or `docs/index.md` yet.
@@ -22,12 +22,14 @@
   wrong surface. It fits the triangle drawn into the map, not the one that looks the map up. Large texels make the mistake
   large enough to see.
 - **Cause of the missing shadows:** the texels are too large. No bias brings those shadows back.
-- **Recommended fix:** up to four maps by distance from the camera, each fitted to what the camera sees, used only where
-  today's texels are coarse. Every picture of `forgedcc_render_dump` then stays the same to the byte.
-- **Result on the tile, sun at 10°, at the bend:** wrongly dark pixels fall from 15.4% to 0.1%, wrongly lit ones from 5.8% to
+- **Recommended fix:** where today's texels are coarse, draw four maps by distance from the camera into the quarters of
+  today's one map. Each quarter, 1024 × 1024 texels, is fitted to what the camera sees at its distance.
+- **Result on the tile, at the bend, sun at 10°:** wrongly dark pixels fall from 15.4% to 0.1%, wrongly lit ones from 5.8% to
   0.05%.
-- **Cost:** 48 MB more memory on the graphics card, under 1 ms on the CPU for the tile, and up to four times as much shadow
-  drawing.
+- **Existing pictures:** all 104 files of `forgedcc_render_dump` stay the same to the byte. A user's own scene can change
+  where its ground is much larger than what the camera sees.
+- **Cost:** no more memory on the graphics card. About 1 ms on the CPU for each picture of the tile and 8 ms with 10,000
+  objects, and about 14 ms once after each edit of a mesh of 340,000 triangles. Up to four times as much shadow drawing.
 
 ## How it was measured
 
@@ -42,6 +44,7 @@
   - *mean*: the average error of the sun's visibility.
   - *visible*: pixels whose color is off by more than 5 of 255.
 - **Machine:** RTX 5050 Laptop, 900 × 900 pixels.
+- **Measured twice:** the pressure test ran the tables of the cause and of the fixes again and got the same numbers.
 
 ## The proven cause
 
@@ -77,94 +80,118 @@ Three causes were possible. At the bend, sun at 10°:
 
 ## The fixes compared
 
-At the bend, sun at 10° (dark, leak, mean, visible), then the moving camera and thin casters. All maps are 2048 unless noted.
+At the bend, sun at 10° (dark, leak, mean, visible), then the moving camera and thin casters.
 
-| Fix | dark | leak | mean | visible | change per step | 0.15 m poles |
-| --- | --- | --- | --- | --- | --- | --- |
-| Today | 15.35 | 5.75 | 8.74 | 11.01 | 0 | 33% |
-| One map of 8192 | 9.06 | 5.75 | 8.07 | 14.55 | 0 | 35% |
-| Normal offset, 2 texels | 0.00 | 5.75 | 6.86 | 6.86 | 0 | 21% |
-| One map, two sides fitted apart | 3.51 | 5.75 | 6.59 | 7.23 | 0.001 | 29% |
-| One map, boxes clipped to the view, sides apart | 3.24 | 4.59 | 2.20 | 7.90 | 0.596 | 6% |
-| One map, triangles clipped, sides apart | 3.00 | 3.59 | 1.92 | 6.58 | 0.515 | 3% |
-| 2 maps by distance | 0.48 | 0.47 | 0.51 | 1.69 | 0.026 | 73% |
-| 3 maps | 0.17 | 0.14 | 0.34 | 1.12 | 0.020 | 83% |
-| **4 maps** | **0.10** | **0.05** | **0.29** | **0.94** | **0.019** | **90%** |
-| 4 maps + offset of 1 texel | 0.00 | 0.33 | 0.38 | 0.95 | 0.021 | 90% |
-| 4 maps of 1024 | 0.60 | 0.54 | 0.58 | 1.89 | 0.029 | 82% |
-| 4 maps, not held steady | 0.10 | 0.05 | 0.29 | 0.94 | 0.136 | 91% |
-| 4 maps, clipped by groups of 64 triangles | 0.00 | 0.00 | 0.14 | 0.45 | 0.002 | 90% |
+| Fix | dark | leak | mean | visible | change per step | 0.15 m poles | memory, MB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Today | 15.35 | 5.75 | 8.74 | 11.01 | 0 | 33% | 16 |
+| One map of 8192 | 9.06 | 5.75 | 8.07 | 14.55 | 0 | 35% | 256 |
+| Normal offset, 2 texels | 0.00 | 5.75 | 6.86 | 6.86 | 0 | 21% | 16 |
+| One map, boxes clipped to the view, sides apart | 3.24 | 4.59 | 2.20 | 7.90 | 0.596 | 6% | 16 |
+| 2 maps, draft 1's ends | 0.48 | 0.47 | 0.51 | 1.69 | 0.026 | 73% | 32 |
+| 4 maps, draft 1's ends (draft 1's choice) | 0.10 | 0.05 | 0.29 | 0.94 | 0.019 | 90% | 64 |
+| 4 maps, not held steady | 0.10 | 0.05 | 0.29 | 0.94 | 0.136 | 91% | 64 |
+| 4 maps, clipped by groups of 64 triangles | 0.00 | 0.00 | 0.14 | 0.45 | 0.002 | 90% | 64 |
+| 4 of 1024, draft 1's ends | 0.60 | 0.54 | 0.58 | 1.89 | 0.029 | 82% | 16 |
+| **4 of 1024, even ratios** | **0.09** | **0.05** | **0.27** | **0.88** | **0.011** | **87%** | **16** |
+| 4 of 1536, even ratios | 0.03 | 0.02 | 0.17 | 0.55 | 0.004 | 91% | 36 |
+| 3 of 2048, even ratios | 0.02 | 0.00 | 0.18 | 0.60 | 0.010 | 84% | 64 |
+| 4 of 2048, even ratios | 0.02 | 0.00 | 0.13 | 0.44 | 0.005 | 94% | 64 |
 
-- **"2 maps", "3 maps" and "4 maps"** are clipped by the objects' boxes, have two sides fitted apart, and are held steady.
+- **Even ratios:** each map ends at the same multiple of the distance where it starts. Here that is at 21, 76, 279 and 1024 m.
+  Draft 1 mixed in 15% of even distances, and its first map had to reach 57 m.
+- **Every row with several maps** is clipped by the objects' boxes, has two sides fitted apart, and is held steady unless it
+  says otherwise. 3 maps take the memory of 4, because the texture has 2 × 2 parts.
 - **Change per step:** the mean change of the sun's visibility, in %, at fixed places on the ground while the camera moves
   0.1 m. It should be 0.
 - **0.15 m poles:** how dark their shadows on the ground are, where rays give 100%. Today's 33% is a wide grey smear, not a
-  thin shadow. Poles outside the view keep their shadows: 90% with 4 maps.
+  thin shadow. Poles outside the view keep their shadows: 92% with 4 of 1024.
 
 What follows from it:
 
-- **From above, one clipped map would do** (0.07% dark). Towards the horizon it can't: the farthest ground in view decides the
-  texel, 0.42 m. Several maps are needed there.
+- **Where the maps end matters more than their size.** Four maps of 1024 at even ratios are as good as draft 1's four of 2048
+  at the bend.
+- **From above, one clipped map would do.** Towards the horizon it can't: the farthest ground in view decides the texel. Several
+  maps are needed there.
 - **Holding the maps steady matters.** The texel's size comes from a fixed list, the map's edges lie on whole texels counted
   from the world's origin, and the maps' ends are rounded. That costs almost no quality.
-- **The normal offset is the cheapest cure for the patches,** but it can't bring the missing shadows back, and with 4 maps it
-  trades 0.1% dark for 0.3% leak.
-- **Other sun heights with 4 maps** (dark, leak): 5°: 0.26, 0.09, where today has 22.78, 13.57. 20°: 0.01, 0.00, where today
-  has 0.53, 0.59.
-- **Accumulated frames** (16 samples, a sun 0.53° wide, with poles): visible errors fall from 37.1% to 2.6%, and with a sun
-  5° wide from 14.9% to 1.3%. Each sample's own fit works with several maps.
+- **The normal offset isn't enough by itself.** At the bend it clears the patches, but from 30 m above the 2 km tile it leaves
+  25% dark at 10° and 28% at 5°. It never brings missing shadows back.
+- **Other sun heights with 4 of 1024** (dark, leak): 5°: 0.33, 0.13, where today has 22.78, 13.57. 20°: 0.02, 0.01, where
+  today has 0.53, 0.59.
+- **Accumulated frames** (16 samples, with poles): visible errors fall from 37.1% to 2.3% with a sun 0.53° wide, and from 14.9%
+  to 1.3% with one 5° wide.
 
 ## What it costs
 
-Medians of 39 frames on hardware and 9 on WARP, the modes taking turns. Other programs used 44 to 93% of the processor, so
-differences under about 3 ms on hardware and 20% on WARP mean nothing.
+Medians of 33 frames in turns, on hardware. Two other agents used the machine, so differences under about 3 ms a frame mean
+nothing. The times of the fit alone are steadier.
 
-| Scene | | Hardware, ms | WARP, ms | Fit on the CPU, ms |
+| Scene | Frame today, ms | Frame, 4 quarters, ms | Fit today, ms | Fit, 4 quarters, ms |
 | --- | --- | --- | --- | --- |
-| Tile | today | 22.2 | 213 | 0.004 |
-| | 4 maps | 22.9 | 238 | 0.67 |
-| | 4 maps, by groups | 29.0 | 244 | 8.5 |
-| Bumpy tile | today | 18.5 | 287 | 0.004 |
-| | 4 maps | 24.8 | 504 | 1.2 |
-| 10,000 boxes | today | 23.5 | 538 | 2.3 |
-| | 4 maps | 38.3 | 787 | 11.9 |
-| 16 boxes | today | 7.5 | 88 | 0.009 |
-| | 4 maps | 8.5 | 119 | 0.16 |
+| Tile, 340,800 triangles | 12.8 | 10.5 | 0.005 | 0.94 |
+| Bumpy tile, 787,200 triangles | 17.3 | 18.5 | 0.005 | 1.7 |
+| 10,000 boxes | 24.9 | 32.5 | 2.6 | 10.8 |
+| 16 boxes, where the switch stays off | 6.9 | 8.5 | 0.010 | 0.037 |
 
-- The camera moves in these frames. Frames where nothing moves take about as long, because the map is drawn each frame today
-  as well. On the bumpy tile they showed no difference on hardware (21.8 today, 20.1 with 4 maps), so its 6 ms are mostly noise.
-- **Memory:** today 16 MB. 4 maps of 2048: 64 MB. 4 of 1024: 16 MB. One map of 8192: 256 MB.
-- **Many objects cost the most:** the fit goes over 10,000 boxes for each map, and every map draws every caster. Stage 3 is
-  about that.
-- **Clipping by groups or triangles** gives the best picture, but takes 5 to 23 ms a frame on the CPU. It isn't recommended
-  now.
-- **Accumulated frames with a wide sun** repeat the fit for each sample: 64 samples of 10,000 boxes would add about 0.6 s.
-  The list of receivers can be made once for all samples.
+- **WARP** (draft 1's times, not measured again): 213 ms to 238 on the tile, 538 to 787 for 10,000 boxes.
+- **After an edit of a mesh** the groups of triangles that find the nearest surface have to be made again:
 
-## Which existing pictures change
+  | Triangles | Groups as in draft 1 | In the mesh's own order | A whole frame after the edit: today, and in the mesh's order |
+  | --- | --- | --- | --- |
+  | 340,800 | 55 ms | 11 ms | 14 and 29 ms |
+  | 2,665,476 | 451 ms | 88 ms | 41 and 131 ms |
 
-`forgedcc_render_dump` writes 104 files. Compared on hardware, with each fix forced on:
+  - Draft 1 sorted the triangles by place first. Without the sort, later fits take 0.9 ms in place of 0.6.
+  - That is still the largest cost of this plan for somebody who drags a vertex of a terrain. Stage 1 lowers it (below).
+- **Memory:** 16 MB, as today. There is one texture for the whole process, whatever the documents.
+  - Draft 1's 64 MB texture was made again, and all bundles of the prepass and the main pass encoded again, each time that a
+    picture with the new fit followed one without it. Sheets, two documents drawn in turns, and a camera flying in all did that.
+  - With quarters nothing is made or encoded again.
+- **Many copies cost little:** with 100,000 trees as copies in 394 clumps the fit takes 0.8 ms (today 0.1), with 400,000 trees
+  1.9 ms (today 0.4). The frames take as long as today.
+- **Many objects cost the most:** the fit goes over 10,000 boxes for each map. The switch alone costs 5.6 ms there, even if it
+  then stays off. Stages 1 and 3 are about that.
+- **Accumulated frames with a wide sun** repeat the fit for each sample: 64 samples of 10,000 boxes would add about 0.5 s.
 
-| Fix | Files that differ |
-| --- | --- |
-| Prototype with every switch off (also on WARP) | 0 |
-| **4 maps only where today's texels are coarse** (also on WARP) | **0** |
-| Normal offset on today's map | 22 |
-| Two sides fitted apart | 26 |
-| One clipped map | 26 |
-| 3 or 4 maps always | 42 differ or are missing: the dump stops at the larger map. Expect every picture with a sun shadow |
-| A clipped map for the environment's shadows | 6 |
+## The switch, and which pictures change
 
-- **The switch:** use the new fit when a texel of today's fit is wider than 8 pixels at the nearest surface in view, counted
-  for a picture 1024 pixels high.
-  - The dump's scenes reach 3.1, and the 38 permanent render tests that ran with the switch on (hardware only) reach 4.9.
-  - The tile has 216 at the bend and 31 from 60 m above. The 500 m tile, worked out from its texel, has about 58 at the bend.
-  - The nearest surface must be found by triangles. The box around a room or a tile contains the camera and says nothing: by
-    boxes the dump's scene would count 178 in place of 3.1.
-- **Where the switch leaves today's fit:** with all of the tile in view the value is 0.8. Today's errors stay there: 0.06% dark
-  at 10°, but 3.8% at 5°.
-- **The switch can flip** while a camera flies towards the ground. Shadow edges then get sharper from one frame to the next.
-  This wasn't measured.
+- **The rule:** take a texel of today's fit, and divide its width by the sine of the sun's height. That is how long it is on
+  level ground. Use the new fit when that is longer than 6 pixels at the nearest surface in view, counted for a picture 1024
+  pixels high.
+- **Draft 1's rule** compared the texel's own width with 8 pixels. It ignored the sun's height, though low suns are the problem.
+
+  | View, sun at 5° | Draft 1's value | New value | Today's visible errors | With 4 of 1024 |
+  | --- | --- | --- | --- | --- |
+  | 2 km tile, from 300 m | 6 (off) | 68 (on) | 11.6% | 2.1% |
+  | 2 km tile, from 1000 m | 1.8 (off) | 20 (on) | 9.1% | 2.7% |
+  | 500 m tile, from 100 m | 5.1 (off) | 58 (on) | 11.4% | 3.4% |
+  | 500 m tile, from 300 m | 1.6 (off) | 18 (on) | 7.5% | 2.6% |
+
+- **Why 6:** in 90 views (sun at 3° to 60°; tiles of 100 m to 1 km from near and far, a room, a box on a plane) the views it
+  leaves alone have at most 1.2% visible errors today. Draft 1's rule left up to 22%.
+- **Existing scenes stay below it.** The dump's reach 3.6 and those of the render tests that ran reach 5.8, except the ones
+  under "Pressure test". The margin is small on purpose. A limit of 5 fails `test_rules_cast.cc`, and one of 3 changes 22 files
+  of the dump.
+- **What `forgedcc_render_dump` says,** 104 files compared:
+
+  | Fix | Files that differ |
+  | --- | --- |
+  | Prototype with every switch off | 0 |
+  | **4 quarters with the new switch** (hardware and WARP) | **0** |
+  | 4 quarters always (hardware) | 26 |
+  | Normal offset on today's map (draft 1's number) | 22 |
+
+- **Users' own scenes can change.** A room on 40 m of ground gives 13 to 230, by the sun's height, so the switch comes on
+  there. Today's picture has 0.3 to 6.8% visible errors in it, the new one at most 0.8%. The change is for the better, but it
+  is one.
+- **It doesn't come on in a room by itself with a high sun.** With a low sun, or a wall 10 cm from the camera, it does. That
+  costs time and does no harm.
+- **The nearest surface must be found by triangles.** The box around a room or a tile contains the camera and says nothing. A
+  clump of copies is taken by its box, so a camera among copies always turns the switch on.
+- **The flip** while a camera flies towards the ground: 0.2 to 1.6% of the pixels change by more than 5 of 255 with the sun at
+  10° or more, and 3.4 to 5.5% at 5°. At most 0.25% change by more than 25. On a flight from 1500 m down to 5 m it flipped
+  once (counted with draft 1's rule).
 
 ## The environment's shadows
 
@@ -175,63 +202,115 @@ differences under about 3 ms on hardware and 20% on WARP mean nothing.
 
 ## Recommended fix, in stages
 
-1. **Several maps where texels are coarse.**
-   - `shadow.h`: the prototype's fit with boxes, two sides fitted apart, steady texels, 4 maps, and the switch at 8 pixels.
-   - One texture with 2 × 2 parts of 2048, made the first time that a picture needs it. One pass for each part.
-   - Test the switch first with the distance to the objects' boxes. If a texel is fine even there, no triangle is looked at, so
-     small scenes don't pay for it.
-   - Keep the groups of 64 triangles, which find the nearest surface, with the mesh in `RenderCache`. The prototype has them in
-     a static list.
+1. **Four maps in the quarters of today's map, where texels are coarse.** One pull request of about 700 lines of source.
+   - `shadow.h`: the prototype's fit with boxes, two sides fitted apart, steady texels, 4 maps at even ratios, and the switch
+     at 6 pixels on level ground. The prototype's other choices (groups, triangles, the offset, other counts) stay out.
+   - The size of the texture doesn't change. One pass for each quarter.
+   - The lookup takes the first map that holds the point **in depth too**. Without that check the prototype shaded what lies
+     below a near map's depths: 17 to 31% of a view from above a tower's roof turned dark.
+   - Find the nearest surface cheaply, in this order:
+     - First by the objects' boxes. If the texel is fine even there, no triangle is looked at. The prototype doesn't do this yet.
+     - Then by groups of 64 triangles in the mesh's own order, kept with the mesh in `RenderCache`, and only for meshes whose
+       box is nearer than what was found.
+     - After an edit in place, only the groups with moved triangles need new boxes, if the edit says which they are.
+   - Keep today's fit, which is cheap, for a frame that draws no map (`FrameSettings::picture` off).
+   - The fit and the switch can go first as a commit of their own, with their tests, which need no GPU.
 2. **A setting for it:** automatic (the switch), always, or never. An animation can then avoid the flip.
 3. **Many objects.** Collect receivers and casters once for all maps and samples, and draw into a map only the groups of casters
    that touch it.
 4. **Documents:** `docs/renderer/shadows.md`, `docs/rendering.md`, and the note on this limit in
    `docs/plans/2026-12-01-c2-offscreen-pbr.md`.
 
-### Where it meets the normal maps
+### Where it meets master
 
-- Pull request 123 is merged and changed `lighting.slang` near `sunVisibility`, but not that function. Git merges the
-  prototype's shaders with master as of 1ac2b12 without a conflict. That merge wasn't compiled or run.
+- Pull requests 123 (normal maps) and 127 (bump) changed `lighting.slang`, `mesh.slang`, `nodes.slang` and both
+  `CMakeLists.txt`, but not `sunVisibility` or any file of the fit.
+- **The prototype merged with master as of 1ac2b12 compiles,** and its dump is the same as before, with the switch and without.
+  Only `docs/tasklist.md` and the UberTopo pin conflicted. The merge was built with this branch's pin, 379e96a, because
+  master's, 5dad843, wasn't on this machine. Stage 1 should start from master.
 - The recommended fix uses no normal in the lookup. If the offset is added later, it must use the mesh's own normal
   (`i.normal` in `mesh_interface.slang`), never the one bent by a normal map.
 
 ## How it is tested
 
-- **Without a GPU:** every point of a receiver in view lies inside the map for its distance; casters outside the view are
-  within the map's depth; a camera step of 0.1 m keeps the texels in place; the switch stays off for the dump's worlds and goes
-  on for a small copy of the tile.
-- **Against rays, on WARP and hardware:** the 500 m tile at the bend, with limits on dark and leak.
+- **Without a GPU:** every point of a receiver in view lies inside the map that the lookup picks, across and in depth; casters
+  outside the view are within the map's depth; a camera step of 0.1 m keeps the texels in place; the switch stays off for the
+  dump's worlds and goes on for a small copy of the tile, with the sun at 5° also from far above.
+- **Against rays, on WARP and hardware:** the 500 m tile at the bend, and the tower from above its roof, with limits on dark
+  and leak.
 - **Unchanged:** the dump's 104 files, on both adapters.
-- **What is drawn:** `test_rules_cast.cc` gets the passes of 4 maps.
-- **By hand:** `forgedcc_experiment_sun`.
+- **What is drawn:** `test_rules_cast.cc` gets the passes of 4 maps, and a row for the switch: it encodes no bundle.
+- **By hand:** `forgedcc_experiment_sun`. `FORGEDCC_SUN_FIT` turns the prototype's fit on for the dump and for every test.
 
-## For the pressure test
+## Pressure test
 
-These claims carry the plan and should be attacked first:
+### What broke
 
-- 8 pixels separates existing scenes from ones with patches. Try a house interior with the camera near a wall, and a picture
-  with another height or an orthographic camera.
-- Boxes are tight enough. Try one object that fills the view with the camera inside it, tall buildings, and a sun below 5°.
-- Steady texels stay steady over a long flight and a large turn. Only 24 steps along one road were tried.
-- The seams between maps don't show. None was seen in the pictures, but nothing measures them.
+| Claim of draft 1 | What is true | How bad | Change |
+| --- | --- | --- | --- |
+| 8 pixels separates scenes with patches from the others | With the sun at 5° or less, views with 7 to 22% visible errors stay below it | High: the reported marks stay | The sun's height is part of the rule, and the limit is 6 |
+| The lookup is right | Points below a near map's depths counted as shaded: 17 to 31% of a view from above a tower | High: a new error that today doesn't have | A check of the depth, in the prototype already |
+| 4 maps of 2048 are needed for the quality | 4 of 1024 at even ratios match them at the bend. From above they have up to three times the visible errors, still fewer than today | High, for the cost | Quarters of today's map |
+| Draft 1's ends of the maps suit every scene | On a plane of 10 km a small box got a blurry blob: 8.0% visible errors, against 7.3% today. With even ratios 0.7% | Medium | Even ratios |
+| The texture is made the first time that a picture needs it | It was made again at each change between the fits, with all bundles | Medium | No second size of texture |
+| Under 1 ms on the CPU | Only from the second frame on. After an edit 55 ms for 340,800 triangles, 451 ms for 2.7 million | Medium: it is felt while editing | Groups without the sort, and boxes first |
+| No existing picture changes | True for the dump. Rooms and small objects on a larger ground do change | Low: they get better | Said plainly |
+| The normal offset clears the patches | At the bend only. From 30 m above 25 to 28% stay dark | Low | Not recommended by itself |
+
+### What survived
+
+- **The cause.** Every row of its table came out the same.
+- **The improvement:** near a wall, on a plane up to 100 km wide, in a city as one mesh and as many, below towers 200 m high that
+  stand 3 km behind the camera (sun at 2°, 3° and 5°), and behind a ridge that hides the sun. It also holds for fields
+  of view from 1° to 166° and for pictures 256 to 4096 pixels high.
+- **The picture's height** doesn't move the switch, by design.
+- **Orthographic cameras** work: 45% dark today, 0.6% with the quarters. One clipped map does as well there.
+- **Steady over long ways:** over 300 m of road and a whole turn, 0.03% mean change of the light a step. At most 0.5% of the
+  places jump in one step. The maps' ends moved in 27 of 150 and 65 of 120 steps.
+- **The borders between maps:** 1.7 to 2.6% of the pixels along a border differ by more than 0.25 between the two maps, on
+  a tile with poles. In the city and at the ridge none do.
+- **10,000 km from the origin** the picture is the same as at the origin.
+- **Odd scenes** give the same picture as today and only finite numbers: no sun, a sun without shadows, nothing in view, an
+  empty scene, boxes up to 10^18 m away. A world with numbers that aren't finite is refused before the fit.
+- **With the new fit forced on,** 22 tests that draw a sun's shadow passed on hardware. They cover sheets, named views and hidden objects, the cut view,
+  compared renders, scattering, copies, copies in the cut view, and copies left out of shadows. Three failed, for reasons that
+  aren't errors in the picture:
+  - `scene_shadows_off` counts one map where there are now four. Its pixels are right.
+  - `cut_view_soft` allows 2 pixels to differ from a model made already cut, and 39 did, by 9 of 255 at most.
+  - `render_copies_power_line` compares the maps' texels, and boxes around clumps give other depths than boxes around
+    objects. 12 of 4638 pixels differ. **Its values reach 43, so the switch comes on there by itself and stage 1 has to change
+    this test.**
+- **The switch comes on by itself in three more tests,** `cut_view_rooms` (10.9) and `render_copies_match` and `_random`
+  (9.3 and 10.5). They pass.
+
+### What wasn't checked
+
+- The original generated tile that the report came from. Everything ran on scenes made in code.
+- Times on WARP, and any other graphics card.
+- Bounced light together with the new fit. The two tests that ran drew few pictures with a sun's shadow: none in
+  `accumulated`, 5 fits in `cut`.
+- Normal maps together with several maps. The three relief tests that ran have no shadow from the sun.
+- Pictures wider than 2048 pixels with `accumulate` above 1, because of a known error there.
+- How much the boxes-first check and the new boxes after an edit save. Both are only described here.
+- The rest of the test suite with the switch on. The tests above took 4 of the 6 minutes allowed.
 
 ## Left out
 
 - Marks from flat triangles near the terminator: not found here.
 - Point lights' cubes, which have their own bias.
 - Keeping a map between frames when nothing moved.
-- Orthographic cameras, sheets of several views, and the cut view weren't tried with several maps.
 - Shadow edges of a fixed softness. Each map blurs over its own texels, so far edges are softer than near ones.
 - **Found on the way:** with `accumulate` above 1 and `outputs.display` off, `outputs.hdr` holds only one sample's share.
   The experiment asks for `display` to get around it. It needs a look of its own.
 
 ## Decisions for the owner
 
-1. **Only where texels are coarse, or always?** Recommended: only where they are coarse. No existing picture changes. Always
-   would also fix the far view at 5°, but changes every picture with a sun shadow.
-2. **4 maps of 2048, 3 of them, or 4 of 1024?** Recommended: 4 of 2048 (64 MB). 4 of 1024 needs no more memory than today and
-   still removes most of the errors, with thin shadows weaker (82% against 90%).
-3. **Add the normal offset?** Recommended: no. 4 maps leave 0.1 to 0.3% dark without it. If those are ever seen, an offset of
-   1 texel removes them.
-4. **Accept the flip while a camera flies in?** Recommended: yes, with the setting of stage 2 for animations.
-5. **Change the environment's shadows too?** Recommended: no.
+1. **May pictures of existing scenes change where the ground is large?** Recommended: yes.
+   - *Yes:* a room or a small object on a large ground gets sharper, truer shadows without being asked. Those pictures no longer
+     match older ones exactly. It costs a few milliseconds and no memory. Stage 2 adds a way to turn it off.
+   - *No, only when asked:* nothing changes by itself, and the marks on the tile stay until somebody finds the setting.
+2. **Stay with today's 16 MB, or spend 64 MB for finer shadows?** Recommended: stay with 16 MB.
+   - *16 MB:* nearly all of the marks go. Thin shadows, such as those of poles, are 87% as dark as they should be.
+   - *64 MB:* half as many small errors, and thin shadows at 94%. It needs a second texture beside today's, or existing pictures
+     change, so a process that has once drawn such a view holds 80 MB. This can still be added later.
+   - *Speed:* no difference was measured between the two.
