@@ -497,6 +497,28 @@ bool hasCopies(const RenderWorld &world)
   return false;
 }
 
+uint64_t tracedTriangles(const RenderWorld &world, const MeshIndex &index)
+{
+  uint64_t count = 0;
+  Map<uint64_t, bool> copied;
+  for (const RenderObject &o : world.objects) {
+    if (!o.visible) {
+      continue;
+    }
+    /* By clumps: a list that the cut view shortened can have groups without any. */
+    forEachPlaced(index, o, [&](const Placed &p) {
+      if (p.clump != nullptr) {
+        if (copied.contains(p.mesh->id)) {
+          return;
+        }
+        copied.insert(p.mesh->id, true);
+      }
+      count += p.mesh->triangleCount();
+    });
+  }
+  return count;
+}
+
 Bounds3d RenderWorld::sceneBounds() const
 {
   return whole.empty() ? bounds() : whole;

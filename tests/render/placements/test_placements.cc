@@ -308,6 +308,7 @@ void testReaders()
       cs.colorFrom = from;
       CHECK(rtest::checkOk(cut.apply(cs, &w), "cutting") && rtest::checkOk(w.validate(), "the cut world"));
       CHECK(std::fabs(w.whole.max[1] - 9.5) < 1e-5 && !w.objects[3].visible);
+      CHECK(w.wholeTriangles == tracedTriangles(before, MeshIndex(before)));
       /* The second object is 3 higher, and the third has a box of its own where its first copy is. */
       CHECK(w.objects[1].visible == (z > 3) && w.objects[2].visible == (z > 0));
       if (z == 0.2) {
@@ -318,6 +319,7 @@ void testReaders()
         CHECK(w.objects[1].placements > 2 && w.objects[1].mesh == 0 && w.objects.size() == 5);
       }
       cut.restore(&w);
+      CHECK(w.whole.empty() && w.wholeTriangles == 0);
       CHECK(w.validate().ok() && w.objects.size() == 4 && w.placements.size() == 1 && w.meshes.size() == before.meshes.size());
       CHECK(w.partMaterials.size() == before.partMaterials.size());
       for (int i = 0; i < 4; i++) {

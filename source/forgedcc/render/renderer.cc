@@ -484,10 +484,6 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
   out->bouncedLight = gathered_;
   const bool copies = hasCopies(world);
-  if (gathered_ && copies) {
-    out->problems.append(string("Bounced light leaves copies out: they block none and give none, and it may be wrong on "
-                                "them."));
-  }
   /* Stage 7: one sample would be one direction's shadow, so a single frame has none. Bounced light has them already. */
   environmentShadows_ = picture && !gathered_ && accumulate > 1 && settings.environmentShadows &&
                         world.lights.environment.intensity > 0.0f;
@@ -543,6 +539,9 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     bool remade = false;
     s = bounced_.update(cache, world, settings, environment_.builds(), &out->counts, &remade);
     viewGroupsStale_ = viewGroupsStale_ || remade;
+    for (int i = 0; s.ok() && i < int(bounced_.problems().size()); i++) {
+      out->problems.append(bounced_.problems()[i]);
+    }
   }
   if (s.ok() && (environmentChanged || viewGroupsStale_)) {
     s = makeViewGroups();

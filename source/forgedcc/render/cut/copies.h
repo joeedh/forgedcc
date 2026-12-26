@@ -44,9 +44,6 @@ struct CopySides {
 /** Where the copies of @p list are. @p object is its object's matrix. The world of @p index must have all of its meshes. */
 CopySides sidesOf(const RenderPlacements &list, const Mat4d &object, const CutPlane &plane, const MeshIndex &index);
 
-/** Whether @p world makes a copy flat, so that it has no inside. A flat transform's determinant isn't exactly 0 in floats. */
-bool flattens(const Mat4d &world);
-
 /** How far off the place of the copy in @p row of @p clump can be, in the space of its list, as the list's numbers are
  * floats: 4 float steps of its largest distance from RenderPlacements::origin along an axis. */
 double placeError(const RenderPlacements &list, const RenderPlacements::Clump &clump, uint32_t row);

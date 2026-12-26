@@ -146,7 +146,8 @@ void testLimits()
   CHECK(g.counts.points == 0 && lightAt(g, 0) == 0.0 && g.points[0].triangle == -1);
 
   /* The one place that knows an object's materials. */
-  CHECK(&materialOfTriangle(room, 2, *room.findMesh(room.objects[2].mesh), 5) == &room.objects[2].material);
+  const RenderObject &o = room.objects[2];
+  CHECK(&materialOfTriangle(room, o.material, o.partMaterials, *room.findMesh(o.mesh), 5) == &o.material);
   RenderMaterial odd;
   odd.baseColor = float3(2.0f, -1.0f, 0.5f);
   const Surface s = surfaceOf(room, NetworkColors(room), odd);

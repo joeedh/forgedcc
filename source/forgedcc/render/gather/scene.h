@@ -1,13 +1,14 @@
 #pragma once
 
 /** \file
- * A render world as rays see it, for one call: a tree of its triangles (tree.h), what each reflects and gives off, and
- * the lights.
+ * A render world as rays see it, for one call: the trees of its triangles (tree.h) and its copies (copies.h), what each
+ * triangle reflects and gives off, and the lights.
  *
  * - Every surface reflects as if it were matt, from both sides. Only fronts glow, since the renderer draws only fronts.
  * - Objects left out of shadows receive light, but no ray except the camera's is stopped by them.
  */
 
+#include "forgedcc/render/gather/copies.h"
 #include "forgedcc/render/gather/lights.h"
 #include "forgedcc/render/gather/material.h"
 #include "forgedcc/render/gather/tree.h"
@@ -22,19 +23,16 @@ struct GlowingTriangle {
   float3 radiance;
 };
 
-struct SurfaceHit {
-  /** -1 for none. */
-  int triangle = -1;
-  double t = 0.0;
-  double u = 0.0, v = 0.0;
-  bool back = false;
-};
+/** The most glowing triangles in copies, each copy's counted, that rays are aimed at. Listing them takes about 120 bytes
+ * each, and 0.3 s for a million, for each picture that is gathered. */
+constexpr uint64_t kMostGlowingInCopies = 1000000;
 
 class Scene {
 public:
-  /** Reads @p world, @p tree (made from it) and @p picture (made from its environment; used only when that is a
-   * picture), which must all outlive this. */
-  Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture);
+  /** Reads @p world, @p tree and @p copies (made from it with the same centre; the second is used only when it has
+   * copies) and @p picture (made from its environment; used only when that is a picture), which must all outlive this. */
+  Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const CopyTrees &copies,
+        const EnvironmentPoints &picture);
 
   /** The closest hit from @p origin along the unit @p dir, passing through what casts no shadow. */
   SurfaceHit closest(const double3 &origin, const double3 &dir) const;
@@ -48,20 +46,25 @@ public:
   bool empty(const Bounds3d &box) const;
 
   /** What the triangle reflects and gives off. */
-  Surface surface(int triangle) const
+  Surface surface(const TriangleRef &at) const
   {
-    const Drawn &d = drawn_[tree_.row(triangle)];
-    return surfaceOf(world_, networks_, materialOfTriangle(world_, d.object, *d.mesh, tree_.inMesh(triangle)));
+    return surfaceOf(world_, networks_, material(at));
   }
   /** The index in RenderWorld::objects. */
-  uint32_t object(int triangle) const
+  uint32_t object(const TriangleRef &at) const
   {
-    return drawn_[tree_.row(triangle)].object;
+    return at.copy < 0 ? drawn_[tree_.row(at.triangle)].object : copyObjects_[copies_->copy(at.copy).row];
   }
   /** Of the triangle's plane, unit, to its front. */
-  double3 normal(int triangle) const
+  double3 normal(const TriangleRef &at) const
   {
-    return wide(tree_.normal(triangle));
+    if (at.copy < 0) {
+      return wide(tree_.normal(at.triangle));
+    }
+    const PlacedCopy &c = copies_->copy(at.copy);
+    double3 n = c.normal(wide(copies_->meshTrees()[c.tree]->normals[at.triangle]));
+    n.normalize();
+    return n;
   }
   /** The mesh's own normal at a hit, unit. */
   double3 smoothNormal(const SurfaceHit &hit) const;
@@ -78,7 +81,7 @@ public:
   /** How far a ray starts from the surface it leaves. */
   double offset() const
   {
-    return tree_.offset();
+    return offset_;
   }
 
   /** The environment's radiance from a unit direction. */
@@ -93,12 +96,23 @@ public:
   litestl::util::Vector<Lamp> lamps;
   /** Towards the sun, unit, and its irradiance: 0 without one. */
   double3 sunward{0.0, 0.0, 1.0}, sunLight{0.0, 0.0, 0.0};
-  /** The glowing triangles, and their power (area times mean radiance) summed up to each. */
+  /** The glowing triangles that rays are aimed at, and their power (area times mean radiance) summed up to each. */
   litestl::util::Vector<GlowingTriangle> glowing;
   litestl::util::Vector<double> glowSums;
   double glowPower() const
   {
     return glowing.size() == 0 ? 0.0 : glowSums[int(glowSums.size()) - 1];
+  }
+  /** Whether rays are aimed at the triangle if it glows. One in a copy may be found only by chance, and then its light
+   * counts in full. */
+  bool aimedAt(const TriangleRef &at) const
+  {
+    return at.copy < 0 || glowingInCopies_ <= kMostGlowingInCopies;
+  }
+  /** The glowing triangles in copies, each copy's counted. */
+  uint64_t glowingInCopies() const
+  {
+    return glowingInCopies_;
   }
 
 private:
@@ -111,9 +125,24 @@ private:
   {
     return drawn_[tree_.row(triangle)].casts;
   }
+  /** Whether a ray that isn't the camera's hits something. */
+  bool anything(const coredcc::Ray &ray) const;
+  const RenderMaterial &material(const TriangleRef &at) const;
+  void readCopies(const MeshIndex &meshes);
+  /** Adds what glows of @p mesh, in a part or with -1 in all of it, at one place. */
+  void addGlow(const PlacedMesh &placed, const RenderMesh &mesh, int part, const Surface &surface);
+  void addGlowingCopies(const MeshIndex &meshes);
+  /** For the queries of CopyTrees: what stops a ray that isn't the camera's. */
+  const uint8_t *copiesCast() const
+  {
+    return allCopiesCast_ ? nullptr : copiesCast_.data();
+  }
 
   const RenderWorld &world_;
   const RayTree &tree_;
+  /* Null without copies. */
+  const CopyTrees *copies_ = nullptr;
+  double offset_ = 0.0;
   const NetworkColors networks_;
   const EnvironmentPoints *picture_ = nullptr;
   double environmentScale_ = 0.0;
@@ -121,6 +150,13 @@ private:
   bool allCast_ = true;
   /* By the tree's rows. */
   litestl::util::Vector<Drawn> drawn_;
+  /* By PlacedCopy::row: the object, and whether it casts shadows. */
+  litestl::util::Vector<uint32_t> copyObjects_;
+  litestl::util::Vector<uint8_t> copiesCast_;
+  bool allCopiesCast_ = true;
+  /* By PlacedCopy::tree. */
+  litestl::util::Vector<const RenderMesh *> copyMeshes_;
+  uint64_t glowingInCopies_ = 0;
 };
 
 } // namespace forgedcc::render::gather

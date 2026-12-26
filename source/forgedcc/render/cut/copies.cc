@@ -12,9 +12,6 @@ using litestl::util::Vector;
 
 namespace {
 
-/* As placements.cc has it for what counts as mirrored. */
-constexpr double kFlatShare = 1e-6;
-
 /* No linear part of @p clump's transforms makes anything longer than this. */
 double largestScale(const RenderPlacements &list, const RenderPlacements::Clump &clump)
 {
@@ -111,13 +108,6 @@ bool sameMeshes(const RenderPlacements &a, const RenderPlacements &b)
 }
 
 } // namespace
-
-bool flattens(const Mat4d &world)
-{
-  const double3 a = world.direction({1, 0, 0}), b = world.direction({0, 1, 0}), c = world.direction({0, 0, 1});
-  const double lengths = std::sqrt(a.dot(a)) * std::sqrt(b.dot(b)) * std::sqrt(c.dot(c));
-  return std::fabs(a.cross(b).dot(c)) <= kFlatShare * lengths;
-}
 
 double placeError(const RenderPlacements &list, const RenderPlacements::Clump &clump, uint32_t row)
 {

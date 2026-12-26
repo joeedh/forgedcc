@@ -1,6 +1,7 @@
 #include "forgedcc/render/placements.h"
 
 #include "forgedcc/render/lights/cast_groups.h"
+#include "forgedcc/render/view.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,9 +16,6 @@ using litestl::util::Vector;
 
 namespace {
 
-/* A flat transform's determinant isn't exactly 0 in floats, and can have either sign. This share of the product of the
- * columns' lengths is well above that error. */
-constexpr double kFlatShare = 1e-6;
 /* How far apart a clump's copies may be, by the middles of their boxes and as a share of the whole list's longest side. */
 constexpr double kClumpShare = 0.25;
 

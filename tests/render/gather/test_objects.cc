@@ -71,7 +71,7 @@ void testParts()
     for (int p = 0; p < int(mesh.parts.size()); p++) {
       const MeshPart &part = mesh.parts[p];
       for (uint32_t t = part.firstIndex / 3; t < (part.firstIndex + part.indexCount) / 3; t++) {
-        CHECK(&materialOfTriangle(one, 0, mesh, t) == &one.partMaterials[p]);
+        CHECK(&materialOfTriangle(one, one.objects[0].material, one.objects[0].partMaterials, mesh, t) == &one.partMaterials[p]);
       }
     }
   }
@@ -99,7 +99,7 @@ void testShadowless()
   const Reference reference(traced.scene(), g, 7, 4096, true, 8);
   for (int k = 0; k < int(reference.places().size()); k++) {
     const int i = reference.places()[k];
-    if (traced.scene().object(g.points[i].triangle) == uint32_t(world.objects.size()) - 1) {
+    if (traced.scene().object(g.points[i]) == uint32_t(world.objects.size()) - 1) {
       on++;
       const double right = meanOf(reference.light(k));
       errors.add(std::fabs(lightAt(g, i) - right) / (right + reference.direct(k)));

@@ -40,6 +40,11 @@ Mat4d relativeTo(const Mat4d &world, const double3 &origin);
 /** Whether @p m mirrors (a negative determinant), which turns a mesh's triangles round: an odd number of negative
  * scales, as (−1, 1, 1). */
 bool mirrors(const Mat4d &m);
+/** A flat transform's determinant isn't exactly 0 in floats, and can have either sign. This share of the product of the
+ * columns' lengths is well above that error. */
+constexpr double kFlatShare = 1e-6;
+/** Whether @p m makes what it places flat, so that it has no inside: as good as scaled to 0 along an axis, turned or not. */
+bool flattens(const Mat4d &m);
 /** The inverse transpose of @p m's upper 3×3, in a 4×4 with no translation: it carries normals. */
 Mat4d normalMatrix(const Mat4d &m);
 /** The same up to a positive scale that keeps it finite where @p m flattens: the cofactors with the determinant's sign,

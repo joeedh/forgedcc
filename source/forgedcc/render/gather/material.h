@@ -8,10 +8,11 @@
 
 namespace forgedcc::render::gather {
 
-/** The material that triangle @p triangle of @p mesh is drawn with in object @p object (an index in
- * RenderWorld::objects), whose mesh it is: that of the triangle's part if the object has a material for each part. */
-const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t object, const RenderMesh &mesh,
-                                         uint32_t triangle);
+/** The material that triangle @p triangle of @p mesh is drawn with, in an object whose own one is @p own and whose
+ * materials for the mesh's parts start at @p first in RenderWorld::partMaterials: that of the triangle's part, or @p own
+ * with -1. For a copy they start at RenderObject::placementMaterials plus its group's firstMaterial. */
+const RenderMaterial &materialOfTriangle(const RenderWorld &world, const RenderMaterial &own, int32_t first,
+                                         const RenderMesh &mesh, uint32_t triangle);
 
 struct Surface {
   /** The base color, 0 to 1. */

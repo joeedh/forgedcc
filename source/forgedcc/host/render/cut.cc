@@ -278,6 +278,7 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
   plane = *made;
   CDCC_TRY(kept_.cut(*w, plane, &result));
   w->whole = w->bounds();
+  w->wholeTriangles = render::tracedTriangles(*w, render::MeshIndex(*w));
   applied_ = true;
   objects_ = int(w->objects.size());
   meshes_ = int(w->meshes.size());
@@ -393,6 +394,7 @@ void SceneCut::restore(render::RenderWorld *w)
     w->objects[c.object] = c.before;
   }
   w->whole = render::Bounds3d();
+  w->wholeTriangles = 0;
   lent_.clear();
   changed_.clear();
   applied_ = false;

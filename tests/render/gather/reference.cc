@@ -14,11 +14,21 @@ namespace {
 RayTree treeOf(const RenderWorld &world, const MeshIndex &meshes)
 {
   RayTree tree;
-  if (!tree.build(world, meshes, 8).ok()) {
+  if (!tree.build(world, meshes, sceneCentre(world), 8).ok()) {
     fprintf(stderr, "a world's tree can't be built\n");
     exit(1);
   }
   return tree;
+}
+
+CopyTrees copiesOf(const RenderWorld &world, const MeshIndex &meshes)
+{
+  CopyTrees copies;
+  if (!copies.build(world, meshes, sceneCentre(world), 8, MeshTrees()).ok()) {
+    fprintf(stderr, "the trees of a world's copies can't be built\n");
+    exit(1);
+  }
+  return copies;
 }
 
 EnvironmentPoints pictureOf(const RenderWorld &world)
@@ -31,7 +41,8 @@ EnvironmentPoints pictureOf(const RenderWorld &world)
 } // namespace
 
 Traced::Traced(const RenderWorld &world)
-    : meshes_(world), tree_(treeOf(world, meshes_)), picture_(pictureOf(world)), scene_(world, meshes_, tree_, picture_)
+    : meshes_(world), tree_(treeOf(world, meshes_)), copies_(copiesOf(world, meshes_)), picture_(pictureOf(world)),
+      scene_(world, meshes_, tree_, copies_, picture_)
 {
 }
 
@@ -88,7 +99,7 @@ double Errors::at(double share) const
 Reference::Reference(const Scene &scene, const Gathered &g, int every, int paths, bool aimed, int threads)
 {
   for (int i = 0; i < int(g.points.size()); i += every) {
-    if (g.points[i].triangle >= 0 && scene.surface(g.points[i].triangle).glow == 0.0f) {
+    if (g.points[i].triangle >= 0 && scene.surface(g.points[i]).glow == 0.0f) {
       places_.append(i);
     }
   }

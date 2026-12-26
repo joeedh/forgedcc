@@ -89,7 +89,7 @@ void addReflected(const Scene &scene, const GatherSettings &settings, const Vect
       float3 sum(0.0f, 0.0f, 0.0f);
       for (int k = i * rays; k < (i + 1) * rays; k++) {
         if (hits[k].triangle >= 0) {
-          sum += scene.surface(hits[k].triangle).reflects * light[groupOfHit[k]];
+          sum += scene.surface(hits[k]).reflects * light[groupOfHit[k]];
         }
       }
       for (int c = 0; c < 3; c++) {
@@ -132,29 +132,80 @@ Status check(const GatherSettings &s, uint32_t width, uint32_t height)
 
 litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes)
 {
-  const uint64_t triangles = visibleTriangles(world, meshes);
+  using Number = unsigned long long;
+  char text[320];
+  uint64_t copies = 0;
+  for (const RenderObject &o : world.objects) {
+    copies += hasGatheredCopies(o) ? meshes.placements(o.placements)->copyCount() : 0;
+  }
+  if (copies > kMostCopies) {
+    snprintf(text, sizeof(text),
+             "The picture has no bounced light: its objects draw %llu copies, and the most is %llu. Hide or isolate "
+             "objects to draw fewer, or set bouncedLight.on to false.",
+             Number(copies), Number(kMostCopies));
+    return litestl::util::string(text);
+  }
+  const uint64_t triangles = tracedTriangles(world, meshes);
   if (triangles <= kMostTriangles) {
     return litestl::util::string();
   }
-  char text[240];
+  if (!world.whole.empty() && world.wholeTriangles <= kMostTriangles) {
+    snprintf(text, sizeof(text),
+             "The picture has no bounced light because of the cut: each copy that it goes through gets a mesh of its own, "
+             "which makes %llu triangles, and the most is %llu. Move the cut to go through fewer copies, hide some "
+             "objects, or set bouncedLight.on to false.",
+             Number(triangles), Number(kMostTriangles));
+    return litestl::util::string(text);
+  }
   snprintf(text, sizeof(text),
            "The picture has no bounced light: its objects have %llu triangles, and the most is %llu. Hide or isolate "
            "objects to draw fewer, or set bouncedLight.on to false.",
-           static_cast<unsigned long long>(triangles), static_cast<unsigned long long>(kMostTriangles));
+           Number(triangles), Number(kMostTriangles));
   return litestl::util::string(text);
 }
 
-Status LightGatherer::updateTree(const RenderWorld &world, const MeshIndex &meshes, int threads)
+Status LightGatherer::updateTree(const RenderWorld &world, const MeshIndex &meshes, const double3 &centre, int threads)
 {
-  if (trees_[0].current(world, meshes)) {
+  if (trees_[0].current(world, meshes, centre)) {
     return Status();
   }
   std::swap(trees_[0], trees_[1]);
-  if (trees_[0].current(world, meshes)) {
+  if (trees_[0].current(world, meshes, centre)) {
     return Status();
   }
   built_++;
-  return trees_[0].build(world, meshes, threads);
+  return trees_[0].build(world, meshes, centre, threads);
+}
+
+Status LightGatherer::updateCopies(const RenderWorld &world, const MeshIndex &meshes, const double3 &centre, int threads)
+{
+  if (!hasCopies(world) || copies_[0].current(world, meshes, centre)) {
+    return Status();
+  }
+  std::swap(copies_[0], copies_[1]);
+  if (copies_[0].current(world, meshes, centre)) {
+    return Status();
+  }
+  copiesBuilt_++;
+  MeshTrees had;
+  for (const CopyTrees &c : copies_) {
+    for (const auto &t : c.meshTrees()) {
+      had.append(t);
+    }
+  }
+  return copies_[0].build(world, meshes, centre, threads, std::move(had));
+}
+
+int LightGatherer::meshTreesKept() const
+{
+  Vector<const MeshTree *> all;
+  for (const CopyTrees &c : copies_) {
+    for (const auto &t : c.meshTrees()) {
+      all.append(t.get());
+    }
+  }
+  std::sort(all.begin(), all.end());
+  return int(std::unique(all.begin(), all.end()) - all.begin());
 }
 
 void LightGatherer::updatePicture(const Environment &e)
@@ -181,6 +232,8 @@ void LightGatherer::clear()
 {
   trees_[0].clear();
   trees_[1].clear();
+  copies_[0].clear();
+  copies_[1].clear();
   picture_ = EnvironmentPoints();
   pictureHash_ = 0;
 }
@@ -199,14 +252,16 @@ Status LightGatherer::gather(const RenderWorld &world, const GatherSettings &set
   if (out->warning.size() > 0) {
     return Status();
   }
-  const Status built = updateTree(world, meshes, settings.threads);
-  if (!built.ok()) {
-    return built;
-  }
   GatherTimes &t = out->times;
+  const double3 centre = sceneCentre(world);
+  CDCC_TRY(updateTree(world, meshes, centre, settings.threads));
   t.tree = clock.lap();
+  CDCC_TRY(updateCopies(world, meshes, centre, settings.threads));
+  t.copies = clock.lap();
   updatePicture(world.lights.environment);
-  const Scene scene(world, meshes, trees_[0], picture_);
+  const Scene scene(world, meshes, trees_[0], copies_[0], picture_);
+  out->flatCopies = hasCopies(world) ? copies_[0].flatCopies() : 0;
+  out->glowingInCopies = scene.glowingInCopies();
   t.scene = clock.lap();
 
   findPoints(scene, settings, width, height, out);

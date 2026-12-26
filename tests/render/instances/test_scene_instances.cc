@@ -7,7 +7,7 @@
  * edges, and again after a copy moves. What the result says of the copies is their object, and no face.
  * `cut`: the same in the cut view, with planes along the axes and aslant: also which pixels show a cut face or an overlap,
  * each pixel's copy, the areas and the overlaps. Two of the copies and the floor overlap.
- * `left_out`: bounced light says that it leaves copies out, and the cut view that it can't cut so many.
+ * `left_out`: bounced light leaves out copies without a thickness and says so, and the cut view that it can't cut so many.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "copies_block.h"
 
@@ -206,9 +206,9 @@ RenderSettings settings()
   return s;
 }
 
-void compare(Listed &listed, Apart &apart, const char *what)
+/* @p otherColors is how many pixels may have another color. */
+void compare(Listed &listed, Apart &apart, const char *what, const RenderSettings &s = settings(), int otherColors = 40)
 {
-  const RenderSettings s = settings();
   const RenderResult a = renderDocument(listed.host, s), b = renderDocument(apart.host, s);
   if (!checkOk(a.status, what) || !checkOk(b.status, what)) {
     return;
@@ -237,7 +237,7 @@ void compare(Listed &listed, Apart &apart, const char *what)
   }
   printf("%s: %d pixels of copies; other ids %d, colors %d, depths %d, normals %d\n", what, shown, ids, colors, depths, normals);
   CHECK(shown > 2000);
-  CHECK(ids <= 8 && colors <= 40 && depths <= 8 && normals <= 8);
+  CHECK(ids <= 8 && colors <= otherColors && depths <= 8 && normals <= 8);
 }
 
 void testDrawn()
@@ -250,6 +250,9 @@ void testDrawn()
   listed.fill();
   apart.fill();
   compare(listed, apart, "one moved");
+  RenderSettings bounced = settings();
+  bounced.bouncedLight.on = true;
+  compare(listed, apart, "with bounced light", bounced, 200);
 
   /* Which object it is, no path of a face, and a view that frames the copies. */
   RenderSettings s = settings();
@@ -394,8 +397,13 @@ void testLeftOut()
   RenderSettings s = settings();
   s.bouncedLight.on = true;
   s.bouncedLight.rays = 4;
-  const RenderResult bounced = renderDocument(listed.host, s);
-  CHECK(checkOk(bounced.status, "bounced light") && says(bounced, "Bounced light leaves copies out"));
+  listed.list->add(0, {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1});
+  listed.list->changed();
+  /* The second time the light is kept, and it is said again. */
+  for (int i = 0; i < 2; i++) {
+    const RenderResult bounced = renderDocument(listed.host, s);
+    CHECK(checkOk(bounced.status, "bounced light") && says(bounced, "Bounced light leaves out 1 copy that is scaled to nothing"));
+  }
   /* And afterwards they are drawn again. */
   const RenderResult whole = renderDocument(listed.host, settings());
   CHECK(whole.status.ok() && whole.objectsDrawn == 2);

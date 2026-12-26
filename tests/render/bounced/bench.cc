@@ -169,7 +169,7 @@ Pixels pixelsOf(const Traced &traced, uint32_t width, uint32_t height)
   each.step = 1;
   gather::findPoints(traced.scene(), each, width, height, &p.seen);
   for (const GatherPoint &at : p.seen.points) {
-    p.object.append(at.triangle < 0 ? -1 : int(traced.scene().object(at.triangle)));
+    p.object.append(at.triangle < 0 ? -1 : int(traced.scene().object(at)));
   }
   return p;
 }
@@ -207,7 +207,7 @@ Judged judge(Bench &b, const RenderWorld &world, uint32_t width, uint32_t height
   const Pixels pixels = pixelsOf(traced, width, height);
   Vector<int> all, places;
   for (int i = 0; i < int(pixels.object.size()); i++) {
-    if (pixels.object[i] >= 0 && scene.surface(pixels.seen.points[i].triangle).glow == 0.0f && wanted(pixels, i)) {
+    if (pixels.object[i] >= 0 && scene.surface(pixels.seen.points[i]).glow == 0.0f && wanted(pixels, i)) {
       all.append(i);
     }
   }
@@ -240,7 +240,7 @@ Judged judge(Bench &b, const RenderWorld &world, uint32_t width, uint32_t height
     const uint32_t x = uint32_t(places[k]) % width, y = uint32_t(places[k]) / width;
     double3 added = radianceAt(on, x, y) - radianceAt(direct, x, y);
     const double highlight = highlightAt(table, world, pixels, places[k]);
-    const float3 &reflects = scene.surface(p.triangle).reflects;
+    const float3 &reflects = scene.surface(p).reflects;
     for (int c = 0; c < 3; c++) {
       added[c] *= kPi / (double(reflects[c]) + highlight);
     }
@@ -288,7 +288,7 @@ void printPointsAlone(const RenderWorld &world, uint32_t width, uint32_t height,
   checkOk(gatherer.gather(world, GatherSettings(), width, height, &g), "gathering");
   Vector<int> places;
   for (int i = 0; i < int(g.points.size()); i++) {
-    if (g.points[i].triangle >= 0 && int(traced.scene().object(g.points[i].triangle)) >= first) {
+    if (g.points[i].triangle >= 0 && int(traced.scene().object(g.points[i])) >= first) {
       places.append(i);
     }
   }
