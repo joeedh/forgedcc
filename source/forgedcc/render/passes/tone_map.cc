@@ -29,9 +29,8 @@ void Renderer::encodeToneMap(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   const char *const names[2] = {"tone_mapped", c.view("display_soft") != nullptr ? "display_soft" : "display"};
   for (int i = 0; i < 2; i++) {
     colors[i].view = c.view(names[i]);
-    colors[i].loadOp = WGPULoadOp_Clear;
+    colors[i].loadOp = WGPULoadOp_Load; /* every pixel is drawn; a clear can win (docs/renderer/frame.md) */
     colors[i].storeOp = c.store(names[i]);
-    colors[i].clearValue = {0.0, 0.0, 0.0, 1.0};
   }
   /* With back faces marked, the mask is bound too. That group is made each frame, as it holds two pooled textures. */
   WGPUTextureView mask = c.view("back_mask");

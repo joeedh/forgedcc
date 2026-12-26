@@ -1,5 +1,6 @@
 #include "forgedcc/render/pipeline/targets.h"
 
+#include "forgedcc/render/formats.h"
 #include "forgedcc/render/pipeline/handles.h"
 #include "forgedcc/render/pipeline/plan.h"
 
@@ -185,6 +186,7 @@ Status TargetPool::assign(const FramePlan &plan, std::span<const TargetDesc> tar
     entries_.append(e);
     made_++;
   }
+  clearNew(firstMade);
   const Status s = device_.popErrorScopes("the frame's targets");
   for (int li = 0; li < int(lives.size()); li++) {
     const int c = chosen[li];
@@ -195,6 +197,37 @@ Status TargetPool::assign(const FramePlan &plan, std::span<const TargetDesc> tar
     current_[lives[li].target] = entry;
   }
   return s;
+}
+
+void TargetPool::clearNew(int first)
+{
+  WGPUCommandEncoder enc = nullptr;
+  for (int i = first; i < int(entries_.size()); i++) {
+    const TextureKey &k = entries_[i].kept.key;
+    if (k.samples > 1 || k.format == kDepthFormat) {
+      continue;
+    }
+    if (enc == nullptr) {
+      enc = wgpuDeviceCreateCommandEncoder(device_.device(), nullptr);
+    }
+    WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+    color.view = entries_[i].view;
+    color.loadOp = WGPULoadOp_Clear;
+    color.storeOp = WGPUStoreOp_Store;
+    WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+    rp.label = {"clear a new target", WGPU_STRLEN};
+    rp.colorAttachmentCount = 1;
+    rp.colorAttachments = &color;
+    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+  }
+  if (enc != nullptr) {
+    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
+    wgpuQueueSubmit(device_.queue(), 1, &cmd);
+    wgpuCommandBufferRelease(cmd);
+    wgpuCommandEncoderRelease(enc);
+  }
 }
 
 WGPUTexture TargetPool::texture(int target) const
