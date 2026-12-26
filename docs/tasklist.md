@@ -41,7 +41,8 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
   `UBERTOPO_COREDCC_TAG` moves to `9359ccc`. They bring compiling and loading C++ plugins, and UberTopo's build handler for them ([plugins.md](plugins.md)).
 - Commands can be replaced and removed while a program runs. forgedcc needed no change to its code, only to its test policy: coredcc's `test_plugin_host` is a
   program that a test of another name runs (`FORGEDCC_TEST_PROGRAMS`).
-- Checked: `forgedcc_plugins`, `forgedcc_smoke`, `forgedcc_script_geometry`, `forgedcc_headless` and `forgedcc_mcp`. The other tests and MSVC are left to CI.
+- Checked: `forgedcc_plugins`, `forgedcc_smoke`, `forgedcc_script_geometry`, `forgedcc_headless`, `forgedcc_mcp`, `plugin_build` and `test_plugin_registry`. The other
+  tests and MSVC are left to CI.
 
 ## UberTopo `226d7cd` (pinned 2026-12-25, its master)
 - UberTopo `8a77da1` to `226d7cd` (6 commits). coredcc and litestl are unchanged.
