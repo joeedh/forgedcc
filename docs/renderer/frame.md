@@ -24,6 +24,16 @@ The frame is a list of passes (`passes/frame.cc`); `renderer.h`'s comment says w
 - **Bundles hold bind group 0, so nothing in it comes from the pool** (`pooled = false`). A pass with bundles may use
   a pooled target only as an attachment.
 
+## Full-screen passes don't clear
+- **A pass with several targets that draws every pixel loads them (`WGPULoadOp_Load`).** On the RTX 5050 (driver 616.56) a clear
+  can end up on top of the draw, in tiles past pixel 2048 ([debugging.md](../debugging.md), "Black tiles past pixel 2048").
+- Dawn clears a texture by itself in the first pass that loads it. So the pool clears new color textures when it makes
+  them, in a submit of its own. Without that, 117 of 156 pictures at new sizes were wrong.
+- Seen only in the second target, of `rgba8unorm` or `rgba16float`, and by its effect in the soft shadows' sums. Passes with one
+  target keep their clears: none was ever wrong.
+- **Not covered:** `prepass`, `main` with soft shadows and `scatter_light` have several targets and need their clears. They were
+  right in every picture compared, but nothing rules the fault out there.
+
 ## A frame without the picture
 - Group 0 still has every entry, with 1×1 stand-ins until the first picture.
 - The lists keep their keys: every shader gets the program id a picture would give it, and nothing is compiled.
