@@ -127,9 +127,9 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 | Subsurface scattering | Its pass draws the clumps whose material scatters. Light stays within a copy |
 | Accumulated frames, sheets, transparent background | Nothing new |
 | Cut view | Copies wholly on one side are kept or left out. Each copy that the plane crosses is cut as an object of its own is today (stage 4) |
-| Bounced light | Copies are placed in its ray tree one by one. Its limit of 8 million triangles counts them. What tells it that the scene changed (`hashOf`, `RayTree::current`) includes both versions of the placements (stage 4) |
+| Bounced light | Changed on 2026-12-26: copies share one ray tree for their mesh, in a [plan of its own](2026-12-26-copies-in-bounced-light.md) (stage 5) |
 
-- **Until stage 4,** the cut view leaves an object's copies out, and bounced light doesn't see them. A warning says so.
+- **Until stage 4** the cut view leaves an object's copies out, and until stage 5 bounced light doesn't see them. A warning says so.
 
 ## 5. Limits
 - **1,048,576 copies in a document's scene,** 48 MB of transforms. A list that several objects share counts once, and an object hidden for one render counts too (one hidden in the document doesn't, section 13). WebGPU allows a storage buffer 128 MiB by default. An object that goes over it
@@ -148,7 +148,8 @@ Each is a pull request by a fresh builder agent. The owner merges.
    - forgedcc#100 (bounced light, stage 2) and forgedcc#101 (generated buildings) are merged, so nothing else has to come first.
 2. **Built (2026-12-26). The extractor:** lists, prototypes, materials by name, warnings, `document.summary`, and a guide.
 3. **Built (2026-12-26). `instanceAt`,** comparing renders, and outlines between touching copies. Light no longer scatters from copy to copy.
-4. **The cut view and bounced light.** Agreed with `forgedcc-gi-planner` first, whose work is in the same files.
+4. **The cut view.** `forgedcc-gi-planner` has no work in its files.
+5. **Bounced light,** split off from stage 4 by the owner on 2026-12-26: [its plan](2026-12-26-copies-in-bounced-light.md) begins with a prototype that is measured.
 
 After stage 2, UberTopo's block for generated objects can give its wires, poles and trees through `RenderInstances`. That is
 `forgedcc-procedural`'s work, and needs nothing more from here.
@@ -326,7 +327,7 @@ number, is tested.
 - **Material names** are looked up like those of the block's own mesh (`materialNames`), so `brick` can mean the same in both.
 - **Keep the keys of copies and prototypes from version to version.** Prototype keys decide what is written to the GPU again.
   `instanceAt` shows the copies' keys.
-- **Copies are missing from the cut view and from bounced light until stage 4.** What moves from the block's own mesh into the list disappears there. For
+- **Copies are missing from the cut view until stage 4, and from bounced light until stage 5.** What moves from the block's own mesh into the list disappears there. For
   wires that is no loss, as they aren't drawn today. For poles it is.
 - **`faceAt` is "" on copies,** also where `pickKey` gives a face. Section 14 says what it needs.
 
@@ -397,12 +398,13 @@ block's own code names its faces: `pickKey` calls `ubertopo::dcc::generated_hit_
   - The prototype's face numbers have to be the rows that `generated_hit_ref` takes as its element.
 - **In forgedcc, after that:** `nameFaces` names each pair of a copy and a face that a picture shows. The face's number is `kMaxFaceNumber` less the number at the pixel.
 
-### For stage 4: the cut view and bounced light
+### For stage 4: the cut view
 - **A copy that is cut needs its number too.** If its cut mesh is drawn as an ordinary object, `ObjectData.id.w` is 0. Then `instanceAt` is "", and
   outlines and scattering no longer tell it from its neighbours. Drawing it as a list of one copy keeps the number.
 - **The filled face of a cut copy** needs the number as well, or touching boards have no line between them on the cut.
 - **A list that the cut makes** needs a way back to the block's list. `CopyKeys` (`host/render/document.cc`) looks a key up by `RenderPlacements::id`, which is the block's
   handle, and by `places`, the place in the block's list.
 - **`compareRenders` already compares the copy and the cut together** (`surfaceCodes`).
-- **Bounced light** doesn't read the new target. Its rays need nothing from this stage.
+- **Bounced light** (stage 5) doesn't read the new target. It gathers from the world after the cut, so copies that a cut leaves out have to be gone from the
+  world, and a list that the cut shortens needs an id or a version of its own.
 - **The test block** (`tests/render/instances/copies_block.h`) can be picked now, so a cut can be checked against `pick` on the side that is kept.
