@@ -142,7 +142,9 @@ test('render: a model unwrapped by script; its image follows the UVs, and undo t
   const block = cdcc.get(ctx, 'scene.objects[0].data') as cdcc.Ref
   const {material, image, principled} = uvMaterial(ctx, 'Coordinates', 'UVMap', 'emission')
   cdcc.invoke(ctx, `render.material.assign(target='${object.text}' material='${material.text}')`)
-  /* So bright, at an exposure so dark, that no light in the scene shows: 1 in the image is 0.8 in the picture. */
+  /* So bright, at an exposure so dark, that no light in the scene shows: 1 in the image is 0.8 in the picture. The scene needs a
+   * light of its own for that: without one, a render uses default lights that go by the exposure, and the material reflects them. */
+  cdcc.invoke(ctx, "render.light.newObject(name='Sun' kind='sun')")
   const ev100 = 30
   cdcc.set(ctx, `${principled}.inputs.emissionStrength`, 0.8 * 1.2 * 2 ** ev100)
 
@@ -178,17 +180,20 @@ test('render: a model unwrapped by script; its image follows the UVs, and undo t
 
   /* Pixels by face, away from the faces' edges, where a pixel mixes two of them. */
   const faces = new Map<string, Pixel[]>()
+  const blues = new Set<number>()
   for (let y = 4; y < after.height - 4; y += 4) {
     for (let x = 4; x < after.width - 4; x += 4) {
       const face = after.faceAt(x, y)
       if (!face || [[-2, 0], [2, 0], [0, -2], [0, 2]].some(([i, j]) => after.faceAt(x + i, y + j) !== face)) continue
       const uv = uvOf(after.colorAt(x, y))
+      blues.add((after.colorAt(x, y) >>> 16) & 255)
       assert.ok(uv.every((v) => v > 0 && v < 1.01), `UVs lie on the one page: ${uv}`)
       if (!faces.has(face)) faces.set(face, [])
       faces.get(face)!.push({uv, p: values(after.positionAt(x, y)), n: values(after.normalAt(x, y))})
     }
   }
   assert.ok(faces.size >= 3, `three faces show: ${[...faces.keys()]}`)
+  assert.deepEqual([...blues], [231], 'blue is 0.8 everywhere, as sRGB: no other light shows')
   const perUnit = Number(report.texelDensity) / resolution
   const between = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
   let [pairs, worst, longest, turned] = [0, 0, 0, 0]
