@@ -344,7 +344,9 @@ RTX 5050 Laptop, 900 × 900 pixels, the plan's tile of 2 km (`forgedcc_sun_times
 - **Slices are a little wider with accumulated samples,** whose pictures are shifted by less than a pixel. The plan didn't mention the shifts.
 - **A sun with an angle** finds the slices once for all samples, not once for each. Stage 3 planned that.
 - **A point that no map holds is lit,** and a slice without a receiver has no map.
-- **`render_copies_power_line`** compares the maps' texels with one map, and the split pictures by their colors.
+- **Three tests that compare copies with an object for each** set the split now: `render_copies_power_line`, `render_copies_shadows` and
+  `scene_generated_wires`, whose power line came to master later. The switch comes on there by itself, and a clump's box gives the four maps other sizes
+  than objects' boxes do. So with one map they compare as strictly as before, and with the split only colors.
 - **`scene_shadows_off`** needed no change: the switch stays off there.
 - **Left for later:** blending where two maps meet would hide the step. It costs a second lookup near the borders, and wasn't planned.
 

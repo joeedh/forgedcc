@@ -122,7 +122,11 @@ bool matches(Renderer &r, const char *name, const CopyModel &m, const Mat4d &wor
   if (!drawNew(r, a, s, &oa) || !drawNew(r, b, s, &ob)) {
     return false;
   }
-  const Difference d = compare(oa, kCopies, ob, kObjects, uint32_t(m.copies.size()));
+  Difference d = compare(oa, kCopies, ob, kObjects, uint32_t(m.copies.size()));
+  if (oa.shadow.split && ob.shadow.split) {
+    /* Clumps' boxes give the split map other sizes than objects' do, so only what it does to the picture is compared. */
+    d.map = 0;
+  }
   printf("%s: %d pixels; differ: %d ids, %d depths (%.2g at most), %d normals, %d colors, %d texels; %d broken; %u slots "
          "and %u copies written\n",
          name, d.pixels, d.ids, d.depth, d.mostDepth, d.normals, d.colors, d.map, d.broken, oa.counts.objectsWritten,
@@ -350,7 +354,10 @@ void testShadows(Renderer &r)
   /* Copies that reach past the picture still cast into it. */
   CopyModel wide = m;
   wide.add(0, at(-9, -4, 6) * scale(4, 4, 1));
-  matches(r, "a caster outside the picture", wide, Mat4d(), 0.01, 6000, nothing);
+  matches(r, "a caster outside the picture", wide, Mat4d(), 0.01, 6000,
+          [](RenderWorld &, FrameSettings &s) { s.sunShadowSplit = SunShadowSplit::Never; });
+  matches(r, "the same with the map split", wide, Mat4d(), 0.01, 6000,
+          [](RenderWorld &, FrameSettings &s) { s.sunShadowSplit = SunShadowSplit::Always; });
   const auto pointOnly = [](RenderWorld &w, FrameSettings &s) {
     w.lights.sun.intensity = 0.0f;
     s.outputs.sunMap = false;
