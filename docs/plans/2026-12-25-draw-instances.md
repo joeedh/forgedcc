@@ -1,8 +1,9 @@
 # Drawing many copies of one mesh
 
 Status: draft 2 (2026-12-25), pressure-tested (section 11), approved by the owner with both recommendations of section 10 (2026-12-25).
-Stages 1 (2026-12-25), 2 (2026-12-26, branch `forgedcc/draw-instances-extractor`) and 3 (2026-12-26, branch `forgedcc/draw-instances-picking`)
-are built. What they measured and changed is in sections 12 to 14, and how it works in [copies.md](../renderer/copies.md).
+Stages 1 (2026-12-25), 2 (2026-12-26, branch `forgedcc/draw-instances-extractor`), 3 (2026-12-26, branch `forgedcc/draw-instances-picking`)
+and 4 (2026-12-26, branch `forgedcc/cut-copies`) are built. What they measured and changed is in sections 12 to 14 and, for stage 4, in
+[Copies in the cut view](2026-12-26-copies-in-the-cut-view.md). How it works is in [copies.md](../renderer/copies.md).
 Written by `forge-planner`. coredcc's half is built: [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md).
 
 ## 1. What this is for
@@ -327,7 +328,7 @@ number, is tested.
 - **Material names** are looked up like those of the block's own mesh (`materialNames`), so `brick` can mean the same in both.
 - **Keep the keys of copies and prototypes from version to version.** Prototype keys decide what is written to the GPU again.
   `instanceAt` shows the copies' keys.
-- **Copies are missing from the cut view until stage 4, and from bounced light until stage 5.** What moves from the block's own mesh into the list disappears there. For
+- **Copies are missing from bounced light until stage 5.** What moves from the block's own mesh into the list disappears there. For
   wires that is no loss, as they aren't drawn today. For poles it is.
 - **`faceAt` is "" on copies,** also where `pickKey` gives a face. Section 14 says what it needs.
 
@@ -399,6 +400,7 @@ block's own code names its faces: `pickKey` calls `ubertopo::dcc::generated_hit_
 - **In forgedcc, after that:** `nameFaces` names each pair of a copy and a face that a picture shows. The face's number is `kMaxFaceNumber` less the number at the pixel.
 
 ### For stage 4: the cut view
+Built since: [Copies in the cut view](2026-12-26-copies-in-the-cut-view.md).
 - **A copy that is cut needs its number too.** If its cut mesh is drawn as an ordinary object, `ObjectData.id.w` is 0. Then `instanceAt` is "", and
   outlines and scattering no longer tell it from its neighbours. Drawing it as a list of one copy keeps the number.
 - **The filled face of a cut copy** needs the number as well, or touching boards have no line between them on the cut.

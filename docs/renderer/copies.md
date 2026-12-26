@@ -1,8 +1,8 @@
 # Many copies of a mesh
 
 An object can draw a few meshes at many places: a power line, a fence, a forest. It stays one object, with one id. The plan is
-[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); its stages 1 to 3 are built: the
-renderer, the extractor, and which copy is at a pixel. No kit has a block that gives copies yet, except those of tests. What a user sees is in
+[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); its stages 1 to 4 are built: the
+renderer, the extractor, which copy is at a pixel, and the cut view. No kit has a block that gives copies yet, except those of tests. What a user sees is in
 [Objects, UVs and scripted types](../rendering/surfaces.md#many-copies-in-one-object).
 
 ## The render world
@@ -62,15 +62,45 @@ renderer, the extractor, and which copy is at a pixel. No kit has a block that g
   - light doesn't scatter across it.
 - **What runs for it:** outlines always need the prepass with face numbers. Cavity and scattering need it only if the scene has copies.
 
+## In the cut view
+`render/cut/copies.h` sorts an object's copies by the plane, and `WorldCut` (`cut.h`) cuts those that it crosses, each as an object of its own is
+cut. For the frame, the object is drawn with lists that the cut makes (`CutLists`):
+- **One list instead of the block's,** if the cut leaves out or cuts any copy. It has the clumps with the copies that are kept, in their order, and then
+  each cut copy with its cut mesh, as a group and a clump of its own.
+- **One list with the cut faces** of the object's copies, and one with the faces that overlaps share. They are drawn by further objects with the
+  same id and the cut's bits, as the cut face of an ordinary object is.
+
+What that means for other code:
+- **`RenderPlacements::source` is the id of the block's list,** and `places` counts in that list. So a cut copy and its face have the copy's key.
+  `source` is 0 for a block's own list.
+- **The lists of the cut have ids and versions of their own.** An id stays from cut to cut. `version` changes only with the copies, and
+  `meshVersion` with the cut meshes and the boxes: a plane that moves without reaching another copy changes only `meshVersion`.
+- **`Clump::number` can have gaps** in such a list, because the clumps that are left keep their numbers. That is how the renderer finds their
+  bundles again.
+- **After the frame the world is as before.** `SceneCut::restore` takes out the lists, objects, meshes and materials that the cut added.
+  `SceneCut::lists()` still has the lists then, for the keys.
+- **A list that several objects share** becomes a list for each of them in a cut, since the plane is somewhere else for each. All of them count
+  towards `kMaxCopies`.
+- **Overlaps:** copies are compared with each other and with all other cut objects. What counts as touching allows for the float transforms of the
+  list (`placeError`). Otherwise, touching copies far from the list's origin would be reported as overlaps.
+- **At most 4,096 copies are cut** (`kMaxCutCopies`), counted object after object. An object that would go over it has none of its crossing
+  copies drawn; a later object with fewer can still be cut.
+- **The cut faces' colors with `colorFrom` "object"** are a matte material for each group of the block's list, made when that group has a cut copy.
+
 ## What is written when
 
 | Change | Slots | Transforms | Bundles |
 |---|---|---|---|
 | None | 0 | 0 | 0 |
 | The camera or the object moved | the object's | 0 | 0 |
-| A copy moved, within its clump's box or not | the clumps whose centre changed | all lists | 0, if the clumps keep their sizes |
-| A clump with another number of copies | the clumps whose centre changed | all lists | those that draw it |
+| A copy moved, within its clump's box or not | the clumps whose centre changed | its list | 0, if the clumps keep their sizes |
+| A clump with another number of copies | the clumps whose centre changed | its list and those after it in the buffer | those that draw it |
 | The transform buffer grew | those that changed | all lists | all |
+
+- **The cut view:** a list of the cut takes the place of the block's list in the buffer. When the plane moves, only the lists whose copies changed are
+  written, and those that they push to another place.
+- **Cut and uncut frames in turn:** the uncut frame uploads no mesh, and writes the transforms of the lists that the cut had shortened. The cut
+  frame uploads its cut meshes again each time, as it does for ordinary objects.
 
 ## Limits
 - 1,048,576 copies in all the lists that the scene uses, each list counted once, and 524,288 slots (`kMaxCopies`, `kMaxSlots`).
@@ -81,7 +111,9 @@ renderer, the extractor, and which copy is at a pixel. No kit has a block that g
 - WARP pays for each copy: a forest needs a graphics card.
 
 ## Not built yet
-- The cut view leaves copies out, and bounced light doesn't see them. Both say so in the result's problems.
+- Bounced light doesn't see copies, and the result's problems say so.
+- A block can't say which spaces of a copied mesh are solid or empty. The cut view uses `RenderMesh::spaces` of such a mesh, but coredcc's
+  `RenderInstances` has no place for them, so the extractor never fills them in.
 - `faceAt` is "" on copies. The renderer has the copy and the number of its mesh's face at each pixel, but coredcc has no way to ask a block
   for the name of such a face. The [plan](../plans/2026-12-25-draw-instances.md#what-faceat-on-a-copy-needs) says what is missing.
 
@@ -90,6 +122,9 @@ renderer, the extractor, and which copy is at a pixel. No kit has a block that g
   for each copy, on both adapters.
 - `tests/render/instances/`: a test block with a list (`copies_block.h`). `ctest -R render_instances` needs no GPU, `ctest -R
   scene_instances` draws such a document against one with an object for each copy.
+  - `ctest -R cut_instances` cuts such documents: keys against `pick`, comparing renders, lines and scattering on the cut, and cut and uncut
+    frames in turn. `scene_instances_cut` compares pictures, areas and overlaps with an object for each copy.
   - `ctest -R which_copy` checks the keys against coredcc's `pick`, comparing renders, and the outlines, cavity and scattering of
     touching boards against an object for each board.
-- `forgedcc_copies_times` and `forgedcc_instances_times` measure it ([building.md](../building.md)).
+- `ctest -R render_cut_copies` tests the cut of lists without a GPU, against the same copies as objects.
+- `forgedcc_copies_times`, `forgedcc_instances_times` and `forgedcc_cut_copies_times` measure it ([building.md](../building.md)).
