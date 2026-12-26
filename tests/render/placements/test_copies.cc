@@ -584,12 +584,17 @@ void testGuards(Renderer &r)
   CHECK(draw(r, cache, w, s, &out));
   RenderCutSettings cs;
   cs.on = true;
-  cs.point = double3(0, 0, 0.2);
-  cs.normal = double3(0, 0, 1);
+  cs.point = double3(0, -0.6, 0); /* through a row of them */
+  cs.normal = double3(0, -1, 0);
   SceneCut cut;
   FrameOutputs sliced;
   CHECK(rtest::checkOk(cut.apply(cs, &w), "cutting") && rtest::checkOk(w.validate(), "the cut world"));
-  CHECK(draw(r, cache, w, s, &sliced) && compare(sliced, kCopies, sliced, kCopies, 1).pixels == 0);
+  CHECK(draw(r, cache, w, s, &sliced));
+  const uint32_t face = kCopies | kCutFaceBit;
+  const int whole = compare(out, kCopies, out, kCopies, 1).pixels;
+  const int left = compare(sliced, kCopies, sliced, kCopies, 1).pixels, cutFaces = compare(sliced, face, sliced, face, 1).pixels;
+  printf("copies on %d pixels, in the cut view on %d and their cut faces on %d\n", whole, left, cutFaces);
+  CHECK(cutFaces > 100 && left > 1000 && left < whole);
   cut.restore(&w);
   CHECK(draw(r, cache, w, s, &again) && differing(out, again).empty());
 

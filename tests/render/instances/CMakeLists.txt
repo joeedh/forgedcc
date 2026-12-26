@@ -56,4 +56,11 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_instances_times)
   forgedcc_gpu_runtime(forgedcc_instances_times)
   forgedcc_test_targets(forgedcc_instances_times)
+
+  # Pictures of a cut through many copies, for people.
+  add_executable(forgedcc_cut_copies_pictures pictures.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_cut_copies_pictures PRIVATE forgedcc_host)
+  coredcc_target_flags(forgedcc_cut_copies_pictures)
+  forgedcc_gpu_runtime(forgedcc_cut_copies_pictures)
+  forgedcc_test_targets(forgedcc_cut_copies_pictures)
 endif()
