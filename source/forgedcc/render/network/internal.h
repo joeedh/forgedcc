@@ -50,6 +50,14 @@ struct Relief {
   bool direct = false;
 };
 
+/* The nodes behind a Bump's Height that are written again for each of the four places it is read at, in the view's order:
+ * those that depend on the place on the surface. A Normal Map or another Bump behind it doesn't. */
+struct Heights {
+  Vector<int> nodes;
+  /** Those among them that read an image. The step is at least a texel of the finest one. */
+  Vector<int> images;
+};
+
 /* Where each value the program reads starts, in floats from the material's first; -1 where none. */
 struct Layout {
   Vector<Vector<int>> inputAt;
@@ -63,6 +71,8 @@ struct Layout {
   Vector<int> imageUvAt;
   /** By node: what a Normal Map node reads. */
   Vector<Relief> reliefAt;
+  /** By node: what a Bump node reads. */
+  Vector<Heights> heightsAt;
 };
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */
@@ -71,12 +81,13 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
 void findAverages(const FlatGraph &view, const Layout &layout, CompiledNetwork *out);
 /** Whether a Principled node of @p view scatters: its Subsurface linked, or above 0 (CompiledNetwork::scatters). */
 bool viewScatters(const FlatGraph &view);
-/** Fills in Layout::reliefAt, marks the images read as numbers, and adds the notes; layOut calls it. */
+/** Fills in Layout::reliefAt and heightsAt, marks the images read as numbers, and adds the notes; layOut calls it. */
 void findRelief(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
-/** Whether something is linked to the Normal of a Principled node. */
-bool normalLinked(const FlatNode &principled);
-/** Whether the text of @p view calls relief.slang: it has a Normal Map, or a Principled node with a linked Normal. */
-bool viewHasRelief(const FlatGraph &view);
+/** Whether something is linked to the Normal of a Principled or a Bump node. */
+bool normalLinked(const FlatNode &n);
+/** The module that the text of @p view imports: `bump` with a Bump node, which brings `relief`; `relief` with a Normal
+ * Map or a linked Normal; else `nodes`. */
+const char *moduleOf(const FlatGraph &view);
 /** The body of `litAt`, after `b` (the material's first float4) is declared. */
 Result<string> emitBody(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images);
 

@@ -69,7 +69,7 @@ Status compileView(const FlatGraph &view, CompiledNetwork *out)
   }
   out->source = format("// A shading network, compiled by forgedcc's compiler %d (render/network/compile.cc).\n"
                        "import %s;\n\n",
-                       kCompilerVersion, viewHasRelief(view) ? "relief" : "nodes") +
+                       kCompilerVersion, moduleOf(view)) +
                 uvs +
                 "Lit litAt(FragmentIn i, Shading shading)\n"
                 "{\n"

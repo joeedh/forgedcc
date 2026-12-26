@@ -1,5 +1,5 @@
 // Relief from normal maps: what a compiled network calls for a Normal Map node, and for a Principled node whose Normal is
-// linked. Only such networks import this module.
+// linked. Only such networks, and those with a Bump node (bump.slang), import this module.
 //
 // Relief is a slope along the surface: a vector at right angles to its own normal n. Slopes add up, so blended sides and
 // Strength are sums and products, and the new normal is normalize(n - slopes) (Mikkelsen, "Surface Gradient-Based Bump
@@ -47,7 +47,7 @@ float3 growth(Pixel p, float2 d, float most)
     return g2 > 1e-12 ? g * rsqrt(g2) : float3(0.0);
 }
 
-float largest(float3 v)
+public float largest(float3 v)
 {
     return max(abs(v.x), max(abs(v.y), abs(v.z)));
 }
@@ -63,7 +63,7 @@ float2 leanOf(float3 color, bool down)
 }
 
 // Whether imageRead reads the image at (u, v), rather than what is outside a Clip image.
-bool insideImage(float2 uv, float2 dx, float2 dy, int extension)
+public bool insideImage(float2 uv, float2 dx, float2 dy, int extension)
 {
     float2 margin = kClipMargin + max(abs(dx), abs(dy));
     return extension != 2 || !(any(uv < -margin) || any(uv > 1.0 + margin));
@@ -77,15 +77,15 @@ float3 leant(Pixel p, float3 lean, float strength)
 }
 
 // One side of a Box projection, as imageBox reads it: the place in its image, and that place's derivatives.
-struct Side
+public struct Side
 {
-    float weight;
-    float2 uv;
-    float2 dx;
-    float2 dy;
+    public float weight;
+    public float2 uv;
+    public float2 dx;
+    public float2 dy;
 };
 
-Side sideOf(int axis, float3 weights, float3 v, float3 n, float3 dx, float3 dy)
+public Side sideOf(int axis, float3 weights, float3 v, float3 n, float3 dx, float3 dy)
 {
     Side s;
     if (axis == 0)
