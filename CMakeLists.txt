@@ -79,6 +79,8 @@ add_subdirectory(extern/UberTopo)
 # Tests compile only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake); UberTopo's tree holds coredcc's.
 forgedcc_apply_test_policy_to_tree(extern/UberTopo)
 forgedcc_apply_test_policy_to_tree(extern/coredcc)
+# UberTopo's tests have the paths of their data in compile definitions (cmake/ForgedccPaths.cmake). Its tree holds coredcc's too.
+forgedcc_rewrite_defined_paths(extern/UberTopo)
 # CLAUDENOTE: until the UberTopo pin contains UberTopo#22: its benchmarks passed cl's section limit at
 # 1deab9a (C1128, run 51773492947) and have no /bigobj there. Remove this block once it does.
 if(MSVC)
@@ -146,7 +148,7 @@ if(FORGEDCC_GPU)
   add_subdirectory(spikes/s2)
 endif()
 add_subdirectory(tests)
-# Not extern/: UberTopo's tests still have plain paths (docs/debugging.md, "A test reads another worktree's files").
+# Not extern/: forgedcc_rewrite_defined_paths, above.
 forgedcc_check_defined_paths()
 
 # coredcc's test_lib_library_hostile can crash (0xC0000005) when the machine runs out of commit

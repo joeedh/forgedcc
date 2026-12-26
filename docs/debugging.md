@@ -378,9 +378,10 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
   use the path lose the sharing.
   - Configuring stops when a target of forgedcc's own, or one of its sources, has a compile definition with a plain
     absolute path. Not seen: a path that a script writes into a generated source.
-  - **Not fixed: UberTopo's tests** in forgedcc's build (`UT_PROC_DATA_DIR`, `UT_PROC_GRID_DIR`, `UT_UV_DATA_DIR`,
-    `UT_UV_BLENDER_DATA_DIR`). coredcc has none: it compiles its fixture in as bytes.
+  - **UberTopo's tests** have such paths too (`UT_PROC_DATA_DIR` and three more), and `test_proc_run` deletes the folder that
+    `UT_PROC_GRID_DIR` names. `forgedcc_rewrite_defined_paths` changes them in forgedcc's build when it is configured.
+    coredcc has none: it compiles its fixture in as bytes.
   - `__FILE__` can still name another worktree, and so can a compiler warning from the cache and the debug info. In
     forgedcc, coredcc, UberTopo and litestl `__FILE__` is only printed. Don't open files relative to it.
 - **How to spot it next time:** `grep -aoE 'C:/(\./)?dev/forgedcc[^/]*/(tests|extern|source|build)/' <program> | sort | uniq -c`
-  names a worktree that isn't yours. forgedcc's own programs are right after the next build with the fix.
+  names a worktree that isn't yours. Programs are right after the next build with the fix.
