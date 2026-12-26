@@ -1,6 +1,6 @@
 # Generated buildings in forgedcc: plan and outcome
 
-forgedcc draws what UberTopo's procedural graphs make. This has stages 3 and 4 of UberTopo's plan `docs/plans/2026-12-24-generated-output.md`
+forgedcc draws what UberTopo's procedural graphs make. This has stages 3 and 4, and the wires of stage 5, of UberTopo's plan `docs/plans/2026-12-24-generated-output.md`
 ([in its repository](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-24-generated-output.md)),
 whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md`. That plan was pressure-tested there. For users:
 [Geometry from scripts, "Generated objects"](../scripting-geometry.md#generated-objects).
@@ -9,7 +9,9 @@ whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md
 - **Stage 3 is merged** (forgedcc#101). UberTopo's half is [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21).
 - **Stage 4, faces and rooms, is built** on the branch `procedural-generated-faces`: see ["Stage 4"](#stage-4-faces-and-rooms).
   UberTopo's half is [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24), merged.
-- **Open:** stage 5, wires and instances.
+- **Stage 5, wires (2026-12-26), is built** on the branch `procedural-wires`: see ["Stage 5: wires"](#stage-5-wires). It needs UberTopo's branch that lists
+  the wires as copies.
+- **Open:** the rest of stage 5, instances of a building's parts.
 
 The sections up to "Notes for the next steps" describe stage 3.
 
@@ -24,7 +26,7 @@ The sections up to "Notes for the next steps" describe stage 3.
 - **The script library** has `updateGenerated(ctx)`. It returns the blocks that ran, with state, error, times and wires.
 - **Warnings** in renders, sheets, `drawnObjects` and the headless summary:
   - "Object 'House' isn't drawn: graph building/12: ..." for a block that is `Failed`, with the graph and the node. `NoGraph` and `NotRun` have a sentence each.
-  - "Object 'Line' has 32 wires, which can't be drawn yet."
+  - Stage 3 also said "Object 'Line' has 32 wires, which can't be drawn yet." Stage 5 removed this sentence, because they are drawn.
   - Stage 3 also warned that a cut fills a generated object as if it were solid. Stage 4 removed this warning, because the rooms are now known.
 - **Materials by name** ([materials.md](../materials.md)): the faces' names, such as `brick` and `glass`, are drawn with the materials they mean. The block's
   mesh needed nothing more. `objectMaterials` runs changed graphs first.
@@ -172,9 +174,6 @@ On this machine, RelWithDebInfo, on an RTX 5050.
 | A cut through the power line | 3 to 7 ms |
 
 ### Notes for stage 5
-- **The warning about wires** also names an object that `isolate` or `hide` leaves out of the render, because `generatedWarnings` doesn't know the
-  render's settings.
-- **`pickKey` and `faceAt` know faces only.** Wires will need keys of their own, or give undefined.
 - **An instance has to keep the number of its placement,** since a face's key begins with the placement's id.
 - **`generated["Name"]`'s members read what the last update made.** A script that changes the graph has to call `updateGenerated` before it reads a face.
 
@@ -182,6 +181,41 @@ On this machine, RelWithDebInfo, on an RTX 5050.
 - `source/forgedcc/render/extract/complex_facts.h`: also what UberTopo says of generated blocks: face paths and spaces.
 - `source/forgedcc/ts/pick.ts`: `pickKey`, for complexes and generated objects, and `elementPath`.
 - `tests/render/generated/`: `document.h` is what its files share, `test_faces.cc` the faces in pictures, `test_cut.cc` the cut view.
+
+## Stage 5: wires
+The block `ubertopo.Generated` lists a power line's wires as copies of thin tubes (coredcc's `RenderInstances`). forgedcc drew such lists already
+([copies](../renderer/copies.md)), so this stage removes what was wrong around them.
+
+### What is built
+- **The warning that wires can't be drawn is gone,** with the function `wiresOf`.
+- **An object whose list has no copies is an ordinary object:** the extractor leaves its `placements` at 0. A building has such a list, and got the warning
+  "Bounced light leaves copies out" because of it.
+- **A wire is no overlap with its own power line** in the cut view. The extractor marks the list (`RenderPlacements::attached`), and the cut's
+  `overlap.cc` gives the shared part to one of the two. The renderer knows only the mark, not UberTopo.
+- **`document.summary` leaves `instances` out** for an object without copies.
+
+### Decisions
+- **A click on a wire selects the object.** `pickKey` gives undefined there and `faceAt` an empty text (the owner's decision, UberTopo's PD-039).
+- **Two wires of one power line are no overlap either.** Consecutive spans end in the same connector, so a cut along the line reported "Line, Line" of
+  0.05 to 0.2 cm². The price: two wires of one line that really cross aren't reported.
+- **What a wire shares with another object is still reported,** and so are overlaps of copies without the mark, such as trees.
+- **A power line still gets the warning about bounced light.** forgedcc#129 teaches bounced light about copies and removes the warning.
+- **An object with an empty list and no mesh of its own keeps its list,** because it has nothing else to name. It still counts as an object with copies.
+
+### Tested
+- **`scene_generated_*`** (14 cases, on WARP and on the hardware adapter). The new ones:
+  - `wires`: the wires against the same tubes as ordinary meshes. Ids, depths and normals are the same. At most 4 colors differ.
+  - `wires_cut`: 96 cuts through the wires' ends without an overlap, and a box that a wire crosses, which is reported.
+  - `bounced`: no warning in a `studio` picture of buildings.
+- **`render_cut_copies_attached`:** areas and overlaps with and without the mark, also when only the mark or the owner changes between two cuts.
+- **`render_instances_empty` and `scene_instances_empty`:** lists that become empty or get their first copy between two pictures, and the same bytes with
+  bounced light as without the lists.
+- **`forgedcc_procedural` and `forgedcc_headless`:** the click on a wire, and the summary of a power line.
+- **Each of the four changes was broken on purpose,** and a test failed each time.
+
+### Not tested
+- A `studio` picture of a power line without a warning. That needs forgedcc#129.
+- The `scene_` and `render_` tests that have no copies in them, a Debug build and MSVC. CI runs the tests and MSVC.
 
 ## For forge-planner
 - **Wanted: a function that a host can set, which coredcc calls before it evaluates a scene** (section 7 of UberTopo's plan).
