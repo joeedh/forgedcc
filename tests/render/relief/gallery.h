@@ -26,6 +26,8 @@ struct Look {
   double blend = 0.0;
   /* The set's albedo and roughness, or the plain material. */
   bool colors = true;
+  /* False: what the map's mipmaps average away doesn't make the surface rougher. */
+  bool rougher = true;
 };
 
 struct Gallery : Document {
@@ -103,8 +105,16 @@ struct Gallery : Document {
       link(bump, "normal", principled, "normal");
     }
     if (look.relief == Relief::Map) {
-      const NodeId map = *net->addNode(renderkit::kShaderNormalMapNode);
-      link(image("normal", "data"), "color", map, "color");
+      const NodeId map = *net->addNode(renderkit::kShaderNormalMapNode), from = image("normal", "data");
+      if (look.rougher) {
+        link(from, "color", map, "color");
+      }
+      else { /* the color isn't straight from the image */
+        const NodeId same = *net->addNode(renderkit::kShaderMixColorNode);
+        checkOk(net->setLiteral(same, "factor", PropValue::ofFloat(0.0)), "factor");
+        link(from, "color", same, "a");
+        link(same, "color", map, "color");
+      }
       link(map, "normal", principled, "normal");
     }
     return name;

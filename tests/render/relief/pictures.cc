@@ -1,11 +1,15 @@
 /* Pictures of materials with and without relief, for people (docs/building.md, "Renderer: pictures and times").
  * Run by hand:
  *
- *   forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware]
+ *   forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware] [distance]
  *
  * It writes `bump-brick`, `bump-heavy_tree_bark` and `bump-pebbles`, three slabs each: without relief, with the normal map,
  * and with a Bump on the heights. `bump-noise` is a floor with a Bump on a Noise, and `cylinder` one of 12 sides with smooth
- * normals and UVs, whose directions change from side to side, without and with its normal map. */
+ * normals and UVs, whose directions change from side to side, without and with its normal map.
+ *
+ * With "distance" as a fifth argument it writes only `distance-without`, `distance-with` and `distance-large`, as `.hdr`: a
+ * shining floor of fish scales, whose relief is smaller than a pixel far away, without and with the roughness for that,
+ * and 8 times as large, whose means are nearer to the truth. */
 #include "gallery.h"
 
 namespace {
@@ -104,17 +108,56 @@ void cylinder(const std::string &sets, const std::string &path)
   draw(g, s, path);
 }
 
+void distance(const std::string &sets, const std::string &folder, const std::string &end)
+{
+  struct Shot {
+    const char *what;
+    bool rougher;
+    int larger;
+  };
+  for (const Shot &shot : {Shot{"without", false, 1}, Shot{"with", true, 1}, Shot{"large", true, 8}}) {
+    Gallery g;
+    g.sets = sets;
+    copiesblock::addBox(&g.object("Floor", g.material("fish_scales", {.relief = Relief::Map, .rougher = shot.rougher}), 0.0),
+                        {-20, -3, -0.1f}, {20, 40, 0});
+    RenderSettings s;
+    s.width = 640 * shot.larger;
+    s.height = 720 * shot.larger;
+    s.samples = 1;
+    s.fovY = 0.5;
+    s.lookFrom(0.0, -2.0, 1.4, 0.0, 3.0, 0.0);
+    s.lightsFrom = "settings";
+    s.sunDirection = litestl::math::double3(0.0, -1.0, -0.3);
+    s.sunIntensity = 5.0;
+    s.sunShadowed = false;
+    s.environmentColor = litestl::math::double3(0.18, 0.2, 0.24);
+    s.imageFolder = ".";
+    const std::string path = folder + "/distance-" + shot.what + end + ".hdr";
+    s.hdrPath = path.c_str();
+    const RenderResult r = renderDocument(g.host, s);
+    checkOk(r.status, path.c_str());
+    for (const string &w : r.warningList) {
+      printf("warning: %s\n", w.c_str());
+    }
+    printf("%s\n", path.c_str());
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
   if (argc < 4) {
-    fprintf(stderr, "forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware]\n");
+    fprintf(stderr, "forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware] [distance]\n");
     return 1;
   }
 #ifdef _WIN32
   _putenv_s("FORGEDCC_ADAPTER", argc > 4 && strcmp(argv[4], "warp") == 0 ? "warp" : "hardware");
 #endif
+  if (argc > 5 && strcmp(argv[5], "distance") == 0) {
+    distance(argv[1], argv[2], argv[3]);
+    return failures == 0 ? 0 : 1;
+  }
   const std::string sets = argv[1], folder = argv[2], end = std::string(argv[3]) + ".png";
   /* The Distances that fit the sets' normal maps to their heights. */
   const std::pair<const char *, double> all[] = {{"brick", 0.006}, {"heavy_tree_bark", 0.0055}, {"pebbles", 0.008}};
