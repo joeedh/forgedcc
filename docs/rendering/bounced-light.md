@@ -71,7 +71,8 @@ One more sample of an accumulated picture, in ms:
 ## Many copies
 [Copies in one object](surfaces.md#many-copies-in-one-object) block light, get it and give it, like objects of their own.
 - **Copies that stand apart cost nothing extra.** In a dense forest, where the boxes around 4 trees overlap at each place, gathering takes about 1.6 times as long as with an
-  object for each tree. Where 16 overlap it takes about 2.5 times, and about 3.3 times when seen from among the trees. That is about 1.5 seconds more at most.
+  object for each tree. Where 16 overlap it takes about 2.5 times, and about 3.3 times when seen from among the trees.
+- **Time grows with the picture:** 478 trees seen from within took 4 seconds to gather at 1600 × 900.
 - **Large forests work:** a mesh that is copied counts once among the 8 million triangles, however many copies there are.
 
 | Warning | What it means |
