@@ -36,6 +36,9 @@ export const pluginDescription = (addon: string) => beside(addon, '.plugin-host.
 /** Where the builds for the image @p addon are kept. coredcc deletes old ones there, so nothing else may be in it. */
 export const pluginBuilds = (addon: string) => beside(addon, '.plugin-builds')
 
+/** Where the headless mode keeps the plugins that it is given as text (headless/plugins/code_files.ts). */
+export const pluginCode = (addon: string) => beside(addon, '.plugin-code')
+
 /**
  * Compiles the plugin at `options.path`, a file or a folder of them, for the image @p addon, or finds the build that was kept of
  * the same sources. What is wrong with the plugin is in the result. It throws for an image without a build description, a missing file

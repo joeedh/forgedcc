@@ -54,7 +54,7 @@ export const documentMethods = (style: Style) => [
     params: {discard},
     run(server, params) {
       server.checkMayReplace(params.discard === true)
-      return {document: server.replaceDocument(OpenDocument.make()).id}
+      return {document: server.replaceDocument(OpenDocument.make(server.plugins)).id}
     },
   }),
   method({
@@ -65,7 +65,7 @@ export const documentMethods = (style: Style) => [
     required: ['path'],
     run(server, params) {
       server.checkMayReplace(params.discard === true)
-      const {document, report} = OpenDocument.open(params.path as string)
+      const {document, report} = OpenDocument.open(params.path as string, server.plugins)
       server.replaceDocument(document)
       return {
         document: document.id,

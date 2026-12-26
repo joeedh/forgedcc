@@ -1,10 +1,11 @@
 /**
  * The tool `guide`: how to work with forgedcc, for a model that has never seen it. Its texts are sections of
- * docs/headless.md and docs/scripting-geometry.md, which are bundled with the server.
+ * docs/headless.md, docs/scripting-geometry.md and docs/plugins.md, which are bundled with the server.
  */
-/// <reference path="./markdown.d.ts" />
+/// <reference path="../markdown.d.ts" />
 import geometryGuide from '../../../../../docs/scripting-geometry.md'
 import headlessGuide from '../../../../../docs/headless.md'
+import pluginGuide from '../../../../../docs/plugins.md'
 
 import {methodTable} from '../methods/index.ts'
 import {renderToFile} from '../methods/render.ts'
@@ -13,7 +14,7 @@ import {sectionsOf, textOfSection, type Section} from './guide_text.ts'
 
 const {name} = styleOf('mcp')
 
-const documents = {'headless.md': sectionsOf(headlessGuide), 'scripting-geometry.md': sectionsOf(geometryGuide)}
+const documents = {'headless.md': sectionsOf(headlessGuide), 'scripting-geometry.md': sectionsOf(geometryGuide), 'plugins.md': sectionsOf(pluginGuide)}
 type DocumentName = keyof typeof documents
 
 interface Topic {
@@ -72,6 +73,19 @@ const topics: Record<string, Topic> = {
     about: "what the status of an error means, and what is left after forgedcc's process ended",
     from: 'headless.md',
     sections: ['refused-requests', 'when-forgedccs-process-ends'],
+  },
+  plugins: {
+    title: 'C++ plugins',
+    about: `adding a command in C++ when no command and no script function does what you need: a whole example, ${name('plugin.load')}, errors and crashes`,
+    note: 'Read the topic "operators" as well before you write one that edits a mesh.',
+    from: 'plugins.md',
+    sections: ['when-to-write-one', 'a-whole-plugin', 'loading-running-and-replacing', 'reading-the-compilers-errors', 'what-a-plugin-must-not-do', 'when-a-plugin-crashes'],
+  },
+  operators: {
+    title: 'Operators in C++',
+    about: 'reading and changing a mesh in a plugin, ids and undo, checking the result, and an example that only measures',
+    from: 'plugins.md',
+    sections: ['editing-a-complex', 'a-command-that-changes-nothing'],
   },
   limits: {
     title: 'Limits',

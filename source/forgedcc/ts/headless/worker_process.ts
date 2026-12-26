@@ -3,6 +3,7 @@ import {fork, type ChildProcess, type ForkOptions} from 'node:child_process'
 
 import type {Answer, Checkpoint, FromWorker, Kept, ToWorker, Unsaved, WorkerOptions} from './messages.ts'
 import type {Notice} from './notices.ts'
+import type {ForWorker, LoadedPlugin} from './plugins/records.ts'
 
 type Message<T extends FromWorker['type']> = Extract<FromWorker, {type: T}>
 
@@ -72,12 +73,19 @@ export class WorkerProcess {
    * Runs one request; its answer is undefined if the worker ended without giving one, which it is made to do after
    * the time limit. `kept` is the checkpoint that follows. One request at a time, once the worker is ready.
    */
-  request(text: string, notices: Notice[]): {answer: Promise<Answer | undefined>; kept: Promise<Kept | undefined>} {
+  request(text: string, notices: Notice[], plugin?: ForWorker): {answer: Promise<Answer | undefined>; kept: Promise<Kept | undefined>} {
     this.started = false
     const kept = this.expect('checkpoint')
     const answer = this.within(this.limit, this.expect('answer'))
-    this.send({type: 'request', text, notices})
+    this.send({type: 'request', text, notices, plugin})
     return {answer, kept: answer.then((a) => (a ? this.within(Math.max(this.limit, ownLimit), kept) : undefined))}
+  }
+
+  /** Loads a plugin of a worker that died, within the time limit of a request. Undefined if this one ended over it. */
+  loadAgain(plugin: LoadedPlugin): Promise<Message<'plugin'> | undefined> {
+    const loaded = this.within(this.limit, this.expect('plugin'))
+    this.send({type: 'plugin', plugin})
+    return loaded
   }
 
   /** Opens the document of a worker that died. Undefined if this one ended over it. */

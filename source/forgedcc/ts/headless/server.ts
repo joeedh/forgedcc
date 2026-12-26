@@ -5,6 +5,8 @@ import type {Answer, Checkpoint, FromWorker, WorkerOptions} from './messages.ts'
 import {methodTable} from './methods/index.ts'
 import {checkParams, type Method, type Params} from './methods/method.ts'
 import {noticeText, type Notice} from './notices.ts'
+import {PluginSet} from './plugins/loaded.ts'
+import type {ForWorker} from './plugins/records.ts'
 import {RecoveredFiles} from './recovered.ts'
 import {styleOf, type Style} from './style.ts'
 
@@ -15,6 +17,11 @@ export class Server {
   notices: Notice[] = []
   /** Documents that were not saved, if the front end keeps them. */
   readonly recovered: RecoveredFiles | undefined
+  readonly plugins = new PluginSet((plugin, why) =>
+    this.notices.push({about: 'session', text: `The plugin ${plugin.id} is not loaded any more: ${why}. It is from ${plugin.path}.`})
+  )
+  /** What the front process compiled for this request. */
+  compiled: ForWorker | undefined
   private current: OpenDocument | undefined
   /** The serial of the undo history when the request began. */
   private serial = 0
@@ -28,8 +35,9 @@ export class Server {
   }
 
   /** A request begins. */
-  begin(notices: Notice[]) {
+  begin(notices: Notice[], compiled: ForWorker | undefined) {
     this.notices = notices
+    this.compiled = compiled
     this.serial = this.current?.history.serial ?? 0
   }
 
@@ -79,13 +87,13 @@ export class Server {
     this.current?.close()
     this.current = next
     /* The others were about the document that is gone now. */
-    this.notices = this.notices.filter(({about}) => about === 'file')
+    this.notices = this.notices.filter(({about}) => about === 'session')
     return next
   }
 
-  /** The document of a worker that died. */
+  /** The document of a worker that died, after its plugins. */
   restore(document: Checkpoint | null) {
-    if (document) this.current = OpenDocument.restore(document)
+    if (document) this.current = OpenDocument.restore(document, this.plugins)
   }
 
   /** What the front process has to know after a request. */
@@ -96,5 +104,6 @@ export class Server {
   close() {
     this.current?.close()
     this.current = undefined
+    this.plugins.close()
   }
 }

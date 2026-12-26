@@ -1,14 +1,14 @@
 /**
  * What a client has to be told before its next request about the document is run: that forgedcc's process ended between
- * two requests, or what a request did whose answer nobody got.
+ * two requests, that a plugin is gone, or what a request did whose answer nobody got.
  */
 
 export interface Notice {
   /**
    * `restart`: that the process ended between two requests; a later one replaces it. `document`: it has no use any more
-   * once another document is open. `file`: it holds whatever is open.
+   * once another document is open. `session`: it holds whatever is open.
    */
-  about: 'restart' | 'document' | 'file'
+  about: 'restart' | 'document' | 'session'
   text: string
   /** How to take back what was done. It goes when the undo history does. */
   hint?: string

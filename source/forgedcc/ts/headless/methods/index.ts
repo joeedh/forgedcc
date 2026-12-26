@@ -8,6 +8,7 @@ import {documentMethods} from './document.ts'
 import {historyMethods} from './history.ts'
 import type {Method} from './method.ts'
 import {pathMethods} from './paths.ts'
+import {pluginMethods} from './plugins.ts'
 import {renderMethods} from './render.ts'
 import {scriptMethods} from './script.ts'
 import {sessionMethods} from './session.ts'
@@ -23,6 +24,7 @@ export const methodTable = (style: Style): ReadonlyMap<string, Method> =>
       pathMethods,
       historyMethods,
       scriptMethods,
+      pluginMethods,
       renderMethods,
     ].flatMap((methods) => methods(style).map((m) => [m.name, m] as const))
   )

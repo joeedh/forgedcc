@@ -30,10 +30,10 @@ const pluginBuild = {
 /** Makes the index of what a script can call (docs/mcp.md). */
 export const scriptApi = join(root, 'tools/script-api.mjs')
 
-/** The folders and files that a bundle is made from. The MCP server's tool `guide` has the texts of the two documents. */
+/** The folders and files that a bundle is made from. The MCP server's tool `guide` has the texts of the documents. */
 export const sources = [
   dirname(runtime), coredccTs, dirname(ubertopoTs), dirname(forgedccTs), join(testsNode, 'package-lock.json'),
-  ...['headless.md', 'scripting-geometry.md'].map((f) => join(root, 'docs', f)),
+  ...['headless.md', 'plugins.md', 'scripting-geometry.md'].map((f) => join(root, 'docs', f)),
   scriptApi, fileURLToPath(import.meta.url),
 ]
 

@@ -35,7 +35,8 @@ const server = new Server(options)
  * answer is on its way while the document is saved.
  */
 function finish(answer: {ok: boolean; body: string}) {
-  send({type: 'answer', ...answer, end: server.ended, notices: server.notices, history: server.historySince()})
+  const {ended: end, notices, plugins} = server
+  send({type: 'answer', ...answer, end, notices, history: server.historySince(), plugins: plugins.takeChange()})
   send({type: 'checkpoint', ...server.takeCheckpoint()})
 }
 
@@ -45,10 +46,10 @@ function failed(e: unknown) {
   finish({ok: false, body: JSON.stringify(error)})
 }
 
-function request({text, notices}: Extract<ToWorker, {type: 'request'}>) {
+function request({text, notices, plugin}: Extract<ToWorker, {type: 'request'}>) {
   send({type: 'started'})
   try {
-    server.begin(notices)
+    server.begin(notices, plugin)
     const {method, params = {}} = parseJson(text) as {method: string; params?: Params}
     const result = server.call(method, params)
     if (result instanceof Promise) result.then((r) => finish({ok: true, body: JSON.stringify(r ?? null)}), failed)
@@ -56,6 +57,18 @@ function request({text, notices}: Extract<ToWorker, {type: 'request'}>) {
   } catch (e) {
     failed(e)
   }
+}
+
+function loadPlugin({plugin}: Extract<ToWorker, {type: 'plugin'}>) {
+  let refused: string | undefined
+  try {
+    server.plugins.load(undefined, plugin, plugin.loads - 1)
+  } catch (e) {
+    refused = toRpcError(e).message
+  }
+  /* The front process has the list. */
+  server.plugins.takeChange()
+  send({type: 'plugin', refused})
 }
 
 function restore(m: Extract<ToWorker, {type: 'restore'}>) {
@@ -79,6 +92,7 @@ try {
   cdcc.load(createRequire(import.meta.url)(options.addon))
   process.on('message', (m: ToWorker) => {
     if (m.type === 'request') request(m)
+    else if (m.type === 'plugin') loadPlugin(m)
     else if (m.type === 'restore') restore(m)
     else end()
   })

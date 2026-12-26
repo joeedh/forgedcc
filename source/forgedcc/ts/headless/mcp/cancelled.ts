@@ -36,13 +36,17 @@ export function whatItDid({request: {method, text}, answer, kept}: Finished): No
       return {about: 'document', text: `${finished}: the document ${document}, from ${path}, is open now.`}
     }
     case name('document.save'):
-      return {about: 'file', text: `${finished}: it wrote ${body().path}.`}
+      return {about: 'session', text: `${finished}: it wrote ${body().path}.`}
     case renderToFile: {
       /* A comparison that found no change wrote nothing. */
       const {path, changes} = body()
       const files = [path, changes?.path].filter(Boolean)
-      return files.length > 0 ? {about: 'file', text: `${finished}: it wrote ${files.join(' and ')}.`} : undefined
+      return files.length > 0 ? {about: 'session', text: `${finished}: it wrote ${files.join(' and ')}.`} : undefined
     }
+    case name('plugin.load'):
+      return {about: 'session', text: `${finished}: the plugin ${body().id} is loaded.`}
+    case name('plugin.remove'):
+      return {about: 'session', text: `${finished}: the plugin ${body().id} is removed.`}
     case name('undo'):
       if (answer.history === 'same') return undefined
       return {about: 'document', text: `${finished}: it took back one step.`, hint: `${name('redo')} does that step again.`}

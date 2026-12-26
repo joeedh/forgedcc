@@ -1,6 +1,7 @@
 /** Methods about the session itself. */
 import {statSync} from 'node:fs'
 
+import {ParamsError} from '../errors.ts'
 import {noticeText} from '../notices.ts'
 import type {Style} from '../style.ts'
 import {method} from './method.ts'
@@ -30,6 +31,19 @@ const info = (style: Style) =>
     },
   })
 
+const cancel = (style: Style) =>
+  method({
+    name: style.name('cancel'),
+    description:
+      "Cancels a request that waits for its turn, or whose plugin is still being compiled: it is answered with an error of the status Cancelled. One that forgedcc's process has begun can't be stopped. This request doesn't wait for its turn.",
+    params: {id: {description: 'The id of the request, a text or a number.'}},
+    required: ['id'],
+    run() {
+      /* The front process answers the others (front.ts). */
+      throw new ParamsError("cancel: 'id' must be a text or a number")
+    },
+  })
+
 const shutdown = (style: Style) =>
   method({
     name: style.name('shutdown'),
@@ -40,5 +54,5 @@ const shutdown = (style: Style) =>
     },
   })
 
-/* The client of the MCP server ends it by closing its stdin, so a model has no tool for that. */
-export const sessionMethods = (style: Style) => (style.frontEnd === 'mcp' ? [info(style)] : [info(style), shutdown(style)])
+/* The client of the MCP server ends it by closing its stdin, and MCP has its own message to cancel a call. */
+export const sessionMethods = (style: Style) => (style.frontEnd === 'mcp' ? [info(style)] : [info(style), cancel(style), shutdown(style)])
