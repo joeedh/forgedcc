@@ -1,8 +1,8 @@
 # Many copies of a mesh
 
 An object can draw a few meshes at many places: a power line, a fence, a forest. It stays one object, with one id. The plan is
-[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); its stages 1 to 4 are built: the
-renderer, the extractor, which copy is at a pixel, and the cut view. No kit has a block that gives copies yet, except those of tests. What a user sees is in
+[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); it is built: the
+renderer, the extractor, which copy is at a pixel, the cut view, and bounced light. No kit has a block that gives copies yet, except those of tests. What a user sees is in
 [Objects, UVs and scripted types](../rendering/surfaces.md#many-copies-in-one-object).
 
 ## The render world
@@ -110,8 +110,11 @@ What that means for other code:
   the document don't: their lists aren't read.
 - WARP pays for each copy: a forest needs a graphics card.
 
+## Bounced light
+Copies block light, get it and give it, as objects do. They share one ray tree for their mesh:
+[Copies](bounced-light.md#copies) in the guide to bounced light.
+
 ## Not built yet
-- Bounced light doesn't see copies, and the result's problems say so.
 - A block can't say which spaces of a copied mesh are solid or empty. The cut view uses `RenderMesh::spaces` of such a mesh, but coredcc's
   `RenderInstances` has no place for them, so the extractor never fills them in.
 - `faceAt` is "" on copies. The renderer has the copy and the number of its mesh's face at each pixel, but coredcc has no way to ask a block

@@ -2,8 +2,9 @@
 
 Status: draft 2 (2026-12-25), pressure-tested (section 11), approved by the owner with both recommendations of section 10 (2026-12-25).
 Stages 1 (2026-12-25), 2 (2026-12-26, branch `forgedcc/draw-instances-extractor`), 3 (2026-12-26, branch `forgedcc/draw-instances-picking`)
-and 4 (2026-12-26, branch `forgedcc/cut-copies`) are built. What they measured and changed is in sections 12 to 14 and, for stage 4, in
-[Copies in the cut view](2026-12-26-copies-in-the-cut-view.md). How it works is in [copies.md](../renderer/copies.md).
+4 (2026-12-26, branch `forgedcc/cut-copies`) and 5 (2026-12-26, branch `forgedcc/bounced-copies`) are built. What they measured and changed is in
+sections 12 to 14, for stage 4 in [Copies in the cut view](2026-12-26-copies-in-the-cut-view.md), and for stage 5 in
+[Copies in bounced light](2026-12-26-copies-in-bounced-light.md). How it works is in [copies.md](../renderer/copies.md).
 Written by `forge-planner`. coredcc's half is built: [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md).
 
 ## 1. What this is for
@@ -130,7 +131,7 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 | Cut view | Copies wholly on one side are kept or left out. Each copy that the plane crosses is cut as an object of its own is today (stage 4) |
 | Bounced light | Changed on 2026-12-26: copies share one ray tree for their mesh, in a [plan of its own](2026-12-26-copies-in-bounced-light.md) (stage 5) |
 
-- **Until stage 4** the cut view leaves an object's copies out, and until stage 5 bounced light doesn't see them. A warning says so.
+- **Until stage 4** the cut view left an object's copies out, and until stage 5 bounced light didn't see them. Both are built.
 
 ## 5. Limits
 - **1,048,576 copies in a document's scene,** 48 MB of transforms. A list that several objects share counts once, and an object hidden for one render counts too (one hidden in the document doesn't, section 13). WebGPU allows a storage buffer 128 MiB by default. An object that goes over it
@@ -149,8 +150,8 @@ Each is a pull request by a fresh builder agent. The owner merges.
    - forgedcc#100 (bounced light, stage 2) and forgedcc#101 (generated buildings) are merged, so nothing else has to come first.
 2. **Built (2026-12-26). The extractor:** lists, prototypes, materials by name, warnings, `document.summary`, and a guide.
 3. **Built (2026-12-26). `instanceAt`,** comparing renders, and outlines between touching copies. Light no longer scatters from copy to copy.
-4. **The cut view.** `forgedcc-gi-planner` has no work in its files.
-5. **Bounced light,** split off from stage 4 by the owner on 2026-12-26: [its plan](2026-12-26-copies-in-bounced-light.md) begins with a prototype that is measured.
+4. **Built (2026-12-26). The cut view.** `forgedcc-gi-planner` has no work in its files.
+5. **Built (2026-12-26). Bounced light,** split off from stage 4 by the owner: [its plan](2026-12-26-copies-in-bounced-light.md) began with a prototype that was measured.
 
 After stage 2, UberTopo's block for generated objects can give its wires, poles and trees through `RenderInstances`. That is
 `forgedcc-procedural`'s work, and needs nothing more from here.
@@ -328,8 +329,7 @@ number, is tested.
 - **Material names** are looked up like those of the block's own mesh (`materialNames`), so `brick` can mean the same in both.
 - **Keep the keys of copies and prototypes from version to version.** Prototype keys decide what is written to the GPU again.
   `instanceAt` shows the copies' keys.
-- **Copies are missing from bounced light until stage 5.** What moves from the block's own mesh into the list disappears there. For
-  wires that is no loss, as they aren't drawn today. For poles it is.
+- **Copies are in bounced light since stage 5** (2026-12-26). So poles can move from the block's own mesh into the list without disappearing there.
 - **`faceAt` is "" on copies,** also where `pickKey` gives a face. Section 14 says what it needs.
 
 ## 14. Stage 3, built (2026-12-26)
