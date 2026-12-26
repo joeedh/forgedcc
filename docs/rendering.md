@@ -11,7 +11,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
   - [Views, sheets, hiding and cutting](rendering/views.md): views; the same view again; sheets; hiding; cutting.
   - [Lights and shadows](rendering/lights.md): the scene's lights; area lights and spots; shadows; accumulated frames; soft shadows; shadows from the environment.
   - [Showing shapes](rendering/shapes.md): back faces; ambient occlusion; faces; outlines, cavity and sharpening.
-  - [Materials, images and objects of scripts](rendering/surfaces.md): scattering; image textures; objects of a script's type.
+  - [Materials, images and objects of scripts](rendering/surfaces.md): scattering; image textures; objects of a script's type; many copies in one object.
   - [Files and pixel data](rendering/outputs.md): readable outputs; the `.hdr` file; a transparent background.
   - [Comparing renders](rendering/comparing.md): what changed between two renders of one camera.
   - [Bounced light](rendering/bounced-light.md): light that goes from surface to surface.

@@ -1,8 +1,9 @@
 # Many copies of a mesh
 
 An object can draw a few meshes at many places: a power line, a fence, a forest. It stays one object, with one id. The plan is
-[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); only its stage 1, the renderer, is built, so a
-document's scene has no copies yet.
+[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); its stages 1 and 2, the renderer and the extractor, are
+built. No kit has a block that gives copies yet, except those of tests. What a user sees is in
+[Objects, UVs and scripted types](../rendering/surfaces.md#many-copies-in-one-object).
 
 ## The render world
 - `RenderPlacements` (`world.h`) is a list of copies, and `RenderObject::placements` names it. An object can have a mesh, a
@@ -15,6 +16,24 @@ document's scene has no copies yet.
   other keys, moving one pole encodes nearly every bundle again.
 - **Ask `forEachPlaced` for what an object draws where,** and `forEachPlacedMaterial` for its materials too. A loop that reads
   only `RenderObject::mesh` misses the copies, and `mesh` can be 0.
+
+## From a document
+`extract/instances.h` turns the lists that blocks give (coredcc's `RenderInstances`) into placements.
+- **A list** becomes one `RenderPlacements`, which all objects with the block share. Its id is the block's handle.
+  - `InstanceBuffers` reads and checks it, and asks only for the version while that stays the same.
+- **A prototype** becomes one `RenderMesh` for each block type, prototype key and choice of UV sets. Blocks share it.
+  - Its id has bit 62 set (`kPrototypeMeshBit`), so it is no block's handle and none of the cut view's meshes.
+  - Its parts go by material number, not by name, because two prototypes can have one mesh and different names.
+  - Its face numbers count down from the largest, so none is a face of the block's own mesh.
+  - Prototypes without copies are never read.
+- **The UV sets** are those that any object with the list asks for, together. Other sets change `meshVersion` and the
+  groups' meshes, not the list. Sets nobody asks for any more stay until something else changes.
+- **Materials:** the material of the copy, else the one its prototype gives for the number, is a name. It means what it means for
+  a mesh ([materials.md](../materials.md)), for each object on its own.
+- **What fails:**
+  - a wrong list: the object's own mesh is still drawn;
+  - a prototype that can't be read: its copies are left out, and it is asked for again when a list with it changes;
+  - too many copies: the object is left out whole, before its meshes are read.
 
 ## How it is drawn
 - A clump is one draw with an instance count, for each part of its mesh. It has a slot in the object buffer for each part, and
@@ -43,15 +62,19 @@ document's scene has no copies yet.
 
 ## Limits
 - 1,048,576 copies in all the lists that the scene uses, each list counted once, and 524,288 slots (`kMaxCopies`, `kMaxSlots`).
-- An object that would go over one is left out whole, and `FrameOutputs::problems` says so with the numbers. Hidden objects
-  count too, so that showing one can't make another vanish.
+- An object that would go over one is left out whole. The extractor says so by name for the copies, and
+  `FrameOutputs::problems` for the slots and for worlds made by hand.
+- Objects hidden for one render (`hide`, `isolate`) count too, so that showing one can't make another vanish. Objects hidden in
+  the document don't: their lists aren't read.
 - WARP pays for each copy: a forest needs a graphics card.
 
 ## Not built yet
 - The cut view leaves copies out, and bounced light doesn't see them. Both say so in the result's problems.
-- Nothing says which copy is at a pixel, and touching copies in one plane have no outline between them.
+- Nothing says which copy is at a pixel, `faceAt` is "" on copies, and touching copies in one plane have no outline between them.
 
 ## Tests and times
 - `tests/render/placements/`: `ctest -R render_placements` needs no GPU, `ctest -R render_copies` draws copies against an object
   for each copy, on both adapters.
-- `forgedcc_copies_times` measures it ([building.md](../building.md)).
+- `tests/render/instances/`: a test block with a list (`copies_block.h`). `ctest -R render_instances` needs no GPU, `ctest -R
+  scene_instances` draws such a document against one with an object for each copy.
+- `forgedcc_copies_times` and `forgedcc_instances_times` measure it ([building.md](../building.md)).

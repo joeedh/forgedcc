@@ -10,6 +10,7 @@ names such as `brick` to its triangles, and this guide says which material a nam
 - **UberTopo's complexes state none yet.** `forgedcc.box`, `makeComplex` and the `ubertopo` commands make meshes without names, which are drawn with
   their single material.
 - **[Generated objects](scripting-geometry.md#generated-objects) do:** a procedural graph names its faces, such as `brick`, `glass` and `wood`.
+- **[Lists of copies](rendering/surfaces.md#many-copies-in-one-object)** have names too, for the parts of the copied meshes or for whole copies.
 - **An object type of a script can,** with `materialNames` and `writeMaterials`. This one is two squares:
 ```ts
 cdcc.defineKit(ctx, {id: 'mykit'}, () =>
@@ -67,7 +68,8 @@ run('render.material.assign', {target: house, name: 'roof'})           // takes 
 - **`forgedcc.objectMaterials(ctx, [house])`** gives a list for each object: every name its mesh states, the `material`, and in `from` the step that
   it came from: `objectPair`, `dataPair`, `name`, `object`, `data` or `none`. `several` is true when several materials have that name.
   - It draws nothing and doesn't read the triangles, so names that no triangle has are listed too.
-  - A `materialNames` that throws gives that object an `error` in place of its names.
+  - The names of its list of copies come after those of its own mesh, and `instances` is the number of copies.
+  - A `materialNames` that throws, or a list that can't be read, gives that object an `error` in place of its names.
 - **`document.summary`** of the [headless mode](headless.md) has the same as `materials` for each object with names, or `materialsError`. It lists at
   most 50 names an object. When there are more, `materialCount` says how many.
 

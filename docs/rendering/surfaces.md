@@ -1,6 +1,7 @@
 # Materials, images and objects of scripts
 
 Light under the surface, image files on materials, and how objects are drawn whose type a script defines.
+It also covers objects that show many copies of a few meshes.
 What a render can be asked for in general, its settings and its result are in [Rendering from a script](../rendering.md).
 
 ## Scattering
@@ -153,3 +154,24 @@ An object type that a script defines with `defineObjectType` and a `renderGeomet
     returns "A render can't start while a script gives an object's geometry for another render." A frame during which
     the document changed fails with "The script of object 'name' changed the document while giving its geometry.
     renderGeometry must only read."
+
+## Many copies in one object
+A data block can give a list of copies: a few meshes, each at many places, such as the posts of a fence. Its object is drawn with all of
+them, and with the block's own mesh if it has one.
+- **Only blocks written in C++ can give such lists,** through coredcc's
+  [`RenderInstances`](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md). A script can't make one, and no command does yet.
+- **It is one object:** it has one id, and is moved, hidden, isolated, framed and compared as a whole.
+- **Materials** go by name, as for the parts of a mesh ([Several materials in one object](../materials.md)). All copies of a mesh have its
+  materials, but a copy can have one of its own.
+- **`forgedcc.objectMaterials`** and `document.summary` say how many copies an object has, as `instances`, and what its names mean.
+- **`faceAt` gives `""`** on copies, and nothing says yet which copy is at a pixel. Copies that touch in one plane have no outline between them.
+- **The cut view and bounced light** leave copies out for now, and a warning says so.
+- **A scene can have 1,048,576 copies.** A list that several objects share counts once.
+- **On WARP** many copies are slow: 100,000 take over a second. Use a graphics card for a forest.
+
+| Warning | What it means |
+|---|---|
+| `'Forest' isn't drawn: with it the scene would have 1200000 copies, and the most is 1048576. ...` | Use fewer copies, share a list, or hide objects in the document |
+| `The copies of 'Fence' weren't drawn, because their list can't be used: ...` | The block gave a wrong list. If the object has a mesh of its own, that is drawn |
+| `3 copies of 'Fence' weren't drawn, because a mesh can't be read: ...` | The block couldn't make that mesh. The other copies are drawn |
+| `'Fence' has copies of a mesh without the UV set 'planks', so images placed by it show one color.` | Name another set in the UV Map node |
