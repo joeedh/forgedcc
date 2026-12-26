@@ -10,7 +10,11 @@ import frame;
 public struct Surface
 {
     public float3 position; // relative to the camera's origin
-    public float3 normal;   // unit
+    public float3 normal;   // unit: what the light falls on
+    // With `bent`, `normal` is a network's (relief.slang), and `own` is the surface's own. `bent` is a constant in each
+    // program's text, so the rules for such normals cost other programs nothing. One that doesn't set it has false.
+    public float3 own;
+    public bool bent;
     public float3 baseColor;
     public float metallic;
     public float roughness;
@@ -38,9 +42,24 @@ public float3 baseReflectance(Surface s)
     return lerp(float3(0.04), s.baseColor, s.metallic);
 }
 
+// How much of the light along unit @p l reaches relief on surface @p s, from 0 to 1: none from behind the real surface or
+// the relief, and near the horizon it fades, where a hard edge would show (Chiang, Li and Burley, "Taming the Shadow
+// Terminator", 2019). Exactly 1 where the two normals are the same.
+public float aboveHorizon(Surface s, float3 l)
+{
+    float own = dot(s.own, l);
+    float relief = dot(s.normal, l);
+    if (!(own > 0.0 && relief > 0.0))
+        return 0.0;
+    float g = saturate(own / (relief * max(dot(s.own, s.normal), 1e-4)));
+    return g + g * g - g * g * g;
+}
+
 // Radiance reflected towards v from light arriving along l (towards the light).
 public float3 directLight(Surface s, float3 v, float3 l, float3 radiance)
 {
+    if (s.bent)
+        radiance *= aboveHorizon(s, l);
     float NoL = saturate(dot(s.normal, l));
     BrdfTerms t = evalBrdf(s.normal, v, l, s.roughness, baseReflectance(s));
     float3 specular = t.D * t.V * (t.F * s.specularShare);
@@ -86,13 +105,21 @@ public float3 environmentLight(ViewData view, Texture2D<float4> lut, SamplerStat
     float3 radiance = specularCube.SampleLevel(linearClamp, r, s.roughness * view.environment.y).rgb;
     float3 reflects = (baseReflectance(s) * ab.x + ab.y) * s.specularShare;
     float3 specular = radiance * view.environment.x * reflects;
+    if (s.bent)
+    {
+        // A reflection that points below the real surface shows less, the farther below.
+        float below = 1.0 + min(dot(r, s.own), 0.0);
+        specular *= below * below;
+    }
     float3 arriving = irradiance(view, s.normal);
     float3 around = float3(0.0);
     if (bounced)
     {
         // What didn't come from the environment, as if the surroundings shone evenly.
-        around = max(gathered.rgb - gathered.a * arriving, float3(0.0)) * (1.0 / kPi) * reflects;
-        arriving = gathered.rgb;
+        float3 found = s.bent ? irradiance(view, s.own) : arriving;
+        around = max(gathered.rgb - gathered.a * found, float3(0.0)) * (1.0 / kPi) * reflects;
+        // It was gathered for the own normal. On relief, the environment's part of it changes as the environment does.
+        arriving = s.bent ? max(gathered.rgb + gathered.a * (arriving - found), float3(0.0)) : gathered.rgb;
         specular *= gathered.a;
     }
     float3 diffuse = arriving * (1.0 - s.metallic) * s.diffuseColor * (1.0 / kPi);
@@ -120,6 +147,9 @@ public float environmentVisibility(ViewData view, DepthTexture2D map, SamplerCom
 public float3 blockedEnvironment(ViewData view, Surface s, float visible)
 {
     float cosine = saturate(dot(s.normal, view.environmentToward.xyz));
+    // Light from below the real surface is blocked, also where an open mesh has nothing in the way.
+    if (s.bent && dot(s.own, view.environmentToward.xyz) <= 0.0)
+        visible = 0.0;
     return view.environmentLight.rgb * (cosine * (1.0 - visible)) * (1.0 - s.metallic) * s.diffuseColor *
            (1.0 / kPi);
 }

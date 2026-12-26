@@ -16,6 +16,8 @@ Lit litAt(FragmentIn i, Shading shading)
     Surface s;
     s.position = i.position;
     s.normal = normalize(i.normal);
+    s.own = s.normal;
+    s.bent = false;
     s.baseColor = o.baseColorMetallic.rgb;
     s.metallic = o.baseColorMetallic.a;
     s.roughness = o.emissionRoughness.a;
