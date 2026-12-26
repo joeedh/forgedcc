@@ -8,6 +8,8 @@ if(NOT CMAKE_GENERATOR STREQUAL "Ninja Multi-Config")
 endif()
 
 set(FORGEDCC_DEBUG_TESTS test_dcc_guard)
+# Programs that a test of another name runs: coredcc's plugin_build.
+set(FORGEDCC_TEST_PROGRAMS test_plugin_host)
 set(_forgedcc_not_rwdi "$<NOT:$<CONFIG:RelWithDebInfo>>")
 
 # add_test(NAME <name> <rest>...) registered for RelWithDebInfo only. Each test runs in a folder of its own,
@@ -65,7 +67,7 @@ function(forgedcc_apply_test_policy_to_tree dir)
     if(_t IN_LIST FORGEDCC_DEBUG_TESTS)
       continue()
     endif()
-    if(_t IN_LIST _tests OR _t MATCHES "^bench_" OR _t STREQUAL "ut_uvlab")
+    if(_t IN_LIST _tests OR _t IN_LIST FORGEDCC_TEST_PROGRAMS OR _t MATCHES "^bench_" OR _t STREQUAL "ut_uvlab")
       set_target_properties(${_t} PROPERTIES EXCLUDE_FROM_ALL "${_forgedcc_not_rwdi}")
       math(EXPR _count "${_count} + 1")
     elseif(_t MATCHES "^test_")
