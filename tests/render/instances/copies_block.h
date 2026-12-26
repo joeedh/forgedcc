@@ -182,13 +182,13 @@ struct Copies {
     list.prototypes.append(p);
     return uint32_t(list.prototypes.size()) - 1;
   }
-  void add(uint32_t prototype, const float (&rows)[12], const char *own = nullptr)
+  void add(uint32_t prototype, const float (&rows)[12], const char *ownMaterial = nullptr)
   {
     for (const float v : rows) {
       list.transforms.append(v);
     }
-    if (own != nullptr) {
-      const int32_t m = material(own);
+    if (ownMaterial != nullptr) {
+      const int32_t m = material(ownMaterial);
       while (list.material.size() < list.prototype.size()) {
         list.material.append(-1);
       }
@@ -200,9 +200,9 @@ struct Copies {
     list.prototype.append(prototype);
     list.keys.append(Hash128{uint64_t(list.keys.size()) + 1, 3});
   }
-  void addAt(uint32_t prototype, float x, float y = 0.0f, const char *own = nullptr)
+  void addAt(uint32_t prototype, float x, float y = 0.0f, const char *ownMaterial = nullptr)
   {
-    add(prototype, {1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, 0}, own);
+    add(prototype, {1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, 0}, ownMaterial);
   }
   /* The list is another one now. */
   void changed()
