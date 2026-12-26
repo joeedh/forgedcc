@@ -321,8 +321,8 @@ void testReaders()
       CHECK(w.validate().ok() && w.objects.size() == 4 && w.placements.size() == 1 && w.meshes.size() == before.meshes.size());
       CHECK(w.partMaterials.size() == before.partMaterials.size());
       for (int i = 0; i < 4; i++) {
-        const RenderObject &a = w.objects[i], &b = before.objects[i];
-        CHECK(a.visible == b.visible && a.placements == b.placements && a.mesh == b.mesh && a.partMaterials == b.partMaterials);
+        const RenderObject &a = w.objects[i], &was = before.objects[i];
+        CHECK(a.visible == was.visible && a.placements == was.placements && a.mesh == was.mesh && a.partMaterials == was.partMaterials);
       }
     }
   }
