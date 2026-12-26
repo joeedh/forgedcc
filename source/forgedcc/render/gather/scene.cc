@@ -1,5 +1,9 @@
 #include "forgedcc/render/gather/scene.h"
 
+#include "forgedcc/render/gather/sampling.h"
+#include "forgedcc/render/placements.h"
+#include "forgedcc/render/view.h"
+
 namespace forgedcc::render::gather {
 
 using coredcc::Ray;
@@ -43,6 +47,49 @@ Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &t
     }
   }
   double power = 0.0;
+  const auto listGlow = [&](const RenderMesh &mesh, int part, const RenderMaterial &m, auto &&cornersOf) {
+    const Surface s = surfaceOf(world, networks_, m);
+    if (!(s.glow > 0.0f)) {
+      return;
+    }
+    const uint32_t first = part < 0 ? 0 : mesh.parts[part].firstIndex / 3;
+    const uint32_t count = part < 0 ? mesh.triangleCount() : mesh.parts[part].indexCount / 3;
+    for (uint32_t t = first; t < first + count; t++) {
+      double3 p[3];
+      cornersOf(t, p);
+      const double3 ab = p[1] - p[0], ac = p[2] - p[0], n = ab.cross(ac);
+      const double twice = n.length();
+      if (twice > 0.0) {
+        glowing.append({p[0], ab, ac, n * (1.0 / twice), s.glows});
+        power += 0.5 * twice * double(s.glow);
+        glowSums.append(power);
+      }
+    }
+  };
+  for (int i = 0; pressure.glow == 1 && copies_ != nullptr && i < int(world.objects.size()); i++) {
+    const RenderObject &o = world.objects[i];
+    if (!o.visible || o.placements == 0 || !o.castsShadows) {
+      continue;
+    }
+    forEachPlaced(meshes, o, [&](const Placed &placed) {
+      if (placed.clump == nullptr) {
+        return;
+      }
+      const Mat4d clump = relativeTo(placed.world, centre());
+      for (uint32_t c = placed.clump->first; c < placed.clump->first + placed.clump->count; c++) {
+        const Mat4d place = clump * copyMatrix(&placed.placements->rows[int(c * 12)]);
+        const bool turned = mirrors(place);
+        forEachPlacedMaterial(world, o, placed, [&](const RenderMaterial &m, int part) {
+          listGlow(*placed.mesh, part, m, [&](uint32_t t, double3 *p) {
+            for (int k = 0; k < 3; k++) {
+              const int corner = turned && k > 0 ? 3 - k : k;
+              p[k] = place.point(wide(placed.mesh->position(placed.mesh->indices[int(t * 3) + corner])));
+            }
+          });
+        });
+      }
+    });
+  }
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
     if (!gathered(o)) {
@@ -163,7 +210,7 @@ SurfaceHit Scene::closestFront(const double3 &origin, const double3 &dir, double
     return hitOf(h);
   }
   CopyHit best{h.primitive, -1, h.t, h.u, h.v, h.backFacing};
-  copies_->closest(ray, &best, [](int, bool back) { return !back; });
+  copies_->closest(ray, &best, [](int, bool back) { return !back || pressure.mistake == 5; });
   return hitOf(best);
 }
 
@@ -217,7 +264,7 @@ bool Scene::empty(const Bounds3d &box) const
                  }
                  return !found;
                });
-  return !found && (copies_ == nullptr || copies_->nothingIn(box, offset(), [&](int copy) { return copyCasts(copy); }));
+  return !found && (copies_ == nullptr || pressure.mistake == 6 || copies_->nothingIn(box, offset(), [&](int copy) { return copyCasts(copy); }));
 }
 
 double3 Scene::smoothNormal(const SurfaceHit &hit) const
@@ -230,7 +277,7 @@ double3 Scene::smoothNormal(const SurfaceHit &hit) const
     for (int k = 0; k < 3; k++) {
       n += wide(mesh.normal(mesh.indices[hit.triangle * 3 + k])) * weights[k];
     }
-    n = c.normal(n);
+    n = pressure.mistake == 7 ? c.direction(n) : c.normal(n);
     const double size = n.length();
     return size > 0.0 ? n * (1.0 / size) : normal(hit.triangle, hit.copy);
   }

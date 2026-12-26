@@ -56,10 +56,22 @@ public:
   {
     if (copy >= 0) {
       const PlacedCopy &c = copies_->copy(copy);
-      return surfaceOf(world_, networks_, materialOfCopy(world_, c.object, c.firstMaterial, *copyMeshes_[c.tree], uint32_t(triangle)));
+      Surface s = surfaceOf(world_, networks_,
+                            materialOfCopy(world_, c.object, c.firstMaterial, *copyMeshes_[c.tree],
+                                           pressure.mistake == 2 ? 0 : uint32_t(triangle)));
+      if (pressure.glow == 3) {
+        s.glows = float3(0.0f, 0.0f, 0.0f);
+        s.glow = 0.0f;
+      }
+      return s;
     }
     const Drawn &d = drawn_[tree_.row(triangle)];
     return surfaceOf(world_, networks_, materialOfTriangle(world_, d.object, *d.mesh, tree_.inMesh(triangle)));
+  }
+  /** Whether rays are aimed at the triangle, if it glows. */
+  bool aimedAt(int copy) const
+  {
+    return copy < 0 || pressure.glow != 2;
   }
   /** The index in RenderWorld::objects. */
   uint32_t object(int triangle, int copy = -1) const
@@ -73,7 +85,7 @@ public:
       const PlacedCopy &c = copies_->copy(copy);
       double3 n = c.normal(wide(copies_->meshTree(c).normals[triangle]));
       n.normalize();
-      return n;
+      return pressure.mistake == 1 && mirroredCopy(c) ? n * -1.0 : n;
     }
     return wide(tree_.normal(triangle));
   }
@@ -125,9 +137,18 @@ private:
   {
     return drawn_[tree_.row(triangle)].casts;
   }
+  static bool mirroredCopy(const PlacedCopy &c)
+  {
+    const double3 x(c.inverse[0], c.inverse[4], c.inverse[8]), y(c.inverse[1], c.inverse[5], c.inverse[9]),
+        z(c.inverse[2], c.inverse[6], c.inverse[10]);
+    return x.cross(y).dot(z) < 0.0;
+  }
   bool copyCasts(int copy) const
   {
-    return allCopiesCast_ || world_.objects[int(copies_->copy(copy).object)].castsShadows;
+    if (pressure.mistake == 3 && copy % 200 == 7) {
+      return false; /* some copies are missing for all rays but the camera's */
+    }
+    return allCopiesCast_ || pressure.mistake == 4 || world_.objects[int(copies_->copy(copy).object)].castsShadows;
   }
 
   const RenderWorld &world_;

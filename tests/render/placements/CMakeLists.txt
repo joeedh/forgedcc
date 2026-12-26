@@ -35,6 +35,14 @@ foreach(_kind "" _counted)
   forgedcc_test_targets(${_exe})
 endforeach()
 
+# The pressure test of the plan for copies in bounced light, run by hand.
+add_executable(forgedcc_pressure_copies pressure_copies.cc copies.cc power_line.cc ../harness.cc ../scene.cc ../reference.cc
+  "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_pressure_copies PRIVATE forgedcc_gather forgedcc_host forgedcc_renderer)
+coredcc_target_flags(forgedcc_pressure_copies)
+forgedcc_gpu_runtime(forgedcc_pressure_copies)
+forgedcc_test_targets(forgedcc_pressure_copies)
+
 # Their times, uncut and cut, run by hand (docs/building.md).
 foreach(_exe copies_times cut_copies_times)
   add_executable(forgedcc_${_exe} ${_exe}.cc copies.cc power_line.cc ../harness.cc ../scene.cc ../reference.cc

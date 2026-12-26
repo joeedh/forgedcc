@@ -146,7 +146,7 @@ litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes
 
 Status LightGatherer::updateTree(const RenderWorld &world, const MeshIndex &meshes, int threads)
 {
-  if (hasCopies(world) && !trees_[0].centred(world)) {
+  if (pressure.centre == 0 && hasCopies(world) && !trees_[0].centred(world)) {
     /* A copy that moved can move the scene's centre, which the flat tree's places are less. */
     built_++;
     return trees_[0].build(world, meshes, threads);

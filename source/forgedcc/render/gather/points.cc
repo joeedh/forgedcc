@@ -133,7 +133,7 @@ private:
     const Surface s = scene_.surface(found.triangle, found.copy);
     if (s.glow > 0.0f && !found.back && here > 0.0) {
       const double chance = rays_ * here / kPi;
-      const double aimed = atGlow_ == 0 ? 0.0 :
+      const double aimed = atGlow_ == 0 || !scene_.aimedAt(found.copy) ? 0.0 :
                                           atGlow_ * glowChance(scene_, double(s.glow), found.t * found.t,
                                                                -dir.dot(scene_.normal(found.triangle, found.copy)));
       light_ += wide(s.glows) * (kPi / rays_ * (chance / (chance + aimed)));

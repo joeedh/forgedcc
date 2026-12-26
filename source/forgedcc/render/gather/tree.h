@@ -14,6 +14,19 @@
 
 namespace forgedcc::render::gather {
 
+/** The pressure test's switches (docs/plans/2026-12-26-copies-in-bounced-light.md, section 8), read by the prototype. */
+struct Pressure {
+  /** 0: the exact centre. 1: the plan's rounded centre and offset. 2: the rounded centre, the exact offset. With 4 added,
+   * of the scene's bounds before a cut; with 8, also without copies. */
+  int centre = 0;
+  /** 0: the prototype's. 1: copies' glowing triangles are listed. 2: only rays that meet them by chance find them, at full
+   * weight. 3: copies don't glow. */
+  int glow = 0;
+  /** Mistakes made on purpose, to see what the tests would notice. */
+  int mistake = 0;
+};
+inline Pressure pressure;
+
 /** Whether an object is in the tree. Copies aren't yet (docs/renderer/copies.md), so one that has only copies isn't. */
 inline bool gathered(const RenderObject &o)
 {

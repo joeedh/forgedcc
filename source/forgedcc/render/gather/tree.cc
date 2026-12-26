@@ -25,12 +25,38 @@ void PlacedMesh::corners(uint32_t triangle, double3 out[3]) const
   }
 }
 
+namespace {
+
+void centreOf(const RenderWorld &world, double3 *centre, double *offset)
+{
+  const Bounds3d b = pressure.centre & 4 ? world.sceneBounds() : world.bounds();
+  *centre = double3(0.0, 0.0, 0.0);
+  *offset = 0.0;
+  if (b.empty()) {
+    return;
+  }
+  *centre = (b.min + b.max) * 0.5;
+  const double size = (b.max - b.min).length();
+  /* Hits are kept as floats, right to 6e-8 of the scene's size. */
+  *offset = size * 5e-7;
+  const int way = pressure.centre & 3;
+  if (way != 0 && size > 0.0 && (hasCopies(world) || (pressure.centre & 8) != 0)) {
+    const double power = std::exp2(std::ceil(std::log2(size))), grid = power / 16.0;
+    for (int k = 0; k < 3; k++) {
+      (*centre)[k] = std::round((*centre)[k] / grid) * grid;
+    }
+    *offset = (way == 1 ? power : size) * 5e-7;
+  }
+}
+
+} // namespace
+
 bool RayTree::centred(const RenderWorld &world) const
 {
-  const Bounds3d b = world.bounds();
-  const double3 centre = b.empty() ? double3(0.0, 0.0, 0.0) : (b.min + b.max) * 0.5;
-  return built_ && memcmp(&centre, &centre_, sizeof(centre)) == 0 &&
-         (b.empty() || offset_ == (b.max - b.min).length() * 5e-7);
+  double3 centre;
+  double offset;
+  centreOf(world, &centre, &offset);
+  return built_ && memcmp(&centre, &centre_, sizeof(centre)) == 0 && (offset == 0.0 || offset_ == offset);
 }
 
 size_t RayTree::bytes() const
@@ -58,7 +84,7 @@ bool RayTree::current(const RenderWorld &world, const MeshIndex &meshes) const
       return false;
     }
   }
-  return row == int(parts_.size());
+  return row == int(parts_.size()) && (pressure.centre == 0 || centred(world));
 }
 
 void RayTree::clear()
@@ -69,12 +95,7 @@ void RayTree::clear()
 Status RayTree::build(const RenderWorld &world, const MeshIndex &meshes, int threads)
 {
   clear();
-  const Bounds3d bounds = world.bounds();
-  if (!bounds.empty()) {
-    centre_ = (bounds.min + bounds.max) * 0.5;
-    /* Hits are kept as floats, right to 6e-8 of the scene's size. */
-    offset_ = (bounds.max - bounds.min).length() * 5e-7;
-  }
+  centreOf(world, &centre_, &offset_);
   const size_t count = size_t(visibleTriangles(world, meshes));
   coredcc::TriangleSource<float> triangles;
   triangles.ensureCapacity(int(count));
