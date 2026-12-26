@@ -3,7 +3,7 @@ add_executable(forgedcc_renderkit_tests test_renderkit.cc test_light_units.cc te
   "${FORGEDCC_NO_DIALOGS}")
 # coredcc_bind for the catalog, which light_alias reads.
 target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit coredcc_bind)
-target_compile_definitions(forgedcc_renderkit_tests PRIVATE "FORGEDCC_TEST_DATA=\"${PROJECT_SOURCE_DIR}/tests/data\"")
+forgedcc_define_path(forgedcc_renderkit_tests FORGEDCC_TEST_DATA "${PROJECT_SOURCE_DIR}/tests/data")
 coredcc_target_flags(forgedcc_renderkit_tests)
 foreach(_case kit material discard save assign object_shadows duplicate light light_v1 light_alias light_v2 light_area camera network nodes
     newNetwork image)
@@ -14,7 +14,7 @@ endforeach()
 # render.MaterialSlot's materials by name (docs/plans/2026-12-24-object-materials.md, stage 2).
 add_executable(forgedcc_material_names_tests test_material_names.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_material_names_tests PRIVATE forgedcc_renderkit)
-target_compile_definitions(forgedcc_material_names_tests PRIVATE "FORGEDCC_TEST_DATA=\"${PROJECT_SOURCE_DIR}/tests/data\"")
+forgedcc_define_path(forgedcc_material_names_tests FORGEDCC_TEST_DATA "${PROJECT_SOURCE_DIR}/tests/data")
 coredcc_target_flags(forgedcc_material_names_tests)
 foreach(_case rule missing assign remembered path v1 save damaged copies)
   forgedcc_add_test(NAME renderkit_names_${_case} COMMAND forgedcc_material_names_tests ${_case})

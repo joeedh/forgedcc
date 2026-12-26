@@ -76,8 +76,8 @@ coredcc_target_flags(forgedcc_fit_ltc)
 add_executable(forgedcc_area_table_tests render/test_area_table.cc "${PROJECT_SOURCE_DIR}/tools/fit_ltc/fit.cc"
   "${FORGEDCC_NO_DIALOGS}")
 target_include_directories(forgedcc_area_table_tests PRIVATE "${PROJECT_SOURCE_DIR}/tools/fit_ltc")
-target_compile_definitions(forgedcc_area_table_tests PRIVATE
-  "FORGEDCC_AREA_TABLE=\"${PROJECT_SOURCE_DIR}/source/forgedcc/render/data/ggx_area_64.bin\"")
+forgedcc_define_path(forgedcc_area_table_tests FORGEDCC_AREA_TABLE
+  "${PROJECT_SOURCE_DIR}/source/forgedcc/render/data/ggx_area_64.bin")
 coredcc_target_flags(forgedcc_area_table_tests)
 foreach(_case fit errors)
   forgedcc_add_test(NAME area_table_${_case} COMMAND forgedcc_area_table_tests ${_case})
@@ -274,7 +274,7 @@ if(FORGEDCC_GPU)
   add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc render/test_scene_shadows.cc
     render/test_scene_lights.cc render/test_scene_area.cc render/test_scene_hdr.cc render/test_scene_sky.cc render/test_scene_bounced.cc render/lights_v1.cc render/materials_v1.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
-  target_compile_definitions(forgedcc_scene_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
+  forgedcc_define_path(forgedcc_scene_tests FORGEDCC_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
@@ -371,7 +371,7 @@ if(FORGEDCC_GPU)
   # Subsurface scattering, stage 1: the members and the split (docs/plans/2026-12-21-subsurface-scattering.md).
   add_executable(forgedcc_scatter_tests render/test_scatter_split.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_scatter_tests PRIVATE forgedcc_host)
-  target_compile_definitions(forgedcc_scatter_tests PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
+  forgedcc_define_path(forgedcc_scatter_tests FORGEDCC_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
   coredcc_target_flags(forgedcc_scatter_tests)
   forgedcc_gpu_runtime(forgedcc_scatter_tests)
   forgedcc_add_test(NAME scatter_members COMMAND forgedcc_scatter_tests members)
@@ -428,7 +428,7 @@ if(FORGEDCC_GPU)
   add_executable(forgedcc_render_dump render/dump.cc render/lights_v1.cc render/materials_v1.cc render/harness.cc render/scene.cc
     render/reference.cc "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_render_dump PRIVATE forgedcc_host forgedcc_renderer)
-  target_compile_definitions(forgedcc_render_dump PRIVATE "FORGEDCC_TEST_DATA=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"")
+  forgedcc_define_path(forgedcc_render_dump FORGEDCC_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
   coredcc_target_flags(forgedcc_render_dump)
   forgedcc_gpu_runtime(forgedcc_render_dump)
 

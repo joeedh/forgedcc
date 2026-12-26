@@ -7,7 +7,7 @@ coredcc_target_flags(forgedcc_s2)
 
 add_executable(s2_probe s2_probe.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(s2_probe PRIVATE forgedcc_s2)
-target_compile_definitions(s2_probe PRIVATE "S2_SHADER_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/shaders\"")
+forgedcc_define_path(s2_probe S2_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 coredcc_target_flags(s2_probe)
 forgedcc_gpu_runtime(s2_probe)
 # Step 1; steps 1 to 4 on WARP (and the GPU, where there is one); step 1 and the times, which

@@ -111,6 +111,9 @@ Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with
   (coredcc `docs/debugging.md`, "Build cache and worktrees").
 - Run `setup` again after adding or removing a worktree.
 - Configure prints `forgedcc: using the build cache`, or why not.
+- **A path in a compile definition** goes through `forgedcc_define_path` (`cmake/ForgedccPaths.cmake`). With a plain one, the
+  cache can give a program another worktree's path; configuring stops at one ([debugging.md](debugging.md), "A test reads
+  another worktree's files").
 
 ## CI
 `.github/workflows/ci.yml` runs `tools/s3.mjs --full` on GitHub's Windows runners, one job per preset
