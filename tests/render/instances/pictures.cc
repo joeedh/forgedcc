@@ -1,8 +1,9 @@
-/* Pictures of a cut through many copies, for people (docs/building.md, "Renderer: pictures and times"). Run by hand:
+/* Pictures of many copies, for people (docs/building.md, "Renderer: pictures and times"). Run by hand:
  *
- *   forgedcc_cut_copies_pictures <folder> [warp|hardware]
+ *   forgedcc_cut_copies_pictures <folder> [warp|hardware] [store|forest|light]
  *
- * It writes `cut-store.png`, a store of hollow barrels and crates on shelves, and `cut-forest.png`, 6,000 copies of trees.
+ * It writes `cut-store.png`, a store of hollow barrels and crates on shelves, `cut-forest.png`, 6,000 copies of trees,
+ * and `forest-light-off.png` and `forest-light-on.png`, a forest from within, without and with bounced light.
  * Each is one object with a list of copies. */
 #include "scenes.h"
 
@@ -98,7 +99,6 @@ void draw(Lit &d, RenderSettings s, const std::string &path)
   d.list->changed();
   s.width = 1600;
   s.height = 900;
-  s.ev100 = 14.0;
   s.lightsFrom = "scene";
   s.accumulate = 16;
   s.ao.on = true;
@@ -108,7 +108,7 @@ void draw(Lit &d, RenderSettings s, const std::string &path)
   for (const string &w : r.warningList) {
     printf("warning: %s\n", w.c_str());
   }
-  printf("%s: %d copies\n", path.c_str(), int(d.list->list.count()));
+  printf("%s: %d copies, light gathered in %.0f ms\n", path.c_str(), int(d.list->list.count()), r.gatherMs);
   for (const auto &lines : {r.cutAreas(), r.overlaps()}) {
     for (const string &line : lines) {
       printf("  %s\n", line.c_str());
@@ -152,6 +152,7 @@ void store(const std::string &folder)
   RenderSettings s;
   s.lookFrom(3.2, -12.5, 5.6, 0.0, 0.0, 1.75);
   s.fovY = 0.44;
+  s.ev100 = 14.0;
   s.outline.on = true;
   checkOk(s.cutAt("front", -1.25), "the cut");
   s.cut.color = {0.8, 0.16, 0.05};
@@ -183,9 +184,66 @@ void forest(const std::string &folder)
   RenderSettings s;
   s.lookFrom(50.0, 24.0, 9.0, 55.0, 46.0, 0.5);
   s.fovY = 0.5;
+  s.ev100 = 14.0;
   checkOk(s.cutAt("front", 40.0), "the cut");
   s.cut.color = {0.85, 0.3, 0.05};
   draw(d, s, folder + "/cut-forest.png");
+}
+
+/* A ball of leaves about @p at. */
+void addBall(copiesblock::Shape *s, const float (&at)[3], float radius, uint32_t material)
+{
+  std::vector<Point> outline;
+  for (int k = 0; k <= 8; k++) {
+    const double a = 3.14159265358979 * (k / 8.0 - 0.5);
+    outline.push_back({k % 8 == 0 ? 0.0f : float(radius * std::cos(a)), float(radius * std::sin(a))});
+  }
+  const size_t first = s->positions.size();
+  addTurned(s, outline, 14, material);
+  for (size_t i = first; i < s->positions.size(); i++) {
+    s->normals[i] = s->positions[i] / radius;
+    s->positions[i] += at[(i - first) % 3];
+  }
+}
+
+/* Trees with room to stand under them, and one red wall that its light can be seen from. */
+void forestLight(const std::string &folder)
+{
+  Lit d("Forest");
+  d.run("render.material.new(name='bark' baseColor=(0.35, 0.22, 0.13) roughness=0.9)");
+  d.run("render.material.new(name='leaves' baseColor=(0.16, 0.38, 0.07) roughness=0.9)");
+  d.run("render.material.new(name='red' baseColor=(0.7, 0.08, 0.05) roughness=0.9)");
+  d.run("render.material.new(name='sand' baseColor=(0.55, 0.47, 0.34) roughness=1.0)");
+  copiesblock::Copies &c = *d.list;
+  c.ownNames = {"sand", "red"};
+  copiesblock::addBox(&c.own, {-40, -40, -0.6f}, {40, 40, 0});
+  const size_t before = c.own.materials.size();
+  copiesblock::addBox(&c.own, {1.5f, -3.0f, 0}, {5.5f, -2.8f, 2.2f});
+  for (size_t i = before; i < c.own.materials.size(); i++) {
+    c.own.materials[i] = 1;
+  }
+  copiesblock::Shape &tree = c.shapes[1];
+  addTurned(&tree, {{0, 0}, {0.2f, 0}, {0.13f, 3.2f}, {0, 3.2f}}, 14, 0);
+  for (int i = 0; i < 26; i++) {
+    const double a = 2.4 * i, up = i / 25.0, wide = 1.45 * std::sin(3.14159 * (0.22 + 0.7 * up));
+    addBall(&tree, {float(wide * std::cos(a)), float(wide * std::sin(a)), float(2.7 + 2.3 * up)}, float(0.62 + 0.25 * part(i, 0.618)), 1);
+  }
+  c.prototype(1, {"bark", "leaves"});
+  for (int i = 0; i < 484; i++) {
+    const double x = 3.6 * (i % 22 - 11) + 1.6 * part(i, 0.377), y = 3.6 * (i / 22 - 11) + 1.6 * part(i, 0.719);
+    /* A clearing before the wall, and a way from the camera to it. */
+    if (std::hypot(x - 3.5, y + 5.0) > 3.6 && (std::fabs(x - 1.5) > 1.6 || y > -4.0 || y < -17.0)) {
+      addAt(&c, 0, x, y, 0, i, 0.85 + 0.4 * part(i, 0.533));
+    }
+  }
+  RenderSettings s;
+  s.lookFrom(1.0, -15.5, 1.7, 3.0, -3.0, 1.5);
+  s.fovY = 0.8;
+  s.ev100 = 12.5;
+  for (const bool on : {false, true}) {
+    s.bouncedLight.on = on;
+    draw(d, s, folder + (on ? "/forest-light-on.png" : "/forest-light-off.png"));
+  }
 }
 
 } // namespace
@@ -193,13 +251,21 @@ void forest(const std::string &folder)
 int main(int argc, char **argv)
 {
   if (argc < 2) {
-    printf("usage: forgedcc_cut_copies_pictures <folder> [warp|hardware]\n");
+    printf("usage: forgedcc_cut_copies_pictures <folder> [warp|hardware] [store|forest|light]\n");
     return 1;
   }
 #ifdef _WIN32
   _putenv_s("FORGEDCC_ADAPTER", argc > 2 && strcmp(argv[2], "hardware") == 0 ? "hardware" : "warp");
 #endif
-  store(argv[1]);
-  forest(argv[1]);
+  const std::string only = argc > 3 ? argv[3] : "";
+  if (only.empty() || only == "store") {
+    store(argv[1]);
+  }
+  if (only.empty() || only == "forest") {
+    forest(argv[1]);
+  }
+  if (only.empty() || only == "light") {
+    forestLight(argv[1]);
+  }
   return failures == 0 ? 0 : 1;
 }
