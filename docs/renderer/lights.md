@@ -28,7 +28,7 @@
 - In one frame the shadow is cast from the light's centre.
 
 ## A normal that a network bends
-Principled BSDF's Normal can be linked, usually to a Normal Map. The surface then has two normals: `Surface::normal`, which the light
+Principled BSDF's Normal can be linked, usually to a Normal Map or a Bump. The surface then has two normals: `Surface::normal`, which the light
 falls on, and `Surface::own`, the real surface's. `Surface::bent` says so. It is a constant in a program's text, so other programs pay
 nothing for the rules below. The plan is `docs/plans/2026-12-26-normal-and-height-maps.md`, sections 1 to 7.
 
@@ -37,6 +37,22 @@ nothing for the rules below. The plan is `docs/plans/2026-12-26-normal-and-heigh
   - The directions come from the derivatives of the position and of the place in the image. There are no stored tangents.
   - `render/network/relief.cc` finds the Image Texture nodes behind a Normal Map's Color; the first one's projection gives the directions.
   - `bentTo` turns a normal that faces away from the camera back until it doesn't.
+- **`bump.slang`** makes the normal from heights, and only networks with a Bump node import it.
+  - The compiler (`bump()` in `render/network/emit.cc`) writes the nodes behind Height four more times, reading places half a step to
+    each side along two directions on the surface. The differences are the slope, which adds to the linked Normal's.
+  - What moves: Geometry's Position and Object Position, UVs, and the unlinked Vectors of Image Texture and Noise. Nodes that don't
+    depend on these are written once. A Bump behind another Bump's Height counts as constant.
+  - A moved read of an image uses the same binding. It keeps the sides of Box projection, the mipmap and whether the place is outside a
+    Clip image, so none of them makes an edge.
+  - The step (`stepOf`) is the same both ways: the longer axis of the pixel on the surface, but at least a texel of the finest image
+    behind Height and at most 256 pixels. An image whose place doesn't change along the surface asks for no step.
+  - Moves are counted in pixels on the screen, so whatever changes evenly over a triangle moves by its own derivatives.
+  - Close up, with several pixels to a texel, the slope can jump by 2 to 5% of its size from one pixel to the next. WARP filters an
+    image in steps of 1/256 of a texel, and the hardware adapter also rounds the result to half floats, which shows most in heights
+    that change little from texel to texel.
+  - Heights or a Distance that aren't finite give no relief.
+  - Each image behind Height adds 28 lines to a program, and a frame that compiles eight of them takes about twice as long as one with
+    none. `forgedcc_relief_times` measures what a frame costs.
 - **The sun, points and spots:** `aboveHorizon` is 0 for light from behind the real surface or the relief, and fades near the horizon.
 - **The environment's highlight** fades by (1 + r·own)² where the reflection points below the real surface.
 - **Bounced light** was gathered for the own normal. The environment's part of it is corrected to the bent one, never below 0.

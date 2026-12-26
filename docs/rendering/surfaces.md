@@ -87,7 +87,8 @@ checkout ([building](../building.md)).
   which packs three values into one image: there is no node that splits a color into its channels.
 - **`normal`:** `colorSpace='data'`, linked to the Color of a Normal Map node (`render.shader.normalMap`), whose Normal goes to
   Principled's Normal. The sets are in the OpenGL convention, the node's default.
-- **`height` can't be drawn yet:** there is no node for it.
+- **`height`:** `colorSpace='data'`, linked to the Height of a Bump node (`render.shader.bump`), whose Normal goes to Principled's
+  Normal. Use it or `normal`, not both: the normal maps were made from the heights.
 - **Scale:** an image covers 1 unit with `BOX`. The catalog doesn't say how large a set is in reality, so scale Vector until it
   looks right.
 - **A file of about 130 bytes** is a Git LFS pointer, not an image. The images weren't downloaded: run `git lfs pull` in the main

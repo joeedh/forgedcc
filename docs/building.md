@@ -110,8 +110,10 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   or a power line cut along a row of poles. It draws the scene uncut, cut, with the plane moved, and cut and uncut in turn.
   `--picture` writes the cut one.
 - **`forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware]`** (in `tests/render/relief`) draws
-  brick, bark and pebbles with and without their normal maps, and a coarse cylinder with UVs. The sets are in the main checkout, in
-  `extern/pbr-materials/out`.
+  brick, bark and pebbles without relief, with their normal maps and with a Bump on their heights, a floor with a Bump on a Noise, and
+  a coarse cylinder with UVs. The sets are in the main checkout, in `extern/pbr-materials/out`.
+- **`forgedcc_relief_times <the texture sets' folder> [warp|hardware] [--size N] [--samples N] [--rounds N]`** (in the same folder) times
+  a wall without relief, with a normal map and with a Bump, each at blend 0 and 0.2, in turns.
 - **`forgedcc_cut_copies_pictures <folder> [warp|hardware]`** (in `tests/render/instances`) draws two pictures for people: shelves of
   hollow barrels and crates, and a forest, both cut through many copies.
 
