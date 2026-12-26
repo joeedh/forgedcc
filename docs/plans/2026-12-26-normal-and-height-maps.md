@@ -1,6 +1,6 @@
 # Normal maps and height maps
 
-Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).** Stages [1](#stage-1-what-came-out) and [2](#stage-2-what-came-out) are built.
+Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).** All three stages are built: [1](#stage-1-what-came-out), [2](#stage-2-what-came-out) and [3](#stage-3-what-came-out).
 
 - **Read at:** forgedcc `c5fbc1d`.
 - **Asked for by** `forge-planner` for the owner (2026-12-26).
@@ -193,6 +193,24 @@ Built 2026-12-26 on `forgedcc/normal-maps-2`.
 
 - **Without relief nothing changed:** all 104 dump files are the same on both adapters.
 - **For the guide:** on a face that slants across a `BOX` projection, Bump gets gentler, while a normal map keeps its angles.
+
+### Stage 3: what came out
+Built 2026-12-26 on `forgedcc/normal-maps-3`. The guide is in [surfaces.md](../rendering/surfaces.md#relief-from-normal-and-height-maps).
+- **A distant plane,** against the mean of the same plane drawn 16 times larger. No constant was tuned to this:
+
+| Surface | WARP, with and without the correction | RTX 5050, with and without |
+|---|---|---|
+| Polished metal, gentle relief | 61% and 191% | 40% and 193% |
+| The same, with a 16-bit map | 47% and 191% | 47% and 191% |
+| Polished metal, steep relief | 51% and 917% | 46% and 947% |
+| Glossy paint, steep relief | 17% and 224% | 15% and 226% |
+| Dull paint, steep relief | 7.1% and 11.3% | 6.7% and 10.8% |
+| Polished metal, steep, two sides blended | 48% and 620% | 49% and 623% |
+
+- **A floor of fish scales** from near to far: the error in its far third falls from 75% to 31%. Far scales are blurrier than in the large picture, and the brightest part is about a fifth too dark.
+- **Close up** a polished surface is the same to the last bit, with the correction and without.
+- **Without a Normal Map nothing changed:** all 104 dump files are the same on both adapters.
+- **Not tried:** weighting blended sides by the square of their weight, and a smaller ignored loss for 16-bit maps.
 
 ### Distances that match the pack
 The pack's normal maps were made from its heights. Fitting one to the other gives the Distance with about the same relief when an image covers 1 unit: brick 0.007,
