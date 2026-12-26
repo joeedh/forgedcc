@@ -33,6 +33,8 @@ void testCompareGrazing();
 void testCompareEdges();
 /** scene_shadows_off (test_scene_shadows.cc, stage 4b). */
 void testShadowsOff();
+/** scene_sun_split (test_scene_shadows.cc): the setting sunShadowSplit. */
+void testSunSplit();
 /** scene_lights_v1 and scene_lights_v2 (test_scene_lights.cc, stages 6a and 6b). */
 void testLightsV1();
 void testLightsV2();

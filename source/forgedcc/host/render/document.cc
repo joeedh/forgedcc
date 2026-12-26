@@ -670,6 +670,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
   r.castGroups = int32_t(c.castGroups);
   r.castersDrawn = int32_t(c.castersDrawn);
   r.shadowMaps = int32_t(c.shadowMaps);
+  r.sunShadowMaps = !out.shadow.valid ? 0 : out.shadow.split ? int32_t(render::kSunQuarters) : 1;
   r.shadowedLights = int32_t(c.shadowedLights);
   r.samples = int32_t(out.samples);
   r.programsPending = int32_t(c.programsPending);

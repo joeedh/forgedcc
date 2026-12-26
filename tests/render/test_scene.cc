@@ -592,6 +592,9 @@ int main(int argc, char **argv)
   else if (strcmp(which, "shadows_off") == 0) {
     sceneTests::testShadowsOff();
   }
+  else if (strcmp(which, "sun_split") == 0) {
+    sceneTests::testSunSplit();
+  }
   else if (strcmp(which, "lights_v1") == 0) {
     sceneTests::testLightsV1();
   }

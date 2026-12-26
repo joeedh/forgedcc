@@ -166,6 +166,13 @@ struct RenderSettings {
    * picture with bounced light, which has these shadows already, with any number of samples.
    */
   bool environmentShadows = false;
+  /**
+   * How the sun's shadow map is shared out: "auto", "always" or "never" split. Split, it is four maps, each for a part
+   * of the view's depth, so near ground gets fine shadows where the ground reaches far. "auto" splits it where one map
+   * would be coarse. RenderResult::sunShadowMaps says what was done. In an animation "always" or "never" keeps the
+   * shadows from changing their look at the frame where "auto" changes its mind.
+   */
+  litestl::util::string sunShadowSplit = "auto";
   /** Outlines, cavity and sharpening (stage 3b). usePreset("inspect") and usePreset("studio") set them together. */
   RenderOutlineSettings outline;
   RenderCavitySettings cavity;

@@ -36,6 +36,9 @@ struct RenderResult {
   int32_t castGroups = 0;
   int32_t castersDrawn = 0;
   int32_t shadowMaps = 0;
+  /** The sun's: 0 without a shadow from it, 1, or 4 with its map split (RenderSettings::sunShadowSplit). In a sheet, the
+   * most that a tile has. */
+  int32_t sunShadowMaps = 0;
   /** Point lights that cast shadows (stage 4b): those whose castShadows is on, with something to cast them. */
   int32_t shadowedLights = 0;
   /** The samples averaged into the picture (RenderSettings::accumulate; stage 5). */
