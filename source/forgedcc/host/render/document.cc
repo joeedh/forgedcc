@@ -256,7 +256,7 @@ public:
       return string();
     }
     const coredcc::Hash128 key = extractor_.copyKey(at->list, (*list)->places[int(place)]);
-    /* By hand, since a picture can show 100,000 copies and snprintf took most of their time. */
+    /* By hand, since a picture can show 100,000 copies and snprintf took half of their time. */
     char text[33] = {};
     for (int i = 0; i < 16; i++) {
       text[15 - i] = "0123456789abcdef"[key.hi >> (4 * i) & 15];
