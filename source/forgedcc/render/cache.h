@@ -21,9 +21,9 @@
  * - **Pieces:** what is drawn at once with one material: a unit, or one part of a unit with several
  *   (RenderObject::partMaterials). They are listed anew by every sync.
  * - **Each piece** keeps a slot from frame to frame, by its object's id and its part, and for a clump by its group's key
- *   and its number there; the slot of a piece that is gone is reused. An object's pieces have its matrices and its id, and differ in the material. A part without triangles has no
- *   piece, except the first: the shadow maps draw the whole object with its slot. Each slot's
- *   GpuObject is kept on the CPU, and only slots whose bytes changed are written. The GPU's matrices are
+ *   and its number there; the slot of a piece that is gone is reused. An object's pieces have its matrices and its id,
+ *   and differ in the material. A part without triangles has no piece, except the first: the shadow maps draw the whole
+ *   object with its slot. Each slot's GpuObject is kept on the CPU, and only slots whose bytes changed are written. The GPU's matrices are
  *   relative to the camera's origin, so moving the origin rewrites every slot, and turning the camera
  *   rewrites none. The buffer grows by doubling, as a new buffer with a new generation.
  * - **Transforms:** the rows of every list of copies that an object uses, one list after another in the transform buffer.
@@ -35,13 +35,13 @@
  * - **Lists:** one per material program, its pieces in the world's order, with the union of their objects' world
  *   bounds, for the prepass and the main pass. Its signature covers each item's slot and number of copies, its mesh's
  *   generation, its first index and index count (parts can change while the mesh's index count and place stay), and the
- *   object, transform and values buffers' generations. When the signature changes, so does the version, and the list's bundles are re-encoded. A bundle therefore never draws from a range that its mesh has left, nor from a buffer
- *   that was destroyed or replaced.
+ *   object, transform and values buffers' generations. When the signature changes, so does the version, and
+ *   the list's bundles are re-encoded. A bundle therefore never draws from a range that its mesh has left, nor from a
+ *   buffer that was destroyed or replaced.
  * - **Groups of casters** (stage 4a), for the shadow maps only, ignore materials: their members follow
  *   lights/cast_groups.h, by id, and their bounds are worked out on every sync. A group's signature covers each
  *   item's slot and number of copies, its mesh's generation and index count, and the object and transform buffers'
- *   generations, not the values'. A group
- *   whose signature was some group's last frame takes that group's bundles and version; any other gets a new
+ *   generations, not the values'. A group whose signature was some group's last frame takes that group's bundles and version; any other gets a new
  *   version. So moves, reordered objects, new material values, programs and the renderer's view groups encode no
  *   shadow bundle.
  *
