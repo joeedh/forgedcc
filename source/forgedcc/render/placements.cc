@@ -18,7 +18,7 @@ namespace {
 /* A flat transform's determinant isn't exactly 0 in floats, and can have either sign. This share of the product of the
  * columns' lengths is well above that error. */
 constexpr double kFlatShare = 1e-6;
-/* A clump's longest side, as a share of the whole list's. */
+/* How far apart a clump's copies may be, by the middles of their boxes and as a share of the whole list's longest side. */
 constexpr double kClumpShare = 0.25;
 
 Mat4d matrixOf(const float *rows)
@@ -180,19 +180,21 @@ Status makePlacements(const CopyList &list, RenderPlacements *out, Vector<GroupS
     c.first = uint32_t(first);
     numbers = first > 0 && uint32_t(copies[first - 1].key >> 30) == c.group ? numbers + 1 : 0;
     c.number = numbers;
-    Bounds3d box = boxes[int(copies[first].place)];
+    Bounds3d box = boxes[int(copies[first].place)], middles;
+    middles.add((box.min + box.max) * 0.5);
     int smallest = first, end = first + 1;
     for (; end < int(copies.size()) && end - first < int(kMaxClumpCopies); end++) {
       if (uint32_t(copies[end].key >> 30) != c.group) {
         break;
       }
       const Bounds3d &b = boxes[int(copies[end].place)];
-      Bounds3d joined = box;
-      join(&joined, b);
+      Bounds3d joined = middles;
+      joined.add((b.min + b.max) * 0.5);
       if (longestSide(joined) > limit) {
         break;
       }
-      box = joined;
+      middles = joined;
+      join(&box, b);
       smallest = longestSide(b) < longestSide(boxes[int(copies[smallest].place)]) ? end : smallest;
     }
     c.count = uint32_t(end - first);

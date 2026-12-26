@@ -32,14 +32,14 @@ constexpr uint32_t kManySizedSamples = 256;
  * when every slot holds one not yet submitted. */
 constexpr int kReadbackSlots = 14;
 
-/* Says which objects the cache left out, one text for each limit. The world has no names, only ids. */
+/* Says which visible objects the cache left out, one text for each limit. The world has no names, only ids. */
 void addLeftOut(const RenderWorld &world, const RenderCache &cache, FrameOutputs *out)
 {
   for (const bool copies : {false, true}) {
     const RenderCache::LeftOut *first = nullptr;
     int more = -1;
     for (const RenderCache::LeftOut &l : cache.leftOut()) {
-      if (l.copies == copies) {
+      if (l.copies == copies && world.objects[int(l.object)].visible) {
         first = first == nullptr ? &l : first;
         more++;
       }

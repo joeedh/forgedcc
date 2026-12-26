@@ -319,6 +319,8 @@ if(FORGEDCC_GPU)
 
   # Generated objects, which procedural graphs make.
   add_subdirectory(render/generated)
+  # Many copies of a mesh in one object.
+  add_subdirectory(render/placements)
 
   # The render cache's pages (docs/plans/2026-12-24-mesh-gpu-packing.md, stage 2), on WARP and on the hardware adapter.
   add_executable(forgedcc_page_tests render/test_pages.cc render/harness.cc render/scene.cc render/reference.cc
