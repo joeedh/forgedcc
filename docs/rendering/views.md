@@ -72,6 +72,8 @@ face where they are cut. The document doesn't change.
   - `cutAreas()` has one line for the object, with the area of all its cut copies together.
   - `overlaps()` counts copies with their object too. When copies of one object overlap, the line names it twice, as `0.2 <object> and <object>`.
     Where they overlap, `instanceAt` gives one of them.
+  - The wires of a generated power line are fastened to it. What a wire shares with its own object or with another wire of it isn't an overlap.
+    So two wires of one power line that cross aren't reported. A wire that goes through another object is.
   - With `cut.colorFrom` "object" a copy's cut face has the base color that covers most of that copy's mesh.
   - At most 4,096 copies are cut in a picture. An object that would go over that shows none of the copies in the plane, and a warning says so. The copies
     next to the plane are still drawn.

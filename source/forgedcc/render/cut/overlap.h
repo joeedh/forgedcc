@@ -8,7 +8,12 @@
  *
  * An overlap counts when the largest circle in one of its triangles is wider than the meshes' floats can be off:
  * 8 float steps of the mesh's largest coordinate, times the matrix's scale, over the sine of the angle between the cut
- * triangle and the plane. For a copy the error of its place is added. Narrower ones belong to the first object, and the faces stay as they were if all are.
+ * triangle and the plane. For a copy the error of its place is added. Narrower ones belong to the first object, and the
+ * faces stay as they were if all are.
+ *
+ * What an attached copy (RenderPlacements::attached) shares with the mesh of its own object, or with another copy of that
+ * object, isn't an overlap: two wires that start at one connector meet there. It belongs to the first of them, however wide
+ * it is.
  */
 
 #include "forgedcc/render/cut/section.h"
@@ -29,6 +34,9 @@ struct FaceInput {
   double error = 0.0;
   /** How far off its matrix may place it, in the world: a copy's comes from floats, an object's doesn't. */
   double placeError = 0.0;
+  /** The object that it is a piece of, and whether it is a copy that is attached to that object's mesh. */
+  int body = -1;
+  bool attached = false;
 };
 
 /** Two objects whose cut faces overlap, first < second, and the overlap's area in the world. */
@@ -48,7 +56,7 @@ struct GroupFaces {
   /** False when segments still crossed after the last round: the overlaps aren't known. */
   bool ok = true;
   litestl::util::Vector<Overlap> overlaps;
-  /** The faces of the objects that overlap, without the overlaps. One with no triangles lies wholly in overlaps. */
+  /** The faces of the objects that share a cell, without the overlaps. One with no triangles has nothing of its own left. */
   litestl::util::Vector<SplitFace> faces;
   /** The overlaps' faces, one for each first object. */
   litestl::util::Vector<SplitFace> shared;

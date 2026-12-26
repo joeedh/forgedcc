@@ -1,5 +1,6 @@
 #include "forgedcc/render/extract/instances.h"
 
+#include "forgedcc/render/extract/complex_facts.h"
 #include "forgedcc/render/extract/extract.h"
 #include "forgedcc/render/extract/materials.h"
 #include "forgedcc/render/extract/names.h"
@@ -387,6 +388,7 @@ Result<bool> Instances::build(coredcc::Context &ctx, BlockInstances *list, Rende
   }
   *placements = std::move(made);
   placements->id = id;
+  placements->attached = copiesAreAttached(*ctx.library(), list->buffers.block());
   placements->version = placements->meshVersion = ++*version;
   return list->drawable();
 }

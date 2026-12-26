@@ -264,7 +264,7 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
       if (r.own == CutState::Cut) {
         static_cast<CutPiece &>(r) = pieceOf(clipped_[at], mesh, o.world, plane);
         if (r.face != 0) {
-          filled.append({{i, -1}, at, o.world, 0.0});
+          filled.append({{i, -1}, at, o.world, 0.0, false});
         }
       }
     }
@@ -313,7 +313,7 @@ void WorldCut::cutCopies(const RenderObject &o, const MeshIndex &index, const Cu
     out->copies.append(copy);
     if (copy.face != 0) {
       const double off = placeError(list, list.clumps[int(c.clump)], c.row) * largestColumn(o.world);
-      filled->append({{listed->object, int(out->copies.size()) - 1}, at, c.world, off});
+      filled->append({{listed->object, int(out->copies.size()) - 1}, at, c.world, off, list.attached});
     }
   }
 }
@@ -326,8 +326,8 @@ void WorldCut::shareFaces(const CutPlane &plane, const Vector<Filled> &filled, V
     const Filled &f = filled[i];
     const Clipped &c = clipped_[f.clipped];
     const Source &s = sources_[c.source];
-    inputs.append({i, f.world, c.plane, &c.section, &s.closed, kept(c.face), s.error, f.placeError});
-    members.append({f.place, c.face, f.world});
+    inputs.append({i, f.world, c.plane, &c.section, &s.closed, kept(c.face), s.error, f.placeError, f.place.object, f.attached});
+    members.append({f.place, c.face, f.world, f.attached});
   }
   if (!samePlane(met_.plane, plane) || !same(met_.members, members)) {
     met_.places = facesThatMeet(std::span<const FaceInput>(inputs.data(), inputs.size()), plane);
@@ -448,14 +448,17 @@ void WorldCut::listCopies(const RenderWorld &world, const MeshIndex &index, cons
   }
 }
 
-/* Faces and matrices only: the objects may have moved up or down in the world. */
+/* The objects may have moved up or down in the world, so only which neighbours are of one object counts, not of which. */
 bool WorldCut::same(const Vector<Member> &a, const Vector<Member> &b)
 {
   if (a.size() != b.size()) {
     return false;
   }
   for (int i = 0; i < int(a.size()); i++) {
-    if (a[i].face != b[i].face || !sameMatrix(a[i].world, b[i].world)) {
+    if (a[i].face != b[i].face || a[i].attached != b[i].attached || !sameMatrix(a[i].world, b[i].world)) {
+      return false;
+    }
+    if (i > 0 && (a[i].place.object == a[i - 1].place.object) != (b[i].place.object == b[i - 1].place.object)) {
       return false;
     }
   }

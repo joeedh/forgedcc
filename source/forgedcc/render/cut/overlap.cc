@@ -159,7 +159,7 @@ public:
     }
     owners_ = ownersOf(r_, int(group_.size()), outside, std::span<const uint8_t>(marked.data(), marked.size()));
     findOverlaps(&out.overlaps);
-    if (out.overlaps.size() > 0) {
+    if (std::find(split_.begin(), split_.end(), uint8_t(1)) != split_.end()) {
       buildFaces(&out);
     }
     return out;
@@ -178,10 +178,16 @@ private:
   Vector<int> sharedBy_;
   /* By member: whether its matrix mirrors. */
   Vector<uint8_t> mirrored_;
-  /* By member: whether it is in a counted overlap. */
-  Vector<uint8_t> overlaps_;
+  /* By member: whether it is in a counted overlap, or shares a cell that isn't one with what it is attached to. */
+  Vector<uint8_t> split_;
 
   bool arrangeAll();
+  /* Whether one of the two is a copy that is attached to the mesh of the object that both are pieces of. */
+  bool fastened(int a, int b) const
+  {
+    const FaceInput &x = group_[size_t(a)], &y = group_[size_t(b)];
+    return x.body == y.body && (x.attached || y.attached);
+  }
   void findOverlaps(Vector<Overlap> *out);
   void buildFaces(GroupFaces *out);
   void buildFace(int member, std::span<const int> triangles, RenderMesh *out);
@@ -231,7 +237,7 @@ void GroupSplitter::findOverlaps(Vector<Overlap> *out)
   area.resize(size_t(r_.cells));
   limit.resize(owners_.objects.size());
   sharedBy_.resize(size_t(r_.cells));
-  overlaps_.resize(group_.size());
+  split_.resize(group_.size());
   for (int t = 0; t < int(r_.cellOf.size()); t++) {
     const uint32_t *p = r_.triangles.data() + t * 3;
     const double2 a = r_.points[p[0]], b = r_.points[p[1]], c = r_.points[p[2]];
@@ -266,13 +272,16 @@ void GroupSplitter::findOverlaps(Vector<Overlap> *out)
           continue;
         }
         const int a = in[i], b = in[j];
+        split_[a] = split_[b] = 1;
+        if (fastened(a, b)) {
+          continue;
+        }
         const uint32_t k = pairs.add({{uint64_t(uint32_t(a)) << 32 | uint32_t(b)}});
         if (k == out->size()) {
           out->append({group_[size_t(a)].object, group_[size_t(b)].object, 0.0});
         }
         (*out)[k].area += area[c];
         sharedBy_[c] = sharedBy_[c] < 0 ? a : std::min(sharedBy_[c], a);
-        overlaps_[a] = overlaps_[b] = 1;
       }
     }
   }
@@ -297,7 +306,7 @@ void GroupSplitter::buildFaces(GroupFaces *out)
     }
   }
   for (int o = 0; o < int(group_.size()); o++) {
-    if (overlaps_[o]) {
+    if (split_[o]) {
       out->faces.append({group_[size_t(o)].object, RenderMesh()});
       buildFace(o, std::span<const int>(own[o].data(), own[o].size()), &out->faces.last().mesh);
     }
