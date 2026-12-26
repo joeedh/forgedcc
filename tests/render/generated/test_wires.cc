@@ -218,18 +218,21 @@ void testWiresCut()
   }
 }
 
-/* A building has no wires, and its empty list doesn't make bounced light say that it leaves copies out. */
+/* Bounced light has nothing to say of a building, whose list is empty, nor of a power line, whose wires are copies. */
 void testBounced()
 {
-  Document d;
-  if (!d.loadKept("building-1") || !d.addMaterials()) {
-    return;
+  for (const char *kept : {"building-1", "power-line-1"}) {
+    Document d;
+    if (!d.loadKept(kept) || !d.addMaterials()) {
+      return;
+    }
+    RenderSettings s = sized(192, 144);
+    checkOk(s.usePreset("studio"), "the preset");
+    s.accumulate = 4;
+    const RenderResult r = draw(d, s, kept);
+    printf("%s: %d warnings, %g rays in %g ms\n", kept, r.warningCount(), r.gatherRays, r.gatherMs);
+    CHECK(r.objectsDrawn == 2 && r.warningCount() == 0 && r.gatherRays > 0);
   }
-  RenderSettings s = sized(192, 144);
-  checkOk(s.usePreset("studio"), "the preset");
-  s.accumulate = 4;
-  const RenderResult r = draw(d, s, "a studio picture");
-  CHECK(r.objectsDrawn == 2 && r.warningCount() == 0);
 }
 
 } // namespace generated_tests
