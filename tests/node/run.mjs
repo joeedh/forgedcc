@@ -68,6 +68,7 @@ if (bundle(join(here, 'gen_paths.ts'), pathsBundle) !== 0 || run([pathsBundle, a
 
 console.log('== tsc: generated TS + coredcc TS layer + forgedcc and UberTopo TS + suites')
 const headless = ['front.ts', 'mcp/serve.ts', 'worker.ts'].map((f) => join(root, 'source/forgedcc/ts/headless', f))
+const pluginBuild = join(root, 'source/forgedcc/ts/plugin_build.ts')
 const tsconfig = join(out, 'tsconfig.json')
 writeFileSync(
   tsconfig,
@@ -87,7 +88,7 @@ writeFileSync(
         typeRoots: [join(here, 'node_modules', '@types')],
         paths: typePaths(gen),
       },
-      files: [forgedccTs, ...headless, ...suites.map((s) => join(here, s))],
+      files: [forgedccTs, pluginBuild, ...headless, ...suites.map((s) => join(here, s))],
       include: [join(gen, '**', '*.ts')],
     },
     null,
