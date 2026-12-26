@@ -168,7 +168,8 @@ Built 2026-12-26 on `forgedcc/normal-maps-1`.
 - **Lights with a size have no horizon rule.** Panels at least as large as their distance, against integration:
   - The planned rule: off by 3.0% in the middle case, by more than 20% in 18.3% of the cases, and by 14 times at worst.
   - The best other rule tried clips the light at both horizons and fades the diffuse light and the highlight separately. It was off by more than 20% in 8.3% of the cases, and by 43% at worst.
-  - Without a rule, relief is too bright where a large panel is partly below the real surface. With soft shadows, a closed object blocks that light itself.
+  - Without a rule, relief is too bright where a large panel is partly below the real surface. With soft shadows, a closed object should block that light itself.
+  - **The owner decided (2026-12-26) that it stays this way.**
 - **Relief has a shader module of its own,** `relief.slang`, which only networks with relief import. An unlinked Normal takes no room in the values.
 - **Without a map nothing changed:** all 104 dump files are the same on both adapters. The median time went from 46.06 to 46.10 ms.
 - **The coarse cylinder** with 12 sides shows no turn of the relief between its sides, so stored tangents aren't needed for it.
