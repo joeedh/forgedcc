@@ -329,18 +329,6 @@ void describeCut(coredcc::Context &ctx, const RenderState &st, const RenderSetti
   for (const string &w : cutWarnings(cut, st.cut.plane, st.world.bounds(), marked, name)) {
     r->warningList.append(w);
   }
-  /* UberTopo says which spaces are rooms for a complex only. */
-  Vector<int> asSolid;
-  for (const int place : cutPlaces) {
-    const render::cut::CutObject &o = cut.objects[place];
-    if (!o.open && !o.crossing && isGenerated(lib, st.extractor.dataOf(st.world.objects[place].id))) {
-      asSolid.append(place);
-    }
-  }
-  if (asSolid.size() > 0) {
-    r->warningList.append(string("The cut fills ") + namesListed(asSolid, name) +
-                          " as if solid: which spaces of a generated object are rooms isn't known yet.");
-  }
 }
 
 Status writeFiles(const RenderSettings &s, const render::FrameOutputs &out, RenderResult *r)

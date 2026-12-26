@@ -60,8 +60,7 @@ render::float3 toFloat3(const double3 &v)
   return render::float3(float(v[0]), float(v[1]), float(v[2]));
 }
 
-} // namespace
-
+/* The objects at these places for a sentence: "'A'", "'A' and 'B'", "'A', 'B', 'C' and 4 more objects". */
 string namesListed(const Vector<int> &places, const CutNames &name)
 {
   const int n = int(places.size()), shown = n < kNamesAWarning ? n : kNamesAWarning;
@@ -79,6 +78,8 @@ string namesListed(const Vector<int> &places, const CutNames &name)
   }
   return text;
 }
+
+} // namespace
 
 coredcc::Result<CutPlane> cutPlane(const RenderCutSettings &s)
 {

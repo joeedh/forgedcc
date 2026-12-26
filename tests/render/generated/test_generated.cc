@@ -11,26 +11,21 @@
  *   of drawn objects and the script functions; and that hidden objects aren't mentioned.
  * - undo: 6 storeys, then undo, gives the first picture again; so does a document that was saved and loaded.
  * - wires: one warning for each object with wires.
- * - cut: a warning when the plane goes through a generated object, and none when it doesn't.
+ * - faces, faces_line, face_versions (test_faces.cc): the face at a pixel as a path, what it says and how long it holds.
+ * - cut, cut_poles, cut_mirrored (test_cut.cc): the cut view, through rooms and through solid bodies.
  * - two_documents: each document has its own blocks, also after the other one is gone.
  * The documents have no materials, and a render warns of each name without one. So the cases that count warnings add some.
+ * document.h has what the files share.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
+#include "document.h"
+
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/generated.h"
-#include "forgedcc/host/host.h"
-#include "forgedcc/host/render_api.h"
 
-#include "ubertopo/dcc/proc/generated_block.h"
-
-#include "coredcc/api/library_io.h"
-#include "coredcc/api/ref_text.h"
-#include "coredcc/api/resolve.h"
 #include "coredcc/command/executor.h"
-#include "coredcc/command/set_property.h"
 #include "coredcc/lib/io/library_io.h"
 #include "coredcc/lib/library.h"
-#include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/scene.h"
 
@@ -43,163 +38,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
-#include <span>
-#include <string>
-#include <vector>
 
-using namespace forgedcc;
-using coredcc::PropValue;
-using coredcc::Status;
-namespace dcc = ubertopo::dcc;
-using ubertopo::shape::PlacedMesh;
+using namespace generated_tests;
 
 namespace {
-
-int failures = 0;
-
-bool check(bool ok, const char *what, int line)
-{
-  if (!ok) {
-    printf("FAILED (line %d): %s\n", line, what);
-    failures++;
-  }
-  return ok;
-}
-#define CHECK(expr) check((expr), #expr, __LINE__)
-
-bool checkOk(const Status &s, const char *what)
-{
-  if (!s.ok()) {
-    printf("FAILED: %s: %s\n", what, s.toString().c_str());
-    failures++;
-  }
-  return s.ok();
-}
-
-/* A document, and what a script would do to it. */
-struct Document {
-  Host *h;
-
-  explicit Document(bool withScene = false) : h(withScene ? newDocument() : newEmptyDocument()) {}
-  Document(const Document &) = delete;
-  Document &operator=(const Document &) = delete;
-  ~Document()
-  {
-    litestl::alloc::Delete(h);
-  }
-  coredcc::Context &ctx()
-  {
-    return h->context();
-  }
-  bool load(std::span<const uint8_t> bytes)
-  {
-    if (!checkOk(coredcc::loadLibrary(ctx(), bytes).status(), "loading the document")) {
-      return false;
-    }
-    return checkOk(useFirstScene(*h), "its scene");
-  }
-  /* One of UberTopo's. */
-  bool loadKept(const char *name)
-  {
-    const std::string path = std::string(FORGEDCC_KEPT_DOCUMENTS "/") + name + ".document";
-    std::vector<uint8_t> bytes;
-    FILE *f = fopen(path.c_str(), "rb");
-    if (f == nullptr) {
-      printf("%s can't be read\n", path.c_str());
-      return CHECK(!"a kept document");
-    }
-    for (int c = fgetc(f); c != EOF; c = fgetc(f)) {
-      bytes.push_back(uint8_t(c));
-    }
-    fclose(f);
-    return load(bytes);
-  }
-  /* A material for each name that the kept documents' faces have. */
-  bool addMaterials()
-  {
-    bool ok = true;
-    for (const char *name : {"bitumen", "brick", "concrete", "glass", "porcelain", "steel", "stone", "wood"}) {
-      const std::string call = std::string("render.material.new(name='") + name + "')";
-      ok = checkOk(coredcc::invoke(ctx(), call.c_str()).status(), call.c_str()) && ok;
-    }
-    return ok;
-  }
-  std::string text(const std::string &path)
-  {
-    const coredcc::Result<PropValue> v = coredcc::getValue(ctx(), path.c_str());
-    return checkOk(v.status(), path.c_str()) ? std::string(v->asString().c_str()) : std::string();
-  }
-  bool set(const std::string &path, const PropValue &v)
-  {
-    return checkOk(coredcc::setValueUndo(ctx(), path.c_str(), v), path.c_str());
-  }
-  /* An object or a block of the scene as pointer text. */
-  std::string ref(const std::string &path)
-  {
-    const coredcc::Result<PropValue> v = coredcc::getValue(ctx(), path.c_str());
-    return checkOk(v.status(), path.c_str()) ? coredcc::formatRef(ctx().runtime(), *v->tryPointer()).c_str() : "";
-  }
-  bool undo()
-  {
-    return checkOk(ctx().executor()->undo(ctx()), "undo");
-  }
-  const dcc::Generated *generated(const char *name)
-  {
-    const dcc::Generated *found = nullptr;
-    const coredcc::Library &lib = *ctx().library();
-    lib.forEachOfType(coredcc::TypeId::of(dcc::kGeneratedType), [&](coredcc::BlockHandle b) {
-      found = strcmp(lib.get(b)->name().c_str(), name) == 0 ? dcc::generated_of(lib, b) : found;
-    });
-    return found;
-  }
-  /* The storeys of the building in the graph @p graph, whose group node is 101 with the input 2. */
-  bool setStoreys(const char *graph, int storeys)
-  {
-    return set(std::string("graphs[\"") + graph + "\"].nodes[#101].sockets[#2].value", PropValue::ofInt(storeys));
-  }
-};
-
-RenderSettings sized(int w, int h)
-{
-  RenderSettings s;
-  s.width = w;
-  s.height = h;
-  s.ids = true;
-  s.depth = true;
-  return s;
-}
-
-RenderResult draw(Document &d, const RenderSettings &s, const char *what)
-{
-  RenderResult r = renderDocument(*d.h, s);
-  checkOk(r.status, what);
-  printf("%s: %d drawn, %d meshes and %.0f bytes uploaded, graphs %.2f ms, all %.1f ms\n", what, r.objectsDrawn,
-         r.meshesUploaded, r.bytesUploaded, r.generateMs, r.totalMs);
-  for (int i = 0; i < r.warningCount(); i++) {
-    printf("  %s\n", r.warning(i).c_str());
-  }
-  return r;
-}
-
-int warningsWith(const RenderResult &r, const char *text)
-{
-  int n = 0;
-  for (int i = 0; i < r.warningCount(); i++) {
-    n += strstr(r.warning(i).c_str(), text) != nullptr ? 1 : 0;
-  }
-  return n;
-}
-
-bool samePicture(const RenderResult &a, const RenderResult &b)
-{
-  const auto same = [](const auto &x, const auto &y) { return std::equal(x.begin(), x.end(), y.begin(), y.end()); };
-  return a.displayPixels.size() > 0 && same(a.displayPixels, b.displayPixels) && same(a.depthPixels, b.depthPixels);
-}
-
-int coveredPixels(const RenderResult &r)
-{
-  return int(std::count_if(r.idPixels.begin(), r.idPixels.end(), [](uint32_t id) { return id != 0; }));
-}
 
 /* ---- kept ---- */
 
@@ -394,31 +236,6 @@ void testWires()
   CHECK(warningsWith(r, "Object 'Line' has 32 wires, which can't be drawn yet.") == 1);
 }
 
-/* ---- cut ---- */
-
-void testCut()
-{
-  Document d;
-  if (!d.loadKept("building-1")) {
-    return;
-  }
-  RenderSettings s = sized(192, 144);
-  s.isolate(d.ref("scene.objects[\"House\"]").c_str());
-  draw(d, s, "whole");
-  const dcc::Generated *house = d.generated("House");
-  if (!CHECK(house != nullptr && house->shown && house->shown->mesh)) {
-    return;
-  }
-  const PlacedMesh &m = *house->shown->mesh;
-  s.view = "front";
-  checkOk(s.cutAt("front", 0.5 * (m.lo[1] + m.hi[1])), "a cut through the middle");
-  const RenderResult through = draw(d, s, "cut through");
-  CHECK(through.cutAreaCount == 1);
-  CHECK(warningsWith(through, "The cut fills 'House' as if solid") == 1);
-  checkOk(s.cutAt("front", m.lo[1] - 1.0), "a cut in front of it");
-  CHECK(warningsWith(draw(d, s, "cut in front of it"), "as if solid") == 0);
-}
-
 /* ---- two_documents ---- */
 
 void testTwoDocuments()
@@ -462,8 +279,9 @@ int main(int argc, char **argv)
 #endif
   const std::pair<const char *, void (*)()> cases[] = {
       {"kept", testKept},   {"same", testSame}, {"states", testStates},
-      {"undo", testUndo},   {"wires", testWires}, {"cut", testCut},
-      {"two_documents", testTwoDocuments},
+      {"undo", testUndo},   {"wires", testWires}, {"two_documents", testTwoDocuments},
+      {"faces", testFaces}, {"faces_line", testFacesOfLine}, {"face_versions", testFaceVersions},
+      {"cut", testCutBuilding}, {"cut_poles", testCutPoles}, {"cut_mirrored", testCutMirrored},
   };
   for (const auto &[name, run] : cases) {
     if (strcmp(which, name) == 0) {
@@ -472,6 +290,10 @@ int main(int argc, char **argv)
       return failures == 0 ? 0 : 1;
     }
   }
-  printf("usage: forgedcc_generated_tests kept|same|states|undo|wires|cut|two_documents warp|hardware\n");
+  printf("usage: forgedcc_generated_tests CASE warp|hardware, with one of these cases:\n ");
+  for (const auto &[name, run] : cases) {
+    printf(" %s", name);
+  }
+  printf("\n");
   return 1;
 }

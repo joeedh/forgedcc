@@ -193,8 +193,9 @@ struct RenderResult {
   /** The view of the sheet's tile at (@p x, @p y), as "top"; "" outside the tiles, or for a result that isn't a sheet.
    */
   litestl::util::string tileAt(int32_t x, int32_t y) const;
-  /** The face at pixel (@p x, @p y) as pointer text, as `<data>.faces["<id>"] : ubertopo.Face`; "" for the
-   * background, an object without faces, outside the image, or without RenderSettings::faces. */
+  /** The face at pixel (@p x, @p y) as pointer text, as `<data>.faces["<id>"] : ubertopo.Face`, or for a generated
+   * object `<data>.faces["<placement>/<face>"] : ubertopo.GeneratedFace`. "" for the background, an object without
+   * faces, a generated face whose key others have, outside the image, or without RenderSettings::faces. */
   litestl::util::string faceAt(int32_t x, int32_t y) const;
 
   /** Whether the pixel shows a cut face (RenderSettings::cut), an overlap's too; false without the cut. */

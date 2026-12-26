@@ -1,9 +1,10 @@
 #pragma once
 
 /** \file
- * What only UberTopo can say of a complex's mesh, beside coredcc's RenderGeometry (ubertopo/dcc/complex_render.h): a face's
- * path, the spaces the cut view needs, and what came of its UV sets. For a block of another kind each says that it knows
- * nothing. UberTopo's headers stay in the source file.
+ * What only UberTopo can say of a mesh, beside coredcc's RenderGeometry: a face's path and the spaces the cut view needs, for
+ * a complex (ubertopo/dcc/complex_render.h) and for what a procedural graph makes (ubertopo/dcc/proc/generated_faces.h), and
+ * what came of a complex's UV sets. For a block of another kind each says that it knows nothing. UberTopo's headers stay in
+ * the source file.
  */
 
 #include "forgedcc/render/world.h"
@@ -17,10 +18,12 @@
 namespace forgedcc::render::extract {
 
 /** A pointer to the face that @p number means in the mesh of version @p version; null when the block has another version by
- * now, for no such face, and for a block that isn't a complex. */
+ * now, for no such face, and for a block that is neither a complex nor a generated one. Null too for a generated face whose
+ * key other faces have. */
 coredcc::StableRef faceRef(const coredcc::Library &lib, coredcc::BlockHandle data, double version, uint32_t number);
 
-/** Fills @p mesh's `sides` and `spaces`, or sets `spacesLost`, from its `faces`. */
+/** Fills @p mesh's `sides` and `spaces`, or sets `spacesLost`, from its `faces`. It goes through every face: the extractor
+ * calls it once for each version of a block. */
 void readSpaces(const coredcc::Library &lib, coredcc::BlockHandle data, RenderMesh *mesh);
 
 /** What a complex's mesh holds of its faces. */
