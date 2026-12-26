@@ -1,6 +1,6 @@
 # Normal maps and height maps
 
-Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).**
+Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).** [Stage 1](#stage-1-what-came-out) is built.
 
 - **Read at:** forgedcc `c5fbc1d`.
 - **Asked for by** `forge-planner` for the owner (2026-12-26).
@@ -121,6 +121,7 @@ All of these apply only where `bent` is true.
   - It is taken at the mean direction of the light's part above the real horizon, times that part's share of the light. At the mean direction of the whole
     light, a panel half below the horizon would give nothing.
   - Limit: within 20% of adding up the light direction by direction. If this misses it, the numbers go to the owner.
+  - **It missed the limit and isn't built:** see [stage 1](#stage-1-what-came-out).
 - **The environment's highlight** whose reflection points below the real surface is lessened by `(1 + dot(r, own))²`.
 - **A normal that faces away from the camera** is turned back, before the rules above. With v towards the camera, the limit is `c = min(0, dot(own, v))`. A normal below it
   becomes `c v + √(1 − c²) p`, where p is the unit direction of the normal's part across v. Without such a part, it is the own normal.
@@ -161,6 +162,17 @@ One pull request each. The owner merges.
    - Pictures of brick, bark and pebbles with and without the map.
 2. **Bump.** The shifted copies of the nodes, the step, and Distance for each set of the pack. Pictures beside the normal maps.
 3. **Distance and the guide.** The roughness from lost length, and `surfaces.md` with how to use both maps, the pack's Distances, and what isn't done.
+
+### Stage 1: what came out
+Built 2026-12-26 on `forgedcc/normal-maps-1`.
+- **Lights with a size have no horizon rule.** Panels at least as large as their distance, against integration:
+  - The planned rule: off by 3.0% in the middle case, by more than 20% in 18.3% of the cases, and by 14 times at worst.
+  - The best other rule tried clips the light at both horizons and fades the diffuse light and the highlight separately. It was off by more than 20% in 8.3% of the cases, and by 43% at worst.
+  - Without a rule, relief is too bright where a large panel is partly below the real surface. With soft shadows, a closed object blocks that light itself.
+- **Relief has a shader module of its own,** `relief.slang`, which only networks with relief import. An unlinked Normal takes no room in the values.
+- **Without a map nothing changed:** all 104 dump files are the same on both adapters. The median time went from 46.06 to 46.10 ms.
+- **The coarse cylinder** with 12 sides shows no turn of the relief between its sides, so stored tangents aren't needed for it.
+- **Not checked:** the band up to 0.15 outside a `CLIP` image's edge.
 
 ### Distances that match the pack
 The pack's normal maps were made from its heights. Fitting one to the other gives the Distance with about the same relief when an image covers 1 unit: brick 0.006,
