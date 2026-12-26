@@ -215,12 +215,14 @@ struct FrameCounts {
   uint32_t objectsDrawn = 0;
   /** Slots of the object buffer: one for each object that changed, or for each part of one with several materials. */
   uint32_t objectsWritten = 0;
+  /** Copies whose transforms were written: all of them when any list of copies changed, else none. */
+  uint32_t copiesWritten = 0;
   uint32_t meshesUploaded = 0;
   /** Image Texture nodes' images made into textures (image_textures.h). */
   uint32_t imagesUploaded = 0;
   /** Into mesh, object and uniform buffers. */
   uint64_t bytesUploaded = 0;
-  /** Buffers the cache made: the meshes' pages, the objects and the material values. */
+  /** Buffers the cache made: the meshes' pages, the objects, the copies' transforms and the material values. */
   uint32_t buffersCreated = 0;
   uint32_t lists = 0;
   /** Lists the main pass left out, as outside the view. */

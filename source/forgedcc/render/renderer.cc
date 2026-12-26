@@ -32,6 +32,35 @@ constexpr uint32_t kManySizedSamples = 256;
  * when every slot holds one not yet submitted. */
 constexpr int kReadbackSlots = 14;
 
+/* Says which objects the cache left out, one text for each limit. The world has no names, only ids. */
+void addLeftOut(const RenderWorld &world, const RenderCache &cache, FrameOutputs *out)
+{
+  for (const bool copies : {false, true}) {
+    const RenderCache::LeftOut *first = nullptr;
+    int more = -1;
+    for (const RenderCache::LeftOut &l : cache.leftOut()) {
+      if (l.copies == copies) {
+        first = first == nullptr ? &l : first;
+        more++;
+      }
+    }
+    if (first == nullptr) {
+      continue;
+    }
+    char others[48] = "";
+    if (more > 0) {
+      snprintf(others, sizeof(others), ", nor %s %d more", more == 1 ? "is" : "are", more);
+    }
+    char text[320];
+    snprintf(text, sizeof(text), "Object %u isn't drawn%s: with it the scene would have %llu %s, and the most is %u. %s",
+             world.objects[int(first->object)].id, others, static_cast<unsigned long long>(first->wanted),
+             copies ? "copies" : "pieces to draw", copies ? kMaxCopies : kMaxSlots,
+             copies ? "Use fewer copies, or let objects share a list of them."
+                    : "Join meshes that have few copies each, or use fewer materials.");
+    out->problems.append(string(text));
+  }
+}
+
 } // namespace
 
 Renderer::Renderer(gpu::Device &device)
@@ -121,7 +150,8 @@ Status Renderer::init()
                         textureEntry(0, 11, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
                         textureEntry(0, 12, WGPUTextureViewDimension_2D, WGPUTextureSampleType_UnfilterableFloat),
                         storageBufferEntry(1, 0, true),
-                        storageBufferEntry(2, 0, true)};
+                        storageBufferEntry(2, 0, true),
+                        storageBufferEntry(2, 1, true)};
   ImageTextures::layoutEntries(&mainEntries);
   s = mainLayout_.init(device_, mainEntries, "main");
   if (s.ok()) {
@@ -454,6 +484,10 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     }
   }
   out->bouncedLight = gathered_;
+  if (gathered_ && hasCopies(world)) {
+    out->problems.append(string("Bounced light leaves copies out: they block none and give none, and it may be wrong on "
+                                "them."));
+  }
   /* Stage 7: one sample would be one direction's shadow, so a single frame has none. Bounced light has them already. */
   environmentShadows_ = picture && !gathered_ && accumulate > 1 && settings.environmentShadows &&
                         world.lights.environment.intensity > 0.0f;
@@ -544,11 +578,13 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     return s;
   }
   out->counts.objectsWritten = written.objectsWritten;
+  out->counts.copiesWritten = written.copiesWritten;
   out->counts.meshesUploaded = written.meshesUploaded;
   out->counts.bytesUploaded += written.bytesUploaded;
   out->counts.buffersCreated = written.buffersCreated;
   out->counts.lists = uint32_t(cache.lists().size());
   out->counts.castGroups = uint32_t(cache.castGroups().size());
+  addLeftOut(world, cache, out);
   if (picture) {
     checkPrograms(cache, msaa, out);
   }
@@ -659,12 +695,10 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
 
   out->ids.clear();
-  for (const RenderObject &o : world.objects) {
-    const RenderCache::MeshRanges *m = cache.mesh(o.mesh);
-    if (m != nullptr && m->indexCount > 0 && o.visible) {
-      out->ids.append({o.id, o.source});
-    }
-  }
+  cache.forEachDrawn([&](uint32_t object) {
+    const RenderObject &o = world.objects[int(object)];
+    out->ids.append({o.id, o.source});
+  });
   out->samples = accumulate;
   FrameContext context{*this, cache, v, fromSun, out, plan, spanOf(targets_), pool_, msaa};
   context.accumulate = accumulate;

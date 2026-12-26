@@ -56,6 +56,7 @@ private:
   struct Changed {
     int object = 0;
     uint64_t mesh = 0;
+    uint64_t placements = 0;
     bool visible = true;
   };
   /* A kept mesh that is in the world now, and its place there: once, however many objects are drawn with it. */

@@ -15,25 +15,32 @@
  * - **Mirrored objects:** a matrix that mirrors turns the triangles round, and the passes cull by which way they go.
  *   So such an object is drawn with a second range of indices, each triangle the other way round. The shadow maps draw
  *   both sides and don't need it.
- * - **Pieces:** what is drawn at once with one material: an object, or one part of an object with several
+ * - **Units** (cache/units.cc): what an object draws in one place, its mesh or a clump of copies (RenderPlacements). Each
+ *   has bounds of its own, and each is a caster. An object that would need more slots or transforms than there may be
+ *   is left out, with all it has.
+ * - **Pieces:** what is drawn at once with one material: a unit, or one part of a unit with several
  *   (RenderObject::partMaterials). They are listed anew by every sync.
- * - **Each piece** keeps a slot from frame to frame, by its object's id and its part; the slot of a piece that is gone is
- *   reused. An object's pieces have its matrices and its id, and differ in the material. A part without triangles has no
+ * - **Each piece** keeps a slot from frame to frame, by its object's id and its part, and for a clump by its group's key
+ *   and its number there; the slot of a piece that is gone is reused. An object's pieces have its matrices and its id, and differ in the material. A part without triangles has no
  *   piece, except the first: the shadow maps draw the whole object with its slot. Each slot's
  *   GpuObject is kept on the CPU, and only slots whose bytes changed are written. The GPU's matrices are
  *   relative to the camera's origin, so moving the origin rewrites every slot, and turning the camera
  *   rewrites none. The buffer grows by doubling, as a new buffer with a new generation.
+ * - **Transforms:** the rows of every list of copies that an object uses, one list after another in the transform buffer.
+ *   They are relative to their clump's centre, so moving the camera or the object writes none. When a list changes,
+ *   all are written again. The buffer grows as the objects' does.
  * - **Material values** (C4 §6): the world's shaders' values, one after another in a buffer of `float4`
  *   (group 1); an object's `ObjectData.id.y` is where its material's start. Only the `float4`s that changed
  *   are written. The buffer grows by doubling, from one `float4`, as a new buffer with a new generation.
  * - **Lists:** one per material program, its pieces in the world's order, with the union of their objects' world
- *   bounds, for the prepass and the main pass. Its signature covers each item's slot, its mesh's generation, its first
- *   index and index count (parts can change while the mesh's index count and place stay), and the object and values
- *   buffers' generations. When the signature changes, so does the version, and the list's bundles are re-encoded. A bundle therefore never draws from a range that its mesh has left, nor from a buffer
+ *   bounds, for the prepass and the main pass. Its signature covers each item's slot and number of copies, its mesh's
+ *   generation, its first index and index count (parts can change while the mesh's index count and place stay), and the
+ *   object, transform and values buffers' generations. When the signature changes, so does the version, and the list's bundles are re-encoded. A bundle therefore never draws from a range that its mesh has left, nor from a buffer
  *   that was destroyed or replaced.
  * - **Groups of casters** (stage 4a), for the shadow maps only, ignore materials: their members follow
  *   lights/cast_groups.h, by id, and their bounds are worked out on every sync. A group's signature covers each
- *   item's slot, its mesh's generation and index count, and the object buffer's generation, not the values'. A group
+ *   item's slot and number of copies, its mesh's generation and index count, and the object and transform buffers'
+ *   generations, not the values'. A group
  *   whose signature was some group's last frame takes that group's bundles and version; any other gets a new
  *   version. So moves, reordered objects, new material values, programs and the renderer's view groups encode no
  *   shadow bundle.
@@ -67,14 +74,21 @@ constexpr int kPassKinds = 8;
 enum class CastKind : int32_t { Sun, Cube };
 constexpr int kCastKinds = 2;
 
+/** The most slots: the object buffer doubles, and 2^19 slots are the last size below WebGPU's 128 MiB for a storage
+ * buffer. And the most copies in all the lists that a scene uses, 48 MB of transforms. */
+constexpr uint32_t kMaxSlots = 524288;
+constexpr uint32_t kMaxCopies = 1048576;
+
 /** What one sync() wrote. */
 struct SyncCounts {
   /** Slots: one for an object, and for one with several materials one for each part that changed. */
   uint32_t objectsWritten = 0;
+  /** Copies' transforms. */
+  uint32_t copiesWritten = 0;
   uint32_t meshesUploaded = 0;
-  /** Into mesh, object and values buffers: the bytes asked for, however they were sent. */
+  /** Into mesh, object, transform and values buffers: the bytes asked for, however they were sent. */
   uint64_t bytesUploaded = 0;
-  /** Buffers made: the meshes' pages, the objects and the material values. */
+  /** Buffers made: the meshes' pages, the objects, the copies' transforms and the material values. */
   uint32_t buffersCreated = 0;
 };
 
@@ -138,7 +152,10 @@ public:
     uint32_t indexCount = 0;
     /** Its object, by place in the world. */
     uint32_t object = 0;
-    /** The object's matrix mirrors: drawn with MeshRanges::turned. */
+    /** The number of copies of the mesh that it draws: 1 but for a clump. */
+    uint32_t copies = 1;
+    /** Its triangles are turned round, by the object's matrix or its copies' but not by both: drawn with
+     * MeshRanges::turned. */
     bool mirrored = false;
     /** Its material scatters, so the pass scatter_light draws it too. */
     bool scatters = false;
@@ -162,7 +179,7 @@ public:
     uint64_t version = 0;
     uint64_t signature = 0;
     litestl::util::Vector<DrawItem> items;
-    /** Some items are parts, so it may have several items of one object. */
+    /** Some items are parts or clumps, so it may have several items of one object. */
     bool parts = false;
     /** Its items that scatter, and their bounds: the pass scatter_light's part of the list. */
     uint32_t scattering = 0;
@@ -171,12 +188,23 @@ public:
     Bundle bundles[kPassKinds];
   };
 
-  /** A caster in a group: its RenderObject::id, its slot, its mesh and its world bounds (not in the signature). */
+  /** A caster in a group: its RenderObject::id, its slot, its mesh, how many copies of it, and its world bounds (not in
+   * the signature). */
   struct CastItem {
     uint32_t id = 0;
     uint32_t slot = 0;
     uint64_t mesh = 0;
+    uint32_t copies = 1;
     Bounds3d bounds;
+  };
+
+  /** An object that isn't drawn because there would be too many slots or copies. */
+  struct LeftOut {
+    /** By place in the world. */
+    uint32_t object = 0;
+    /** Too many copies, else too many slots; and how many there would be with it. */
+    bool copies = false;
+    uint64_t wanted = 0;
   };
 
   /** Up to kCastGroupSize casters, drawn by one bundle a map kind. */
@@ -241,12 +269,29 @@ public:
   {
     return castGroups_;
   }
+  /** Calls @p fn(uint32_t) with the place in the world of each object that the last sync() found something to draw of, in
+   * the world's order. */
+  template <typename Fn> void forEachDrawn(Fn &&fn) const
+  {
+    int64_t last = -1;
+    for (const Unit &unit : units_) {
+      if (unit.drawn && int64_t(unit.object) != last) {
+        last = unit.object;
+        fn(unit.object);
+      }
+    }
+  }
+  /** The objects that the last sync() left out, in the world's order. */
+  const litestl::util::Vector<LeftOut> &leftOut() const
+  {
+    return leftOut_;
+  }
   /** Group 1: the material values. Replaced when the buffer grows. */
   WGPUBindGroup valuesGroup() const
   {
     return valuesGroup_;
   }
-  /** Group 2: the object buffer. Replaced when the buffer grows. */
+  /** Group 2: the object buffer and the copies' transforms. Replaced when a buffer grows. */
   WGPUBindGroup objectGroup() const
   {
     return objectGroup_;
@@ -269,28 +314,55 @@ public:
   }
 
 private:
-  /* What a slot is for: an object's part, 0 also for an object in one material. */
+  /* What a slot is for: an object's part, 0 also for an object in one material; or a part of one of its clumps, by
+   * the group's key and the clump's number there. A group's key isn't 0. */
   struct SlotKey {
     uint32_t id = 0;
     uint32_t part = 0;
+    uint64_t group = 0;
+    uint32_t number = 0;
     bool operator==(const SlotKey &) const = default;
     uint64_t computeHash() const
     {
-      return uint64_t(part) << 32 | id;
+      return (uint64_t(part) << 32 | id) ^ (group + number) * 0x9e3779b97f4a7c15ull;
     }
   };
-  struct Piece {
+  struct Unit {
     /* By place in the world. */
     uint32_t object = 0;
+    uint32_t firstPiece = 0;
+    uint64_t mesh = 0;
+    uint32_t indexCount = 0;
+    uint32_t copies = 1;
+    /* Null for the object's own mesh; the world's, for this sync only. And where the clump's transforms start. */
+    const RenderPlacements::Clump *clump = nullptr;
+    const RenderPlacements::Group *group = nullptr;
+    uint32_t firstTransform = 0;
+    /* As DrawItem::mirrored. */
+    bool mirrored = false;
+    /* Its object is visible, and it has triangles. */
+    bool drawn = false;
+    /* In the world; empty when it isn't drawn. */
+    Bounds3d bounds;
+  };
+  struct Piece {
+    /* By place in units_. */
+    uint32_t unit = 0;
     uint32_t part = 0;
     /* The world's, for this sync only. */
     const RenderMaterial *material = nullptr;
     uint32_t firstIndex = 0, indexCount = 0;
-    /* Its object is drawn in several pieces. */
+    /* Its object may be drawn in several pieces. */
     bool parted = false;
     /* The row of a fixed material that scatters, after every program's values; kNoRow for none. */
     uint32_t row = 0;
     uint32_t slot = 0;
+  };
+  /* A list of copies in the transform buffer. */
+  struct HeldList {
+    uint64_t id = 0, version = 0;
+    uint32_t first = 0, count = 0;
+    bool operator==(const HeldList &) const = default;
   };
 
   void releaseRanges(MeshRanges &m);
@@ -300,17 +372,19 @@ private:
   coredcc::Status syncMeshes(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
   /* The face numbers of meshes whose numbers aren't on the GPU yet for their version. */
   void syncFaces(const RenderWorld &world, SyncCounts *counts);
-  /* pieces_, with their ranges of indices. */
-  void syncPieces(const RenderWorld &world, const MeshIndex &index);
+  /* units_ and pieces_, with their ranges of indices, leftOut_ and wantedLists_. */
+  void syncUnits(const RenderWorld &world, const MeshIndex &index);
   /* The UV sets that drawn pieces' shaders read, likewise. */
   void syncUvs(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
-  /* The turned indices of the meshes that mirrored objects draw, likewise. */
-  coredcc::Status syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts);
+  /* The turned indices of the meshes that mirrored units draw, likewise. */
+  coredcc::Status syncTurned(const MeshIndex &index, SyncCounts *counts);
+  /* The transform buffer, with the lists in wantedLists_. */
+  void syncTransforms(const MeshIndex &index, SyncCounts *counts);
+  /* Gives each piece its slot, and frees those of the pieces that are gone. */
+  void syncSlots(const RenderWorld &world);
   coredcc::Status syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
                               SyncCounts *counts);
   coredcc::Status syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts);
-  /* The drawn objects' world bounds, by the world's object index; empty for one that isn't drawn. */
-  void syncBounds(const RenderWorld &world, const MeshIndex &index);
   void syncLists(const RenderWorld &world, std::span<const uint32_t> programs,
                  std::span<const litestl::util::Vector<uint64_t>> images);
   void syncCasts(const RenderWorld &world);
@@ -323,9 +397,16 @@ private:
   litestl::util::Map<uint64_t, int> meshIndex_;
   uint64_t nextGeneration_ = 1;
 
+  litestl::util::Vector<Unit> units_;
   litestl::util::Vector<Piece> pieces_;
+  litestl::util::Vector<LeftOut> leftOut_;
+  /* The world's objects at the last sync. */
+  uint32_t objectCount_ = 0;
   litestl::util::Map<SlotKey, uint32_t> slots_;
   litestl::util::Vector<uint32_t> freeSlots_;
+  /* Per slot: a clump's name among the casters (Caster::id), never given twice. */
+  litestl::util::Vector<uint64_t> casterIds_;
+  uint64_t nextCaster_ = uint64_t(1) << 32;
   uint32_t slotCount_ = 0;
   /* Per slot: what the GPU holds, and whether it holds anything yet. */
   litestl::util::Vector<GpuObject> written_;
@@ -334,6 +415,14 @@ private:
   WGPUBindGroup objectGroup_ = nullptr;
   uint32_t objectCapacity_ = 0;
   uint64_t objectGeneration_ = 0;
+
+  /* The copies' transforms, in copies: what this frame needs, and what the buffer holds. No buffer until a frame has
+   * copies; its generation is then 0. */
+  litestl::util::Vector<HeldList> wantedLists_;
+  litestl::util::Vector<HeldList> heldLists_;
+  WGPUBuffer transforms_ = nullptr;
+  uint32_t transformCapacity_ = 0;
+  uint64_t transformGeneration_ = 0;
 
   /* What the values buffer holds, and where each of the world's shaders starts in it, in float4s. */
   litestl::util::Vector<float> values_;
@@ -344,7 +433,6 @@ private:
   uint64_t valuesGeneration_ = 0;
 
   litestl::util::Vector<DrawList> lists_;
-  litestl::util::Vector<Bounds3d> objectBounds_;
   /* The casters' groups by id (lights/cast_groups.h), and the same with slots, meshes and bundles. */
   litestl::util::Vector<CastMembers> castMembers_;
   litestl::util::Vector<CastGroup> castGroups_;

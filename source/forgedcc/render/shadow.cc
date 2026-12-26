@@ -113,19 +113,23 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
   /* The receivers, in the world and seen from the sun. */
   Bounds3d seen;
   for (const RenderObject &o : world.objects) {
-    const RenderMesh *m = index.find(o.mesh);
-    if (m == nullptr || m->indices.size() == 0 || !o.visible) {
+    if (!o.visible) {
       continue;
     }
-    const Bounds3d b = worldBounds(m->bounds, o.world);
-    if (!boundsInView(v, b)) {
-      continue;
-    }
-    s.receivers.add(b.min);
-    s.receivers.add(b.max);
-    const Bounds3d l = frame.of(b, v.origin);
-    seen.add(l.min);
-    seen.add(l.max);
+    forEachPlaced(index, o, [&](const Placed &p) {
+      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
+        return;
+      }
+      const Bounds3d b = p.bounds();
+      if (!boundsInView(v, b)) {
+        return;
+      }
+      s.receivers.add(b.min);
+      s.receivers.add(b.max);
+      const Bounds3d l = frame.of(b, v.origin);
+      seen.add(l.min);
+      seen.add(l.max);
+    });
   }
   if (seen.empty()) {
     return s;
@@ -141,15 +145,20 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
   /* Depth: from the receivers' far side to the nearest point towards the sun of anything over them. */
   double nearest = seen.max[2], farthest = seen.min[2];
   for (const RenderObject &o : world.objects) {
-    const RenderMesh *m = index.find(o.mesh);
-    if (m == nullptr || m->indices.size() == 0 || !o.visible || !o.castsShadows) {
+    if (!o.visible || !o.castsShadows) {
       continue;
     }
-    const Bounds3d l = frame.of(worldBounds(m->bounds, o.world), v.origin);
-    const bool over = l.max[0] >= cx - half && l.min[0] <= cx + half && l.max[1] >= cy - half && l.min[1] <= cy + half;
-    if (over && l.max[2] > nearest) {
-      nearest = l.max[2];
-    }
+    forEachPlaced(index, o, [&](const Placed &p) {
+      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
+        return;
+      }
+      const Bounds3d l = frame.of(p.bounds(), v.origin);
+      const bool over = l.max[0] >= cx - half && l.min[0] <= cx + half && l.max[1] >= cy - half &&
+                        l.min[1] <= cy + half;
+      if (over && l.max[2] > nearest) {
+        nearest = l.max[2];
+      }
+    });
   }
   const double pad = 0.01 * (nearest - farthest) + 1e-4 * (1.0 + std::fabs(nearest) + std::fabs(farthest));
   nearest += pad;

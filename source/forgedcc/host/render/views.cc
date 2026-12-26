@@ -122,9 +122,9 @@ Status placeCamera(coredcc::Context &ctx, RenderState &st, const RenderSettings 
     bool found = false;
     const render::MeshIndex index(w);
     for (const render::RenderObject &o : w.objects) {
-      const render::RenderMesh *m = index.find(o.mesh);
-      if (m != nullptr && objectText(ctx, st.extractor.objectOf(o.id)) == s.frameOn) {
-        framing = render::worldBounds(m->bounds, o.world);
+      const bool there = index.find(o.mesh) != nullptr || o.placements != 0;
+      if (there && objectText(ctx, st.extractor.objectOf(o.id)) == s.frameOn) {
+        framing = render::objectBounds(index, o);
         found = true;
       }
     }

@@ -728,8 +728,11 @@ RenderResult drawnObjects(Host &h)
   /* The renderer's own test (render/renderer.cc, the id table), without the GPU's copies. */
   const render::MeshIndex index(st->world);
   for (const render::RenderObject &o : st->world.objects) {
-    const render::RenderMesh *m = index.find(o.mesh);
-    if (m != nullptr && m->indices.size() > 0) {
+    bool drawn = false;
+    render::forEachPlaced(index, o, [&](const render::Placed &p) {
+      drawn = drawn || (p.mesh != nullptr && p.mesh->indices.size() > 0);
+    });
+    if (drawn) {
       r.idList.append(int32_t(o.id));
       r.objectList.append(objectText(ctx, st->extractor.objectOf(o.id)));
     }

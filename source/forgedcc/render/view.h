@@ -42,6 +42,9 @@ Mat4d relativeTo(const Mat4d &world, const double3 &origin);
 bool mirrors(const Mat4d &m);
 /** The inverse transpose of @p m's upper 3×3, in a 4×4 with no translation: it carries normals. */
 Mat4d normalMatrix(const Mat4d &m);
+/** The same up to a positive scale that keeps it finite where @p m flattens: the cofactors with the determinant's sign,
+ * the largest element 1. With @p mirrored the sign is the other one, for copies whose own transforms mirror. */
+Mat4d cofactorMatrix(const Mat4d &m, bool mirrored);
 
 /** A camera frame at @p eye looking at @p target, with @p up as near its +y as it can be. */
 Mat4d lookAt(const double3 &eye, const double3 &target, const double3 &up);

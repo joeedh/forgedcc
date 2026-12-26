@@ -43,7 +43,8 @@ string withEntryPoints(const string &source, uint32_t uvSets, bool scatters)
                   "    f.position = i.position;\n"
                   "    f.normal = i.normal;\n"
                   "    f.local = i.local;\n"
-                  "    f.slot = i.slot;\n";
+                  "    f.slot = i.instance / kCopiesPerSlot;\n"
+                  "    f.copy = i.instance % kCopiesPerSlot;\n";
   const char *input = "VertexOut";
   if (uvSets > 0) {
     input = "UvVertexOut";
@@ -55,12 +56,12 @@ string withEntryPoints(const string &source, uint32_t uvSets, bool scatters)
                  "    [[vk::location(0)]] float3 position : RELATIVE_POSITION;\n"
                  "    [[vk::location(1)]] float3 normal : NORMAL;\n"
                  "    [[vk::location(2)]] float3 local : LOCAL_POSITION;\n"
-                 "    [[vk::location(3)]] nointerpolation uint slot : SLOT;\n";
+                 "    [[vk::location(3)]] nointerpolation uint instance : SLOT;\n";
     string vertex = "[shader(\"vertex\")]\nUvVertexOut uvVertex(UvVertexIn i, uint instance : SV_InstanceID)\n{\n"
                     "    FragmentIn t = placeVertex(i.position, i.normal, instance);\n    UvVertexOut r;\n"
                     "    r.clip = t.clip;\n"
                     "    r.position = t.position;\n    r.normal = t.normal;\n    r.local = t.local;\n"
-                    "    r.slot = t.slot;\n";
+                    "    r.instance = instance;\n";
     for (uint32_t k = 0; k < uvSets; k++) {
       snprintf(line, sizeof(line), "    [[vk::location(%u)]] float2 uv%u : UV_%c;\n", 2 + k, k, int('A' + k));
       in += line;

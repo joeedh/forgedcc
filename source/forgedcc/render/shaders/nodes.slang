@@ -258,10 +258,17 @@ public float4 noiseTexture(float3 vector, float scale, float detail, float rough
 
 // ---- Image Texture (C4b, docs/plans/2026-12-20-c4b-image-textures.md §2) ----
 
-// The surface's normal in its object's own space: the transpose of the object's matrix times the world normal.
+// The surface's normal in its object's own space, or for a copy in its mesh's, as i.local is: the transpose of the
+// object's matrix times the world normal, and then the transpose of the copy's.
 public float3 objectNormal(FragmentIn i)
 {
-    return mul(float4(normalize(i.normal), 0.0), objects[i.slot].model).xyz; // n as a row: Mᵀn
+    float3 n = mul(float4(normalize(i.normal), 0.0), objects[i.slot].model).xyz; // n as a row: Mᵀn
+    if (objects[i.slot].id.w != 0)
+    {
+        CopyData c = copyTransforms[copyTransformAt(objects[i.slot], i.copy)];
+        n = n.x * c.x.xyz + n.y * c.y.xyz + n.z * c.z.xyz;
+    }
+    return n;
 }
 
 // Clip's margin is a thousandth plus one pixel's change in (u, v): at 4 samples, a pixel on a silhouette is shaded at

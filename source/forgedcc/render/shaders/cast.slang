@@ -11,11 +11,15 @@ public struct CastData
 
 [[vk::binding(0, 0)]] ConstantBuffer<CastData> cast;
 [[vk::binding(0, 1)]] StructuredBuffer<ObjectData> objects;
+[[vk::binding(1, 1)]] StructuredBuffer<CopyData> copyTransforms;
 
 [shader("vertex")]
 float4 castVertex(float3 position : POSITION, uint instance : SV_InstanceID) : SV_Position
 {
-    ObjectData o = objects[instance];
-    float4 p = mul(o.model, float4(position, 1.0));
+    ObjectData o = objects[instance / kCopiesPerSlot];
+    float3 at = position;
+    if (o.id.w != 0)
+        at = placeCopy(copyTransforms[copyTransformAt(o, instance % kCopiesPerSlot)], position);
+    float4 p = mul(o.model, float4(at, 1.0));
     return mul(cast.viewProj, p);
 }

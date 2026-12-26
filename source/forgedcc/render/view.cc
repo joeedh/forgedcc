@@ -100,6 +100,26 @@ Mat4d normalMatrix(const Mat4d &m)
   return r;
 }
 
+Mat4d cofactorMatrix(const Mat4d &m, bool mirrored)
+{
+  const double3 a = column(m, 0), b = column(m, 1), c = column(m, 2);
+  const double3 cofactors[3] = {b.cross(c), c.cross(a), a.cross(b)};
+  double largest = 0.0;
+  for (const double3 &v : cofactors) {
+    for (int row = 0; row < 3; row++) {
+      largest = std::fabs(v[row]) > largest ? std::fabs(v[row]) : largest;
+    }
+  }
+  const double k = (largest > 0.0 ? 1.0 / largest : 0.0) * (mirrors(m) != mirrored ? -1.0 : 1.0);
+  Mat4d r;
+  for (int row = 0; row < 3; row++) {
+    for (int col = 0; col < 3; col++) {
+      r.at(row, col) = cofactors[col][row] * k;
+    }
+  }
+  return r;
+}
+
 Mat4d lookAt(const double3 &eye, const double3 &target, const double3 &up)
 {
   const double3 forward = normalized(target - eye);

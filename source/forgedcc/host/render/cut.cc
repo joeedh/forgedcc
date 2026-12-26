@@ -123,7 +123,7 @@ Status checkCut(const RenderCutSettings &s)
 Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const render::Bounds3d &bounds, bool marked,
                            const CutNames &name)
 {
-  Vector<int> open, wallLost, spacesLost, crossing, unknown;
+  Vector<int> open, wallLost, spacesLost, crossing, unknown, copies;
   int seen = 0, left = 0, crossed = 0;
   for (int i = 0; i < int(cut.objects.size()); i++) {
     const CutObject &o = cut.objects[i];
@@ -144,6 +144,9 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
     }
     if (o.overlapsUnknown) {
       unknown.append(i);
+    }
+    if (o.copies) {
+      copies.append(i);
     }
   }
   Vector<string> out;
@@ -190,6 +193,9 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
                " couldn't be compared with those they meet, so overlaps may be missing and their colors mixed. Move the "
                "cut a little.");
   }
+  if (copies.size() > 0) {
+    out.append(string("The copies of ") + namesListed(copies, name) + " are left out: the cut view can't cut copies yet.");
+  }
   return out;
 }
 
@@ -229,6 +235,7 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
     o.mesh = mesh;
     o.material = matte(color);
     o.partMaterials = -1; /* a cut face has no parts */
+    o.placements = 0;
     o.visible = true;
     o.castsShadows = casts;
     w->objects.append(o);
@@ -236,11 +243,20 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
   const bool own = s.colorFrom == string("object");
   for (int i = 0; i < objects_; i++) {
     const CutObject &c = result.objects[i];
-    if (c.state != CutState::LeftOut && c.state != CutState::Cut) {
+    if (c.state != CutState::LeftOut && c.state != CutState::Cut && !c.copies) {
       continue;
     }
     render::RenderObject &o = w->objects[i];
-    changed_.append({i, o.mesh, o.visible});
+    changed_.append({i, o.mesh, o.placements, o.visible});
+    if (o.mesh != 0) {
+      o.placements = 0; /* the cut can't cut copies, so it draws none */
+    }
+    else {
+      o.visible = false;
+    }
+    if (c.state == CutState::Whole || c.state == CutState::Hidden) {
+      continue;
+    }
     if (c.state == CutState::LeftOut) {
       o.visible = false;
       continue;
@@ -281,6 +297,7 @@ void SceneCut::restore(render::RenderWorld *w)
   }
   for (const Changed &c : changed_) {
     w->objects[c.object].mesh = c.mesh;
+    w->objects[c.object].placements = c.placements;
     w->objects[c.object].visible = c.visible;
   }
   w->whole = render::Bounds3d();

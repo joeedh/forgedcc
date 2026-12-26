@@ -28,16 +28,21 @@ bool smallestCaster(const RenderWorld &world, const ViewMatrices &v, Bounds3d *o
   double best = INFINITY;
   const MeshIndex index(world);
   for (const RenderObject &o : world.objects) {
-    const RenderMesh *m = index.find(o.mesh);
-    if (m == nullptr || m->indices.size() == 0 || !o.visible || !o.castsShadows) {
+    if (!o.visible || !o.castsShadows) {
       continue;
     }
-    const Bounds3d b = worldBounds(m->bounds, o.world);
-    const double side = longestSide(b);
-    if (side > 0.0 && side < best && boundsInView(v, b)) {
-      best = side;
-      *out = b;
-    }
+    /* Of a clump its smallest copy, though in the middle: the box in view is the whole clump's. */
+    forEachPlaced(index, o, [&](const Placed &p) {
+      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
+        return;
+      }
+      const Bounds3d b = p.clump == nullptr ? p.bounds() : worldBounds(p.clump->smallest, p.world);
+      const double side = longestSide(b);
+      if (side > 0.0 && side < best && boundsInView(v, p.clump == nullptr ? b : p.bounds())) {
+        best = side;
+        *out = b;
+      }
+    });
   }
   return best < INFINITY;
 }

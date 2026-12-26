@@ -2,7 +2,7 @@
 
 /** \file
  * The drawn triangles as rays see them: coredcc's tree over all of a world's visible objects, in world space less the
- * scene's centre. Only shapes and places are in it, so it is kept while just materials, lights or the camera change.
+ * scene's centre, without copies. Only shapes and places are in it, so it is kept while just materials, lights or the camera change.
  *
  * - Positions are float in the tree and double elsewhere.
  * - A mirrored object's triangles are turned round, so that a hit's side is right for every object.
@@ -13,6 +13,12 @@
 #include "coredcc/bvh/geometry_bvh.h"
 
 namespace forgedcc::render::gather {
+
+/** Whether an object is in the tree. Copies aren't yet (docs/renderer/copies.md), so one that has only copies isn't. */
+inline bool gathered(const RenderObject &o)
+{
+  return o.visible && o.mesh != 0;
+}
 
 class RayTree {
 public:

@@ -1,6 +1,7 @@
 /* How the drawing passes draw the cache's lists: through render bundles kept per list and pass (renderer.h,
  * cache.h). */
 #include "forgedcc/render/formats.h"
+#include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/renderer.h"
 
 namespace forgedcc::render {
@@ -31,13 +32,15 @@ void setIndexBuffer(WGPURenderPassEncoder enc, WGPUBuffer buffer)
 {
   wgpuRenderPassEncoderSetIndexBuffer(enc, buffer, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
 }
-void drawIndexed(WGPURenderBundleEncoder enc, uint32_t count, uint32_t first, int32_t baseVertex, uint32_t instance)
+void drawIndexed(WGPURenderBundleEncoder enc, uint32_t count, uint32_t copies, uint32_t first, int32_t baseVertex,
+                 uint32_t instance)
 {
-  wgpuRenderBundleEncoderDrawIndexed(enc, count, 1, first, baseVertex, instance);
+  wgpuRenderBundleEncoderDrawIndexed(enc, count, copies, first, baseVertex, instance);
 }
-void drawIndexed(WGPURenderPassEncoder enc, uint32_t count, uint32_t first, int32_t baseVertex, uint32_t instance)
+void drawIndexed(WGPURenderPassEncoder enc, uint32_t count, uint32_t copies, uint32_t first, int32_t baseVertex,
+                 uint32_t instance)
 {
-  wgpuRenderPassEncoderDrawIndexed(enc, count, 1, first, baseVertex, instance);
+  wgpuRenderPassEncoderDrawIndexed(enc, count, copies, first, baseVertex, instance);
 }
 
 /* The draws of one bundle or pass. Meshes share pages, so a buffer is set only when it isn't the one set last. */
@@ -54,8 +57,9 @@ public:
       vertex_[slot] = buffer;
     }
   }
-  /* Draws @p count of the mesh's indices from @p first, in one of its ranges of them, as slot @p instance. */
-  void draw(const RenderCache::MeshRanges &m, RangeId indices, uint32_t first, uint32_t count, uint32_t instance)
+  /* Draws @p count of the mesh's indices from @p first, in one of its ranges of them, @p copies times as slot @p slot. */
+  void draw(const RenderCache::MeshRanges &m, RangeId indices, uint32_t first, uint32_t count, uint32_t slot,
+            uint32_t copies)
   {
     const PageRange &range = pages_.range(indices);
     const WGPUBuffer buffer = pages_.buffer(range.page, kIndexStream);
@@ -63,7 +67,8 @@ public:
       setIndexBuffer(enc_, buffer);
       index_ = buffer;
     }
-    drawIndexed(enc_, count, range.first + first, int32_t(pages_.range(m.vertices).first), instance);
+    drawIndexed(enc_, count, copies, range.first + first, int32_t(pages_.range(m.vertices).first),
+                firstInstanceOf(slot));
   }
 
 private:
@@ -135,7 +140,7 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
         draws.bind(uint32_t(2 + k), *m, m->uvStream(list.uvSets[k]));
       }
     }
-    draws.draw(*m, item.mirrored ? m->turned : m->indices, item.firstIndex, item.indexCount, item.slot);
+    draws.draw(*m, item.mirrored ? m->turned : m->indices, item.firstIndex, item.indexCount, item.slot, item.copies);
   }
   WGPURenderBundleDescriptor bd = WGPU_RENDER_BUNDLE_DESCRIPTOR_INIT;
   bd.label = {kLabels[int(kind)], WGPU_STRLEN};
@@ -210,7 +215,7 @@ WGPURenderBundle Renderer::encodeCastBundle(RenderCache &cache, const RenderCach
   for (const RenderCache::CastItem &item : group.items) {
     const RenderCache::MeshRanges *m = cache.mesh(item.mesh);
     draws.bind(0, *m, kPositionStream);
-    draws.draw(*m, m->indices, 0, m->indexCount, item.slot);
+    draws.draw(*m, m->indices, 0, m->indexCount, item.slot, item.copies);
   }
   WGPURenderBundleDescriptor bd = WGPU_RENDER_BUNDLE_DESCRIPTOR_INIT;
   bd.label = {label, WGPU_STRLEN};
@@ -267,7 +272,7 @@ void Renderer::drawCasts(WGPURenderPassEncoder pass, RenderCache &cache, CastKin
       }
       const RenderCache::MeshRanges *m = cache.mesh(item.mesh);
       draws.bind(0, *m, kPositionStream);
-      draws.draw(*m, m->indices, 0, m->indexCount, item.slot);
+      draws.draw(*m, m->indices, 0, m->indexCount, item.slot, item.copies);
       out->counts.castersDrawn++;
     }
   }

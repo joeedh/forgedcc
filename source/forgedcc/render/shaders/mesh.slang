@@ -41,7 +41,8 @@ float4 mainFragment(VertexOut i) : SV_Target
     f.position = i.position;
     f.normal = i.normal;
     f.local = i.local;
-    f.slot = i.slot;
+    f.slot = i.instance / kCopiesPerSlot;
+    f.copy = i.instance % kCopiesPerSlot;
     return oneTarget(litAt(f, shadingOf(kProgramVersion, false, false)));
 }
 
@@ -54,7 +55,8 @@ SeparateOut separateFragment(VertexOut i)
     f.position = i.position;
     f.normal = i.normal;
     f.local = i.local;
-    f.slot = i.slot;
+    f.slot = i.instance / kCopiesPerSlot;
+    f.copy = i.instance % kCopiesPerSlot;
     return fourTargets(litAt(f, shadingOf(kSized, true, false)));
 }
 
@@ -68,7 +70,8 @@ FragmentIn fragmentOf(VertexOut i)
     f.position = i.position;
     f.normal = i.normal;
     f.local = i.local;
-    f.slot = i.slot;
+    f.slot = i.instance / kCopiesPerSlot;
+    f.copy = i.instance % kCopiesPerSlot;
     return f;
 }
 
@@ -155,7 +158,7 @@ PrepassOut prepassFragment(VertexOut i)
     PrepassOut r;
     r.depth = dot(i.position, view.forward.xyz);
     r.normal = float4(normalize(i.normal), 0.0);
-    r.id = objects[i.slot].id.x;
+    r.id = objects[i.instance / kCopiesPerSlot].id.x;
     return r;
 }
 
@@ -174,7 +177,7 @@ struct VertexFaceOut
     float3 position : RELATIVE_POSITION;
     float3 normal : NORMAL;
     float3 local : LOCAL_POSITION;
-    nointerpolation uint slot : SLOT;
+    nointerpolation uint instance : SLOT;
     nointerpolation float face : FACE;
 };
 
@@ -190,7 +193,7 @@ VertexFaceOut meshFaceVertex(VertexFaceIn i, uint instance : SV_InstanceID)
     r.position = o.position;
     r.normal = o.normal;
     r.local = o.local;
-    r.slot = o.slot;
+    r.instance = o.instance;
     r.face = i.face;
     return r;
 }
@@ -209,7 +212,7 @@ PrepassFacesOut prepassFacesFragment(VertexFaceOut i)
     PrepassFacesOut r;
     r.depth = dot(i.position, view.forward.xyz);
     r.normal = float4(normalize(i.normal), 0.0);
-    r.id = objects[i.slot].id.x;
+    r.id = objects[i.instance / kCopiesPerSlot].id.x;
     r.face = i.face >= 0.0 ? uint(i.face) + 1 : 0;
     return r;
 }

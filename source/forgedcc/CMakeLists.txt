@@ -14,7 +14,7 @@ coredcc_napi_addon(forgedcc_napi OUTPUT_NAME forgedcc
 
 # The renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md). The render world and the test
 # meshes need no GPU.
-add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/view.cc render/shadow.cc render/gpu_data.cc
+add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/placements.cc render/view.cc render/shadow.cc render/gpu_data.cc
   render/environment.cc render/output/readable.cc render/lights/cast_groups.cc render/lights/cube_shadow.cc
   render/lights/samples.cc render/lights/light_points.cc render/lights/environment_points.cc
   render/pages/ranges.cc render/pages/page_plan.cc
@@ -71,7 +71,7 @@ endif()
 
 # The renderer on the GPU (C2), with its shaders compiled into the binary.
 if(FORGEDCC_GPU)
-  add_library(forgedcc_renderer STATIC render/cache.cc render/pages/mesh_pages.cc render/renderer.cc render/programs.cc render/ibl.cc render/image_textures.cc
+  add_library(forgedcc_renderer STATIC render/cache.cc render/cache/units.cc render/pages/mesh_pages.cc render/renderer.cc render/programs.cc render/ibl.cc render/image_textures.cc
     render/bounced_light.cc
     render/pipeline/plan.cc render/pipeline/targets.cc render/pipeline/records.cc render/pipeline/pipelines.cc
     render/passes/frame.cc render/passes/lists.cc render/passes/shadow.cc render/passes/local_shadows.cc render/passes/prepass.cc

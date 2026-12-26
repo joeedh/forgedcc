@@ -45,6 +45,9 @@ struct CutObject {
   bool crossing = false;
   /** It meets other cut faces, but they couldn't be triangulated together: overlaps may be missing. */
   bool overlapsUnknown = false;
+  /** It is visible and has copies (RenderObject::placements), which aren't cut: whoever draws the cut leaves them out. The
+   * rest here is about its own mesh; without one its state is Hidden. */
+  bool copies = false;
 };
 
 /** The overlaps of which an object is the first: one mesh, in its frame. */

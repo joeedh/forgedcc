@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 namespace forgedcc::render {
 
@@ -269,12 +270,16 @@ MeshIndex::MeshIndex(const RenderWorld &world)
   for (const RenderMesh &m : world.meshes) {
     meshes_.add(m.id, &m);
   }
+  placements_.reserve(world.placements.size());
+  for (const RenderPlacements &p : world.placements) {
+    placements_.add(p.id, &p);
+  }
 }
 
 namespace {
 
-/* One of an object's materials: its values, its shader, and the UV sets that the shader reads. */
-Status validMaterial(const RenderWorld &w, const RenderObject &o, const RenderMesh &mesh, const RenderMaterial &m)
+/* One of an object's materials: its values, its shader, and the UV sets that the shader reads from @p mesh, if any. */
+Status validMaterial(const RenderWorld &w, const RenderObject &o, const RenderMesh *mesh, const RenderMaterial &m)
 {
   Status s = m.validate();
   if (!s.ok()) {
@@ -285,14 +290,91 @@ Status validMaterial(const RenderWorld &w, const RenderObject &o, const RenderMe
   }
   for (int k = 0; m.shader >= 0 && k < int(w.shaders[m.shader].uvSets.size()); k++) {
     const litestl::util::string &set = w.shaders[m.shader].uvSets[k];
-    if (mesh.findUvSet(set) == nullptr) {
+    if (mesh != nullptr && mesh->findUvSet(set) == nullptr) {
       return invalid("object %u's mesh lacks the UV set '%s' that its shader reads", o.id, set.c_str());
     }
   }
   return Status();
 }
 
+/* What object @p o says of its placements: they exist, with their meshes and a material for each part of these. */
+Status validPlacements(const RenderWorld &w, const MeshIndex &index, const RenderObject &o)
+{
+  const RenderPlacements *list = index.placements(o.placements);
+  if (list == nullptr) {
+    return invalid("object %u's placements %llu aren't in the world", o.id, (unsigned long long)o.placements);
+  }
+  Status s;
+  for (int g = 0; s.ok() && g < int(list->groups.size()); g++) {
+    const RenderPlacements::Group &group = list->groups[g];
+    const RenderMesh *mesh = index.find(group.mesh);
+    if (mesh == nullptr) {
+      return invalid("object %u has copies of mesh %llu, which isn't in the world", o.id,
+                     (unsigned long long)group.mesh);
+    }
+    if (o.placementMaterials < 0) {
+      s = validMaterial(w, o, mesh, o.material);
+      continue;
+    }
+    const uint64_t first = uint64_t(o.placementMaterials) + group.firstMaterial;
+    const uint64_t count = mesh->parts.size() > 0 ? mesh->parts.size() : 1;
+    if (first + count > w.partMaterials.size()) {
+      return invalid("object %u's copies of mesh %llu have their materials at %llu of %zu", o.id,
+                     (unsigned long long)group.mesh, (unsigned long long)first, w.partMaterials.size());
+    }
+    for (uint64_t k = 0; s.ok() && k < count; k++) {
+      s = validMaterial(w, o, mesh, w.partMaterials[int(first + k)]);
+    }
+  }
+  return s;
+}
+
 } // namespace
+
+Status RenderPlacements::validate() const
+{
+  const unsigned long long pid = id;
+  const uint32_t copies = copyCount();
+  if (rows.size() != size_t(copies) * 12) {
+    return invalid("placements %llu: %zu numbers for %u copies", pid, rows.size(), copies);
+  }
+  /* Whether any exponent is all ones, without a branch: this runs for each number in each frame. */
+  uint32_t broken = 0;
+  for (const float &f : rows) {
+    uint32_t bits;
+    memcpy(&bits, &f, 4);
+    broken |= uint32_t((bits & 0x7f800000u) == 0x7f800000u);
+  }
+  if (broken != 0) {
+    return invalid("placements %llu: a transform isn't finite", pid);
+  }
+  Map<uint64_t, uint32_t> keys;
+  for (const Group &g : groups) {
+    if (g.key == 0 || !keys.add(g.key, 0)) {
+      return invalid("placements %llu: a group's key is 0, or another group's", pid);
+    }
+  }
+  uint32_t end = 0;
+  for (int i = 0; i < int(clumps.size()); i++) {
+    const Clump &c = clumps[i];
+    if (c.group >= groups.size() || c.first != end || c.count == 0 || c.count > kMaxClumpCopies) {
+      return invalid("placements %llu: clump %d has %u copies from %u, in group %u of %zu", pid, i, c.count, c.first,
+                     c.group, groups.size());
+    }
+    if (c.number != (*keys.lookup_ptr(groups[int(c.group)].key))++) {
+      return invalid("placements %llu: clump %d has the number %u in its group", pid, i, c.number);
+    }
+    const bool finite = std::isfinite(c.centre[0]) && std::isfinite(c.centre[1]) && std::isfinite(c.centre[2]);
+    if (!finite || c.box.empty() || c.smallest.empty() || !finite3(c.box.min) || !finite3(c.box.max)) {
+      return invalid("placements %llu: clump %d has no box, or one that isn't finite", pid, i);
+    }
+    end += c.count;
+  }
+  if (end != copies) {
+    return invalid("placements %llu: the clumps have %u copies, of %u", pid, end, copies);
+  }
+  return Status();
+}
 
 Status RenderWorld::validate() const
 {
@@ -309,6 +391,16 @@ Status RenderWorld::validate() const
       return s;
     }
   }
+  Map<uint64_t, int> placementIds;
+  for (int i = 0; i < int(placements.size()); i++) {
+    if (placements[i].id == 0 || !placementIds.add(placements[i].id, i)) {
+      return invalid("placements %d have the id 0, or that of others", i);
+    }
+    Status s = placements[i].validate();
+    if (!s.ok()) {
+      return s;
+    }
+  }
   const MeshIndex index(*this);
   Map<uint32_t, int> objectIds;
   for (int i = 0; i < int(objects.size()); i++) {
@@ -319,24 +411,30 @@ Status RenderWorld::validate() const
     if (!objectIds.add(o.id, i)) {
       return invalid("two objects have the id %u", o.id);
     }
-    const RenderMesh *mesh = index.find(o.mesh);
-    if (mesh == nullptr) {
+    const RenderMesh *mesh = o.mesh == 0 ? nullptr : index.find(o.mesh);
+    if (mesh == nullptr && (o.mesh != 0 || o.placements == 0)) {
       return invalid("object %u's mesh %llu isn't in the world", o.id, (unsigned long long)o.mesh);
     }
     if (!o.world.finite()) {
       return invalid("object %u's matrix isn't finite", o.id);
     }
-    Status s = validMaterial(*this, o, *mesh, o.material);
+    Status s = validMaterial(*this, o, mesh, o.material);
+    const size_t parts = mesh == nullptr ? 0 : mesh->parts.size();
     if (s.ok() && (o.partMaterials < -1 ||
                    (o.partMaterials >= 0 &&
-                    (mesh->parts.size() == 0 ||
-                     uint64_t(o.partMaterials) + mesh->parts.size() > partMaterials.size()))))
+                    (parts == 0 || uint64_t(o.partMaterials) + parts > partMaterials.size()))))
     {
       return invalid("object %u's materials start at %d of %zu, for a mesh of %zu parts", o.id, int(o.partMaterials),
-                     partMaterials.size(), mesh->parts.size());
+                     partMaterials.size(), parts);
     }
-    for (int k = 0; s.ok() && o.partMaterials >= 0 && k < int(mesh->parts.size()); k++) {
-      s = validMaterial(*this, o, *mesh, partMaterials[o.partMaterials + k]);
+    for (int k = 0; s.ok() && o.partMaterials >= 0 && k < int(parts); k++) {
+      s = validMaterial(*this, o, mesh, partMaterials[o.partMaterials + k]);
+    }
+    if (s.ok() && o.placementMaterials < -1) {
+      return invalid("object %u's copies have their materials at %d", o.id, int(o.placementMaterials));
+    }
+    if (s.ok() && o.placements != 0) {
+      s = validPlacements(*this, index, o);
     }
     if (!s.ok()) {
       return s;
@@ -362,17 +460,39 @@ Bounds3d RenderWorld::bounds() const
   Bounds3d all;
   const MeshIndex index(*this);
   for (const RenderObject &o : objects) {
-    const RenderMesh *m = index.find(o.mesh);
-    if (m == nullptr || !o.visible) {
+    if (!o.visible) {
       continue;
     }
-    const Bounds3d b = worldBounds(m->bounds, o.world);
+    const Bounds3d b = objectBounds(index, o);
     if (!b.empty()) {
       all.add(b.min);
       all.add(b.max);
     }
   }
   return all;
+}
+
+Bounds3d objectBounds(const MeshIndex &index, const RenderObject &o)
+{
+  Bounds3d all;
+  forEachPlaced(index, o, [&](const Placed &p) {
+    const Bounds3d b = p.bounds();
+    if (!b.empty()) {
+      all.add(b.min);
+      all.add(b.max);
+    }
+  });
+  return all;
+}
+
+bool hasCopies(const RenderWorld &world)
+{
+  for (const RenderObject &o : world.objects) {
+    if (o.visible && o.placements != 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 Bounds3d RenderWorld::sceneBounds() const

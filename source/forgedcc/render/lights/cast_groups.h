@@ -27,15 +27,16 @@ namespace forgedcc::render {
 /** The most casters a group holds. */
 constexpr int kCastGroupSize = 16;
 
-/** A caster: an object a shadow map draws, by its RenderObject::id, with its world bounds. */
+/** A caster: what a shadow map draws at once, with its world bounds: an object, by its RenderObject::id, or a clump of an
+ * object's copies, by a number of its own past 32 bits. */
 struct Caster {
-  uint32_t id = 0;
+  uint64_t id = 0;
   Bounds3d bounds;
 };
 
 /** A group's members by id, in the order they are drawn, and the union of their bounds. */
 struct CastMembers {
-  litestl::util::Vector<uint32_t> ids;
+  litestl::util::Vector<uint64_t> ids;
   /** Each member's index in the casters of the last call that made or updated the groups. */
   litestl::util::Vector<uint32_t> at;
   Bounds3d bounds;
@@ -45,6 +46,8 @@ struct CastMembers {
 double boundsSurface(const Bounds3d &b);
 /** The longest side of @p b, 0 for an empty box. */
 double longestSide(const Bounds3d &b);
+/** The place of @p b's centre in @p all on Morton's space-filling curve, 10 bits an axis. */
+uint32_t mortonCode(const Bounds3d &b, const Bounds3d &all);
 
 /** @p casters grouped afresh. The groups don't depend on the casters' order. */
 litestl::util::Vector<CastMembers> groupCasters(std::span<const Caster> casters);

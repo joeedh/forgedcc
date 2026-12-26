@@ -38,7 +38,7 @@ Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &t
   double power = 0.0;
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
-    if (!o.visible) {
+    if (!gathered(o)) {
       continue;
     }
     const RenderMesh &mesh = *meshes.find(o.mesh);
