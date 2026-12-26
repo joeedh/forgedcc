@@ -34,23 +34,6 @@ template <typename Inside> void clipBy(Polygon *a, Inside &&inside)
 
 constexpr int kSides[6][4] = {{0, 2, 6, 4}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}};
 
-/* -1 outside, 1 inside, 0 across a plane; the corners of the box in @p c. */
-int place(const ViewSlice &s, const double3 c[8])
-{
-  bool whole = true;
-  for (int k = 0; k < 6; k++) {
-    int in = 0;
-    for (int i = 0; i < 8; i++) {
-      in += s.inside(k, c[i]) >= 0.0 ? 1 : 0;
-    }
-    if (in == 0) {
-      return -1;
-    }
-    whole = whole && in == 8;
-  }
-  return whole ? 1 : 0;
-}
-
 void clipPolygon(const ViewSlice &s, Polygon *q, Vector<double3> *out)
 {
   for (int k = 0; k < 6 && q->n > 0; k++) {
@@ -126,6 +109,22 @@ const Clusters &clustersOf(const RenderMesh &m)
 
 } // namespace
 
+int place(const ViewSlice &s, const double3 c[8])
+{
+  bool whole = true;
+  for (int k = 0; k < 6; k++) {
+    int in = 0;
+    for (int i = 0; i < 8; i++) {
+      in += s.inside(k, c[i]) >= 0.0 ? 1 : 0;
+    }
+    if (in == 0) {
+      return -1;
+    }
+    whole = whole && in == 8;
+  }
+  return whole ? 1 : 0;
+}
+
 ViewSlice::ViewSlice(const ViewMatrices &v, double from, double to)
 {
   const Mat4d &m = v.viewProjection;
@@ -164,7 +163,88 @@ double ViewSlice::pixelAt(double depth) const
   return pixelSlope_ * depth + pixelConstant_;
 }
 
-void regionSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &world, const double3 &origin, bool triangles,
+namespace {
+
+/* The corners of a box cut by the view are the corners of its sides cut by the view and of the view's sides cut by the box. */
+void clipBox(const ViewSlice &slice, const double3 c[8], Vector<double3> *out)
+{
+  double3 normals[3];
+  double lows[3], highs[3];
+  for (int k = 0; k < 3; k++) {
+    normals[k] = c[1 << k] - c[0];
+    lows[k] = normals[k].dot(c[0]);
+    highs[k] = normals[k].dot(c[1 << k]);
+  }
+  for (const auto &side : kSides) {
+    Polygon q, r;
+    for (int i = 0; i < 4; i++) {
+      q.p[q.n++] = c[side[i]];
+      r.p[r.n++] = slice.corner(side[i]);
+    }
+    clipPolygon(slice, &q, out);
+    for (int k = 0; k < 6 && r.n > 0; k++) {
+      const int axis = k >> 1;
+      clipBy(&r, [&](const double3 &a) {
+        const double at = normals[axis].dot(a);
+        return k & 1 ? highs[axis] - at : at - lows[axis];
+      });
+    }
+    for (int i = 0; i < r.n; i++) {
+      out->append(r.p[i]);
+    }
+  }
+}
+
+/* The triangles of group @p g, clipped. */
+void clipTriangles(const ViewSlice &slice, const Placed &p, const double3 &origin, const Clusters &groups, size_t g,
+                   Vector<double3> *out)
+{
+  const size_t last = std::min(groups.triangles.size(), (g + 1) * kCluster);
+  for (size_t t = g * kCluster; t < last; t++) {
+    Polygon q;
+    for (uint32_t k = 0; k < 3; k++) {
+      const float3 a = p.mesh->position(p.mesh->indices[int(groups.triangles[t] * 3 + k)]);
+      q.p[q.n++] = p.world.point(double3(a[0], a[1], a[2])) - origin;
+    }
+    clipPolygon(slice, &q, out);
+  }
+}
+
+} // namespace
+
+double nearestSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &world, const double3 &origin, double best)
+{
+  Vector<double3> region;
+  if (p.clump != nullptr) {
+    regionSeen(slice, p, world, origin, ClipTo::Boxes, &region);
+    for (const double3 &q : region) {
+      best = std::min(best, slice.depth(q));
+    }
+    return best;
+  }
+  const Clusters &groups = clustersOf(*p.mesh);
+  for (size_t g = 0; g < groups.boxes.size(); g++) {
+    const Bounds3f &b = groups.boxes[g];
+    double3 c[8];
+    double from = INFINITY;
+    for (int i = 0; i < 8; i++) {
+      c[i] = p.world.point(double3(i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2])) -
+             origin;
+      from = std::min(from, slice.depth(c[i]));
+    }
+    if (from >= best || place(slice, c) < 0) {
+      continue;
+    }
+    region.clear();
+    clipTriangles(slice, p, origin, groups, g, &region);
+    for (const double3 &q : region) {
+      best = std::min(best, slice.depth(q));
+    }
+  }
+  return best;
+}
+
+void regionSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &world, const double3 &origin, ClipTo clipTo,
                 Vector<double3> *out)
 {
   double3 c[8];
@@ -180,23 +260,9 @@ void regionSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &world, 
     }
     return;
   }
-  if (!triangles || p.clump != nullptr) {
-    /* The corners of a box cut by the view are the corners of its sides cut by the view and of the view's by the box. */
-    for (const auto &side : kSides) {
-      Polygon q, r;
-      for (int i = 0; i < 4; i++) {
-        q.p[q.n++] = c[side[i]];
-        r.p[r.n++] = slice.corner(side[i]);
-      }
-      clipPolygon(slice, &q, out);
-      for (int k = 0; k < 6 && r.n > 0; k++) {
-        const int axis = k >> 1;
-        clipBy(&r, [&](const double3 &a) { return k & 1 ? bounds.max[axis] - a[axis] : a[axis] - bounds.min[axis]; });
-      }
-      for (int i = 0; i < r.n; i++) {
-        out->append(r.p[i]);
-      }
-    }
+  /* A small mesh's one group is its whole box, which may be turned: then its own box fits closer than the world's. */
+  if (clipTo == ClipTo::Boxes || p.clump != nullptr) {
+    clipBox(slice, c, out);
     return;
   }
   const Clusters &groups = clustersOf(*p.mesh);
@@ -216,15 +282,11 @@ void regionSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &world, 
       }
       continue;
     }
-    const size_t last = std::min(groups.triangles.size(), (g + 1) * kCluster);
-    for (size_t t = g * kCluster; t < last; t++) {
-      Polygon q;
-      for (uint32_t k = 0; k < 3; k++) {
-        const float3 a = p.mesh->position(p.mesh->indices[int(groups.triangles[t] * 3 + k)]);
-        q.p[q.n++] = p.world.point(double3(a[0], a[1], a[2])) - origin;
-      }
-      clipPolygon(slice, &q, out);
+    if (clipTo == ClipTo::Groups) {
+      clipBox(slice, c, out);
+      continue;
     }
+    clipTriangles(slice, p, origin, groups, g, out);
   }
 }
 

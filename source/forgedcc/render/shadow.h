@@ -17,6 +17,10 @@
 
 namespace forgedcc::render {
 
+/** What is clipped to the view: the box around each object, the boxes of its triangles in groups of 64 neighbours, or its
+ * triangles. */
+enum class ClipTo { Boxes, Groups, Triangles };
+
 /** The most maps the sun has in one frame (the prototype of docs/plans/2026-12-26-sun-shadows-on-large-objects.md). */
 constexpr uint32_t kMaxSunMaps = 4;
 
@@ -27,8 +31,8 @@ constexpr uint32_t kMaxSunMaps = 4;
 struct SunFit {
   /** Fit to the part of the receivers that the camera sees, instead of to their whole bounds. */
   bool clip = false;
-  /** With clip: clip the meshes' triangles rather than the box around each object. */
-  bool triangles = false;
+  /** With clip. Finer is tighter and takes longer. */
+  ClipTo clipTo = ClipTo::Boxes;
   /** The map's two sides are fitted apart, so a texel may be longer one way. */
   bool rect = false;
   /** Maps by distance from the camera, 1 to kMaxSunMaps, side by side in one texture. */

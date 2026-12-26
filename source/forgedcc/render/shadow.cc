@@ -106,8 +106,8 @@ ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t m
 namespace {
 
 /* One map over @p seen, what it has to cover in the sun's frame: the prototype's. */
-void fitMap(ShadowView *s, uint32_t i, const Bounds3d &seen, const LightFrame &frame, const RenderWorld &world,
-            const MeshIndex &index, const ViewMatrices &v, uint32_t mapSize, const SunFit &fit)
+void fitMap(ShadowView *s, uint32_t i, const Bounds3d &seen, const LightFrame &frame,
+            const litestl::util::Vector<Bounds3d> &casters, const ViewMatrices &v, uint32_t mapSize, const SunFit &fit)
 {
   const double n = double(mapSize);
   double sides[2], low[2];
@@ -132,19 +132,10 @@ void fitMap(ShadowView *s, uint32_t i, const Bounds3d &seen, const LightFrame &f
     s->texels[i][k] = texel;
   }
   double nearest = seen.max[2], farthest = seen.min[2];
-  for (const RenderObject &o : world.objects) {
-    if (!o.visible || !o.castsShadows) {
-      continue;
+  for (const Bounds3d &l : casters) {
+    if (l.max[0] >= low[0] && l.min[0] <= low[0] + sides[0] && l.max[1] >= low[1] && l.min[1] <= low[1] + sides[1]) {
+      nearest = std::fmax(nearest, l.max[2]);
     }
-    forEachPlaced(index, o, [&](const Placed &p) {
-      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
-        return;
-      }
-      const Bounds3d l = frame.of(p.bounds(), v.origin);
-      if (l.max[0] >= low[0] && l.min[0] <= low[0] + sides[0] && l.max[1] >= low[1] && l.min[1] <= low[1] + sides[1]) {
-        nearest = std::fmax(nearest, l.max[2]);
-      }
-    });
   }
   const double pad = 0.01 * (nearest - farthest) + 1e-4 * (1.0 + std::fabs(nearest) + std::fabs(farthest));
   nearest += pad;
@@ -173,53 +164,88 @@ bool fitToView(ShadowView *s, const RenderWorld &world, const ViewMatrices &v, u
                const SunFit &fit)
 {
   const MeshIndex index(world);
+  struct Receiver {
+    Placed placed;
+    Bounds3d bounds;
+    /** In the sun's frame, and along the view. */
+    Bounds3d light;
+    double from = 0.0, to = 0.0;
+  };
   ViewSlice whole(v, world.camera.nearClip, world.camera.farClip);
+  litestl::util::Vector<Receiver> receivers;
+  litestl::util::Vector<Bounds3d> casters;
+  for (const RenderObject &o : world.objects) {
+    if (!o.visible) {
+      continue;
+    }
+    forEachPlaced(index, o, [&](const Placed &p) {
+      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
+        return;
+      }
+      const Bounds3d b = p.bounds();
+      const Bounds3d l = frame.of(b, v.origin);
+      if (o.castsShadows) {
+        casters.append(l);
+      }
+      if (boundsInView(v, b)) {
+        Receiver r{p, b, l, INFINITY, -INFINITY};
+        double3 c[8];
+        corners(b, v.origin, c);
+        for (const double3 &q : c) {
+          r.from = std::fmin(r.from, whole.depth(q));
+          r.to = std::fmax(r.to, whole.depth(q));
+        }
+        receivers.append(r);
+        s->receivers.add(b.min);
+        s->receivers.add(b.max);
+      }
+    });
+  }
   litestl::util::Vector<double3> region;
   Bounds3d all;
   double nearest = world.camera.farClip, farthest = world.camera.nearClip;
-  const auto collect = [&](const ViewSlice &slice, Bounds3d *seen, bool depths) {
-    for (const RenderObject &o : world.objects) {
-      if (!o.visible) {
+  const auto collect = [&](const ViewSlice &slice, double from, double to, Bounds3d *seen, bool depths) {
+    for (const Receiver &r : receivers) {
+      if (r.from > to || r.to < from) {
         continue;
       }
-      forEachPlaced(index, o, [&](const Placed &p) {
-        if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
-          return;
-        }
-        const Bounds3d b = p.bounds();
-        if (!boundsInView(v, b)) {
-          return;
+      double3 c[8];
+      corners(r.bounds, v.origin, c);
+      const int where = place(slice, c);
+      if (!fit.clip || where > 0) {
+        seen->add(r.light.min);
+        seen->add(r.light.max);
+      }
+      if (where != 0) {
+        nearest = where > 0 && depths ? std::fmin(nearest, r.from) : nearest;
+        farthest = where > 0 && depths ? std::fmax(farthest, r.to) : farthest;
+        continue;
+      }
+      region.clear();
+      regionSeen(slice, r.placed, r.bounds, v.origin, fit.clipTo, &region);
+      for (const double3 &q : region) {
+        if (fit.clip) {
+          seen->add(frame.of(q));
         }
         if (depths) {
-          s->receivers.add(b.min);
-          s->receivers.add(b.max);
+          const double d = slice.depth(q);
+          nearest = std::fmin(nearest, d);
+          farthest = std::fmax(farthest, d);
         }
-        if (!fit.clip) {
-          double3 c[8];
-          corners(b, v.origin, c);
-          for (const double3 &q : c) {
-            seen->add(frame.of(q));
-          }
-        }
-        region.clear();
-        regionSeen(slice, p, b, v.origin, fit.triangles, &region);
-        for (const double3 &q : region) {
-          if (fit.clip) {
-            seen->add(frame.of(q));
-          }
-          if (depths) {
-            const double d = slice.depth(q);
-            nearest = std::fmin(nearest, d);
-            farthest = std::fmax(farthest, d);
-          }
-        }
-      });
+      }
     }
   };
-  collect(whole, &all, true);
+  collect(whole, world.camera.nearClip, world.camera.farClip, &all, true);
   if (all.empty() || farthest <= nearest) {
     return false;
   }
+  double seenFrom = farthest;
+  for (const Receiver &r : receivers) {
+    if (r.from < seenFrom) {
+      seenFrom = nearestSeen(whole, r.placed, r.bounds, v.origin, seenFrom);
+    }
+  }
+  nearest = seenFrom;
   if (fit.coarse > 0.0) {
     const double pixel = whole.pixelAt(nearest);
     if (s->texelWorld <= fit.coarse * pixel) {
@@ -230,6 +256,11 @@ bool fitToView(ShadowView *s, const RenderWorld &world, const ViewMatrices &v, u
   s->across = frame.x;
   s->up = frame.y;
   s->normalOffset = fit.normalOffset;
+  if (fit.steady) {
+    /* Rounded, so that the maps' ends move seldom. */
+    nearest = std::fmax(world.camera.nearClip, std::exp2(std::floor(2.0 * std::log2(nearest)) / 2.0));
+    farthest = std::fmin(world.camera.farClip, std::exp2(std::ceil(2.0 * std::log2(farthest)) / 2.0));
+  }
   double from = nearest;
   for (uint32_t i = 0; i < s->maps; i++) {
     const double t = double(i + 1) / double(s->maps);
@@ -239,11 +270,11 @@ bool fitToView(ShadowView *s, const RenderWorld &world, const ViewMatrices &v, u
     Bounds3d seen = all;
     if (s->maps > 1) {
       seen = Bounds3d();
-      collect(ViewSlice(v, from, to), &seen, false);
+      collect(ViewSlice(v, from, to), from, to, &seen, false);
       seen = seen.empty() ? all : seen;
     }
     s->ends[i] = to;
-    fitMap(s, i, seen, frame, world, index, v, mapSize, fit);
+    fitMap(s, i, seen, frame, casters, v, mapSize, fit);
     from = to;
   }
   return true;

@@ -6,6 +6,7 @@
  * isn't asked.
  */
 
+#include "forgedcc/render/shadow.h"
 #include "forgedcc/render/view.h"
 
 #include "litestl/util/vector.h"
@@ -42,11 +43,20 @@ private:
   double pixelSlope_ = 0.0, pixelConstant_ = 0.0;
 };
 
+/** Whether the box of the corners @p c is outside the slice (-1), inside it (1) or neither for certain (0). */
+int place(const ViewSlice &slice, const double3 c[8]);
+
 /**
  * Appends points, relative to the camera's origin @p origin, whose hull holds the part of @p p inside @p slice: nothing when none of
- * it is. With @p triangles its triangles are clipped, else the box @p bounds around it, in the world (always for copies).
+ * it is. @p bounds is the box around it in the world; of copies, always that is clipped.
  */
-void regionSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &bounds, const double3 &origin, bool triangles,
+void regionSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &bounds, const double3 &origin, ClipTo clipTo,
                 litestl::util::Vector<double3> *out);
+
+/**
+ * The distance to the nearest triangle of @p p inside @p slice, or @p best when nothing nearer than that is there. Exact, because a
+ * box around the camera says nothing; of copies in clumps, the nearest corner of their box.
+ */
+double nearestSeen(const ViewSlice &slice, const Placed &p, const Bounds3d &bounds, const double3 &origin, double best);
 
 } // namespace forgedcc::render
