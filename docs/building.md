@@ -109,6 +109,9 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   `tests/render/placements`) times the cut view with copies against an object for each: a forest cut through its middle, boxes that the plane cuts all of,
   or a power line cut along a row of poles. It draws the scene uncut, cut, with the plane moved, and cut and uncut in turn.
   `--picture` writes the cut one.
+- **`forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware]`** (in `tests/render/relief`) draws
+  brick, bark and pebbles with and without their normal maps, and a coarse cylinder with UVs. The sets are in the main checkout, in
+  `extern/pbr-materials/out`.
 - **`forgedcc_cut_copies_pictures <folder> [warp|hardware]`** (in `tests/render/instances`) draws two pictures for people: shelves of
   hollow barrels and crates, and a forest, both cut through many copies.
 
