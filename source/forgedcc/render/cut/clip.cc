@@ -116,12 +116,17 @@ float3 edgePoint(const CutEnd &kept, const CutEnd &left, double tolerance, doubl
 
 PlaneSide sideOf(const RenderMesh &mesh, const CutPlane &plane, double tolerance)
 {
-  if (mesh.bounds.empty()) {
+  return sideOf(mesh.bounds, plane, tolerance);
+}
+
+PlaneSide sideOf(const Bounds3f &box, const CutPlane &plane, double tolerance)
+{
+  if (box.empty()) {
     return PlaneSide::Kept;
   }
   double low = plane.distance, high = plane.distance;
   for (int i = 0; i < 3; i++) {
-    const double a = plane.normal[i] * mesh.bounds.min[i], b = plane.normal[i] * mesh.bounds.max[i];
+    const double a = plane.normal[i] * box.min[i], b = plane.normal[i] * box.max[i];
     low -= std::fmax(a, b);
     high -= std::fmin(a, b);
   }

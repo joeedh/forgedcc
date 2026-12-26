@@ -118,16 +118,6 @@ bool overlap(const FlatFace &a, const FlatFace &b)
   return false;
 }
 
-double largestColumn(const Mat4d &m)
-{
-  double s = 0.0;
-  for (int c = 0; c < 3; c++) {
-    const double3 column(m.at(0, c), m.at(1, c), m.at(2, c));
-    s = std::fmax(s, std::sqrt(column.dot(column)));
-  }
-  return s;
-}
-
 /* The plane's coordinates, from a point of it near the faces. */
 struct Frame {
   double3 origin, u, v;
@@ -209,7 +199,7 @@ bool GroupSplitter::arrangeAll()
     inverse_.append(inverse);
     const bool mirrored = mirrors(f.world);
     mirrored_.append(mirrored);
-    const double error = f.error * largestColumn(f.world);
+    const double error = f.error * largestColumn(f.world) + f.placeError;
     for (const Segment &s : f.section->segments) {
       double3 facing; /* the triangle's normal in the world */
       for (int i = 0; i < 3; i++) {
@@ -341,6 +331,16 @@ void GroupSplitter::buildFace(int member, std::span<const int> triangles, Render
 }
 
 } // namespace
+
+double largestColumn(const Mat4d &m)
+{
+  double s = 0.0;
+  for (int c = 0; c < 3; c++) {
+    const double3 column(m.at(0, c), m.at(1, c), m.at(2, c));
+    s = std::fmax(s, std::sqrt(column.dot(column)));
+  }
+  return s;
+}
 
 Vector<Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPlane &plane)
 {

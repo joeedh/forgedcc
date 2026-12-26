@@ -54,6 +54,8 @@ enum class PlaneSide : int32_t { Kept, LeftOut, Crossing };
 
 /** Where the mesh's bounds lie. Crossing can also mean that only the bounds cross the plane. */
 PlaneSide sideOf(const RenderMesh &mesh, const CutPlane &plane, double tolerance);
+/** The same for a box. An empty one is kept. */
+PlaneSide sideOf(const Bounds3f &box, const CutPlane &plane, double tolerance);
 
 /**
  * The part of @p mesh on the kept side, in @p out: positions, normals, faces, UV sets, indices, parts and bounds; its id

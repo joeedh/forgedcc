@@ -113,9 +113,11 @@ void RenderCache::syncTransforms(const MeshIndex &index, SyncCounts *counts)
   if (same) {
     return;
   }
+  const Vector<HeldList> had = heldLists_;
   heldLists_ = wantedLists_;
   const uint32_t copies = heldLists_.size() == 0 ? 0 : heldLists_.last().first + heldLists_.last().count;
-  if (transformCapacity_ < copies) {
+  const bool larger = transformCapacity_ < copies;
+  if (larger) {
     uint32_t capacity = transformCapacity_ < 64 ? 64 : transformCapacity_;
     while (capacity < copies) {
       capacity *= 2;
@@ -129,7 +131,11 @@ void RenderCache::syncTransforms(const MeshIndex &index, SyncCounts *counts)
     transformCapacity_ = capacity;
     transformGeneration_ = nextGeneration_++;
   }
-  for (const HeldList &l : heldLists_) {
+  for (int i = 0; i < int(heldLists_.size()); i++) {
+    const HeldList &l = heldLists_[i];
+    if (!larger && i < int(had.size()) && had[i] == l) {
+      continue; /* at the same place, where nothing else was written since */
+    }
     write(transforms_, l.first * kCopyBytes, index.placements(l.id)->rows.data(), l.count * kCopyBytes, counts);
     counts->copiesWritten += l.count;
   }

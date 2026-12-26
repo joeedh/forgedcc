@@ -361,9 +361,11 @@ Status RenderPlacements::validate() const
       return invalid("placements %llu: clump %d has %u copies from %u, in group %u of %zu", pid, i, c.count, c.first,
                      c.group, groups.size());
     }
-    if (c.number != (*keys.lookup_ptr(groups[int(c.group)].key))++) {
-      return invalid("placements %llu: clump %d has the number %u in its group", pid, i, c.number);
+    uint32_t &least = *keys.lookup_ptr(groups[int(c.group)].key);
+    if (c.number < least) {
+      return invalid("placements %llu: clump %d has the number %u in its group, after %u", pid, i, c.number, least - 1);
     }
+    least = c.number + 1;
     const bool finite = std::isfinite(c.centre[0]) && std::isfinite(c.centre[1]) && std::isfinite(c.centre[2]);
     if (!finite || c.box.empty() || c.smallest.empty() || !finite3(c.box.min) || !finite3(c.box.max)) {
       return invalid("placements %llu: clump %d has no box, or one that isn't finite", pid, i);

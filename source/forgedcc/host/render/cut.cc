@@ -3,6 +3,7 @@
 
 #include "litestl/util/map.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -58,6 +59,69 @@ render::RenderMaterial matte(const render::float3 &color)
 render::float3 toFloat3(const double3 &v)
 {
   return render::float3(float(v[0]), float(v[1]), float(v[2]));
+}
+
+/* The base color that covers the largest area of @p mesh, whose parts are drawn with the materials from @p own on, or which
+ * is drawn with @p own alone. The extractor chooses an object's `material` so. */
+render::float3 mainColor(const render::RenderMesh &mesh, const render::RenderMaterial *own)
+{
+  render::float3 most = own[0].baseColor;
+  double mostArea = -1.0;
+  Vector<double> area; /* of each part's color, at the first part that has it */
+  for (int p = 0; p < int(mesh.parts.size()); p++) {
+    int first = 0;
+    while (first < p && !(own[first].baseColor == own[p].baseColor)) {
+      first++;
+    }
+    area.append(0.0);
+    const render::MeshPart &part = mesh.parts[p];
+    for (uint32_t i = part.firstIndex; i < part.firstIndex + part.indexCount; i += 3) {
+      const render::float3 a = mesh.position(mesh.indices[int(i)]);
+      const render::float3 b = mesh.position(mesh.indices[int(i + 1)]) - a, c = mesh.position(mesh.indices[int(i + 2)]) - a;
+      const render::float3 n = b.cross(c);
+      area[first] += std::sqrt(double(n.dot(n)));
+    }
+    if (area[first] > mostArea) {
+      most = own[first].baseColor;
+      mostArea = area[first];
+    }
+  }
+  return most;
+}
+
+/* Adds to @p w's materials one for each group of @p o's placements, for the cut faces of its copies (CutObject::faces), and
+ * returns where they start. @p meshAt: the places of the world's own meshes by id, filled when it is empty. */
+int32_t addFaceColors(const render::RenderObject &o, uint64_t faces, int meshes, litestl::util::Map<uint64_t, int> *meshAt,
+                      render::RenderWorld *w)
+{
+  const auto placements = [&](uint64_t id) {
+    int i = 0;
+    while (w->placements[i].id != id) {
+      i++;
+    }
+    return &w->placements[i];
+  };
+  if (meshAt->size() == 0) {
+    for (int i = 0; i < meshes; i++) {
+      meshAt->insert(w->meshes[i].id, i);
+    }
+  }
+  const render::RenderPlacements &list = *placements(o.placements);
+  const int32_t start = int32_t(w->partMaterials.size());
+  w->partMaterials.resize(size_t(start) + list.groups.size());
+  Vector<uint8_t> done;
+  done.resize(list.groups.size());
+  std::fill(done.begin(), done.end(), uint8_t(0));
+  for (const render::RenderPlacements::Group &face : placements(faces)->groups) {
+    const int g = int(face.firstMaterial);
+    if (done[g] == 0) {
+      const render::RenderPlacements::Group &group = list.groups[g];
+      const render::RenderMesh &mesh = w->meshes[*meshAt->lookup_ptr(group.mesh)];
+      w->partMaterials[start + g] = matte(mainColor(mesh, &w->partMaterials[o.placementMaterials + int(group.firstMaterial)]));
+      done[g] = 1;
+    }
+  }
+  return start;
 }
 
 /* The objects at these places for a sentence: "'A'", "'A' and 'B'", "'A', 'B', 'C' and 4 more objects". */
@@ -123,13 +187,14 @@ Status checkCut(const RenderCutSettings &s)
 Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const render::Bounds3d &bounds, bool marked,
                            const CutNames &name)
 {
-  Vector<int> open, wallLost, spacesLost, crossing, unknown, copies;
-  int seen = 0, left = 0, crossed = 0;
+  Vector<int> open, wallLost, spacesLost, crossing, unknown, tooMany;
+  int seen = 0, left = 0, parted = 0;
+  uint32_t copiesLeft = 0;
   for (int i = 0; i < int(cut.objects.size()); i++) {
     const CutObject &o = cut.objects[i];
     seen += o.state != CutState::Hidden;
     left += o.state == CutState::LeftOut;
-    crossed += o.state == CutState::Cut;
+    parted += o.state == CutState::Cut || o.state == CutState::Parted;
     if (o.open) {
       open.append(i);
     }
@@ -145,12 +210,13 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
     if (o.overlapsUnknown) {
       unknown.append(i);
     }
-    if (o.copies) {
-      copies.append(i);
+    if (o.tooMany > 0) {
+      tooMany.append(i);
+      copiesLeft += o.tooMany;
     }
   }
   Vector<string> out;
-  if (seen > 0 && crossed == 0 && (left == 0 || left == seen) && !bounds.empty()) {
+  if (seen > 0 && parted == 0 && (left == 0 || left == seen) && !bounds.empty()) {
     /* How far the scene reaches from the plane, along the normal. */
     double lo = INFINITY, hi = -INFINITY;
     for (int i = 0; i < 8; i++) {
@@ -193,8 +259,11 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
                " couldn't be compared with those they meet, so overlaps may be missing and their colors mixed. Move the "
                "cut a little.");
   }
-  if (copies.size() > 0) {
-    out.append(string("The copies of ") + namesListed(copies, name) + " are left out: the cut view can't cut copies yet.");
+  if (tooMany.size() > 0) {
+    char start[200];
+    snprintf(start, sizeof(start), "The cut goes through %u copies, and at most %u can be cut. So the %u in its plane of ",
+             cut.copiesInPlane, render::cut::kMaxCutCopies, copiesLeft);
+    out.append(string(start) + namesListed(tooMany, name) + " are left out. Move the cut, or hide some objects.");
   }
   return out;
 }
@@ -212,6 +281,8 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
   applied_ = true;
   objects_ = int(w->objects.size());
   meshes_ = int(w->meshes.size());
+  placements_ = int(w->placements.size());
+  partMaterials_ = int(w->partMaterials.size());
   litestl::util::Map<uint64_t, int> places;
   for (int i = 0; i < int(kept_.meshes.size()); i++) {
     places.insert(kept_.meshes[i].id, i);
@@ -227,48 +298,64 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
     lent_.append({at, int(w->meshes.size())});
     w->meshes.append(static_cast<render::RenderMesh &&>(kept_.meshes[at]));
   };
+  /* Every list is of an object that is drawn. */
+  for (render::RenderPlacements &p : kept_.copies.lists) {
+    for (const render::RenderPlacements::Group &g : p.groups) {
+      if (places.contains(g.mesh)) {
+        lend(g.mesh);
+      }
+    }
+    w->placements.append(static_cast<render::RenderPlacements &&>(p));
+  }
   /* A face is drawn with its object's matrix. Appending moves the objects, so @p of is copied first. */
-  auto addFace = [&](int of, uint64_t mesh, uint32_t bits, const render::float3 &color, bool casts) {
-    lend(mesh);
+  auto addFaces = [&](int of, uint64_t mesh, uint64_t placements, uint32_t bits, const render::float3 &color,
+                      int32_t placementMaterials, bool casts) {
+    if (mesh != 0) {
+      lend(mesh);
+    }
     render::RenderObject o = w->objects[of];
     o.id |= bits;
     o.mesh = mesh;
     o.material = matte(color);
     o.partMaterials = -1; /* a cut face has no parts */
-    o.placements = 0;
+    o.placements = placements;
+    o.placementMaterials = placementMaterials;
     o.visible = true;
     o.castsShadows = casts;
     w->objects.append(o);
   };
   const bool own = s.colorFrom == string("object");
+  litestl::util::Map<uint64_t, int> meshAt;
   for (int i = 0; i < objects_; i++) {
     const CutObject &c = result.objects[i];
-    if (c.state != CutState::LeftOut && c.state != CutState::Cut && !c.copies) {
-      continue;
-    }
     render::RenderObject &o = w->objects[i];
-    changed_.append({i, o.mesh, o.placements, o.visible});
-    if (o.mesh != 0) {
-      o.placements = 0; /* the cut can't cut copies, so it draws none */
-    }
-    else {
-      o.visible = false;
-    }
-    if (c.state == CutState::Whole || c.state == CutState::Hidden) {
+    if (c.state == CutState::Hidden || c.state == CutState::Whole) {
       continue;
     }
-    if (c.state == CutState::LeftOut) {
-      o.visible = false;
+    const render::RenderObject before = o;
+    changed_.append({i, before});
+    if (c.state == CutState::LeftOut || (c.placements == 0 && c.own != CutState::Whole && c.own != CutState::Cut)) {
+      o.visible = false; /* with what it draws, so that it keeps its place on the GPU */
       continue;
     }
-    o.visible = c.mesh != 0;
-    if (c.mesh != 0) {
+    if (c.own == CutState::LeftOut) {
+      o.mesh = 0;
+      o.partMaterials = -1;
+    }
+    else if (c.own == CutState::Cut) {
       lend(c.mesh);
       o.mesh = c.mesh;
     }
-    if (c.face != 0) {
-      addFace(i, c.face, kCutFaceBit, own ? o.material.baseColor : toFloat3(s.color), o.castsShadows);
+    o.placements = c.placements;
+    if (c.face == 0 && c.faces == 0) {
+      continue;
     }
+    int32_t colors = -1;
+    if (own && c.faces != 0 && o.placementMaterials >= 0) {
+      colors = addFaceColors(before, c.faces, meshes_, &meshAt, w);
+    }
+    addFaces(i, c.face, c.faces, kCutFaceBit, own ? before.material.baseColor : toFloat3(s.color), colors,
+             before.castsShadows);
   }
   for (const render::cut::CutShared &shared : result.shared) {
     /* It blocks light when any of the objects that share it does. */
@@ -276,7 +363,8 @@ Status SceneCut::apply(const RenderCutSettings &s, render::RenderWorld *w)
     for (const render::cut::Overlap &l : result.overlaps) {
       casts = casts || (l.first == shared.object && w->objects[l.second].castsShadows);
     }
-    addFace(shared.object, shared.mesh, kCutFaceBit | kCutOverlapBit, toFloat3(s.overlapColor), casts);
+    addFaces(shared.object, shared.mesh, shared.placements, kCutFaceBit | kCutOverlapBit, toFloat3(s.overlapColor), -1,
+             casts);
   }
   return Status();
 }
@@ -289,16 +377,20 @@ void SceneCut::restore(render::RenderWorld *w)
   for (const Lent &l : lent_) {
     kept_.meshes[l.kept] = static_cast<render::RenderMesh &&>(w->meshes[l.world]);
   }
-  while (int(w->meshes.size()) > meshes_) {
-    w->meshes.pop_back();
+  for (int i = 0; i < int(kept_.copies.lists.size()); i++) {
+    kept_.copies.lists[i] = static_cast<render::RenderPlacements &&>(w->placements[placements_ + i]);
   }
-  while (int(w->objects.size()) > objects_) {
-    w->objects.pop_back();
-  }
+  const auto shorten = [](auto &all, int count) {
+    while (int(all.size()) > count) {
+      all.pop_back();
+    }
+  };
+  shorten(w->meshes, meshes_);
+  shorten(w->objects, objects_);
+  shorten(w->placements, placements_);
+  shorten(w->partMaterials, partMaterials_);
   for (const Changed &c : changed_) {
-    w->objects[c.object].mesh = c.mesh;
-    w->objects[c.object].placements = c.placements;
-    w->objects[c.object].visible = c.visible;
+    w->objects[c.object] = c.before;
   }
   w->whole = render::Bounds3d();
   lent_.clear();

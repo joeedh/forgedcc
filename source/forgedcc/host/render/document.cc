@@ -225,14 +225,18 @@ void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string>
   warnings->append(string(text));
 }
 
-/* The keys of the copies in a frame's rows (FrameOutputs::copy) as text, high half first, as coredcc's pick writes them. */
+/* The keys of the copies in a frame's rows (FrameOutputs::copy) as text, high half first, as coredcc's pick writes them.
+ * @p cut: the lists that the cut view drew instead of some of the world's (SceneCut::lists). */
 class CopyKeys {
 public:
-  CopyKeys(const render::extract::Extractor &extractor, const render::RenderWorld &world, const render::FrameOutputs &out)
+  CopyKeys(const render::extract::Extractor &extractor, const render::RenderWorld &world,
+           const Vector<render::RenderPlacements> &cut, const render::FrameOutputs &out)
       : extractor_(extractor), rows_(out.copyRows)
   {
-    for (const render::RenderPlacements &p : world.placements) {
-      lists_.insert(p.id, &p);
+    for (const Vector<render::RenderPlacements> *lists : {&world.placements, &cut}) {
+      for (const render::RenderPlacements &p : *lists) {
+        lists_.insert(p.id, &p);
+      }
     }
   }
   size_t rowCount() const
@@ -250,12 +254,14 @@ public:
       return string();
     }
     --at;
-    const render::RenderPlacements *const *list = lists_.lookup_ptr(at->list);
+    const render::RenderPlacements *const *found = lists_.lookup_ptr(at->list);
     const uint32_t place = row - at->first;
-    if (list == nullptr || place >= at->count || place >= (*list)->copyCount()) {
+    if (found == nullptr || place >= at->count || place >= (*found)->copyCount()) {
       return string();
     }
-    const coredcc::Hash128 key = extractor_.copyKey(at->list, (*list)->places[int(place)]);
+    const render::RenderPlacements &list = **found;
+    const uint64_t block = list.source != 0 ? list.source : list.id;
+    const coredcc::Hash128 key = extractor_.copyKey(block, list.places[int(place)]);
     /* By hand, since a picture can show 100,000 copies and snprintf took half of their time. */
     char text[33] = {};
     for (int i = 0; i < 16; i++) {
@@ -319,13 +325,12 @@ void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extracto
 
 /* Turns the copies in @p out from rows (FrameOutputs::copy) into 1 + the place of their keys in @p r's table, which it makes.
  * Done when the result is made, as a row names a copy only in the version of the list it was drawn from. */
-void nameInstances(const render::extract::Extractor &extractor, const render::RenderWorld &world, render::FrameOutputs *out,
-                   RenderResult *r)
+void nameInstances(const RenderState &st, render::FrameOutputs *out, RenderResult *r)
 {
   if (out->copy.data.size() == 0) {
     return;
   }
-  const CopyKeys keys(extractor, world, *out);
+  const CopyKeys keys(st.extractor, st.world, st.cut.lists(), *out);
   /* For each row, 1 + the place of its key once it has one. */
   std::vector<uint32_t> known(keys.rowCount(), 0u);
   for (size_t at = 0; at < out->copy.data.size(); at += 4) {
@@ -694,7 +699,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     r.objectList.append(objectText(ctx, st->extractor.objectOf(e.id)));
   }
   nameFaces(ctx, st->extractor, out, &r);
-  nameInstances(st->extractor, st->world, &out, &r);
+  nameInstances(*st, &out, &r);
   r.totalMs = millisecondsSince(start);
   return true;
 }

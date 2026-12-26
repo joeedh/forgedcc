@@ -30,7 +30,7 @@ coredcc_target_flags(forgedcc_render)
 
 # The cut view's geometry (docs/plans/2026-12-19-cut-view.md, stage 1), on UberTopo's triangulator. No GPU.
 add_library(forgedcc_cut STATIC render/cut/clip.cc render/cut/closed.cc render/cut/arrange.cc render/cut/blocks.cc
-  render/cut/cells.cc render/cut/section.cc render/cut/overlap.cc render/cut/cut.cc)
+  render/cut/cells.cc render/cut/section.cc render/cut/overlap.cc render/cut/copies.cc render/cut/cut.cc)
 target_link_libraries(forgedcc_cut PUBLIC forgedcc_render ubertopo_geom)
 coredcc_target_flags(forgedcc_cut)
 

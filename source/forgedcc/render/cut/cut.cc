@@ -4,6 +4,7 @@
 
 #include "litestl/util/map.h"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -56,6 +57,20 @@ double worldArea(const RenderMesh &mesh, const Mat4d &world, const double3 &norm
   return mirrors(world) ? -0.5 * twice : 0.5 * twice;
 }
 
+/* Whether the world has every mesh that @p o draws. */
+bool hasMeshes(const MeshIndex &index, const RenderObject &o)
+{
+  if ((o.mesh != 0 || o.placements == 0) && index.find(o.mesh) == nullptr) {
+    return false;
+  }
+  const RenderPlacements *list = index.placements(o.placements);
+  bool all = o.placements == 0 || list != nullptr;
+  for (int g = 0; all && list != nullptr && g < int(list->groups.size()); g++) {
+    all = index.find(list->groups[g].mesh) != nullptr;
+  }
+  return all;
+}
+
 /* Keeps the entries that were used, in their order. */
 template <typename T> void dropUnusedOf(Vector<T> *v)
 {
@@ -94,6 +109,7 @@ void WorldCut::clear()
   clipped_.clear();
   groups_.clear();
   met_ = {};
+  copies.clear();
 }
 
 uint64_t WorldCut::keep(RenderMesh &&mesh, CutResult *out)
@@ -169,6 +185,21 @@ int WorldCut::clip(const RenderMesh &mesh, const CutPlane &local, bool flat, Cut
   return int(clipped_.size()) - 1;
 }
 
+CutPiece WorldCut::pieceOf(const Clipped &c, const RenderMesh &mesh, const Mat4d &world, const CutPlane &plane) const
+{
+  CutPiece p;
+  p.mesh = c.mesh;
+  p.face = c.face;
+  p.open = c.open;
+  p.wallLost = c.wallLost;
+  p.spacesLost = mesh.spacesLost;
+  p.crossing = c.crossing;
+  if (c.face != 0) {
+    p.area = worldArea(*kept(c.face), world, plane.normal);
+  }
+  return p;
+}
+
 Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult *out)
 {
   *out = CutResult();
@@ -177,8 +208,7 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
   }
   const MeshIndex index(world);
   for (const RenderObject &o : world.objects) {
-    const bool missing = index.find(o.mesh) == nullptr && (o.mesh != 0 || o.placements == 0);
-    if (o.visible && (missing || !o.world.finite())) {
+    if (o.visible && (!hasMeshes(index, o) || !o.world.finite())) {
       char text[96];
       snprintf(text, sizeof(text), "object %u can't be cut: its mesh is missing or its matrix isn't finite", o.id);
       return Status::error(StatusCode::InvalidArgument, text);
@@ -202,70 +232,111 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
   for (Group &g : groups_) {
     g.used = false;
   }
-  Vector<int> clippedOf; /* by object: its entry in clipped_ if it has a cut face, else -1 */
-  for (const RenderObject &o : world.objects) {
-    clippedOf.append(-1);
+  copies.begin(world);
+  Vector<Filled> filled;
+  Vector<Listed> listed;
+  uint32_t taken = 0; /* copies in the plane so far, without those that are too many */
+  for (int i = 0; i < int(world.objects.size()); i++) {
+    const RenderObject &o = world.objects[i];
     out->objects.append(CutObject());
     CutObject &r = out->objects.last();
-    r.copies = o.visible && o.placements != 0;
     if (!o.visible || o.mesh == 0) {
-      r.state = CutState::Hidden;
-      continue;
-    }
-    const RenderMesh &mesh = *index.find(o.mesh);
-    CutPlane local;
-    PlaneSide side;
-    int at = -1;
-    if (!planeInFrame(plane, o.world, &local)) {
-      /* Flattened onto a plane parallel to the cut: all of it is on one side. */
-      side = plane.depth(o.world.point({0, 0, 0})) > 0.0 ? PlaneSide::Kept : PlaneSide::LeftOut;
+      r.state = r.own = CutState::Hidden;
     }
     else {
-      side = sideOf(mesh, local, snapTolerance(mesh));
-      if (side == PlaneSide::Crossing) {
-        at = clip(mesh, local, determinantOf(o.world) == 0.0, out);
-        side = clipped_[at].side;
+      const RenderMesh &mesh = *index.find(o.mesh);
+      CutPlane local;
+      PlaneSide side;
+      int at = -1;
+      if (!planeInFrame(plane, o.world, &local)) {
+        /* Flattened onto a plane parallel to the cut: all of it is on one side. */
+        side = plane.depth(o.world.point({0, 0, 0})) > 0.0 ? PlaneSide::Kept : PlaneSide::LeftOut;
+      }
+      else {
+        side = sideOf(mesh, local, snapTolerance(mesh));
+        if (side == PlaneSide::Crossing) {
+          at = clip(mesh, local, determinantOf(o.world) == 0.0, out);
+          side = clipped_[at].side;
+        }
+      }
+      r.own = side == PlaneSide::Kept ? CutState::Whole : side == PlaneSide::LeftOut ? CutState::LeftOut : CutState::Cut;
+      r.state = r.own;
+      if (r.own == CutState::Cut) {
+        static_cast<CutPiece &>(r) = pieceOf(clipped_[at], mesh, o.world, plane);
+        if (r.face != 0) {
+          filled.append({{i, -1}, at, o.world, 0.0});
+        }
       }
     }
-    if (side != PlaneSide::Crossing) {
-      r.state = side == PlaneSide::Kept ? CutState::Whole : CutState::LeftOut;
-      continue;
-    }
-    const Clipped &c = clipped_[at];
-    r.state = CutState::Cut;
-    r.mesh = c.mesh;
-    r.face = c.face;
-    r.open = c.open;
-    r.wallLost = c.wallLost;
-    r.spacesLost = mesh.spacesLost;
-    r.crossing = c.crossing;
-    if (c.face != 0) {
-      r.area = worldArea(*kept(c.face), o.world, plane.normal);
-      clippedOf.last() = at;
+    if (o.visible && o.placements != 0) {
+      /* After its own mesh: a piece's place among the filled ones says which is the first of an overlap. */
+      listed.append({i, index.placements(o.placements), CopySides()});
+      cutCopies(o, index, plane, &listed.last(), &taken, &filled, out);
     }
   }
-  shareFaces(world, plane, clippedOf, out);
+  Vector<SharedFace> shared;
+  shareFaces(plane, filled, &shared, out);
+  listCopies(world, index, listed, shared, out);
   dropUnused();
+  copies.end();
   return Status();
 }
 
-void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const Vector<int> &clippedOf, CutResult *out)
+/* Which of an object's copies are kept, and the cut ones into @p out and @p filled. */
+void WorldCut::cutCopies(const RenderObject &o, const MeshIndex &index, const CutPlane &plane, Listed *listed,
+                         uint32_t *taken, Vector<Filled> *filled, CutResult *out)
+{
+  const RenderPlacements &list = *listed->list;
+  listed->sides = sidesOf(list, o.world, plane, index);
+  Vector<CrossedCopy> &crossing = listed->sides.crossing;
+  out->copiesInPlane += uint32_t(crossing.size());
+  if (uint64_t(*taken) + crossing.size() > kMaxCutCopies) {
+    out->objects[listed->object].tooMany = uint32_t(crossing.size());
+    for (const CrossedCopy &c : crossing) {
+      listed->sides.rows[int(c.row)] = uint8_t(PlaneSide::LeftOut);
+    }
+    return;
+  }
+  *taken += uint32_t(crossing.size());
+  for (const CrossedCopy &c : crossing) {
+    const int at = clip(*c.mesh, c.plane, flattens(c.world), out);
+    listed->sides.rows[int(c.row)] = uint8_t(clipped_[at].side);
+    if (clipped_[at].side != PlaneSide::Crossing) {
+      continue;
+    }
+    CutCopy copy;
+    static_cast<CutPiece &>(copy) = pieceOf(clipped_[at], *c.mesh, c.world, plane);
+    copy.object = listed->object;
+    copy.row = c.row;
+    copy.clump = c.clump;
+    copy.place = list.places[int(c.row)];
+    out->copies.append(copy);
+    if (copy.face != 0) {
+      const double off = placeError(list, list.clumps[int(c.clump)], c.row) * largestColumn(o.world);
+      filled->append({{listed->object, int(out->copies.size()) - 1}, at, c.world, off});
+    }
+  }
+}
+
+void WorldCut::shareFaces(const CutPlane &plane, const Vector<Filled> &filled, Vector<SharedFace> *shared, CutResult *out)
 {
   Vector<FaceInput> inputs;
   Vector<Member> members;
-  for (int i = 0; i < int(clippedOf.size()); i++) {
-    if (clippedOf[i] >= 0) {
-      const Clipped &c = clipped_[clippedOf[i]];
-      const Source &s = sources_[c.source];
-      inputs.append({i, world.objects[i].world, c.plane, &c.section, &s.closed, kept(c.face), s.error});
-      members.append({i, c.face, world.objects[i].world});
-    }
+  for (int i = 0; i < int(filled.size()); i++) {
+    const Filled &f = filled[i];
+    const Clipped &c = clipped_[f.clipped];
+    const Source &s = sources_[c.source];
+    inputs.append({i, f.world, c.plane, &c.section, &s.closed, kept(c.face), s.error, f.placeError});
+    members.append({f.place, c.face, f.world});
   }
   if (!samePlane(met_.plane, plane) || !same(met_.members, members)) {
     met_.places = facesThatMeet(std::span<const FaceInput>(inputs.data(), inputs.size()), plane);
     met_.plane = plane;
     met_.members = members;
   }
+  const auto piece = [&](const CutPlace &p) -> CutPiece & {
+    return p.copy < 0 ? static_cast<CutPiece &>(out->objects[p.object]) : out->copies[p.copy];
+  };
   for (const Vector<int> &places : met_.places) {
     Vector<FaceInput> in;
     Vector<Member> of;
@@ -277,22 +348,104 @@ void WorldCut::shareFaces(const RenderWorld &world, const CutPlane &plane, const
     }
     const Group &g = groupFor(plane, std::span<const FaceInput>(in.data(), in.size()), of, out);
     for (const Member &m : of) {
-      out->objects[m.object].overlapsUnknown = !g.ok;
+      piece(m.place).overlapsUnknown = !g.ok;
     }
     for (const Overlap &o : g.overlaps) {
-      out->overlaps.append({of[o.first].object, of[o.second].object, o.area});
+      out->pairs.append({of[o.first].place, of[o.second].place, o.area});
     }
     for (const Named &f : g.faces) {
-      out->objects[of[f.place].object].face = f.mesh;
+      piece(of[f.place].place).face = f.mesh;
     }
     for (const Named &f : g.shared) {
-      out->shared.append({of[f.place].object, f.mesh});
+      shared->append({of[f.place].place, f.mesh});
     }
   }
-  out->overlaps.sort([](const Overlap &a, const Overlap &b) -> int32_t {
-    return a.first != b.first ? a.first - b.first : a.second - b.second;
+  const auto before = [](const CutPlace &a, const CutPlace &b) {
+    return a.object != b.object ? a.object < b.object : a.copy < b.copy;
+  };
+  /* By the two objects first, so that each pair of objects is one run. */
+  std::sort(out->pairs.begin(), out->pairs.end(), [&](const CutPair &a, const CutPair &b) {
+    return a.first.object != b.first.object     ? a.first.object < b.first.object
+           : a.second.object != b.second.object ? a.second.object < b.second.object
+           : a.first != b.first                 ? before(a.first, b.first)
+                                                : before(a.second, b.second);
   });
-  out->shared.sort([](const CutShared &a, const CutShared &b) -> int32_t { return a.object - b.object; });
+  for (const CutPair &p : out->pairs) {
+    if (out->overlaps.size() > 0 && out->overlaps.last().first == p.first.object &&
+        out->overlaps.last().second == p.second.object)
+    {
+      out->overlaps.last().area += p.area;
+      continue;
+    }
+    out->overlaps.append({p.first.object, p.second.object, p.area});
+  }
+  std::sort(shared->begin(), shared->end(),
+            [&](const SharedFace &a, const SharedFace &b) { return before(a.place, b.place); });
+}
+
+/* The lists that draw the copies, and what an object's copies say of it. */
+void WorldCut::listCopies(const RenderWorld &world, const MeshIndex &index, const Vector<Listed> &listed,
+                          const Vector<SharedFace> &shared, CutResult *out)
+{
+  int copy = 0;
+  for (const Listed &l : listed) {
+    CutObject &r = out->objects[l.object];
+    const uint32_t id = world.objects[l.object].id;
+    Vector<CopyMesh> cut, faces;
+    for (; copy < int(out->copies.size()) && out->copies[copy].object == l.object; copy++) {
+      const CutCopy &c = out->copies[copy];
+      cut.append({c.row, c.clump, kept(c.mesh)});
+      if (c.face != 0) {
+        faces.append({c.row, c.clump, kept(c.face)});
+      }
+      r.area += c.area;
+      r.open = r.open || c.open;
+      r.wallLost = r.wallLost || c.wallLost;
+      r.spacesLost = r.spacesLost || c.spacesLost;
+      r.crossing = r.crossing || c.crossing;
+      r.overlapsUnknown = r.overlapsUnknown || c.overlapsUnknown;
+    }
+    const std::span<const uint8_t> sides(l.sides.rows.data(), l.sides.rows.size());
+    const size_t whole = size_t(std::count(sides.begin(), sides.end(), uint8_t(PlaneSide::Kept)));
+    if (whole == sides.size()) {
+      r.placements = l.list->id;
+    }
+    else if (whole + cut.size() > 0) {
+      r.placements = copies.keep(id, CutLists::kCopies, shortened(*l.list, sides, {cut.data(), cut.size()}, index));
+    }
+    if (faces.size() > 0) {
+      r.faces = copies.keep(id, CutLists::kFaces, singled(*l.list, {faces.data(), faces.size()}));
+    }
+    const bool some = whole > 0 || r.own == CutState::Whole;
+    const bool gone = whole + cut.size() < sides.size() || r.own == CutState::LeftOut;
+    r.state = cut.size() > 0 || r.own == CutState::Cut ? CutState::Cut
+              : (some && gone) || r.tooMany > 0        ? CutState::Parted
+              : some                                   ? CutState::Whole
+              : gone                                   ? CutState::LeftOut
+                                                       : CutState::Hidden;
+  }
+  /* By object, its own mesh before its copies. */
+  int at = 0;
+  for (int i = 0; i < int(shared.size());) {
+    CutShared s{shared[i].place.object, 0, 0};
+    Vector<CopyMesh> faces;
+    for (; i < int(shared.size()) && shared[i].place.object == s.object; i++) {
+      if (shared[i].place.copy < 0) {
+        s.mesh = shared[i].mesh;
+        continue;
+      }
+      const CutCopy &c = out->copies[shared[i].place.copy];
+      faces.append({c.row, c.clump, kept(shared[i].mesh)});
+    }
+    if (faces.size() > 0) {
+      while (listed[at].object != s.object) {
+        at++;
+      }
+      s.placements = copies.keep(world.objects[s.object].id, CutLists::kShared,
+                                 singled(*listed[at].list, {faces.data(), faces.size()}));
+    }
+    out->shared.append(s);
+  }
 }
 
 /* Faces and matrices only: the objects may have moved up or down in the world. */

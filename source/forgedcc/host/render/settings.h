@@ -115,7 +115,8 @@ struct RenderCutSettings {
   litestl::math::double3 point{0.0, 0.0, 0.0};
   /** Points to the side that is left out. Needn't be unit length; zero is refused. */
   litestl::math::double3 normal{0.0, -1.0, 0.0};
-  /** "settings": every cut face has `color`. "object": each has its object's own base color. */
+  /** "settings": every cut face has `color`. "object": each has its object's own base color, and a copy's cut face that of
+   * the copy's own materials. */
   litestl::util::string colorFrom = "settings";
   /** The cut faces' color with colorFrom "settings": linear, from 0 to 1, matte. */
   litestl::math::double3 color{0.8, 0.25, 0.1};

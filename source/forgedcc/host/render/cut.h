@@ -51,13 +51,17 @@ public:
   /** The last cut. Its places are those of the world's objects. */
   render::cut::CutResult result;
   render::cut::CutPlane plane;
+  /** The placements that the last cut made for copies, for after restore(): a frame names the copies it shows by them. */
+  const litestl::util::Vector<render::RenderPlacements> &lists() const
+  {
+    return kept_.copies.lists;
+  }
 
 private:
+  /* An object as it was. */
   struct Changed {
     int object = 0;
-    uint64_t mesh = 0;
-    uint64_t placements = 0;
-    bool visible = true;
+    render::RenderObject before;
   };
   /* A kept mesh that is in the world now, and its place there: once, however many objects are drawn with it. */
   struct Lent {
@@ -66,7 +70,8 @@ private:
   render::cut::WorldCut kept_;
   litestl::util::Vector<Changed> changed_;
   litestl::util::Vector<Lent> lent_;
-  int objects_ = 0, meshes_ = 0;
+  /* How many of each the world has itself. */
+  int objects_ = 0, meshes_ = 0, placements_ = 0, partMaterials_ = 0;
   bool applied_ = false;
 };
 
