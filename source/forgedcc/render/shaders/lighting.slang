@@ -162,16 +162,40 @@ public float sunVisibility(ViewData view, DepthTexture2D shadowMap, SamplerCompa
 {
     if (view.shadow.x == 0.0)
         return 1.0;
+    if (view.shadow.w != 0.0)
+        return quartersVisibility(view, shadowMap, shadowSampler, position);
     float4 p = mul(view.shadowViewProj, float4(position, 1.0));
-    float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
-    float texel = view.shadow.y;
+    return shadowTaps(shadowMap, shadowSampler, float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), view.shadow.y, p.z);
+}
+
+float shadowTaps(DepthTexture2D shadowMap, SamplerComparisonState shadowSampler, float2 uv, float texel, float depth)
+{
     float sum = 0.0;
     for (int j = -1; j <= 1; j++)
     {
         for (int i = -1; i <= 1; i++)
-            sum += shadowMap.SampleCmpLevelZero(shadowSampler, uv + float2(i, j) * texel, p.z);
+            sum += shadowMap.SampleCmpLevelZero(shadowSampler, uv + float2(i, j) * texel, depth);
     }
     return sum / 9.0;
+}
+
+// The same with the sun's map split into quarters (render/lights/sun_maps.h): the first that holds the point answers.
+// It must hold it in depth too, since what lies below a quarter's depths would pass for shaded. Across, the filter's
+// reach stays inside the quarter. A point that none holds is outside the picture's surfaces, and lit.
+float quartersVisibility(ViewData view, DepthTexture2D shadowMap, SamplerComparisonState shadowSampler, float3 position)
+{
+    float share = view.shadow.w;
+    float inside = 1.0 - 5.0 * view.shadow.y / share;
+    for (uint i = 0; i < kSunQuarters; i++)
+    {
+        float4 p = mul(view.sunQuarters[i], float4(position, 1.0));
+        if (abs(p.x) < inside && abs(p.y) < inside && p.z >= 0.0)
+        {
+            float2 uv = (float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5) + float2(i % 2, i / 2)) * share;
+            return shadowTaps(shadowMap, shadowSampler, uv, view.shadow.y, p.z);
+        }
+    }
+    return 1.0;
 }
 
 // How much of point light @p l reaches @p position, with the surface's unit normal @p normal, from 0 to 1 (stage 4b,

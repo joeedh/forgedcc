@@ -85,6 +85,7 @@ void RenderCache::clear()
   if (gatherer_) {
     gatherer_->clear();
   }
+  triangleGroups_.clear();
   for (DrawList &l : lists_) {
     releaseBundles(l);
   }
@@ -275,6 +276,7 @@ Status RenderCache::syncMeshes(const RenderWorld &world, const MeshIndex &index,
   for (int i = int(meshes_.size()) - 1; i >= 0; i--) {
     if (index.find(meshes_[i].id) == nullptr) {
       releaseRanges(meshes_[i]);
+      triangleGroups_.forget(meshes_[i].id);
       meshes_.remove_at(i);
       removed = true;
     }

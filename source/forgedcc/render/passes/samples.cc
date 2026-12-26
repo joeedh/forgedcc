@@ -39,7 +39,8 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
   const bool turns = settings.picture && n > 1 && shadow.valid && world.lights.sun.angle > 0.0f;
   sunViews_.clear();
   environmentViews_.clear();
-  environmentCasts_ = turns ? n : 1;
+  const uint32_t maps = shadow.split ? kSunQuarters : 1;
+  environmentCasts_ = (turns ? n : 1) * maps;
   Status s = sunCasts_.reserve(device_, environmentCasts_ + (environmentShadows_ ? n : 0));
   if (!s.ok()) {
     return s;
@@ -57,15 +58,23 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
     }
     storeScatterSample(&record, number);
     if (settings.picture && shadow.valid && (i == 0 || turns)) {
-      const ShadowView seen =
-          turns ? fitShadow(world, v, settings.shadowMapSize, sunPlace(world.lights.sun, number)) : shadow;
+      ShadowView seen = shadow;
       if (turns) {
+        const float3 along = sunPlace(world.lights.sun, number);
+        if (shadow.split) {
+          fitQuarters(&seen, sunSlices_, v, settings.shadowMapSize, along);
+        }
+        else {
+          seen = fitShadow(world, v, settings.shadowMapSize, along);
+        }
         storeSunShadow(&record, seen, settings.shadowMapSize);
       }
-      sunViews_.append(seen.viewProjection);
-      GpuCast cast;
-      storeRows(cast.viewProj, seen.viewProjection);
-      out->counts.bytesUploaded += sunCasts_.set(device_, i, &cast);
+      sunViews_.append(seen);
+      for (uint32_t k = 0; k < maps; k++) {
+        GpuCast cast;
+        storeRows(cast.viewProj, seen.split ? seen.quarters[k].viewProjection : seen.viewProjection);
+        out->counts.bytesUploaded += sunCasts_.set(device_, i * maps + k, &cast);
+      }
     }
     if (environmentShadows_) {
       const EnvironmentPlace place = environmentPoints_.place(number);

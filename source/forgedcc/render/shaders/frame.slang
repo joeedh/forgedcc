@@ -4,6 +4,7 @@
 module frame;
 
 public static const uint kMaxPointLights = 16;
+public static const uint kSunQuarters = 4;
 
 // LightData's position.w.
 public static const float kLightPoint = 0.0;
@@ -31,7 +32,8 @@ public struct ViewData
     public float4 forward;       // xyz: the camera's view direction, unit
     public float4x4 shadowViewProj; // relative world to the sun's shadow map, reversed depth
     public float4 shadow;        // x: 1 when the sun is shadowed; y: a texel's width in the map's uv;
-                                 // z: 1 / the samples, in a frame with soft shadows (stage 6c)
+                                 // z: 1 / the samples, in a frame with soft shadows (stage 6c);
+                                 // w: 0, or with the map split into quarters a quarter's share of its side
     public float4 sunToward;     // xyz towards the sun, unit
     public float4 sunRadiance;   // rgb: color times intensity
     public float4 environment;   // x: the environment's intensity; y: the prefiltered cube's last level; zw: with
@@ -50,6 +52,7 @@ public struct ViewData
     public float4 scatter;      // x: 1 when the main pass leaves out the light that scatters; y: 1 for the base
                                 // color after the blur; z: the sample's offset of the blur's radii; w: its turn
     public float4 scatterPixel; // x, y: a pixel's height at linear depth z is x z + y; z: the taps; w: offsets by pixel
+    public float4x4 sunQuarters[kSunQuarters]; // relative world to each quarter of the sun's map, nearest first
 };
 
 // AO's texels (half size) whose linear depth differs from the point's by more than this fraction are left out, by the

@@ -607,8 +607,11 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     }
   }
 
-  /* The view's bytes don't depend on the picture: the sun's fit is worked out either way. */
-  const ShadowView shadow = fitShadow(world, v, settings.shadowMapSize);
+  /* The sun's fit is worked out without the picture too, so that the view's bytes stay the same; but not its split map,
+   * which nothing would read. */
+  const ShadowView shadow =
+      fitSun(world, v, settings.shadowMapSize, picture ? settings.sunShadowSplit : SunShadowSplit::Never,
+             &cache.triangleGroups(), &sunSlices_);
   GpuView view = makeGpuView(v, world.lights, shadow, settings.shadowMapSize);
   for (int i = 0, cube = 0; i < int(out->cubes.size()); i++) {
     if (out->cubes[i].valid) {

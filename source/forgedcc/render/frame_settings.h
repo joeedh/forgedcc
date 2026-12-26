@@ -36,8 +36,8 @@ struct OutputSet {
   bool copy = false;
   /** `r16float`: what the pass `lines` multiplies the picture by (stage 3b); needs outline.on or cavity.on. */
   bool factor = false;
-  /** `depth32float`: the sun's shadow map, shadowMapSize texels square, when the frame drew one (stage 4a; for the
-   * tests and forgedcc_render_dump). */
+  /** `depth32float`: the sun's shadow map, shadowMapSize texels square, when the frame drew one; its quarters are maps of
+   * their own when FrameOutputs::shadow is split (stage 4a; for the tests and forgedcc_render_dump). */
   bool sunMap = false;
   /** `rgba16float`: the main pass's radiance before the tone map; sample 0's when accumulating (stage 5). With soft
    * shadows this and radianceSum hold only the pass's first target, shaders/soft.slang's `color`; see radianceMean. */
@@ -126,6 +126,9 @@ struct FrameSettings {
   double pipelineWaitSeconds = 30.0;
   /** The sun's shadow map is this many texels square. */
   uint32_t shadowMapSize = 2048;
+  /** Whether that map is split into four, each for a part of the view's depth (lights/sun_maps.h). Auto splits it where
+   * its texels are coarse. A frame without the picture draws no map and ignores this. */
+  SunShadowSplit sunShadowSplit = SunShadowSplit::Auto;
   /** A point light's shadow cube has faces this many texels square: from 128 to 2048 (stage 4b). */
   uint32_t pointShadowSize = 512;
   /** The environment cube's and the prefiltered cube's faces are this many texels square: powers of two. */

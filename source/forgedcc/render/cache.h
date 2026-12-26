@@ -52,6 +52,7 @@
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/render/gpu_data.h"
 #include "forgedcc/render/lights/cast_groups.h"
+#include "forgedcc/render/lights/triangle_groups.h"
 #include "forgedcc/render/pages/mesh_pages.h"
 #include "forgedcc/render/world.h"
 
@@ -317,6 +318,11 @@ public:
 
   /** What gathers this document's bounced light: it keeps trees of its triangles. Made when first asked for. */
   gather::LightGatherer &gatherer();
+  /** Boxes around the triangles of this document's meshes, kept for the sun's fit (lights/sun_maps.h). */
+  TriangleGroups &triangleGroups()
+  {
+    return triangleGroups_;
+  }
   /** A number that no other cache of this process has or had, so it stands for the document. Not 0. clear() takes a new
    * one, since what is kept elsewhere for this document is then forgotten too. */
   uint64_t serial() const
@@ -397,6 +403,7 @@ private:
   gpu::Device &device_;
   uint64_t serial_ = 0;
   std::unique_ptr<gather::LightGatherer> gatherer_;
+  TriangleGroups triangleGroups_;
   MeshPages pages_;
   litestl::util::Vector<MeshRanges> meshes_;
   litestl::util::Map<uint64_t, int> meshIndex_;
