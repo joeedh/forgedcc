@@ -3,7 +3,7 @@
  *
  *   forgedcc_instances_tests <case>
  *
- * Cases: rule, parts, shared, uvs, changes, own, bad, failing, limits, worlds, listed. No GPU. Exits 0 on success, 1 on a
+ * Cases: rule, parts, shared, uvs, changes, own, empty, bad, failing, limits, worlds, listed. No GPU. Exits 0 on success, 1 on a
  * failure. */
 #include "../extract_doc.h"
 #include "copies_block.h"
@@ -341,6 +341,35 @@ void testOwn()
   CHECK(d.extractor.unreadable().size() == 0);
 }
 
+/* A list without copies, of a block that has a mesh too: an ordinary object, until the list gets one. */
+void testEmpty()
+{
+  CopiesDoc d;
+  BlockHandle data;
+  Copies *c = d.add("House", &data, kBoth);
+  c->own = triangles({0});
+  c->ownNames = {"wall"};
+  c->shapes[1] = triangles({0});
+  d.material("wall");
+  d.material("tree");
+  const auto ordinary = [&d] {
+    CHECK(d.extract() && d.counts.objects == 1);
+    LOOK(d, "House", "wall");
+    CHECK(d.drawn("House")->placements == 0 && !hasCopies(d.world) && d.world.meshes.size() == 1);
+    SAID(d, "");
+  };
+  ordinary();
+  c->addAt(c->prototype(1, {"tree"}), 5);
+  c->changed();
+  CHECK(d.extract() && hasCopies(d.world) && d.counts.meshesBuilt == 1);
+  COPIES(d, "House", "1: tree");
+  CHECK(!d.placements("House")->attached); /* only UberTopo's wires are */
+  SAID(d, "");
+  c->list = coredcc::InstanceList();
+  c->changed();
+  ordinary();
+}
+
 /* Lists that can't be used: the objects aren't drawn, the others are, and nothing is asked again until the version changes. */
 void testBad()
 {
@@ -546,7 +575,7 @@ int main(int argc, char **argv)
   const std::string which = argc > 1 ? argv[1] : "";
   const std::pair<const char *, void (*)()> cases[] = {
       {"rule", testRule},       {"parts", testParts}, {"shared", testShared},   {"uvs", testUvs},
-      {"changes", testChanges}, {"own", testOwn},     {"bad", testBad},         {"failing", testFailing},
+      {"changes", testChanges}, {"own", testOwn},     {"empty", testEmpty},   {"bad", testBad},         {"failing", testFailing},
       {"limits", testLimits},   {"worlds", testWorlds}, {"listed", testListed}};
   bool ran = false;
   for (const auto &[name, run] : cases) {
@@ -556,7 +585,7 @@ int main(int argc, char **argv)
     }
   }
   if (!ran) {
-    printf("usage: forgedcc_instances_tests rule|parts|shared|uvs|changes|own|bad|failing|limits|worlds|listed\n");
+    printf("usage: forgedcc_instances_tests rule|parts|shared|uvs|changes|own|empty|bad|failing|limits|worlds|listed\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

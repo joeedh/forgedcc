@@ -1,12 +1,13 @@
 /* Pictures of a document's lists of copies (docs/renderer/copies.md), through forgedcc::render.
  *
- *   forgedcc_scene_instances_tests drawn|cut|left_out warp|hardware
+ *   forgedcc_scene_instances_tests drawn|cut|empty|left_out warp|hardware
  *
  * `drawn`: an object with five copies of two meshes: moved, turned, mirrored and scaled, one with a material of its own. The
  * same scene is made again with an object for each copy. The pictures, depths and normals are the same but for single pixels at
  * edges, and again after a copy moves. What the result says of the copies is their object, and no face.
  * `cut`: the same in the cut view, with planes along the axes and aslant: also which pixels show a cut face or an overlap,
  * each pixel's copy, the areas and the overlaps. Two of the copies and the floor overlap.
+ * `empty`: with bounced light, a list without copies changes nothing, until it gets its first copy.
  * `left_out`: bounced light leaves out copies without a thickness and says so, and the cut view that it can't cut so many.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "copies_block.h"
@@ -391,6 +392,52 @@ bool says(const RenderResult &r, const char *text)
   return found;
 }
 
+bool samePicture(const RenderResult &a, const RenderResult &b)
+{
+  return a.displayPixels.size() > 0 && a.displayPixels.size() == b.displayPixels.size() &&
+         memcmp(a.displayPixels.data(), b.displayPixels.data(), a.displayPixels.size() * sizeof(a.displayPixels[0])) == 0;
+}
+
+/* A scene whose only lists are empty is drawn like one without lists, to the byte, and bounced light has nothing to say.
+ * The list's first copy shows in the next picture, and so does the loss of its last one. */
+void testEmpty()
+{
+  Scene with, without;
+  const copiesblock::Shape house = shapeOf(0);
+  BlockHandle data, plain;
+  copiesblock::Copies *c = copiesblock::addCopies(with.host, copiesblock::kBoth, "House", &data);
+  c->own = house;
+  c->ownNames = {"wood", "iron"};
+  c->shapes[1] = shapeOf(1);
+  without.mesh("House", house, {"wood", "iron"}, &plain);
+  with.place("House", 2.0, 0.5);
+  without.place("House", 2.0, 0.5);
+  RenderSettings s = settings();
+  s.bouncedLight.on = true;
+  s.bouncedLight.rays = 4;
+  const auto pictured = [&s](Scene &scene, const char *what) {
+    RenderResult r = renderDocument(scene.host, s);
+    checkOk(r.status, what);
+    return r;
+  };
+  const RenderResult empty = pictured(with, "an empty list"), none = pictured(without, "no list");
+  CHECK(empty.warningList.size() == 0 && none.warningList.size() == 0);
+  CHECK(empty.objectsDrawn == 2 && samePicture(empty, none));
+
+  c->addAt(c->prototype(1, {"wood", "iron"}), 1.5f);
+  c->changed();
+  const RenderResult one = pictured(with, "its first copy");
+  int other = 0;
+  for (int i = 0; i < int(one.displayPixels.size()); i++) {
+    other += one.displayPixels[i] != empty.displayPixels[i];
+  }
+  printf("%d pixels changed with the first copy\n", other);
+  CHECK(other > 500);
+  c->list = coredcc::InstanceList();
+  c->changed();
+  CHECK(samePicture(pictured(with, "empty again"), none));
+}
+
 void testLeftOut()
 {
   Listed listed;
@@ -453,11 +500,14 @@ int main(int argc, char **argv)
   else if (strcmp(which, "cut") == 0) {
     testCut();
   }
+  else if (strcmp(which, "empty") == 0) {
+    testEmpty();
+  }
   else if (strcmp(which, "left_out") == 0) {
     testLeftOut();
   }
   else {
-    printf("usage: forgedcc_scene_instances_tests drawn|cut|left_out warp|hardware\n");
+    printf("usage: forgedcc_scene_instances_tests drawn|cut|empty|left_out warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

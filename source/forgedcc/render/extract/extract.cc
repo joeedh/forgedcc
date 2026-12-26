@@ -421,7 +421,9 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       listNames = &d.list->drawn;
       listMeaning = &meanings[d.copies];
       instances_.place(lib, materials, listMeaning, d.list, entry != nullptr, object, world, counts);
-      o.placements = d.list->buffers.block().computeHash();
+      /* Without copies it is an ordinary object. One that has no mesh either must name its list (RenderWorld::validate). */
+      const bool some = d.list->groups.size() > 0;
+      o.placements = some || entry == nullptr ? d.list->buffers.block().computeHash() : 0;
       o.placementMaterials = listMeaning->partMaterials;
       o.material = entry == nullptr ? listMeaning->material : o.material;
     }
