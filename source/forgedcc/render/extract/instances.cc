@@ -482,6 +482,15 @@ void Instances::warn(const Library &lib, ExtractCounts *counts) const
   }
 }
 
+coredcc::Hash128 Instances::keyOf(uint64_t list, uint32_t place) const
+{
+  const std::shared_ptr<BlockInstances> *found = lists_.lookup_ptr(list);
+  if (found == nullptr || !(*found)->buffers.valid() || place >= (*found)->buffers.list().keys.size()) {
+    return coredcc::Hash128();
+  }
+  return (*found)->buffers.list().keys[int(place)];
+}
+
 void Instances::end(RenderWorld *world)
 {
   Vector<uint64_t> gone;

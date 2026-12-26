@@ -108,15 +108,18 @@ Vector<int32_t> objectCodes(const RenderResult &r, const Vector<int32_t> &codes,
   return out;
 }
 
-/* Puts what a pixel shows of the cut (RenderResult::cutPixels) into its object code, so that a cut face and the rest of
- * its object differ. 0, the background, stays 0. */
-Vector<int32_t> surfaceCodes(const RenderResult &r, const Vector<int32_t> &objects)
+/* Each pixel's object code together with the code of its copy's key, and with what it shows of the cut
+ * (RenderResult::cutPixels), so that a cut face and the rest of its object differ. 0, the background, stays 0. */
+Vector<int64_t> surfaceCodes(const RenderResult &r, const Vector<int32_t> &objects, const Vector<int32_t> &copies)
 {
-  Vector<int32_t> out;
+  Vector<int64_t> out;
   out.resize(objects.size());
   const bool cut = r.cutPixels.size() == objects.size();
+  const bool copied = r.instancePixels.size() == objects.size();
   for (int i = 0; i < int(objects.size()); i++) {
-    out[i] = objects[i] * 3 + (cut ? int32_t(r.cutPixels[i]) : 0);
+    const uint32_t copy = copied ? r.instancePixels[i] : 0;
+    const int64_t key = copy > 0 && copy <= copies.size() ? copies[int(copy - 1)] : 0;
+    out[i] = key * (int64_t(1) << 34) + int64_t(objects[i]) * 3 + (cut ? int64_t(r.cutPixels[i]) : 0);
   }
   return out;
 }
@@ -194,7 +197,7 @@ bool normalMoved(const float *a, const float *b)
  * depths agree to 1/32 of a footprint along the view, and each render's surface there is one of the other render's
  * 8 neighbours. Another triangulation snaps the edge's vertices to other places (stage 3c), which flips such pixels. */
 bool edgeMoved(const Pixels &p, int i, const RenderResult &before, const RenderResult &after,
-               const Vector<int32_t> *objects, const Vector<int32_t> *faces)
+               const Vector<int64_t> *objects, const Vector<int32_t> *faces)
 {
   const bool samePair = objects[0][i] == objects[1][i] && (faces == nullptr || faces[0][i] == faces[1][i]);
   const float a = before.depthPixels[i], b = after.depthPixels[i];
@@ -309,12 +312,15 @@ RenderDifference compareRenders(const RenderResult &before, const RenderResult &
     }
   }
 
-  const bool cut = before.cutPixels.size() > 0 || after.cutPixels.size() > 0;
-  Vector<int32_t> surface[2];
-  for (int side = 0; cut && side < 2; side++) {
-    surface[side] = surfaceCodes(*r[side], objectPixel[side]);
+  /* What a pixel shows: its object, which copy, and what of the cut. */
+  Vector<string> copyTable;
+  Vector<int32_t> copyCode[2];
+  const Vector<string> *copyNames[2] = {&before.instanceKeys, &after.instanceKeys};
+  codeNames(copyNames, &copyTable, copyCode);
+  Vector<int64_t> shown[2];
+  for (int side = 0; side < 2; side++) {
+    shown[side] = surfaceCodes(*r[side], objectPixel[side], copyCode[side]);
   }
-  const Vector<int32_t> *shown = cut ? surface : objectPixel;
 
   Vector<uint8_t> objectSeen, faceSeen;
   objectSeen.resize(objectTable.size());

@@ -120,6 +120,7 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   fs->scatter.colorAfter = s.scatter.colorAfter;
   fs->outputs.backMask = fs->backFaces;
   fs->outputs.face = s.faces || s.faceColorsPath.size() > 0;
+  fs->outputs.copy = fs->outputs.face;
   fs->outputs.id = s.ids || s.idPath.size() > 0 || s.idPngPath.size() > 0 || s.idColorsPath.size() > 0 ||
                    fs->outputs.face || s.cut.on;
   return Status();

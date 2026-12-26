@@ -28,8 +28,10 @@
 
 #include "litestl/binding/manager.h"
 #include "litestl/util/alloc.h"
+#include "litestl/util/map.h"
 
 #include <algorithm>
+#include <cinttypes>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -224,6 +226,43 @@ void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string>
   warnings->append(string(text));
 }
 
+/* The keys of the copies in a frame's rows (FrameOutputs::copy) as text, high half first, as coredcc's pick writes them. */
+class CopyKeys {
+public:
+  CopyKeys(const render::extract::Extractor &extractor, const render::RenderWorld &world, const render::FrameOutputs &out)
+      : extractor_(extractor), rows_(out.copyRows)
+  {
+    for (const render::RenderPlacements &p : world.placements) {
+      lists_.insert(p.id, &p);
+    }
+  }
+  /* "" for a row that no list has. */
+  string of(uint32_t row) const
+  {
+    const render::CopyRows *first = rows_.data(), *last = first + rows_.size();
+    const render::CopyRows *at =
+        std::upper_bound(first, last, row, [](uint32_t r, const render::CopyRows &c) { return r < c.first; });
+    if (at == first) {
+      return string();
+    }
+    --at;
+    const render::RenderPlacements *const *list = lists_.lookup_ptr(at->list);
+    const uint32_t place = row - at->first;
+    if (list == nullptr || place >= at->count || place >= (*list)->copyCount()) {
+      return string();
+    }
+    const coredcc::Hash128 key = extractor_.copyKey(at->list, (*list)->places[int(place)]);
+    char text[33];
+    snprintf(text, sizeof(text), "%016" PRIx64 "%016" PRIx64, key.hi, key.lo);
+    return key == coredcc::Hash128() ? string() : string(text);
+  }
+
+private:
+  const render::extract::Extractor &extractor_;
+  const Vector<render::CopyRows> &rows_;
+  litestl::util::Map<uint64_t, const render::RenderPlacements *> lists_;
+};
+
 /* Every (id, face) in the picture, with its face's pointer text, into @p r's table, merged with what is there
  * (a sheet's earlier tiles). Done when the result is made, while the numbers still name those faces. */
 void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extractor, const render::FrameOutputs &out,
@@ -268,6 +307,37 @@ void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extracto
     r->faceKeys.append(key);
   }
   r->facePathList = static_cast<litestl::util::Vector<litestl::util::string> &&>(paths);
+}
+
+/* Turns the copies in @p out from rows (FrameOutputs::copy) into 1 + the place of their keys in @p r's table, which it makes.
+ * Done when the result is made, as a row names a copy only in the version of the list it was drawn from. */
+void nameInstances(const render::extract::Extractor &extractor, const render::RenderWorld &world, render::FrameOutputs *out,
+                   RenderResult *r)
+{
+  if (out->copy.data.size() == 0) {
+    return;
+  }
+  const CopyKeys keys(extractor, world, *out);
+  litestl::util::Map<uint32_t, uint32_t> known;
+  uint32_t last = 0, lastCode = 0;
+  for (size_t at = 0; at < out->copy.data.size(); at += 4) {
+    uint8_t *pixel = out->copy.data.data() + at;
+    uint32_t row;
+    memcpy(&row, pixel, 4);
+    if (row == 0) {
+      continue;
+    }
+    if (row != last) {
+      const uint32_t *had = known.lookup_ptr(row);
+      if (had == nullptr) {
+        r->instanceKeys.append(keys.of(row - 1));
+        known.insert(row, uint32_t(r->instanceKeys.size()));
+      }
+      lastCode = had != nullptr ? *had : uint32_t(r->instanceKeys.size());
+      last = row;
+    }
+    memcpy(pixel, &lastCode, 4);
+  }
 }
 
 /* The places in a list of areas that cut.most leaves: all of them in their order, or the largest first. */
@@ -616,6 +686,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     r.objectList.append(objectText(ctx, st->extractor.objectOf(e.id)));
   }
   nameFaces(ctx, st->extractor, out, &r);
+  nameInstances(st->extractor, st->world, &out, &r);
   r.totalMs = millisecondsSince(start);
   return true;
 }
@@ -634,6 +705,10 @@ void finishRender(const RenderSettings &settings, const render::FrameOutputs &ou
   if (out.face.data.size() > 0) {
     r.facePixels.resize(int(out.face.data.size() / 4));
     memcpy(r.facePixels.data(), out.face.data.data(), out.face.data.size());
+  }
+  if (out.copy.data.size() > 0) {
+    r.instancePixels.resize(int(out.copy.data.size() / 4));
+    memcpy(r.instancePixels.data(), out.copy.data.data(), out.copy.data.size());
   }
   if (out.depth.data.size() > 0) {
     r.depthPixels.resize(int(out.depth.data.size() / 4));

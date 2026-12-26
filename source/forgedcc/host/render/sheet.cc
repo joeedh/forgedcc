@@ -105,6 +105,21 @@ bool has(const Vector<string> &lines, const string &line)
   return false;
 }
 
+/* Adds @p r's copies' keys to @p sheet's, and moves the numbers in @p copies, that tile's pixels, to match. */
+void mergeInstances(const RenderResult &r, gpu::Readback *copies, RenderResult *sheet)
+{
+  const uint32_t before = uint32_t(sheet->instanceKeys.size());
+  for (size_t at = 0; before > 0 && at < copies->data.size(); at += 4) {
+    uint32_t code;
+    memcpy(&code, copies->data.data() + at, 4);
+    code += code != 0 ? before : 0;
+    memcpy(copies->data.data() + at, &code, 4);
+  }
+  for (const string &key : r.instanceKeys) {
+    sheet->instanceKeys.append(key);
+  }
+}
+
 /* Adds @p tile's faces to @p sheet's table, which is sorted by key; a key in both names one face. */
 void mergeFaces(const RenderResult &tile, RenderResult *sheet)
 {
@@ -180,10 +195,13 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
       return sheet;
     }
     const int col = i % cols, row = i / cols;
+    if (i > 0) {
+      mergeInstances(r, &out.copy, &sheet);
+    }
     for (auto [from, to] : {std::pair{&out.display, &all.display}, std::pair{&out.depth, &all.depth},
                             std::pair{&out.normal, &all.normal}, std::pair{&out.id, &all.id},
                             std::pair{&out.backMask, &all.backMask}, std::pair{&out.face, &all.face},
-                            std::pair{&out.hdr, &all.hdr}})
+                            std::pair{&out.copy, &all.copy}, std::pair{&out.hdr, &all.hdr}})
     {
       place(*from, col, row, cols, rows, to);
     }

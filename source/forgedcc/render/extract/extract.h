@@ -96,6 +96,13 @@ public:
   /** A pointer to face @p number of @p data; null for none, and once the data's version isn't the one last extracted. */
   coredcc::StableRef faceRef(const coredcc::Library &lib, coredcc::BlockHandle data, uint32_t number) const;
 
+  /** The key of copy @p place of a list of copies, as the last extract read it: @p list is RenderPlacements::id, and the place
+   * is RenderPlacements::places'. Null when there is no such copy. */
+  coredcc::Hash128 copyKey(uint64_t list, uint32_t place) const
+  {
+    return instances_.keyOf(list, place);
+  }
+
   /** The objects that the last extract left out because their geometry can't be read, or for the limit of copies. */
   const litestl::util::Vector<coredcc::BlockHandle> &unreadable() const
   {
