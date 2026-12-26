@@ -10,7 +10,8 @@
  * The passes so far (docs/renderer/frame.md):
  * - `sun_shadow`, when the sun is shadowed and something in view can receive: the cache's groups of casters from the
  *   sun (shadow.h's fit) into `depth32float`, reversed, with a depth bias, through cast.slang (stage 4a). Its map is
- *   the renderer's own, bound in group 0;
+ *   the renderer's own, bound in group 0. Where its texels would be coarse, it is split into four maps, one for each part
+ *   of the view's depth (lights/sun_maps.h);
  * - `local_shadows`, with the picture and a point light that casts (stage 4b, passes/local_shadows.cc): each such
  *   light's cube, fitted to the casters (lights/cube_shadow.h), 6 faces of `depth32float` in the renderer's own cube
  *   array, bound in group 0;
@@ -70,6 +71,7 @@
 #include "forgedcc/render/lights/environment_points.h"
 #include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/lights/samples.h"
+#include "forgedcc/render/lights/sun_maps.h"
 #include "forgedcc/render/pipeline/pass.h"
 #include "forgedcc/render/pipeline/records.h"
 #include "forgedcc/render/pipeline/targets.h"
@@ -168,8 +170,10 @@ private:
   /* The passes (passes/). */
   static void encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeEnvironmentShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);
+  /** The casters through record @p record, whose matrix is @p seen, into @p map, or into its quarter @p quarter. The
+   * first pass into a map clears it. */
   void encodeSunMap(pipeline::FrameContext &c, WGPUCommandEncoder enc, const char *label, WGPUTextureView map,
-                    uint32_t record, const Mat4d *seen);
+                    uint32_t record, const Mat4d *seen, int quarter = -1, bool clears = true);
   static void encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodePrepassFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeAnyPrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool faces);
@@ -298,8 +302,10 @@ private:
   int sunCastPipeline_ = -1;
   pipeline::UniformRecords sunCasts_;
   WGPUBindGroup sunCastGroup_ = nullptr;
-  /* This frame's sun's matrices: one, or one a sample when the sun has an angle (stage 6c). */
-  litestl::util::Vector<Mat4d> sunViews_;
+  /* This frame's sun's views: one, or one a sample when the sun has an angle (stage 6c). Each has a record in sunCasts_,
+   * or with a split map one a quarter. The slices of the view that the quarters are for serve all samples. */
+  litestl::util::Vector<ShadowView> sunViews_;
+  SunSlices sunSlices_;
   /*
    * The point lights' cubes (stage 4b): a record a face, 6 a light; the cube array, which grows and doesn't shrink,
    * with a view a face for drawing; a 1×1 cube bound before it is made.

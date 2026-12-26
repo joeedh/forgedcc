@@ -40,7 +40,19 @@ void Renderer::encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc)
   Renderer &r = c.renderer;
   /* A sun with an angle has a matrix a sample (stage 6c). */
   const uint32_t which = c.sample < r.sunViews_.size() ? c.sample : 0;
-  r.encodeSunMap(c, enc, "shadow", r.shadowMapView_, which, &r.sunViews_[int(which)]);
+  const ShadowView &seen = r.sunViews_[int(which)];
+  if (!seen.split) {
+    r.encodeSunMap(c, enc, "shadow", r.shadowMapView_, which, &seen.viewProjection);
+    return;
+  }
+  bool clears = true;
+  for (uint32_t i = 0; i < kSunQuarters; i++) {
+    if (seen.quarters[i].valid) {
+      r.encodeSunMap(c, enc, "shadow quarter", r.shadowMapView_, which * kSunQuarters + i,
+                     &seen.quarters[i].viewProjection, int(i), clears);
+      clears = false;
+    }
+  }
 }
 
 /* The sun's bundles and bias into a map of its own. The map is only cleared when nothing in view can receive. */
@@ -52,22 +64,28 @@ void Renderer::encodeEnvironmentShadow(pipeline::FrameContext &c, WGPUCommandEnc
                  any ? &r.environmentViews_[int(c.sample)] : nullptr);
 }
 
-/* The casters through record @p record of sunCasts_, whose matrix is @p seen, into @p map; none when it is null. */
+/* Without @p seen the map is only cleared. */
 void Renderer::encodeSunMap(pipeline::FrameContext &c, WGPUCommandEncoder enc, const char *label, WGPUTextureView map,
-                            uint32_t record, const Mat4d *seen)
+                            uint32_t record, const Mat4d *seen, int quarter, bool clears)
 {
   if (seen != nullptr) {
     sunCasts_.copyTo(enc, record);
   }
   WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
   depth.view = map;
-  depth.depthLoadOp = WGPULoadOp_Clear;
+  depth.depthLoadOp = clears ? WGPULoadOp_Clear : WGPULoadOp_Load;
   depth.depthStoreOp = WGPUStoreOp_Store;
   depth.depthClearValue = 0.0f;
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   rp.label = {label, WGPU_STRLEN};
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
+  if (quarter >= 0) {
+    const uint32_t n = shadowMapSize_ / kSunQuarterSide;
+    const uint32_t x = uint32_t(quarter) % kSunQuarterSide * n, y = uint32_t(quarter) / kSunQuarterSide * n;
+    wgpuRenderPassEncoderSetViewport(pass, float(x), float(y), float(n), float(n), 0.0f, 1.0f);
+    wgpuRenderPassEncoderSetScissorRect(pass, x, y, n, n);
+  }
   if (seen != nullptr) {
     ViewMatrices cull = c.sun;
     cull.viewProjection = *seen;

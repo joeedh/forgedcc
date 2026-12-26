@@ -68,8 +68,11 @@ struct GpuView {
   /** xy: a pixel's height in scene units at linear depth z is x z + y; z: the blur's taps; w: 1 when each pixel moves
    * the sample's offset of the radii, in an accumulated frame (passes/scatter.cc). */
   float scatterPixel[4];
+  /** The matrices of the sun's quarters (lights/sun_maps.h), read when shadow[3] isn't 0: a quarter's share of the map's
+   * side. One without a map puts every point outside. */
+  float sunQuarters[kSunQuarters][16];
 };
-static_assert(sizeof(GpuView) == 2688, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 2944, "GpuView must match ViewData in frame.slang");
 
 /** A shadow map's matrix, for render/shaders/cast.slang (stage 4a): ViewData's first field alone. */
 struct GpuCast {
@@ -113,7 +116,7 @@ void storeRows(float *dst, const Mat4d &m);
 /** @p v's matrix and its inverse into @p g: all an accumulated frame's samples change, with AO's turn (stage 5). */
 void storeViewProjection(GpuView *g, const ViewMatrices &v);
 
-/** The sun's shadow view in @p g, for a map @p mapSize square; nothing when it isn't valid. */
+/** The sun's shadow view in @p g, with its quarters, for a map @p mapSize square; nothing when it isn't valid. */
 void storeSunShadow(GpuView *g, const ShadowView &shadow, uint32_t mapSize);
 
 /** The view and lights, relative to @p v's origin, with the sun's @p shadow in a map @p mapSize square. */

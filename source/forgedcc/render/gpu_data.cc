@@ -40,6 +40,13 @@ void storeSunShadow(GpuView *g, const ShadowView &shadow, uint32_t mapSize)
     storeRows(g->shadowViewProj, shadow.viewProjection);
     g->shadow[0] = 1.0f;
     g->shadow[1] = 1.0f / float(mapSize);
+    g->shadow[3] = shadow.split ? float(mapSize / kSunQuarterSide) / float(mapSize) : 0.0f;
+    for (uint32_t i = 0; shadow.split && i < kSunQuarters; i++) {
+      Mat4d outside;
+      outside.at(0, 0) = 0.0;
+      outside.at(0, 3) = 2.0;
+      storeRows(g->sunQuarters[i], shadow.quarters[i].valid ? shadow.quarters[i].viewProjection : outside);
+    }
   }
 }
 
