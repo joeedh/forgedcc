@@ -109,6 +109,10 @@ void testChanges(Bench &b);
 void testDocuments(Bench &b);
 void testViews(Bench &b);
 void testLimits(Bench &b);
+/* test_copies.cc: copies of a mesh. */
+void testCopies(Bench &b);
+void testCopiesCentre(Bench &b);
+void testCopiesWarned(Bench &b);
 /* test_with.cc: with the renderer's other parts. */
 void testAccumulated(Bench &b);
 void testSky(Bench &b);

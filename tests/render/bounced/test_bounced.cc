@@ -25,6 +25,8 @@ int main(int argc, char **argv)
       {"sky", testSky},             {"ao", testAo},                   {"scatter", testScatter},
       {"network", testNetwork},     {"transparent", testTransparent}, {"soft", testSoft},
       {"cut", testCut},             {"share", testShare},
+      {"copies", testCopies},       {"copies_centre", testCopiesCentre},
+      {"copies_warned", testCopiesWarned},
   };
   const bool hardware = argc == 3 && strcmp(argv[2], "hardware") == 0;
   for (const auto &c : cases) {
