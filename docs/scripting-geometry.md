@@ -106,9 +106,14 @@ return {object: top.object, sides: sideKeys().length, faces: view.count('face'),
 It returns 4 new sides, 10 faces and a height of 0.15.
 
 ## Picks
-- `pickKey(ctx, view, x, y)` gives the key of the vertex, edge or face nearest a pixel, with its domain, the complex's
-  name and the object. It picks and reads the key through a current view with nothing in between; a script that
-  calls `cdcc.pick` itself must do the same, since an edit between the two makes the row name another element.
+- `pickKey(ctx, view, x, y)` gives the key of the vertex, edge or face nearest a pixel, with its `domain`, its `path`, the
+  `object`, and the name of its `complex`. For a face of a [generated object](#generated-objects), `complex` is `''` and `generated` is the
+  block's name.
+  - It picks and reads the key with nothing in between. A script that calls `cdcc.pick` itself must do the same, since an edit between the
+    two makes the row name another element.
+- `elementPath(ctx, ref)` gives the path of the vertex, edge or face that a ref names, such as one from a render's `faceAt` or from the
+  changed faces of a comparison. A ref can't be the start of a path, so read a face's area with
+  `cdcc.get(ctx, forgedcc.elementPath(ctx, ref) + '.area')`. The path is undefined for any other ref.
 - `complexOf(ctx, object)` is the name of the complex an object shows; `objectPath(ctx, object)` its path.
 
 ## Generated objects
@@ -117,18 +122,27 @@ the geometry. `tests/node/procedural.test.ts` is a worked example.
 - **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
   `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
 - **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
-  `materials` and `wires`.
+  `materials`, `wires` and `faces`.
 - **Changing it:** set a value in the graph, such as `graphs["Name"].nodes[#5].inputs.x`. Undo, redo and saving work as for any other value.
 - **The graphs run by themselves** before a render, `pickKey` and the headless methods. Only what changed runs.
 - **`updateGenerated(ctx)`** runs them now, and returns the blocks that ran, with their state, error and times. Call it before coredcc's own
   `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, and before you read a block's members. Otherwise they give the last output.
 - **Materials:** the graph gives its faces names, such as `brick`, which [Several materials in one object](materials.md) explains. Make a material called
   `brick`, or assign one with `name`. A name without a material is drawn grey, with a warning.
+- **Each face has a key** of two ids, `PLACEMENT/FACE`: the placed part, and the face in it. `pickKey` gives it with its path,
+  `generated["Name"].faces["PLACEMENT/FACE"]`. The path's members are `class` (such as `wall`, `window`, `door` or `roof`), `material`, `area`, `thickness`,
+  `normal`, `key` and `placement`. They can only be read.
+  - The key still names the same face after the graph has changed, for example when a building gets more storeys. If the graph no longer makes
+    the face, reading it throws NotFound. After undo the face is found again.
+  - A path reads what the block shows now. After a change of the graph, call `updateGenerated` before you read it.
+- **A cut leaves the rooms of a building open** and fills solid parts, such as the poles of a power line. Walls without thickness have no cut face, and
+  their backs aren't drawn: `backFaces` "marked" shows them.
 - **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. Renders,
   `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
 - **What doesn't work yet:**
-  - Faces have no keys. `pickKey` gives undefined on a generated object.
-  - A cut fills the whole building as if it were solid, and a warning says so.
+  - Vertices and edges have no keys.
+  - A face has no key if another face of the block has the same one. That can happen if the block shows several outputs of the graph. `pickKey` is then undefined, and
+    `faceAt` gives `""`.
   - Wires aren't drawn, and a warning counts them.
 
 ## Undo

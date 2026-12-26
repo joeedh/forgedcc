@@ -183,7 +183,8 @@ The result:
 - **An object or other block is `{"ref": "@block(…) : coredcc.Object"}`.** Where a method takes one, `{"path": "scene.objects[0]"}`
   works too, but not inside a script.
   - A ref names the same thing for as long as the document lives, also after a restart or in the saved file.
-  - A ref can't be used as a path, or as the start of one.
+  - A ref can't be used as a path, or as the start of one. For the ref of a face, edge or vertex, `forgedcc.elementPath(ctx, "<ref>")` in a script gives
+    the path.
   - The type after ` : ` can differ for one and the same object. To compare two refs, compare what is before it.
 - **Two objects may have the same name.** A path with a name then gives the first. Use refs, or paths by index.
 - **Bytes are `{"hex": "…"}`.** The ids of vertices, edges and faces are 16 bytes each, so every 32 digits are one key.
@@ -287,8 +288,8 @@ Undo doesn't take that back.
 - `{"side": "front", "at": 1.5}` cuts at 1.5 on the axis that `front` looks along (y), and leaves out what is in front of it. `views` is
   not set by it, so give `["front"]` too to look straight at the cut.
 - `{"point": …, "normal": …}` is any other plane. What the normal points to is left out.
-- **`cutAreas`** gives the area of each object's cut face. `filled: false` means that the object isn't a closed solid, so it has no cut
-  face. A warning says so too.
+- **`cutAreas`** gives the area of each object's cut face. `filled: false` means that the object has no cut face there. Either it isn't a
+  closed solid, and a warning says so, or the plane goes only through its open rooms and through walls without thickness.
 - **A room inside thick walls** can come out filled, as if it were solid, until it is marked as empty. The command
   `ubertopo.complex.setOccupancyAt` does that: its `object` is the object with the room, its `point` any point in the room, in world coordinates,
   and its `value` is `EMPTY`.
@@ -315,7 +316,8 @@ What `changes` says:
   is not in this picture:** it is cut away, hidden, behind something, outside the picture or very small. Look from another side. Changing the
   selection counts too. It is null if forgedcc could not tell.
 - `objects`: what is seen at the changed pixels, before or after.
-- `faces`: how many of their faces are seen there, and the first 100.
+- `faces`: how many of their faces are seen there, and the first 100, each as a ref. A generated building's face says what it is: read
+  `class` under its path.
 - `png`, a second picture: the new one with the changes marked, orange for shape and blue for color. With `path` it is a second file,
   named `<name>-changes.png`.
 - Neither picture is given when no pixel differs.

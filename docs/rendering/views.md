@@ -80,6 +80,9 @@ face where they are cut. The document doesn't change.
 
 **Rooms that stay open.** A space marked `EMPTY` stays open and one marked `SOLID` is filled. A space without a mark is judged
 by its faces.
+- **For a [generated object](../scripting-geometry.md#generated-objects)** the graph says which spaces are rooms, so there is nothing to mark. A cut
+  that goes only through its rooms and through walls without thickness fills nothing, and gives no
+  warning. An open sheet that the plane cuts in a closed ring, such as a parapet, still gives the warning that it isn't a closed solid.
 - **Where a solid and an empty space cross,** the solid is filled. Join or subtract such solids first: where a room only
   crosses a solid, the room can be filled although it is marked.
 - **A missing wall** gives a warning, as "A wall of 'House' is missing where it is cut", since a room can then be filled.
