@@ -112,6 +112,9 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
 - **`forgedcc_gathered_copies_times forest|apart|poles|whole <count> <triangles> [--depth D] [--inside] [--rounds N] [--size N] [--no-flat]`**
   (in `tests/render/gather/copies`) times gathering bounced light with that many copies of a mesh, against an object for each. `--depth` is how
   many trees' boxes are over a place of the forest's floor. It gathers with new ray trees, with kept ones, and after one copy moved.
+- **`forgedcc_sun_times errors [folder]|poles|moving|fit [rounds]|frames [rounds]`** (in `tests/render/sun`) measures the sun's shadows on a
+  tile of 2 km made in code, with one map and with it split, on hardware: the errors against rays (with pictures into the folder), how dark the
+  shadows of thin poles are, what changes while the camera moves, the times of the fit, and those of whole frames.
 - **`forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware] [distance]`** (in `tests/render/relief`) draws
   brick, bark and pebbles without relief, with their normal maps and with a Bump on their heights, a floor with a Bump on a Noise, and
   a coarse cylinder with UVs. The sets are in the main checkout, in `extern/pbr-materials/out`.

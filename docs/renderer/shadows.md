@@ -33,6 +33,7 @@ too.
 | The material values' buffer grew | all | 0 |
 | The environment, the AO texture or the cubes were made again | all | 0 |
 | `shadowMapSize` changed | all | 0 |
+| The sun's map is split in four, or whole again | 0 | 0 |
 | Samples switched between 1 and 4 | main: all, the first time for each; prepass: 0 | 0 |
 | An object added | its list | 1; or, if a fresh grouping takes over, every group with a new signature |
 | An object removed or hidden | its list | 1, or 0 if its group is gone; or as above |
@@ -52,11 +53,47 @@ too.
 - **A pending program doesn't change lists.** A list is keyed by the program's id, also while the fixed material stands in
   (`programs.cc`, `resolvePrograms`). Only the pipeline in its main bundle's key changes.
 - A pending program doesn't change lists: a list is keyed by the program's id, also while the fixed material stands in.
-- A moved object writes 176 bytes, and one in several materials as much for each part. A changed fit of the sun's map also writes the view and the map's matrix.
+- A moved object writes 176 bytes, and one in several materials as much for each part. A changed fit of the sun's map also writes the view, and the matrix of
+  each map that changed: one, or up to four when it is split.
 - `bundlesEncoded` counts shadow bundles too. `castGroups`, `castersDrawn` and `shadowMaps` count the casters' work.
 
 ## The sun
-One `depth32float` map, reversed, with a depth bias, fitted by `shadow.h`.
+One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, reversed and with a depth bias. It holds one of two things:
+- **One map over everything in view** (`fitShadow` in `shadow.h`): it covers the whole box of every receiver that is partly in view. On a
+  terrain 2 km wide a texel is then 1.4 m, however close the camera is.
+- **Four maps in its quarters** (`lights/sun_maps.h`), each for a part of the view between two distances. The texture stays the same, so
+  nothing is made again when one follows the other.
+
+### When it is split
+`FrameSettings::sunShadowSplit` is `Auto`, `Always` or `Never`.
+- **`Auto` asks how long a texel of the one map is on level ground:** its width divided by the sine of the sun's height, which counts as at
+  least 0.02. If that is more than 6 pixels at the nearest surface in view, the map is split. The pixels are those of a picture 1,024 pixels
+  high, so the size of a picture doesn't change its shadows.
+- **The nearest surface is found cheaply.** The nearest box is asked first, and a small scene ends there. Then come the meshes, nearest
+  first, by groups of 64 triangles, and only a group nearer than what was found has its triangles looked at. A clump of copies counts with its box.
+- **The groups** (`lights/triangle_groups.h`) take the triangles in the mesh's own order and stay with the mesh in the cache. When an edit in
+  place says which vertices and indices changed, only their groups get new boxes. **An edit in a document doesn't say it yet,** so it makes
+  all groups of that mesh again: 6 ms for 340,000 triangles.
+- **Never split:** a map of 16 texels or fewer, and a frame that draws no picture.
+
+### The four maps
+- **Where they end:** each ends at the same multiple of the distance where it starts, from the nearest surface in view to the farthest. Both
+  are rounded outwards to half powers of two, so the ends seldom move with the camera.
+- **What a map covers:** the receivers' boxes, cut to its slice of the view and seen from the sun. Its two sides are fitted apart. A slice
+  without a receiver has no map.
+- **Texels are steady.** Their size comes from a list, each a fourth root of two larger than the one before, and their edges lie at whole
+  texels from the world's origin. Otherwise shadows' edges would crawl while the camera moves.
+- **Depth** runs to the nearest caster over the map, so casters outside the view keep their shadows.
+- **The lookup** (`quartersVisibility` in `lighting.slang`) takes the first map that holds the point, **across and in depth**. Without the check
+  in depth, everything below a near map's depths would count as shaded, such as the ground seen from a tower's roof. A point that no map holds is lit.
+- **With an accumulated frame** the slices are found once, a little wider for the samples' shifts. A sun with an `angle` fits its maps to them
+  for each sample.
+
+### What it doesn't do
+- **Maps aren't blended where two meet.** Farther texels are larger, so the soft edge of a shadow gets wider there in one step. It shows where the sun
+  only grazes the ground, such as beside a road's edge with the sun at 5°.
+- **Shadows of the environment** keep one map for each sample.
+- **Each map draws every caster group that touches it,** and with thousands of objects the fit goes over their boxes for each map: 11 ms for 10,000.
 
 ## Point light cubes
 One cube of `pointShadowSize` faces a casting light, in one cube array.
