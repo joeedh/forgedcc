@@ -384,3 +384,12 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
     forgedcc, coredcc, UberTopo and litestl `__FILE__` is only printed. Don't open files relative to it.
 - **How to spot it next time:** `grep -aoE 'C:/(\./)?dev/forgedcc[^/]*/(tests|extern|source|build)/' <program> | sort | uniq -c`
   names a worktree that isn't yours. Programs are right after the next build with the fix.
+
+### A test that reads values from a picture's colors is slightly off, and more so on one adapter
+- **Symptom:** `forgedcc_smoke` failed on the RTX 5050 only, in `uv.test.ts`: the UVs read from the colors were off by 0.0157, and 0.015
+  is allowed. WARP had 0.0102.
+- **Cause:** the scene had no light, so the render used its settings' default lights. They go by the exposure, so `ev100` = 30 doesn't
+  make them dark, and even a black material reflects them: 0.004 to 0.01 was added to each channel. That also put blue on the border
+  between two bytes, 231 and 232, and the adapters rounded it differently.
+- **Fix:** the test's scene has a sun of its own, which that exposure does make black. The test also checks that blue is the same at every pixel.
+- **How to spot it next time:** draw the scene with the emission off. The picture should be black.
