@@ -7,8 +7,8 @@
 //     R(r) = (e^(-r/d) + e^(-r/3d)) / (8π d r),   w_c = R_c(r) / ((R_r(r) + R_g(r) + R_b(r)) / 3).
 // The accepted taps' weights are normalized per channel. The result is times the centre's a (the coverage times the
 // weight), or with the base color after the blur (view.scatter.y), times the centre's tint, w times the color.
-// Taps are left out on another object, off the picture, where nothing scatters, on a marked back face, and where the
-// depth is off the tangent plane by more than half the tap's radius. B13 and B14 measured this blur.
+// Taps are left out on another object or another copy, off the picture, where nothing scatters, on a marked back face,
+// and where the depth is off the tangent plane by more than half the tap's radius. B13 and B14 measured this blur.
 import frame;
 
 // The profile's radius over d at share u of its light, at u = i / 1023 · kTopShare: r / d solves
@@ -27,6 +27,7 @@ struct ScatterTable
 [[vk::binding(6, 0)]] Texture2D<float4> normalTexture;
 [[vk::binding(7, 0)]] Texture2D<uint> idTexture;
 [[vk::binding(8, 0)]] Texture2D<uint> backMask;       // a 1×1 stand-in without marked back faces
+[[vk::binding(9, 0)]] Texture2D<uint> copyTexture;    // which copy, 0 for none; a 1×1 stand-in without copies
 
 static const float kTopShare = 0.9995;
 static const float kPi = 3.14159265358979;
@@ -93,6 +94,10 @@ float4 scatterBlurFragment(float4 position : SV_Position) : SV_Target
     uint maskWidth, maskHeight;
     backMask.GetDimensions(maskWidth, maskHeight);
     bool masked = maskWidth == width && maskHeight == height;
+    uint copyWidth, copyHeight;
+    copyTexture.GetDimensions(copyWidth, copyHeight);
+    bool copies = copyWidth == width && copyHeight == height;
+    uint copy = copies ? copyTexture.Load(int3(p, 0)) : 0;
 
     float3 own = centre.rgb / centre.a;
     float depth = depthTexture.Load(int3(p, 0));
@@ -130,6 +135,8 @@ float4 scatterBlurFragment(float4 position : SV_Position) : SV_Target
         if (tap.a <= 0.0 || idTexture.Load(int3(qi, 0)) != id)
             continue;
         if (masked && backMask.Load(int3(qi, 0)) != 0)
+            continue;
+        if (copies && copyTexture.Load(int3(qi, 0)) != copy)
             continue;
         // The centre's tangent plane's depth on the ray through the tap's pixel centre.
         float3 tapStart, tapRay;

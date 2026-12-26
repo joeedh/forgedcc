@@ -16,6 +16,9 @@ constexpr WGPUTextureFormat kLinearDepthFormat = WGPUTextureFormat_R32Float;
 constexpr WGPUTextureFormat kIdFormat = WGPUTextureFormat_R32Uint;
 /* The face number plus 1, 0 for none (stage 3b). */
 constexpr WGPUTextureFormat kFaceFormat = WGPUTextureFormat_R32Uint;
+/* Which copy of a list it is (FrameOutputs::copy says how), 0 for none. The same format as the faces', so that one
+ * stand-in does for both. */
+constexpr WGPUTextureFormat kCopyFormat = kFaceFormat;
 /** What the pass `lines` multiplies the picture by (stage 3b): above 1 is possible, where cavity lightens. */
 constexpr WGPUTextureFormat kFactorFormat = WGPUTextureFormat_R16Float;
 /** The back-face mask (renderer pipeline, stage 2b): 1 where a back face is the nearest surface. */

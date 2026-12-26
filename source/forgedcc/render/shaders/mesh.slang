@@ -204,6 +204,7 @@ struct PrepassFacesOut
     float4 normal : SV_Target1;
     uint id : SV_Target2;
     uint face : SV_Target3; // the face number plus 1; 0 for none
+    uint copy : SV_Target4; // the place of the copy's transform plus 1; 0 for none
 };
 
 [shader("fragment")]
@@ -212,8 +213,10 @@ PrepassFacesOut prepassFacesFragment(VertexFaceOut i)
     PrepassFacesOut r;
     r.depth = dot(i.position, view.forward.xyz);
     r.normal = float4(normalize(i.normal), 0.0);
-    r.id = objects[i.instance / kCopiesPerSlot].id.x;
+    ObjectData o = objects[i.instance / kCopiesPerSlot];
+    r.id = o.id.x;
     r.face = i.face >= 0.0 ? uint(i.face) + 1 : 0;
+    r.copy = o.id.w == 0 ? 0 : copyTransformAt(o, i.instance % kCopiesPerSlot) + 1;
     return r;
 }
 

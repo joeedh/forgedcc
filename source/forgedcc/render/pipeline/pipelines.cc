@@ -203,7 +203,7 @@ void Renderer::makePipelines()
   desc.fragment = &frag;
   prepassPipeline_ = pipelines_.addRender(desc);
 
-  /* The prepass with faces (stage 3b): a third buffer, a float a vertex, and a fourth target. */
+  /* The prepass with faces (stage 3b): a third buffer, a float a vertex, and two more targets. */
   WGPUVertexAttribute faceAttribute = WGPU_VERTEX_ATTRIBUTE_INIT;
   faceAttribute.format = WGPUVertexFormat_Float32;
   faceAttribute.shaderLocation = 2;
@@ -212,15 +212,16 @@ void Renderer::makePipelines()
   withFaces[2].arrayStride = 4;
   withFaces[2].attributeCount = 1;
   withFaces[2].attributes = &faceAttribute;
-  WGPUColorTargetState facesTargets[4] = {prepassTargets[0], prepassTargets[1], prepassTargets[2],
-                                          WGPU_COLOR_TARGET_STATE_INIT};
+  WGPUColorTargetState facesTargets[5] = {prepassTargets[0], prepassTargets[1], prepassTargets[2],
+                                          WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT};
   facesTargets[3].format = kFaceFormat;
+  facesTargets[4].format = kCopyFormat;
   desc.label = {"prepass with faces", WGPU_STRLEN};
   desc.vertex.entryPoint = {"meshFaceVertex", WGPU_STRLEN};
   desc.vertex.bufferCount = 3;
   desc.vertex.buffers = withFaces;
   frag.entryPoint = {"prepassFacesFragment", WGPU_STRLEN};
-  frag.targetCount = 4;
+  frag.targetCount = 5;
   frag.targets = facesTargets;
   prepassFacesPipeline_ = pipelines_.addRender(desc);
   desc.vertex.entryPoint = {"meshVertex", WGPU_STRLEN};

@@ -28,9 +28,9 @@ namespace {
 constexpr uint32_t kLutSize = 128;
 /* Stage 6c: above this many lights with a size times samples, the frame warns that it can be slow. */
 constexpr uint32_t kManySizedSamples = 256;
-/* Up to fourteen outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy
+/* Up to fifteen outputs are read back in one frame, the sun's map included: a slot each, since the ring refuses a copy
  * when every slot holds one not yet submitted. */
-constexpr int kReadbackSlots = 14;
+constexpr int kReadbackSlots = 15;
 
 /* Says which visible objects the cache left out, one text for each limit. The world has no names, only ids. */
 void addLeftOut(const RenderWorld &world, const RenderCache &cache, FrameOutputs *out)
@@ -293,7 +293,7 @@ Status Renderer::init()
   }
   if (s.ok()) {
     OutputSet all;
-    all.depth = all.normal = all.id = all.backMask = all.face = all.factor = true;
+    all.depth = all.normal = all.id = all.backMask = all.face = all.copy = all.factor = true;
     all.radiance = all.radianceSum = all.radianceMean = true;
     Vector<const char *> outputs = outputNames(all, 2);
     outputs.append(sumTarget("radiance", 0)); /* an odd number of samples ends in the other sum */
@@ -453,10 +453,9 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
   const bool picture = settings.picture;
   const bool ao = picture && settings.ao.on;
-  /* Stage 3b: lines and sharpening are part of the picture. Outlines draw face numbers. */
+  /* Stage 3b: lines and sharpening are part of the picture. */
   const bool lines = picture && (settings.outline.on || settings.cavity.on);
   const bool sharpen = picture && settings.sharpen.on;
-  const bool faces = settings.outputs.face || (picture && settings.outline.on);
   out->counts = FrameCounts();
   out->problems.clear();
   out->passes.clear();
@@ -484,7 +483,8 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     }
   }
   out->bouncedLight = gathered_;
-  if (gathered_ && hasCopies(world)) {
+  const bool copies = hasCopies(world);
+  if (gathered_ && copies) {
     out->problems.append(string("Bounced light leaves copies out: they block none and give none, and it may be wrong on "
                                 "them."));
   }
@@ -506,6 +506,9 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   /* Scattering: on, and something drawn scatters (docs/plans/2026-12-21-subsurface-scattering.md). */
   scatter_ = picture && settings.scatter.on && worldScatters(world);
   scatterTint_ = scatter_ && settings.scatter.colorAfter;
+  /* Outlines draw face numbers. The same prepass says which copy a pixel shows, for lines and scattering. */
+  const bool faces = settings.outputs.face || (picture && settings.outline.on) ||
+                     (copies && (settings.outputs.copy || lines || scatter_));
   if (picture) {
     fixed = pipelineFor(frameKey(0, version_, msaa, mainTargets_));
     requestScatter(0, msaa);
@@ -658,7 +661,9 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   info.samples = msaa;
   info.scatter = scatter_;
   info.scatterTint = scatterTint_;
-  Vector<const char *> outputs = outputNames(settings.outputs, accumulate);
+  OutputSet wanted = settings.outputs;
+  wanted.copy = wanted.copy && copies;
+  Vector<const char *> outputs = outputNames(wanted, accumulate);
   if (settings.outputs.hdr) {
     outputs.append(toneMapSource(accumulate));
   }
@@ -699,6 +704,12 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     const RenderObject &o = world.objects[int(object)];
     out->ids.append({o.id, o.source});
   });
+  out->copyRows.clear();
+  for (const RenderCache::HeldList &l : cache.copyLists()) {
+    if (copies) {
+      out->copyRows.append({l.id, l.first, l.count});
+    }
+  }
   out->samples = accumulate;
   FrameContext context{*this, cache, v, fromSun, out, plan, spanOf(targets_), pool_, msaa};
   context.accumulate = accumulate;

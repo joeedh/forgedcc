@@ -15,6 +15,7 @@ struct LinesData
 [[vk::binding(3, 0)]] Texture2D<float4> normalTexture; // world normals
 [[vk::binding(4, 0)]] Texture2D<uint> idTexture;
 [[vk::binding(5, 0)]] Texture2D<uint> faceTexture;     // the face number plus 1; a 1×1 zero without faces
+[[vk::binding(6, 0)]] Texture2D<uint> copyTexture;     // which copy, 0 for none; there when faces are
 
 // Widths arrive in pixels, already scaled by the picture's height / 512 and checked in C++ (at most 8 there), so
 // the largest is 8 × 16384 / 512 = 256. This only guards the loops; it never thins a valid width.
@@ -36,6 +37,7 @@ struct Surface
     float3 normal;
     uint id;
     uint face;
+    uint copy;
 };
 
 // The point at linear depth @p depth on the ray through @p pixel, as ao.slang finds it.
@@ -59,6 +61,7 @@ Surface surfaceAt(int2 p, int2 size, uint2 faceSize)
     s.normal = float3(0.0, 0.0, 1.0);
     s.id = 0;
     s.face = 0;
+    s.copy = 0;
     if (any(p < int2(0, 0)) || any(p >= size))
         return s;
     s.depth = depthTexture.Load(int3(p, 0));
@@ -68,8 +71,16 @@ Surface surfaceAt(int2 p, int2 size, uint2 faceSize)
     s.position = positionAt(float2(p) + 0.5, s.depth, float2(size));
     s.normal = normalize(normalTexture.Load(int3(p, 0)).xyz);
     s.id = idTexture.Load(int3(p, 0));
-    s.face = all(uint2(p) < faceSize) ? faceTexture.Load(int3(p, 0)) : 0u;
+    const bool faces = all(uint2(p) < faceSize);
+    s.face = faces ? faceTexture.Load(int3(p, 0)) : 0u;
+    s.copy = faces ? copyTexture.Load(int3(p, 0)) : 0u;
     return s;
+}
+
+// Two copies of a mesh in one object are as much apart as two objects.
+bool sameObject(Surface a, Surface b)
+{
+    return a.id == b.id && a.copy == b.copy;
 }
 
 // Whether @p a and @p b lie on one surface: each is as far from the other's plane as the angle between their normals
@@ -117,7 +128,7 @@ float outlineAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
                     line = 1.0; // a jump in depth, or a step between parallel faces: the nearer side takes it
                 continue;
             }
-            const bool otherObject = q.id != p.id;
+            const bool otherObject = !sameObject(p, q);
             const bool otherFace = q.face != p.face;
             if (i < 4 && (otherObject || otherFace))
             {
@@ -139,7 +150,7 @@ float cavityAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
     {
         const Surface a = surfaceAt(pixel - axes[i] * width, size, faceSize);
         const Surface b = surfaceAt(pixel + axes[i] * width, size, faceSize);
-        if (!a.hit || !b.hit || a.id != p.id || b.id != p.id)
+        if (!a.hit || !b.hit || !sameObject(a, p) || !sameObject(b, p))
             continue;
         if (!together(p, a, sin(angleBetween(p.normal, a.normal))) ||
             !together(p, b, sin(angleBetween(p.normal, b.normal))))
