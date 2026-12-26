@@ -37,6 +37,15 @@ States: `todo`, `planning`, `pressure-tested`, `in progress`, `done`, `reviewed`
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16): [path-controller#4](https://github.com/joeedh/path-controller/pull/4) and [path.ux#29](https://github.com/joeedh/path.ux/pull/29) are merged; the spike uses `formatAs`, with the path.ux fix it needed, [path.ux#30](https://github.com/joeedh/path.ux/pull/30), merged too; not a design task ("Visual design" below) |
 
+## UberTopo `5dad843` (pinned 2026-12-26, its master)
+- UberTopo `379e96a` to `5dad843` (41 commits, [UberTopo#28](https://github.com/joeedh/UberTopo/pull/28)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are
+  unchanged, and forgedcc needed no change to its code.
+  - **Procedural graphs can make ground with a road in it:** one solid body with smooth faces, from heights in the new block `ubertopo.Heights`.
+    UberTopo's guide is `docs/design/procedural-terrain.md`.
+  - A tile of 2 km takes 1.3 s to generate on smooth hills and about 3.9 s on bumpy ground, which the owner accepted (UberTopo's PD-038).
+- Checked: `scene_generated`, `host_generated`, `forgedcc_procedural`, `forgedcc_script_geometry`, `forgedcc_headless`, `forgedcc_mcp` and `forgedcc_smoke`.
+  The guide's example was run and drawn through the headless mode, by hand. No test here draws such ground yet. The other tests, MSVC and Debug are left to CI.
+
 ## UberTopo `379e96a`, coredcc `0e08c45` (pinned 2026-12-26, masters)
 - UberTopo `a54a1fb` to `379e96a` ([UberTopo#27](https://github.com/joeedh/UberTopo/pull/27)), coredcc `9359ccc` to `0e08c45` (10 commits, one of them code,
   [coredcc#28](https://github.com/joeedh/coredcc/pull/28)). litestl `818e036` and `UBERTOPO_COREDCC_TAG` are unchanged, and forgedcc needed no change to its code.
