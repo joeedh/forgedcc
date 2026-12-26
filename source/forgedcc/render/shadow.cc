@@ -1,52 +1,22 @@
 #include "forgedcc/render/shadow.h"
 
+#include "forgedcc/render/lights/light_frame.h"
+
 #include <cmath>
 
 namespace forgedcc::render {
 
 namespace {
 
-double3 normalized(const double3 &v)
+/* The distance of the nearest corner of @p b, in the world, along the view direction. */
+double nearestCorner(const ViewMatrices &v, const Bounds3d &b)
 {
-  return v / std::sqrt(v.dot(v));
-}
-
-/* The eight corners of @p b, relative to @p origin. */
-void corners(const Bounds3d &b, const double3 &origin, double3 out[8])
-{
-  for (int i = 0; i < 8; i++) {
-    out[i] = double3(i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]) - origin;
+  double d = -v.view.at(2, 3);
+  for (int k = 0; k < 3; k++) {
+    const double along = -v.view.at(2, k);
+    d += along * ((along > 0.0 ? b.min[k] : b.max[k]) - v.origin[k]);
   }
-}
-
-/* The sun's frame: z towards the sun, x and y across it. */
-struct LightFrame {
-  double3 x, y, z;
-
-  double3 of(const double3 &p) const
-  {
-    return double3(p.dot(x), p.dot(y), p.dot(z));
-  }
-  Bounds3d of(const Bounds3d &world, const double3 &origin) const
-  {
-    double3 c[8];
-    corners(world, origin, c);
-    Bounds3d b;
-    for (const double3 &p : c) {
-      b.add(of(p));
-    }
-    return b;
-  }
-};
-
-LightFrame lightFrame(const float3 &direction)
-{
-  LightFrame f;
-  f.z = normalized(double3(-direction[0], -direction[1], -direction[2]));
-  const double3 helper = std::fabs(f.z[2]) < 0.9 ? double3(0, 0, 1) : double3(1, 0, 0);
-  f.x = normalized(helper.cross(f.z));
-  f.y = f.z.cross(f.x);
-  return f;
+  return d;
 }
 
 } // namespace
@@ -57,7 +27,7 @@ bool boundsInView(const ViewMatrices &v, const Bounds3d &bounds)
     return false;
   }
   double3 c[8];
-  corners(bounds, v.origin, c);
+  boxCorners(bounds, v.origin, c);
   double clip[8][4];
   for (int i = 0; i < 8; i++) {
     for (int r = 0; r < 4; r++) {
@@ -89,6 +59,13 @@ bool boundsInView(const ViewMatrices &v, const Bounds3d &bounds)
   return true;
 }
 
+void padDepths(double *nearest, double *farthest)
+{
+  const double pad = 0.01 * (*nearest - *farthest) + 1e-4 * (1.0 + std::fabs(*nearest) + std::fabs(*farthest));
+  *nearest += pad;
+  *farthest -= pad;
+}
+
 ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize)
 {
   return fitShadow(world, v, mapSize, world.lights.sun.direction);
@@ -106,11 +83,12 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
   if (mapSize <= 2 * uint32_t(kShadowMarginTexels)) {
     return s;
   }
-  const LightFrame frame = lightFrame(direction);
+  const LightFrame frame(direction);
 
   const MeshIndex index(world);
 
   /* The receivers, in the world and seen from the sun. */
+  s.nearestBox = INFINITY;
   Bounds3d seen;
   for (const RenderObject &o : world.objects) {
     if (!o.visible) {
@@ -126,6 +104,7 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
       }
       s.receivers.add(b.min);
       s.receivers.add(b.max);
+      s.nearestBox = std::fmin(s.nearestBox, nearestCorner(v, b));
       const Bounds3d l = frame.of(b, v.origin);
       seen.add(l.min);
       seen.add(l.max);
@@ -160,9 +139,7 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
       }
     });
   }
-  const double pad = 0.01 * (nearest - farthest) + 1e-4 * (1.0 + std::fabs(nearest) + std::fabs(farthest));
-  nearest += pad;
-  farthest -= pad;
+  padDepths(&nearest, &farthest);
   const double span = nearest - farthest;
 
   /* Rows: x and y across the map to [-1, 1], and depth 1 at `nearest`, 0 at `farthest`. */

@@ -222,6 +222,8 @@ endforeach()
 
 # Bounced light, gathered on the CPU. No GPU.
 add_subdirectory(render/gather)
+# The sun's shadow on ground that reaches far. Its pictures need the GPU.
+add_subdirectory(render/sun)
 add_subdirectory(render/materials)
 add_subdirectory(render/instances)
 
