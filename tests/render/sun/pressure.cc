@@ -206,8 +206,8 @@ void runSwitch(Bench &b, const std::string &folder, const std::string &only, boo
       }
       printf("  %-24s dark %6.2f  leak %6.2f  mean %6.2f  visible %6.2f  unlike today %6.2f\n", m.name.c_str(), e.dark, e.leak, e.mean,
              e.visible, changed(v, first, g, 5.0));
-      if (!folder.empty() && (m.name == "4 maps" || m.name == "today, 2048")) {
-        b.picture(folder + "/case" + std::to_string(number) + (m.name == "4 maps" ? "_4maps.png" : "_today.png"), g, v);
+      if (!folder.empty() && (m.name == "4 of 1024" || m.name == "today, 2048")) {
+        b.picture(folder + "/case" + std::to_string(number) + (m.name == "4 of 1024" ? "_4maps.png" : "_today.png"), g, v);
       }
     }
     if (!folder.empty()) {
