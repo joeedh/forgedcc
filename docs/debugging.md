@@ -18,8 +18,7 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Cause:** a dcc test or benchmark grew past `cl`'s section limit after an UberTopo pin. UberTopo's own CI
   doesn't build them with `cl` at RelWithDebInfo, so forgedcc's MSVC job is the first to fail.
 - **Fix:** in UberTopo, where the target is made: `ut_test` gives every dcc test `/bigobj` (UberTopo#17), and the
-  benchmarks' loop gives it to them (UberTopo#22). Until the pin contains #22, forgedcc's `CMakeLists.txt` adds it to
-  the benchmarks (a `CLAUDENOTE:` block).
+  benchmarks' loop gives it to them (UberTopo#22).
 - **How to spot it next time:** `gh run view <id> --log-failed | grep C1128`. A new test that isn't made with
   `ut_test` needs `/bigobj` of its own.
 

@@ -81,15 +81,6 @@ forgedcc_apply_test_policy_to_tree(extern/UberTopo)
 forgedcc_apply_test_policy_to_tree(extern/coredcc)
 # UberTopo's tests have the paths of their data in compile definitions (cmake/ForgedccPaths.cmake). Its tree holds coredcc's too.
 forgedcc_rewrite_defined_paths(extern/UberTopo)
-# CLAUDENOTE: until the UberTopo pin contains UberTopo#22: its benchmarks passed cl's section limit at
-# 1deab9a (C1128, run 51773492947) and have no /bigobj there. Remove this block once it does.
-if(MSVC)
-  foreach(_t bench_dcc_spatial bench_dcc_faces bench_dcc_render)
-    if(TARGET ${_t})
-      target_compile_options(${_t} PRIVATE /bigobj)
-    endif()
-  endforeach()
-endif()
 
 # Checks that the image is what the plan says it is.
 get_filename_component(_forgedcc_coredcc "${CMAKE_CURRENT_SOURCE_DIR}/extern/coredcc" ABSOLUTE)
