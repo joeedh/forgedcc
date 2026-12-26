@@ -65,6 +65,24 @@ for (const [version, mode] of eras) {
   })
 }
 
+/** The building House that UberTopo keeps, with the block Tower beside it. */
+const building = join(process.env.FORGEDCC_ROOT as string, 'extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents/building-1.document')
+
+test('the changed faces of a generated building are named, and each says what it is', async () => {
+  const t = await Tools.start()
+  t.document = JSON.parse(textOf(await t.raw('document_open', {path: building}))).document
+  const {id} = JSON.parse(textOf(await t.about('render', {views: ['front'], size: 128})))
+  const graph = await t.get('generated["House"].graph.name')
+  await t.call('path_set', {path: `graphs["${graph}"].nodes[#101].sockets[#2].value`, value: 5})
+  const {changes} = JSON.parse(textOf(await t.about('render', {compareWith: id})).split('\n')[0])
+  const [{ref}] = changes.faces.first
+  assert.match(ref, / : ubertopo\.GeneratedFace$/)
+  const path = await t.script(`return forgedcc.elementPath(ctx, ${JSON.stringify(ref)})`)
+  assert.match(path, /^generated\["(House|Tower)"\]\.faces\["/)
+  assert.ok(await t.get(`${path}.class`))
+  await t.close()
+})
+
 describe('calls', () => {
   let t: Tools
   before(async () => {

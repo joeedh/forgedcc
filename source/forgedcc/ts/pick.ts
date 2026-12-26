@@ -1,16 +1,17 @@
 /**
- * Picking an element of a complex as a key (docs/plans/2026-12-22-script-geometry.md §3.9).
+ * Picking an element of a complex or a face of a generated object as a key (docs/plans/2026-12-22-script-geometry.md §3.9,
+ * docs/plans/2026-12-25-generated-output.md).
  *
- * `cdcc.pick` names an element of a complex by its row, which means something only at the version
- * it saw. `pickKey` picks and reads the key through a current view, with nothing in between: a
- * script that picks by itself must do the same, as an edit between the two would make the row name
- * another element.
+ * `cdcc.pick` names an element by its row, which means something only at the version it saw. `pickKey` picks and reads the
+ * key with nothing in between, through a current view of a complex, and natively for a generated object. A script that picks
+ * by itself must do the same, as an edit between the two would make the row name another element.
  */
 import * as cdcc from 'coredcc-script'
 import type {Context, PickOptions, PickedObject, ViewSpec} from 'coredcc-script'
-import {keyOfPick} from 'ubertopo-dcc'
+import * as fd from 'coredcc-gen/forgedcc/functions'
+import {DOMAIN_FACE, keyOfPick} from 'ubertopo-dcc'
 
-import {updateGenerated} from './generated.ts'
+import {readText, updateGenerated} from './generated.ts'
 import {topology} from './geometry.ts'
 
 const COMPLEX = 'ubertopo.Complex'
@@ -19,11 +20,17 @@ const GENERATED = 'ubertopo.Generated'
 /** A Ref's block part: its text without the struct name. */
 const blockOf = (ref: cdcc.Ref) => ref.text.split(' : ')[0]
 
-/** What `pickKey` found: the element's key, its domain, the complex's name, and the pick. */
+/** What `pickKey` found. */
 export interface PickedKey {
+  /** The element's key. Of a generated object's face it is `PLACEMENT/FACE`: the ids of the placed part and of its face. */
   key: string
   domain: 'vert' | 'edge' | 'face'
+  /** The name of the complex. '' for a face of a generated object. */
   complex: string
+  /** The name of the generated block, whose faces are `generated["<name>"].faces["<key>"]`. '' for an element of a complex. */
+  generated: string
+  /** The element's path, for `cdcc.get`: of a generated face, `${path}.class` is what the face is. */
+  path: string
   object: cdcc.Ref
   pick: PickedObject
 }
@@ -55,26 +62,71 @@ export function complexOf(ctx: Context, object: cdcc.Ref): string | undefined {
 }
 
 /**
- * The key of the vertex, edge or face of a complex nearest the pixel (x, y): the best hit that is an
- * element of a complex. Undefined when no such hit is there, such as on a light.
+ * The path of what a Ref names in a complex or a generated block, such as `complexes["Wall"].faces["<key>"]` for a face that a
+ * render's `faceAt` or a comparison gave. A Ref itself can't be the start of a path, and `${elementPath(ctx, ref)}.class` can.
  *
- * A face of a generated object has no key yet, so the result is also undefined when one is the best hit. With
- * `opts.domains` that leaves out faces, nothing hides what is behind, for complexes too: then a vertex or an edge of a
- * complex behind the building can be the result.
+ * Undefined if the document has no such block, and for a Ref to anything else. It doesn't check that the element is still
+ * there. If another block has the name too, the path goes by index. O(blocks of the type).
+ */
+export function elementPath(ctx: Context, ref: cdcc.Ref | string): string | undefined {
+  const [, block, rest] = /^(@block\([^)]*\))(\.\w+\[.*\]) : /.exec(typeof ref === 'string' ? ref : ref.text) ?? []
+  if (block === undefined) return undefined
+  const isIt = (path: string) => blockOf(cdcc.get(ctx, path) as cdcc.Ref) === block
+  for (const collection of ['complexes', 'generated']) {
+    const count = Number(cdcc.get(ctx, `${collection}.length`))
+    for (let i = 0; i < count; i++) {
+      const at = `${collection}[${i}]`
+      if (!isIt(at)) continue
+      const named = `${collection}[${JSON.stringify(cdcc.get(ctx, `${at}.name`))}]`
+      return `${isIt(named) ? named : at}${rest}`
+    }
+  }
+  return undefined
+}
+
+/** The collections of a complex with its elements, by a pick's domain. */
+const ELEMENTS = [
+  {domain: 'vert', collection: 'verts'},
+  {domain: 'edge', collection: 'edges'},
+  {domain: 'face', collection: 'faces'},
+] as const
+
+/** The key of the face of a generated object that @p hit is on; undefined if it has none. */
+function keyOfGenerated(ctx: Context, hit: PickedObject): string | undefined {
+  if (hit.domain !== DOMAIN_FACE) return undefined
+  const data = cdcc.get(ctx, `${objectPath(ctx, hit.object)}.data`) as cdcc.Ref
+  return readText(fd.generatedHitKey(ctx, data.text, hit.instance, hit.element)) || undefined
+}
+
+/**
+ * The key of the vertex, edge or face nearest the pixel (x, y): the best hit that is an element of a complex, or a face of a
+ * generated object. Undefined when no such hit is there, such as on a light.
+ *
+ * - A key of a generated object's face stays right after its graph has changed, as long as the graph still makes the face.
+ * - Two faces of a generated object can have the same key, if its block shows several outputs. When the best hit is on such a
+ *   face, the result is undefined.
+ * - With `opts.domains` that leaves out faces, nothing hides what is behind. Then a vertex or an edge of a complex behind a
+ *   building can be the result.
  */
 export function pickKey(ctx: Context, view: ViewSpec, x: number, y: number, opts: PickOptions = {}): PickedKey | undefined {
   updateGenerated(ctx)
   for (const hit of cdcc.pick(ctx, view, x, y, opts)) {
     if (hit.element < 0) continue
-    const complex = complexOf(ctx, hit.object)
-    if (complex === undefined) {
-      if (dataNameOf(ctx, hit.object, GENERATED) !== undefined) return undefined
-      continue
+    const found = {object: hit.object, pick: hit}
+    const generated = dataNameOf(ctx, hit.object, GENERATED)
+    if (generated !== undefined) {
+      /* The hit's numbers mean something only in what the block shows now: no graph may run before this. */
+      const key = keyOfGenerated(ctx, hit)
+      if (key === undefined) return undefined
+      const path = `generated[${JSON.stringify(generated)}].faces["${key}"]`
+      return {key, domain: 'face', complex: '', generated, path, ...found}
     }
+    const complex = complexOf(ctx, hit.object)
+    if (complex === undefined) continue
     const key = keyOfPick(topology(ctx, complex), hit)
     if (key === undefined) continue
-    const domain = hit.domain === 0 ? 'vert' : hit.domain === 1 ? 'edge' : 'face'
-    return {key, domain, complex, object: hit.object, pick: hit}
+    const {domain, collection} = ELEMENTS[hit.domain]
+    return {key, domain, complex, generated: '', path: `complexes[${JSON.stringify(complex)}].${collection}["${key}"]`, ...found}
   }
   return undefined
 }

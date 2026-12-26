@@ -1,6 +1,7 @@
 /**
  * Generated buildings in the headless mode: the summary, pictures and lists of objects of a document that UberTopo
- * keeps, also when the graph of one of them fails (docs/plans/2026-12-25-generated-output.md).
+ * keeps, the faces that a comparison and a script name, and what is said when the graph of one of them fails
+ * (docs/plans/2026-12-25-generated-output.md).
  */
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
@@ -10,6 +11,20 @@ import {DocumentClient, type Any} from './client.ts'
 
 /** The blocks House, with 3 storeys, and Tower. Both of its objects are called House. */
 const kept = join(process.env.FORGEDCC_ROOT as string, 'extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents/building-1.document')
+
+/** Looks at the first storey from the south, and picks along a line until it finds a wall. */
+const PICK_A_WALL = `
+  const view = {
+    viewport: [0, 0, 200, 200],
+    view: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -104, -10, -80, 1],
+    proj: [0.05, 0, 0, 0, 0, 0.05, 0, 0, 0, 0, -0.01, 0, 0, 0, 0, 1],
+    ortho: true,
+  }
+  for (let x = 0; x < 200; x += 2) {
+    const found = forgedcc.pickKey(ctx, view, x, 142)
+    if (found?.generated && cdcc.get(ctx, found.path + '.class') === 'wall') return found.path
+  }
+  throw new Error('no wall')`
 
 describe('generated objects', () => {
   let c: DocumentClient
@@ -53,7 +68,31 @@ describe('generated objects', () => {
     const six = await c.about('render', {compareWith: three.id})
     assert.ok(six.changes.changedPixels > 1000, `the comparison sees the new storeys: ${JSON.stringify(six.changes).slice(0, 300)}`)
     assert.equal((await block('House')).state, 'Ready')
+    /* The faces that changed are named, and each says what it is. */
+    const {count, first} = six.changes.faces
+    assert.ok(count > 5 && first.length > 0, JSON.stringify(six.changes.faces).slice(0, 300))
+    const classes = await Promise.all(
+      first.map(async ({ref}: Any) => {
+        assert.match(ref, /\.faces\["[0-9a-f]{32}\/[0-9a-f]{32}"\] : ubertopo\.GeneratedFace$/)
+        return c.script(`return cdcc.get(ctx, forgedcc.elementPath(ctx, ${JSON.stringify(ref)}) + '.class')`)
+      })
+    )
+    assert.ok(classes.includes('wall') && classes.every((x) => typeof x === 'string'), JSON.stringify(classes))
     await c.about('undo')
+  })
+
+  test('a script picks a wall, and later requests read it by its path', async () => {
+    const wall: string = await c.script(PICK_A_WALL)
+    assert.match(wall, /^generated\["(House|Tower)"\]\.faces\["[0-9a-f]{32}\/[0-9a-f]{32}"\]$/)
+    const area = await c.get(`${wall}.area`)
+    assert.ok(area > 1)
+    await setStoreys(5)
+    await c.about('render', {views: ['front'], size: 64})
+    assert.deepEqual([await c.get(`${wall}.class`), await c.get(`${wall}.area`)], ['wall', area])
+    await c.about('undo')
+    const {members} = await c.about('path.describe', {path: wall})
+    assert.deepEqual(members.map((m: Any) => m.name).sort(), ['area', 'class', 'key', 'material', 'normal', 'placement', 'thickness'])
+    await c.refuses('path.get', {path: `${wall.slice(0, -10)}00000000"].class`}, /./, 'NotFound')
   })
 
   test('one with an error is not drawn, and every answer says why', async () => {

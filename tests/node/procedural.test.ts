@@ -1,7 +1,7 @@
 /**
  * Generated objects by script (docs/plans/2026-12-25-generated-output.md): the building G1 made with coredcc's calls
  * for graphs, drawn, given more storeys, undone, saved and loaded. The library brings the block up to date where it
- * asks coredcc about the scene, and picking on a generated object gives no key.
+ * asks coredcc about the scene, and picking on a generated object gives a key that holds after its graph has changed.
  */
 import assert from 'node:assert/strict'
 import {copyFileSync, mkdtempSync, rmSync} from 'node:fs'
@@ -13,10 +13,10 @@ import * as cdcc from 'coredcc-script'
 import {Session, type Context, type Ref} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
-import {box, objectMaterials, pickKey, updateGenerated} from 'forgedcc-script'
+import {box, elementPath, objectMaterials, pickKey, updateGenerated} from 'forgedcc-script'
 
 import {makeBuilding, makeBuildingGroup} from './building.ts'
-import {GraphMaker} from './graph_maker.ts'
+import {ColumnMaker, GraphMaker, type Output} from './graph_maker.ts'
 import {gpu, hostOf, ok, open, renderer, rendered, settings, type RenderResult} from './support.ts'
 
 const build = (ctx: Context) => makeBuilding(ctx, 'G1', makeBuildingGroup(ctx))
@@ -118,16 +118,58 @@ const above: cdcc.ViewSpec = {
 }
 const pixel = (x: number, y: number): [number, number] => [100 + (x - 104) * 5, 100 - (y + 34) * 5]
 
-test('procedural: pickKey gives nothing on a generated object, nor what is behind it', () => {
+/** From the south: x and z within 20 of (104, 10), 200 pixels wide. */
+const south: cdcc.ViewSpec = {...above, view: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, -104, -10, -80, 1]}
+const facing = (x: number, z: number): [number, number] => [100 + (x - 104) * 5, 100 - (z - 10) * 5]
+
+test('procedural: a picked wall keeps its key when the building gets more storeys', () => {
+  using session = open()
+  const ctx = session.ctx
+  const {object, building} = build(ctx)
+  /** The first wall along a line at the height z. */
+  const wallAt = (z: number) => {
+    for (let x = 86; x < 122; x += 0.5) {
+      const found = pickKey(ctx, south, ...facing(x, z))
+      if (found && cdcc.get(ctx, `${found.path}.class`) === 'wall') return found
+    }
+    throw new Error(`no wall at ${z}`)
+  }
+  const facts = (path: string) => ['class', 'material', 'area', 'placement'].map((m) => cdcc.get(ctx, `${path}.${m}`))
+  const wall = wallAt(1.5)
+  assert.deepEqual([wall.domain, wall.complex, wall.generated, wall.object.text], ['face', '', 'G1', object.text])
+  assert.match(wall.key, /^[0-9a-f]{32}\/[0-9a-f]{32}$/)
+  assert.equal(wall.path, `generated["G1"].faces["${wall.key}"]`)
+  const before = facts(wall.path)
+  assert.deepEqual([before[0], before[1], before[3]], ['wall', 'brick', wall.key.slice(0, 32)])
+  assert.ok((before[2] as number) > 1)
+
+  building.set('storeys', 6)
+  assert.deepEqual(wallAt(1.5).key, wall.key, 'picking ran the graph, and the wall has its key')
+  assert.deepEqual(facts(wall.path), before)
+  /* A wall that only the higher building has. */
+  const high = wallAt(16.5)
+  assert.notEqual(high.key, wall.key)
+  building.set('storeys', 3)
+  updateGenerated(ctx)
+  assert.deepEqual(facts(wall.path), before)
+  assert.throws(() => cdcc.get(ctx, `${high.path}.class`), /NotFound/)
+  cdcc.undo(ctx)
+  updateGenerated(ctx)
+  assert.equal(cdcc.get(ctx, `${high.path}.class`), 'wall')
+})
+
+test('procedural: pickKey gives the nearest of buildings and complexes', () => {
   using session = open()
   const ctx = session.ctx
   build(ctx)
   /* One corner of it is under the building, and another beside it. */
   box(ctx, [20, 2, 1], {name: 'Under', origin: [102, -36.7, -3]})
-  assert.equal(pickKey(ctx, above, ...pixel(120, -35.7))?.complex, 'Under')
+  const under = pickKey(ctx, above, ...pixel(120, -35.7))
+  assert.deepEqual([under?.complex, under?.generated], ['Under', ''])
+  assert.deepEqual(cdcc.get(ctx, `${under?.path}.loopSizes`), [4], 'its path is that of a face')
   assert.equal(cdcc.get(ctx, 'generated["G1"].state'), 'Ready', 'picking ran the graph')
-  assert.equal(pickKey(ctx, above, ...pixel(104, -35.7)), undefined)
-  assert.equal(pickKey(ctx, above, ...pixel(102, -36.7)), undefined)
+  assert.equal(pickKey(ctx, above, ...pixel(104, -35.7))?.generated, 'G1')
+  assert.equal(pickKey(ctx, above, ...pixel(102, -36.7))?.generated, 'G1')
   /* Without faces, what is behind counts too, as it does behind a complex. */
   assert.equal(pickKey(ctx, above, ...pixel(102, -36.7), {domains: 1 << 0})?.complex, 'Under')
   box(ctx, [4, 4, 1], {name: 'Over', origin: [120, -38.7, 0]})
@@ -172,6 +214,62 @@ const differing = (a: RenderResult, b: RenderResult) => {
   for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) n += +(a.colorAt(x, y) !== b.colorAt(x, y))
   return n
 }
+
+test('render: a cut fills a solid body, also a mirrored one', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  /* A block of 16 by 12 by 3 with a hole of 6 by 4 through it. */
+  const {object} = cdcc.run(ctx, 'ubertopo.generated.new', {name: 'Yard'}) as {object: Ref}
+  const g = new ColumnMaker(ctx, 'graphs["Yard"]')
+  const corners = {a: [0, 0, 0], b: [16, 0, 0], c: [16, 12, 0], d: [0, 12, 0], p: [5, 4, 1], q: [5, 8, 1], r: [11, 8, 1], s: [11, 4, 1]}
+  let before: Output | undefined
+  for (const [key, [x, y, ring]] of Object.entries(corners)) before = g.add('corner.add', 'items', {key, x, y, ring, ...(before && {before})})
+  const rows = g.add('series', 'items', {first: 0, count: 1})
+  const heights = g.add('column.math', 'values', {a: g.get(rows, 'number'), number: 3}, {op: 'add'})
+  const profile = g.add('profile.make', 'profile', {before: before as Output})
+  const shape = g.add('extrude', 'shape', {profile, storeys: g.put(rows, 'height', heights), base: 0, parapet: 0})
+  const body = g.add('body.finish', 'body', {shape, inside: 'solid'}, {check: 'quick'})
+  const prototype = g.add('proto.make.body', 'prototype', {content: body})
+  const frame = g.add('frame.make', 'frame', {at: [-5, 9, -1], x: [0.28, -0.96, 0], z: [0, 0, 1]})
+  const placed = g.add('place.set', 'items', {prototype, frame})
+  g.addOutput('items', 'proc.coll', placed)
+
+  const areas = [false, true].map((mirrored) => {
+    cdcc.set(ctx, `graphs["Yard"].nodes[#${placed.node}].inputs.mirrored`, mirrored)
+    using s = settings(160, 120)
+    s.isolate(object.text)
+    s.view = 'top'
+    ok(s.cutAt('top', 0.5))
+    using r = renderer()(hostOf(ctx), s)
+    assert.ok(r.status.ok(), r.status.message())
+    assert.ok(!Array.from({length: r.warningCount()}, (_, i) => r.warning(i)).some((w) => w.includes('closed solid')))
+    return Array.from(r.cutAreas(), (line) => Number(line.split(' ')[0]))
+  })
+  assert.ok(areas.every(([area, ...others]) => Math.abs(area - 168) < 1e-3 && others.length === 0), JSON.stringify(areas))
+})
+
+test('render: the face at a pixel names a face of the building', {skip: gpu}, () => {
+  using session = open()
+  const ctx = session.ctx
+  const {object, building} = build(ctx)
+  setTheScene(ctx, object)
+  lookFrom(ctx, [128, -54.5, 8.5], [106.6, -34.3, 5.2])
+  using s = settings(320, 240)
+  s.cameraFrom = 'scene'
+  s.faces = true
+  using r = rendered(renderer()(hostOf(ctx), s))
+  const paths = new Set<string>()
+  for (let y = 0; y < r.height; y += 8) for (let x = 0; x < r.width; x += 8) paths.add(r.faceAt(x, y))
+  const named = [...paths].filter((p) => p.endsWith('ubertopo.GeneratedFace')).map((p) => elementPath(ctx, p) as string)
+  const classes = named.map((path) => cdcc.get(ctx, `${path}.class`))
+  assert.ok(named.every((p) => p.startsWith('generated["G1"].faces["')) && classes.includes('wall') && classes.includes('window'), classes.join())
+  building.set('storeys', 4)
+  updateGenerated(ctx)
+  assert.deepEqual(named.map((path) => cdcc.get(ctx, `${path}.class`)), classes, 'the paths hold')
+  const [ground] = [...paths].filter((p) => p.endsWith('ubertopo.Face'))
+  assert.match(elementPath(ctx, ground) as string, /^complexes\["Ground"\]\.faces\["[0-9a-f]{32}"\]$/)
+  assert.equal(elementPath(ctx, object), undefined)
+})
 
 test('render: the building, with 6 storeys, undone, saved and loaded', {skip: gpu}, (t) => {
   using session = open()
