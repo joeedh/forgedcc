@@ -23,7 +23,7 @@ farthest in skin.
 - **What it doesn't do:**
   - Light through thin parts or from behind (an ear lit from behind stays dark).
   - Light from parts of the object that are hidden or off the picture.
-  - Light between objects: two touching objects with one material don't share it.
+  - Light between objects: two touching objects with one material don't share it. Neither do two copies of a mesh in one object.
   - Light across a cut: a cut face is filled with its own color.
 - **Data outputs** (ids, depth, normals, faces) don't change. The radiance in `hdrPath` includes the scattered light.
 - **Accumulated frames** spread each sample's light with 12 taps instead of 24, and average out the noise. A single
@@ -160,11 +160,18 @@ A data block can give a list of copies: a few meshes, each at many places, such 
 them, and with the block's own mesh if it has one.
 - **Only blocks written in C++ can give such lists,** through coredcc's
   [`RenderInstances`](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md). A script can't make one, and no command does yet.
-- **It is one object:** it has one id, and is moved, hidden, isolated, framed and compared as a whole.
+- **It is one object:** it has one id, and is moved, hidden, isolated and framed as a whole.
+- **Comparing two renders** goes by the copies' keys: another copy at a pixel is a change, and another order of the list isn't.
 - **Materials** go by name, as for the parts of a mesh ([Several materials in one object](../materials.md)). All copies of a mesh have its
   materials, but a copy can have one of its own.
 - **`forgedcc.objectMaterials`** and `document.summary` say how many copies an object has, as `instances`, and what its names mean.
-- **`faceAt` gives `""`** on copies, and nothing says yet which copy is at a pixel. Copies that touch in one plane have no outline between them.
+- **`result.instanceAt(x, y)`** says which copy is at a pixel, with `faces` on: the copy's key, as 32 hexadecimal digits. It is `""` on the
+  background, on ordinary objects and on the block's own mesh.
+  - The key is the `instanceKey` that `pick` gives. A result keeps its keys when the list changes later.
+  - Copies of two objects that share a list have the same keys. `idAt` tells the objects apart.
+- **`faceAt` gives `""`** on copies.
+- **Copies are drawn like separate objects:** outlines show the joints between touching copies, such as the boards of a fence, and light doesn't
+  scatter from one copy into the next.
 - **The cut view and bounced light** leave copies out for now, and a warning says so.
 - **A scene can have 1,048,576 copies.** A list that several objects share counts once.
 - **On WARP** many copies are slow: 100,000 take over a second. Use a graphics card for a forest.

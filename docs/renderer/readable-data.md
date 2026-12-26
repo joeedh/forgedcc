@@ -28,10 +28,11 @@ Ids 1 to 64 differ by at least 27 in some channel, and ids 1 to 4,096 all differ
 ## Lines
 - Two pixels lie on one surface when each is as far from the other's plane as the angle between their normals explains.
   Else the nearer takes the line. On one surface, a change of face gets a line that fades with the smooth angle.
+- Another copy of a list counts as another object ([copies.md](copies.md#which-copy-is-at-a-pixel)).
 - Widths are pixels at a height of 512 and scale with the picture. Large widths are slow on WARP.
 
 ## Comparing two renders (`host/render/compare.h`)
-- Ids and faces compare by name, so only renders of one document, before and after an edit.
+- Ids, faces and copies compare by name, so only renders of one document, before and after an edit.
 - **A depth changed** when the point moved along the surface's normal by more than 1/32 of the pixel's footprint:
   |Δdepth| × max(|cos θ|, 1/64) > footprint / 32. A relative tolerance on depth failed for another triangulation of the
   same surface.

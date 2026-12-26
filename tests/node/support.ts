@@ -161,6 +161,7 @@ export interface RenderResult extends Disposable {
   aoRadius: number
   tileAt(x: number, y: number): string
   faceAt(x: number, y: number): string
+  instanceAt(x: number, y: number): string
   isCut(x: number, y: number): boolean
   cutAreas(): ArrayLike<string>
   overlaps(): ArrayLike<string>

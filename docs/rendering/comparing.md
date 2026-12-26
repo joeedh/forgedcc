@@ -10,7 +10,7 @@ a `forgedcc::RenderDifference`, worked out on the CPU from what the two results 
 | Field or method | Meaning |
 |---|---|
 | `status` | Whether it could compare; its message says what to fix |
-| `same` | No pixel's object, face, depth or normal changed. Pixels that only changed color don't count |
+| `same` | No pixel's object, copy, face, depth or normal changed. Pixels that only changed color don't count |
 | `changedPixels` | How many pixels changed that way |
 | `left`, `top`, `right`, `bottom` | Their bounds, in pixels from the top left, inclusive; all −1 when none changed |
 | `shadedPixels` | Pixels where only the color changed |
@@ -28,7 +28,8 @@ a `forgedcc::RenderDifference`, worked out on the CPU from what the two results 
   depth. Set `depth = true`." Faces and the picture are compared when both results have them. If only one has them,
   that is an error too.
 - **A pixel changed** when:
-  - its object or face is another one;
+  - its object or face is another one, or another copy in an object with [many copies](surfaces.md#many-copies-in-one-object). Copies
+    are known by their keys, so another order of the list is no change. Like faces, they need `faces` in both results;
   - its normal moved by more than 0.001 in some component;
   - or its point moved along the surface's normal by more than 1/32 of the pixel's footprint (its width in the world
     at that depth).

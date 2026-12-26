@@ -52,7 +52,7 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
   ids are the same bytes (experiment B3).
 
 ## Outlines, cavity and sharpening
-- **Outlines** (`outline.on`) draw a dark line where the object or the face changes, or where a surface passes in
+- **Outlines** (`outline.on`) draw a dark line where the object, the copy or the face changes, or where a surface passes in
   front of another. The nearer of two surfaces takes the line, so lines don't double. They need face numbers, which
   outlines turn on for themselves.
   - `outline.strength`, from 0 to 1: 1 is black.

@@ -1,8 +1,8 @@
 # Many copies of a mesh
 
 An object can draw a few meshes at many places: a power line, a fence, a forest. It stays one object, with one id. The plan is
-[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); its stages 1 and 2, the renderer and the extractor, are
-built. No kit has a block that gives copies yet, except those of tests. What a user sees is in
+[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); its stages 1 to 3 are built: the
+renderer, the extractor, and which copy is at a pixel. No kit has a block that gives copies yet, except those of tests. What a user sees is in
 [Objects, UVs and scripted types](../rendering/surfaces.md#many-copies-in-one-object).
 
 ## The render world
@@ -47,8 +47,20 @@ built. No kit has a block that gives copies yet, except those of tests. What a u
   the length becomes 0, the normal is a fixed direction.
 - **`LOCAL_POSITION`** is the mesh's own space, so every copy has the same pattern. `objectNormal` (`nodes.slang`) undoes the copy's
   transform as well as the object's.
-- **Light scatters between copies of one object** that touch or nearly touch, as it does within a mesh, because the blur stops only
-  at another id. Objects of their own don't pass light on.
+
+## Which copy is at a pixel
+- **The prepass with face numbers has a fifth target, `copy`:** 1 + the place of the copy's transform in the scene's buffer of
+  transforms, or 0 where no copy is. An object's own mesh has 0 too.
+- **The renderer reads it back only if the scene has copies.** `FrameOutputs::copyRows` says which rows belong to which list, and
+  `RenderPlacements::places` which place in the block's list a row has.
+- **The host turns each number seen into the copy's key** when the result is made (`CopyKeys` in `host/render/document.cc`), so
+  `instanceAt` stays right when the list changes later. coredcc's `pick` gives the same keys.
+- **The number tells copies apart within one frame only.** Another version of a list can put a copy in another row.
+- **Another copy counts as another object** for outlines, cavity and scattering:
+  - a joint between two touching copies has an outline;
+  - cavity isn't drawn across it;
+  - light doesn't scatter across it.
+- **What runs for it:** outlines always need the prepass with face numbers. Cavity and scattering need it only if the scene has copies.
 
 ## What is written when
 
@@ -70,11 +82,14 @@ built. No kit has a block that gives copies yet, except those of tests. What a u
 
 ## Not built yet
 - The cut view leaves copies out, and bounced light doesn't see them. Both say so in the result's problems.
-- Nothing says which copy is at a pixel, `faceAt` is "" on copies, and touching copies in one plane have no outline between them.
+- `faceAt` is "" on copies. The renderer has the copy and the number of its mesh's face at each pixel, but coredcc has no way to ask a block
+  for the name of such a face. The [plan](../plans/2026-12-25-draw-instances.md#what-faceat-on-a-copy-needs) says what is missing.
 
 ## Tests and times
 - `tests/render/placements/`: `ctest -R render_placements` needs no GPU, `ctest -R render_copies` draws copies against an object
   for each copy, on both adapters.
 - `tests/render/instances/`: a test block with a list (`copies_block.h`). `ctest -R render_instances` needs no GPU, `ctest -R
   scene_instances` draws such a document against one with an object for each copy.
+  - `ctest -R which_copy` checks the keys against coredcc's `pick`, comparing renders, and the outlines, cavity and scattering of
+    touching boards against an object for each board.
 - `forgedcc_copies_times` and `forgedcc_instances_times` measure it ([building.md](../building.md)).

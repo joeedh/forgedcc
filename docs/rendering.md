@@ -44,7 +44,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `cavity.on`, `.ridge`, `.valley`, `.width` | false, 0.5, 0.7, 1 | Convex edges lighter, concave ones darker |
 | `sharpen.on`, `.strength` | false, 0.5 | Sharpens the picture |
 | `scatter.on`, `.colorAfter` | false, true | Subsurface scattering, for materials whose Subsurface is above 0. See [Scattering](rendering/surfaces.md#scattering) |
-| `faces` | false | Keep each pixel's face, for `faceAt`. Turns the ids on. See [Faces](rendering/shapes.md#faces) |
+| `faces` | false | Keep each pixel's face and copy, for `faceAt` and `instanceAt`. Turns the ids on. See [Faces](rendering/shapes.md#faces) |
 | `faceColorsPath` | "" | The faces as a PNG, each face of each object in a color of its own; the background is black |
 | `eye`, `target`, `up` | (6, −8, 5), origin, +z | The camera, when `frameAll` is false |
 | `orthographic`, `fovY`, `orthoHeight` | false, 0.8, 10 | The projection; `fovY` is vertical, in radians |
@@ -110,6 +110,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `isCut(x, y)` | With `cut.on`: whether the pixel shows a cut face |
 | `cutAreas()`, `overlaps()` | With `cut.on`: the area of each object's cut face, and the overlaps between them. See [Cutting](rendering/views.md#cutting) |
 | `faceAt(x, y)` | With `faces`: the face there as pointer text; "" for the background or an object without faces. See [Faces](rendering/shapes.md#faces) |
+| `instanceAt(x, y)` | With `faces`: the key of the copy there, as 32 hexadecimal digits; "" where no copy is. See [Many copies in one object](rendering/surfaces.md#many-copies-in-one-object) |
 
 - **Pixels** are counted from the top left. A double3 from the result holds its values in `vec`.
 - **The background** has id 0 and depth 0. A position has no spare value for it, so `hit` says whether a pixel has
