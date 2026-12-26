@@ -1,8 +1,8 @@
 # Drawing many copies of one mesh
 
 Status: draft 2 (2026-12-25), pressure-tested (section 11), approved by the owner with both recommendations of section 10 (2026-12-25).
-Stages 1 (2026-12-25) and 2 (2026-12-26, branch `forgedcc/draw-instances-extractor`) are built. What they measured and changed is in
-sections 12 and 13, and how it works in [copies.md](../renderer/copies.md).
+Stages 1 (2026-12-25), 2 (2026-12-26, branch `forgedcc/draw-instances-extractor`) and 3 (2026-12-26, branch `forgedcc/draw-instances-picking`)
+are built. What they measured and changed is in sections 12 to 14, and how it works in [copies.md](../renderer/copies.md).
 Written by `forge-planner`. coredcc's half is built: [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md).
 
 ## 1. What this is for
@@ -108,12 +108,13 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 - A prototype that can't be read leaves its copies out, and the others are drawn.
 
 ### Which copy is at a pixel
-- The prepass with face numbers gets a fifth target, a 32-bit number: the copy's place in `rows` plus 1, or 0.
+- The prepass with face numbers gets a fifth target, a 32-bit number: the copy's place in `rows` plus 1, or 0. (Built with its place in the
+  buffer of all lists' transforms instead, section 14.)
 - When the result is made, each (object, number) seen is turned into its key, as `faceAt`'s paths are. A key stays right when the list
   changes later. A place doesn't.
 - **The outlines read this target too.** Without it, copies that touch in one plane, such as the boards of a fence, have no line between them.
-- **`faceAt`** is "" on a copy until stage 3. The faces of a generated object do have paths since forgedcc#108: their keys are
-  `PLACEMENT/FACE`, the placed part and the face in it. Stage 3 decides how a copy and a face number at a pixel become such a key.
+- **`faceAt`** is "" on a copy. The faces of a generated object do have paths since forgedcc#108: their keys are
+  `PLACEMENT/FACE`, the placed part and the face in it. What is missing to name them on a copy is in section 14.
 - **`compareRenders`** compares keys, so a copy that moved in the list but not in space is no change.
 
 ## 4. The other parts of the renderer
@@ -122,8 +123,8 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 |---|---|
 | Bounds, framing, fitting the shadow maps | Go through the clumps' boxes |
 | Warning about coarse point light shadows | Uses the size of the smallest copy |
-| Outline and cavity | Work on depth, normals and face numbers, which copies have. Lines between touching copies come with stage 3 |
-| Subsurface scattering | Its pass draws the clumps whose material scatters |
+| Outline and cavity | Work on depth, normals and face numbers, which copies have. Another copy counts as another object |
+| Subsurface scattering | Its pass draws the clumps whose material scatters. Light stays within a copy |
 | Accumulated frames, sheets, transparent background | Nothing new |
 | Cut view | Copies wholly on one side are kept or left out. Each copy that the plane crosses is cut as an object of its own is today (stage 4) |
 | Bounced light | Copies are placed in its ray tree one by one. Its limit of 8 million triangles counts them. What tells it that the scene changed (`hashOf`, `RayTree::current`) includes both versions of the placements (stage 4) |
@@ -146,7 +147,7 @@ Each is a pull request by a fresh builder agent. The owner merges.
    reader of an object's `mesh`.
    - forgedcc#100 (bounced light, stage 2) and forgedcc#101 (generated buildings) are merged, so nothing else has to come first.
 2. **Built (2026-12-26). The extractor:** lists, prototypes, materials by name, warnings, `document.summary`, and a guide.
-3. **`instanceAt`,** comparing renders, and outlines between touching copies.
+3. **Built (2026-12-26). `instanceAt`,** comparing renders, and outlines between touching copies. Light no longer scatters from copy to copy.
 4. **The cut view and bounced light.** Agreed with `forgedcc-gi-planner` first, whose work is in the same files.
 
 After stage 2, UberTopo's block for generated objects can give its wires, poles and trees through `RenderInstances`. That is
@@ -275,7 +276,7 @@ a temporary change to both programs, which isn't committed. The copy shows how m
   broke clumps up early. Groups of casters stay full: 3,197 casters in 201 groups for the power line.
 - **A group has a key of its own,** which the caller keeps from version to version. A clump is found by it and its number.
 - **Light scatters between copies of one object** that touch, as within one mesh, because the blur stops only at another id. Separate
-  objects don't do that. Keeping copies apart would need a number for each copy at a pixel, which stage 3 brings.
+  objects don't do that. Keeping copies apart would need a number for each copy at a pixel, which stage 3 brings. (Stage 3 stopped it.)
 - **Transforms use a buffer only when a scene has copies.** Without any, the binding holds the object buffer, and nothing more is made.
 - **The messages of bounced light and the cut view** are among the result's problems and warnings, until stage 4.
 
@@ -324,7 +325,84 @@ number, is tested.
   again costs far more than asking for its version.
 - **Material names** are looked up like those of the block's own mesh (`materialNames`), so `brick` can mean the same in both.
 - **Keep the keys of copies and prototypes from version to version.** Prototype keys decide what is written to the GPU again.
-  Stage 3 will show the copies' keys.
+  `instanceAt` shows the copies' keys.
 - **Copies are missing from the cut view and from bounced light until stage 4.** What moves from the block's own mesh into the list disappears there. For
   wires that is no loss, as they aren't drawn today. For poles it is.
-- **`faceAt` is "" on copies until stage 3,** also where `pickKey` gives a face.
+- **`faceAt` is "" on copies,** also where `pickKey` gives a face. Section 14 says what it needs.
+
+## 14. Stage 3, built (2026-12-26)
+
+**What the fifth target costs scenes without copies: nothing that can be measured.** A temporary switch, which isn't committed, let one program draw blocks of 13
+frames with four and with five targets in turns, so both had the same GPU clock. The first 3 frames of a block weren't counted. This is the ratio of a
+pair of blocks' medians, five targets to four, over 40 pairs:
+
+| Scene | Lower quartile | Median | Upper quartile |
+|---|---|---|---|
+| 4,000 boxes at 512², faces, RTX 5050 | 0.912 | 0.998 | 1.082 |
+| 4,000 boxes at 512², outlines, RTX 5050 | 0.945 | 0.990 | 1.036 |
+| 100 boxes at 1024², faces, RTX 5050 | 0.921 | 0.998 | 1.041 |
+| 1,000 boxes at 512², faces, WARP | 0.991 | 1.007 | 1.030 |
+| 100 boxes at 1024², faces, WARP | 0.957 | 0.995 | 1.049 |
+
+- So the target is always there, and a scene without copies doesn't need a version of the pass of its own.
+- **The old and the new program in turns** can't show it. Best times on the RTX 5050 differed by −19 to +27% from one case to the next, because the card changes its clock.
+  Over 8 rounds of 200 frames, the medians of the best times differed by −1.7% (100 boxes, faces) and +1.5% (4,000 boxes, outlines).
+
+**Section 8's limits still hold.** The best times of the old and the new program at 512² on the RTX 5050, in milliseconds. One run of each, and the card's clock was lower
+than for section 12. WARP was measured with the new program only:
+
+| What | Limit | Before | Now |
+|---|---|---|---|
+| 100,000 copies, unchanged | 12 | 7.7 | 8.0 |
+| The same with the camera moved | 3 more | 7.5 | 7.9 |
+| The same with a shadowed sun | 15 | 8.2 | 8.5 |
+| Making the placements of 100,000 copies | 50 | 26.7 | 25.4 |
+| Power line, unchanged; as objects | as objects | 12.0; 16.0 | 12.0; 15.4 |
+| The same with a shadowed sun | as objects | 13.7; 20.4 | 14.4; 19.6 |
+| One pole moved, with a shadowed sun | 50 | 17.8 | 19.5 |
+| First picture, with a shadowed sun | 200 | 41.5 | 41.7 |
+| 4,000 copies on WARP, unchanged; as objects | as objects | | 108; 130 |
+| The same with a shadowed sun | as objects | | 168; 235 |
+| Power line on WARP, unchanged; as objects (best of 24) | as objects | | 294; 340 |
+| The same with a shadowed sun | as objects | | 471; 546 |
+
+- **Turning the copies at the pixels into keys** takes 25 ms for a picture that shows 100,000 different copies, 0.25 µs a copy. That happens only with `faces`.
+- 4,000 ordinary boxes without faces, lines or scattering run the same passes and shaders as before.
+- **The 104 files of `forgedcc_render_dump`** are the same byte for byte as on master `9fa248f`, on WARP and the RTX 5050.
+
+**Tested,** on WARP and the RTX 5050 (`ctest -R which_copy`)
+- **`instanceAt` against coredcc's `pick`** at 10,800 pixels of two objects that share a list and a mesh of their own: the object and the key agree at each one, and
+  the face number at all but one, which is on an edge. The copies are turned, mirrored and scaled.
+- A sheet's tiles have the keys of the views rendered alone. A result keeps its keys when the list is reordered or emptied.
+- **`compareRenders`:** another order of the list is no change, and another key changes exactly that copy's pixels.
+- **A fence of touching boards** against an object for each board: no pixel differs with outlines, with cavity or with scattering.
+
+**What differs from draft 2**
+- **The number at a pixel is the row in the scene's buffer of transforms,** not the place in the object's list. The shader has it at hand, and it differs
+  between lists too. `FrameOutputs::copyRows` says which rows are whose, and the CPU makes the place and the key from it.
+- **It is read back only if the scene has copies.**
+- **Cavity and scattering need the prepass with face numbers when the scene has copies,** so that they can tell copies apart.
+- **Light doesn't scatter between copies any more.** The blur skips samples on another copy. That is one more texture read a sample.
+
+**Not tested:** `instanceAt` from a script on a copy, since no kit that the headless mode can load has a block with copies. A script's result has the method, and it gives "" on
+an ordinary object (`forgedcc_smoke`).
+
+### What `faceAt` on a copy needs
+`faceAt` stays "" on copies. forgedcc knows the copy and the number of its mesh's face at each pixel. It can't turn them into a pointer for any block, because a
+block's own code names its faces: `pickKey` calls `ubertopo::dcc::generated_hit_ref`, which knows only `ubertopo.Generated`.
+- **In coredcc:** an optional capability of a block that turns a hit (a domain, an element, an instance and the version it was seen in) into a
+  `StableRef`. `pick`, `pickKey` and `faceAt` could then name a face of any block in one way.
+- **In UberTopo:** `Generated` has to give `RenderInstances` (stage 5 of its plan) and that capability.
+  - An instance has to be the place in `PlacedMesh::placements`, or the block has to know which placement it stands for.
+  - The prototype's face numbers have to be the rows that `generated_hit_ref` takes as its element.
+- **In forgedcc, after that:** `nameFaces` names each pair of a copy and a face that a picture shows. The face's number is `kMaxFaceNumber` less the number at the pixel.
+
+### For stage 4: the cut view and bounced light
+- **A copy that is cut needs its number too.** If its cut mesh is drawn as an ordinary object, `ObjectData.id.w` is 0. Then `instanceAt` is "", and
+  outlines and scattering no longer tell it from its neighbours. Drawing it as a list of one copy keeps the number.
+- **The filled face of a cut copy** needs the number as well, or touching boards have no line between them on the cut.
+- **A list that the cut makes** needs a way back to the block's list. `CopyKeys` (`host/render/document.cc`) looks a key up by `RenderPlacements::id`, which is the block's
+  handle, and by `places`, the place in the block's list.
+- **`compareRenders` already compares the copy and the cut together** (`surfaceCodes`).
+- **Bounced light** doesn't read the new target. Its rays need nothing from this stage.
+- **The test block** (`tests/render/instances/copies_block.h`) can be picked now, so a cut can be checked against `pick` on the side that is kept.
