@@ -9,8 +9,7 @@ whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md
 - **Stage 3 is merged** (forgedcc#101). UberTopo's half is [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21).
 - **Stage 4, faces and rooms, is built** on the branch `procedural-generated-faces`: see ["Stage 4"](#stage-4-faces-and-rooms).
   UberTopo's half is [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24), merged.
-- **Stage 5, wires (2026-12-26), is built** on the branch `procedural-wires`: see ["Stage 5: wires"](#stage-5-wires). It needs UberTopo's branch that lists
-  the wires as copies.
+- **Stage 5, wires (2026-12-26), is built** on the branch `procedural-wires`: see ["Stage 5: wires"](#stage-5-wires).
 - **Open:** the rest of stage 5, instances of a building's parts.
 
 The sections up to "Notes for the next steps" describe stage 3.
@@ -189,7 +188,7 @@ The block `ubertopo.Generated` lists a power line's wires as copies of thin tube
 ### What is built
 - **The warning that wires can't be drawn is gone,** with the function `wiresOf`.
 - **An object whose list has no copies is an ordinary object:** the extractor leaves its `placements` at 0. A building has such a list, and got the warning
-  "Bounced light leaves copies out" because of it.
+  "Bounced light leaves copies out" because of it. forgedcc#129 has removed that warning, but such an object would still take bounced light's slower way for copies.
 - **A wire is no overlap with its own power line** in the cut view. The extractor marks the list (`RenderPlacements::attached`), and the cut's
   `overlap.cc` gives the shared part to one of the two. The renderer knows only the mark, not UberTopo.
 - **`document.summary` leaves `instances` out** for an object without copies.
@@ -199,14 +198,14 @@ The block `ubertopo.Generated` lists a power line's wires as copies of thin tube
 - **Two wires of one power line are no overlap either.** Consecutive spans end in the same connector, so a cut along the line reported "Line, Line" of
   0.05 to 0.2 cm². The price: two wires of one line that really cross aren't reported.
 - **What a wire shares with another object is still reported,** and so are overlaps of copies without the mark, such as trees.
-- **A power line still gets the warning about bounced light.** forgedcc#129 teaches bounced light about copies and removes the warning.
+- **Wires take part in bounced light** since forgedcc#129, as other copies do. The stage was built before it and moved onto it.
 - **An object with an empty list and no mesh of its own keeps its list,** because it has nothing else to name. It still counts as an object with copies.
 
 ### Tested
 - **`scene_generated_*`** (14 cases, on WARP and on the hardware adapter). The new ones:
   - `wires`: the wires against the same tubes as ordinary meshes. Ids, depths and normals are the same. At most 4 colors differ.
   - `wires_cut`: 96 cuts through the wires' ends without an overlap, and a box that a wire crosses, which is reported.
-  - `bounced`: no warning in a `studio` picture of buildings.
+  - `bounced`: no warning in a `studio` picture of buildings, nor in one of a power line.
 - **`render_cut_copies_attached`:** areas and overlaps with and without the mark, also when only the mark or the owner changes between two cuts.
 - **`render_instances_empty` and `scene_instances_empty`:** lists that become empty or get their first copy between two pictures, and the same bytes with
   bounced light as without the lists.
@@ -214,7 +213,7 @@ The block `ubertopo.Generated` lists a power line's wires as copies of thin tube
 - **Each of the four changes was broken on purpose,** and a test failed each time.
 
 ### Not tested
-- A `studio` picture of a power line without a warning. That needs forgedcc#129.
+- How long bounced light takes with thousands of wires.
 - The `scene_` and `render_` tests that have no copies in them, a Debug build and MSVC. CI runs the tests and MSVC.
 
 ## For forge-planner
