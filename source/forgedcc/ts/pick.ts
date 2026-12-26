@@ -91,11 +91,14 @@ const ELEMENTS = [
   {domain: 'face', collection: 'faces'},
 ] as const
 
-/** The key of the face of a generated object that @p hit is on; undefined if it has none. */
-function keyOfGenerated(ctx: Context, hit: PickedObject): string | undefined {
+/** The key and the path of the face of a generated object that @p hit is on; undefined if it has none. */
+function faceOfGenerated(ctx: Context, hit: PickedObject): {key: string; path: string} | undefined {
   if (hit.domain !== DOMAIN_FACE) return undefined
   const data = cdcc.get(ctx, `${objectPath(ctx, hit.object)}.data`) as cdcc.Ref
-  return readText(fd.generatedHitKey(ctx, data.text, hit.instance, hit.element)) || undefined
+  const key = readText(fd.generatedHitKey(ctx, data.text, hit.instance, hit.element))
+  /* By the block and not by its name, which another block can have too. */
+  const path = key && elementPath(ctx, `${blockOf(data)}.faces["${key}"] : `)
+  return path ? {key, path} : undefined
 }
 
 /**
@@ -116,10 +119,8 @@ export function pickKey(ctx: Context, view: ViewSpec, x: number, y: number, opts
     const generated = dataNameOf(ctx, hit.object, GENERATED)
     if (generated !== undefined) {
       /* The hit's numbers mean something only in what the block shows now: no graph may run before this. */
-      const key = keyOfGenerated(ctx, hit)
-      if (key === undefined) return undefined
-      const path = `generated[${JSON.stringify(generated)}].faces["${key}"]`
-      return {key, domain: 'face', complex: '', generated, path, ...found}
+      const face = faceOfGenerated(ctx, hit)
+      return face && {...face, domain: 'face', complex: '', generated, ...found}
     }
     const complex = complexOf(ctx, hit.object)
     if (complex === undefined) continue

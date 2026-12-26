@@ -177,6 +177,17 @@ test('procedural: pickKey gives the nearest of buildings and complexes', () => {
   assert.equal(pickKey(ctx, above, ...pixel(122, -36.7), {domains: 1 << 0})?.complex, 'Under')
 })
 
+test("procedural: a picked face's path is that of its own block, also if another has the name", () => {
+  using session = open()
+  const ctx = session.ctx
+  build(ctx)
+  cdcc.run(ctx, 'ubertopo.generated.new', {name: 'Other'})
+  cdcc.set(ctx, 'generated["Other"].name', 'G1')
+  const found = pickKey(ctx, above, ...pixel(104, -35.7))
+  assert.equal(found?.generated, 'G1')
+  assert.equal(cdcc.get(ctx, `${found?.path}.key`), found?.key)
+})
+
 /** The picture's scene around the building: the ground, a sun, a sky and a camera. */
 function setTheScene(ctx: Context, object: Ref) {
   const made = (invocation: string) => cdcc.invoke(ctx, invocation) as Record<string, Ref>
