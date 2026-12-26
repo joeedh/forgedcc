@@ -164,8 +164,8 @@ COREDCC_PLUGIN("mytools", setup)
 - **No pointers, `FaceRef`s or the like kept between runs.** The rows of a complex change. Keys and ids don't.
 - **No threads or timers that go on after the command,** and no data in global variables for the next version.
 - **Nothing registered but commands:** no block types, node types or interfaces.
-- **No writing to a complex past its `Editor`.** It wouldn't be checked, and it clears the complex's undo history. Inside a `txn` it is worse: the
-  whole transaction is then left out of the history without an error, and undoing the command changes nothing but reports success.
+- **No writing to a complex past its `Editor`.** It wouldn't be checked, and it clears the complex's undo history. The command itself can't be undone
+  either: undo stops there and says why. If the command then fails, that write stays all the same.
 
 ## When a plugin crashes
 - **A bad pointer ends forgedcc's process, and so does an endless loop** at the time limit. It is then started again. The document is as it was
@@ -424,7 +424,8 @@ Through the headless mode, on the same day with 30 to 100% of the machine busy, 
 
 - **The exports** (25,358) don't make forgedcc start slower: 139.5 ms for a process that makes a document, and 139.3 ms without them (medians of 40 runs
   each, taking turns). `forgedcc.node` grew from 21.4 to 27.5 MB.
-- **Each link of `forgedcc.node` takes about 11 s longer:** 0.7 s for the exports, and the rest for coredcc's script that writes the build description.
+- **Each link of `forgedcc.node` takes about 1 s longer:** 0.7 s for the exports, and 0.5 s for coredcc's script that writes the build description.
+  After CMake has written the build files again, the first link's script takes about 3 s.
 
 ## How forgedcc.node exports its symbols
 `forgedcc_plugin_host` in `cmake/ForgedccPlugins.cmake` does this, called at the end of `source/forgedcc/CMakeLists.txt`.
