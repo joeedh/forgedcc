@@ -1,6 +1,6 @@
 # Normal maps and height maps
 
-Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Waiting for the owner's approval.**
+Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).**
 
 - **Read at:** forgedcc `c5fbc1d`.
 - **Asked for by** `forge-planner` for the owner (2026-12-26).
@@ -193,9 +193,9 @@ No test reads the pack. Images are made by the tests, a few texels each. All on 
 - **WARP** pays for Bump's four extra reads of each image, up to three sides each. The cost is measured in stage 2 and written in the guide.
 - **Equal bytes** depend on the shader compilers leaving the old code alone. If a dump file changes, the new light code moves to functions of its own.
 
-## Questions for the owner
-1. Is it right that displacement isn't part of this?
-2. Should stage 3's roughness correction be built? I recommend yes: it is small and only affects materials with a normal map. Without it, smooth materials look wet from afar.
+## Decided by the owner (2026-12-26)
+1. Displacement isn't part of this.
+2. Stage 3's roughness correction is built.
 
 ## For forge-planner
 Nothing is needed from coredcc or UberTopo. The strategy's list of what C4b left out can point here.
