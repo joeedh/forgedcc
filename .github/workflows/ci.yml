@@ -25,8 +25,9 @@ jobs:
   s3:
     name: ${{ matrix.preset }}
     runs-on: windows-2025-vs2026
-    # Every run is --full: clang-release took 161 min on 2026-12-23 (run 51447683535).
-    timeout-minutes: 240
+    # Every run is --full: clang-release took 161 min on 2026-12-23 (run 51447683535). With many runs at
+    # once, native-msvc-release took 205 min on 2026-12-26 (run 51950689328). GitHub allows 360.
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
