@@ -31,6 +31,7 @@ export interface RenderSettings extends Disposable {
   displayPath: string
   ao: {radius: number}
   bouncedLight: {on: boolean; rays: number}
+  sunShadowSplit: string
   cut: {on: boolean; point: Double3; normal: Double3; most: number}
   usePreset(name: string): OwnedStatus
   cutAt(side: string, at: number): OwnedStatus
@@ -43,6 +44,7 @@ export interface RenderResult extends Disposable {
   width: number
   height: number
   aoRadius: number
+  sunShadowMaps: number
   ids(): ArrayLike<number>
   objectOf(id: number): string
   tileAt(x: number, y: number): string

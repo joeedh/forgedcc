@@ -171,6 +171,7 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 | `samples?` | For `studio`: how many frames are averaged into the picture, 1 to 256, 1 by default. 64 gives soft shadows to lights with a size, and smooth edges |
 | `bouncedLight?` | For `studio`: whether light bounces between surfaces, and the sky lights only what it reaches. True by default |
 | `rays?` | For bounced light: the rays from each point where light is gathered, 4 to 256, 32 by default. 128 make the blotches in dim rooms fainter, and take almost three times as long |
+| `sunShadowSplit?` | The sun's shadow map: `auto`, the default, splits it in four on wide ground. For an animation give `always` or `never` |
 | `cut?` | Cuts the scene by a plane: `{"side": "front", "at": 1.5}`, or `{"point": [x, y, z], "normal": [x, y, z]}` |
 | `hide?` | Objects to leave out |
 | `isolate?` | The only objects to draw |

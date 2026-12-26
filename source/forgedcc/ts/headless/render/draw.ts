@@ -23,6 +23,7 @@ function settingsOf({ctx, file}: OpenDocument, spec: PictureSpec, repeated: bool
     s.accumulate = spec.samples
     if (spec.bouncedLight !== undefined) s.bouncedLight.on = spec.bouncedLight
     if (spec.rays !== undefined) s.bouncedLight.rays = spec.rays
+    if (spec.sunShadowSplit !== undefined) s.sunShadowSplit = spec.sunShadowSplit
     if (file !== null) s.imageFolder = dirname(file)
     if (spec.cut) cutBy(s, spec.cut)
     for (const object of hidden) s.hide(object)
@@ -73,6 +74,8 @@ export function drawAgain(document: OpenDocument, {id, spec, result, scene}: Kep
   check(s.useCameraOf(result))
   /* Otherwise it follows the size of the scene. */
   s.ao.radius = result.aoRadius
+  /* And an edit could split the sun's shadow map, or join it, which changes the light on what wasn't edited. */
+  if (result.sunShadowMaps > 0) s.sunShadowSplit = result.sunShadowMaps > 1 ? 'always' : 'never'
   return render(document.ctx, s)
 }
 
