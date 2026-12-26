@@ -394,11 +394,13 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Fix:** the test's scene has a sun of its own, which that exposure does make black. The test also checks that blue is the same at every pixel.
 - **How to spot it next time:** draw the scene with the emission off. The picture should be black.
 
-### A picture wider than 2048 pixels has black tiles at the right, and differs from run to run (open)
-- **Symptom:** tiles of 8 or 16 pixels at x ≥ 2048 near the top are black or have an older picture's color. Seen on the RTX 5050 (driver
-  616.56) with `accumulate` above 1, in every picture but the first of a process that draws several documents. About half the runs
-  have it. The materials don't matter.
-- **What is right:** the same scene on WARP, up to 2000 pixels wide, with one sample, and the first document of a process.
-- **Cause:** not known. Nobody has looked for it yet.
-- **How to spot it:** draw 2100 × 780 with four samples in several processes and compare the files. Until it is fixed, draw at most 2048
-  pixels wide, as `forgedcc_relief_pictures` does.
+### Black tiles past pixel 2048, in other places each run
+- **Symptom:** tiles of 8 or 16 pixels just past x or y = 2048 or 4096 are black, or a soft shadow's color is off by one step there.
+  Only on the RTX 5050 (driver 616.56), in about half the pictures, never seen in a process's first one.
+- **Cause:** the driver. In a pass with two targets it can put the second target's clear on top of what the pass draws. A program
+  with Direct3D 12 alone shows it too, and the debug layer finds nothing wrong with it.
+- **Fix:** `tone_map`, `average_ratio` and soft shadows' `average` draw every pixel, so they load their targets, not clear them, and the pool
+  clears new textures in a submit of its own ([renderer/frame.md](renderer/frame.md), "Full-screen passes don't clear").
+- **What only looks like a fix:** clearing to 0, a submit for the pass, Dawn's `clear_color_with_draw`. Each still failed in some setting.
+- **How to spot it next time:** make the pass's clear color magenta. If the tiles turn magenta, it is this. Compare many pictures:
+  asking for more outputs, such as ids or depth, can hide it. The test is `render_average_wide_hw`.
