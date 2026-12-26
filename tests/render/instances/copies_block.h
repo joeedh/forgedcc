@@ -30,6 +30,8 @@ struct Shape {
   std::vector<float> faces;
   /* The UV sets, by name, with one value for all vertices. */
   std::map<std::string, float> uvs;
+  /* The same with two values for each vertex. */
+  std::map<std::string, std::vector<float>> uvEach;
   /* Its fill fails with this. */
   std::string refuses;
 
@@ -55,6 +57,10 @@ struct Shape {
       const auto uv = name.rfind("uv:", 0) == 0 ? uvs.find(name.substr(3)) : uvs.end();
       if (uv != uvs.end()) {
         CDCC_TRY(sink.writeAttribute(a, 0, std::vector<float>(positions.size() / 3 * 2, uv->second)));
+      }
+      const auto each = name.rfind("uv:", 0) == 0 ? uvEach.find(name.substr(3)) : uvEach.end();
+      if (each != uvEach.end()) {
+        CDCC_TRY(sink.writeAttribute(a, 0, each->second));
       }
     }
     return Status();

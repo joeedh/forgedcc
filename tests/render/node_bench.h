@@ -290,7 +290,7 @@ struct Bench {
 
 /* Each pixel well inside the top face against @p expected of its world point, clamped to 0 to 1: the largest
  * difference beyond what the readback rounds. A NaN expected skips the pixel (one on a step of a function). */
-double compare(const Linear &img, double camX, const std::function<V3(V3)> &expected, const char *what,
+[[maybe_unused]] double compare(const Linear &img, double camX, const std::function<V3(V3)> &expected, const char *what,
                double tolerance = kTolerance)
 {
   double worst = 0.0;
