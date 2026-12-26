@@ -282,14 +282,27 @@ pluginTest('a forgedcc that was built again refuses the kept build, and one with
   symlinkSync(pluginBuilds(addon), pluginBuilds(copy), 'junction')
   const {mtime} = statSync(copy)
   const marker = 'coredcc-plugin-host:'
-  const buildAgain = (id: string) => {
+  const buildAgain = async (id: string) => {
     const image = readFileSync(copy)
     const at = image.indexOf(marker, 0, 'latin1')
     assert.ok(at > 0)
     image.write(id, at + marker.length, 'latin1')
-    writeFileSync(copy, image)
-    /* The bundled TypeScript is for an image of this time, and still fits. */
-    utimesSync(copy, mtime, mtime)
+    /* A worker whose process is gone can still hold its image for a moment on Windows. */
+    const deadline = Date.now() + 10_000
+    for (;;) {
+      try {
+        writeFileSync(copy, image)
+        /* The bundled TypeScript is for an image of this time, and still fits. */
+        utimesSync(copy, mtime, mtime)
+        return
+      } catch (e) {
+        const code = (e as {code?: string}).code ?? ''
+        if (!['EBUSY', 'EPERM', 'EACCES'].includes(code) || Date.now() > deadline) {
+          throw e
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
   }
   const options = {args: ['--addon', copy]}
   const c = await opened(options)
@@ -300,7 +313,7 @@ pluginTest('a forgedcc that was built again refuses the kept build, and one with
   const pid = c.workerPid()
   process.kill(pid)
   await gone(pid)
-  buildAgain('1234567890abcdef'.repeat(2))
+  await buildAgain('1234567890abcdef'.repeat(2))
   const r = await c.request('path.get', {document: c.document, path: 'complexes.length'})
   assert.equal(r.error?.data?.status, 'NotRun')
   assert.match(r.error!.message, /The plugin a was not loaded again: .*another build.*Load it again with plugin\.load, from /)
@@ -309,7 +322,7 @@ pluginTest('a forgedcc that was built again refuses the kept build, and one with
   assert.deepEqual(await ids(c), [])
   await c.close()
 
-  buildAgain('0'.repeat(32))
+  await buildAgain('0'.repeat(32))
   const none = await opened(options)
   const {supported, reason} = await none.call('plugin.info')
   assert.equal(supported, false)
@@ -319,5 +332,5 @@ pluginTest('a forgedcc that was built again refuses the kept build, and one with
   await none.close()
   /* Only the link: never what it leads to. */
   unlinkSync(pluginBuilds(copy))
-  rmSync(folder, {recursive: true, force: true})
+  rmSync(folder, {recursive: true, force: true, maxRetries: 20, retryDelay: 50})
 })
