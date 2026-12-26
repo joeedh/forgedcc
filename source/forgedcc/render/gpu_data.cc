@@ -40,6 +40,21 @@ void storeSunShadow(GpuView *g, const ShadowView &shadow, uint32_t mapSize)
     storeRows(g->shadowViewProj, shadow.viewProjection);
     g->shadow[0] = 1.0f;
     g->shadow[1] = 1.0f / float(mapSize);
+    const uint32_t columns = shadow.maps > 1 ? 2 : 1, rows = shadow.maps > 2 ? 2 : 1;
+    for (uint32_t i = 0; i < shadow.maps; i++) {
+      storeRows(g->sunMatrices[i], shadow.matrices[i]);
+      g->sunTexels[i][0] = float(shadow.texels[i][0]);
+      g->sunTexels[i][1] = float(shadow.texels[i][1]);
+      g->sunTexels[i][2] = float(i % 2);
+      g->sunTexels[i][3] = float(i / 2);
+    }
+    if (shadow.maps > 0) {
+      const double3 &a = shadow.across, &u = shadow.up;
+      store3(g->sunAcross, float3(float(a[0]), float(a[1]), float(a[2])), float(shadow.maps));
+      store3(g->sunUp, float3(float(u[0]), float(u[1]), float(u[2])), shadow.normalOffset);
+      g->sunAtlas[0] = 1.0f / float(columns);
+      g->sunAtlas[1] = 1.0f / float(rows);
+    }
   }
 }
 

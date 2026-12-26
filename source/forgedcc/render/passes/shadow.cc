@@ -39,8 +39,11 @@ void Renderer::encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc)
 {
   Renderer &r = c.renderer;
   /* A sun with an angle has a matrix a sample (stage 6c). */
-  const uint32_t which = c.sample < r.sunViews_.size() ? c.sample : 0;
-  r.encodeSunMap(c, enc, "shadow", r.shadowMapView_, which, &r.sunViews_[int(which)]);
+  const uint32_t maps = r.sunMaps_;
+  const uint32_t which = c.sample * maps < r.sunViews_.size() ? c.sample * maps : 0;
+  for (uint32_t k = 0; k < maps; k++) {
+    r.encodeSunMap(c, enc, "shadow", r.shadowMapView_, which + k, &r.sunViews_[int(which + k)], k, maps);
+  }
 }
 
 /* The sun's bundles and bias into a map of its own. The map is only cleared when nothing in view can receive. */
@@ -54,20 +57,26 @@ void Renderer::encodeEnvironmentShadow(pipeline::FrameContext &c, WGPUCommandEnc
 
 /* The casters through record @p record of sunCasts_, whose matrix is @p seen, into @p map; none when it is null. */
 void Renderer::encodeSunMap(pipeline::FrameContext &c, WGPUCommandEncoder enc, const char *label, WGPUTextureView map,
-                            uint32_t record, const Mat4d *seen)
+                            uint32_t record, const Mat4d *seen, uint32_t which, uint32_t maps)
 {
   if (seen != nullptr) {
     sunCasts_.copyTo(enc, record);
   }
   WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
   depth.view = map;
-  depth.depthLoadOp = WGPULoadOp_Clear;
+  /* The first of several maps in one texture clears it all. */
+  depth.depthLoadOp = which == 0 ? WGPULoadOp_Clear : WGPULoadOp_Load;
   depth.depthStoreOp = WGPUStoreOp_Store;
   depth.depthClearValue = 0.0f;
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   rp.label = {label, WGPU_STRLEN};
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
+  if (maps > 1) {
+    const uint32_t size = shadowMapSize_, x = (which % 2) * size, y = (which / 2) * size;
+    wgpuRenderPassEncoderSetViewport(pass, float(x), float(y), float(size), float(size), 0.0f, 1.0f);
+    wgpuRenderPassEncoderSetScissorRect(pass, x, y, size, size);
+  }
   if (seen != nullptr) {
     ViewMatrices cull = c.sun;
     cull.viewProjection = *seen;

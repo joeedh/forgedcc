@@ -156,7 +156,7 @@ private:
   coredcc::Status pipelinesReady(double seconds);
   /** A depth texture @p size texels square in @p map and @p view, unless it has that size, @p have, already. */
   coredcc::Status makeShadowMap(const char *label, uint32_t size, WGPUTexture *map, WGPUTextureView *view,
-                                uint32_t *have);
+                                uint32_t *have, uint32_t columns = 1, uint32_t rows = 1);
   /** The samples' submits, the copies of the outputs and their readbacks (stage 5). */
   coredcc::Status submitSamples(pipeline::FrameContext &context, const FrameSettings &settings, bool sunShadow);
   /** The samples' view records and the sun's matrices (passes/samples.cc). */
@@ -169,7 +169,7 @@ private:
   static void encodeShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeEnvironmentShadow(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   void encodeSunMap(pipeline::FrameContext &c, WGPUCommandEncoder enc, const char *label, WGPUTextureView map,
-                    uint32_t record, const Mat4d *seen);
+                    uint32_t record, const Mat4d *seen, uint32_t which = 0, uint32_t maps = 1);
   static void encodePrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodePrepassFaces(pipeline::FrameContext &c, WGPUCommandEncoder enc);
   static void encodeAnyPrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool faces);
@@ -300,6 +300,8 @@ private:
   WGPUBindGroup sunCastGroup_ = nullptr;
   /* This frame's sun's matrices: one, or one a sample when the sun has an angle (stage 6c). */
   litestl::util::Vector<Mat4d> sunViews_;
+  /* The maps a sample draws, side by side in shadowMap_. */
+  uint32_t sunMaps_ = 1, sunMapsMade_ = 0;
   /*
    * The point lights' cubes (stage 4b): a record a face, 6 a light; the cube array, which grows and doesn't shrink,
    * with a view a face for drawing; a 1×1 cube bound before it is made.

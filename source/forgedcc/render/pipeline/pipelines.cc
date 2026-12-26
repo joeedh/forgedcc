@@ -10,16 +10,6 @@ using coredcc::Status;
 using coredcc::StatusCode;
 using litestl::util::string;
 
-namespace {
-
-/* The shadow pass's bias, away from the sun (reversed depth, so negative): the 3×3 filter with
- * bilinear taps compares a point with the map up to 2 texels away, so a surface needs 2 texels of
- * its own slope, and some to spare. */
-constexpr int32_t kShadowDepthBias = -16;
-constexpr float kShadowSlopeBias = -3.0f;
-
-} // namespace
-
 int Renderer::addMainPipeline(WGPUShaderModule fragment, const ProgramKey &key, uint32_t uvSets)
 {
   char label[128];
@@ -345,8 +335,10 @@ void Renderer::addCastPipelines()
   depth.format = kDepthFormat;
   depth.depthWriteEnabled = WGPUOptionalBool_True;
   depth.depthCompare = WGPUCompareFunction_Greater;
-  depth.depthBias = kShadowDepthBias;
-  depth.depthBiasSlopeScale = kShadowSlopeBias;
+  /* The 3×3 filter with bilinear taps compares a point with the map up to 2 texels away, so a surface needs 2 texels
+   * of its own slope, and some to spare. */
+  depth.depthBias = tuning.sunDepthBias;
+  depth.depthBiasSlopeScale = tuning.sunSlopeBias;
   WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
   desc.label = {"sun casters", WGPU_STRLEN};
   desc.layout = castLayout_.pipelineLayout();

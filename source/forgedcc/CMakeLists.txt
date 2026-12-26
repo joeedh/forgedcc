@@ -14,7 +14,7 @@ coredcc_napi_addon(forgedcc_napi OUTPUT_NAME forgedcc
 
 # The renderer (C2, docs/plans/2026-12-01-c2-offscreen-pbr.md). The render world and the test
 # meshes need no GPU.
-add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/placements.cc render/view.cc render/shadow.cc render/gpu_data.cc
+add_library(forgedcc_render STATIC render/mat4.cc render/world.cc render/placements.cc render/view.cc render/shadow.cc render/shadow_region.cc render/gpu_data.cc
   render/environment.cc render/output/readable.cc render/lights/cast_groups.cc render/lights/cube_shadow.cc
   render/lights/samples.cc render/lights/light_points.cc render/lights/environment_points.cc
   render/pages/ranges.cc render/pages/page_plan.cc

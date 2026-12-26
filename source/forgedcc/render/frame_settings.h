@@ -124,8 +124,10 @@ struct FrameSettings {
   uint32_t firstSample = 0;
   /** How long to wait for pipelines still being made: a still image must be complete. */
   double pipelineWaitSeconds = 30.0;
-  /** The sun's shadow map is this many texels square. */
+  /** The sun's shadow map is this many texels square; with several maps (sunFit), each is. */
   uint32_t shadowMapSize = 2048;
+  /** The prototype's fits, for the sun and for the environment's maps (which take one map and the old lookup). */
+  SunFit sunFit, environmentFit;
   /** A point light's shadow cube has faces this many texels square: from 128 to 2048 (stage 4b). */
   uint32_t pointShadowSize = 512;
   /** The environment cube's and the prefiltered cube's faces are this many texels square: powers of two. */
@@ -198,6 +200,9 @@ struct RendererTuning {
    * plan's fallback, a slope bias, is on. */
   int32_t cubeDepthBias = 0;
   float cubeSlopeBias = -1.5f;
+  /** The sun's map's depth bias and its slope part, away from the sun. */
+  int32_t sunDepthBias = -16;
+  float sunSlopeBias = -3.0f;
   /** False gives every point light a plain cube, as one among the casters has: for tests of the fit (stage 6c). */
   bool fitCubes = true;
   /** An accumulated call that takes longer than this carries a warning (stage 5; provisional). */

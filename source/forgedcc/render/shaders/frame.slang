@@ -50,6 +50,11 @@ public struct ViewData
     public float4 scatter;      // x: 1 when the main pass leaves out the light that scatters; y: 1 for the base
                                 // color after the blur; z: the sample's offset of the blur's radii; w: its turn
     public float4 scatterPixel; // x, y: a pixel's height at linear depth z is x z + y; z: the taps; w: offsets by pixel
+    public float4x4 sunMatrices[4]; // the sun's maps, nearest first (render/shadow.h, SunFit)
+    public float4 sunTexels[4];     // xy: a texel's sides in the world; zw: the map's column and row in the texture
+    public float4 sunAcross;        // xyz: the map's x axis, unit; w: how many maps, 0 for the old lookup
+    public float4 sunUp;            // xyz: the map's y axis, unit; w: the normal offset, in texels
+    public float4 sunAtlas;         // xy: one over the texture's columns and rows
 };
 
 // AO's texels (half size) whose linear depth differs from the point's by more than this fraction are left out, by the

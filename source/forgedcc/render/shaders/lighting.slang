@@ -124,14 +124,47 @@ public float3 blockedEnvironment(ViewData view, Surface s, float visible)
            (1.0 / kPi);
 }
 
+// The same through the first of the sun's maps that holds the point with its filter. The point moves along its normal by as
+// much as the surface's own plane rises within the filter's reach, view.sunUp.w texels each way.
+float sunMapsVisibility(ViewData view, DepthTexture2D shadowMap, SamplerComparisonState shadowSampler, float3 position,
+                        float3 normal)
+{
+    int count = int(view.sunAcross.w);
+    float texel = view.shadow.y;
+    float2 lean = float2(abs(dot(normal, view.sunAcross.xyz)), abs(dot(normal, view.sunUp.xyz)));
+    float4 p = float4(0.0);
+    int map = 0;
+    for (int i = 0; i < count; i++)
+    {
+        float away = view.sunUp.w * dot(lean, view.sunTexels[i].xy);
+        p = mul(view.sunMatrices[i], float4(position + away * normal, 1.0));
+        map = i;
+        if (all(abs(p.xy) < 1.0 - 6.0 * texel))
+            break;
+    }
+    float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+    float sum = 0.0;
+    for (int j = -1; j <= 1; j++)
+    {
+        for (int i = -1; i <= 1; i++)
+        {
+            float2 at = (uv + float2(i, j) * texel + view.sunTexels[map].zw) * view.sunAtlas.xy;
+            sum += shadowMap.SampleCmpLevelZero(shadowSampler, at, p.z);
+        }
+    }
+    return sum / 9.0;
+}
+
 // How much of the sun reaches a point, from 0 to 1: 3×3 taps a texel apart, each a bilinear
 // comparison, so the filter reaches 2 texels. A tap passes where the point is at least as near the
 // sun as what the map holds there (reversed depth); the pipeline's bias keeps surfaces off themselves.
 public float sunVisibility(ViewData view, DepthTexture2D shadowMap, SamplerComparisonState shadowSampler,
-                           float3 position)
+                           float3 position, float3 normal)
 {
     if (view.shadow.x == 0.0)
         return 1.0;
+    if (view.sunAcross.w > 0.0)
+        return sunMapsVisibility(view, shadowMap, shadowSampler, position, normal);
     float4 p = mul(view.shadowViewProj, float4(position, 1.0));
     float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
     float texel = view.shadow.y;

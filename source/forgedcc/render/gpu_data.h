@@ -68,8 +68,16 @@ struct GpuView {
   /** xy: a pixel's height in scene units at linear depth z is x z + y; z: the blur's taps; w: 1 when each pixel moves
    * the sample's offset of the radii, in an accumulated frame (passes/scatter.cc). */
   float scatterPixel[4];
+  /** The sun's maps when SunFit changes the fit: their matrices; each texel's two sides in the world and the map's place
+   * in the texture; the sun's axes, w the number of maps (0: the old lookup) and the normal offset; one over the
+   * texture's columns and rows. */
+  float sunMatrices[kMaxSunMaps][16];
+  float sunTexels[kMaxSunMaps][4];
+  float sunAcross[4];
+  float sunUp[4];
+  float sunAtlas[4];
 };
-static_assert(sizeof(GpuView) == 2688, "GpuView must match ViewData in frame.slang");
+static_assert(sizeof(GpuView) == 3056, "GpuView must match ViewData in frame.slang");
 
 /** A shadow map's matrix, for render/shaders/cast.slang (stage 4a): ViewData's first field alone. */
 struct GpuCast {

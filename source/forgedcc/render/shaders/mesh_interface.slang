@@ -282,7 +282,7 @@ public Reaching reachingAt(FragmentIn i, Shading shading)
 {
     int version = shading.version;
     Reaching r;
-    r.sun = sunVisibility(view, shadowMap, shadowSampler, i.position);
+    r.sun = sunVisibility(view, shadowMap, shadowSampler, i.position, normalize(i.normal));
     r.ao = 1.0;
     r.environment = 1.0;
     if (kEnvironmentShadows != 0)

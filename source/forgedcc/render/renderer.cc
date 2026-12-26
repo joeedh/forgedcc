@@ -328,7 +328,7 @@ Status Renderer::makeViewGroups()
 }
 
 Status Renderer::makeShadowMap(const char *label, uint32_t size, WGPUTexture *map, WGPUTextureView *view,
-                               uint32_t *have)
+                               uint32_t *have, uint32_t columns, uint32_t rows)
 {
   if (size == *have) {
     return Status();
@@ -339,7 +339,7 @@ Status Renderer::makeShadowMap(const char *label, uint32_t size, WGPUTexture *ma
   *have = 0;
   viewGroupsStale_ = true;
   device_.pushErrorScopes();
-  *map = makeTexture(device_, label, size, size, kDepthFormat,
+  *map = makeTexture(device_, label, size * columns, size * rows, kDepthFormat,
                      WGPUTextureUsage(WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding |
                                       WGPUTextureUsage_CopySrc));
   *view = wgpuTextureCreateView(*map, nullptr);
@@ -524,8 +524,17 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
   /* Without the picture, group 0 keeps what it has: the stand-ins until the first picture. */
   bool environmentChanged = false;
+  const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
+  /* The view's bytes don't depend on the picture: the sun's fit is worked out either way. */
+  const ShadowView shadow = fitShadow(world, v, settings.shadowMapSize, settings.sunFit);
+  sunMaps_ = shadow.maps > 1 ? shadow.maps : 1;
   if (s.ok() && picture) {
-    s = makeShadowMap("the shadow map", settings.shadowMapSize, &shadowMap_, &shadowMapView_, &shadowMapSize_);
+    if (sunMapsMade_ != sunMaps_) {
+      shadowMapSize_ = 0;
+    }
+    s = makeShadowMap("the shadow map", settings.shadowMapSize, &shadowMap_, &shadowMapView_, &shadowMapSize_,
+                      sunMaps_ > 1 ? 2 : 1, sunMaps_ > 2 ? 2 : 1);
+    sunMapsMade_ = s.ok() ? sunMaps_ : 0;
   }
   if (s.ok() && environmentShadows_) {
     s = makeShadowMap("the environment's shadow map", settings.environmentShadowSize, &environmentMap_,
@@ -555,7 +564,6 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
 
   device_.pushErrorScopes();
-  const ViewMatrices v = viewMatrices(world.camera, settings.width, settings.height);
   SyncCounts written;
   /* Without the picture no image is read: the lists then have magenta, which only the main pass would show. */
   Vector<Vector<uint64_t>> images;
@@ -608,8 +616,6 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     }
   }
 
-  /* The view's bytes don't depend on the picture: the sun's fit is worked out either way. */
-  const ShadowView shadow = fitShadow(world, v, settings.shadowMapSize);
   GpuView view = makeGpuView(v, world.lights, shadow, settings.shadowMapSize);
   for (int i = 0, cube = 0; i < int(out->cubes.size()); i++) {
     if (out->cubes[i].valid) {
@@ -648,7 +654,7 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   info.picture = picture;
   info.sunShadow = picture && shadow.valid;
   info.localShadows = picture && out->counts.shadowedLights > 0;
-  info.sunTurns = sunViews_.size() > 1;
+  info.sunTurns = sunViews_.size() > size_t(sunMaps_);
   info.softShadows = mainTargets_ > 1;
   info.environmentShadows = environmentShadows_;
   const bool combined = info.softShadows || info.environmentShadows;

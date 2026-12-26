@@ -39,7 +39,12 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
   const bool turns = settings.picture && n > 1 && shadow.valid && world.lights.sun.angle > 0.0f;
   sunViews_.clear();
   environmentViews_.clear();
-  environmentCasts_ = turns ? n : 1;
+  /* Every sample is fitted the way the first was, so all have as many maps. */
+  SunFit fit = shadow.maps > 0 ? settings.sunFit : SunFit();
+  fit.coarse = 0.0;
+  environmentCasts_ = (turns ? n : 1) * sunMaps_;
+  SunFit environmentFit = settings.environmentFit;
+  environmentFit.maps = 1;
   Status s = sunCasts_.reserve(device_, environmentCasts_ + (environmentShadows_ ? n : 0));
   if (!s.ok()) {
     return s;
@@ -58,19 +63,22 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
     storeScatterSample(&record, number);
     if (settings.picture && shadow.valid && (i == 0 || turns)) {
       const ShadowView seen =
-          turns ? fitShadow(world, v, settings.shadowMapSize, sunPlace(world.lights.sun, number)) : shadow;
+          turns ? fitShadow(world, v, settings.shadowMapSize, sunPlace(world.lights.sun, number), fit) : shadow;
       if (turns) {
         storeSunShadow(&record, seen, settings.shadowMapSize);
       }
-      sunViews_.append(seen.viewProjection);
-      GpuCast cast;
-      storeRows(cast.viewProj, seen.viewProjection);
-      out->counts.bytesUploaded += sunCasts_.set(device_, i, &cast);
+      for (uint32_t k = 0; k < sunMaps_; k++) {
+        const Mat4d &m = seen.maps > 0 ? seen.matrices[k] : seen.viewProjection;
+        sunViews_.append(m);
+        GpuCast cast;
+        storeRows(cast.viewProj, m);
+        out->counts.bytesUploaded += sunCasts_.set(device_, i * sunMaps_ + k, &cast);
+      }
     }
     if (environmentShadows_) {
       const EnvironmentPlace place = environmentPoints_.place(number);
       const float3 along(-float(place.toward[0]), -float(place.toward[1]), -float(place.toward[2]));
-      const ShadowView seen = fitShadowAlong(world, v, environmentMapSize_, along);
+      const ShadowView seen = fitShadowAlong(world, v, environmentMapSize_, along, environmentFit);
       storeEnvironmentPlace(&record, place, world.lights.environment.intensity, seen);
       if (seen.valid) {
         environmentViews_.append(seen.viewProjection);
