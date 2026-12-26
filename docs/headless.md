@@ -163,6 +163,7 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 | `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights, or a plain light if it has none, and light bounces between surfaces. See [Light and materials](#light-and-materials) |
 | `samples?` | For `studio`: how many frames are averaged into the picture, 1 to 256, 1 by default. 64 gives soft shadows to lights with a size, and smooth edges |
 | `bouncedLight?` | For `studio`: whether light bounces between surfaces, and the sky lights only what it reaches. True by default |
+| `rays?` | For bounced light: the rays from each point where light is gathered, 4 to 256, 32 by default. 128 make the blotches in dim rooms fainter, and take almost three times as long |
 | `cut?` | Cuts the scene by a plane: `{"side": "front", "at": 1.5}`, or `{"point": [x, y, z], "normal": [x, y, z]}` |
 | `hide?` | Objects to leave out |
 | `isolate?` | The only objects to draw |
@@ -371,7 +372,9 @@ Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
 - **Angles are in radians,** also a camera's `fieldOfView`.
 - **Light bounces between surfaces,** and the sky lights only what it reaches. A room that no light reaches is really dark: give it a lamp.
   - It takes about a second for each new picture of a furnished house, and for each view. `"bouncedLight": false` leaves it out, for a quick look.
-  - Dim rooms lit only through a window have soft blotches on their walls. Mirrors show one color, not the room.
+  - Dim rooms lit only through a window have soft blotches on their walls. For the final picture, give `"rays": 128`: a new picture of a
+    furnished room at 768 pixels then takes 2.4 seconds in place of 0.9 on a graphics card.
+  - Mirrors show one color, not the room.
   - [Bounced light](rendering/bounced-light.md) has times and limits. <!-- not in the guide tool -->
 - **Rooms by day** need a lower exposure than the outside: about 10 with the sky of the example, where the outside has 14.
 - **Rooms by lamplight** make the best pictures of an inside. Without a sun, a point light below the ceiling with its first 1 000 candela and an

@@ -130,6 +130,15 @@ describe('render', () => {
     assert.ok(under(off) < 5 && under(on) > 20, `under the table: ${under(off)} without, ${under(on)} with`)
     assert.deepEqual(studio.warnings, [])
 
+    /* 32 rays by default. More are another picture, and a comparison draws it with as many. */
+    assert.equal(studio.png, (await picture({preset: 'studio', rays: 32})).png, '32 rays by default')
+    const more = await drawnAgain({preset: 'studio', rays: 128})
+    assert.notEqual(more.png, studio.png, '128 rays')
+    assert.equal(off.png, (await picture({preset: 'studio', bouncedLight: false, rays: 128})).png, 'no rays without bounced light')
+    await c.refuses('render', {rays: 3}, /'rays' must be at least 4/)
+    await c.refuses('render', {rays: 257}, /'rays' must be at most 256/)
+    await c.refuses('render', {compareWith: more.id, rays: 32}, /'rays' can't be given with 'compareWith'/)
+
     /* Like `samples`, it can be given with inspect. There it is off by default. */
     const inspect = await drawnAgain({})
     assert.equal(inspect.png, (await picture({bouncedLight: false})).png)
