@@ -1,8 +1,8 @@
 # Sun shadows on large objects
 
 - **Status:** draft 2, pressure-tested on 2026-12-26 by an agent that didn't write it ("Pressure test"). The owner approved it on
-  2026-12-26 with both recommendations ("Decisions of the owner"). Stages 1 and 2 are being built in one pull request, on the branch
-  `forgedcc/sun-shadows`.
+  2026-12-26 with both recommendations ("Decisions of the owner"). **Stages 1 and 2 are built** (2026-12-26, branch
+  `forgedcc/sun-shadows`): see "What was built". Open: stage 3, many objects.
 - **Branch:** `forgedcc/sun-shadows-prototype` has a prototype with every fix behind a switch that is off, and the
   experiment, `forgedcc_experiment_sun` (`tests/render/sun/`, run by hand). It isn't meant to be merged.
 - **Today's code:** `docs/renderer/shadows.md`, `source/forgedcc/render/shadow.h`, `passes/shadow.cc`, `sunVisibility` in
@@ -294,6 +294,59 @@ nothing. The times of the fit alone are steadier.
 - Pictures wider than 2048 pixels with `accumulate` above 1, because of a known error there.
 - How much the boxes-first check and the new boxes after an edit save. Both are only described here.
 - The rest of the test suite with the switch on. The tests above took 4 of the 6 minutes allowed.
+
+## What was built
+Stages 1 and 2 (2026-12-26). How it works is in [the renderer's shadows](../renderer/shadows.md#the-sun), and how to use it in
+[lights and shadows](../rendering/lights.md#the-sun-on-wide-ground).
+- **The fit** is `render/lights/sun_maps.h`, with `view_slice.h`, `triangle_groups.h` and `light_frame.h`. The passes and the lookup draw and read
+  quarters of the same texture.
+- **The setting** is `sunShadowSplit`: "auto", "always" or "never". It is in the settings for scripts and a parameter of `render` in the headless mode
+  and the MCP server. The result has `sunShadowMaps`: 0, 1 or 4.
+
+### Measured
+RTX 5050 Laptop, 900 × 900 pixels, the plan's tile of 2 km (`forgedcc_sun_times`).
+
+| | One map | Split | The plan's prototype |
+| --- | --- | --- | --- |
+| Dark, leak at the bend, sun at 10° | 15.35, 5.75 | 0.09, 0.05 | 0.09, 0.05 |
+| The same at 5° | 22.78, 13.57 | 0.33, 0.13 | 0.33, 0.13 |
+| The same at 20° | 0.53, 0.59 | 0.02, 0.01 | 0.02, 0.01 |
+| Dark from 60 m above, sun at 5° | 45.4 | 0.24 | |
+| How dark the shadows of 0.15 m poles are, sun at 10° | 34% | 91% | 87% |
+| Change per step of a moving camera | 0 | 0.011% | 0.011% |
+| 10,000 trees as copies: dark, leak | 42.8, 35.9 | 0.33, 0.03 | |
+| Fit, tile of 340,800 triangles | 0.001 ms | 0.22 ms | 0.94 ms |
+| Fit, bumpy tile | 0.001 ms | 0.47 ms | 1.7 ms |
+| Fit, 10,000 boxes | 2.7 ms | 11.2 ms | 10.8 ms |
+| Fit, 16 boxes, not split | | 0.004 ms | 0.037 ms |
+| After an edit that doesn't say what moved, 340,800 triangles | | 6.1 ms | 11 ms |
+| After an edit that says it | | 0.04 ms | |
+| Whole frame, tile | 10.7 ms | 11.1 ms | |
+| Whole frame, 10,000 boxes | 20.8 ms | 30.8 ms | |
+
+- **Unchanged pictures:** none of the dump's 104 files differ, on WARP and on hardware.
+- **Mistakes planted on purpose,** each caught by a test and taken out again: the check in depth left out of the lookup, the sun's height left out of the switch,
+  texels of any size, texels' edges not held, no margin for the samples' shifts, casters outside the view forgotten, an edit forgotten in the groups,
+  each quarter clearing the whole map, and one set of maps for all samples of a wide sun.
+
+### What the plan hadn't checked
+- **The generated tile:** a tile of 2 km with a road, made by the example in UberTopo's `procedural-terrain.md`, with posts and a building beside
+  it, sun at 5° and 10°, drawn through the headless mode. With one map the posts have no shadows, only a few grey smears across the road,
+  and the hill's shadow ends in streaks. Split, each post has a thin, dark shadow, the hill's shadow has a clean edge, and the smears are gone.
+  - **Not perfect:** at 5° the shadow of the road's raised edge has a jagged end on the grass, and it gets wider in one step where two maps
+    meet. The sun only grazes the ground there. With one map that shadow is missing.
+- **Normal maps:** pebbles and brick with their normal maps on ground of 800 m, sun at 5°, 10° and 25°. The posts' shadows, missing with one map,
+  are there and have the same edges as without the normal map. No marks were seen.
+
+### What differs from the plan
+- **An edit in a document makes all groups of the mesh again,** because no edit there says which triangles moved yet. The renderer uses it when a
+  mesh says so (`RenderMesh`'s changed ranges).
+- **Slices are a little wider with accumulated samples,** whose pictures are shifted by less than a pixel. The plan didn't mention the shifts.
+- **A sun with an angle** finds the slices once for all samples, not once for each. Stage 3 planned that.
+- **A point that no map holds is lit,** and a slice without a receiver has no map.
+- **`render_copies_power_line`** compares the maps' texels with one map, and the split pictures by their colors.
+- **`scene_shadows_off`** needed no change: the switch stays off there.
+- **Left for later:** blending where two maps meet would hide the step. It costs a second lookup near the borders, and wasn't planned.
 
 ## Left out
 

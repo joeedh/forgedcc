@@ -810,7 +810,7 @@ Feedback on UberTopo's UV plan (`docs/plans/2026-12-02-uv-generation.md`, §4.3,
 - **IBL prefiltering on WARP** (compute, 512² cubes, importance sampling) may take seconds. It is cached per
   environment and per process; tests use small cubes.
 - **A large ground plane** spreads the shadow map thin. Accepted for C2; cascades or a fit to the visible
-  receivers' depth range come later.
+  receivers' depth range come later. *They came on 2026-12-26: [four maps by distance](2026-12-26-sun-shadows-on-large-objects.md).*
 
 ## Pressure test
 One run, by a fresh agent given the plan and the code, with two experiments on WARP and the RTX 5050 (raw

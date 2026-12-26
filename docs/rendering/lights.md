@@ -66,6 +66,27 @@ What a render can be asked for in general, its settings and its result are in [R
   light closer." comes when a texel is over a fiftieth of the smallest object in view, for at most 3 lights. The limit
   is provisional.
 
+## The sun on wide ground
+One shadow map for a terrain of 2 km has texels of 1.4 m. With a low sun that gives dark patches on roads and ground, and thin shadows are missing.
+So the map is split in four, each part for a range of distances from the camera, where one map would be too coarse.
+- **`settings.sunShadowSplit`** is "auto", "always" or "never". `result.sunShadowMaps` says what was done: 1 or 4, or 0 without a shadow from the sun.
+  - **"auto"**, the default, splits the map when a shadow's texel would be longer than about 6 pixels on the ground next to the camera. It does so on
+    large terrain, and also for a room or a small object on a wide floor when the sun is low. Small scenes stay as they were.
+  - **"never"** gives the pictures from before this setting (2026-12-26).
+- **In an animation, give "always" or "never".** While a camera flies towards the ground, "auto" changes its mind at one frame, and up to about 5% of the pixels
+  change their color a little there. The parts themselves hold still while the camera moves.
+- **What it changes** on a tile of 2 km, seen from 4 m above its road. The numbers are shares of the ground that faces the sun:
+
+  | Sun | Wrongly dark, one map | Split | Wrongly lit, one map | Split |
+  |---|---|---|---|---|
+  | 5° | 22.8% | 0.3% | 13.6% | 0.1% |
+  | 10° | 15.4% | 0.1% | 5.8% | 0.05% |
+  | 20° | 0.5% | 0.02% | 0.6% | 0.01% |
+
+- **What stays:** where two parts meet, the soft edge of a shadow gets wider in one step. It shows on ground that a very low sun only grazes.
+- **Cost:** no memory. On the processor 0.2 ms for that tile and 8 ms more for 10,000 objects, for each picture, and up to four times as many casters drawn.
+  After an edit of a mesh of 340,000 triangles, 6 ms once.
+
 ## Accumulated frames
 - **What it does:** `settings.accumulate = 64` draws 64 samples in one call and returns their average. Each sample
   moves the picture by less than a pixel and turns AO's directions; the average is taken of the light before the tone

@@ -60,6 +60,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `samples` | 4 | Samples a pixel, 1 or 4. With `accumulate` above 1 the main pass takes one |
 | `accumulate` | 1 | Samples averaged into the picture: 1 to 4096. See [Accumulated frames](rendering/lights.md#accumulated-frames) |
 | `environmentShadows` | false | With `accumulate` above 1: objects keep each other's light from the environment. See [Shadows from the environment](rendering/lights.md#shadows-from-the-environment) |
+| `sunShadowSplit` | "auto" | "auto", "always" or "never": whether the sun's shadow map is split in four, for fine shadows on wide ground. See [The sun on wide ground](rendering/lights.md#the-sun-on-wide-ground) |
 | `bouncedLight.on`, `.rays` | false, 32 | Light goes from surface to surface. See [Bounced light](rendering/bounced-light.md) |
 | `pointShadowSize` | 512 | A point light's shadow cube's faces, in texels square: 128 to 2048. See [Shadows](rendering/lights.md#shadows) |
 | `transparent` | false | Leave the background out: the picture gets an alpha channel. See [A transparent background](rendering/outputs.md#a-transparent-background) |
@@ -85,6 +86,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 |---|---|
 | `status`, `adapter`, `width`, `height` | Whether it worked, on which adapter, at what size |
 | counts: `objectsDrawn`, `bundlesEncoded`, `meshesBuilt`, `castGroups`, `castersDrawn`, `shadowMaps`, `shadowedLights`, … | What the frame did (`result.h` lists them all); the last four are the groups of objects the shadow maps draw, the objects drawn times the maps and cube faces that drew them, the maps (the sun's and each point light's cube), and the point lights that cast shadows |
+| `sunShadowMaps` | The sun's shadow maps: 0 without a shadow from it, 1, or 4 with `sunShadowSplit`. In a sheet, the most that a tile has |
 | `startMs`, `generateMs`, `extractMs`, `renderMs`, `writeMs`, `totalMs`, `compileMs`, `cutMs` | Its times, in milliseconds. `generateMs` is for [procedural graphs](scripting-geometry.md#generated-objects) that had changed |
 | `lightsFrom`, `cameraFrom`, `lights`, `cameras` | Whose lights and camera were used; the scene's lights and cameras |
 | `passes()` | The passes that ran, in order |
