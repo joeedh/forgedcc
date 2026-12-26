@@ -181,13 +181,20 @@ struct Copies {
     }
     return l;
   }
+  /* Each evaluation of the scene asks, so it is worked out once a version, or the times would count it. */
+  mutable coredcc::Box3d bounds;
+  mutable double boundsOf[2] = {0.0, 0.0};
   coredcc::Box3d localBounds() const
   {
-    coredcc::Box3d box = coredcc::instanceBounds(withBounds());
-    if (!own.positions.empty()) {
-      box.include(own.bounds());
+    if (boundsOf[0] != current || boundsOf[1] != ownVersion) {
+      bounds = coredcc::instanceBounds(withBounds());
+      if (!own.positions.empty()) {
+        bounds.include(own.bounds());
+      }
+      boundsOf[0] = current;
+      boundsOf[1] = ownVersion;
     }
-    return box;
+    return bounds;
   }
   uint32_t domains() const
   {

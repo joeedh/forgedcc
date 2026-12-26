@@ -31,7 +31,6 @@
 #include "litestl/util/map.h"
 
 #include <algorithm>
-#include <cinttypes>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -236,6 +235,11 @@ public:
       lists_.insert(p.id, &p);
     }
   }
+  size_t rowCount() const
+  {
+    const int n = int(rows_.size());
+    return n == 0 ? 0 : size_t(rows_[n - 1].first) + rows_[n - 1].count;
+  }
   /* "" for a row that no list has. */
   string of(uint32_t row) const
   {
@@ -252,8 +256,12 @@ public:
       return string();
     }
     const coredcc::Hash128 key = extractor_.copyKey(at->list, (*list)->places[int(place)]);
-    char text[33];
-    snprintf(text, sizeof(text), "%016" PRIx64 "%016" PRIx64, key.hi, key.lo);
+    /* By hand, since a picture can show 100,000 copies and snprintf took most of their time. */
+    char text[33] = {};
+    for (int i = 0; i < 16; i++) {
+      text[15 - i] = "0123456789abcdef"[key.hi >> (4 * i) & 15];
+      text[31 - i] = "0123456789abcdef"[key.lo >> (4 * i) & 15];
+    }
     return key == coredcc::Hash128() ? string() : string(text);
   }
 
@@ -318,8 +326,8 @@ void nameInstances(const render::extract::Extractor &extractor, const render::Re
     return;
   }
   const CopyKeys keys(extractor, world, *out);
-  litestl::util::Map<uint32_t, uint32_t> known;
-  uint32_t last = 0, lastCode = 0;
+  /* For each row, 1 + the place of its key once it has one. */
+  std::vector<uint32_t> known(keys.rowCount(), 0u);
   for (size_t at = 0; at < out->copy.data.size(); at += 4) {
     uint8_t *pixel = out->copy.data.data() + at;
     uint32_t row;
@@ -327,16 +335,16 @@ void nameInstances(const render::extract::Extractor &extractor, const render::Re
     if (row == 0) {
       continue;
     }
-    if (row != last) {
-      const uint32_t *had = known.lookup_ptr(row);
-      if (had == nullptr) {
+    uint32_t code = 0; /* a row past every list's has no key */
+    if (row <= known.size()) {
+      uint32_t &had = known[row - 1];
+      if (had == 0) {
         r->instanceKeys.append(keys.of(row - 1));
-        known.insert(row, uint32_t(r->instanceKeys.size()));
+        had = uint32_t(r->instanceKeys.size());
       }
-      lastCode = had != nullptr ? *had : uint32_t(r->instanceKeys.size());
-      last = row;
+      code = had;
     }
-    memcpy(pixel, &lastCode, 4);
+    memcpy(pixel, &code, 4);
   }
 }
 
