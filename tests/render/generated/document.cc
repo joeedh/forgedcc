@@ -1,5 +1,7 @@
 #include "document.h"
 
+#include "ubertopo/shape/wire_tube.h"
+
 #include "coredcc/api/library_io.h"
 #include "coredcc/api/ref_text.h"
 #include "coredcc/api/resolve.h"
@@ -70,7 +72,7 @@ bool Document::loadKept(const char *name)
 bool Document::addMaterials()
 {
   bool ok = true;
-  for (const char *name : {"bitumen", "brick", "concrete", "glass", "porcelain", "steel", "stone", "wood"}) {
+  for (const char *name : {"bitumen", "brick", "concrete", "glass", "porcelain", "steel", "stone", "wire", "wood"}) {
     const std::string call = std::string("render.material.new(name='") + name + "')";
     ok = checkOk(coredcc::invoke(ctx(), call.c_str()).status(), call.c_str()) && ok;
   }
@@ -166,6 +168,40 @@ bool samePicture(const RenderResult &a, const RenderResult &b)
 int coveredPixels(const RenderResult &r)
 {
   return int(std::count_if(r.idPixels.begin(), r.idPixels.end(), [](uint32_t id) { return id != 0; }));
+}
+
+std::vector<WireTube> wireTubes(Document &d, const char *name)
+{
+  const dcc::Generated *block = d.generated(name);
+  if (!CHECK(block != nullptr && block->shown) || !block->shown->wires) {
+    return {};
+  }
+  const ubertopo::shape::WireList &l = block->shown->wires->list();
+  std::vector<WireTube> tubes(l.count());
+  for (int i = 0; i < int(tubes.size()); i++) {
+    const ubertopo::shape::TubeShape &shape = l.tubes[int(l.tube[i])].shape;
+    ubertopo::shape::TubeMesh mesh;
+    CHECK(make_tube(shape, mesh) && l.material[i] >= 0);
+    WireTube &t = tubes[size_t(i)];
+    t.indices.assign(mesh.indices.begin(), mesh.indices.end());
+    t.material = l.material[i] >= 0 ? l.materials[l.material[i]].c_str() : "";
+    t.radius = shape.radius;
+    const float *m = &l.transforms[i * 12];
+    const auto turned = [m](int row, const auto &v) {
+      return double(m[4 * row]) * double(v[0]) + double(m[4 * row + 1]) * double(v[1]) + double(m[4 * row + 2]) * double(v[2]);
+    };
+    for (int k = 0; k < 3; k++) {
+      t.start[size_t(k)] = l.origin[k] + double(m[4 * k + 3]);
+      t.end[size_t(k)] = t.start[size_t(k)] + turned(k, shape.to) / 8192.0;
+    }
+    for (int v = 0; v < int(mesh.positions.size()); v += 3) {
+      for (int k = 0; k < 3; k++) {
+        t.positions.push_back(t.start[size_t(k)] + turned(k, &mesh.positions[v]));
+        t.normals.push_back(turned(k, &mesh.normals[v]));
+      }
+    }
+  }
+  return tubes;
 }
 
 } // namespace generated_tests

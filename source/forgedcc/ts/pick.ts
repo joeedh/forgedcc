@@ -91,7 +91,7 @@ const ELEMENTS = [
   {domain: 'face', collection: 'faces'},
 ] as const
 
-/** The key and the path of the face of a generated object that @p hit is on; undefined if it has none. */
+/** The key and the path of the face of a generated object that @p hit is on; undefined if it has none, and on a wire. */
 function faceOfGenerated(ctx: Context, hit: PickedObject): {key: string; path: string} | undefined {
   if (hit.domain !== DOMAIN_FACE) return undefined
   const data = cdcc.get(ctx, `${objectPath(ctx, hit.object)}.data`) as cdcc.Ref
@@ -105,6 +105,8 @@ function faceOfGenerated(ctx: Context, hit: PickedObject): {key: string; path: s
  * The key of the vertex, edge or face nearest the pixel (x, y): the best hit that is an element of a complex, or a face of a
  * generated object. Undefined when no such hit is there, such as on a light.
  *
+ * - A wire of a generated object has no key. When the best hit is on one, the result is undefined, as the wire hides what is
+ *   behind it. `cdcc.pick` says which object the wire is in.
  * - A key of a generated object's face stays right after its graph has changed, as long as the graph still makes the face.
  * - Two faces of a generated object can have the same key, if its block shows several outputs. When the best hit is on such a
  *   face, the result is undefined.

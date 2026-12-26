@@ -10,7 +10,7 @@
  * - states: what is said of a block that hasn't run, has no graph, or whose graph fails, by a render, a sheet, the list
  *   of drawn objects and the script functions; and that hidden objects aren't mentioned.
  * - undo: 6 storeys, then undo, gives the first picture again; so does a document that was saved and loaded.
- * - wires: one warning for each object with wires.
+ * - bounced, wires, wires_cut (test_wires.cc): a building in a "studio" picture, and a power line's wires, whole and cut.
  * - faces, faces_line, face_versions (test_faces.cc): the face at a pixel as a path, what it says and how long it holds.
  * - cut, cut_poles, cut_mirrored (test_cut.cc): the cut view, through rooms and through solid bodies.
  * - two_documents: each document has its own blocks, also after the other one is gone.
@@ -224,19 +224,6 @@ void testUndo()
   CHECK(samePicture(draw(d, s, "redone"), six));
 }
 
-/* ---- wires ---- */
-
-void testWires()
-{
-  Document d;
-  if (!d.loadKept("power-line-1") || !d.addMaterials()) {
-    return;
-  }
-  const RenderResult r = draw(d, sized(192, 144), "the power line");
-  CHECK(r.objectsDrawn == 2 && r.warningCount() == 1);
-  CHECK(warningsWith(r, "Object 'Line' has 32 wires, which can't be drawn yet.") == 1);
-}
-
 /* ---- two_documents ---- */
 
 void testTwoDocuments()
@@ -280,7 +267,8 @@ int main(int argc, char **argv)
 #endif
   const std::pair<const char *, void (*)()> cases[] = {
       {"kept", testKept},   {"same", testSame}, {"states", testStates},
-      {"undo", testUndo},   {"wires", testWires}, {"two_documents", testTwoDocuments},
+      {"undo", testUndo},   {"two_documents", testTwoDocuments},
+      {"bounced", testBounced}, {"wires", testWires}, {"wires_cut", testWiresCut},
       {"faces", testFaces}, {"faces_line", testFacesOfLine}, {"face_versions", testFaceVersions},
       {"cut", testCutBuilding}, {"cut_poles", testCutPoles}, {"cut_mirrored", testCutMirrored},
   };

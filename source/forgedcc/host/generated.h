@@ -39,9 +39,8 @@ using GeneratedRuns = ubertopo::proc::Vector<ubertopo::dcc::GeneratedRun>;
 coredcc::Status bringGeneratedUpToDate(coredcc::Context &ctx, GeneratedRuns *runs = nullptr);
 
 /**
- * One sentence for each reason why an object of the evaluated scene isn't drawn, or not whole, because of its generated
- * block: no graph, an error in the graph, a graph that hasn't run, and wires, which have no faces. Each names up to 3 of
- * the objects. They come from the blocks' states and errors, so they are the same whatever ran just now. Hidden objects
+ * One sentence for each reason why an object of the evaluated scene isn't drawn because of its generated block: no graph, an
+ * error in the graph, and a graph that hasn't run. Each names up to 3 of the objects. They come from the blocks' states and errors, so they are the same whatever ran just now. Hidden objects
  * aren't named. It evaluates nothing, so call it after evaluateScene.
  */
 litestl::util::Vector<litestl::util::string> generatedWarnings(coredcc::Context &ctx);
@@ -66,7 +65,7 @@ coredcc::script::StringResult generatedProblems(coredcc::Context &ctx);
  * object whose data is the generated block @p block, a pointer's text. @p instance and @p element are the pick's.
  *
  * - They number the faces of what the block shows now, so nothing may run between the pick and this call.
- * - Empty for a hit that names no face, and for a face whose key others have.
+ * - Empty for a hit on a wire, or on anything else that isn't a face, and for a face whose key others have.
  */
 coredcc::script::StringResult generatedHitKey(coredcc::Context &ctx, const litestl::util::string &block, int32_t instance,
                                               int32_t element);

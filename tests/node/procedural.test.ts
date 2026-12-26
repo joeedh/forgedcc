@@ -4,7 +4,7 @@
  * asks coredcc about the scene, and picking on a generated object gives a key that holds after its graph has changed.
  */
 import assert from 'node:assert/strict'
-import {copyFileSync, mkdtempSync, rmSync} from 'node:fs'
+import {copyFileSync, mkdtempSync, readFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
@@ -13,7 +13,7 @@ import * as cdcc from 'coredcc-script'
 import {Session, type Context, type Ref} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
-import {box, elementPath, objectMaterials, pickKey, updateGenerated} from 'forgedcc-script'
+import {box, elementPath, objectMaterials, objectPath, pickKey, updateGenerated} from 'forgedcc-script'
 
 import {makeBuilding, makeBuildingGroup} from './building.ts'
 import {ColumnMaker, GraphMaker, type Output} from './graph_maker.ts'
@@ -175,6 +175,35 @@ test('procedural: pickKey gives the nearest of buildings and complexes', () => {
   box(ctx, [4, 4, 1], {name: 'Over', origin: [120, -38.7, 0]})
   assert.equal(pickKey(ctx, above, ...pixel(122, -36.7))?.complex, 'Over')
   assert.equal(pickKey(ctx, above, ...pixel(122, -36.7), {domains: 1 << 0})?.complex, 'Under')
+})
+
+test('procedural: a wire has no key, and hides what is behind it', () => {
+  const host = fd.newEmptyDocument() as Host
+  using session = new Session(host, fd.context(host) as Context)
+  const ctx = session.ctx
+  cdcc.loadLibrary(ctx, readFileSync(join(process.env.FORGEDCC_ROOT as string, 'extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents/power-line-1.document')))
+  ok(fd.useFirstScene(host))
+  updateGenerated(ctx)
+  /* From above on the first pole and what leaves it: 4 m in 400 pixels. */
+  const top: cdcc.ViewSpec = {
+    viewport: [0, 0, 400, 400],
+    view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1],
+    proj: [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, -0.01, 0, 0, 0, 0, 1],
+    ortho: true,
+  }
+  box(ctx, [4, 4, 1], {name: 'Field', origin: [-2, -2, -3]})
+  const column = (x: number) => Array.from({length: 400}, (_, y) => ({hit: cdcc.pick(ctx, top, x, y)[0], found: pickKey(ctx, top, x, y)}))
+  /* 80 cm beside the pole there are only wires, and the field below them. */
+  const beside = column(280)
+  const wires = beside.filter(({hit}) => hit.instance >= 0)
+  assert.ok(wires.length >= 4 && wires.length < 100, `${wires.length} pixels of wires`)
+  assert.ok(wires.every(({found}) => found === undefined), 'a wire has no key, and nothing behind it counts')
+  assert.ok(beside.every(({hit, found}) => hit.instance >= 0 || found?.complex === 'Field'))
+  /* The object of a wire is that of the line. */
+  assert.equal(cdcc.get(ctx, `${objectPath(ctx, wires[0].hit.object)}.data.name`), 'Line')
+  /* The pole and its arms have keys, where no wire is above them. */
+  const pole = column(200).filter(({hit}) => hit.instance < 0)
+  assert.ok(pole.some(({found}) => found?.generated && cdcc.get(ctx, `${found.path}.key`) === found.key))
 })
 
 test("procedural: a picked face's path is that of its own block, also if another has the name", () => {

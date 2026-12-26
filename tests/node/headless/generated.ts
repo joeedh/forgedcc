@@ -1,6 +1,6 @@
 /**
  * Generated buildings in the headless mode: the summary, pictures and lists of objects of a document that UberTopo
- * keeps, the faces that a comparison and a script name, and what is said when the graph of one of them fails
+ * keeps, the faces that a comparison and a script name, what is said when the graph of one of them fails, and a power line
  * (docs/plans/2026-12-25-generated-output.md).
  */
 import assert from 'node:assert/strict'
@@ -10,7 +10,8 @@ import {after, before, describe, test} from 'node:test'
 import {DocumentClient, type Any} from './client.ts'
 
 /** The blocks House, with 3 storeys, and Tower. Both of its objects are called House. */
-const kept = join(process.env.FORGEDCC_ROOT as string, 'extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents/building-1.document')
+const documents = join(process.env.FORGEDCC_ROOT as string, 'extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents')
+const kept = join(documents, 'building-1.document')
 
 /** Looks at the first storey from the south, and picks along a line until it finds a wall. */
 const PICK_A_WALL = `
@@ -58,6 +59,7 @@ describe('generated objects', () => {
     assert.ok(s.graphs.items.some((g: Any) => g.ref === house.graph.ref))
     const shown = s.objects.items.filter((o: Any) => o.type === 'ubertopo.Generated')
     assert.equal(shown.length, 2)
+    assert.ok(shown.every((o: Any) => !('instances' in o)), 'a building has no copies')
     for (const o of shown) assert.ok(o.bounds.max[2] - o.bounds.min[2] > 9, 'it is as high as 3 storeys or more')
   })
 
@@ -114,5 +116,21 @@ describe('generated objects', () => {
     await c.about('undo')
     assert.deepEqual((await c.about('render', {views: ['iso'], size: 64})).warnings, [])
     assert.ok(!('warnings' in (await summary())))
+  })
+
+  test('the wires of a power line are copies in its object, and nothing warns of them', async () => {
+    await c.open('document.open', {path: join(documents, 'power-line-1.document'), discard: true})
+    await c.script("for (const name of ['concrete', 'porcelain', 'steel', 'wire', 'wood']) cdcc.run(ctx, 'render.material.new', {name})")
+    const s = await summary()
+    assert.ok(!('warnings' in s), JSON.stringify(s.warnings))
+    const shown = s.objects.items.filter((o: Any) => o.type === 'ubertopo.Generated')
+    assert.deepEqual(shown.map((o: Any) => [o.name, o.instances]).sort(), [
+      ['Line', 32],
+      ['Poles', undefined],
+    ])
+    assert.equal((await block('Line')).wires, 32)
+    const line = shown.find((o: Any) => o.name === 'Line')
+    assert.ok(line.materials.some((m: Any) => m.name === 'wire' && m.from === 'name'), JSON.stringify(line.materials))
+    assert.deepEqual((await c.about('render', {views: ['iso'], size: 64})).warnings, [])
   })
 })
