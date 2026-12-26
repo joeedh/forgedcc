@@ -5,8 +5,10 @@
 #include "ubertopo/dcc/complex_api.h"
 #include "ubertopo/dcc/complex_block.h"
 #include "ubertopo/dcc/complex_render.h"
+#include "ubertopo/dcc/proc/generated_faces.h"
 #include "ubertopo/uv/layout.h"
 
+#include <optional>
 #include <string_view>
 
 namespace forgedcc::render::extract {
@@ -21,12 +23,25 @@ namespace topo = ubertopo::topo;
 static_assert(int(SpaceMark::Unknown) == int(topo::Occupancy::Unknown) &&
               int(SpaceMark::Solid) == int(topo::Occupancy::Solid) && int(SpaceMark::Empty) == int(topo::Occupancy::Empty));
 
+/* The spaces of a block that UberTopo knows. */
+static std::optional<dcc::RenderSpaces> spacesOf(const Library &lib, BlockHandle data)
+{
+  if (const dcc::Generated *g = dcc::generated_of(lib, data)) {
+    return dcc::generated_spaces(*g);
+  }
+  if (const dcc::ComplexBlock<double> *b = dcc::complex_block<double>(lib, data)) {
+    return dcc::render_spaces(*b);
+  }
+  return std::nullopt;
+}
+
 coredcc::StableRef faceRef(const Library &lib, BlockHandle data, double version, uint32_t number)
 {
   if (double(number) > double(kMaxFaceNumber)) {
     return coredcc::StableRef();
   }
-  return dcc::render_face_ref(lib, data, version, float(number));
+  return dcc::generated_of(lib, data) != nullptr ? dcc::generated_face_ref(lib, data, version, float(number))
+                                                 : dcc::render_face_ref(lib, data, version, float(number));
 }
 
 void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
@@ -34,11 +49,11 @@ void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
   mesh->sides.clear();
   mesh->spaces.clear();
   mesh->spacesLost = false;
-  const dcc::ComplexBlock<double> *b = dcc::complex_block<double>(lib, data);
-  if (b == nullptr) {
+  const std::optional<dcc::RenderSpaces> stated = spacesOf(lib, data);
+  if (!stated) {
     return;
   }
-  const dcc::RenderSpaces known = dcc::render_spaces(*b);
+  const dcc::RenderSpaces &known = *stated;
   mesh->spacesLost = known.state == dcc::RenderSpaces::State::Lost;
   if (known.state != dcc::RenderSpaces::State::Known) {
     return;

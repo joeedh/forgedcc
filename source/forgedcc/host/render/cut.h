@@ -28,8 +28,6 @@ coredcc::Status checkCut(const RenderCutSettings &s);
 
 /** The name of an object for a warning, by its place in the world's objects. */
 using CutNames = std::function<litestl::util::string(int)>;
-/** The objects at @p places for a sentence: "'A'", "'A' and 'B'", "'A', 'B', 'C' and 4 more objects". */
-litestl::util::string namesListed(const litestl::util::Vector<int> &places, const CutNames &name);
 /**
  * The warnings about a cut: at most one for each thing that can be wrong, naming up to 3 objects. @p bounds holds the
  * scene before the cut, and @p marked says that back faces are marked already.
