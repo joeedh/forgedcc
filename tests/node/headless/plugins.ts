@@ -72,7 +72,9 @@ pluginTest('the example of the guide, by its text: it edits a complex, and its c
   const checked = await c.run('ubertopo.complex.validate', {block: {path: 'complexes["Box"]'}})
   assert.deepEqual([checked.valid, checked.openEdgeCount], [true, 0])
 
-  const [, measure] = [...readFileSync(join(process.env.FORGEDCC_ROOT as string, 'docs/plugins.md'), 'utf8').matchAll(/^```cpp\r?\n(.*?)^```/gms)].map((m) => m[1])
+  /* The guide's second whole plugin. It also has pieces of code, which don't compile by themselves. */
+  const code = [...readFileSync(join(process.env.FORGEDCC_ROOT as string, 'docs/plugins.md'), 'utf8').matchAll(/^```cpp\r?\n(.*?)^```/gms)].map((m) => m[1])
+  const [, measure] = code.filter((text) => text.includes('COREDCC_PLUGIN('))
   await c.call('plugin.load', {code: measure})
   assert.deepEqual(await c.run('measure.length', {block: {path: 'complexes["Box"]'}}), {length: 24})
   await c.close()
