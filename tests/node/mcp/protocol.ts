@@ -94,7 +94,7 @@ for (const [version, mode] of [...eras, ['2026-07-28', 'auto']] as const) {
     assert.equal(t.client.getNegotiatedProtocolVersion(), version)
     assert.equal(t.client.getServerVersion()?.name, 'forgedcc')
     assert.match(t.client.getInstructions()!, /catalog/)
-    assert.equal((await t.client.listTools()).tools.length, 17)
+    assert.equal((await t.client.listTools()).tools.length, 21)
     assert.deepEqual(t.workerPids(), [], 'nothing needed it yet')
     await t.open()
     const pids = [t.pid, ...t.workerPids()]

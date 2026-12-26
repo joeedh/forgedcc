@@ -70,6 +70,17 @@ forgedcc_add_test(NAME forgedcc_mcp
     --suites mcp.test.ts)
 set_tests_properties(forgedcc_mcp PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
 
+# C++ plugins through both front ends (docs/plugins.md). They compile, so each has a run of its own.
+foreach(_front headless mcp)
+  forgedcc_add_test(NAME forgedcc_${_front}_plugins
+    COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+      --addon $<TARGET_FILE:forgedcc_napi>
+      --out "${CMAKE_CURRENT_BINARY_DIR}/${_front}_plugins/$<CONFIG>"
+      --suites ${_front}_plugins.test.ts)
+  set_tests_properties(forgedcc_${_front}_plugins PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300
+    ENVIRONMENT "${_env};FORGEDCC_ADAPTER=warp")
+endforeach()
+
 # The document host (C3 step 1): its kits, and the collection of its scenes. No GPU.
 add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)

@@ -12,14 +12,14 @@ import {dottedNames, picturesOf, textOf} from './client.ts'
 
 const tools = [...referenceTools('').map(asTool), ...methodTools]
 const names = tools.map((t) => t.name)
-const reading = ['guide', 'script_api', 'info', 'document_summary', 'catalog', 'path_get', 'path_describe', 'render']
+const reading = ['guide', 'script_api', 'info', 'document_summary', 'catalog', 'path_get', 'path_describe', 'plugin_list', 'plugin_info', 'render']
 
-test('there is a tool for each method but shutdown, one that renders to a file and two that explain, and each is marked', () => {
-  const methods = [...methodTable(styleOf('headless')).keys()].filter((m) => m !== 'shutdown')
+test('there is a tool for each method but shutdown and cancel, one that renders to a file and two that explain, and each is marked', () => {
+  const methods = [...methodTable(styleOf('headless')).keys()].filter((m) => m !== 'shutdown' && m !== 'cancel')
   assert.deepEqual([...names].sort(), [...methods.map((m) => m.replace('.', '_')), 'render_to_file', 'guide', 'script_api'].sort())
   for (const {name, annotations, inputSchema} of tools) {
     assert.match(name, /^[a-z_]{1,64}$/)
-    assert.deepEqual(annotations, {readOnlyHint: reading.includes(name), openWorldHint: name === 'script_run'}, name)
+    assert.deepEqual(annotations, {readOnlyHint: reading.includes(name), openWorldHint: ['script_run', 'plugin_load'].includes(name)}, name)
     assert.equal(inputSchema.type, 'object')
   }
   const file = tools.find((t) => t.name === 'render_to_file')!
@@ -38,7 +38,7 @@ test('no text for a model has a name of the headless mode, and no text of the he
 test('the instructions and descriptions fit in what Claude Code keeps, and the instructions name real tools', () => {
   assert.ok(instructions.length < 4096, String(instructions.length))
   for (const {name, description} of tools) assert.ok(description!.length < 4096, name)
-  const named = instructions.match(/\b(document|command|path|script)_[a-z_]+/g)!
+  const named = instructions.match(/\b(document|command|path|script|plugin)_[a-z_]+/g)!
   assert.deepEqual(named.filter((name) => !names.includes(name)), [])
   assert.match(instructions, /\bguide\b/)
   assert.ok(named.includes('script_api'))
