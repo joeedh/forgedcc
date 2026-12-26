@@ -119,8 +119,8 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   8 times as large, to be averaged as the truth.
 - **`forgedcc_relief_times <the texture sets' folder> [warp|hardware] [--size N] [--samples N] [--rounds N]`** (in the same folder) times
   a wall without relief, with a normal map and with a Bump, each at blend 0 and 0.2, in turns.
-- **`forgedcc_cut_copies_pictures <folder> [warp|hardware]`** (in `tests/render/instances`) draws two pictures for people: shelves of
-  hollow barrels and crates, and a forest, both cut through many copies.
+- **`forgedcc_cut_copies_pictures <folder> [warp|hardware] [store|forest|light]`** (in `tests/render/instances`) draws pictures for people:
+  shelves of hollow barrels and crates, and a forest, both cut through many copies, and a forest from within, without and with bounced light.
 
 ## The area lights' table
 `source/forgedcc/render/data/ggx_area_64.bin` (32 KB, committed and compiled into the binary) holds the shape of the
