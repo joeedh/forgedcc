@@ -49,12 +49,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   that period are resolved by a dedicated session, `forgedcc-ci-monitor`.
 - Create feature branches and open PRs.  Do this for submodules as well when modifying them.
 
+### PBR texture maps
+- **The catalog is [`extern/pbr-materials/catalog.json`](extern/pbr-materials/catalog.json),** in the main checkout
+  `C:/dev/forgedcc/extern/pbr-materials/catalog.json`: 13 tileable sets (asphalt, brick, concrete, grass, bark, rust, ...), with each map's
+  file, size and color space. Read it to find a texture. How to use one: `docs/rendering/surfaces.md`, "The PBR texture maps".
+- **Never download the pack in a worktree.** It is 750 MB of images in Git LFS, about 1.5 GB on disk for each checkout that has it.
+  - In a worktree `extern/pbr-materials` stays empty. Read the files from the main checkout by their absolute path.
+    `git worktree list` names the main checkout first.
+  - `.gitmodules` has `update = none`, so `git submodule update --init` skips it. Don't get around that in a worktree with
+    `--checkout`, `git clone` or `git lfs pull`, and don't copy the pack into one.
+  - Only if the main checkout doesn't have it, download it there, once:
+    `git -C C:/dev/forgedcc submodule update --init --checkout extern/pbr-materials`
+- **Don't write to the main checkout's copy.** Every worktree reads it.
+- Tests and CI must not need the pack: CI doesn't download it.
+
 ## Project status
 `docs/tasklist.md` is the plan list, its state and the pins; `docs/index.md` lists all documentation.
 
 ### Layout
 - `extern/UberTopo` (supplies litestl, `source/litestl`) and `extern/coredcc` (its own `extern/litestl` stays
-  uninitialized). Never initialize submodules recursively.
+  uninitialized). Never initialize submodules recursively. `extern/pbr-materials` is in the main checkout only ("PBR texture maps").
 - `CMakeLists.txt`: adds UberTopo, which adds litestl and then coredcc; checks that the coredcc submodule
   contains UberTopo's `UBERTOPO_COREDCC_TAG`.
 - `cmake/ForgedccPlugins.cmake`: `forgedcc_plugin_host`, which makes `forgedcc.node` export its symbols and calls coredcc's `coredcc_plugin_host`, so it can load C++ plugins (`docs/plugins.md`).

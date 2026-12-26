@@ -13,6 +13,12 @@ Only Windows is built and tested so far. What the build is, and why: [S3](plans/
   UberTopo's litestl is the image's one litestl. coredcc's own `extern/litestl` stays uninitialized: since coredcc
   `d8eec30` its tests take litestl from the build. (If one of them fails, `tools/s3.mjs` retries it with that
   litestl initialized and says so.)
+- **The PBR texture maps are optional:** `extern/pbr-materials`, 750 MB of images in Git LFS. No build, test or CI job needs
+  them, and the commands above don't download them. To get them, in the main checkout only:
+  ```
+  git submodule update --init --checkout extern/pbr-materials
+  ```
+  Worktrees read the main checkout's copy (`CLAUDE.md`, "PBR texture maps").
 - **The node-api headers:** `node tools/install-node-api.mjs` (into `build/deps/node-api-headers`).
 - **Node 24 and pnpm** for the script tests: `npm ci` in `tests/node`, and in the coredcc submodule `npm ci` in
   `tests/wasm` and `pnpm install` in `apps/testapp`. `tools/s3.mjs` does all three.

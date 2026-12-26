@@ -4,3 +4,8 @@
 [submodule "extern/UberTopo"]
 	path = extern/UberTopo
 	url = https://github.com/joeedh/UberTopo.git
+[submodule "extern/pbr-materials"]
+	path = extern/pbr-materials
+	url = https://github.com/joeedh/faberforge-pbr-material-pack.git
+	# 750 MB of images: only an explicit --checkout downloads them (CLAUDE.md, "PBR texture maps").
+	update = none
