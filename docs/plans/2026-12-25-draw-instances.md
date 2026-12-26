@@ -1,7 +1,8 @@
 # Drawing many copies of one mesh
 
 Status: draft 2 (2026-12-25), pressure-tested (section 11), approved by the owner with both recommendations of section 10 (2026-12-25).
-Stage 1 is being built.
+Stage 1 is built (2026-12-25, branch `forgedcc/draw-instances-renderer`); what it measured and changed is in section 12, and how it works in
+[copies.md](../renderer/copies.md).
 Written by `forge-planner`. coredcc's half is built: [render-instances.md](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md).
 
 ## 1. What this is for
@@ -38,8 +39,8 @@ Written by `forge-planner`. coredcc's half is built: [render-instances.md](https
 ### One draw for up to 256 neighbouring copies
 - An object's instances are sorted into **groups** with the same prototype, the same material of their own and the same handedness
   (mirrored or not). A transform that flattens the mesh counts as not mirrored.
-- Each group is sorted along a space-filling curve and cut into **clumps** of at most 256 copies. A clump also ends where the next copy would
-  make its box longer than a quarter of the whole list's box. Otherwise two wires at the two ends of a line would be one caster as large as
+- Each group is sorted along a space-filling curve and cut into **clumps** of at most 256 copies. A clump also ends where the next copy's
+  middle would be further than a quarter of the whole list's longest side from another's, along an axis. Otherwise two wires at the two ends of a line would be one caster as large as
   the scene, which fits into no group of casters.
 - **A clump is one draw** with an instance count (for each part of its mesh, if the mesh has several materials).
 - **A clump has a slot** in the object buffer for each part, as a part of an object has today. So 100,000 copies of a mesh with one material
@@ -80,12 +81,12 @@ struct RenderPlacements {
   uint64_t meshVersion;           /* of the groups' meshes, which materials and UV sets can change alone */
   Vector<float> rows;             /* 12 for each copy, clump after clump, relative to the clump's centre */
   Vector<uint32_t> places;        /* for each copy, its place in the block's list */
-  Vector<Group> groups;           /* a mesh, mirrored, and where its materials start */
+  Vector<Group> groups;           /* a key that lasts from version to version, a mesh, mirrored, and where its materials start */
   Vector<Clump> clumps;           /* a group, first, count, number in the group, centre (double3, with the list's origin), box, smallest copy */
 };
 /* RenderObject: */
 uint64_t placements = 0;          /* a RenderPlacements' id */
-int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each group, one for each part of its mesh */
+int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each group, one for each part of its mesh; -1: `material` */
 ```
 - Two objects with the same data block share the placements, and can have different materials.
 - An object may have `mesh`, `placements` or both. `mesh` 0 is allowed only with placements.
@@ -129,7 +130,7 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 - **Until stage 4,** the cut view leaves an object's copies out, and bounced light doesn't see them. A warning says so.
 
 ## 5. Limits
-- **1,048,576 copies in a document's scene,** 48 MB of transforms. WebGPU allows a storage buffer 128 MiB by default. An object that goes over it
+- **1,048,576 copies in a document's scene,** 48 MB of transforms. A list that several objects share counts once, and hidden objects count too. WebGPU allows a storage buffer 128 MiB by default. An object that goes over it
   isn't drawn, and a warning gives the numbers.
 - **524,288 slots,** because the object buffer doubles its size and a slot has 176 bytes. A clump takes a slot for each part, so 4,096 clumps of a mesh
   with 256 parts would go over it, and the frame would fail. The renderer counts first, leaves the object out and warns.
@@ -140,7 +141,7 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 ## 6. Stages
 Each is a pull request by a fresh builder agent. The owner merges.
 
-1. **The renderer, with worlds made by hand:** placements, clumps, the cache, shaders, shadow maps, scattering, bounds, the slot limit, and every
+1. **Built (2026-12-25). The renderer, with worlds made by hand:** placements, clumps, the cache, shaders, shadow maps, scattering, bounds, the slot limit, and every
    reader of an object's `mesh`.
    - forgedcc#100 (bounced light, stage 2) and forgedcc#101 (generated buildings) are merged, so nothing else has to come first.
 2. **The extractor:** lists, prototypes, materials by name, warnings, `document.summary`, and a guide.
@@ -235,3 +236,44 @@ A fresh agent tried to prove draft 1 wrong. It built a throwaway prototype of th
 **Not checked:** shadows of point lights, scattering and the cut view with copies; the fifth target in a real pass; a real extractor; UberTopo's
 own times; mirrored copies and poles with three materials in the power line; the prototype on top of forgedcc#100. The changes of draft 2 weren't tested again,
 so stage 1 begins with the tests of section 7 that cover them.
+
+## 12. Stage 1, built (2026-12-25)
+
+**Speed,** by `forgedcc_copies_times`: the best of 60 frames at 512² (20 for a moved pole and a first picture), in milliseconds
+
+| What | Limit | Reached |
+|---|---|---|
+| 100,000 copies of a box, unchanged, RTX 5050 | 12 | 6.0 |
+| The same with the camera moved | 3 more | 6.5, so 0.5 more |
+| The same with a shadowed sun | 15 | 7.1 |
+| Making the placements of 100,000 copies | 50 | 24.6 |
+| 4,000 copies on WARP, camera moved | as 4,000 objects | 110 against 126; 173 against 244 with the sun |
+| Power line, unchanged, RTX 5050 | as objects | 11.6 against 15.4; 14.0 against 19.3 with the sun |
+| The same on WARP | as objects | 289 against 305; 535 against 622 with the sun |
+| The same with whole poles in three materials, RTX 5050 | as objects | 14.3 against 17.2; 16.1 against 19.4 with the sun |
+| One pole moved, RTX 5050 | 50 | 16.1; 17.7 with the sun |
+| First picture, shaders ready, RTX 5050 | 200 | 33.4; 34.4 with the sun |
+
+**4,000 ordinary boxes, at most 3% slower:** the old program, the new one and a copy of the old one took turns. GPU timestamps came from
+a temporary change to both programs, which isn't committed. The copy shows how much of a difference is noise.
+- **WARP,** best of 64 frames, on 3 cores, for the four cases (camera still or moved, with and without the sun):
+  - Whole frame: −0.4%, +0.5%, +2.2% and +0.2%. The copy: +0.2%, +0.4%, +3.0% and +0.7%.
+  - GPU time: −0.1%, +0.5%, +2.3% and +0.7%. The copy: +0.4%, +0.6%, +2.7% and +0.9%.
+  - An earlier run on a busier machine, without the copy, differed by −4 to +20% and settled nothing.
+- **RTX 5050,** 120 frames: the plain best can't be used, because the card changes its clock between runs. The old program's first run had the full
+  clock and no later one did. By that number the new program is 5 to 30% slower, and the copy of the old one 17 to 37%.
+  - Among the frames at the clock that all three had most (88 to 120 each), the GPU times differ by at most 0.1%, and the best whole
+    frames by −4.2 to +2.5% (the copy: −3.7 to +9.1%).
+
+**Pictures**
+- The 104 files of `forgedcc_render_dump` are the same byte for byte as on master `f3c096b`, on WARP and the RTX 5050.
+- Copies agree with an object for each copy in every case of section 7, but for a few pixels on edges.
+
+**What differs from draft 2**
+- **A clump's limit is measured between the middles of its copies' boxes,** not around the boxes. With the boxes, large copies in a small list
+  broke clumps up early. Groups of casters stay full: 3,197 casters in 201 groups for the power line.
+- **A group has a key of its own,** which the caller keeps from version to version. A clump is found by it and its number.
+- **Light scatters between copies of one object** that touch, as within one mesh, because the blur stops only at another id. Separate
+  objects don't do that. Keeping copies apart would need a number for each copy at a pixel, which stage 3 brings.
+- **Transforms use a buffer only when a scene has copies.** Without any, the binding holds the object buffer, and nothing more is made.
+- **The messages of bounced light and the cut view** are among the result's problems and warnings, until stage 4.
