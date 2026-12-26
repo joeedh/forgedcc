@@ -182,7 +182,5 @@ the geometry. `tests/node/procedural.test.ts` is a worked example.
 - **Then, a candidate operator.** An operator UberTopo lacks is written in UberTopo, not in TS: a plain function over
   `Editor<C>` in `ops/` (extrude's is `ops/extrude.{h,cc}`), and a command in `dcc/` that checks the inputs and calls
   it (`dcc/complex_ops.h`). A script then calls it through `cdcc.run`, and forgedcc's TS may wrap it.
-- **Later, C++ plugins.** The strategy plans plugins compiled from source by coredcc with the host's own compiler, so
-  an agent can add a missing operation, or work on a mesh at a low level, without changing UberTopo first (coredcc's
-  [strategy](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-01-dcc-host-integration-strategy.md),
-  "C++ plugins (before the window)"). Not built yet.
+- **Or a C++ plugin,** compiled and loaded while forgedcc runs: a missing operation, or work on a mesh at a low level, without
+  changing UberTopo first ([plugins.md](plugins.md)). A script run by the headless mode or the MCP server can't load one yet.
