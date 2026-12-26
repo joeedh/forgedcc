@@ -473,7 +473,7 @@ if(FORGEDCC_GPU)
     outputs_kept picture_off pool back_faces mirrored ao_plane ao_corner ao_direct ao_rod ao_settings
     faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
     cube_faces cube_small cube_far cube_graze cube_above cube_room cube_draws
-    average_exact average_one average_rules average_data average_edge average_again
+    average_exact average_one average_rules average_data average_edge average_wide average_again
     area_light area_small area_sides area_switch area_odd area_version spot_edge
     soft_panel soft_low soft_contact soft_fit soft_many soft_near soft_spot soft_leak
     soft_rules soft_switch soft_same soft_data soft_sun soft_odd soft_again

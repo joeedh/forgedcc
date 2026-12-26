@@ -7,6 +7,8 @@
  * - average_data: ids, depth, normals, face numbers, the back-face mask, AO, the lines' factor and sample 0's radiance
  *   with 16 samples are those of a single frame.
  * - average_edge: a slanted edge between white and black at 64 samples against its pixels' true coverage.
+ * - average_wide: a picture wider and higher than 2048 pixels, drawn again and again, stays the same, also with one
+ *   sample and at new sizes. A driver put a clear color over tiles past pixel 2048 (docs/debugging.md, "Black tiles").
  * - average_again: two processes give the same bytes. */
 #include "test_average.h"
 
@@ -323,6 +325,41 @@ void testEdge(Renderer &r)
   CHECK(flat <= 1e-3);
 }
 
+/* The wrong tiles are in other places each time, so a picture that has them differs from another of the same scene. */
+void testWide(Renderer &r, bool hardware)
+{
+  const RenderWorld w = makeScene();
+  RenderCache cache(r.device());
+  struct Case {
+    const char *what;
+    uint32_t height, accumulate;
+    bool newSizes; /* each pair of pictures has a height of its own, so the pool makes textures for the first one */
+  };
+  const Case cases[] = {{"2 samples", 780, 2, false},
+                        {"2 samples", 2100, 2, false},
+                        {"1 sample", 2100, 1, false},
+                        {"2 samples, new sizes", 2100, 2, true}};
+  const int pairs = hardware ? 6 : 1; /* WARP never had the fault, and takes longer */
+  for (const Case &c : cases) {
+    FrameSettings fs;
+    fs.width = 2100;
+    fs.samples = 1;
+    fs.accumulate = c.accumulate;
+    FrameOutputs first;
+    int differ = 0;
+    for (int i = 0; i < pairs; i++) {
+      fs.height = c.height + (c.newSizes ? uint32_t(i) : 0);
+      FrameOutputs again;
+      if (((i == 0 || c.newSizes) && !draw(r, cache, w, fs, &first)) || !draw(r, cache, w, fs, &again)) {
+        return;
+      }
+      differ += !same(again.display, first.display) || !same(again.toneMapped, first.toneMapped);
+    }
+    printf("wide: 2100 x %u, %s: %d of %d pictures differ\n", c.height, c.what, differ, pairs);
+    CHECK(differ == 0);
+  }
+}
+
 /* FNV-1a over the bytes of a call with AO, lines and 16 samples: what average_again compares across processes. */
 uint64_t hashOfCall(Renderer &r)
 {
@@ -385,6 +422,9 @@ bool runAverageCase(const char *which, Renderer &r, bool hardware)
   }
   else if (strcmp(which, "average_edge") == 0) {
     testEdge(r);
+  }
+  else if (strcmp(which, "average_wide") == 0) {
+    testWide(r, hardware);
   }
   else if (strcmp(which, "average_again") == 0) {
     testAgain(r, hardware);

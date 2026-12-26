@@ -9,7 +9,7 @@ namespace rtest {
 
 /** The cases, for the usage line. average_hash is average_again's other process. */
 constexpr const char *kAverageCases =
-    "average_exact|average_one|average_rules|average_data|average_edge|average_again|average_hash";
+    "average_exact|average_one|average_rules|average_data|average_edge|average_wide|average_again|average_hash";
 
 /** Runs case @p which on the adapter of @p hardware; false if it isn't one of these. */
 bool runAverageCase(const char *which, forgedcc::render::Renderer &r, bool hardware);
