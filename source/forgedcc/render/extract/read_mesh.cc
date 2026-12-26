@@ -87,6 +87,58 @@ std::shared_ptr<const NamedMesh> partsOf(std::span<const coredcc::MaterialGroup>
   return named;
 }
 
+/* What to ask GeometryBuffers for, so that a mesh gets some UV sets. */
+struct Wanted {
+  enum { kNormal, kFace, kFirstUv };
+  Vector<coredcc::GeometryAttribute> attributes;
+  /* Each set's layout, and the attribute that reads it: GeometryBuffers refuses a name twice. */
+  Vector<string> layouts;
+  Vector<int> attribute;
+
+  Wanted(std::span<const string> uvSets, const string &active)
+  {
+    attributes.append({string("normal"), 3});
+    attributes.append({string("face"), 1});
+    for (const string &name : uvSets) {
+      const string layout = name.size() == 0 ? active : name;
+      const string asked = layout.size() == 0 ? string("uv") : string("uv:") + layout;
+      int at = -1;
+      for (int k = kFirstUv; k < int(attributes.size()); k++) {
+        at = attributes[k].name == asked ? k : at;
+      }
+      if (at < 0) {
+        at = int(attributes.size());
+        attributes.append({asked, 2});
+      }
+      layouts.append(layout);
+      attribute.append(at);
+    }
+  }
+  Status init(coredcc::GeometryBuffers *buffers) const
+  {
+    return buffers->init(std::span<const coredcc::GeometryAttribute>(attributes.data(), attributes.size()));
+  }
+};
+
+/* The arrays that every mesh has, from buffers that are filled. @p uvFound says of each set whether the block gave it. */
+void takeArrays(const coredcc::GeometryBuffers &buffers, std::span<const uint32_t> indices, const Wanted &wanted,
+                std::span<const string> uvSets, RenderMesh *out, Vector<bool> *uvFound)
+{
+  out->positions = buffers.positions();
+  out->indices.resize(indices.size());
+  std::copy(indices.begin(), indices.end(), out->indices.data());
+  out->normals = buffers.attribute(Wanted::kNormal);
+  makeUnit(&out->normals);
+  out->faces = buffers.attribute(Wanted::kFace);
+  for (int i = 0; i < int(uvSets.size()); i++) {
+    out->uvSets.append(RenderUvSet());
+    out->uvSets.last().name = uvSets[size_t(i)];
+    out->uvSets.last().uvs = buffers.attribute(wanted.attribute[i]);
+    /* Without vertices every attribute counts as defaulted. */
+    uvFound->append(out->vertexCount() == 0 || buffers.attributeSource(wanted.attribute[i]) == AttributeSource::Given);
+  }
+}
+
 } // namespace
 
 void MeshNames::set(const Vector<string> &stated)
@@ -141,29 +193,9 @@ Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string>
                 RenderMesh *mesh, MeshFacts *facts)
 {
   *facts = MeshFacts();
-  enum { kNormal, kFace, kFirstUv };
-  Vector<coredcc::GeometryAttribute> wanted;
-  wanted.append({string("normal"), 3});
-  wanted.append({string("face"), 1});
-  /* Each set's layout, and the attribute that reads it: GeometryBuffers refuses a name twice. */
-  Vector<string> layouts;
-  Vector<int> attribute;
-  for (const string &name : uvSets) {
-    const string layout = name.size() == 0 ? active : name;
-    const string asked = layout.size() == 0 ? string("uv") : string("uv:") + layout;
-    int at = -1;
-    for (int k = kFirstUv; k < int(wanted.size()); k++) {
-      at = wanted[k].name == asked ? k : at;
-    }
-    if (at < 0) {
-      at = int(wanted.size());
-      wanted.append({asked, 2});
-    }
-    layouts.append(layout);
-    attribute.append(at);
-  }
+  const Wanted wanted(uvSets, active);
   coredcc::GeometryBuffers buffers;
-  CDCC_TRY(buffers.init(std::span<const coredcc::GeometryAttribute>(wanted.data(), wanted.size())));
+  CDCC_TRY(wanted.init(&buffers));
   CDCC_TRY(buffers.update(ctx, data));
   CDCC_TRY(fitsBuffers(buffers.vertexCount(), buffers.indexCount()));
 
@@ -171,31 +203,56 @@ Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string>
   RenderMesh out;
   out.id = mesh->id;
   out.version = mesh->version;
-  out.positions = buffers.positions();
   const coredcc::GroupedIndices grouped = buffers.groupedIndices();
-  out.indices.resize(grouped.indices.size());
-  std::copy(grouped.indices.begin(), grouped.indices.end(), out.indices.data());
+  takeArrays(buffers, grouped.indices, wanted, uvSets, &out, &facts->uvFound);
   facts->named = partsOf(grouped.groups, buffers.materialNames(), &out);
-  out.normals = buffers.attribute(kNormal);
-  makeUnit(&out.normals);
-  out.faces = buffers.attribute(kFace);
   bool lacks = false;
-  for (int i = 0; i < int(uvSets.size()); i++) {
-    out.uvSets.append(RenderUvSet());
-    out.uvSets.last().name = uvSets[size_t(i)];
-    out.uvSets.last().uvs = buffers.attribute(attribute[i]);
-    /* Without vertices every attribute counts as defaulted. */
-    const bool found = out.vertexCount() == 0 || buffers.attributeSource(attribute[i]) == AttributeSource::Given;
-    facts->uvFound.append(found);
+  for (const bool found : facts->uvFound) {
     lacks = lacks || !found;
   }
   readSpaces(lib, data, &out);
   out.computeBounds();
   facts->skipped = buffers.skipped();
-  facts->complex = readFaceFacts(lib, data, std::span<const string>(layouts.data(), layouts.size()), &facts->faces);
+  facts->complex = readFaceFacts(lib, data, std::span<const string>(wanted.layouts.data(), wanted.layouts.size()), &facts->faces);
   if (lacks) {
     readUvNames(lib, data, &facts->uvNames);
   }
+  *mesh = std::move(out);
+  return Status();
+}
+
+Status readPrototype(coredcc::Context &ctx, const coredcc::InstanceBuffers &instances, int32_t prototype,
+                     std::span<const string> uvSets, const string &active, RenderMesh *mesh, PrototypeFacts *facts)
+{
+  *facts = PrototypeFacts();
+  const Wanted wanted(uvSets, active);
+  coredcc::GeometryBuffers buffers;
+  CDCC_TRY(wanted.init(&buffers));
+  CDCC_TRY(buffers.update(ctx, instances, prototype));
+  CDCC_TRY(fitsBuffers(buffers.vertexCount(), buffers.indexCount()));
+
+  RenderMesh out;
+  out.id = mesh->id;
+  out.version = mesh->version;
+  const coredcc::GroupedIndices grouped = buffers.groupedIndices();
+  takeArrays(buffers, grouped.indices, wanted, uvSets, &out, &facts->uvFound);
+  if (grouped.groups.size() > size_t(kMaxMeshParts)) {
+    facts->tooMany = uint32_t(grouped.groups.size());
+  }
+  else {
+    for (const coredcc::MaterialGroup &g : grouped.groups) {
+      facts->numbers.append(g.material);
+      if (grouped.groups.size() > 1) {
+        out.parts.append({g.firstIndex, g.indexCount});
+      }
+    }
+  }
+  /* From the largest number down (PrototypeFacts). -1 is none, and stays. */
+  for (float &face : out.faces) {
+    face = face < 0.0f ? face : kMaxFaceNumber - face;
+  }
+  out.computeBounds();
+  facts->skipped = buffers.skipped();
   *mesh = std::move(out);
   return Status();
 }

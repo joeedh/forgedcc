@@ -2,7 +2,8 @@
 
 /** \file
  * A data block's triangles as a RenderMesh, through coredcc's RenderGeometry (docs/plans/2026-12-21-render-geometry-source.md):
- * UberTopo's complex, and any other native block that has the capability.
+ * UberTopo's complex, and any other native block that has the capability. The meshes that a block draws many copies of come the
+ * same way, through its RenderInstances.
  */
 
 #include "forgedcc/render/extract/complex_facts.h"
@@ -10,6 +11,7 @@
 
 #include "coredcc/api/context.h"
 #include "coredcc/lib/block.h"
+#include "coredcc/scene/instance_buffers.h"
 
 #include <memory>
 #include <optional>
@@ -83,6 +85,29 @@ struct MeshFacts {
  * bare role `uv`, which only a block with one unnamed set answers. Sets that come to one name are read once. */
 coredcc::Status readMesh(coredcc::Context &ctx, coredcc::BlockHandle data, std::span<const litestl::util::string> uvSets,
                          const litestl::util::string &active, RenderMesh *mesh, MeshFacts *facts);
+
+/** What one readPrototype() found. */
+struct PrototypeFacts {
+  /** The material number of each of its parts, in their order. A mesh with one part has its number here, and none in
+   * RenderMesh::parts. */
+  litestl::util::Vector<uint32_t> numbers;
+  /** How many parts it would have, when they are more than kMaxMeshParts: `numbers` is then empty, and so are the mesh's. */
+  uint32_t tooMany = 0;
+  /** As MeshFacts::uvFound. */
+  litestl::util::Vector<bool> uvFound;
+  uint32_t skipped = 0;
+};
+
+/**
+ * readMesh() for the mesh of prototype @p prototype of @p instances, whose list is up to date. Its parts are by material
+ * number: what a number means is said by the list, and differs between prototypes with one mesh.
+ *
+ * The faces are numbered from kMaxFaceNumber down (face n has kMaxFaceNumber - n), so that their numbers aren't those of faces
+ * in the block's own mesh, which an object can show beside its copies.
+ */
+coredcc::Status readPrototype(coredcc::Context &ctx, const coredcc::InstanceBuffers &instances, int32_t prototype,
+                              std::span<const litestl::util::string> uvSets, const litestl::util::string &active,
+                              RenderMesh *mesh, PrototypeFacts *facts);
 
 /** WebGPU's own limit on a buffer, which forgedcc's device doesn't raise. */
 inline constexpr uint64_t kMaxBufferBytes = uint64_t(256) << 20;

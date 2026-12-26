@@ -9,6 +9,7 @@
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
 #include "coredcc/scene/render_geometry.h"
+#include "coredcc/scene/render_instances.h"
 
 #include "litestl/binding/manager.h"
 #include "litestl/util/alloc.h"
@@ -69,6 +70,30 @@ Status objectAt(coredcc::Context &ctx, const string &text, BlockHandle *object, 
   return ctx.runtime().hasStickyError() ? ctx.runtime().takeStickyError() : Status();
 }
 
+/* What a block's list of copies says, read once in a call however many objects have the block. */
+struct Copies {
+  double count = -1.0;
+  Vector<string> materials;
+  string error;
+};
+
+Copies readCopies(coredcc::Runtime &rt, const coredcc::RenderInstances &instances)
+{
+  Copies out;
+  coredcc::InstanceList list;
+  Status read = instances.readInstances(list);
+  if (rt.hasStickyError()) {
+    read = rt.takeStickyError();
+  }
+  if (!read.ok()) {
+    out.error = read.message();
+    return out;
+  }
+  out.count = double(list.count());
+  out.materials = std::move(list.materials);
+  return out;
+}
+
 } // namespace
 
 const ObjectMaterials::Entry &ObjectMaterials::at(int i) const
@@ -96,6 +121,10 @@ Vector<int> ObjectMaterials::several(int i) const
 {
   return at(i).several;
 }
+double ObjectMaterials::instances(int i) const
+{
+  return at(i).instances;
+}
 
 ObjectMaterials objectMaterials(Host &h, const Vector<string> &objects)
 {
@@ -116,6 +145,7 @@ ObjectMaterials objectMaterials(Host &h, const Vector<string> &objects)
   const coredcc::Library &lib = *ctx.library();
   const renderkit::MaterialsByName byName(lib);
   const uint64_t epoch = lib.epoch();
+  litestl::util::Map<uint64_t, Copies> lists;
   for (const string &text : objects) {
     BlockHandle object, data;
     if (Status found = objectAt(ctx, text, &object, &data); !found.ok()) {
@@ -134,8 +164,21 @@ ObjectMaterials objectMaterials(Host &h, const Vector<string> &objects)
                                  "' changed the document while naming its materials. renderGeometry must only read.")
                                     .c_str()));
     }
+    Vector<string> names = stated.names();
+    if (const coredcc::InstanceOwner owner = coredcc::instanceOwner(lib, object)) {
+      const uint64_t key = owner.block.computeHash();
+      if (lists.lookup_ptr(key) == nullptr) {
+        lists.insert(key, readCopies(ctx.runtime(), owner.instances));
+      }
+      const Copies &copies = *lists.lookup_ptr(key);
+      entry.instances = copies.count;
+      entry.error = entry.error.size() > 0 ? entry.error : copies.error;
+      for (const string &name : copies.materials) {
+        names.append(name);
+      }
+    }
     litestl::util::Map<string, int> had;
-    for (const string &name : stated.names()) {
+    for (const string &name : names) {
       if (name.size() == 0 || had.lookup_ptr(name) != nullptr) {
         continue;
       }
@@ -177,6 +220,7 @@ const lbt::Struct<ObjectMaterials> *ObjectMaterials::defineBindings()
     BIND_STRUCT_METHOD(st, materials, MARGS("i"));
     BIND_STRUCT_METHOD(st, from, MARGS("i"));
     BIND_STRUCT_METHOD(st, several, MARGS("i"));
+    BIND_STRUCT_METHOD(st, instances, MARGS("i"));
   }
   return st;
 }

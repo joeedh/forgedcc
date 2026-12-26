@@ -178,6 +178,9 @@ struct RenderMaterial {
 
 /** The most copies that one draw has. The instance index is slot × this + the copy (shaders/frame.slang). */
 inline constexpr uint32_t kMaxClumpCopies = 256;
+/** The most copies in all the lists that a scene uses: 48 MB of transforms. A list that several objects share counts once.
+ * Objects over it aren't drawn. */
+inline constexpr uint32_t kMaxCopies = 1048576;
 
 /**
  * Many copies of a few meshes, each with a transform: what an object draws besides its mesh, or instead of it

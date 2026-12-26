@@ -15,6 +15,7 @@ struct ObjectMaterials {
     litestl::util::string error;
     litestl::util::Vector<litestl::util::string> names, materials, from;
     litestl::util::Vector<int> several;
+    double instances = -1.0;
   };
   coredcc::Status status;
   litestl::util::Vector<Entry> objects;
@@ -24,9 +25,11 @@ struct ObjectMaterials {
   {
     return int(objects.size());
   }
-  /** Why the names of object @p i can't be told, which is its script's failure; "" when they can. */
+  /** Why the names of object @p i can't be told, which is its script's failure, or its list of copies can't be read; "" when
+   * they can. */
   litestl::util::string error(int i) const;
-  /** The names of object @p i's mesh, each once; none for one without. The lists below have an entry for each. */
+  /** The names of object @p i's mesh, and those of its list of copies (coredcc's RenderInstances), each once; none for one
+   * without. The lists below have an entry for each. */
   litestl::util::Vector<litestl::util::string> names(int i) const;
   /** The materials, as the texts of pointers; "" for the default grey. */
   litestl::util::Vector<litestl::util::string> materials(int i) const;
@@ -34,6 +37,8 @@ struct ObjectMaterials {
   litestl::util::Vector<litestl::util::string> from(int i) const;
   /** 1 where several of the document's materials have the name, so that none was taken by it; else 0. */
   litestl::util::Vector<int> several(int i) const;
+  /** How many copies object @p i's list has, or -1 for an object without a list. */
+  double instances(int i) const;
 
   static const litestl::binding::types::Struct<ObjectMaterials> *defineBindings();
 
