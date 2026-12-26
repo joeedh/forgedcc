@@ -20,6 +20,12 @@ const genScript = join(coredccTs, 'gen.ts')
 /* forgedcc's TS library and UberTopo's, which it re-exports (docs/plans/2026-12-22-script-geometry.md §3.9). */
 export const forgedccTs = join(root, 'source/forgedcc/ts/index.ts')
 const ubertopoTs = join(root, 'extern/UberTopo/source/ubertopo/dcc/ts/index.ts')
+/* Compiling C++ plugins (docs/plugins.md): entry points of their own, as they need Node. */
+const pluginBuild = {
+  'coredcc-script/plugin_build/index.ts': join(coredccTs, 'plugin_build/index.ts'),
+  'ubertopo-dcc/plugin_build.ts': join(dirname(ubertopoTs), 'plugin_build.ts'),
+  'forgedcc-script/plugin_build.ts': join(dirname(forgedccTs), 'plugin_build.ts'),
+}
 
 /** Makes the index of what a script can call (docs/mcp.md). */
 export const scriptApi = join(root, 'tools/script-api.mjs')
@@ -60,6 +66,7 @@ export function bundle(entry, outfile, gen, stdio = 'inherit', more = []) {
     `--alias:coredcc-gen=${gen}`,
     `--alias:forgedcc-script=${forgedccTs}`,
     `--alias:ubertopo-dcc=${ubertopoTs}`,
+    ...Object.entries(pluginBuild).map(([name, file]) => `--alias:${name}=${file}`),
   ]
   /* The native esbuild, as coredcc's tests/wasm has: esbuild-wasm now and then never exited on CI (docs/debugging.md,
    * "forgedcc_smoke times out in esbuild"). A bundle that times out is still tried once more. */
@@ -81,6 +88,7 @@ export const typePaths = (gen) => ({
   'coredcc-gen/*': [join(gen, '*')],
   'forgedcc-script': [forgedccTs],
   'ubertopo-dcc': [ubertopoTs],
+  ...Object.fromEntries(Object.entries(pluginBuild).map(([name, file]) => [name, [file]])),
   '@modelcontextprotocol/server': [join(mcpSdk, 'dist/index.d.mts')],
   '@modelcontextprotocol/server/stdio': [join(mcpSdk, 'dist/stdio.d.mts')],
 })

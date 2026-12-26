@@ -40,6 +40,19 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_procedural PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# C++ plugins (docs/plugins.md), compiled for the image and loaded by script; or why this build has none.
+get_target_property(_plugins forgedcc_napi COREDCC_PLUGIN_HOST_DESCRIPTION)
+set(_env "FORGEDCC_PLUGINS=$<AND:$<BOOL:${_plugins}>,$<CONFIG:RelWithDebInfo>>")
+if(FORGEDCC_GPU)
+  list(APPEND _env "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
+endif()
+forgedcc_add_test(NAME forgedcc_plugins
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi>
+    --out "${CMAKE_CURRENT_BINARY_DIR}/plugins/$<CONFIG>"
+    --suites plugin.test.ts)
+set_tests_properties(forgedcc_plugins PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${_env}")
+
 # The headless mode (docs/plans/2026-12-23-headless-mode.md): a client starts tools/headless.mjs and
 # drives it through its pipes. The sessions load the addon, not the suite's own process.
 forgedcc_add_test(NAME forgedcc_headless
