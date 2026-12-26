@@ -148,6 +148,27 @@ describe('render', () => {
     await c.refuses('render', {compareWith: both.id, bouncedLight: false}, /'bouncedLight' can't be given with 'compareWith'/)
   })
 
+  test('the shadows of the sun on wide ground are fine, unless the split is turned off', async () => {
+    await c.open('document.new', {discard: true})
+    await box('Ground', [600, 600, 1], [-300, -300, -1])
+    await box('Post', [0.3, 0.3, 2], [0, 0, 0])
+    const {object: sun} = await c.run('render.light.newObject', {name: 'Sun', kind: 'sun', location: [-5, -2, 4]})
+    await c.run('render.lookAt', {object: sun, target: [0, 0, 0]})
+    const {object: camera} = await c.run('render.camera.newObject', {name: 'Eye', location: [2, -6, 5]})
+    await c.run('render.lookAt', {object: camera, target: [1.5, 0.5, 0]})
+    const picture = (more: Any) => render({views: ['camera'], preset: 'studio', bouncedLight: false, size: 128, ...more})
+    const automatic = await picture({})
+    assert.equal(automatic.png, (await picture({sunShadowSplit: 'always'})).png, 'split by itself')
+    const never = await picture({sunShadowSplit: 'never'})
+    assert.notEqual(automatic.png, never.png, 'one map')
+    await c.refuses('render', {sunShadowSplit: 'sometimes'}, /'sunShadowSplit' must be one of auto, always, never/)
+    /* A comparison keeps the kind of shadow. */
+    for (const before of [automatic, never]) {
+      const {changes} = await again(before)
+      assert.deepEqual([changes.same, changes.shadedPixels], [true, 0])
+    }
+  })
+
   test('a cut gives the exact areas of what it cuts, and of what overlaps', async () => {
     const {a, b} = await overlapping()
     const front = await render({views: ['front'], size: 128, cut: {side: 'front', at: 1.5}})

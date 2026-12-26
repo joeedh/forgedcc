@@ -14,6 +14,8 @@ export interface PictureSpec {
   bouncedLight?: boolean
   /** For bounced light, from each point. Undefined: as many as the settings have by default. */
   rays?: number
+  /** Of the sun's shadow map. Undefined: the renderer decides. */
+  sunShadowSplit?: string
   cut?: Cut
   hide: ReadonlySet<string>
   /** Undefined: every object. */

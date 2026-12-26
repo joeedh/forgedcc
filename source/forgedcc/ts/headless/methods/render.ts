@@ -63,6 +63,12 @@ const params: Record<string, ParamSchema> = {
     description:
       'For bounced light: the rays from each point where light is gathered, 32 by default. Use 128 for the final picture of a room lit through a window, whose walls have blotches with 32. That takes almost three times as long.',
   },
+  sunShadowSplit: {
+    type: 'string',
+    enum: ['auto', 'always', 'never'],
+    description:
+      "How the sun's shadow map is used. auto, the default, splits it in four where near ground would get coarse shadows, such as on a large terrain. For the pictures of an animation give always or never, so that the shadows don't change their kind on the way.",
+  },
   cut: {
     type: 'object',
     properties: {
@@ -108,6 +114,7 @@ function specOf(name: string, {ctx}: OpenDocument, p: Params): PictureSpec {
     samples: (p.samples as number | undefined) ?? 1,
     bouncedLight: p.bouncedLight as boolean | undefined,
     rays: p.rays as number | undefined,
+    sunShadowSplit: p.sunShadowSplit as string | undefined,
     cut: cutOf(name, p.cut as Record<string, unknown> | undefined),
     hide: objectsGiven(ctx, 'hide', (p.hide as unknown[] | undefined) ?? []),
     isolate: isolate && objectsGiven(ctx, 'isolate', isolate),
