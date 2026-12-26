@@ -1,8 +1,9 @@
 /* What is known of a mesh's spaces, in the cut view (docs/plans/2026-12-20-cut-view-open-rooms.md): UberTopo's regions,
  * marked solid, empty or not at all. The answers come from what each shape was made of. No GPU.
  *
- *   forgedcc_cut_spaces_tests rooms|crossing|nested|repeated|lost|warnings|group|csg|bad */
+ *   forgedcc_cut_spaces_tests rooms|crossing|nested|repeated|lost|warnings|group|csg|copies|bad */
 #include "complex_mesh.h"
+#include "copied.h"
 
 #include "support/csg_world.h"
 
@@ -594,6 +595,59 @@ void csg()
   CHECK(results > 1000 && points > 400000 && missed == 0 && extra == 0);
 }
 
+/* Copies of a block with a room, against an object for each and against the areas. A post stands in each room, and another
+ * goes through a wall. Then the same without marks, and with marks that say nothing: both are filled by the faces. */
+void copies()
+{
+  Boxes b({{{0, 0, 0}, {1024, 1024, 1024}}, {{256, 256, 256}, {768, 768, 768}}});
+  RenderMesh silent = meshOf(b.k);
+  CHECK(silent.spaces.size() == 0);
+  b.mark(1, O::Empty);
+  RenderMesh open = meshOf(b.k);
+  RenderMesh unknown = open;
+  for (SpaceMark &s : unknown.spaces) {
+    s = SpaceMark::Unknown;
+  }
+  const RenderMesh post = boxMesh({1.5, 1.5, 0.5}, {2.5, 2.5, 3.5}), through = boxMesh({0.25, 1, 1}, {0.75, 2, 3});
+  Random r(8);
+  for (const RenderMesh *block : {&open, &silent, &unknown}) {
+    const bool room = block == &open;
+    Copied m;
+    m.meshes = {*block, post, through};
+    m.object = r.turn();
+    for (int i = 0; i < 5; i++) {
+      /* The third is mirrored. */
+      const Mat4d at = Mat4d::translation({6.0 * i + (i == 2 ? 4 : 0), 0, 0}) * Mat4d::scaling({i == 2 ? -1.0 : 1.0, 1, 1});
+      for (int mesh = 0; mesh < 3; mesh++) {
+        m.add(mesh, at);
+      }
+    }
+    const double3 up = m.object.direction({0, 0, 1});
+    const CutPlane plane = planeAt(m.object.point({0, 0, 2}), up);
+    RenderWorld listed, apart;
+    m.addList(&listed, 1);
+    m.addObjects(&apart, 1);
+    const Cut a(listed, plane), c(apart, plane);
+    CHECK(a.r.copies.size() == 15 && a.r.pairs.size() == (room ? 5 : 10));
+    CHECK(c.r.overlaps.size() == a.r.pairs.size());
+    for (const auto &copy : a.r.copies) {
+      const int mesh = m.copies[copy.place].mesh;
+      CHECK_NEAR(copy.area, mesh == 0 ? (room ? 12.0 : 16.0) : mesh == 1 ? 1.0 : 0.5, 2e-5);
+      CHECK_NEAR(copy.area, c.r.objects[int(copy.place)].area, 2e-5);
+      CHECK(!copy.spacesLost);
+    }
+    CHECK_NEAR(a.r.overlaps[0].area, room ? 2.5 : 7.5, 1e-4);
+    CHECK_NEAR(a.r.objects[0].area, room ? 67.5 : 87.5, 1e-3);
+  }
+  Copied lost;
+  lost.meshes = {silent};
+  lost.meshes[0].spacesLost = true;
+  lost.add(0, Mat4d());
+  RenderWorld w;
+  lost.addList(&w, 1);
+  CHECK(Cut(w, planeAt({0, 0, 2}, {0, 0, 1})).r.objects[0].spacesLost);
+}
+
 void bad()
 {
   RenderMesh m = marked({0, 0, 0}, {1, 1, 1}, SpaceMark::Solid);
@@ -616,6 +670,6 @@ int main(int argc, char **argv)
 {
   const Case cases[] = {{"rooms", rooms},       {"crossing", crossing}, {"nested", nested}, {"repeated", repeated},
                         {"lost", lost},         {"warnings", warnings}, {"group", group},   {"csg", csg},
-                        {"bad", bad}};
+                        {"copies", copies},     {"bad", bad}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

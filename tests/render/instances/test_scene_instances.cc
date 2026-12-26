@@ -1,11 +1,13 @@
 /* Pictures of a document's lists of copies (docs/renderer/copies.md), through forgedcc::render.
  *
- *   forgedcc_scene_instances_tests drawn|left_out warp|hardware
+ *   forgedcc_scene_instances_tests drawn|cut|left_out warp|hardware
  *
  * `drawn`: an object with five copies of two meshes: moved, turned, mirrored and scaled, one with a material of its own. The
  * same scene is made again with an object for each copy. The pictures, depths and normals are the same but for single pixels at
  * edges, and again after a copy moves. What the result says of the copies is their object, and no face.
- * `left_out`: the cut view and bounced light say that they leave copies out.
+ * `cut`: the same in the cut view, with planes along the axes and aslant: also which pixels show a cut face or an overlap,
+ * each pixel's copy, the areas and the overlaps. Two of the copies and the floor overlap.
+ * `left_out`: bounced light says that it leaves copies out, and the cut view that it can't cut so many.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "copies_block.h"
 
@@ -276,6 +278,102 @@ void testDrawn()
   }
 }
 
+/* The number at the start of each line that ends with @p object, summed; or of those that don't. */
+double areasOf(const litestl::util::Vector<litestl::util::string> &lines, const std::string &object, bool with)
+{
+  double sum = 0.0;
+  for (const litestl::util::string &l : lines) {
+    const std::string line = l.c_str();
+    const bool has = line.size() > object.size() && line.compare(line.size() - object.size(), object.size(), object) == 0;
+    sum += has == with ? atof(line.c_str()) : 0.0;
+  }
+  return sum;
+}
+
+void compareCut(Listed &listed, Apart &apart, const RenderSettings &s, const char *what)
+{
+  const RenderResult a = renderDocument(listed.host, s), b = renderDocument(apart.host, s);
+  if (!checkOk(a.status, what) || !checkOk(b.status, what)) {
+    return;
+  }
+  int copies = 0, faces = 0, ids = 0, keys = 0, kinds = 0, colors = 0, depths = 0, normals = 0;
+  for (int i = 0; i < int(a.idPixels.size()); i++) {
+    const int x = i % a.width, y = i / a.width;
+    const int ia = a.idPixels[i], ib = b.idPixels[i];
+    copies += ia > 1;
+    faces += ia > 1 && a.isCut(x, y);
+    kinds += a.cutPixels[i] != b.cutPixels[i];
+    ids += (ia == 0) != (ib == 0) || (ia == 1) != (ib == 1);
+    if (ia > 1 && ib > 1 && a.cutPixels[i] != 2) { /* of two that overlap, either may have the face */
+      char key[40];
+      snprintf(key, sizeof(key), "0000000000000003%016x", ib - 1);
+      keys += !(a.instanceAt(x, y) == litestl::util::string(key));
+    }
+    int most = 0;
+    for (int c = 0; c < 32; c += 8) {
+      most = std::max(most, std::abs(int(a.displayPixels[i] >> c & 255) - int(b.displayPixels[i] >> c & 255)));
+    }
+    colors += most > 2;
+    depths += std::fabs(double(a.depthPixels[i]) - double(b.depthPixels[i])) > 1e-3;
+    double off = 0.0;
+    for (int c = 0; c < 3; c++) {
+      off = std::max(off, std::fabs(double(a.normalPixels[i * 3 + c]) - double(b.normalPixels[i * 3 + c])));
+    }
+    normals += off > 0.01;
+  }
+  const std::string floor = a.objectOf(1).c_str(), floorApart = b.objectOf(1).c_str();
+  const double areaA = areasOf(a.cutAreas(), floor, false), areaB = areasOf(b.cutAreas(), floorApart, false);
+  const double floorA = areasOf(a.cutAreas(), floor, true), floorB = areasOf(b.cutAreas(), floorApart, true);
+  double sharedA = 0.0, sharedB = 0.0;
+  for (const litestl::util::string &l : a.overlaps()) {
+    sharedA += atof(l.c_str());
+  }
+  for (const litestl::util::string &l : b.overlaps()) {
+    sharedB += atof(l.c_str());
+  }
+  printf("%s: %d pixels of copies, %d of them cut faces; other ids %d, copies %d, kinds %d, colors %d, depths %d, normals %d; "
+         "areas %g %g and %g %g, overlaps %g %g in %d and %d\n",
+         what, copies, faces, ids, keys, kinds, colors, depths, normals, areaA, areaB, floorA, floorB, sharedA, sharedB,
+         a.overlapCount, b.overlapCount);
+  CHECK(copies > 500 && faces > 100);
+  CHECK(ids <= 8 && keys <= 8 && kinds <= 8 && colors <= 40 && depths <= 8 && normals <= 8);
+  CHECK(areaA > 0.0 && std::fabs(areaA - areaB) < 1e-4 * areaB && std::fabs(floorA - floorB) < 1e-4);
+  CHECK(std::fabs(sharedA - sharedB) < 1e-4);
+  CHECK(a.warningList.size() == b.warningList.size());
+  /* The objects that are drawn, once each. */
+  CHECK(a.objectsDrawn == 2 && b.objectsDrawn >= 3);
+}
+
+void testCut()
+{
+  const Copy before = kCopies[1], sunk = kCopies[3];
+  /* The turned post goes into the first, and the small block, which is made flat, into the floor. */
+  kCopies[1].rows[3] = 0.6f;
+  kCopies[3].rows[11] = -0.1f;
+  Listed listed;
+  Apart apart;
+  int overlaps = 0;
+  for (const char *from : {"settings", "object"}) {
+    RenderSettings s = settings();
+    s.faces = true; /* for the keys */
+    s.cut.colorFrom = from;
+    checkOk(s.cutAt("front", -0.4), "the cut");
+    compareCut(listed, apart, s, "from the front");
+    checkOk(s.cutAt("top", 0.25), "the cut");
+    compareCut(listed, apart, s, "from above");
+    overlaps += renderDocument(listed.host, s).overlapCount;
+    s.cut.point = litestl::math::double3(3.0, 0.8, 0.4);
+    s.cut.normal = litestl::math::double3(0.6, -0.9, 0.5);
+    compareCut(listed, apart, s, "aslant");
+    s.sunShadowed = false;
+    s.backFaces = "marked";
+    compareCut(listed, apart, s, "with marked back faces");
+  }
+  CHECK(overlaps == 2);
+  kCopies[1] = before;
+  kCopies[3] = sunk;
+}
+
 bool says(const RenderResult &r, const char *text)
 {
   bool found = false;
@@ -294,10 +392,6 @@ void testLeftOut()
 {
   Listed listed;
   RenderSettings s = settings();
-  checkOk(s.cutAt("top", 0.25), "the cut");
-  const RenderResult cut = renderDocument(listed.host, s);
-  CHECK(checkOk(cut.status, "the cut view") && says(cut, "The copies of 'Row' are left out: the cut view can't cut copies yet."));
-  s = settings();
   s.bouncedLight.on = true;
   s.bouncedLight.rays = 4;
   const RenderResult bounced = renderDocument(listed.host, s);
@@ -305,6 +399,23 @@ void testLeftOut()
   /* And afterwards they are drawn again. */
   const RenderResult whole = renderDocument(listed.host, settings());
   CHECK(whole.status.ok() && whole.objectsDrawn == 2);
+
+  /* One copy too many for the cut, and two that aren't in the plane. */
+  listed.list->list = coredcc::InstanceList();
+  listed.list->prototype(2, {"wood", "iron"});
+  for (int i = 0; i < 4097; i++) {
+    listed.list->addAt(0, 2.0f * float(i % 64), 2.0f * float(i / 64));
+  }
+  listed.list->add(0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2});
+  listed.list->add(0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -2});
+  listed.list->changed();
+  s = settings();
+  checkOk(s.cutAt("top", 0.25), "the cut");
+  const RenderResult many = renderDocument(listed.host, s);
+  CHECK(checkOk(many.status, "too many") &&
+        says(many, "The cut goes through 4097 copies, and at most 4096 can be cut. So the 4097 in its plane of 'Row' are "
+                   "left out."));
+  CHECK(many.cutAreaCount == 0 && many.objectsDrawn == 2); /* the copy below the plane */
 }
 
 } // namespace
@@ -331,11 +442,14 @@ int main(int argc, char **argv)
   if (strcmp(which, "drawn") == 0) {
     testDrawn();
   }
+  else if (strcmp(which, "cut") == 0) {
+    testCut();
+  }
   else if (strcmp(which, "left_out") == 0) {
     testLeftOut();
   }
   else {
-    printf("usage: forgedcc_scene_instances_tests drawn|left_out warp|hardware\n");
+    printf("usage: forgedcc_scene_instances_tests drawn|cut|left_out warp|hardware\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

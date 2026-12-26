@@ -270,11 +270,12 @@ void testRefused()
   refused("a transform that isn't finite", [](RenderWorld &w) { w.placements[0].rows[13] = INFINITY; });
   refused("too few rows", [](RenderWorld &w) { w.placements[0].rows.pop_back(); });
   refused("a clump that overlaps", [](RenderWorld &w) { w.placements[0].clumps[1].first = 0; });
-  refused("a clump's number", [](RenderWorld &w) { w.placements[0].clumps[1].number += 5; });
+  refused("a clump's number again", [](RenderWorld &w) { w.placements[0].clumps[1].number = 0; });
   refused("two groups with one key", [](RenderWorld &w) { w.placements[0].groups[1].key = w.placements[0].groups[0].key; });
   refused("neither a mesh nor copies", [](RenderWorld &w) { w.objects[1].placements = 0; });
   RenderWorld w = small();
   w.objects[1].placementMaterials = -1;
+  w.placements[0].clumps[1].number += 5; /* a cut can leave out the clumps between */
   CHECK(w.validate().ok());
 }
 
@@ -286,31 +287,68 @@ void testReaders()
   CHECK(std::fabs(b.max[0] - 4.5) < 1e-5 && std::fabs(b.max[1] - 9.5) < 1e-5 && std::fabs(b.min[2] - 3.0) < 1e-5);
   CHECK(std::fabs(w.bounds().max[1] - 9.5) < 1e-5 && hasCopies(w));
 
-  /* The cut view leaves copies out and says so; an object's own mesh is still cut, and restore() puts all back. */
+  /* The cut view's list for the frame, on an object with only copies, one that also has a mesh, and one that is hidden.
+   * restore() puts all back, however often. */
   RenderObject both = w.objects[1];
   both.id = 3;
   both.mesh = 10;
   both.world = Mat4d();
   w.objects.append(both);
+  both.id = 4;
+  both.visible = false;
+  w.objects.append(both);
+  const RenderWorld before = w;
   RenderCutSettings cs;
   cs.on = true;
-  cs.point = double3(0, 0, 0.2);
   cs.normal = double3(0, 0, 1);
   SceneCut cut;
-  CHECK(rtest::checkOk(cut.apply(cs, &w), "cutting") && rtest::checkOk(w.validate(), "the cut world"));
-  CHECK(!hasCopies(w) && !w.objects[1].visible && w.objects[2].visible && w.objects[2].mesh != 10);
-  CHECK(std::fabs(w.whole.max[1] - 9.5) < 1e-5);
+  for (const double z : {0.2, 3.5, 2.0, 0.2, -9.0, 20.0}) {
+    for (const char *from : {"settings", "object"}) {
+      cs.point = double3(0, 0, z);
+      cs.colorFrom = from;
+      CHECK(rtest::checkOk(cut.apply(cs, &w), "cutting") && rtest::checkOk(w.validate(), "the cut world"));
+      CHECK(std::fabs(w.whole.max[1] - 9.5) < 1e-5 && !w.objects[3].visible);
+      /* The second object is 3 higher, and the third has a box of its own where its first copy is. */
+      CHECK(w.objects[1].visible == (z > 3) && w.objects[2].visible == (z > 0));
+      if (z == 0.2) {
+        CHECK(w.objects[1].placements == 2 && w.objects[2].placements > 2 && w.objects[2].mesh != 10);
+        CHECK(cut.lists().size() >= 2 && w.objects.size() > 5);
+      }
+      if (z == 3.5) {
+        CHECK(w.objects[1].placements > 2 && w.objects[1].mesh == 0 && w.objects.size() == 5);
+      }
+      cut.restore(&w);
+      CHECK(w.validate().ok() && w.objects.size() == 4 && w.placements.size() == 1 && w.meshes.size() == before.meshes.size());
+      CHECK(w.partMaterials.size() == before.partMaterials.size());
+      for (int i = 0; i < 4; i++) {
+        const RenderObject &a = w.objects[i], &b = before.objects[i];
+        CHECK(a.visible == b.visible && a.placements == b.placements && a.mesh == b.mesh && a.partMaterials == b.partMaterials);
+      }
+    }
+  }
+
+  /* More copies in the plane than can be cut: a warning with the numbers. */
+  CopyModel many;
+  many.addMesh(testing::makeBox(10, float3(0.5f, 0.5f, 0.5f)), {material(float3(0.5f, 0.5f, 0.5f), 0, 0.5f)});
+  for (int i = 0; i < 5000; i++) {
+    many.add(0, at(1.5 * (i % 70), 1.5 * (i / 70), 0.5));
+  }
+  addCopies(&w, many, 5, Mat4d());
+  cs.point = double3(0, 0, 0.2);
+  CHECK(rtest::checkOk(cut.apply(cs, &w), "cutting") && !w.objects[4].visible && w.objects[2].visible);
   bool said = false;
-  for (const litestl::util::string &text :
-       cutWarnings(cut.result, cut.plane, w.whole, false, [](int i) { return litestl::util::string(i == 1 ? "fence" : "gate"); }))
+  for (const litestl::util::string &text : cutWarnings(cut.result, cut.plane, w.whole, false, [](int i) {
+         return litestl::util::string(i == 4 ? "forest" : "gate");
+       }))
   {
     printf("%s\n", text.c_str());
-    said = said || std::string(text.c_str()).find("The copies of 'fence' and 'gate'") == 0;
+    said = said || std::string(text.c_str()).find("goes through 5004 copies, and at most 4096 can be cut. So the 5000 in "
+                                                  "its plane of 'forest' are left out") != std::string::npos;
   }
   CHECK(said);
   cut.restore(&w);
-  CHECK(w.validate().ok() && w.objects.size() == 3 && w.objects[1].visible && w.objects[1].placements == 2);
-  CHECK(w.objects[2].placements == 2 && w.objects[2].mesh == 10);
+  CHECK(w.validate().ok() && w.objects[4].visible);
+  w.objects.pop_back();
   w.objects[1].visible = w.objects[2].visible = false;
   CHECK(!hasCopies(w) && w.bounds().max[1] < 7.0);
 }
