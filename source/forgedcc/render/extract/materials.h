@@ -50,7 +50,7 @@ private:
   RenderWorld *world_;
 };
 
-/** What the names of a mesh mean on an object, and once placed, what the object is drawn with. */
+/** What the names of a mesh, or of a list of copies, mean on an object, and once placed, what the object is drawn with. */
 struct NamedMaterials {
   /** One for each of MeshNames::names. */
   litestl::util::Vector<renderkit::FoundMaterial> byName;
@@ -89,6 +89,8 @@ public:
    */
   void addUvSets(const NamedMaterials &m, const NamedMesh &mesh, bool partsKnown,
                  litestl::util::Vector<litestl::util::string> *sets);
+  /** The same for the material @p block, which may be null. */
+  void addUvSets(coredcc::BlockHandle block, litestl::util::Vector<litestl::util::string> *sets);
   /** Fills in @p m's last members, once: the materials of @p mesh's parts go into the world's partMaterials, unless they
    * are all the same block. */
   void place(NamedMaterials *m, const NamedMesh &mesh);
@@ -97,7 +99,6 @@ public:
   const renderkit::MaterialsByName &byName();
 
 private:
-  void addUvSets(coredcc::BlockHandle block, litestl::util::Vector<litestl::util::string> *sets);
   RenderMaterial convert(coredcc::BlockHandle block);
 
   const coredcc::Library &lib_;

@@ -14,8 +14,16 @@ class MaterialWarnings {
 public:
   explicit MaterialWarnings(const coredcc::Library &lib) : lib_(lib) {}
 
-  /** @p object is drawn, with the materials @p m by its mesh's names. Both are null for a mesh without names. */
-  void add(coredcc::BlockHandle object, coredcc::BlockHandle data, const NamedMesh *mesh, const NamedMaterials *m);
+  /** What an object draws of its own mesh, or of its copies: the names, and the materials that they mean on it. Both are null
+   * for a mesh without names. */
+  struct Drawn {
+    const NamedMesh *mesh = nullptr;
+    const NamedMaterials *materials = nullptr;
+    /** Whether it is drawn at all. */
+    bool any = false;
+  };
+  /** @p object is drawn, with its own mesh, copies, or both. */
+  void add(coredcc::BlockHandle object, coredcc::BlockHandle data, const Drawn &own, const Drawn &copies);
   void report(FrameMaterials &materials, ExtractCounts *counts) const;
 
 private:
@@ -33,7 +41,13 @@ private:
     /** The line about @p about, with one object more; made if it is the first. */
     Line &add(const litestl::util::string &about, const litestl::util::string &object);
   };
-  void addPairs(const renderkit::MaterialSlot *slot, const litestl::util::string &object, const NamedMesh *mesh, Lines *lines);
+  /** What an object can have a name in. */
+  using Meshes = const NamedMesh *[2];
+  static bool hasName(const Meshes &meshes, const litestl::util::string &name);
+  static litestl::util::string namesOf(const Meshes &meshes);
+  void addPairs(const renderkit::MaterialSlot *slot, const litestl::util::string &object, const Meshes &meshes, Lines *lines);
+  /** Adds the names of @p drawn without one material. Whether some of it is drawn with @p single, the object's one. */
+  bool addParts(const Drawn &drawn, coredcc::BlockHandle single, const litestl::util::string &object, litestl::util::Vector<litestl::util::string> *told);
 
   const coredcc::Library &lib_;
   Lines missing_, several_, pairs_, meshPairs_, unused_, tooMany_;

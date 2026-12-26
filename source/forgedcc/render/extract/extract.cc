@@ -9,6 +9,7 @@
 
 #include "forgedcc/render/extract/material_warnings.h"
 #include "forgedcc/render/extract/materials.h"
+#include "forgedcc/render/extract/names.h"
 
 #include "renderkit/renderkit.h"
 
@@ -37,16 +38,6 @@ namespace {
 constexpr size_t kKeptUvSets = 8;
 /* The names a warning lists. */
 constexpr int kListedUvSets = 8;
-
-bool has(const Vector<string> &names, const string &name)
-{
-  for (const string &n : names) {
-    if (n == name) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /* Both without names, or with the same ones. */
 bool sameNames(const NamedMesh *a, const NamedMesh *b)
@@ -109,22 +100,6 @@ Vector<string> uvWarnings(const string &object, const string &name, const string
 /* A script's renderGeometry ran between `epoch` and now; it must not have changed the document, whose blocks this
  * extract is walking. `who` names the object, else `block` does. */
 Status unchangedBy(const Library &lib, uint64_t epoch, BlockHandle block, const string &who = string());
-
-/* The objects' names for a warning: "'a', 'b'", and only a number for those after the eighth. */
-string listed(const Library &lib, std::span<const BlockHandle> objects)
-{
-  constexpr size_t kNamed = 8;
-  string text;
-  for (size_t i = 0; i < objects.size() && i < kNamed; i++) {
-    text += string(i == 0 ? "'" : ", '") + lib.get(objects[i])->name() + "'";
-  }
-  if (objects.size() > kNamed) {
-    char more[32];
-    snprintf(more, sizeof(more), " and %zu more", objects.size() - kNamed);
-    text += more;
-  }
-  return text;
-}
 
 /* A change fails the frame. A throw from the same call is part of that failure, so it is taken and not left
  * pending, where the next frame would report it as no object's. */
@@ -199,8 +174,12 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   askedPlaces.reserve(meshes_.size());
   asked.ensure_capacity(meshes_.size());
   Vector<Drawn> drawn;
+  instances_.begin(extracts_ + 1, world);
+  /* What the names of a list mean on the objects without a slot, by the list's block, in `meanings`. */
+  litestl::util::Map<uint64_t, int> listMeanings;
   FrameMaterials materials(lib, &networks_, ++extracts_, counts, world);
-  /* For the meshes with names: what they mean, on each object with a slot, and once for the others of a mesh. */
+  /* For the meshes with names, and the lists of copies: what the names mean, on each object with a slot, and once for the
+   * others of a mesh or a list. */
   Vector<NamedMaterials> meanings;
   Vector<Naming> namings;
   Vector<NamesFailed> namesFailed;
@@ -231,7 +210,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       counts->cameras++;
       continue;
     }
-    BlockHandle source;
+    BlockHandle source, listOwner;
     std::optional<double> version;
     if (!hidden && e.status == coredcc::EvalStatus::Ok) {
       /* A script's object type gives its own geometry, and has no data block. */
@@ -249,13 +228,44 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
         counts->objectsSkipped++;
         continue;
       }
+      listOwner = Instances::ownerOf(lib, handles[int(i)], e.data);
     }
-    if (!version) {
+    if (!version && !listOwner) {
       counts->objectsSkipped++;
       continue;
     }
 
     const BlockHandle object = handles[int(i)];
+    Drawn d;
+    d.index = i;
+    if (listOwner) {
+      coredcc::Result<BlockInstances *> list = instances_.ask(ctx, listOwner, object);
+      CDCC_TRY(list.status());
+      d.list = *list;
+    }
+    if (d.list != nullptr && (d.list->tooMany > 0 || (!version && !d.list->buffers.valid()))) {
+      unreadable_.append(object);
+      counts->objectsSkipped++;
+      continue;
+    }
+    if (d.list != nullptr && d.list->buffers.valid()) {
+      const bool shares = renderkit::materialSlotOf(lib, object) == nullptr;
+      const int *shared = shares ? listMeanings.lookup_ptr(listOwner.computeHash()) : nullptr;
+      d.copies = shared != nullptr ? *shared : int(meanings.size());
+      if (shared == nullptr) {
+        meanings.append(materials.meaningOf(object, e.data, d.list->names.names));
+        materials.addUvSets(meanings.last(), d.list->names, true, &d.list->askedSets);
+        if (shares) {
+          listMeanings.insert(listOwner.computeHash(), d.copies);
+        }
+      }
+    }
+    if (!version) {
+      drawn.append(d);
+      continue;
+    }
+
+    d.source = source;
     const uint64_t meshId = source.computeHash();
     const int *had = askedPlaces.lookup_ptr(meshId);
     int place = had != nullptr ? *had : int(asked.size());
@@ -292,7 +302,10 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
       const renderkit::MaterialSlot *dataSlot = renderkit::materialSlotOf(lib, e.data);
       const bool pairs = (slot != nullptr && slot->named.size() > 0) ||
                          (dataSlot != nullptr && dataSlot->named.size() > 0);
-      drawn.append({i, material, source, place, -1, pairs});
+      d.material = material;
+      d.asked = place;
+      d.pairs = pairs;
+      drawn.append(d);
       if (material.shader >= 0 && world->shaders[material.shader].uvSets.size() > 0) {
         if (of.names.size() == 0) {
           of.object = object;
@@ -320,7 +333,9 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
         of.object = object;
       }
     }
-    drawn.append({i, RenderMaterial(), source, place, meaning, false});
+    d.asked = place;
+    d.meaning = meaning;
+    drawn.append(d);
   }
 
   for (const NamesFailed &failed : namesFailed) {
@@ -334,8 +349,8 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   for (const Drawn &d : drawn) {
     const coredcc::ObjectEval &e = results[d.index];
     const BlockHandle object = handles[int(d.index)];
-    const uint64_t meshId = d.source.computeHash();
-    if (!used.contains(meshId)) {
+    const uint64_t meshId = d.source ? d.source.computeHash() : 0;
+    if (meshId != 0 && !used.contains(meshId)) {
       Asked &of = asked[d.asked];
       coredcc::Result<bool> read = buildMesh(ctx, d.source, of, world, &places, counts);
       CDCC_TRY(read.status());
@@ -360,8 +375,16 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
         warnUnreadable(lib, std::span<const BlockHandle>(without.data(), without.size()), *meshes_.lookup_ptr(meshId), counts);
       }
     }
-    const MeshEntry &entry = *meshes_.lookup_ptr(meshId);
-    if (entry.failed) {
+    const MeshEntry *entry = meshId != 0 ? meshes_.lookup_ptr(meshId) : nullptr;
+    bool failed = entry != nullptr && entry->failed;
+    bool copies = false;
+    if (!failed && d.list != nullptr) {
+      coredcc::Result<bool> built = instances_.build(ctx, d.list, world, &lastVersion_, counts);
+      CDCC_TRY(built.status());
+      copies = *built;
+      failed = entry == nullptr && !copies;
+    }
+    if (failed) {
       unreadable_.append(object);
       counts->objectsSkipped++;
       continue;
@@ -388,22 +411,38 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     o.material = d.material;
     NamedMaterials *meaning = d.meaning < 0 ? nullptr : &meanings[d.meaning];
     if (meaning != nullptr) {
-      materials.place(meaning, *entry.named);
+      materials.place(meaning, *entry->named);
       o.material = meaning->material;
       o.partMaterials = meaning->partMaterials;
     }
-    if (meaning != nullptr || d.pairs) {
-      nameWarnings.add(object, e.data, entry.named.get(), meaning);
+    const NamedMesh *listNames = nullptr;
+    NamedMaterials *listMeaning = nullptr;
+    if (copies) {
+      listNames = &d.list->drawn;
+      listMeaning = &meanings[d.copies];
+      instances_.place(lib, materials, listMeaning, d.list, entry != nullptr, object, world, counts);
+      o.placements = d.list->buffers.block().computeHash();
+      o.placementMaterials = listMeaning->partMaterials;
+      o.material = entry == nullptr ? listMeaning->material : o.material;
+    }
+    if (meaning != nullptr || d.pairs || copies) {
+      nameWarnings.add(object, e.data, {entry == nullptr ? nullptr : entry->named.get(), meaning, entry != nullptr},
+                       {listNames, listMeaning, copies});
     }
     world->objects.append(o);
     counts->objects++;
   }
 
   nameWarnings.report(materials, counts);
+  instances_.warn(lib, counts);
+  instances_.end(world);
 
-  /* Meshes no object uses any more go, with what the extractor knew of them, and old ones of data now unreadable. */
+  /* Blocks' meshes that no object uses any more go, with what the extractor knew of them, and old ones of data now unreadable. */
   for (int i = int(world->meshes.size()) - 1; i >= 0; i--) {
     const uint64_t id = world->meshes[i].id;
+    if ((id & kPrototypeMeshBit) != 0) {
+      continue; /* the lists' own */
+    }
     if (!used.contains(id) || meshes_.lookup_ptr(id)->failed) {
       world->meshes.remove_at(i);
     }

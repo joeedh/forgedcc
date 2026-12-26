@@ -11,6 +11,8 @@
  * - Meshes: one per data block, read through RenderGeometry (read_mesh.h), and made again only when the block's version of
  *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh. A block that can't be read
  *   leaves its objects out, with a warning in each extract until its version changes.
+ * - Copies: a block that gives a list of them (coredcc's RenderInstances) becomes placements, which its objects draw beside
+ *   their mesh or instead of it (instances.h).
  * - UV sets: a mesh has those its objects' materials read, so the materials come first. One asked for that it lacks makes
  *   the mesh again.
  * - Ids: each object keeps the id it was first given, from 1, for the life of the extractor; ids are not reused.
@@ -18,6 +20,7 @@
  * - Camera and lights are left as they are: the caller sets them (C3 gives them blocks).
  */
 
+#include "forgedcc/render/extract/instances.h"
 #include "forgedcc/render/extract/read_mesh.h"
 #include "forgedcc/render/network/compile.h"
 #include "forgedcc/render/world.h"
@@ -36,10 +39,11 @@ namespace forgedcc::render::extract {
 /** What one extract() did. */
 struct ExtractCounts {
   uint32_t objects = 0;
-  /** Meshes made again this time. */
+  /** Meshes made again this time, those that lists have copies of too, and lists. */
   uint32_t meshesBuilt = 0;
-  /** Objects left out: hidden, failed, or with data that has no geometry or whose geometry can't be read (lights and cameras
-   * aren't counted). */
+  uint32_t listsBuilt = 0;
+  /** Objects left out: hidden, failed, with data that has no geometry or whose geometry can't be read, or over the limit of
+   * copies (lights and cameras aren't counted). */
   uint32_t objectsSkipped = 0;
   /** Objects whose data is a light or a camera of the kit `render`: not drawn, and not skipped. */
   uint32_t lights = 0;
@@ -85,13 +89,14 @@ public:
   /** The object that id @p id was given to; a null handle for none. */
   coredcc::BlockHandle objectOf(uint32_t id) const;
 
-  /** The data block drawn for id @p id in the last extract; a null handle for none. */
+  /** The data block whose mesh was drawn for id @p id in the last extract; a null handle for none, also for an object that has
+   * only copies. */
   coredcc::BlockHandle dataOf(uint32_t id) const;
 
   /** A pointer to face @p number of @p data; null for none, and once the data's version isn't the one last extracted. */
   coredcc::StableRef faceRef(const coredcc::Library &lib, coredcc::BlockHandle data, uint32_t number) const;
 
-  /** The objects that the last extract left out because their geometry can't be read. */
+  /** The objects that the last extract left out because their geometry can't be read, or for the limit of copies. */
   const litestl::util::Vector<coredcc::BlockHandle> &unreadable() const
   {
     return unreadable_;
@@ -128,7 +133,8 @@ private:
   struct Drawn {
     size_t index = 0;
     RenderMaterial material;
-    /* Its data block, or the object itself when it gives its own geometry (a script's object type). */
+    /* Its data block, or the object itself when it gives its own geometry (a script's object type). Null for an object that
+     * has only copies. */
     coredcc::BlockHandle source;
     /* What is asked of its mesh, in extract()'s list. */
     int asked = -1;
@@ -136,6 +142,9 @@ private:
     int meaning = -1;
     /* Without names, whether its slot or its data's has pairs: they do nothing, which is worth a warning. */
     bool pairs = false;
+    /* Its copies, or null, and what the names of their list mean on it, in extract()'s list. */
+    BlockInstances *list = nullptr;
+    int copies = -1;
   };
   /* The UV sets the drawn objects' shaders ask of one mesh, and its version now. */
   struct Asked {
@@ -178,6 +187,7 @@ private:
                       ExtractCounts *counts) const;
 
   litestl::util::Vector<coredcc::BlockHandle> unreadable_;
+  Instances instances_;
   /* By the data block's handle (computeHash()). */
   litestl::util::Map<uint64_t, MeshEntry> meshes_;
   /* By the object's handle; and back. */

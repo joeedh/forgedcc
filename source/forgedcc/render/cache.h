@@ -75,9 +75,8 @@ enum class CastKind : int32_t { Sun, Cube };
 constexpr int kCastKinds = 2;
 
 /** The most slots: the object buffer doubles, and 2^19 slots are the last size below WebGPU's 128 MiB for a storage
- * buffer. And the most copies in all the lists that a scene uses, 48 MB of transforms. */
+ * buffer. */
 constexpr uint32_t kMaxSlots = 524288;
-constexpr uint32_t kMaxCopies = 1048576;
 
 /** What one sync() wrote. */
 struct SyncCounts {

@@ -1,5 +1,7 @@
 #include "forgedcc/render/extract/material_warnings.h"
 
+#include "forgedcc/render/extract/names.h"
+
 #include "coredcc/lib/library.h"
 
 #include <cstdio>
@@ -28,13 +30,22 @@ string objectsOf(const string &first, int objects)
   return objects < 2 ? who : who + " and " + number(size_t(objects - 1)) + (objects == 2 ? " more object" : " more objects");
 }
 
+} // namespace
+
 /* "It has 'brick', 'glass' and 3 more." */
-string namesOf(const NamedMesh *mesh)
+string MaterialWarnings::namesOf(const Meshes &meshes)
 {
-  if (mesh == nullptr) {
+  Vector<string> names;
+  for (const NamedMesh *mesh : meshes) {
+    for (int i = 0; mesh != nullptr && i < int(mesh->names.names.size()); i++) {
+      if (mesh != meshes[1] || meshes[0] == nullptr || !has(meshes[0]->names.names, mesh->names.names[i])) {
+        names.append(mesh->names.names[i]);
+      }
+    }
+  }
+  if (names.size() == 0) {
     return "It names no parts.";
   }
-  const Vector<string> &names = mesh->names.names;
   string text = "It has ";
   for (int i = 0; i < int(names.size()) && i < kMost; i++) {
     text += string(i == 0 ? "'" : ", '") + names[i] + "'";
@@ -45,19 +56,14 @@ string namesOf(const NamedMesh *mesh)
   return text + ".";
 }
 
-bool hasName(const NamedMesh *mesh, const string &name)
+bool MaterialWarnings::hasName(const Meshes &meshes, const string &name)
 {
-  if (mesh != nullptr) {
-    for (const string &n : mesh->names.names) {
-      if (n == name) {
-        return true;
-      }
-    }
+  bool found = false;
+  for (const NamedMesh *mesh : meshes) {
+    found = found || (mesh != nullptr && has(mesh->names.names, name));
   }
-  return false;
+  return found;
 }
-
-} // namespace
 
 MaterialWarnings::Line &MaterialWarnings::Lines::add(const string &about, const string &object)
 {
@@ -74,65 +80,72 @@ MaterialWarnings::Line &MaterialWarnings::Lines::add(const string &about, const 
   return lines[*at];
 }
 
-void MaterialWarnings::addPairs(const renderkit::MaterialSlot *slot, const string &object, const NamedMesh *mesh, Lines *lines)
+void MaterialWarnings::addPairs(const renderkit::MaterialSlot *slot, const string &object, const Meshes &meshes, Lines *lines)
 {
   for (const renderkit::NamedMaterial &pair : slot->named) {
-    if (renderkit::materialOf(lib_, lib_.resolveRef(pair.material)) == nullptr || hasName(mesh, pair.name)) {
+    if (renderkit::materialOf(lib_, lib_.resolveRef(pair.material)) == nullptr || hasName(meshes, pair.name)) {
       continue;
     }
     Line &line = lines->add(pair.name, object);
     if (line.objects == 1) {
-      line.detail = namesOf(mesh);
+      line.detail = namesOf(meshes);
     }
   }
 }
 
-void MaterialWarnings::add(BlockHandle object, BlockHandle data, const NamedMesh *mesh, const NamedMaterials *m)
+bool MaterialWarnings::addParts(const Drawn &drawn, BlockHandle single, const string &object, Vector<string> *told)
 {
-  const renderkit::MaterialSlot *slot = renderkit::materialSlotOf(lib_, object);
-  const renderkit::MaterialSlot *dataSlot = renderkit::materialSlotOf(lib_, data);
-  if (mesh == nullptr && slot == nullptr && dataSlot == nullptr) {
-    return;
+  if (drawn.mesh == nullptr) {
+    return drawn.any;
   }
-  const string &name = lib_.get(object)->name();
-  if (slot != nullptr) {
-    addPairs(slot, name, mesh, &pairs_);
-  }
-  if (dataSlot != nullptr && dataSlot->named.size() > 0 && seen_.lookup_ptr(data.computeHash()) == nullptr) {
-    seen_.insert(data.computeHash(), 0);
-    addPairs(dataSlot, name, mesh, &meshPairs_);
-  }
-  if (mesh == nullptr) {
-    return;
-  }
-  if (mesh->tooMany > 0) {
-    Line &line = tooMany_.add(string(), name);
+  if (drawn.mesh->tooMany > 0) {
+    Line &line = tooMany_.add(string(), object);
     if (line.objects == 1) {
-      line.detail = number(mesh->tooMany);
+      line.detail = number(drawn.mesh->tooMany);
     }
-    return;
   }
-
-  const BlockHandle single = slot != nullptr ? lib_.resolveRef(slot->material) : BlockHandle();
-  bool drawsSingle = mesh->parts.size() == 0 || renderkit::materialOf(lib_, single) == nullptr;
-  /* A name can have several parts, and counts once for an object. */
-  Vector<int> told;
-  for (const NamedMesh::Part &part : mesh->parts) {
-    const renderkit::FoundMaterial &found = m->of(part.name);
+  bool drawsSingle = false;
+  for (const NamedMesh::Part &part : drawn.mesh->parts) {
+    const renderkit::FoundMaterial &found = drawn.materials->of(part.name);
     drawsSingle = drawsSingle || found.material == single;
     if (part.name < 0 || (!found.several && found.from != renderkit::MaterialFrom::None)) {
       continue;
     }
-    bool before = false;
-    for (const int t : told) {
-      before = before || t == part.name;
-    }
-    if (!before) {
-      told.append(part.name);
-      (found.several ? several_ : missing_).add(mesh->names.names[part.name], name);
+    /* A name can have several parts, and counts once for an object. */
+    const string &name = drawn.mesh->names.names[part.name];
+    if (!has(*told, name)) {
+      told->append(name);
+      (found.several ? several_ : missing_).add(name, object);
     }
   }
-  if (!drawsSingle) {
+  return drawsSingle || drawn.mesh->parts.size() == 0;
+}
+
+void MaterialWarnings::add(BlockHandle object, BlockHandle data, const Drawn &own, const Drawn &copies)
+{
+  const renderkit::MaterialSlot *slot = renderkit::materialSlotOf(lib_, object);
+  const renderkit::MaterialSlot *dataSlot = renderkit::materialSlotOf(lib_, data);
+  if (own.mesh == nullptr && copies.mesh == nullptr && slot == nullptr && dataSlot == nullptr) {
+    return;
+  }
+  const string &name = lib_.get(object)->name();
+  const Meshes meshes = {own.mesh, copies.mesh};
+  if (slot != nullptr) {
+    addPairs(slot, name, meshes, &pairs_);
+  }
+  if (dataSlot != nullptr && dataSlot->named.size() > 0 && seen_.lookup_ptr(data.computeHash()) == nullptr) {
+    seen_.insert(data.computeHash(), 0);
+    addPairs(dataSlot, name, meshes, &meshPairs_);
+  }
+  if (own.mesh == nullptr && copies.mesh == nullptr) {
+    return;
+  }
+
+  const BlockHandle single = slot != nullptr ? lib_.resolveRef(slot->material) : BlockHandle();
+  Vector<string> told;
+  const bool ownSingle = addParts(own, single, name, &told);
+  const bool copiesSingle = addParts(copies, single, name, &told);
+  if (!ownSingle && !copiesSingle && renderkit::materialOf(lib_, single) != nullptr) {
     unused_.add(lib_.get(single)->name(), name);
   }
 }
