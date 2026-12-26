@@ -165,6 +165,8 @@ This has its own plan now: [forgedcc as an MCP server](2026-12-24-mcp-server.md)
 - **A plugin's mistake can end the worker.** The session survives that, as it does an abort.
 - **A checkpoint holds the document, not the plugins.** After a restart they have to be loaded again before the document.
 - Compiling, loading and replacing plugins will need methods of their own, designed with that system.
+- **Models don't ask for permission to use them** (the owner, 2026-12-25), so there is no approval step.
+- An experiment says what works so far: `docs/research/2026-12-25-cpp-plugin-experiment.md`.
 
 ## What Blender's MCP server does
 `C:\dev\blender_mcp`, the official one. It is under the GPL, so we take ideas and no code.
