@@ -132,6 +132,7 @@ foreach(_t IN LISTS _forgedcc_ut_tests)
 endforeach()
 
 include(ForgedccGpu)
+include(ForgedccPlugins)
 
 add_subdirectory(kits/renderkit)
 add_subdirectory(source/forgedcc)

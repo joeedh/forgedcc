@@ -110,3 +110,9 @@ if(FORGEDCC_GPU)
   target_compile_definitions(forgedcc_host PRIVATE FORGEDCC_GPU=1)
   forgedcc_gpu_runtime(forgedcc_napi)
 endif()
+
+# C++ plugins (docs/plugins.md). At the end, when forgedcc_host has all that it links. box.cc is compiled with coredcc's,
+# UberTopo's and forgedcc's include folders. A plugin has no use for the renderer: Dawn's and Slang's symbols stay out.
+forgedcc_plugin_host(forgedcc_napi NAME forgedcc EXPORTS_OF forgedcc_host
+  LEAVE_OUT forgedcc_s2 forgedcc_gpu forgedcc_renderer forgedcc_extract forgedcc_cut
+  FLAGS_FROM forgedcc_host host/box.cc)
