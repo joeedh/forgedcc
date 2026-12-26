@@ -177,7 +177,8 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
   }
   const MeshIndex index(world);
   for (const RenderObject &o : world.objects) {
-    if (o.visible && (index.find(o.mesh) == nullptr || !o.world.finite())) {
+    const bool missing = index.find(o.mesh) == nullptr && (o.mesh != 0 || o.placements == 0);
+    if (o.visible && (missing || !o.world.finite())) {
       char text[96];
       snprintf(text, sizeof(text), "object %u can't be cut: its mesh is missing or its matrix isn't finite", o.id);
       return Status::error(StatusCode::InvalidArgument, text);
@@ -206,7 +207,8 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
     clippedOf.append(-1);
     out->objects.append(CutObject());
     CutObject &r = out->objects.last();
-    if (!o.visible) {
+    r.copies = o.visible && o.placements != 0;
+    if (!o.visible || o.mesh == 0) {
       r.state = CutState::Hidden;
       continue;
     }

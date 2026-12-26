@@ -31,7 +31,7 @@ bool RayTree::current(const RenderWorld &world, const MeshIndex &meshes) const
   }
   int row = 0;
   for (const RenderObject &o : world.objects) {
-    if (!o.visible) {
+    if (!gathered(o)) {
       continue;
     }
     if (row == int(parts_.size())) {
@@ -67,7 +67,7 @@ Status RayTree::build(const RenderWorld &world, const MeshIndex &meshes, int thr
   rows_.ensure_capacity(count);
   normals_.ensure_capacity(count);
   for (const RenderObject &o : world.objects) {
-    if (!o.visible) {
+    if (!gathered(o)) {
       continue;
     }
     const RenderMesh &mesh = *meshes.find(o.mesh);
@@ -107,7 +107,7 @@ uint64_t visibleTriangles(const RenderWorld &world, const MeshIndex &meshes)
 {
   uint64_t count = 0;
   for (const RenderObject &o : world.objects) {
-    count += o.visible ? meshes.find(o.mesh)->triangleCount() : 0;
+    count += gathered(o) ? meshes.find(o.mesh)->triangleCount() : 0;
   }
   return count;
 }

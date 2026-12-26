@@ -37,6 +37,17 @@ uint32_t spread(uint32_t v)
   return v;
 }
 
+double summedSurface(const Vector<CastMembers> &groups)
+{
+  double s = 0.0;
+  for (const CastMembers &g : groups) {
+    s += boundsSurface(g.bounds);
+  }
+  return s;
+}
+
+} // namespace
+
 uint32_t mortonCode(const Bounds3d &b, const Bounds3d &all)
 {
   uint32_t code = 0;
@@ -49,17 +60,6 @@ uint32_t mortonCode(const Bounds3d &b, const Bounds3d &all)
   }
   return code;
 }
-
-double summedSurface(const Vector<CastMembers> &groups)
-{
-  double s = 0.0;
-  for (const CastMembers &g : groups) {
-    s += boundsSurface(g.bounds);
-  }
-  return s;
-}
-
-} // namespace
 
 double boundsSurface(const Bounds3d &b)
 {
@@ -88,7 +88,7 @@ Vector<CastMembers> groupCasters(std::span<const Caster> casters)
   const double limit = 0.5 * longestSide(all);
   struct Keyed {
     uint32_t code;
-    uint32_t id;
+    uint64_t id;
     int at;
   };
   Vector<Keyed> large, rest;
@@ -136,7 +136,7 @@ bool updateCastGroups(std::span<const Caster> casters, Vector<CastMembers> *grou
     *groups = groupCasters(casters);
     return casters.size() > 0;
   }
-  Map<uint32_t, int> index;
+  Map<uint64_t, int> index;
   index.reserve(casters.size());
   for (int i = 0; i < int(casters.size()); i++) {
     index.insert(casters[size_t(i)].id, i);
@@ -172,7 +172,7 @@ bool updateCastGroups(std::span<const Caster> casters, Vector<CastMembers> *grou
   Vector<CastMembers> kept;
   for (CastMembers &g : *groups) {
     CastMembers next;
-    for (uint32_t id : g.ids) {
+    for (uint64_t id : g.ids) {
       const int *at = index.lookup_ptr(id);
       if (at == nullptr) {
         changed = true;

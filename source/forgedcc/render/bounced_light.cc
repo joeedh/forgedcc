@@ -123,6 +123,9 @@ uint64_t hashOf(const RenderWorld &world, const FrameSettings &settings, uint32_
       continue;
     }
     const RenderMesh *mesh = meshes.find(o.mesh);
+    if (mesh == nullptr) {
+      continue; /* it has copies only, which bounced light leaves out */
+    }
     h.add(o.mesh);
     h.add(mesh->version);
     h.add(o.world);

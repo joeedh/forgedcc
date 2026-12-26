@@ -176,11 +176,78 @@ struct RenderMaterial {
   coredcc::Status validate() const;
 };
 
+/** The most copies that one draw has. The instance index is slot × this + the copy (shaders/frame.slang). */
+inline constexpr uint32_t kMaxClumpCopies = 256;
+
+/**
+ * Many copies of a few meshes, each with a transform: what an object draws besides its mesh, or instead of it
+ * (docs/renderer/copies.md). makePlacements() in placements.h makes one from a list. Objects can share one and give it
+ * different materials.
+ *
+ * The copies are in groups, and each group is cut into clumps of neighbours. A clump is what is drawn at once, and is a
+ * caster of its own in the shadow maps.
+ */
+struct RenderPlacements {
+  /** The copies of one mesh that have the same material of their own, and are all mirrored or all not. */
+  struct Group {
+    /** Nonzero, and no other group of this list has it. It names the group from version to version, whatever its place
+     * is, so that what the GPU has for it is kept. */
+    uint64_t key = 0;
+    /** A RenderMesh's id. */
+    uint64_t mesh = 0;
+    /** Its transforms mirror. One that flattens the mesh doesn't count as mirroring. */
+    bool mirrored = false;
+    /** Where its materials start, from RenderObject::placementMaterials: one for each part of its mesh, or one. */
+    uint32_t firstMaterial = 0;
+  };
+  /** Up to kMaxClumpCopies neighbouring copies of a group. */
+  struct Clump {
+    uint32_t group = 0;
+    /** Its copies: [first, first + count). */
+    uint32_t first = 0;
+    uint32_t count = 0;
+    /** Its place among the group's clumps. With the group's key it names the clump from version to version. */
+    uint32_t number = 0;
+    /** In the space of the list, which the object's matrix places in the world. */
+    double3 centre{0.0, 0.0, 0.0};
+    /** Around all its copies, and around the smallest of them, both relative to the centre. */
+    Bounds3f box;
+    Bounds3f smallest;
+  };
+
+  /** Nonzero, unique among the world's placements. */
+  uint64_t id = 0;
+  /** Grows whenever the list changes: rows, places, groups' keys and clumps. */
+  uint64_t version = 0;
+  /** Grows whenever only the groups' meshes change, for example when a material asks for another UV set. */
+  uint64_t meshVersion = 0;
+  /** Three rows of four for each copy, clump after clump: from the mesh's space to its clump's centre. Relative to the
+   * centre, so that a float is enough at any distance. */
+  litestl::util::Vector<float> rows;
+  /** For each copy its place in the list that it was made from. */
+  litestl::util::Vector<uint32_t> places;
+  litestl::util::Vector<Group> groups;
+  litestl::util::Vector<Clump> clumps;
+
+  uint32_t copyCount() const
+  {
+    return uint32_t(places.size());
+  }
+  /** Checks that the arrays agree: the clumps divide the copies in order, and every number is finite. */
+  coredcc::Status validate() const;
+};
+
 struct RenderObject {
   /** Nonzero and unique: the value written to the id output (0 is the background). */
   uint32_t id = 0;
-  /** A RenderMesh's id. */
+  /** A RenderMesh's id; 0 for an object that has only `placements`. */
   uint64_t mesh = 0;
+  /** A RenderPlacements' id, or 0. Whatever asks for an object's triangles, bounds or materials goes through
+   * forEachPlaced(): `mesh` alone is not the answer. */
+  uint64_t placements = 0;
+  /** -1 to draw every copy with `material`, or where the materials of its placements start in
+   * RenderWorld::partMaterials: for each group in order, one for each part of its mesh, or one for a mesh without. */
+  int32_t placementMaterials = -1;
   Mat4d world;
   /**
    * What all of it is drawn with; with `partMaterials`, the material that covers the largest area, for what needs one
@@ -361,6 +428,7 @@ struct RenderShader {
 
 struct RenderWorld {
   litestl::util::Vector<RenderMesh> meshes;
+  litestl::util::Vector<RenderPlacements> placements;
   litestl::util::Vector<RenderObject> objects;
   /** The materials of objects drawn with several, each object's in a row (RenderObject::partMaterials). */
   litestl::util::Vector<RenderMaterial> partMaterials;
@@ -376,9 +444,9 @@ struct RenderWorld {
   /** The mesh with that id, or null. It looks at each mesh in turn: to find many, make a MeshIndex. */
   const RenderMesh *findMesh(uint64_t id) const;
   /**
-   * Checks every mesh, material, the camera and the lights, and that ids are nonzero and unique
-   * and that each object's mesh exists, with the UV sets its shaders read and a material for each part, and its matrix
-   * is finite.
+   * Checks every mesh, list of placements, material, the camera and the lights, and that ids are nonzero and unique
+   * and that each object's meshes and placements exist, with the UV sets its shaders read and a material for each part,
+   * and its matrix is finite.
    */
   coredcc::Status validate() const;
   /** Whether a surface drawn with @p m, one of this world's, scatters light. */
@@ -393,8 +461,9 @@ struct RenderWorld {
 };
 
 /**
- * A world's meshes by id, for work that looks up a mesh for each object. Make one where the work starts and let it go
- * at the end: it points into `RenderWorld::meshes`, and any change to that list's length or order leaves it out of date.
+ * A world's meshes and placements by id, for work that looks them up for each object. Make one where the work starts
+ * and let it go at the end: it points into the world's two lists, and any change to their length or order leaves it out
+ * of date.
  */
 class MeshIndex {
 public:
@@ -405,9 +474,16 @@ public:
     const RenderMesh *const *at = meshes_.lookup_ptr(id);
     return at == nullptr ? nullptr : *at;
   }
+  /** The first list of placements with that id, or null. */
+  const RenderPlacements *placements(uint64_t id) const
+  {
+    const RenderPlacements *const *at = placements_.lookup_ptr(id);
+    return at == nullptr ? nullptr : *at;
+  }
 
 private:
   litestl::util::Map<uint64_t, const RenderMesh *> meshes_;
+  litestl::util::Map<uint64_t, const RenderPlacements *> placements_;
 };
 
 /**
@@ -431,5 +507,85 @@ void forEachMaterial(const RenderWorld &world, const RenderObject &o, const Rend
 
 /** @p local through @p world: the smallest box holding the transformed box (exact, by Arvo's method). */
 Bounds3d worldBounds(const Bounds3f &local, const Mat4d &world);
+
+/** A mesh in the world, once or as a clump of copies: what forEachPlaced() goes through. */
+struct Placed {
+  /** Null when the world doesn't have it, which validate() refuses. */
+  const RenderMesh *mesh = nullptr;
+  /** From the mesh's space to the world, or with a clump from the space of its centre. */
+  Mat4d world;
+  /** All three null for the object's own mesh. */
+  const RenderPlacements *placements = nullptr;
+  const RenderPlacements::Group *group = nullptr;
+  const RenderPlacements::Clump *clump = nullptr;
+
+  uint32_t copies() const
+  {
+    return clump == nullptr ? 1 : clump->count;
+  }
+  /** In the world, with all the clump's copies; empty without a mesh. */
+  Bounds3d bounds() const
+  {
+    return mesh == nullptr ? Bounds3d() : worldBounds(clump == nullptr ? mesh->bounds : clump->box, world);
+  }
+};
+
+/**
+ * Calls @p fn(const Placed &) for all that @p o draws: its mesh, then each clump of its placements. @p index is the
+ * world's. This is to placements what forEachMaterial() is to parts.
+ */
+template <typename Fn> void forEachPlaced(const MeshIndex &index, const RenderObject &o, Fn &&fn)
+{
+  Placed p;
+  p.world = o.world;
+  if (o.mesh != 0) {
+    p.mesh = index.find(o.mesh);
+    fn(static_cast<const Placed &>(p));
+  }
+  p.placements = o.placements != 0 ? index.placements(o.placements) : nullptr;
+  if (p.placements == nullptr) {
+    return;
+  }
+  for (const RenderPlacements::Clump &c : p.placements->clumps) {
+    const RenderPlacements::Group *group = &p.placements->groups[int(c.group)];
+    if (group != p.group) {
+      p.group = group;
+      p.mesh = index.find(group->mesh);
+    }
+    p.clump = &c;
+    p.world = o.world * Mat4d::translation(c.centre);
+    fn(static_cast<const Placed &>(p));
+  }
+}
+
+/** Calls @p fn(material, part) for each material that @p placed, a part of what @p o draws, is drawn with, as
+ * forEachMaterial() does. The part is -1 for a mesh drawn as a whole. */
+template <typename Fn>
+void forEachPlacedMaterial(const RenderWorld &world, const RenderObject &o, const Placed &placed, Fn &&fn)
+{
+  if (placed.clump == nullptr) {
+    forEachMaterial(world, o, placed.mesh, fn);
+    return;
+  }
+  if (o.placementMaterials < 0) {
+    fn(o.material, -1);
+    return;
+  }
+  const int first = o.placementMaterials + int(placed.group->firstMaterial);
+  if (placed.mesh == nullptr || placed.mesh->parts.size() == 0) {
+    fn(world.partMaterials[first], -1);
+    return;
+  }
+  for (int i = 0; i < int(placed.mesh->parts.size()); i++) {
+    if (placed.mesh->parts[i].indexCount > 0) {
+      fn(world.partMaterials[first + i], i);
+    }
+  }
+}
+
+/** The world bounds of all that @p o draws, visible or not. */
+Bounds3d objectBounds(const MeshIndex &index, const RenderObject &o);
+/** Whether any visible object of @p world has copies. */
+bool hasCopies(const RenderWorld &world);
 
 } // namespace forgedcc::render

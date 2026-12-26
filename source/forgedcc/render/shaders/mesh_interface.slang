@@ -35,6 +35,8 @@ import soft;
 // A float4 each; an object's material starts at its ObjectData.id.y. The fixed material doesn't read it.
 [[vk::binding(0, 1)]] public StructuredBuffer<float4> materialValues;
 [[vk::binding(0, 2)]] public StructuredBuffer<ObjectData> objects;
+// Every copy's transform; an object without copies reads none.
+[[vk::binding(1, 2)]] public StructuredBuffer<CopyData> copyTransforms;
 // Group 3: what Image Texture nodes read (C4b, render/image_textures.h). The samplers repeat or clamp, linear or closest
 // (the nearest texel of the nearest level); each node of a network has its own texture.
 [[vk::binding(0, 3)]] public SamplerState imageRepeat;
@@ -61,13 +63,14 @@ public struct VertexOut
     public float4 clip : SV_Position;
     public float3 position : RELATIVE_POSITION; // relative to the camera's origin
     public float3 normal : NORMAL;
-    public float3 local : LOCAL_POSITION;       // in the object's own space
-    public nointerpolation uint slot : SLOT;
+    public float3 local : LOCAL_POSITION;       // in the object's own space, or for a copy in its mesh's
+    public nointerpolation uint instance : SLOT; // the slot times kCopiesPerSlot, plus the copy
 };
 
-// VertexOut's fields as litAt gets them. As a parameter of a function that isn't an entry point, VertexOut's
-// nointerpolation slot makes WGSL that Dawn refuses ("'@interpolate' can only be used with '@location'"), so each
-// entry point copies the fields into this, in its own body (a function to copy them would take a VertexOut).
+// VertexOut's fields as litAt gets them, with the instance taken apart. As a parameter of a function that isn't an entry
+// point, VertexOut's nointerpolation instance makes WGSL that Dawn refuses ("'@interpolate' can only be used with
+// '@location'"), so each entry point copies the fields into this, in its own body (a function to copy them would take a
+// VertexOut).
 public struct FragmentIn
 {
     public float4 clip;
@@ -75,20 +78,34 @@ public struct FragmentIn
     public float3 normal;
     public float3 local;
     public uint slot;
+    public uint copy; // 0 for an object that isn't a clump of copies
 };
 
 // A vertex drawn. A material program's own vertex shader (render/programs.cc) calls this one: VertexIn and VertexOut in
 // a module whose entry points don't take them make WGSL in which every field has location 0.
 public FragmentIn placeVertex(float3 position, float3 normal, uint instance)
 {
-    ObjectData o = objects[instance];
-    float4 p = mul(o.model, float4(position, 1.0));
     FragmentIn r;
+    r.slot = instance / kCopiesPerSlot;
+    r.copy = instance % kCopiesPerSlot;
+    ObjectData o = objects[r.slot];
+    float3 at = position;
+    float3 n = normal;
+    if (o.id.w != 0)
+    {
+        CopyData c = copyTransforms[copyTransformAt(o, r.copy)];
+        at = placeCopy(c, position);
+        n = turnCopyNormal(c, normal);
+    }
+    float4 p = mul(o.model, float4(at, 1.0));
     r.clip = mul(view.viewProj, p);
     r.position = p.xyz;
-    r.normal = mul(o.normalMatrix, float4(normal, 0.0)).xyz;
+    r.normal = mul(o.normalMatrix, float4(n, 0.0)).xyz;
+    // A copy that is flat leaves some normals without a length. The direction in their place is one that no other
+    // normal of the triangle is likely to cancel.
+    if (o.id.w != 0 && !(dot(r.normal, r.normal) > 1e-20))
+        r.normal = float3(0.36, 0.48, 0.8);
     r.local = position;
-    r.slot = instance;
     return r;
 }
 
@@ -100,7 +117,7 @@ public VertexOut transformVertex(VertexIn i, uint instance)
     r.position = p.position;
     r.normal = p.normal;
     r.local = p.local;
-    r.slot = p.slot;
+    r.instance = instance;
     return r;
 }
 

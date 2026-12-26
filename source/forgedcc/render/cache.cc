@@ -1,5 +1,6 @@
 #include "forgedcc/render/cache.h"
 
+#include "forgedcc/render/cache/buffers.h"
 #include "forgedcc/render/gather/gather.h"
 #include "forgedcc/render/view.h"
 
@@ -15,20 +16,6 @@ using coredcc::StatusCode;
 using litestl::util::Vector;
 
 namespace {
-
-/* RenderCache::Piece::row of a piece without one. */
-constexpr uint32_t kNoRow = 0xffffffffu;
-/* RenderCache::Piece::slot before a piece has one. */
-constexpr uint32_t kNoSlot = 0xffffffffu;
-
-void destroyBuffer(WGPUBuffer &b)
-{
-  if (b != nullptr) {
-    wgpuBufferDestroy(b);
-    wgpuBufferRelease(b);
-    b = nullptr;
-  }
-}
 
 template <typename T> void releaseBundles(T &l)
 {
@@ -117,10 +104,16 @@ void RenderCache::clear()
     objectGroup_ = nullptr;
   }
   destroyBuffer(objects_);
-  objectCapacity_ = slotCount_ = 0;
+  destroyBuffer(transforms_);
+  objectCapacity_ = slotCount_ = transformCapacity_ = 0;
+  transformGeneration_ = 0;
+  heldLists_.clear();
+  units_.clear();
   pieces_.clear();
+  leftOut_.clear();
   slots_.clear();
   freeSlots_.clear();
+  casterIds_.clear();
   written_.clear();
   valid_.clear();
 
@@ -186,10 +179,8 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
     syncFaces(world, counts);
   }
   if (s.ok()) {
-    s = syncTurned(world, index, counts);
-  }
-  if (s.ok()) {
-    syncPieces(world, index);
+    syncUnits(world, index);
+    s = syncTurned(index, counts);
   }
   if (s.ok() && images.size() > 0) {
     syncUvs(world, index, counts);
@@ -202,34 +193,14 @@ Status RenderCache::sync(const RenderWorld &world, const double3 &origin, std::s
     s = syncValues(world, layouts.values, counts);
   }
   if (s.ok()) {
+    syncTransforms(index, counts);
     s = syncObjects(world, origin, layouts.objects, counts);
   }
   if (s.ok()) {
-    syncBounds(world, index);
     syncLists(world, programs, images);
     syncCasts(world);
   }
   return s;
-}
-
-void RenderCache::syncPieces(const RenderWorld &world, const MeshIndex &index)
-{
-  pieces_.clear();
-  for (int i = 0; i < int(world.objects.size()); i++) {
-    const RenderObject &o = world.objects[i];
-    if (o.partMaterials < 0) {
-      const MeshRanges *m = mesh(o.mesh);
-      pieces_.append({uint32_t(i), 0, &o.material, 0, m == nullptr ? 0 : m->indexCount, false, kNoRow, 0});
-      continue;
-    }
-    const Vector<MeshPart> &parts = index.find(o.mesh)->parts;
-    for (int k = 0; k < int(parts.size()); k++) {
-      if (k == 0 || parts[k].indexCount > 0) {
-        pieces_.append({uint32_t(i), uint32_t(k), &world.partMaterials[o.partMaterials + k], parts[k].firstIndex,
-                        parts[k].indexCount, true, kNoRow, 0});
-      }
-    }
-  }
 }
 
 Status RenderCache::syncValues(const RenderWorld &world, WGPUBindGroupLayout layout, SyncCounts *counts)
@@ -420,11 +391,11 @@ void RenderCache::syncFaces(const RenderWorld &world, SyncCounts *counts)
 void RenderCache::syncUvs(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts)
 {
   for (const Piece &p : pieces_) {
-    const RenderObject &o = world.objects[int(p.object)];
-    if (!o.visible || p.indexCount == 0 || p.material->shader < 0) {
+    const Unit &unit = units_[int(p.unit)];
+    if (!unit.drawn || p.indexCount == 0 || p.material->shader < 0) {
       continue;
     }
-    MeshRanges &b = meshes_[*meshIndex_.lookup_ptr(o.mesh)];
+    MeshRanges &b = meshes_[*meshIndex_.lookup_ptr(unit.mesh)];
     for (const litestl::util::string &name : world.shaders[p.material->shader].uvSets) {
       UvSet *u = nullptr;
       int stream = kUvStream;
@@ -446,22 +417,21 @@ void RenderCache::syncUvs(const RenderWorld &world, const MeshIndex &index, Sync
       else if (u->held.is(b.version)) {
         continue;
       }
-      const RenderUvSet *set = index.find(o.mesh)->findUvSet(name);
+      const RenderUvSet *set = index.find(unit.mesh)->findUvSet(name);
       writeRange(b.vertices, u->stream, 0, uint32_t(set->uvs.size() / 2), set->uvs.data(), counts);
       u->held = {true, b.version};
     }
   }
 }
 
-Status RenderCache::syncTurned(const RenderWorld &world, const MeshIndex &index, SyncCounts *counts)
+Status RenderCache::syncTurned(const MeshIndex &index, SyncCounts *counts)
 {
   Vector<uint64_t> wanted;
-  for (const RenderObject &o : world.objects) {
-    const int *at = meshIndex_.lookup_ptr(o.mesh);
-    if (at == nullptr || !o.visible || !mirrors(o.world)) {
+  for (const Unit &unit : units_) {
+    if (!unit.drawn || !unit.mirrored) {
       continue;
     }
-    MeshRanges &b = meshes_[*at];
+    MeshRanges &b = meshes_[*meshIndex_.lookup_ptr(unit.mesh)];
     if (b.indices == 0 || (b.turned != 0 && b.turnedHeld.is(b.version))) {
       continue;
     }
@@ -470,7 +440,7 @@ Status RenderCache::syncTurned(const RenderWorld &world, const MeshIndex &index,
       return s;
     }
     b.turnedHeld = {true, b.version};
-    wanted.append(o.mesh);
+    wanted.append(unit.mesh);
   }
   pages_.place();
 
@@ -492,134 +462,6 @@ Status RenderCache::syncTurned(const RenderWorld &world, const MeshIndex &index,
   return Status();
 }
 
-Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin, WGPUBindGroupLayout objectLayout,
-                                SyncCounts *counts)
-{
-  /* Free the slots of pieces that are gone, then give new pieces a slot. */
-  auto keyOf = [&world](const Piece &p) { return SlotKey{world.objects[int(p.object)].id, p.part}; };
-  int fresh = 0;
-  for (Piece &p : pieces_) {
-    const uint32_t *have = slots_.lookup_ptr(keyOf(p));
-    p.slot = have == nullptr ? kNoSlot : *have;
-    fresh += have == nullptr ? 1 : 0;
-  }
-  /* With a slot for each piece, old or new, none is gone: the usual frame needs no search for them. */
-  Vector<SlotKey> gone;
-  if (slots_.size() + size_t(fresh) != pieces_.size()) {
-    Vector<uint8_t> kept;
-    kept.resize(slotCount_);
-    for (uint8_t &k : kept) {
-      k = 0;
-    }
-    for (const Piece &p : pieces_) {
-      if (p.slot != kNoSlot) {
-        kept[int(p.slot)] = 1;
-      }
-    }
-    for (const auto &pair : slots_) {
-      if (kept[int(pair.value)] == 0) {
-        gone.append(pair.key);
-      }
-    }
-  }
-  for (const SlotKey &key : gone) {
-    uint32_t slot = 0;
-    slots_.remove(key, &slot);
-    freeSlots_.append(slot);
-    valid_[int(slot)] = 0;
-  }
-  for (Piece &p : pieces_) {
-    if (p.slot != kNoSlot) {
-      continue;
-    }
-    if (const uint32_t *have = slots_.lookup_ptr(keyOf(p))) {
-      /* Two objects with the same id share a slot. */
-      p.slot = *have;
-      continue;
-    }
-    uint32_t slot;
-    if (freeSlots_.size() > 0) {
-      slot = freeSlots_.last();
-      freeSlots_.pop_back();
-    }
-    else {
-      slot = slotCount_++;
-      written_.append(GpuObject());
-      valid_.append(0);
-    }
-    slots_.insert(keyOf(p), slot);
-    p.slot = slot;
-  }
-
-  /* A larger buffer when the slots outgrow it: everything is written to it again. */
-  if (objects_ == nullptr || objectCapacity_ < slotCount_) {
-    uint32_t capacity = objectCapacity_ < 64 ? 64 : objectCapacity_;
-    while (capacity < slotCount_) {
-      capacity *= 2;
-    }
-    if (objectGroup_ != nullptr) {
-      wgpuBindGroupRelease(objectGroup_);
-      objectGroup_ = nullptr;
-    }
-    destroyBuffer(objects_);
-    objects_ = makeBuffer("objects", WGPUBufferUsage_Storage, uint64_t(capacity) * sizeof(GpuObject), counts);
-    objectCapacity_ = capacity;
-    objectGeneration_ = nextGeneration_++;
-    for (uint8_t &v : valid_) {
-      v = 0;
-    }
-    WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
-    e.binding = 0;
-    e.buffer = objects_;
-    WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-    d.label = {"objects", WGPU_STRLEN};
-    d.layout = objectLayout;
-    d.entryCount = 1;
-    d.entries = &e;
-    objectGroup_ = wgpuDeviceCreateBindGroup(device_.device(), &d);
-  }
-
-  /* Only the slots whose bytes changed, in runs of neighbours. */
-  int runStart = -1, runEnd = -1;
-  auto flush = [&]() {
-    if (runStart >= 0) {
-      write(objects_, uint64_t(runStart) * sizeof(GpuObject), &written_[runStart],
-            uint64_t(runEnd - runStart) * sizeof(GpuObject), counts);
-      runStart = runEnd = -1;
-    }
-  };
-  Vector<uint32_t> changed;
-  GpuObject g;
-  for (int k = 0; k < int(pieces_.size()); k++) {
-    const Piece &p = pieces_[k];
-    /* The matrices once for all of an object's pieces. */
-    if (k == 0 || p.object != pieces_[k - 1].object) {
-      g = makeGpuObject(world.objects[int(p.object)], origin);
-    }
-    storeMaterial(&g, *p.material,
-                  p.material->shader >= 0 ? valuesStart_[p.material->shader] : p.row == kNoRow ? 0 : p.row);
-    g.id[2] = p.row == kNoRow ? 0u : 1u;
-    if (valid_[int(p.slot)] && memcmp(&g, &written_[int(p.slot)], sizeof(g)) == 0) {
-      continue;
-    }
-    written_[int(p.slot)] = g;
-    valid_[int(p.slot)] = 1;
-    changed.append(p.slot);
-    counts->objectsWritten++;
-  }
-  /* Slots in order, so neighbours go in one write. */
-  std::sort(changed.begin(), changed.end());
-  for (uint32_t slot : changed) {
-    if (int(slot) != runEnd) {
-      flush();
-      runStart = int(slot);
-    }
-    runEnd = int(slot) + 1;
-  }
-  flush();
-  return Status();
-}
-
 void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> programs,
                             std::span<const Vector<uint64_t>> images)
 {
@@ -627,8 +469,8 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
   static const Vector<litestl::util::string> kNoSets;
   Vector<DrawList> next;
   for (const Piece &p : pieces_) {
-    const RenderObject &o = world.objects[int(p.object)];
-    if (p.indexCount == 0 || !o.visible) {
+    const Unit &unit = units_[int(p.unit)];
+    if (p.indexCount == 0 || !unit.drawn) {
       continue;
     }
     const int32_t shader = p.material->shader;
@@ -649,9 +491,9 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
       l->uvSets = uvSets;
     }
     const bool scatters = world.scatters(*p.material);
-    l->items.append({p.slot, o.mesh, p.firstIndex, p.indexCount, p.object, mirrors(o.world), scatters});
+    l->items.append({p.slot, unit.mesh, p.firstIndex, p.indexCount, unit.object, unit.copies, unit.mirrored, scatters});
     l->parts = l->parts || p.parted;
-    const Bounds3d &b = objectBounds_[int(p.object)];
+    const Bounds3d &b = unit.bounds;
     l->bounds.add(b.min);
     l->bounds.add(b.max);
     if (scatters) {
@@ -664,13 +506,14 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
     Hasher h;
     h.add(l.program);
     h.add(objectGeneration_);
+    h.add(transformGeneration_);
     h.add(valuesGeneration_);
     for (uint64_t g : l.images) {
       h.add(g);
     }
     for (const DrawItem &item : l.items) {
       const MeshRanges *m = mesh(item.mesh);
-      h.add(uint64_t(item.scatters) << 33 | uint64_t(item.mirrored) << 32 | item.slot);
+      h.add(uint64_t(item.copies) << 34 | uint64_t(item.scatters) << 33 | uint64_t(item.mirrored) << 32 | item.slot);
       h.add(m->generation);
       h.add(uint64_t(item.firstIndex) << 32 | item.indexCount);
     }
@@ -697,44 +540,32 @@ void RenderCache::syncLists(const RenderWorld &world, std::span<const uint32_t> 
   lists_ = static_cast<Vector<DrawList> &&>(next);
 }
 
-void RenderCache::syncBounds(const RenderWorld &world, const MeshIndex &index)
-{
-  objectBounds_.resize(world.objects.size());
-  for (int i = 0; i < int(world.objects.size()); i++) {
-    const RenderObject &o = world.objects[i];
-    const MeshRanges *m = mesh(o.mesh);
-    objectBounds_[i] = Bounds3d();
-    if (m != nullptr && m->indexCount > 0 && o.visible) {
-      objectBounds_[i] = worldBounds(index.find(o.mesh)->bounds, o.world);
-    }
-  }
-}
-
 void RenderCache::syncCasts(const RenderWorld &world)
 {
-  /* A caster is an object drawn (visible, with triangles) and not left out of shadows (stage 4b). */
+  /* A caster is a unit drawn (visible, with triangles) whose object isn't left out of shadows (stage 4b). */
   Vector<Caster> casters;
-  Vector<int> objectOf;
-  for (int i = 0; i < int(world.objects.size()); i++) {
-    const RenderObject &o = world.objects[i];
-    const MeshRanges *m = mesh(o.mesh);
-    if (m != nullptr && m->indexCount > 0 && o.visible && o.castsShadows) {
-      objectOf.append(i);
-      casters.append({o.id, objectBounds_[i]});
+  Vector<int> unitOf;
+  for (int i = 0; i < int(units_.size()); i++) {
+    const Unit &unit = units_[i];
+    const RenderObject &o = world.objects[int(unit.object)];
+    if (unit.drawn && o.castsShadows) {
+      unitOf.append(i);
+      casters.append({unit.clump == nullptr ? o.id : casterIds_[int(pieces_[int(unit.firstPiece)].slot)], unit.bounds});
     }
   }
   const bool changed = updateCastGroups(std::span<const Caster>(casters.data(), casters.size()), &castMembers_);
   auto signature = [&](CastGroup &g, const CastMembers &members) {
     Hasher h;
     h.add(objectGeneration_);
+    h.add(transformGeneration_);
     g.items.resize(members.ids.size());
     for (int k = 0; k < int(members.ids.size()); k++) {
-      const int object = objectOf[int(members.at[k])];
-      const RenderObject &o = world.objects[object];
+      const Unit &unit = units_[unitOf[int(members.at[k])]];
       /* The bounds stay out of the hash: a caster that moves doesn't encode its group's bundles again. */
-      g.items[k] = {o.id, *slots_.lookup_ptr({o.id, 0}), o.mesh, objectBounds_[object]};
-      const MeshRanges *m = mesh(o.mesh);
-      h.add(g.items[k].slot);
+      g.items[k] = {world.objects[int(unit.object)].id, pieces_[int(unit.firstPiece)].slot, unit.mesh, unit.copies,
+                    unit.bounds};
+      const MeshRanges *m = mesh(unit.mesh);
+      h.add(uint64_t(unit.copies) << 32 | g.items[k].slot);
       h.add(m->generation);
       h.add(m->indexCount);
     }
@@ -799,7 +630,7 @@ uint32_t RenderCache::objectsIn(std::span<const DrawList *const> lists, bool sca
       count += scattering ? l->scattering : uint32_t(l->items.size());
       continue;
     }
-    while (seen.size() < objectBounds_.size()) {
+    while (seen.size() < objectCount_) {
       seen.append(0);
     }
     for (const DrawItem &item : l->items) {

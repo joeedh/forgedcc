@@ -44,19 +44,23 @@ double radiusOver(double share)
   return 0.5 * (lo + hi);
 }
 
-/* An object's mesh, looked up only when the object has several materials: the index is made for the first such one. */
-class PartedMeshes {
+/* What the objects are drawn with. The index is made for the first object that has several materials or copies. */
+class PlacedMaterials {
 public:
-  explicit PartedMeshes(const RenderWorld &world) : world_(world) {}
-  const RenderMesh *of(const RenderObject &o)
+  explicit PlacedMaterials(const RenderWorld &world) : world_(world) {}
+  /* fn(material, place): the place is the object's own matrix, or that of a clump's centre. */
+  template <typename Fn> void of(const RenderObject &o, Fn &&fn)
   {
-    if (o.partMaterials < 0) {
-      return nullptr;
+    if (o.partMaterials < 0 && o.placements == 0) {
+      fn(o.material, o.world);
+      return;
     }
     if (!index_) {
       index_.emplace(world_);
     }
-    return index_->find(o.mesh);
+    forEachPlaced(*index_, o, [&](const Placed &p) {
+      forEachPlacedMaterial(world_, o, p, [&](const RenderMaterial &m, int) { fn(m, p.world); });
+    });
   }
 
 private:
@@ -68,12 +72,12 @@ private:
 
 bool Renderer::worldScatters(const RenderWorld &world)
 {
-  PartedMeshes meshes(world);
+  PlacedMaterials materials(world);
   bool any = false;
   for (int i = 0; i < int(world.objects.size()) && !any; i++) {
     const RenderObject &o = world.objects[i];
     if (o.visible) {
-      forEachMaterial(world, o, meshes.of(o), [&](const RenderMaterial &m, int) { any = any || world.scatters(m); });
+      materials.of(o, [&](const RenderMaterial &m, const Mat4d &) { any = any || world.scatters(m); });
     }
   }
   return any;
@@ -255,31 +259,30 @@ void Renderer::encodeScatterBlur(FrameContext &c, WGPUCommandEncoder enc)
 
 string Renderer::scatterTooSmall(const RenderWorld &world, const ViewMatrices &v, uint32_t height) const
 {
-  /* At the object's centre's depth: a scattering material whose widest d is under half a pixel shows nothing. */
+  /* At the object's centre's depth: a scattering material whose widest d is under half a pixel shows nothing. An object
+   * counts when one of its materials does, and an object with copies when all do, in every place. */
   const double over = 2.0 / (v.projection.at(1, 1) * double(height));
   const double3 forward(-v.view.at(2, 0), -v.view.at(2, 1), -v.view.at(2, 2));
   int small = 0;
-  PartedMeshes meshes(world);
+  PlacedMaterials materials(world);
   for (const RenderObject &o : world.objects) {
-    /* The narrowest of its fixed materials that scatter, each by its widest d; negative for none. */
-    double narrowest = -1.0;
-    if (o.visible) {
-      forEachMaterial(world, o, meshes.of(o), [&](const RenderMaterial &m, int) {
-        if (m.shader < 0 && world.scatters(m)) {
-          const float3 &d = m.scatterDistance;
-          const double widest = std::fmax(d[0], std::fmax(d[1], d[2]));
-          narrowest = narrowest < 0.0 ? widest : std::fmin(narrowest, widest);
-        }
-      });
-    }
-    if (narrowest < 0.0) {
+    if (!o.visible) {
       continue;
     }
-    const double3 centre(o.world.at(0, 3) - v.origin[0], o.world.at(1, 3) - v.origin[1],
-                         o.world.at(2, 3) - v.origin[2]);
-    const double depth = centre.dot(forward);
-    const double pixel = over * (std::fabs(v.projection.at(3, 2)) * depth + v.projection.at(3, 3));
-    small += pixel > 0.0 && narrowest < 0.5 * pixel ? 1 : 0;
+    /* Whether a fixed material's scattering shows nothing in some place, and whether one's shows in some place. */
+    bool narrow = false, shown = false;
+    materials.of(o, [&](const RenderMaterial &m, const Mat4d &at) {
+      if (m.shader >= 0 || !world.scatters(m)) {
+        return;
+      }
+      const double widest = std::fmax(m.scatterDistance[0], std::fmax(m.scatterDistance[1], m.scatterDistance[2]));
+      const double3 centre(at.at(0, 3) - v.origin[0], at.at(1, 3) - v.origin[1], at.at(2, 3) - v.origin[2]);
+      const double depth = centre.dot(forward);
+      const double pixel = over * (std::fabs(v.projection.at(3, 2)) * depth + v.projection.at(3, 3));
+      const bool tooSmall = pixel > 0.0 && widest < 0.5 * pixel;
+      (tooSmall ? narrow : shown) = true;
+    });
+    small += narrow && (o.placements == 0 || !shown) ? 1 : 0;
   }
   if (small == 0) {
     return string();

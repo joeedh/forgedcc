@@ -18,7 +18,8 @@ Status Renderer::initCast()
   /* Group 1 holds the cache's object group, made with mainLayout_'s group 2: the same entry, visibility included. */
   Status s = castLayout_.init(device_,
                               {uniformEntry(0, 0, WGPUShaderStage_Vertex, sizeof(GpuCast)),
-                               storageBufferEntry(1, 0, true, kVertexFragment)},
+                               storageBufferEntry(1, 0, true, kVertexFragment),
+                               storageBufferEntry(1, 1, true, kVertexFragment)},
                               "cast");
   if (s.ok()) {
     s = compileForLayout(device_, compiler_, "cast", {"castVertex"}, castLayout_, &castModule_);

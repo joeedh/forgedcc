@@ -10,6 +10,7 @@
 #include "forgedcc/render/lights/environment_points.h"
 #include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/shadow.h"
+#include "forgedcc/render/world.h"
 
 #include <cstdint>
 
@@ -81,9 +82,19 @@ struct GpuObject {
   float normalMatrix[16];
   float baseColorMetallic[4];
   float emissionRoughness[4];
+  /** The object's id, where its material's values start, 1 when the fixed material scatters, and for a clump of copies
+   * 1 + the place of its first transform. */
   uint32_t id[4];
 };
 static_assert(sizeof(GpuObject) == 176, "GpuObject must match ObjectData in frame.slang");
+
+/** What a draw of @p slot passes as firstInstance: the shaders take the slot and the copy apart again. */
+constexpr uint32_t firstInstanceOf(uint32_t slot)
+{
+  return slot * kMaxClumpCopies;
+}
+/** A copy's transform in the transform buffer: CopyData in frame.slang, RenderPlacements::rows as they are. */
+constexpr uint64_t kCopyBytes = 12 * sizeof(float);
 
 struct GpuPost {
   float settings[4];
@@ -130,6 +141,9 @@ void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float inte
 
 /** One object drawn with its `material`, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart = 0);
+/** The clump @p c of @p o's copies, whose first transform is at @p firstTransform. @p mirrored: they are mirrored. */
+GpuObject makeGpuClump(const RenderObject &o, const RenderPlacements::Clump &c, bool mirrored, const double3 &origin,
+                       uint32_t firstTransform);
 /** Gives @p g another material, whose program's values start at @p valuesStart. */
 void storeMaterial(GpuObject *g, const RenderMaterial &m, uint32_t valuesStart);
 

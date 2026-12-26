@@ -64,5 +64,42 @@ public struct ObjectData
     public float4 baseColorMetallic;
     public float4 emissionRoughness;
     public uint4 id;                   // x: the object's id; y: its material's first float4 in materialValues;
-                                       // z: 1 when the fixed material scatters, its row (d, w) at y
+                                       // z: 1 when the fixed material scatters, its row (d, w) at y;
+                                       // w: 0, or for a clump of copies 1 + the place of its first transform
 };
+
+// The instance index is the slot of an object's data times this, plus the copy (render/world.h, kMaxClumpCopies).
+public static const uint kCopiesPerSlot = 256;
+
+// One copy's transform (render/world.h, RenderPlacements::rows): its mesh's space to its clump's, by rows.
+public struct CopyData
+{
+    public float4 x;
+    public float4 y;
+    public float4 z;
+};
+
+// The place of a copy's transform; only for a slot whose id.w isn't 0.
+public uint copyTransformAt(ObjectData o, uint copy)
+{
+    return o.id.w - 1 + copy;
+}
+
+public float3 placeCopy(CopyData c, float3 p)
+{
+    float4 q = float4(p, 1.0);
+    return float3(dot(c.x, q), dot(c.y, q), dot(c.z, q));
+}
+
+// @p n through the cofactors of the copy's 3×3, which carry normals also where it flattens. For a mirrored copy they
+// point the other way, which its slot's normal matrix undoes. The largest element is made 1 first, so that small copies
+// keep their digits; it is the same for all of a copy's vertices, so normals between them stay as an object's.
+public float3 turnCopyNormal(CopyData c, float3 n)
+{
+    float3 most = max(abs(c.x.xyz), max(abs(c.y.xyz), abs(c.z.xyz)));
+    float k = 1.0 / max(max(most.x, max(most.y, most.z)), 1e-30);
+    float3 a = c.x.xyz * k;
+    float3 b = c.y.xyz * k;
+    float3 d = c.z.xyz * k;
+    return float3(dot(cross(b, d), n), dot(cross(d, a), n), dot(cross(a, b), n));
+}
