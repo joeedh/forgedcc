@@ -48,6 +48,8 @@ struct Relief {
   Vector<int> images;
   /** Whether Color comes straight from the first one's Color. */
   bool direct = false;
+  /** Whether a Principled node asks what the image's mipmaps averaged away (Layout::lostAt). */
+  bool lost = false;
 };
 
 /* The nodes behind a Bump's Height that are written again for each of the four places it is read at, in the view's order:
@@ -73,6 +75,8 @@ struct Layout {
   Vector<Relief> reliefAt;
   /** By node: what a Bump node reads. */
   Vector<Heights> heightsAt;
+  /** By node: for a Principled node, the Normal Map node whose averaged relief makes it rougher, or -1. */
+  Vector<int> lostAt;
 };
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */
@@ -81,7 +85,7 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
 void findAverages(const FlatGraph &view, const Layout &layout, CompiledNetwork *out);
 /** Whether a Principled node of @p view scatters: its Subsurface linked, or above 0 (CompiledNetwork::scatters). */
 bool viewScatters(const FlatGraph &view);
-/** Fills in Layout::reliefAt and heightsAt, marks the images read as numbers, and adds the notes; layOut calls it. */
+/** Fills in Layout::reliefAt, heightsAt and lostAt, marks the images read as numbers, and adds the notes; layOut calls it. */
 void findRelief(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
 /** Whether something is linked to the Normal of a Principled or a Bump node. */
 bool normalLinked(const FlatNode &n);
