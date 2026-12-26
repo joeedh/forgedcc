@@ -86,9 +86,8 @@ void Renderer::encodeTwoSums(FrameContext &c, WGPUCommandEncoder enc, const char
     const char *into = sumTarget(drawn[i], c.sample);
     colors[i] = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
     colors[i].view = c.view(into);
-    colors[i].loadOp = WGPULoadOp_Clear;
+    colors[i].loadOp = WGPULoadOp_Load; /* every pixel is drawn; a clear can win (docs/renderer/frame.md) */
     colors[i].storeOp = c.store(into);
-    colors[i].clearValue = {0.0, 0.0, 0.0, 0.0};
   }
   /* Made each sample, as encodeAnyAverage's. Sample 0 binds the other sums without reading them. */
   WGPUBindGroup group = makeGroup(r.device_, "average two", r.averageTwoLayout_.group(0),

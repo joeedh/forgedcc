@@ -103,6 +103,9 @@ private:
     WGPUBindGroup group = nullptr;
   };
   void destroy(int entry);
+  /** Clears the color textures from entry @p first on, in a submit of its own. Else Dawn clears a new texture in the
+   * first pass that loads it, which that must not do (docs/renderer/frame.md, "Full-screen passes don't clear"). */
+  void clearNew(int first);
 
   gpu::Device &device_;
   litestl::util::Vector<Entry> entries_;
