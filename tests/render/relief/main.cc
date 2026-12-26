@@ -1,10 +1,13 @@
-/* Relief from normal maps on the GPU (stage 1 of docs/plans/2026-12-26-normal-and-height-maps.md).
+/* Relief from normal maps and from heights on the GPU (docs/plans/2026-12-26-normal-and-height-maps.md).
  *
  *   forgedcc_relief_tests <case> [warp|hardware]
  *
  * - box, blend, flat, through, notes: the Normal Map node (test_normal_map.cc).
  * - lit, odd, mixed: light on a surface whose Normal is linked (test_light.cc).
  * - same, soft, sky, bounced: whole frames (test_frames.cc).
+ * - angles: how far apart a Bump node reads its Height (test_bump_step.cc).
+ * - heights, waves, streaks: the Bump node against slopes that are known (test_bump.cc).
+ * - stack, finite, bump_notes, growth: the Bump node with other nodes (test_bump_stack.cc).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "cases.h"
 
@@ -32,7 +35,7 @@ int main(int argc, char **argv)
       return 77;
     }
   }
-  for (int (*run)(const char *, bool) : {runNormalMapCase, runReliefLightCase, runReliefFrameCase}) {
+  for (int (*run)(const char *, bool) : {runNormalMapCase, runReliefLightCase, runReliefFrameCase, runBumpStepCase, runBumpCase, runBumpStackCase}) {
     const int failures = run(which, hardware);
     if (failures >= 0) {
       printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

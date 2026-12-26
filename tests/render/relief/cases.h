@@ -5,3 +5,6 @@
 int runNormalMapCase(const char *which, bool hardware);
 int runReliefLightCase(const char *which, bool hardware);
 int runReliefFrameCase(const char *which, bool hardware);
+int runBumpStepCase(const char *which, bool hardware);
+int runBumpCase(const char *which, bool hardware);
+int runBumpStackCase(const char *which, bool hardware);
