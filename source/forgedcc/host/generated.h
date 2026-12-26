@@ -40,8 +40,9 @@ coredcc::Status bringGeneratedUpToDate(coredcc::Context &ctx, GeneratedRuns *run
 
 /**
  * One sentence for each reason why an object of the evaluated scene isn't drawn because of its generated block: no graph, an
- * error in the graph, and a graph that hasn't run. Each names up to 3 of the objects. They come from the blocks' states and errors, so they are the same whatever ran just now. Hidden objects
- * aren't named. It evaluates nothing, so call it after evaluateScene.
+ * error in the graph, and a graph that hasn't run. Each names up to 3 of the objects. They come from the blocks' states and
+ * errors, so they are the same whatever ran just now. Hidden objects aren't named. It evaluates nothing, so call it after
+ * evaluateScene.
  */
 litestl::util::Vector<litestl::util::string> generatedWarnings(coredcc::Context &ctx);
 
