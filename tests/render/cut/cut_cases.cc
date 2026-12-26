@@ -1,5 +1,8 @@
 #include "cut_cases.h"
 
+#include "forgedcc/render/cut/overlap.h"
+#include "forgedcc/render/placements.h"
+
 #include "forgedcc/render/view.h"
 
 #include <algorithm>
@@ -277,42 +280,56 @@ void Cut::again(const RenderWorld &world, const CutPlane &plane)
     CHECK(m.validate().ok());
     CHECK(m.id >> 63 == 1);
   }
-  for (int i = 0; i < int(r.objects.size()); i++) {
-    const CutObject &o = r.objects[i];
-    const Mat4d &w = world.objects[i].world;
-    const RenderMesh *source = world.findMesh(world.objects[i].mesh);
-    CHECK((o.state == CutState::Cut) == (o.mesh != 0));
+  /* @p piece: @p source cut, drawn with @p w. @p shared: the shared faces that are drawn with it. */
+  const auto checkPiece = [&](const cut::CutPiece &piece, const RenderMesh &source, const Mat4d &w,
+                              const std::vector<uint64_t> &shared) {
     /* How far a float of the mesh can lie off, in the world. */
-    const double3 size = wide(source->bounds.max) - wide(source->bounds.min);
-    double scale = 0.0;
-    for (int c = 0; c < 3; c++) {
-      const double3 column(w.at(0, c), w.at(1, c), w.at(2, c));
-      scale = std::fmax(scale, std::sqrt(column.dot(column)));
-    }
-    const double off = scale * (cut::snapTolerance(*source) + 1e-9 * std::sqrt(size.dot(size)));
-    const uint64_t ids[] = {o.mesh, o.face};
+    const double3 size = wide(source.bounds.max) - wide(source.bounds.min);
+    const double scale = cut::largestColumn(w);
+    const double off = scale * (cut::snapTolerance(source) + 1e-9 * std::sqrt(size.dot(size)));
+    const uint64_t ids[] = {piece.mesh, piece.face};
     for (uint64_t id : ids) {
       const RenderMesh *m = cut.find(id);
       CHECK(id == 0 || m != nullptr);
       double worst = 0.0;
       for (uint32_t v = 0; m != nullptr && v < m->vertexCount(); v++) {
         const double d = plane.depth(w.point(wide(m->position(v))));
-        worst = std::fmax(worst, id == o.mesh ? -d : std::fabs(d));
+        worst = std::fmax(worst, id == piece.mesh ? -d : std::fabs(d));
       }
       CHECK_NEAR(worst, 0.0, 2.0 * off);
     }
     /* A triangle thinner than its floats' error can turn over; none else may. */
     const double thin = 2.0 * off * scale * std::sqrt(size.dot(size));
     double least = 0.0;
-    if (const RenderMesh *m = cut.find(o.face)) {
+    if (const RenderMesh *m = cut.find(piece.face)) {
       CHECK(areaOf(*m, w, plane.normal, &least) > -thin);
     }
-    for (const cut::CutShared &s : r.shared) {
-      if (s.object == i) {
-        CHECK(areaOf(*cut.find(s.mesh), w, plane.normal, &least) > -thin);
-      }
+    for (uint64_t id : shared) {
+      CHECK(areaOf(*cut.find(id), w, plane.normal, &least) > -thin);
     }
     CHECK(least >= -thin);
+  };
+  for (int i = 0; i < int(r.objects.size()); i++) {
+    const CutObject &o = r.objects[i];
+    CHECK((o.own == CutState::Cut) == (o.mesh != 0));
+    std::vector<uint64_t> shared;
+    for (const cut::CutShared &s : r.shared) {
+      if (s.object == i && s.mesh != 0) {
+        shared.push_back(s.mesh);
+      }
+    }
+    if (const RenderMesh *source = world.findMesh(world.objects[i].mesh)) {
+      checkPiece(o, *source, world.objects[i].world, shared);
+    }
+  }
+  const MeshIndex index(world);
+  for (const cut::CutCopy &c : r.copies) {
+    const RenderObject &o = world.objects[c.object];
+    const RenderPlacements &list = *index.placements(o.placements);
+    const RenderPlacements::Clump &clump = list.clumps[int(c.clump)];
+    CHECK(c.mesh != 0 && c.place == list.places[int(c.row)]);
+    checkPiece(c, *index.find(list.groups[int(clump.group)].mesh),
+               o.world * Mat4d::translation(clump.centre) * copyMatrix(&list.rows[int(c.row * 12)]), {});
   }
 }
 

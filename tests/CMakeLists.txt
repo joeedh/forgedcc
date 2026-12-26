@@ -179,7 +179,7 @@ endforeach()
 set_tests_properties(render_extract_face_paths PROPERTIES RUN_SERIAL TRUE)
 
 # The cut view's geometry (docs/plans/2026-12-19-cut-view.md, stage 1): render/cut/. No GPU.
-foreach(_exe cut cut_overlap cut_random cut_spaces cut_times)
+foreach(_exe cut cut_copies cut_overlap cut_random cut_spaces cut_times)
   set(_source render/cut/test_${_exe}.cc)
   if(_exe STREQUAL "cut_times")
     set(_source render/cut/times.cc) # run by hand
@@ -205,8 +205,13 @@ foreach(_case known random touching long copies)
   forgedcc_add_test(NAME render_cut_overlap_${_case} COMMAND forgedcc_cut_overlap_tests ${_case})
   set_tests_properties(render_cut_overlap_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()
+# An object's copies (docs/renderer/copies.md).
+foreach(_case objects touching limit kept bad)
+  forgedcc_add_test(NAME render_cut_copies_${_case} COMMAND forgedcc_cut_copies_tests ${_case})
+  set_tests_properties(render_cut_copies_${_case} PROPERTIES LABELS render TIMEOUT 180)
+endforeach()
 # Spaces marked solid, empty or not at all (docs/plans/2026-12-20-cut-view-open-rooms.md).
-foreach(_case rooms crossing nested repeated lost warnings group csg bad)
+foreach(_case rooms crossing nested repeated lost warnings group csg copies bad)
   forgedcc_add_test(NAME render_cut_spaces_${_case} COMMAND forgedcc_cut_spaces_tests ${_case})
   set_tests_properties(render_cut_spaces_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()
