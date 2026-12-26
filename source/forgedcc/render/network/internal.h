@@ -43,6 +43,13 @@ string readValues(int offset, int count);
 /** The index of @p n's param named @p name, or -1. */
 int paramIndex(const FlatNode &n, const char *name);
 
+/* The Image Texture nodes behind a Normal Map's Color; the first one's projection gives the directions. */
+struct Relief {
+  Vector<int> images;
+  /** Whether Color comes straight from the first one's Color. */
+  bool direct = false;
+};
+
 /* Where each value the program reads starts, in floats from the material's first; -1 where none. */
 struct Layout {
   Vector<Vector<int>> inputAt;
@@ -54,6 +61,8 @@ struct Layout {
   /** By node: for an Image Texture node with an image that projects Flat with Vector unlinked, which of
    * CompiledNetwork::uvSets it reads (the active set, ""), or -1. */
   Vector<int> imageUvAt;
+  /** By node: what a Normal Map node reads. */
+  Vector<Relief> reliefAt;
 };
 
 /** Lays out the view's values in the order of FlatGraph::values(), and writes them with the notes they give. */
@@ -62,6 +71,12 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
 void findAverages(const FlatGraph &view, const Layout &layout, CompiledNetwork *out);
 /** Whether a Principled node of @p view scatters: its Subsurface linked, or above 0 (CompiledNetwork::scatters). */
 bool viewScatters(const FlatGraph &view);
+/** Fills in Layout::reliefAt, marks the images read as numbers, and adds the notes; layOut calls it. */
+void findRelief(const FlatGraph &view, Layout *layout, CompiledNetwork *out);
+/** Whether something is linked to the Normal of a Principled node. */
+bool normalLinked(const FlatNode &principled);
+/** Whether the text of @p view calls relief.slang: it has a Normal Map, or a Principled node with a linked Normal. */
+bool viewHasRelief(const FlatGraph &view);
 /** The body of `litAt`, after `b` (the material's first float4) is declared. */
 Result<string> emitBody(const FlatGraph &view, const Layout &layout, const Vector<NetworkImage> &images);
 

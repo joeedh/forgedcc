@@ -129,6 +129,9 @@ private:
     if (is(n, renderkit::kShaderImageTextureNode)) {
       return image(i);
     }
+    if (is(n, renderkit::kShaderNormalMapNode)) {
+      return normalMap(i);
+    }
     if (is(n, renderkit::kShaderValueNode) || is(n, renderkit::kShaderRgbNode)) {
       const bool rgb = is(n, renderkit::kShaderRgbNode);
       const int at = layout_.paramAt[i][paramIndex(n, rgb ? "color" : "value")];
@@ -174,6 +177,11 @@ private:
       text += string(", ") + *e;
     }
     line(text + ");");
+    if (normalLinked(view_.nodes[i])) {
+      Result<string> e = input(i, "normal");
+      CDCC_TRY(e.status());
+      line(format("s%d = bentTo(s%d, %s);", i, i, e->c_str()));
+    }
     closures_[i].append({i, string("1.0")});
     return Status();
   }
@@ -213,7 +221,7 @@ private:
       return Status();
     }
     const bool box = code(n, "projection") == 0;
-    const FlatInput *vector = inputNamed(n, "vector"), *normal = inputNamed(n, "normal");
+    const FlatInput *vector = inputNamed(n, "vector");
     string v = "i.local";
     if (vector != nullptr && vector->state != FlatInput::State::Value) {
       Result<string> e = input(i, "vector");
@@ -226,27 +234,91 @@ private:
     line(format("float3 v%d = %s;", i, v.c_str()));
     line(format("float3 dx%d = ddx(v%d);", i, i));
     line(format("float3 dy%d = ddy(v%d);", i, i));
-    const int64_t extension = code(n, "extension"), closest = code(n, "interpolation") == 1 ? 1 : 0;
-    const int sampler = (extension == 0 ? 0 : 2) + int(closest);
+    const int64_t extension = code(n, "extension");
+    const char *sampler = samplerOf(n);
     const string flags = readValues(int(images_[binding].flagsAt), 2);
     if (box) {
-      string nn = format("objectNormal(i)");
-      if (normal != nullptr && normal->state != FlatInput::State::Value) {
-        Result<string> e = input(i, "normal");
-        CDCC_TRY(e.status());
-        nn = *e;
-      }
+      Result<string> nn = boxNormal(i);
+      CDCC_TRY(nn.status());
       Result<string> blend = paramValue(i, "blend");
       CDCC_TRY(blend.status());
       line(format("float4 t%d = imageBox(image%d, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s);", i, binding,
-                  kSamplers[sampler], i, nn.c_str(), i, i, blend->c_str(), (long long)extension, flags.c_str()));
+                  sampler, i, nn->c_str(), i, i, blend->c_str(), (long long)extension, flags.c_str()));
     }
     else {
       line(format("float4 t%d = imageFlat(image%d, %s, v%d.xy, dx%d.xy, dy%d.xy, %lld, %s);", i, binding,
-                  kSamplers[sampler], i, i, i, (long long)extension, flags.c_str()));
+                  sampler, i, i, i, (long long)extension, flags.c_str()));
     }
     line(format("float3 n%d_0 = t%d.rgb;", i, i));
     line(format("float n%d_1 = t%d.a;", i, i));
+    return Status();
+  }
+
+  /* For Box: the normal that picks the sides of Image Texture node @p i. */
+  Result<string> boxNormal(int i)
+  {
+    const FlatInput *normal = inputNamed(view_.nodes[i], "normal");
+    if (normal != nullptr && normal->state != FlatInput::State::Value) {
+      return input(i, "normal");
+    }
+    return string("objectNormal(i)");
+  }
+
+  const char *samplerOf(const FlatNode &image)
+  {
+    return kSamplers[(code(image, "extension") == 0 ? 0 : 2) + (code(image, "interpolation") == 1 ? 1 : 0)];
+  }
+
+  /* The surface's own normal leant by the map (relief.slang), along the directions of the first image behind Color
+   * (relief.cc). Without an image there, or with one missing, the own normal; layOut says why. */
+  Status normalMap(int i)
+  {
+    const FlatNode &n = view_.nodes[i];
+    const Relief &relief = layout_.reliefAt[i];
+    /* 1, or 0 while one of the images can't be read. */
+    string there;
+    for (int image : relief.images) {
+      if (layout_.imageAt[image] < 0) {
+        there = string();
+        break;
+      }
+      there += string(there.size() == 0 ? "" : " * ") + readValues(int(images_[layout_.imageAt[image]].flagsAt), 1);
+    }
+    if (there.size() == 0) {
+      line(format("float3 n%d_0 = normalize(i.normal);", i));
+      return Status();
+    }
+    if (!derived_) {
+      derived_ = true;
+      line("float3 px = ddx(i.position);");
+      line("float3 py = ddy(i.position);");
+    }
+    Result<string> strength = input(i, "strength");
+    CDCC_TRY(strength.status());
+    const string last = format("i.normal, px, py, %s, %s", strength->c_str(), code(n, "convention") == 1 ? "true" : "false");
+    const int at = relief.images[0];
+    const FlatNode &image = view_.nodes[at];
+    const long long extension = (long long)code(image, "extension");
+    Result<string> color = input(i, "color");
+    CDCC_TRY(color.status());
+    if (code(image, "projection") != 0) {
+      line(format("float3 n%d_0 = normalMapFlat(%s, %s, v%d.xy, dx%d.xy, dy%d.xy, %lld, %s);", i, color->c_str(),
+                  there.c_str(), at, at, at, extension, last.c_str()));
+      return Status();
+    }
+    Result<string> nn = boxNormal(at);
+    CDCC_TRY(nn.status());
+    Result<string> blend = paramValue(at, "blend");
+    CDCC_TRY(blend.status());
+    if (relief.direct) {
+      const int binding = layout_.imageAt[at];
+      line(format("float3 n%d_0 = normalMapBox(image%d, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s, %s);", i, binding,
+                  samplerOf(image), at, nn->c_str(), at, at, blend->c_str(), extension,
+                  readValues(int(images_[binding].flagsAt), 2).c_str(), last.c_str()));
+      return Status();
+    }
+    line(format("float3 n%d_0 = normalMapBoxColor(%s, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s);", i, color->c_str(),
+                there.c_str(), at, nn->c_str(), at, at, blend->c_str(), extension, last.c_str()));
     return Status();
   }
 
@@ -389,6 +461,8 @@ private:
   const Layout &layout_;
   const Vector<NetworkImage> &images_;
   string text_;
+  /* Whether the position's derivatives, `px` and `py`, are in the text. */
+  bool derived_ = false;
   /* Per node of the view: the lobes of its closure output (Principled, Mix Shader). */
   Vector<Vector<Lobe>> closures_;
 };

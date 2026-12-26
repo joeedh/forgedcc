@@ -275,7 +275,7 @@ void testCompile()
   litestl::util::string text;
   if (EXTRACTED_AS(e, 'c')) {
     const render::RenderShader &sh = e.world.shaders[0];
-    CHECK(!sh.scatters && strstr(sh.source.c_str(), "compiler 5") != nullptr);
+    CHECK(!sh.scatters && strstr(sh.source.c_str(), "compiler 6") != nullptr);
     CHECK(strstr(sh.source.c_str(), "Lit litAt(FragmentIn i, Shading shading)") != nullptr);
     text = sh.source;
   }

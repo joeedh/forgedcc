@@ -26,7 +26,7 @@
 namespace forgedcc::render::network {
 
 /** Written into every program's text, so a new compiler gives new text, and so a new program. */
-inline constexpr int kCompilerVersion = 5;
+inline constexpr int kCompilerVersion = 6;
 /** The most Principled nodes one output may draw (§4). */
 inline constexpr int kMaxLobes = 8;
 /** The most Image Texture nodes with an image one network may have: the textures of group 3 (C4b §4). */
@@ -38,6 +38,8 @@ struct NetworkImage {
   coredcc::BlockId block;
   /** Where its flags start in the values (RenderImage::flagsAt). */
   uint32_t flagsAt = 0;
+  /** The node that reads its colors as numbers, a Normal Map, for a warning when it was opened as srgb; else empty. */
+  litestl::util::string numbersFor;
 };
 
 struct CompiledNetwork {

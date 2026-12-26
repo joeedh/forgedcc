@@ -67,6 +67,7 @@ inline constexpr const char *kShaderGeometryNode = "render.shader.geometry";
 inline constexpr const char *kShaderNoiseNode = "render.shader.noise";
 inline constexpr const char *kShaderUvMapNode = "render.shader.uvMap";
 inline constexpr const char *kShaderImageTextureNode = "render.shader.imageTexture";
+inline constexpr const char *kShaderNormalMapNode = "render.shader.normalMap";
 inline constexpr const char *kShaderValueNode = "render.shader.value";
 inline constexpr const char *kShaderRgbNode = "render.shader.rgb";
 /** A Color Ramp's most stops. */
