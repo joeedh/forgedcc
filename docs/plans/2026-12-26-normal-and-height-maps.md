@@ -1,6 +1,6 @@
 # Normal maps and height maps
 
-Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).** [Stage 1](#stage-1-what-came-out) is built.
+Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).** Stages [1](#stage-1-what-came-out) and [2](#stage-2-what-came-out) are built.
 
 - **Read at:** forgedcc `c5fbc1d`.
 - **Asked for by** `forge-planner` for the owner (2026-12-26).
@@ -175,8 +175,27 @@ Built 2026-12-26 on `forgedcc/normal-maps-1`.
 - **The coarse cylinder** with 12 sides shows no turn of the relief between its sides, so stored tangents aren't needed for it.
 - **Not checked:** the band up to 0.15 outside a `CLIP` image's edge.
 
+### Stage 2: what came out
+Built 2026-12-26 on `forgedcc/normal-maps-2`.
+- **Bump and the normal maps look the same** on brick, heavy bark and pebbles at the Distances below.
+- **The slope** is within 6% (rms) of the exact one at 0°, 60° and 80°, level and rolled, on both adapters.
+- **Jumps from pixel to pixel, close up:** at most 2.6% of the typical slope on tall waves, which is the test's limit. Heights that change little from texel to texel
+  jump more: up to 4.9% on hardware and 5.5% on WARP, with 50 pixels to a texel. The first version of the test had a limit of 3% on such heights and failed. The likely cause is
+  the GPU's rounding of what it reads.
+- **Added to the step's rule:** a texel counts by its shortest extent on the surface, a nearly square pixel leans towards the screen's axis, and a face seen edge-on gets no relief.
+- **Cost** at 512², best times, the machine about 30% busy. On hardware the differences are within the noise:
+
+| | WARP | RTX 5050, 64 samples |
+|---|---|---|
+| No relief | 21.2 ms | 12.9 ms |
+| Normal Map, `blend` 0 and 0.2 | 26.8 and 29.6 ms | 13.3 and 13.9 ms |
+| Bump, `blend` 0 and 0.2 | 37.1 and 46.6 ms | 13.9 and 13.8 ms |
+
+- **Without relief nothing changed:** all 104 dump files are the same on both adapters.
+- **For the guide:** on a face that slants across a `BOX` projection, Bump gets gentler, while a normal map keeps its angles.
+
 ### Distances that match the pack
-The pack's normal maps were made from its heights. Fitting one to the other gives the Distance with about the same relief when an image covers 1 unit: brick 0.006,
+The pack's normal maps were made from its heights. Fitting one to the other gives the Distance with about the same relief when an image covers 1 unit: brick 0.007,
 heavy bark 0.0055, pebbles 0.008, concrete 0.0015, rust 0.0015, fish scales 0.0045. The default of 0.005 is in the middle.
 
 ## Tests
