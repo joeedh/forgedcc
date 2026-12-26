@@ -39,7 +39,9 @@ struct SunSlices {
   double nearest = 0.0;
   /** Where each map starts and the last one ends, along the view. */
   double ends[kSunQuarters + 1] = {};
-  /** Points around the receivers' part of each slice, relative to the camera's origin. */
+  /** What each slice has of the receivers, relative to the camera's origin: the boxes that are all in it, and points around
+   * its part of the others. */
+  litestl::util::Vector<Bounds3d> inside[kSunQuarters];
   litestl::util::Vector<double3> seen[kSunQuarters];
   /** The boxes of all that casts, relative to the camera's origin. */
   litestl::util::Vector<Bounds3d> casters;

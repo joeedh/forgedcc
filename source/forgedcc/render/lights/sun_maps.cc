@@ -160,11 +160,7 @@ SunSlices sliceForSun(const RenderWorld &world, const ViewMatrices &v, uint32_t 
       }
       const ViewSlice::Place place = slice.place(r.box);
       if (place == ViewSlice::Place::Inside) {
-        double3 corners[8];
-        boxCorners(r.box, double3(0.0, 0.0, 0.0), corners);
-        for (const double3 &p : corners) {
-          s.seen[i].append(p);
-        }
+        s.inside[i].append(r.box);
       }
       else if (place == ViewSlice::Place::Across) {
         slice.clip(r.box, &s.seen[i]);
@@ -183,7 +179,7 @@ void fitQuarters(ShadowView *s, const SunSlices &slices, const ViewMatrices &v, 
   Vector<Bounds3d> casters;
   casters.resize(slices.casters.size());
   for (int i = 0; i < int(casters.size()); i++) {
-    casters[i] = frame.of(slices.casters[i], double3(0.0, 0.0, 0.0));
+    casters[i] = frame.around(slices.casters[i]);
   }
   s->split = true;
   for (uint32_t i = 0; i < kSunQuarters; i++) {
@@ -192,6 +188,11 @@ void fitQuarters(ShadowView *s, const SunSlices &slices, const ViewMatrices &v, 
     Bounds3d seen;
     for (const double3 &p : slices.seen[i]) {
       seen.add(frame.of(p));
+    }
+    for (const Bounds3d &b : slices.inside[i]) {
+      const Bounds3d l = frame.around(b);
+      seen.add(l.min);
+      seen.add(l.max);
     }
     if (seen.empty()) {
       continue;

@@ -31,7 +31,7 @@ void check(bool ok, const char *what, int line)
 }
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-constexpr uint32_t kMap = 2048, kPicture = 512;
+constexpr uint32_t kMap = 2048, kPicture = 512, kSmall = 128;
 /* What the lookup leaves free at a quarter's edge, in its clip space (lighting.slang, quartersVisibility). */
 constexpr double kInside = 1.0 - 5.0 / (kMap / 2);
 
@@ -113,8 +113,8 @@ Coverage cover(const RenderWorld &w, const ViewMatrices &v, const ShadowView &s,
                int perTriangle)
 {
   Coverage c;
-  /* An accumulated frame moves the picture by up to half a pixel. */
-  const ViewMatrices moved = shiftedView(v, between(-0.5, 0.5), between(-0.5, 0.5), kPicture, kPicture);
+  /* An accumulated frame moves the picture by up to half a pixel, here a large one. */
+  const ViewMatrices moved = shiftedView(v, between(0, 1) < 0.5 ? -0.5 : 0.5, between(0, 1) < 0.5 ? -0.5 : 0.5, kSmall, kSmall);
   const ViewSlice whole(v, w.camera.nearClip, w.camera.farClip);
   eachTriangle(w, step, [&](const RenderObject &o, const double3 *corner) {
     for (int n = 0; n < perTriangle; n++) {
@@ -141,7 +141,7 @@ Coverage cover(const RenderWorld &w, const ViewMatrices &v, const ShadowView &s,
 
 void coversOne(const char *name, const RenderWorld &w, uint32_t step = 1, int perTriangle = 4)
 {
-  const ViewMatrices v = viewMatrices(w.camera, kPicture, kPicture);
+  const ViewMatrices v = viewMatrices(w.camera, kSmall, kSmall);
   SunSlices slices;
   const ShadowView s = fitSun(w, v, kMap, SunShadowSplit::Always, nullptr, &slices);
   if (!s.split) {
@@ -333,7 +333,9 @@ void testSlices()
   int inside = 0, missed = 0, nearer = 0, far = 0, checked = 0;
   for (int i = 0; i < 300; i++) {
     const RenderWorld w = randomWorld();
-    const ViewMatrices v = viewMatrices(w.camera, kPicture, kPicture);
+    const ViewMatrices v = viewMatrices(w.camera, kSmall, kSmall);
+    /* An accumulated frame's samples see a little beyond the picture. */
+    const ViewMatrices moved = shiftedView(v, i % 2 ? 0.5 : -0.5, i % 4 < 2 ? 0.5 : -0.5, kSmall, kSmall);
     const double from = w.camera.nearClip * between(1, 300), to = from * between(1.1, 10);
     const ViewSlice slice(v, from, to), whole(v, w.camera.nearClip, w.camera.farClip);
     const MeshIndex index(w);
@@ -354,7 +356,7 @@ void testSlices()
       for (int n = 0; n < 200; n++) {
         const double3 p = box.min + double3(size[0] * between(0, 1), size[1] * between(0, 1), size[2] * between(0, 1));
         const double d = slice.depth(p);
-        if (!inPicture(v, p) || d < from || d > to) {
+        if (!inPicture(moved, p) || d < from || d > to) {
           missed += place == ViewSlice::Place::Inside ? (d < from || d > to) : 0;
           continue;
         }

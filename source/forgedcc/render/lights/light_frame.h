@@ -24,6 +24,8 @@ struct LightFrame {
   }
   /** The box around @p world, less @p origin, on these axes. */
   Bounds3d of(const Bounds3d &world, const double3 &origin) const;
+  /** The same without an origin, quicker, and off by a rounding of the last bits. */
+  Bounds3d around(const Bounds3d &box) const;
 };
 
 } // namespace forgedcc::render
