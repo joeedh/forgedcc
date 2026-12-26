@@ -1,12 +1,12 @@
 # C++ plugins: an experiment
 
 Can forgedcc compile a UberTopo operator, load it while it runs, replace it, and still undo what the old one did? Yes.
-This is input for the plan of the plugin system, which isn't written (coredcc's strategy §10, "C++ plugins (before the
-window)"). The owner asked for the experiment on 2026-12-25.
+This was input for the plan of the plugin system (coredcc's
+[plan](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-26-cpp-plugins.md)). The owner asked for the experiment on 2026-12-25.
 
-- The code is in `spikes/plugins/`. It changes nothing in coredcc, UberTopo or forgedcc's own image.
-- Run it after building `forgedcc_napi` (native-clang, RelWithDebInfo):
-  `tools\devshell.cmd node spikes/plugins/build.mjs`, then `node spikes/plugins/run.mjs`.
+- **It is built since** ([C++ plugins](../plugins.md)), and the test `forgedcc_plugins` has the cases below, but for unloading, which coredcc never
+  does. So the experiment's code, `spikes/plugins/`, was removed on 2026-12-26 (it is in the history, at `b902c64`).
+- It changed nothing in coredcc, UberTopo or forgedcc's own image.
 - Measured with UberTopo `8a77da1`, coredcc `172d291` and clang-cl on Windows.
 
 ## Decided by the owner (2026-12-25)

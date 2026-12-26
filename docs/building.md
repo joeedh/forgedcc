@@ -33,6 +33,8 @@ build and test presets. The build folder is `build/<configure preset>`.
     adopt the policy.
   - The build folder's old Debug test output is not removed by this: delete `build/<preset>/**/Debug` once.
 - Only forgedcc.node: add `--target forgedcc_napi`. It is `build/native-clang/source/forgedcc/<config>/forgedcc.node`.
+  - With clang-cl in RelWithDebInfo it can load C++ plugins, and exports its symbols for that ([plugins.md](plugins.md)). The link then ends with
+    `plugin_host: forgedcc can load plugins`. Every build of it makes the plugins compiled before unusable; they are compiled again when asked for.
 - Test: `tools\devshell.cmd ctest --preset native-clang-release`. One test: add `-R forgedcc_smoke`. The
   `-debug` test presets run only `test_dcc_guard`.
   - The `-release` test presets leave out the tests labelled `long`, UberTopo's slowest (20 of 888 on 2026-12-20).
