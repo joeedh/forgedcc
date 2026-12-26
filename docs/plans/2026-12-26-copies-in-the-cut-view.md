@@ -87,6 +87,11 @@ On WARP and the RTX 5050 where a picture is drawn. In `tests/render/cut/test_cut
 - **The face of an overlap within one object** belongs to the copy that comes first in the renderer's list. Another order of the block's list can give it to the other copy, so `compareRenders` can show a change there.
 - **The faces that overlaps share cast a shadow** if any object with that overlap does, for all the copies of one object together.
 
+## No pressure test of its own
+- **This stage was built from the copies plan,** whose [pressure test](2026-12-25-draw-instances.md#11-the-pressure-test-2025-12-25) covered the drawing of copies. It lists the cut view with copies among what it didn't check.
+- **Nobody tried to prove this stage's design wrong before it was built.** What stands in for that are the comparisons with separate objects and the breaks made on purpose, both under [Tested](#tested), and a second
+  reading of the source, which found nothing wrong.
+
 ## What isn't tested
 - **Spaces of copies from a document.** No block can say which spaces of a prototype are solid or empty, neither coredcc's interface nor the test block. The cut handles them, and that is tested with
   worlds made by hand. UberTopo's spaces for each prototype need an addition to `RenderInstances`, and the extractor has to read it then.
