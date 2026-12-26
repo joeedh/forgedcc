@@ -340,7 +340,7 @@ RTX 5050 Laptop, 900 × 900 pixels, the plan's tile of 2 km (`forgedcc_sun_times
 
 ### What differs from the plan
 - **An edit in a document makes all groups of the mesh again,** because no edit there says which triangles moved yet. The renderer uses it when a
-  mesh says so (`RenderMesh`'s changed ranges).
+  mesh says so (`RenderMesh::changedVertices` and `changedIndices`).
 - **Slices are a little wider with accumulated samples,** whose pictures are shifted by less than a pixel. The plan didn't mention the shifts.
 - **A sun with an angle** finds the slices once for all samples, not once for each. Stage 3 planned that.
 - **A point that no map holds is lit,** and a slice without a receiver has no map.

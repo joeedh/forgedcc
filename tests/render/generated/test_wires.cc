@@ -67,10 +67,12 @@ int overlapPixels(const RenderResult &r)
   return int(std::count(r.cutPixels.begin(), r.cutPixels.end(), uint8_t(2)));
 }
 
-/* The same picture of both documents, but for edges of thin wires. */
-void compare(Document &line, Document &tubes, RenderSettings s, const char *what)
+/* The same picture of both documents, but for edges of thin wires. With @p split the sun has four maps, which copies fit by
+ * the boxes of clumps. So shadows' edges differ a little, and only colors far apart count. */
+void compare(Document &line, Document &tubes, RenderSettings s, const char *what, bool split)
 {
   RenderSettings t = sized(s.width, s.height);
+  s.sunShadowSplit = t.sunShadowSplit = split ? "always" : "never";
   s.normals = s.faces = t.normals = t.faces = true;
   const RenderResult a = draw(line, s, what);
   checkOk(t.useCameraOf(a), "the same camera");
@@ -84,7 +86,7 @@ void compare(Document &line, Document &tubes, RenderSettings s, const char *what
     for (int c = 0; c < 32; c += 8) {
       most = std::max(most, std::abs(int(a.displayPixels[i] >> c & 255) - int(b.displayPixels[i] >> c & 255)));
     }
-    colors += most > 2;
+    colors += most > (split ? 25 : 2);
     ids += (a.idPixels[i] != 0) != (b.idPixels[i] != 0);
     if (a.idPixels[i] != 0 && b.idPixels[i] != 0) {
       depths += std::fabs(double(a.depthPixels[i]) - double(b.depthPixels[i])) > 2e-3 * double(a.depthPixels[i]);
@@ -96,11 +98,12 @@ void compare(Document &line, Document &tubes, RenderSettings s, const char *what
     }
   }
   const int wires = pixelsOfWires(a);
-  printf("%s: %d pixels of wires of %d covered; other colors %d, ids %d, depths %d, normals %d\n", what, wires,
-         coveredPixels(a), colors, ids, depths, normals);
+  printf("%s, %d sun maps: %d pixels of wires of %d covered; other colors %d, ids %d, depths %d, normals %d\n", what,
+         a.sunShadowMaps, wires, coveredPixels(a), colors, ids, depths, normals);
+  CHECK(a.sunShadowMaps == (split ? 4 : 1) && b.sunShadowMaps == a.sunShadowMaps);
   CHECK(a.warningCount() == 0 && b.warningCount() == 0 && a.objectsDrawn == 1 && b.objectsDrawn == 1);
   CHECK(wires > 300 && pixelsOfWires(b) == 0);
-  CHECK(colors <= wires / 50 && ids <= wires / 50 && depths <= wires / 50 && normals <= wires / 50);
+  CHECK(colors <= wires / (split ? 30 : 50) && ids <= wires / 50 && depths <= wires / 50 && normals <= wires / 50);
 }
 
 } // namespace
@@ -130,9 +133,13 @@ void testWires()
     /* At the start of the wire, from the side and a little above, and along it from the other end. */
     s.lookFrom(a[0] + 0.3 * x / l - 1.2 * y / l, a[1] + 0.3 * y / l + 1.2 * x / l, a[2] + 0.4, a[0] + 0.3 * x / l, a[1] + 0.3 * y / l,
                a[2]);
-    compare(d, tubes, s, ("wire " + std::to_string(wire) + " from the side").c_str());
+    for (const bool split : {false, true}) {
+      compare(d, tubes, s, ("wire " + std::to_string(wire) + " from the side").c_str(), split);
+    }
     s.lookFrom(b[0] - 0.05 * x + 0.1 * y / l, b[1] - 0.05 * y - 0.1 * x / l, b[2] + 0.3, a[0], a[1], a[2]);
-    compare(d, tubes, s, ("wire " + std::to_string(wire) + " along it").c_str());
+    for (const bool split : {false, true}) {
+      compare(d, tubes, s, ("wire " + std::to_string(wire) + " along it").c_str(), split);
+    }
   }
 }
 
