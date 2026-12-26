@@ -1,0 +1,291 @@
+/* The sun's split shadow map drawn, on WARP or the hardware adapter, against rays (docs/renderer/shadows.md, "The sun").
+ *
+ * - tile: 500 m of ground with a road, at a bend with the sun at 10 and at 5 degrees, and from above: hardly a pixel is dark or
+ *   lit by mistake, and with one map many are.
+ * - scenes: a roof 100 m over the ground, from above it, so that both need their shadows; plates near the camera and ground
+ *   from 300 m on, so that a quarter is empty; and trees as copies in one object.
+ * - wide: a sun 5 degrees wide in an accumulated frame.
+ * - again: maps of other sizes, odd ones too. Frames after the camera, the sun, or the mesh changed are those that a new
+ *   cache draws, and a small scene's picture is the same with the split off and at its default. */
+#include "bench.h"
+
+#include "../harness.h"
+
+#include "forgedcc/gpu/loader.h"
+#include "forgedcc/render/view.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+using namespace forgedcc;
+using namespace forgedcc::render;
+using namespace sunTests;
+using rtest::failures;
+
+namespace {
+
+Errors say(const char *what, const Errors &e)
+{
+  printf("%-34s dark %6.2f %%, leaks %6.2f %%, mean %6.3f %%, visible %6.2f %% of %d pixels\n", what, e.dark, e.leak, e.mean,
+         e.visible, e.pixels);
+  return e;
+}
+
+int maps(const FrameOutputs &o)
+{
+  int n = 0;
+  for (const SunQuarter &q : o.shadow.quarters) {
+    n += o.shadow.split && q.valid ? 1 : 0;
+  }
+  return o.shadow.split ? n : 1;
+}
+
+struct Limits {
+  double dark, leak, mean;
+};
+/* The default's picture is within @p limits of the rays; one map's isn't, and is @p worse times farther from them. */
+void against(Bench &b, const std::string &name, Scene *s, const Limits &limits, double worse)
+{
+  b.prepare(s);
+  FrameOutputs out;
+  const Errors split = say((name + ", split").c_str(), b.errors(*s, b.settings(SunShadowSplit::Auto), &out));
+  CHECK(out.shadow.split && int(out.counts.shadowMaps) == maps(out) && split.pixels > 5000);
+  CHECK(split.dark < limits.dark && split.leak < limits.leak && split.mean < limits.mean);
+  const Errors one = say((name + ", one map").c_str(), b.errors(*s, b.settings(SunShadowSplit::Never), &out));
+  CHECK(!out.shadow.split && out.counts.shadowMaps == 1 && one.mean > worse * split.mean);
+}
+
+TileOptions tileOf(double elevation)
+{
+  TileOptions o;
+  o.size = 500.0;
+  o.poles = true;
+  o.elevation = elevation;
+  return o;
+}
+
+void testTile(Bench &b)
+{
+  for (const double elevation : {10.0, 5.0}) {
+    const TileOptions o = tileOf(elevation);
+    Scene s;
+    s.world = makeTile(o);
+    placeCamera(&s.world, o, View::Bend);
+    const std::string sun = "the bend, sun at " + std::to_string(int(elevation));
+    against(b, sun, &s, Limits{0.3, 0.2, 1.0}, 10.0);
+    placeCamera(&s.world, o, View::Down);
+    against(b, "from above, sun at " + std::to_string(int(elevation)), &s, Limits{0.5, 0.2, 1.4}, 4.0);
+  }
+}
+
+void testTower(Bench &b)
+{
+  Scene s;
+  s.world = makeTower();
+  against(b, "the tower", &s, Limits{0.05, 0.05, 0.07}, 8.0);
+}
+
+void testGap(Bench &b)
+{
+  Scene s;
+  s.world = makeGap();
+  against(b, "the gap", &s, Limits{0.4, 0.05, 0.05}, 2.5);
+  FrameOutputs out;
+  b.draw(s.world, b.settings(SunShadowSplit::Auto), &out);
+  printf("%d maps for four slices\n", maps(out));
+  CHECK(maps(out) < 4);
+}
+
+void testCopies(Bench &b)
+{
+  Scene s;
+  s.world = makeForest(60);
+  against(b, "copies", &s, Limits{0.2, 0.2, 1.8}, 10.0);
+}
+
+void testWide(Bench &b)
+{
+  constexpr uint32_t kSamples = 16;
+  const TileOptions o = tileOf(10.0);
+  Scene s;
+  s.world = makeTile(o);
+  placeCamera(&s.world, o, View::Bend);
+  s.world.lights.sun.angle = 0.0873f;
+  b.prepare(&s);
+  std::vector<float> truth(s.seen.hit.size(), -1.0f);
+  eachRow(int(b.size), [&](int y) {
+    for (size_t i = size_t(y) * b.size; i < size_t(y + 1) * b.size; i++) {
+      float sum = 0.0f;
+      for (uint32_t k = 0; k < kSamples && s.seen.hit[i]; k++) {
+        sum += s.rays->reaches(s.seen.point[i], s.seen.flat[i], sunPlace(s.world.lights.sun, k)) ? 1.0f : 0.0f;
+      }
+      truth[i] = s.seen.hit[i] ? sum / float(kSamples) : -1.0f;
+    }
+  });
+  for (const SunShadowSplit split : {SunShadowSplit::Auto, SunShadowSplit::Never}) {
+    FrameSettings f = b.settings(split);
+    f.accumulate = kSamples;
+    FrameOutputs out;
+    const std::vector<float> v = visibilityOf(b.radiance(s.world, f, &out), s.open, s.sky);
+    const Errors e = say(split == SunShadowSplit::Auto ? "a wide sun, split" : "a wide sun, one map",
+                         compare(v, truth, s.seen, s.open, s.sky));
+    printf("%u maps for %u samples\n", out.counts.shadowMaps, kSamples);
+    CHECK(out.counts.shadowMaps == kSamples * uint32_t(maps(out)));
+    CHECK(split == SunShadowSplit::Never ? e.mean > 6.0 : e.mean < 2.0);
+  }
+}
+
+void testSizes(Bench &b)
+{
+  const TileOptions o = tileOf(20.0);
+  Scene s;
+  s.world = makeTile(o);
+  placeCamera(&s.world, o, View::Bend);
+  b.prepare(&s);
+  double last = 100.0;
+  for (const uint32_t size : {64u, 511u, 1022u, 4096u}) {
+    FrameSettings f = b.settings(SunShadowSplit::Auto);
+    f.shadowMapSize = size;
+    f.outputs.sunMap = true;
+    FrameOutputs out;
+    const Errors e = say(("a map of " + std::to_string(size)).c_str(), b.errors(s, f, &out));
+    CHECK(out.shadow.split && out.sunMap.width == size && e.mean < last);
+    last = e.mean;
+  }
+  CHECK(last < 0.6);
+  /* Too small to divide: one map, whatever is asked. */
+  FrameSettings f = b.settings(SunShadowSplit::Always);
+  f.shadowMapSize = 16;
+  FrameOutputs out;
+  b.draw(s.world, f, &out);
+  CHECK(!out.shadow.split && out.counts.shadowMaps == 1);
+}
+
+bool same(const gpu::Readback &a, const gpu::Readback &b)
+{
+  return a.data.size() > 0 && a.data.size() == b.data.size() && memcmp(a.data.data(), b.data.data(), a.data.size()) == 0;
+}
+
+void testAgain(Renderer &r)
+{
+  const TileOptions o = tileOf(10.0);
+  RenderWorld w = makeTile(o);
+  placeCamera(&w, o, View::Bend);
+  FrameSettings s;
+  s.width = s.height = 256;
+  s.shadowMapSize = 1024;
+  s.outputs.sunMap = true;
+  RenderCache cache(r.device());
+  const auto next = [&](const char *what) {
+    FrameOutputs out, again;
+    RenderCache fresh(r.device());
+    if (!rtest::checkOk(r.render(cache, w, s, &out), what) || !rtest::checkOk(r.render(fresh, w, s, &again), what)) {
+      return FrameCounts();
+    }
+    const bool equal = same(out.display, again.display) && same(out.sunMap, again.sunMap);
+    printf("%s: %u maps, %u bundles, the same as a new cache's: %s\n", what, out.counts.shadowMaps, out.counts.bundlesEncoded,
+           equal ? "yes" : "NO");
+    CHECK(equal && out.shadow.split);
+    return out.counts;
+  };
+  next("the first frame");
+  CHECK(next("again").bytesUploaded == 0);
+  w.camera.world = Mat4d::translation(double3(3, 2, 0)) * w.camera.world;
+  CHECK(next("the camera moved").bundlesEncoded == 0);
+  w.lights.sun.direction[0] += 0.1f;
+  CHECK(next("the sun moved").bundlesEncoded == 0);
+  /* The ground right before the camera comes up to it: the nearest surface is found in the edited triangles. */
+  RenderMesh &m = w.meshes[0];
+  const double3 eye = w.camera.world.point(double3(0, 0, 0)), ahead = w.camera.world.point(double3(0, 0, -6));
+  uint32_t nearest = 0;
+  double best = 1e30;
+  for (uint32_t v = 0; v < m.vertexCount(); v++) {
+    const float3 p = m.position(v);
+    const double dx = p[0] - ahead[0], dy = p[1] - ahead[1];
+    if (dx * dx + dy * dy < best) {
+      best = dx * dx + dy * dy;
+      nearest = v;
+    }
+  }
+  FrameOutputs before, after;
+  rtest::checkOk(r.render(cache, w, s, &before), "before the edit");
+  for (int k = 0; k < 3; k++) {
+    const double toEye = 0.9 * eye[k] + 0.1 * ahead[k] - (k == 2 ? 0.3 : 0.0);
+    m.positions[int(nearest * 3) + k] = float(toEye);
+  }
+  m.version++;
+  m.computeBounds();
+  m.changedVertices.clear();
+  m.changedVertices.append({nearest, 1});
+  next("a vertex moved to the camera");
+  rtest::checkOk(r.render(cache, w, s, &after), "after the edit");
+  printf("a texel of the first quarter: %g m before, %g m after\n", before.shadow.quarters[0].texelWorld[0],
+         after.shadow.quarters[0].texelWorld[0]);
+  CHECK(after.shadow.quarters[0].texelWorld[0] < 0.7 * before.shadow.quarters[0].texelWorld[0]);
+
+  /* A small scene keeps its one map and its picture. */
+  const RenderWorld small = makePlaneAndBox(3.0);
+  FrameOutputs automatic, never, always;
+  RenderCache other(r.device());
+  rtest::checkOk(r.render(other, small, s, &automatic), "a small scene");
+  s.sunShadowSplit = SunShadowSplit::Never;
+  rtest::checkOk(r.render(other, small, s, &never), "a small scene with one map");
+  s.sunShadowSplit = SunShadowSplit::Always;
+  rtest::checkOk(r.render(other, small, s, &always), "a small scene with the split");
+  CHECK(!automatic.shadow.split && same(automatic.display, never.display) && same(automatic.sunMap, never.sunMap));
+  CHECK(always.shadow.split && !same(always.sunMap, never.sunMap));
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+  setvbuf(stdout, nullptr, _IONBF, 0);
+  const std::string which = argc > 1 ? argv[1] : "";
+  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
+  if (!rtest::checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
+    return 1;
+  }
+  gpu::Device dev;
+  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
+  if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
+    printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
+    return 77;
+  }
+  if (!rtest::checkOk(s, "the device")) {
+    return 1;
+  }
+  printf("%s on %s\n", which.c_str(), dev.adapter().toString().c_str());
+  {
+    Renderer r(dev);
+    if (!rtest::checkOk(r.init(), "the renderer")) {
+      return 1;
+    }
+    Bench b(r, 512);
+    if (which == "tile") {
+      testTile(b);
+    }
+    else if (which == "scenes") {
+      testTower(b);
+      testGap(b);
+      testCopies(b);
+    }
+    else if (which == "wide") {
+      b.size = 256;
+      testWide(b);
+    }
+    else if (which == "again") {
+      testSizes(b);
+      testAgain(r);
+    }
+    else {
+      printf("usage: forgedcc_sun_tests tile|scenes|wide|again [warp|hardware]\n");
+      return 1;
+    }
+  }
+  rtest::checkOk(dev.takeErrors(), "uncaptured errors");
+  printf(failures ? "%d failed\n" : "passed\n", failures);
+  return failures ? 1 : 0;
+}
