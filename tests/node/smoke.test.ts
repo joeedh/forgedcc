@@ -483,6 +483,7 @@ test('render: a named view, hiding, back faces and a sheet', {skip: gpu}, () => 
   using inspected = rendered(renderer()(host, inspect))
   assert.ok(Array.from(inspected.passes()).includes('lines') && inspected.lightsFrom === 'inspection')
   assert.match(inspected.faceAt(48, 32), /\.faces\["[0-9a-f]{32}"\] : ubertopo\.Face$/)
+  assert.equal(inspected.instanceAt(48, 32), '', 'a box is no copy')
   using unknown = inspect.usePreset('bright')
   assert.equal(unknown.message(), 'There is no preset "bright": use "inspect" or "studio".')
   inspect.outline.width = 20
