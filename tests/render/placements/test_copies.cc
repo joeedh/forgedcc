@@ -248,10 +248,32 @@ std::string reliefText()
   return text;
 }
 
-void addBoxShader(RenderWorld &w, bool relief)
+/* With the pattern read as heights, as the compiler writes a Bump node: places moved along the surface, in pixels. */
+std::string bumpText()
+{
+  std::string text = kBoxText;
+  const auto put = [&](const std::string &from, const std::string &to) { text.replace(text.find(from), from.size(), to); };
+  put("import nodes;", "import bump;");
+  put("    return litBy", R"(    Moves m = movesOf(ddx(i.position), ddy(i.position));
+    float size = stepOf(m, texelsBox(m, image0, p, n, ddx(p), ddy(p), 0.0, float2(1.0, 0.0)));
+    float4 h;
+    for (int k = 0; k < 4; k++)
+    {
+        float2 by = (k < 2 ? m.alongPixels : m.besidePixels) * ((k & 1) == 0 ? 0.5 : -0.5) * size;
+        float3 q = p + ddx(p) * by.x + ddy(p) * by.y;
+        h[k] = imageBoxBeside(image0, imageRepeat, q, p, n, ddx(p), ddy(p), 0.0, 0, float2(1.0, 0.0)).g;
+    }
+    s = bentTo(s, bumped(m, size, h, 1.0, 0.08, i.normal, float3(0.0)));
+    return litBy)");
+  return text;
+}
+
+enum class Relief { None, Map, Bump };
+
+void addBoxShader(RenderWorld &w, Relief relief)
 {
   RenderShader shader;
-  const std::string text = relief ? reliefText() : std::string(kBoxText);
+  const std::string text = relief == Relief::None ? std::string(kBoxText) : relief == Relief::Map ? reliefText() : bumpText();
   shader.source = text.c_str();
   for (int i = 0; i < 4; i++) {
     shader.values.append(i == 0 ? 1.0f : 0.0f);
@@ -265,7 +287,7 @@ void addBoxShader(RenderWorld &w, bool relief)
 
 void testBox(Renderer &r)
 {
-  bool relief = false;
+  Relief relief = Relief::None;
   const auto withShader = [&](RenderWorld &w, FrameSettings &s) {
     w.lights.sun.shadowed = false;
     s.outputs.sunMap = false;
@@ -275,12 +297,15 @@ void testBox(Renderer &r)
   FrameOutputs plain, bent;
   matches(r, "box projection", m, Mat4d(), 0.004, 6000, withShader, &plain);
   matches(r, "box projection, a mirrored object", m, turn(0, 0, 1, 0.3) * scale(-1, 1, 1), 0.004, 6000, withShader);
-  relief = true;
-  matches(r, "a normal map", m, Mat4d(), 0.004, 6000, withShader, &bent);
-  const Difference d = compare(plain, kCopies, bent, kCopies, 1);
-  printf("  the map changes %d colors\n", d.colors);
-  CHECK(d.colors > 3000);
-  matches(r, "a normal map, a mirrored object", m, turn(0, 0, 1, 0.3) * scale(-1, 1, 1), 0.004, 6000, withShader);
+  for (Relief kind : {Relief::Map, Relief::Bump}) {
+    relief = kind;
+    const std::string what = kind == Relief::Map ? "a normal map" : "a bump";
+    matches(r, what.c_str(), m, Mat4d(), 0.004, 6000, withShader, &bent);
+    const Difference d = compare(plain, kCopies, bent, kCopies, 1);
+    printf("  %s changes %d colors\n", what.c_str(), d.colors);
+    CHECK(d.colors > 3000);
+    matches(r, (what + ", a mirrored object").c_str(), m, turn(0, 0, 1, 0.3) * scale(-1, 1, 1), 0.004, 6000, withShader);
+  }
 }
 
 void testFlat(Renderer &r)

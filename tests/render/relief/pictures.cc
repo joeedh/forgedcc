@@ -1,99 +1,14 @@
-/* Pictures of materials with and without their normal maps, for people (docs/building.md, "Renderer: pictures and times").
+/* Pictures of materials with and without relief, for people (docs/building.md, "Renderer: pictures and times").
  * Run by hand:
  *
  *   forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware]
  *
- * It writes `brick`, `heavy_tree_bark` and `pebbles`, two slabs each, the right one with the map, and `cylinder`, one of 12
- * sides with smooth normals and UVs, whose directions change from side to side. */
-#include "../instances/scenes.h"
-
-#include "renderkit/renderkit.h"
-
-#include "coredcc/api/resolve.h"
-#include "coredcc/graph/def.h"
-#include "coredcc/graph/provider.h"
-
-#include <cmath>
-
-using namespace instancescenes;
-using coredcc::GraphDef;
-using coredcc::NodeId;
+ * It writes `bump-brick`, `bump-heavy_tree_bark` and `bump-pebbles`, three slabs each: without relief, with the normal map,
+ * and with a Bump on the heights. `bump-noise` is a floor with a Bump on a Noise, and `cylinder` one of 12 sides with smooth
+ * normals and UVs, whose directions change from side to side, without and with its normal map. */
+#include "gallery.h"
 
 namespace {
-
-struct Gallery : Document {
-  std::string sets;
-
-  BlockHandle named(const char *type, const std::string &name)
-  {
-    BlockHandle found;
-    host.context().library()->forEach([&](BlockHandle b, const coredcc::Datablock &d) {
-      found = d.type() == coredcc::TypeId::of(type) && name == d.name().c_str() ? b : found;
-    });
-    return found;
-  }
-  PropValue pointer(BlockHandle b)
-  {
-    return coredcc::detail::pointerTo(*host.context().library(), b);
-  }
-  void runWith(const char *id, std::initializer_list<std::pair<const char *, BlockHandle>> pointers)
-  {
-    coredcc::Context &ctx = host.context();
-    const coredcc::CommandDef *def = ctx.runtime().ext<coredcc::CommandRegistry>().find(id);
-    coredcc::PropertyBag in = def->newInputs();
-    for (const auto &[name, b] : pointers) {
-      CHECK(in.set(name, pointer(b)).ok());
-    }
-    checkOk(ctx.executor()->run(ctx, *def, std::move(in)).status(), id);
-  }
-
-  /* A material of the set @p set. With @p uv, its images lie by that UV set, else by Box projection. */
-  std::string material(const std::string &set, bool relief, const char *uv)
-  {
-    const std::string name = set + (relief ? "_relief" : "_flat");
-    run("render.material.new(name='" + name + "')");
-    const BlockHandle m = named(renderkit::kMaterialType, name);
-    runWith(renderkit::kNewNetworkCommand, {{"material", m}});
-    GraphDef *net = coredcc::graphDefOf(*host.context().library(), renderkit::materialNetwork(*host.context().library(), m));
-    NodeId principled;
-    net->forEachNode([&](const coredcc::GraphNode &n) {
-      principled = strcmp(n.typeName().c_str(), renderkit::kShaderPrincipledNode) == 0 ? n.id() : principled;
-    });
-    const auto link = [&](NodeId from, const char *out, NodeId to, const char *in) {
-      checkOk(net->link({from, out}, {to, in}).status(), in);
-    };
-    const auto image = [&](const char *map, const char *space) {
-      const std::string block = name + "_" + map;
-      run("render.image.open(path='" + sets + "/" + set + "/" + map + ".png' name='" + block + "' colorSpace='" + space + "')");
-      const NodeId n = *net->addNode(renderkit::kShaderImageTextureNode);
-      checkOk(net->setParam(n, "image", pointer(named(renderkit::kImageType, block))), "image");
-      if (uv != nullptr) {
-        const NodeId place = *net->addNode(renderkit::kShaderUvMapNode);
-        checkOk(net->setParam(place, "set", PropValue::ofString(uv)), "set");
-        checkOk(net->setParam(n, "projection", PropValue::ofEnum(1)), "projection");
-        link(place, "uv", n, "vector");
-      }
-      return n;
-    };
-    link(image("albedo", "srgb"), "color", principled, "baseColor");
-    link(image("roughness", "data"), "color", principled, "roughness");
-    if (relief) {
-      const NodeId map = *net->addNode(renderkit::kShaderNormalMapNode);
-      link(image("normal", "data"), "color", map, "color");
-      link(map, "normal", principled, "normal");
-    }
-    return name;
-  }
-
-  copiesblock::Shape &object(const char *name, const std::string &material, double x)
-  {
-    BlockHandle data;
-    copiesblock::Copies *c = copiesblock::addCopies(host, copiesblock::kBoth, name, &data);
-    c->ownNames = {material};
-    place(name, x, 0.0);
-    return c->own;
-  }
-};
 
 void draw(Gallery &g, RenderSettings s, const std::string &path)
 {
@@ -112,17 +27,48 @@ void draw(Gallery &g, RenderSettings s, const std::string &path)
   printf("%s\n", path.c_str());
 }
 
-void slabs(const std::string &sets, const std::string &set, const std::string &path)
+/* @p set without relief, with its normal map, and with a Bump on its heights. */
+void slabs(const std::string &sets, const char *set, double distance, const std::string &path)
 {
   Gallery g;
   g.sets = sets;
-  copiesblock::addBox(&g.object("Flat", g.material(set, false, nullptr), -0.52), {-0.5f, 0, 0}, {0.5f, 0.2f, 1});
-  copiesblock::addBox(&g.object("Relief", g.material(set, true, nullptr), 0.52), {-0.5f, 0, 0}, {0.5f, 0.2f, 1});
+  const Relief kinds[] = {Relief::None, Relief::Map, Relief::Heights};
+  const char *names[] = {"Flat", "Map", "Bump"};
+  for (int i = 0; i < 3; i++) {
+    Look look;
+    look.relief = kinds[i];
+    look.distance = distance;
+    copiesblock::addBox(&g.object(names[i], g.material(set, look), 1.04 * (i - 1)), {-0.5f, 0, 0}, {0.5f, 0.2f, 1});
+  }
+  RenderSettings s;
+  /* Not above 2048: a wider picture of many samples, after another document's, can have black tiles on the hardware adapter. */
+  s.width = 2040;
+  s.height = 760;
+  s.fovY = 0.5;
+  s.lookFrom(0.0, -2.35, 0.7, 0.0, 0.0, 0.5);
+  draw(g, s, path);
+}
+
+/* A Bump on a Noise: a floor close up, seen at a flat angle. */
+void noise(const std::string &path)
+{
+  Gallery g;
+  NodeId principled;
+  GraphDef *net = g.network("Plaster", &principled);
+  checkOk(net->setLiteral(principled, "baseColor", PropValue::ofVec3(0.26, 0.21, 0.16)), "baseColor");
+  checkOk(net->setLiteral(principled, "roughness", PropValue::ofFloat(0.55)), "roughness");
+  const NodeId noise = *net->addNode(renderkit::kShaderNoiseNode), bump = *net->addNode(renderkit::kShaderBumpNode);
+  checkOk(net->setLiteral(noise, "scale", PropValue::ofFloat(25.0)), "scale");
+  checkOk(net->setLiteral(noise, "detail", PropValue::ofFloat(3.0)), "detail");
+  checkOk(net->setLiteral(bump, "distance", PropValue::ofFloat(0.006)), "distance");
+  checkOk(net->link({noise, "factor"}, {bump, "height"}).status(), "height");
+  checkOk(net->link({bump, "normal"}, {principled, "normal"}).status(), "normal");
+  copiesblock::addBox(&g.object("Floor", "Plaster", 0.0), {-4, -1, -0.1f}, {4, 7, 0});
   RenderSettings s;
   s.width = 1600;
-  s.height = 860;
-  s.fovY = 0.55;
-  s.lookFrom(0.0, -2.1, 0.7, 0.0, 0.0, 0.5);
+  s.height = 700;
+  s.fovY = 0.5;
+  s.lookFrom(0.0, -0.5, 0.1, 0.0, 0.0, 0.0);
   draw(g, s, path);
 }
 
@@ -132,7 +78,7 @@ void cylinder(const std::string &sets, const std::string &path)
   g.sets = sets;
   constexpr int kSides = 12;
   for (bool relief : {false, true}) {
-    copiesblock::Shape &s = g.object(relief ? "Relief" : "Flat", g.material("brick", relief, "Round"), relief ? 1.0 : -1.0);
+    copiesblock::Shape &s = g.object(relief ? "Relief" : "Flat", g.material("brick", {.relief = relief ? Relief::Map : Relief::None, .uv = "Round"}), relief ? 1.0 : -1.0);
     std::vector<float> &uv = s.uvEach["Round"];
     for (int k = 0; k <= kSides; k++) {
       const double a = 2.0 * 3.14159265358979 * k / kSides;
@@ -170,9 +116,12 @@ int main(int argc, char **argv)
   _putenv_s("FORGEDCC_ADAPTER", argc > 4 && strcmp(argv[4], "warp") == 0 ? "warp" : "hardware");
 #endif
   const std::string sets = argv[1], folder = argv[2], end = std::string(argv[3]) + ".png";
-  for (const char *set : {"brick", "heavy_tree_bark", "pebbles"}) {
-    slabs(sets, set, folder + "/" + set + end);
+  /* The Distances that fit the sets' normal maps to their heights. */
+  const std::pair<const char *, double> all[] = {{"brick", 0.006}, {"heavy_tree_bark", 0.0055}, {"pebbles", 0.008}};
+  for (const auto &[set, distance] : all) {
+    slabs(sets, set, distance, folder + "/bump-" + set + end);
   }
+  noise(folder + "/bump-noise" + end);
   cylinder(sets, folder + "/cylinder" + end);
   return failures == 0 ? 0 : 1;
 }
