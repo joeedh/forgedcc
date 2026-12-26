@@ -82,7 +82,7 @@ bool holds(const Bounds3d &outer, const Bounds3d &inner)
  * in the casters is right. */
 bool valid(const Vector<Caster> &casters, const Vector<CastMembers> &groups)
 {
-  litestl::util::Map<uint32_t, int> index, seen;
+  litestl::util::Map<uint64_t, int> index, seen;
   for (int i = 0; i < int(casters.size()); i++) {
     index.insert(casters[i].id, i);
   }
@@ -91,7 +91,7 @@ bool valid(const Vector<Caster> &casters, const Vector<CastMembers> &groups)
   for (const CastMembers &g : groups) {
     ok = ok && g.ids.size() > 0 && int(g.ids.size()) <= kCastGroupSize && g.at.size() == g.ids.size();
     for (int k = 0; k < int(g.ids.size()) && ok; k++) {
-      const uint32_t id = g.ids[k];
+      const uint64_t id = g.ids[k];
       const int *at = index.lookup_ptr(id);
       ok = ok && at != nullptr && !seen.contains(id) && holds(g.bounds, casters[*at].bounds) &&
            g.at[k] == uint32_t(*at);
@@ -112,7 +112,7 @@ bool withinLimits(const Vector<Caster> &casters, const Vector<CastMembers> &grou
 const CastMembers *groupOf(const Vector<CastMembers> &groups, uint32_t id)
 {
   for (const CastMembers &g : groups) {
-    for (uint32_t m : g.ids) {
+    for (uint64_t m : g.ids) {
       if (m == id) {
         return &g;
       }
