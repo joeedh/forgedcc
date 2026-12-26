@@ -8,6 +8,7 @@
  * - angles: how far apart a Bump node reads its Height (test_bump_step.cc).
  * - heights, waves, streaks: the Bump node against slopes that are known (test_bump.cc).
  * - stack, finite, bump_notes, growth: the Bump node with other nodes (test_bump_stack.cc).
+ * - lost, distant, polished: a surface made rougher by relief smaller than a pixel (test_distance.cc).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "cases.h"
 
@@ -35,7 +36,8 @@ int main(int argc, char **argv)
       return 77;
     }
   }
-  for (int (*run)(const char *, bool) : {runNormalMapCase, runReliefLightCase, runReliefFrameCase, runBumpStepCase, runBumpCase, runBumpStackCase}) {
+  for (int (*run)(const char *, bool) : {runNormalMapCase, runReliefLightCase, runReliefFrameCase, runBumpStepCase, runBumpCase, runBumpStackCase,
+                                          runDistanceCase}) {
     const int failures = run(which, hardware);
     if (failures >= 0) {
       printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

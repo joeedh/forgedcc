@@ -180,6 +180,21 @@ private:
   Vector<bool> again_, color_;
 };
 
+/* The Normal Map behind the Normal of Principled node @p i, straight or through the Normals of Bumps, whose Color comes
+ * straight from an image; else -1. Only then is the color's length that of an average of the image's normals. */
+int lostBehind(const FlatGraph &view, const Layout &layout, int i)
+{
+  const FlatInput *in = inputNamed(view.nodes[i], "normal");
+  while (in != nullptr && in->state == FlatInput::State::Linked && in->chain.size() == 1) {
+    const FlatNode &from = view.nodes[in->node];
+    if (isType(from, renderkit::kShaderNormalMapNode)) {
+      return layout.reliefAt[in->node].direct ? in->node : -1;
+    }
+    in = isType(from, renderkit::kShaderBumpNode) ? inputNamed(from, "normal") : nullptr;
+  }
+  return -1;
+}
+
 } // namespace
 
 const char *moduleOf(const FlatGraph &view)
@@ -246,6 +261,13 @@ void findRelief(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       out->notes.append(format("%s reads images whose projections or Vectors differ. It leans the surface by the directions "
                                "of the first, %s.",
                                describe(n).c_str(), describe(view.nodes[r.images[0]]).c_str()));
+    }
+  }
+  for (int i = 0; i < int(view.nodes.size()); i++) {
+    const int map = isType(view.nodes[i], renderkit::kShaderPrincipledNode) ? lostBehind(view, *layout, i) : -1;
+    layout->lostAt.append(map);
+    if (map >= 0) {
+      layout->reliefAt[map].lost = true;
     }
   }
 }

@@ -26,7 +26,7 @@
 namespace forgedcc::render::network {
 
 /** Written into every program's text, so a new compiler gives new text, and so a new program. */
-inline constexpr int kCompilerVersion = 7;
+inline constexpr int kCompilerVersion = 8;
 /** The most Principled nodes one output may draw (§4). */
 inline constexpr int kMaxLobes = 8;
 /** The most Image Texture nodes with an image one network may have: the textures of group 3 (C4b §4). */

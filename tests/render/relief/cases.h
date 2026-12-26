@@ -8,3 +8,4 @@ int runReliefFrameCase(const char *which, bool hardware);
 int runBumpStepCase(const char *which, bool hardware);
 int runBumpCase(const char *which, bool hardware);
 int runBumpStackCase(const char *which, bool hardware);
+int runDistanceCase(const char *which, bool hardware);

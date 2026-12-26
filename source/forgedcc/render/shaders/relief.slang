@@ -76,6 +76,34 @@ float3 leant(Pixel p, float3 lean, float strength)
     return any(l != float3(0.0)) ? normalize(p.n + l) : p.n;
 }
 
+// ---- Relief smaller than a pixel. A mipmap averages the normals of its texels, which keeps their mean slope. What it loses
+// makes the surface look rougher, and the averaged normal's length says how much that is (Toksvig, "Mipmapping Normal
+// Maps", 2005). ----
+
+// The normals of a map with 8 bits a channel aren't exactly 1 long, so this much of the loss counts as none.
+static const float kLengthError = 0.004;
+
+// The variance, along one direction, of the slopes that were averaged away in @p color, read from @p t with the derivatives
+// @p dx and @p dy. It is 0 at full size, where the image is only magnified, and all of it from the first mipmap on.
+float lostSlopes(Texture2D<float4> t, float3 color, float2 dx, float2 dy)
+{
+    float width, height;
+    t.GetDimensions(width, height);
+    float2 size = float2(width, height);
+    float texels = max(length(dx * size), length(dy * size)); // to the next pixel, as a sampler picks its mipmap
+    if (!(texels > 1.0))
+        return 0.0;
+    float l = length(color * 2.0 - 1.0);
+    return saturate(log2(texels)) * max(1.0 - l - kLengthError, 0.0) / max(l, 1.0 / 128.0);
+}
+
+// Strength multiplies slopes, so their variance by its square.
+float lostWith(float lost, float strength)
+{
+    float s = clamp(strength, 0.0, 10.0);
+    return lost * s * s;
+}
+
 // One side of a Box projection, as imageBox reads it: the place in its image, and that place's derivatives.
 public struct Side
 {
@@ -124,10 +152,13 @@ float3 sideLean(Pixel p, Side s, float most, float2 lean)
 
 // Color straight from an Image Texture node that projects Box: each side that counts is read, and leans the normal along
 // its own directions. @p v, @p n, @p dx, @p dy, @p blend, @p extension and @p flags are the image node's, as in imageBox.
-// @p normal is the fragment's, not unit, with the position's derivatives @p px and @p py.
-public float3 normalMapBox(Texture2D<float4> t, SamplerState s, float3 v, float3 n, float3 dx, float3 dy, float blend,
-                           int extension, float2 flags, float3 normal, float3 px, float3 py, float strength, bool down)
+// @p normal is the fragment's, not unit, with the position's derivatives @p px and @p py. @p lost is lostSlopes', with
+// Strength, each side's by its weight.
+public float3 normalMapBoxLost(Texture2D<float4> t, SamplerState s, float3 v, float3 n, float3 dx, float3 dy, float blend,
+                               int extension, float2 flags, float3 normal, float3 px, float3 py, float strength, bool down,
+                               out float lost)
 {
+    lost = 0.0;
     Pixel p = pixelOn(normal, px, py);
     if (flags.x < 0.5)
         return p.n;
@@ -141,9 +172,19 @@ public float3 normalMapBox(Texture2D<float4> t, SamplerState s, float3 v, float3
         {
             float3 color = imageRead(t, s, side.uv, side.dx, side.dy, extension, flags).rgb;
             lean += sideLean(p, side, most, leanOf(color, down));
+            lost += side.weight * lostSlopes(t, color, side.dx, side.dy);
         }
     }
+    lost = lostWith(lost, strength);
     return leant(p, lean, strength);
+}
+
+// The same where nothing asks for what was lost.
+public float3 normalMapBox(Texture2D<float4> t, SamplerState s, float3 v, float3 n, float3 dx, float3 dy, float blend,
+                           int extension, float2 flags, float3 normal, float3 px, float3 py, float strength, bool down)
+{
+    float lost;
+    return normalMapBoxLost(t, s, v, n, dx, dy, blend, extension, flags, normal, px, py, strength, down, lost);
 }
 
 // Color from other nodes, such as a mix of two images: @p color is what they give, and the directions are those of the
@@ -187,7 +228,28 @@ public float3 normalMapFlat(float3 color, float there, float2 uv, float2 dx, flo
     return leant(p, lean.x * along + lean.y * up, strength);
 }
 
+// What normalMapFlat's Color lost, where it comes straight from the image @p t.
+public float lostFlat(Texture2D<float4> t, float3 color, float there, float2 uv, float2 dx, float2 dy, int extension,
+                      float strength)
+{
+    if (there < 0.5 || !insideImage(uv, dx, dy, extension))
+        return 0.0;
+    return lostWith(lostSlopes(t, color, dx, dy), strength);
+}
+
 // ---- Principled BSDF's Normal ----
+
+// Surface @p s with a roughness that also covers relief which was averaged away: slopes of variance @p lost along each
+// direction. A GGX lobe's alpha² is twice such a variance. Without any, the roughness stays exactly what it was.
+public Surface roughened(Surface s, float lost)
+{
+    if (lost > 0.0)
+    {
+        float alpha = s.roughness * s.roughness;
+        s.roughness = sqrt(sqrt(min(alpha * alpha + 2.0 * lost, 1.0)));
+    }
+    return s;
+}
 
 // Surface @p s with the linked @p normal, in the world's directions and of any length. One without a length is the
 // surface's own. One that faces away from the camera is turned back until it is as far from facing it as the own normal

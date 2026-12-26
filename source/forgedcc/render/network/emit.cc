@@ -194,6 +194,9 @@ private:
       Result<string> e = input(i, "normal");
       CDCC_TRY(e.status());
       line(format("s%d = bentTo(s%d, %s);", i, i, e->c_str()));
+      if (layout_.lostAt[i] >= 0) {
+        line(format("s%d = roughened(s%d, l%d);", i, i, layout_.lostAt[i]));
+      }
     }
     closures_[i].append({i, string("1.0")});
     return Status();
@@ -312,6 +315,9 @@ private:
       }
       there += string(there.size() == 0 ? "" : " * ") + readValues(int(images_[layout_.imageAt[image]].flagsAt), 1);
     }
+    if (relief.lost) {
+      line(format("float l%d = 0.0;", i));
+    }
     if (there.size() == 0) {
       line(format("float3 n%d_0 = normalize(i.normal);", i));
       return Status();
@@ -328,6 +334,10 @@ private:
     if (code(image, "projection") != 0) {
       line(format("float3 n%d_0 = normalMapFlat(%s, %s, v%d.xy, dx%d.xy, dy%d.xy, %lld, %s);", i, color->c_str(),
                   there.c_str(), at, at, at, extension, last.c_str()));
+      if (relief.lost) {
+        line(format("l%d = lostFlat(image%d, %s, %s, v%d.xy, dx%d.xy, dy%d.xy, %lld, %s);", i, layout_.imageAt[at], color->c_str(),
+                    there.c_str(), at, at, at, extension, strength->c_str()));
+      }
       return Status();
     }
     Result<string> nn = boxNormal(at);
@@ -336,9 +346,10 @@ private:
     CDCC_TRY(blend.status());
     if (relief.direct) {
       const int binding = layout_.imageAt[at];
-      line(format("float3 n%d_0 = normalMapBox(image%d, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s, %s);", i, binding,
-                  samplerOf(image), at, nn->c_str(), at, at, blend->c_str(), extension,
-                  readValues(int(images_[binding].flagsAt), 2).c_str(), last.c_str()));
+      const string lost = relief.lost ? format(", l%d", i) : string();
+      line(format("float3 n%d_0 = normalMapBox%s(image%d, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s, %s%s);", i,
+                  relief.lost ? "Lost" : "", binding, samplerOf(image), at, nn->c_str(), at, at, blend->c_str(), extension,
+                  readValues(int(images_[binding].flagsAt), 2).c_str(), last.c_str(), lost.c_str()));
       return Status();
     }
     line(format("float3 n%d_0 = normalMapBoxColor(%s, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s);", i, color->c_str(),
