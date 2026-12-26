@@ -24,7 +24,8 @@ How scripts ask for it is in [the guide](../rendering/bounced-light.md), and why
 ## The steps
 | Step | File | What it does |
 |---|---|---|
-| Tree | `tree.h` | One ray tree of every visible triangle, in the world less the scene's centre |
+| Tree | `tree.h` | One ray tree of the visible objects' own triangles, in the world less the scene's centre |
+| Copies | `copies.h` | One ray tree for each copied mesh, and a tree on top with a box for each copy |
 | Scene | `scene.h`, `material.h`, `lights.h` | What each triangle reflects and gives off, and the lights |
 | Camera | `points.h` | A ray through every 4th pixel finds the points |
 | First rays | `points.h` | 32 rays from each point over its hemisphere, and 8 aimed ones if something small may be bright |
@@ -36,7 +37,33 @@ How scripts ask for it is in [the guide](../rendering/bounced-light.md), and why
 - It stays while the visible objects, their matrices and their meshes' versions stay. The last two trees are kept, so two
   views of one document that hide different objects don't build again each time.
 - Use one `LightGatherer` for each document: a mesh is known by its id and version.
-- More than 8 million visible triangles give no light and a `warning`. Hidden objects don't count.
+- More than 8 million visible triangles give no light and a `warning`. Hidden objects don't count, and a copied mesh counts once.
+
+### Copies
+What an object draws through a list (`RenderPlacements`, [copies.md](copies.md)) isn't written out in the flat tree. `CopyTrees` has it.
+- **A mesh that copies use has one tree** (`MeshTree`), in the mesh's own space. A **tree on top** has a box for each copy.
+  - A copy's box is put around the placed boxes of 32 nodes of its mesh's tree. That is tighter than the mesh's box turned.
+- **A ray** goes through the tree on top, near copies first. It is taken into the space of each mesh whose box it meets. Its direction isn't
+  normalised there, so distances along it stay those of the world.
+- **`Scene` asks both trees,** in `closest`, `closestFront`, `blocked`, `open` and `empty`. `empty` may call a box filled that isn't, but never the
+  other way round.
+- **What a ray met is a `TriangleRef`:** a triangle and a copy. The copy is -1 for a triangle of the flat tree; otherwise the triangle is one of the copy's
+  mesh. Whatever keeps a triangle keeps the pair.
+- **Of two hits at the same distance** the flat tree's counts, then the lower copy's, then the lower triangle's. So threads don't change the bytes.
+- **Mirrored copies need nothing:** a ray meets the same side of a triangle in both spaces.
+- **Kept:** the last two trees on top, which share the meshes' trees. A mesh's tree goes when neither uses its id and version any more.
+  - Any change to a list, or to an object that draws one, makes the tree on top again: about 13 ms for 4,000 copies, 140 ms for 100,000.
+  - A picture without copies drops nothing.
+- **The scene's centre** (`sceneCentre`) is rounded when there are copies, to a grid of about 1/16 of the scene's diagonal, and it is that of the scene
+  before a cut. Without this, a copy that moves at the scene's edge, or a cut plane that moves, would make every tree again.
+- **The offset** at which rays start (`rayOffset`) is exact and worked out for each picture.
+- **Limits:**
+  - 1,048,576 copies, counted for each object that draws them. Over it there is no light, and a `warning`.
+  - Copies scaled to nothing along an axis (`flattens`) are left out. `Gathered::flatCopies` counts them.
+  - Over 1,000,000 glowing triangles in copies, no ray is aimed at a copy. A copy that a ray meets by chance then gives its light in full, which is right on
+    average but noisier. `Gathered::glowingInCopies` counts them.
+- **Cost:** where the boxes of 4 trees of a forest overlap, gathering takes 1.6 times as long as with the same trees written out in the flat tree, and where 16 overlap 2.5 times.
+  Copies that stand apart cost nothing extra. The [measurements](../plans/2026-12-26-copies-in-bounced-light.md#9-what-came-out) are in the plan.
 
 ### What rays meet
 - **Hidden objects:** nothing.
@@ -125,8 +152,9 @@ a bright sky, are off by 13% at the median; balusters 1 or 2 pixels wide in an e
 ### When light is gathered
 - **Once a frame,** for the unshifted camera. An accumulated frame's samples shift the picture, and the lookup shifts back.
 - **Not in an unchanged frame.** A hash of all that the light depends on is kept beside the textures: size, rays, camera,
-  exposure, sun, lamps, environment, materials, and the visible objects' meshes, versions and places. Such a frame writes
-  nothing and encodes nothing.
+  exposure, sun, lamps, environment, materials, and the visible objects' meshes, versions and places. With copies it also has the lists' ids and
+  versions, the materials and meshes of their groups, and the scene's centre. Such a frame writes nothing and encodes nothing.
+- **What was said about copies is said again:** `BouncedLight::problems()` keeps the two warnings beside the hash, for frames that gather nothing.
 - **Documents:** one renderer serves them all. Each has a `RenderCache`, whose `serial()` is never used twice in the
   process, and the serial is kept with the hash. The hash alone wouldn't do: meshes of two documents can have the same ids and
   versions, and a new cache can be at an old one's address.
@@ -141,6 +169,8 @@ without bounced light, and `FrameOutputs::problems` has the library's warning.
 ### The cut view
 The scene is cut before the renderer sees it. So light comes in where the cut opened a room, and the cut's own faces are objects
 that get light like others.
+- **A cut copy has a mesh of its own,** which counts in full among the 8 million triangles. So a cut picture can lose its bounced light when the uncut one has
+  it. The warning then says that the cut is the reason (`RenderWorld::wholeTriangles`).
 
 ## Tests
 `ctest -R render_gather`, about 30 s; the case `long` has the label `long`. Each prints its errors beside their limits.
@@ -151,6 +181,10 @@ that get light like others.
 - `test_objects.cc`: hidden, shadowless, mirrored, open and round objects, and objects in several materials.
 - `test_kept.cc`: trees that are kept, numbers of threads, limits.
 - `test_average.cc`: the average colors of shading networks.
+- `copies/` (`ctest -R render_gather_copies`): copies against an object for each copy.
+  - `test_rays.cc`: ray by ray, every query and all that a hit tells. It is the sharpest: a mistake in one copy of 200 shows.
+  - `test_light.cc`: all the light, path tracing, and light that is found by chance. `test_kept.cc`: which trees are made again. `test_limits.cc`: the limits.
+  - `forgedcc_gathered_copies_times`, run by hand, tells times ([building.md](../building.md)).
 - `forgedcc_gather_times`, run by hand, tells times, compares settings and draws pictures.
 
 `ctest -R render_bounced` runs the renderer's, in `tests/render/bounced/`, each on WARP and on the hardware adapter.
@@ -159,4 +193,5 @@ that get light like others.
 - `test_kept.cc`: an unchanged frame, every change that must gather again, documents and views in turn, limits.
 - `test_with.cc`: accumulated frames, shadows from the environment, AO, scattering, networks, a transparent background, soft
   shadows, the cut view, and the highlights.
+- `test_copies.cc`: with copies, every change that must gather again, the scene's centre, and the warnings.
 - `forgedcc_bounced_pictures`, run by hand, draws pictures and tells what a frame costs.

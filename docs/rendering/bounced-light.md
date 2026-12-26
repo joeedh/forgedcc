@@ -68,6 +68,19 @@ One more sample of an accumulated picture, in ms:
 - **So on WARP,** 64 samples of this room at 768² take 27 seconds, against 10 without bounced light. At 2048² they would take about
   two and a half minutes. Use fewer samples there: bounced light doesn't need them. They are for soft shadows and smooth edges.
 
+## Many copies
+[Copies in one object](surfaces.md#many-copies-in-one-object) block light, get it and give it, like objects of their own.
+- **Copies that stand apart cost nothing extra.** In a dense forest, where the boxes around 4 trees overlap at each place, gathering takes about 1.6 times as long as with an
+  object for each tree. Where 16 overlap it takes about 2.5 times, and about 3.3 times when seen from among the trees. That is about 1.5 seconds more at most.
+- **Large forests work:** a mesh that is copied counts once among the 8 million triangles, however many copies there are.
+
+| Warning | What it means |
+|---|---|
+| "Bounced light leaves out 3 copies that are scaled to nothing along an axis: ..." | Such copies block no light and give none. An ordinary object that is flat does block light. Give the copies some thickness |
+| "The copies have 1080000 glowing triangles, and bounced light aims rays at no more than 1000000. ..." | The light is right on average, but noisier. Let fewer copies glow, or raise `bouncedLight.rays` |
+| "The picture has no bounced light because of the cut: ..." | Each copy that the cut goes through gets a mesh of its own, and together they have too many triangles. Move the cut, or hide some objects |
+| "The picture has no bounced light: its objects draw 2000000 copies, and the most is 1048576. ..." | More than 1,048,576 copies, counted again for each object that draws them. Hide some objects |
+
 ## More rays
 More rays make the blotches in dim rooms fainter. For the room above, by day, at 768² on the RTX 5050:
 

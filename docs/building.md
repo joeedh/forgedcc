@@ -109,6 +109,9 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   `tests/render/placements`) times the cut view with copies against an object for each: a forest cut through its middle, boxes that the plane cuts all of,
   or a power line cut along a row of poles. It draws the scene uncut, cut, with the plane moved, and cut and uncut in turn.
   `--picture` writes the cut one.
+- **`forgedcc_gathered_copies_times forest|apart|poles|whole <count> <triangles> [--depth D] [--inside] [--rounds N] [--size N] [--no-flat]`**
+  (in `tests/render/gather/copies`) times gathering bounced light with that many copies of a mesh, against an object for each. `--depth` is how
+  many trees' boxes are over a place of the forest's floor. It gathers with new ray trees, with kept ones, and after one copy moved.
 - **`forgedcc_relief_pictures <the texture sets' folder> <folder> <end of the names> [warp|hardware] [distance]`** (in `tests/render/relief`) draws
   brick, bark and pebbles without relief, with their normal maps and with a Bump on their heights, a floor with a Bump on a Noise, and
   a coarse cylinder with UVs. The sets are in the main checkout, in `extern/pbr-materials/out`.
