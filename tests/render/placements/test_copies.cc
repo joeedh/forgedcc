@@ -4,7 +4,7 @@
  * - match: copies against an object for each: turned, uneven, sheared and mirrored, in two materials, under a turned and
  *   a mirrored object, scattering, and in a list 100 km away.
  * - counts: 1, 256 and 257 copies.
- * - box: box projection and the object's space in a material's program, on turned and mirrored copies.
+ * - box: box projection, a normal map by it, and the object's space in a material's program, on turned and mirrored copies.
  * - flat: flat copies have finite normals and colors, those of copies almost flat.
  * - shadows: the sun's map, texel by texel, and a point light's shadows.
  * - rules: what each change writes and encodes, and that the frame after it is the one a new cache draws.
@@ -236,10 +236,23 @@ const images::DecodedImage &pattern()
   return image;
 }
 
-void addBoxShader(RenderWorld &w)
+/* The same with relief: the pattern read as a normal map, whose directions each copy's own transform turns and mirrors. */
+std::string reliefText()
+{
+  std::string text = kBoxText;
+  const auto put = [&](const std::string &from, const std::string &to) { text.replace(text.find(from), from.size(), to); };
+  put("import nodes;", "import relief;");
+  put("    return litBy", R"(    s = bentTo(s, normalMapBox(image0, imageRepeat, p, n, ddx(p), ddy(p), 0.0, 0, float2(1.0, 0.0), i.normal,
+                               ddx(i.position), ddy(i.position), 0.5, false));
+    return litBy)");
+  return text;
+}
+
+void addBoxShader(RenderWorld &w, bool relief)
 {
   RenderShader shader;
-  shader.source = kBoxText;
+  const std::string text = relief ? reliefText() : std::string(kBoxText);
+  shader.source = text.c_str();
   for (int i = 0; i < 4; i++) {
     shader.values.append(i == 0 ? 1.0f : 0.0f);
   }
@@ -252,15 +265,22 @@ void addBoxShader(RenderWorld &w)
 
 void testBox(Renderer &r)
 {
-  const auto withShader = [](RenderWorld &w, FrameSettings &s) {
+  bool relief = false;
+  const auto withShader = [&](RenderWorld &w, FrameSettings &s) {
     w.lights.sun.shadowed = false;
     s.outputs.sunMap = false;
-    addBoxShader(w);
+    addBoxShader(w, relief);
   };
   const CopyModel m = assorted(0);
-  FrameOutputs turned;
-  matches(r, "box projection", m, Mat4d(), 0.004, 6000, withShader, &turned);
+  FrameOutputs plain, bent;
+  matches(r, "box projection", m, Mat4d(), 0.004, 6000, withShader, &plain);
   matches(r, "box projection, a mirrored object", m, turn(0, 0, 1, 0.3) * scale(-1, 1, 1), 0.004, 6000, withShader);
+  relief = true;
+  matches(r, "a normal map", m, Mat4d(), 0.004, 6000, withShader, &bent);
+  const Difference d = compare(plain, kCopies, bent, kCopies, 1);
+  printf("  the map changes %d colors\n", d.colors);
+  CHECK(d.colors > 3000);
+  matches(r, "a normal map, a mirrored object", m, turn(0, 0, 1, 0.3) * scale(-1, 1, 1), 0.004, 6000, withShader);
 }
 
 void testFlat(Renderer &r)
