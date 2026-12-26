@@ -561,6 +561,9 @@ void testRandom(Renderer &r, uint32_t seed)
   }
 }
 
+/* Copies and objects are fitted by different boxes, a clump's and each object's. The one map is snapped to its texels, so
+ * that both draw the same map. With the map split, which this line would get by itself, the boxes choose the slices, so
+ * then only the pictures are compared. */
 void testPowerLine(Renderer &r)
 {
   for (const bool whole : {false, true}) {
@@ -569,6 +572,7 @@ void testPowerLine(Renderer &r)
     FrameSettings s = settings();
     s.width = s.height = 512;
     s.shadowMapSize = 2048;
+    s.sunShadowSplit = SunShadowSplit::Never;
     RenderWorld a = powerLineWorld(poles, true, 512, 512), b = a;
     a.camera.world = b.camera.world = lookAt(double3(12, -24, 20), double3(95, 18, 12), double3(0, 0, 1));
     a.camera.nearClip = b.camera.nearClip = 0.5;
@@ -587,6 +591,13 @@ void testPowerLine(Renderer &r)
     /* Most of these pixels are at an edge: the wires are thinner than one. */
     CHECK(d.ids <= d.pixels / 100 && d.depth <= d.pixels / 100 && d.normals <= d.pixels / 50 && d.map < 2048 * 2048 / 1000);
     CHECK(d.colors < 512 * 512 / 500);
+    s.sunShadowSplit = SunShadowSplit::Auto;
+    if (!drawNew(r, a, s, &oa) || !drawNew(r, b, s, &ob)) {
+      return;
+    }
+    const Difference split = compare(oa, kCopies, ob, kObjects, uint32_t(line.model.copies.size()));
+    printf("  with the map split: %d colors differ\n", split.colors);
+    CHECK(oa.shadow.split && ob.shadow.split && split.broken == 0 && split.colors < 512 * 512 / 500);
   }
 }
 

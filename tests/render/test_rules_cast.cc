@@ -5,7 +5,10 @@
  * also drawn by a new cache, whose groups are made afresh, and its pictures and sun's map must be the same bytes.
  *
  * `rules_lights` (stage 4b) runs the same rows with two shadowed point lights as well: every group is then in view of
- * each cube too, so a changed group encodes two bundles, the sun's and the cubes' (one serves every face). */
+ * each cube too, so a changed group encodes two bundles, the sun's and the cubes' (one serves every face).
+ *
+ * `rules_quarters` runs them with the sun's map split in four: a bundle serves every quarter. The other two leave the
+ * split at its default, which this small scene doesn't need. */
 #include "test_rules.h"
 
 #include "forgedcc/render/gpu_data.h"
@@ -35,6 +38,8 @@ constexpr int kAllLists = 4;
 constexpr int kChangedGroups = -1, kAllGroups = -2, kAnyLists = -3;
 /* rules_lights: the rows' worlds have two shadowed point lights, and a group has a bundle for each kind of map. */
 bool withLights = false;
+/* rules_quarters. */
+bool withQuarters = false;
 
 /* The fixed material's shading from the values buffer, as a program (test_programs.cc has the same). */
 const char *kProgramText = R"(import mesh_interface;
@@ -125,6 +130,7 @@ FrameSettings castSettings()
   FrameSettings s;
   s.width = s.height = kFrame;
   s.shadowMapSize = 512;
+  s.sunShadowSplit = withQuarters ? SunShadowSplit::Always : SunShadowSplit::Auto;
   s.outputs.id = true;
   s.outputs.sunMap = true;
   return s;
@@ -186,22 +192,32 @@ struct Row {
     printf("%s, first: %u lists, %u groups, %u bundles encoded, %u casters drawn, %u maps\n", name, c.lists,
            c.castGroups, c.bundlesEncoded, c.castersDrawn, c.shadowMaps);
     ok = ok && c.bundlesEncoded == uint32_t(kAllLists) + kinds() * c.castGroups && drawnAll(c) &&
-         c.shadowMaps == maps() && c.lists == 2;
+         c.shadowMaps == maps(last.shadow) && c.lists == 2 && last.shadow.split == withQuarters;
     CHECK(ok);
   }
 
-  /* The bundles a group has, the maps a frame draws, and whether every caster was drawn into each. */
+  /* The bundles a group has, the maps a frame draws, and whether every caster was drawn into each. A quarter draws
+   * those over it, and every caster is over one. */
   uint32_t kinds() const
   {
     return withLights ? 2 : 1;
   }
-  uint32_t maps() const
+  uint32_t maps(const ShadowView &sun) const
   {
-    return withLights ? 3 : 1;
+    uint32_t n = sun.split ? 0 : 1;
+    for (const SunQuarter &q : sun.quarters) {
+      n += sun.split && q.valid ? 1 : 0;
+    }
+    return n + (withLights ? 2 : 0);
   }
   bool drawnAll(const FrameCounts &c) const
   {
-    return withLights ? c.castersDrawn >= 3 * casters(w) : c.castersDrawn == casters(w);
+    const uint32_t all = casters(w);
+    if (withLights) {
+      return c.castersDrawn >= 3 * all;
+    }
+    const uint32_t most = s.sunShadowSplit == SunShadowSplit::Always ? kSunQuarters : 1;
+    return c.castersDrawn >= all && c.castersDrawn <= most * all;
   }
 
   /* Draws the changed world, checks the lists' and the groups' bundles it encoded, and compares it with a new
@@ -239,7 +255,7 @@ struct Row {
       printf("FAILED: %s: expected %d list bundles and %d group bundles\n", name, lists, wantGroups);
       failures++;
     }
-    CHECK(drawnAll(c) && c.shadowMaps == maps() && c.shadowedLights == (withLights ? 2u : 0u));
+    CHECK(drawnAll(c) && c.shadowMaps == maps(out.shadow) && c.shadowedLights == (withLights ? 2u : 0u));
     RenderCache fresh(r.device());
     FrameOutputs again;
     if (checkOk(r.render(fresh, w, s, &again), "a new cache")) {
@@ -254,10 +270,24 @@ struct Row {
     return c;
   }
 
-  /* Whether the sun's fit changed in the last frame, against @p before's. */
-  bool fitChanged(const ShadowView &before) const
+  /* How many of the sun's matrices changed in the last frame, against @p before's, as the floats that are written. */
+  uint32_t fitsChanged(const ShadowView &before) const
   {
-    return memcmp(&before.viewProjection, &last.shadow.viewProjection, sizeof(Mat4d)) != 0;
+    const auto differ = [](const Mat4d &a, const Mat4d &b) {
+      bool any = false;
+      for (int i = 0; i < 16; i++) {
+        any = any || float(a.at(i / 4, i % 4)) != float(b.at(i / 4, i % 4));
+      }
+      return any;
+    };
+    if (!last.shadow.split) {
+      return differ(before.viewProjection, last.shadow.viewProjection) ? 1 : 0;
+    }
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < kSunQuarters; i++) {
+      n += differ(before.quarters[i].viewProjection, last.shadow.quarters[i].viewProjection) ? 1 : 0;
+    }
+    return n;
   }
   /* The point lights whose cube's fit changed in the last frame, against @p before's. */
   int cubesChanged(const Vector<CubeShadow> &before) const
@@ -273,12 +303,12 @@ struct Row {
     }
     return n;
   }
-  /* What the fits write when they change: the view once, the sun's record, and 6 records a cube. */
+  /* What the fits write when they change: the view once, the sun's records that changed, and 6 records a cube. */
   uint64_t fitBytes(const ShadowView &sun, const Vector<CubeShadow> &cubes) const
   {
-    const bool sunMoved = fitChanged(sun);
+    const uint32_t moved = fitsChanged(sun);
     const int c = cubesChanged(cubes);
-    return (sunMoved || c > 0 ? sizeof(GpuView) : 0) + (sunMoved ? sizeof(GpuCast) : 0) +
+    return (moved > 0 || c > 0 ? sizeof(GpuView) : 0) + moved * sizeof(GpuCast) +
            uint64_t(c) * 6 * sizeof(GpuCast);
   }
 };
@@ -316,7 +346,7 @@ void rowsUnchangedAndMoves(Renderer &r)
     const double3 eye = row.w.camera.world.point(double3(0, 0, 0));
     row.w.camera.world = lookAt(eye, double3(0.4, 0.3, 0.0), double3(0, 0, 1));
     const uint64_t bytes = row.next(0, 0).bytesUploaded;
-    CHECK(bytes == sizeof(GpuView) + (row.fitChanged(before) ? sizeof(GpuCast) : 0) && row.cubesChanged(cubes) == 0);
+    CHECK(bytes == sizeof(GpuView) + row.fitsChanged(before) * sizeof(GpuCast) && row.cubesChanged(cubes) == 0);
   }
   {
     Row row(r, "the camera moved");
@@ -332,6 +362,25 @@ void rowsUnchangedAndMoves(Renderer &r)
     const uint64_t bytes = row.next(0, 0).bytesUploaded;
     CHECK(row.cubesChanged(cubes) == 1 && bytes == sizeof(GpuView) + 6 * sizeof(GpuCast));
   }
+}
+
+/* The sun's map split and whole again: the maps change, and no bundle is encoded. */
+void rowsSplit(Renderer &r)
+{
+  Row row(r, "the sun's map split, then whole again");
+  for (const SunShadowSplit split : {SunShadowSplit::Always, SunShadowSplit::Never, SunShadowSplit::Always}) {
+    row.s.sunShadowSplit = split;
+    row.next(0, 0);
+    CHECK(row.last.shadow.split == (split == SunShadowSplit::Always));
+  }
+  /* The same map as one that was never split: Never's frame is that of the default here. */
+  RenderCache cache(r.device());
+  FrameOutputs plain, never;
+  row.s.sunShadowSplit = SunShadowSplit::Never;
+  CHECK(checkOk(r.render(row.cache, row.w, row.s, &never), "one map"));
+  row.s.sunShadowSplit = SunShadowSplit::Auto;
+  CHECK(checkOk(r.render(cache, row.w, row.s, &plain), "the default"));
+  CHECK(same(plain.sunMap, never.sunMap) && same(plain.display, never.display) && plain.sunMap.data.size() > 0);
 }
 
 void rowsMeshes(Renderer &r)
@@ -544,11 +593,13 @@ void rowsPrograms(Renderer &r)
 
 bool runCastRulesCase(const char *which, Renderer &r)
 {
-  if (strcmp(which, "rules_cast") != 0 && strcmp(which, "rules_lights") != 0) {
+  if (strcmp(which, "rules_cast") != 0 && strcmp(which, "rules_lights") != 0 && strcmp(which, "rules_quarters") != 0) {
     return false;
   }
   withLights = strcmp(which, "rules_lights") == 0;
+  withQuarters = strcmp(which, "rules_quarters") == 0;
   rowsUnchangedAndMoves(r);
+  rowsSplit(r);
   rowsMeshes(r);
   rowsOrderAndBuffers(r);
   rowsMembers(r);
