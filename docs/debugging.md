@@ -363,3 +363,24 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **Fix:** the worlds in `tests/render/gather/worlds.cc` aren't symmetrical, and `render_gather_walls` moves the camera a pixel
   at a time, so that a wall is also met by the blur in every position.
 - **How to spot it next time:** break the code on purpose before trusting a test that expects 0.
+
+### A test reads another worktree's files, or can't find its data although the files are there
+- **Symptom:** `forgedcc_render_dump`, built in one worktree, looked for its test data in another one, which had been deleted.
+  While the other worktree exists, nothing fails: the program reads that worktree's files.
+- **Cause:** the build cache. `tools/cache.mjs` gives sccache the folders of all worktrees as base directories, and sccache
+  takes them out of the preprocessed source before it makes the key. A path from a compile definition is a string literal in
+  that text. So two worktrees have one key, and the second gets the first one's object, with the first one's path in it.
+  - Found in place on 2026-12-25: `forgedcc_renderkit_tests.exe` of one worktree had the `tests/data` of another in it.
+  - A second definition with a hash of the checkout doesn't help. The key has the preprocessed text and not the `-D`
+    options, so a definition that the source doesn't use isn't in it (tried in two folders with a cache of their own).
+- **Fix:** `forgedcc_define_path(<target> <NAME> <path>)` (`cmake/ForgedccPaths.cmake`) defines the path as `C:/./dev/...`.
+  That is the same folder, but sccache doesn't recognize it as a base directory, so it stays in the key. Only sources that
+  use the path lose the sharing.
+  - Configuring stops when a target of forgedcc's own, or one of its sources, has a compile definition with a plain
+    absolute path. Not seen: a path that a script writes into a generated source.
+  - **Not fixed: UberTopo's tests** in forgedcc's build (`UT_PROC_DATA_DIR`, `UT_PROC_GRID_DIR`, `UT_UV_DATA_DIR`,
+    `UT_UV_BLENDER_DATA_DIR`). coredcc has none: it compiles its fixture in as bytes.
+  - `__FILE__` can still name another worktree, and so can a compiler warning from the cache and the debug info. In
+    forgedcc, coredcc, UberTopo and litestl `__FILE__` is only printed. Don't open files relative to it.
+- **How to spot it next time:** `grep -aoE 'C:/(\./)?dev/forgedcc[^/]*/(tests|extern|source|build)/' <program> | sort | uniq -c`
+  names a worktree that isn't yours. forgedcc's own programs are right after the next build with the fix.

@@ -2,8 +2,8 @@
 # adapter. They read documents that UberTopo keeps.
 add_executable(forgedcc_generated_tests test_generated.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(forgedcc_generated_tests PRIVATE forgedcc_host)
-target_compile_definitions(forgedcc_generated_tests PRIVATE
-  "FORGEDCC_KEPT_DOCUMENTS=\"${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents\"")
+forgedcc_define_path(forgedcc_generated_tests FORGEDCC_KEPT_DOCUMENTS
+  "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents")
 coredcc_target_flags(forgedcc_generated_tests)
 forgedcc_gpu_runtime(forgedcc_generated_tests)
 forgedcc_test_targets(forgedcc_generated_tests)

@@ -37,6 +37,7 @@ endif()
 # Here, not in a subproject: ctest reads the root's CTestTestfile.
 enable_testing()
 include(ForgedccTestPolicy)
+include(ForgedccPaths)
 
 # Cache variables with FORCE: UberTopo (3.20) and litestl (3.15) run with CMP0126 OLD, so
 # their set(... CACHE ...) would drop a normal variable of ours on the first configure.
@@ -145,6 +146,8 @@ if(FORGEDCC_GPU)
   add_subdirectory(spikes/s2)
 endif()
 add_subdirectory(tests)
+# Not extern/: UberTopo's tests still have plain paths (docs/debugging.md, "A test reads another worktree's files").
+forgedcc_check_defined_paths()
 
 # coredcc's test_lib_library_hostile can crash (0xC0000005) when the machine runs out of commit
 # beside other tests (forge-planner, 2026-12-01): run it alone. docs/tasklist.md, "Known failures".
