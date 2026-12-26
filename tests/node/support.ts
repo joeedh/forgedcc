@@ -87,6 +87,7 @@ export interface RenderSettings extends Disposable {
   sharpen: {on: boolean; strength: number}
   scatter: {on: boolean; colorAfter: boolean}
   environmentShadows: boolean
+  sunShadowSplit: string
   faces: boolean
   faceColorsPath: string
   toneMap: string
@@ -111,6 +112,7 @@ export interface RenderResult extends Disposable {
   castGroups: number
   castersDrawn: number
   shadowMaps: number
+  sunShadowMaps: number
   shadowedLights: number
   samples: number
   bytesUploaded: number

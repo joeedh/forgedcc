@@ -73,6 +73,18 @@ Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs)
   if (!(s.backFaces == string("hidden") || s.backFaces == string("marked"))) {
     return Status::error(StatusCode::InvalidArgument, "backFaces must be \"hidden\" or \"marked\".");
   }
+  if (s.sunShadowSplit == string("auto")) {
+    fs->sunShadowSplit = render::SunShadowSplit::Auto;
+  }
+  else if (s.sunShadowSplit == string("always")) {
+    fs->sunShadowSplit = render::SunShadowSplit::Always;
+  }
+  else if (s.sunShadowSplit == string("never")) {
+    fs->sunShadowSplit = render::SunShadowSplit::Never;
+  }
+  else {
+    return Status::error(StatusCode::InvalidArgument, "sunShadowSplit must be \"auto\", \"always\" or \"never\".");
+  }
   CDCC_TRY(checkCut(s.cut));
   fs->width = uint32_t(s.width);
   fs->height = uint32_t(s.height);
@@ -331,6 +343,7 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, bouncedLight);
     BIND_STRUCT_MEMBER(st, cut);
     BIND_STRUCT_MEMBER(st, environmentShadows);
+    BIND_STRUCT_MEMBER(st, sunShadowSplit);
     BIND_STRUCT_MEMBER(st, outline);
     BIND_STRUCT_MEMBER(st, cavity);
     BIND_STRUCT_MEMBER(st, sharpen);

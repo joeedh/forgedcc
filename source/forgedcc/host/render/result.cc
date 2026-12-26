@@ -206,6 +206,7 @@ const lbt::Struct<RenderResult> *RenderResult::defineBindings()
     BIND_STRUCT_MEMBER(st, castGroups);
     BIND_STRUCT_MEMBER(st, castersDrawn);
     BIND_STRUCT_MEMBER(st, shadowMaps);
+    BIND_STRUCT_MEMBER(st, sunShadowMaps);
     BIND_STRUCT_MEMBER(st, shadowedLights);
     BIND_STRUCT_MEMBER(st, samples);
     BIND_STRUCT_MEMBER(st, programsPending);

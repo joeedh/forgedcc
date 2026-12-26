@@ -2,7 +2,10 @@
  * floor under the scene's lights, through forgedcc::render. Floor pixels whose ray to the light passes well inside
  * the box are judged against those well clear of it: dark with the light's castShadows on, lit with it off, and lit
  * with the box left out of shadows by `render.object.setCastShadows`, for a point light and for the sun. The box
- * left out is still drawn. */
+ * left out is still drawn.
+ *
+ * scene_sun_split: the setting `sunShadowSplit` on a slab of 600 m with a post on it, as the script sets it and as the
+ * result tells it. */
 #include "scene_cases.h"
 
 #include "forgedcc/host/host.h"
@@ -203,6 +206,48 @@ void oneLight(bool sun)
 }
 
 } // namespace
+
+void testSunSplit()
+{
+  Host h;
+  if (!checkOk(forgedcc::addBoxAt(h, "slab", 600.0, -300.0, -300.0, -600.0), "a slab") ||
+      !checkOk(forgedcc::addBoxAt(h, "box", 0.5, 0.0, 0.0, 0.0), "a box")) {
+    return;
+  }
+  const auto render = [&](const char *split, double sunHeight, int size) {
+    RenderSettings s;
+    s.width = s.height = size;
+    s.toneMap = "plain";
+    s.sunDirection = double3(0.8, 0.6, -sunHeight);
+    s.sunShadowSplit = split;
+    s.lookFrom(3.0, -4.0, 2.0, 0.0, 0.0, 0.0);
+    return forgedcc::renderDocument(h, s);
+  };
+  const auto same = [](const RenderResult &a, const RenderResult &b) {
+    return a.displayPixels.size() > 0 && a.displayPixels.size() == b.displayPixels.size() &&
+           memcmp(a.displayPixels.data(), b.displayPixels.data(), a.displayPixels.size() * sizeof(a.displayPixels[0])) == 0;
+  };
+  /* One map has texels of 0.4 m, nearly as wide as the box. */
+  const RenderResult automatic = render("auto", 0.5, 256), always = render("always", 0.5, 256), never = render("never", 0.5, 256);
+  printf("the split: %d maps by itself, %d always, %d never\n", int(automatic.sunShadowMaps), int(always.sunShadowMaps),
+         int(never.sunShadowMaps));
+  checkOk(automatic.status, "auto");
+  check(automatic.sunShadowMaps > 1 && automatic.sunShadowMaps <= 4, "a large slab splits the map");
+  check(automatic.shadowMaps == automatic.sunShadowMaps, "the maps that were drawn");
+  check(same(automatic, always) && always.sunShadowMaps == automatic.sunShadowMaps, "always is the same here");
+  check(never.status.ok() && never.sunShadowMaps == 1 && !same(automatic, never), "never keeps one map");
+  const RenderResult bad = render("sometimes", 0.5, 64);
+  printf("refused: %s\n", bad.status.message());
+  check(!bad.status.ok() && strstr(bad.status.message(), "sunShadowSplit must be") != nullptr, "another word is refused");
+  RenderSettings dark;
+  dark.width = dark.height = 64;
+  dark.sunIntensity = 0.0;
+  dark.sunShadowSplit = "always";
+  dark.lookFrom(3.0, -4.0, 2.0, 0.0, 0.0, 0.0);
+  const RenderResult none = forgedcc::renderDocument(h, dark);
+  printf("without a sun: %d maps\n", int(none.sunShadowMaps));
+  check(none.status.ok() && none.sunShadowMaps == 0, "no sun, no map");
+}
 
 void testShadowsOff()
 {

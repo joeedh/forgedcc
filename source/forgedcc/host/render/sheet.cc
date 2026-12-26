@@ -8,6 +8,7 @@
 
 #include "coredcc/bind/foreign_command.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -231,6 +232,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const string &
       sheet.bundlesEncoded += r.bundlesEncoded;
       sheet.castersDrawn += r.castersDrawn;
       sheet.shadowMaps += r.shadowMaps;
+      sheet.sunShadowMaps = std::max(sheet.sunShadowMaps, r.sunShadowMaps);
       sheet.listsCulled += r.listsCulled;
       sheet.programsCompiled += r.programsCompiled;
       sheet.meshesBuilt += r.meshesBuilt;

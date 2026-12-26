@@ -311,7 +311,7 @@ if(FORGEDCC_GPU)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
   foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
       compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
-      compare_edges compare_refused shadows_off lights_v1 lights_v2 materials_v1 area_units area_scale area_left_out area_soft
+      compare_edges compare_refused shadows_off sun_split lights_v1 lights_v2 materials_v1 area_units area_scale area_left_out area_soft
       hdr transparent sky bounced bounced_large)
     forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
     forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
@@ -470,7 +470,7 @@ if(FORGEDCC_GPU)
 
   foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
     rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
-    rules_cast rules_lights programs_equal programs_share programs_values programs_release programs_sessions
+    rules_cast rules_lights rules_quarters programs_equal programs_share programs_values programs_release programs_sessions
     programs_own_constant
     outputs_kept picture_off pool back_faces mirrored ao_plane ao_corner ao_direct ao_rod ao_settings
     faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
