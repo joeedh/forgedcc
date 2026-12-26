@@ -61,7 +61,7 @@ double distance(const PlacedMesh &m, uint32_t first, const Point &p, double slac
 /* Whether the face with the number @p face has the point. */
 bool isOn(const PlacedMesh &m, uint32_t face, const Point &p)
 {
-  for (size_t part = 0; part < m.parts.size(); part++) {
+  for (int part = 0; part < int(m.parts.size()); part++) {
     if (m.parts[part].face != face) {
       continue;
     }
