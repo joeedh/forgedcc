@@ -79,9 +79,11 @@ function objects({ctx}: OpenDocument): List {
   }
 }
 
-/** The materials that the names of the objects' parts mean (docs/materials.md); nothing for an object without names. */
+/** The materials that the names of the objects' parts mean (docs/materials.md), and how many copies of meshes each object has;
+ * nothing for an object without names or a list of copies. */
 function addMaterials(ctx: Context, items: Item[]) {
-  objectMaterials(ctx, items.map((item) => new Ref(item.ref as string))).forEach(({parts, error}, i) => {
+  objectMaterials(ctx, items.map((item) => new Ref(item.ref as string))).forEach(({parts, instances, error}, i) => {
+    if (instances !== undefined) items[i].instances = instances
     if (error !== undefined) items[i].materialsError = error
     if (parts.length === 0) return
     items[i].materials = parts.slice(0, nameLimit).map(({name, material, from, several}) => ({

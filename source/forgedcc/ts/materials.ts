@@ -21,9 +21,12 @@ export interface PartMaterial {
 }
 
 export interface ObjectMaterials {
-  /** One for each name that the mesh states, also for one that no triangle has. Empty for a mesh without names. */
+  /** One for each name that the mesh states, or the object's list of copies, also for one that no triangle has. Empty for an
+   * object without names. */
   parts: PartMaterial[]
-  /** Why the names can't be told: the object's `materialNames` failed. */
+  /** How many copies of meshes the object has in its list; missing for an object without a list. */
+  instances?: number
+  /** Why the names can't be told: the object's `materialNames` failed, or its list of copies can't be read. */
   error?: string
 }
 
@@ -43,7 +46,7 @@ export function objectMaterials(ctx: Context, objects: readonly Ref[]): ObjectMa
       from: from[n] as MaterialStep,
       several: several[n] !== 0,
     }))
-    const error = found.error(i)
-    return error ? {parts, error} : {parts}
+    const [error, instances] = [found.error(i), Number(found.instances(i))]
+    return {parts, ...(instances >= 0 ? {instances} : {}), ...(error ? {error} : {})}
   })
 }
