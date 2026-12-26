@@ -88,6 +88,8 @@ Status addSurfaceNodes(Runtime &rt)
                  .unit(UnitFamily::Length)
                  .range(0.0, 1e6)
                  .softRange(0.0, 1.0))
+      .input(vector("normal", "Normal", "Which way the surface faces for light, in the world's directions. Link a Normal Map to "
+                                        "show relief. Unlinked, or without a length, the surface's own normal."))
       .output("bsdf", kClosureType, "BSDF");
   CDCC_TRY(add(rt, std::move(principled)));
 
@@ -253,6 +255,20 @@ Status addInputNodes(Runtime &rt)
                  .description("The name of one of the model's UV sets. Empty: its active set."))
       .output("uv", "vec3", "UV");
   CDCC_TRY(add(rt, std::move(uvMap)));
+
+  NodeTypeDef normalMap(kShaderNormalMapNode);
+  normalMap.uiName("Normal Map")
+      .input(color("color", "Color", 0.5, 0.5, 1.0,
+                   "An Image Texture node's Color, whose image was opened with colorSpace='data'. Its projection says which way "
+                   "the relief lies, also through a Mix Color."))
+      .input(number("strength", "Strength", 1.0, "How steep the relief is; 0 is flat.").range(0.0, 10.0).softRange(0.0, 2.0))
+      .param(PropertyDef::enumProp("convention")
+                 .item("OPENGL", 0, "OpenGL", "Green points up in the image.")
+                 .item("DIRECTX", 1, "DirectX", "Green points down.")
+                 .defaultValue(PropValue::ofEnum(0))
+                 .uiName("Convention"))
+      .output("normal", "vec3", "Normal");
+  CDCC_TRY(add(rt, std::move(normalMap)));
 
   NodeTypeDef value(kShaderValueNode);
   value.uiName("Value")

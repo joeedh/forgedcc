@@ -83,6 +83,7 @@ const NetworkEntry &Networks::of(const Library &lib, BlockHandle net)
     sh.source = k.kept.compiled.source;
     sh.values = k.kept.compiled.values;
     sh.scatters = k.kept.compiled.scatters;
+    e.notes = k.kept.compiled.notes;
     /* A changed path or color space changes no network, so the blocks are read every time. A deleted one has no
      * path: the image is then magenta, with a warning (images/world_images.h). */
     for (const network::NetworkImage &ni : k.kept.compiled.images) {
@@ -91,6 +92,11 @@ const NetworkEntry &Networks::of(const Library &lib, BlockHandle net)
       if (const renderkit::Image *block = renderkit::imageOf(lib, lib.find(ni.block))) {
         image.path = block->path;
         image.colorSpace = block->colorSpace;
+        /* The color space can change without the network, so this isn't one of the compile's notes. */
+        if (ni.numbersFor.size() > 0 && block->colorSpace == int32_t(renderkit::ImageColorSpace::Srgb)) {
+          e.notes.append(string("the image '") + lib.get(lib.find(ni.block))->name() + "' is open as srgb, but " + ni.numbersFor +
+                         " reads its numbers, so the relief is wrong. Open it with colorSpace='data'.");
+        }
       }
       sh.images.append(std::move(image));
     }
@@ -99,7 +105,6 @@ const NetworkEntry &Networks::of(const Library &lib, BlockHandle net)
     sh.averageEmission = k.kept.compiled.averageEmission;
     world_->shaders.append(std::move(sh));
     e.shader = int32_t(world_->shaders.size()) - 1;
-    e.notes = k.kept.compiled.notes;
   }
   else {
     e.error = k.kept.error.message();

@@ -216,7 +216,11 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       if (r == Repr::None || r == Repr::Closure) {
         return refused(format("%s's input '%s' is of a type a shader can't hold", describe(n).c_str(), in.key.c_str()));
       }
-      where = packer.take(componentsOf(r));
+      /* An unlinked Normal is the surface's own, and no program reads its value. It takes no room, so that the text of a
+       * network without relief stays what it was. */
+      const bool own = v.kind == FlatValue::Kind::Input && strcmp(n.typeName.c_str(), renderkit::kShaderPrincipledNode) == 0 &&
+                       strcmp(in.key.c_str(), "normal") == 0;
+      where = own ? -1 : packer.take(componentsOf(r));
       layout->inputAt[v.node][v.index] = where;
     }
     else if (v.kind == FlatValue::Kind::ValueParam) {
@@ -233,7 +237,7 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       }
       where = packer.take(2);
       layout->imageAt[v.node] = int(out->images.size());
-      out->images.append({v.target, uint32_t(where)});
+      out->images.append({v.target, uint32_t(where), string()});
       if (readsActiveSet(n)) {
         CDCC_TRY(numberUvSet(string(), &layout->imageUvAt[v.node], &out->uvSets));
       }
@@ -278,6 +282,7 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       }
     }
   }
+  findRelief(view, layout, out);
   findAverages(view, *layout, out);
   return Status();
 }

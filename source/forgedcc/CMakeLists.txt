@@ -45,7 +45,8 @@ coredcc_target_flags(forgedcc_gather)
 add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/lights.cc render/extract/camera.cc
   render/extract/complex_facts.cc render/extract/materials.cc render/extract/material_warnings.cc render/extract/read_mesh.cc
   render/extract/instances.cc
-  render/network/compile.cc render/network/common.cc render/network/layout.cc render/network/average.cc render/network/emit.cc)
+  render/network/compile.cc render/network/common.cc render/network/layout.cc render/network/average.cc render/network/relief.cc
+  render/network/emit.cc)
 target_link_libraries(forgedcc_extract PUBLIC forgedcc_render ubertopo_dcc ubertopo_uv forgedcc_renderkit)
 coredcc_target_flags(forgedcc_extract)
 
@@ -86,7 +87,7 @@ if(FORGEDCC_GPU)
     COMPILE_DEFINITIONS "_CRT_SECURE_NO_WARNINGS")
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_shaders FILES render/shaders/brdf.slang
     render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang
-    render/shaders/mesh_interface.slang render/shaders/nodes.slang render/shaders/post.slang
+    render/shaders/mesh_interface.slang render/shaders/nodes.slang render/shaders/relief.slang render/shaders/post.slang
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang
     render/shaders/prefilter.slang render/shaders/ao.slang render/shaders/ao_blur.slang
     render/shaders/lines.slang render/shaders/sharpen.slang render/shaders/cast.slang
