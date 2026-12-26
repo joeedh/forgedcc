@@ -30,7 +30,7 @@ export interface RenderSettings extends Disposable {
   imageFolder: string
   displayPath: string
   ao: {radius: number}
-  bouncedLight: {on: boolean}
+  bouncedLight: {on: boolean; rays: number}
   cut: {on: boolean; point: Double3; normal: Double3; most: number}
   usePreset(name: string): OwnedStatus
   cutAt(side: string, at: number): OwnedStatus

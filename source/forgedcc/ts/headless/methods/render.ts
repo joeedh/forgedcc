@@ -56,6 +56,13 @@ const params: Record<string, ParamSchema> = {
     description:
       'Whether light bounces between surfaces, and the sky lights only what it reaches: true by default for studio. It takes about a second for a furnished house, for each view. false for a quick look, or to compare colors.',
   },
+  rays: {
+    type: 'integer',
+    minimum: 4,
+    maximum: 256,
+    description:
+      'For bounced light: the rays from each point where light is gathered, 32 by default. Use 128 for the final picture of a room lit through a window, whose walls have blotches with 32. That takes almost three times as long.',
+  },
   cut: {
     type: 'object',
     properties: {
@@ -100,6 +107,7 @@ function specOf(name: string, {ctx}: OpenDocument, p: Params): PictureSpec {
     preset: (p.preset as string | undefined) ?? 'inspect',
     samples: (p.samples as number | undefined) ?? 1,
     bouncedLight: p.bouncedLight as boolean | undefined,
+    rays: p.rays as number | undefined,
     cut: cutOf(name, p.cut as Record<string, unknown> | undefined),
     hide: objectsGiven(ctx, 'hide', (p.hide as unknown[] | undefined) ?? []),
     isolate: isolate && objectsGiven(ctx, 'isolate', isolate),

@@ -265,7 +265,7 @@ Each ends with something that can be judged.
     - **WARP pays for each sample too:** 64 samples of that room at 768² take 27 s, against 10 s without. On a graphics card a
       sample costs nearly the same.
     - **More rays help against blotches:** 128 make them clearly fainter, for 2.7 times the time. More samples don't help.
-      The headless mode can't set the rays.
+      The headless mode's `render` got `rays` for this afterwards.
 
 ## 6. Questions for the owner
 Answered by the owner: 3 on 2026-12-25, when stage 2's times were known, and the others on 2026-12-24.

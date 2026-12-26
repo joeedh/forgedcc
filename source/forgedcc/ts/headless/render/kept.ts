@@ -12,6 +12,8 @@ export interface PictureSpec {
   samples: number
   /** Undefined: as the preset has it. */
   bouncedLight?: boolean
+  /** For bounced light, from each point. Undefined: as many as the settings have by default. */
+  rays?: number
   cut?: Cut
   hide: ReadonlySet<string>
   /** Undefined: every object. */

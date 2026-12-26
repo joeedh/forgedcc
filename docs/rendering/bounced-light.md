@@ -15,8 +15,8 @@ This guide says how to ask for it, what it costs, and what it doesn't do. How it
 - **`usePreset("studio")` turns it on.** For a picture without it, set `bouncedLight.on = false` after the preset. The preset
   "inspect" and the plain default settings leave it off.
 - **`rays` is checked with bounced light off too.** Other values are refused, with a message that names the setting.
-- **In the headless mode** and the MCP server, `render` takes `bouncedLight`, which is true by default with `studio`. The number of
-  rays can't be set there.
+- **In the headless mode** and the MCP server, `render` takes `bouncedLight`, which is true by default with `studio`, and
+  `rays`.
 
 ## What changes in a picture
 - **The light from the environment** is replaced by the light that really arrives, from the sky and from other surfaces.
