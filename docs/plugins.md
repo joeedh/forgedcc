@@ -35,6 +35,14 @@ else for (const d of build.diagnostics) console.log(d.file, d.line, d.column, d.
 - **Build forgedcc again after a change to its headers,** or `buildPlugin` refuses with "this header changed after forgedcc was built".
 - **The file has to be called `forgedcc.node`.** Plugins are linked to that name, so a renamed copy can't load any.
 
+## What the headless mode will need (stage 5)
+- **The client's process can compile:** `plugin_build.ts` needs no bindings, only the path of `forgedcc.node`. The worker can go on meanwhile, and a
+  cancelled request can end the compiler through `signal`.
+- **Loading needs a method of its own in the worker.** `script.run` runs a script as one undo group, where `loadPlugin` is `Busy`, and it can't wait
+  for a promise, which `buildPlugin` returns.
+- **A worker that starts after a crash has no plugins.** They have to be loaded again, from the same files, before the client's next command. If
+  forgedcc was built again in between, the files are refused and the plugins have to be compiled again from their sources.
+
 ## Files beside the image
 In `build/native-clang/source/forgedcc/RelWithDebInfo/`:
 
