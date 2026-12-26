@@ -270,6 +270,22 @@ Status addInputNodes(Runtime &rt)
       .output("normal", "vec3", "Normal");
   CDCC_TRY(add(rt, std::move(normalMap)));
 
+  NodeTypeDef bump(kShaderBumpNode);
+  bump.uiName("Bump")
+      .input(number("height", "Height", 0.0,
+                    "How high the surface is: an Image Texture node's Color, whose image was opened with colorSpace='data', "
+                    "a noise, or math on them."))
+      .input(factor("strength", "Strength", 1.0, "How much of the relief shows; 0 is flat."))
+      .input(number("distance", "Distance", 0.005,
+                    "How high a Height of 1 is above a Height of 0. A negative one turns the relief inside out.")
+                 .subtype(PropSubtype::Distance)
+                 .unit(UnitFamily::Length)
+                 .softRange(0.0, 0.1))
+      .input(vector("normal", "Normal", "The normal that the relief is added to, such as a Normal Map's. Unlinked, or without a "
+                                        "length, the surface's own normal."))
+      .output("normal", "vec3", "Normal");
+  CDCC_TRY(add(rt, std::move(bump)));
+
   NodeTypeDef value(kShaderValueNode);
   value.uiName("Value")
       .valueParam(number("value", "Value", 0.5, ""))

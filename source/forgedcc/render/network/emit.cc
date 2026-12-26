@@ -1,7 +1,10 @@
 /* The body of a compiled network's `litAt` (C4 §4, §5). Nodes come in the view's order, each after what
  * it reads: a node's outputs become locals `n<node>_<output>`, a Principled node a Surface `s<node>`. A closure
  * is a list of lobes, each a Principled node with a weight; Mix Shader scales its sides' weights by 1 − factor
- * and factor and adds those of one node, so a chain of mixes reading one node twice stays one lobe per node. */
+ * and factor and adds those of one node, so a chain of mixes reading one node twice stays one lobe per node.
+ *
+ * A Bump node has the nodes behind its Height written again at four moved places (docs/renderer/lights.md). Their locals
+ * end in the Bump's number and the place's: `n12_7_2_0` is output 0 of node 12 at Bump node 7's third place. */
 #include "forgedcc/render/network/internal.h"
 
 #include "coredcc/graph/node_type.h"
@@ -90,37 +93,43 @@ private:
       return output(i);
     }
     if (is(n, renderkit::kShaderMathNode)) {
-      return call(i, "float n%d_0 = nodeMath(%s, %s, %lld);", {"a", "b"}, code(n, "operation"));
+      return call(i, "float n%s_0 = nodeMath(%s, %s, %lld);", {"a", "b"}, code(n, "operation"));
     }
     if (is(n, renderkit::kShaderVectorMathNode)) {
       const int64_t op = code(n, "operation");
-      CDCC_TRY(call(i, "float3 n%d_0 = vectorMathVector(%s, %s, %s, %lld);", {"a", "b", "scale"}, op));
-      return call(i, "float n%d_1 = vectorMathValue(%s, %s, %lld);", {"a", "b"}, op);
+      CDCC_TRY(call(i, "float3 n%s_0 = vectorMathVector(%s, %s, %s, %lld);", {"a", "b", "scale"}, op));
+      return call(i, "float n%s_1 = vectorMathValue(%s, %s, %lld);", {"a", "b"}, op);
     }
     if (is(n, renderkit::kShaderMixColorNode)) {
       const int k = paramIndex(n, "clamp");
       const bool clampResult = k >= 0 && n.params[k].value.asBool();
-      return call(i, clampResult ? "float3 n%d_0 = mixColor(%s, %s, %s, %lld, true);"
-                                 : "float3 n%d_0 = mixColor(%s, %s, %s, %lld, false);",
+      return call(i, clampResult ? "float3 n%s_0 = mixColor(%s, %s, %s, %lld, true);"
+                                 : "float3 n%s_0 = mixColor(%s, %s, %s, %lld, false);",
                   {"factor", "a", "b"}, code(n, "blend"));
     }
     if (is(n, renderkit::kShaderColorRampNode)) {
       const int at = layout_.paramAt[i][paramIndex(n, "stops")];
       Result<string> f = input(i, "factor");
       CDCC_TRY(f.status());
-      line(format("float4 r%d = colorRamp(b + %d, %s, %lld);", i, at / 4, f->c_str(), (long long)code(n, "interpolation")));
-      line(format("float3 n%d_0 = r%d.rgb;", i, i));
-      line(format("float n%d_1 = r%d.a;", i, i));
+      const string id = idOf(i);
+      line(format("float4 r%s = colorRamp(b + %d, %s, %lld);", id.c_str(), at / 4, f->c_str(), (long long)code(n, "interpolation")));
+      line(format("float3 n%s_0 = r%s.rgb;", id.c_str(), id.c_str()));
+      line(format("float n%s_1 = r%s.a;", id.c_str(), id.c_str()));
       return Status();
     }
     if (is(n, renderkit::kShaderGeometryNode)) {
-      line(format("float3 n%d_0 = i.position + view.origin.xyz;", i));
-      line(format("float3 n%d_1 = normalize(i.normal);", i));
-      line(format("float3 n%d_2 = i.local;", i));
+      const string id = idOf(i), local = place("i.local", "l", 3);
+      const string position = moved_ == nullptr ? string("i.position + view.origin.xyz") : place("i.position", "p", 3) + " + view.origin.xyz";
+      line(format("float3 n%s_0 = %s;", id.c_str(), position.c_str()));
+      if (moved_ == nullptr) {
+        line(format("float3 n%s_1 = normalize(i.normal);", id.c_str()));
+      }
+      line(format("float3 n%s_2 = %s;", id.c_str(), local.c_str()));
       return Status();
     }
     if (is(n, renderkit::kShaderUvMapNode)) {
-      line(format("float3 n%d_0 = float3(uv%d, 0.0);", i, layout_.uvAt[i]));
+      const string uv = uvPlace(layout_.uvAt[i]);
+      line(format("float3 n%s_0 = float3(%s, 0.0);", idOf(i).c_str(), uv.c_str()));
       return Status();
     }
     if (is(n, renderkit::kShaderNoiseNode)) {
@@ -131,6 +140,9 @@ private:
     }
     if (is(n, renderkit::kShaderNormalMapNode)) {
       return normalMap(i);
+    }
+    if (is(n, renderkit::kShaderBumpNode)) {
+      return bump(i);
     }
     if (is(n, renderkit::kShaderValueNode) || is(n, renderkit::kShaderRgbNode)) {
       const bool rgb = is(n, renderkit::kShaderRgbNode);
@@ -151,11 +163,12 @@ private:
       CDCC_TRY(e.status());
       args[k++] = *e;
     }
+    const string id = idOf(i);
     if (k == 2) {
-      line(format(fmt, i, args[0].c_str(), args[1].c_str(), (long long)constant));
+      line(format(fmt, id.c_str(), args[0].c_str(), args[1].c_str(), (long long)constant));
     }
     else {
-      line(format(fmt, i, args[0].c_str(), args[1].c_str(), args[2].c_str(), (long long)constant));
+      line(format(fmt, id.c_str(), args[0].c_str(), args[1].c_str(), args[2].c_str(), (long long)constant));
     }
     return Status();
   }
@@ -195,17 +208,18 @@ private:
     for (int k = 0; k < 4; k++) {
       const FlatInput *in = inputNamed(n, keys[k]);
       if (k == 0 && in != nullptr && in->state == FlatInput::State::Value) {
-        args[k] = "i.local";
+        args[k] = place("i.local", "l", 3);
         continue;
       }
       Result<string> e = input(i, keys[k]);
       CDCC_TRY(e.status());
       args[k] = *e;
     }
-    line(format("float4 z%d = noiseTexture(%s, %s, %s, %s);", i, args[0].c_str(), args[1].c_str(), args[2].c_str(),
+    const string id = idOf(i);
+    line(format("float4 z%s = noiseTexture(%s, %s, %s, %s);", id.c_str(), args[0].c_str(), args[1].c_str(), args[2].c_str(),
                 args[3].c_str()));
-    line(format("float n%d_0 = z%d.w;", i, i));
-    line(format("float3 n%d_1 = z%d.rgb;", i, i));
+    line(format("float n%s_0 = z%s.w;", id.c_str(), id.c_str()));
+    line(format("float3 n%s_1 = z%s.rgb;", id.c_str(), id.c_str()));
     return Status();
   }
 
@@ -222,44 +236,58 @@ private:
     }
     const bool box = code(n, "projection") == 0;
     const FlatInput *vector = inputNamed(n, "vector");
-    string v = "i.local";
+    string v;
     if (vector != nullptr && vector->state != FlatInput::State::Value) {
       Result<string> e = input(i, "vector");
       CDCC_TRY(e.status());
       v = *e;
     }
     else if (!box) {
-      v = format("float3(uv%d, 0.0)", layout_.imageUvAt[i]); /* the active set (layOut) */
+      v = string("float3(") + uvPlace(layout_.imageUvAt[i]) + ", 0.0)"; /* the active set (layOut) */
     }
-    line(format("float3 v%d = %s;", i, v.c_str()));
-    line(format("float3 dx%d = ddx(v%d);", i, i));
-    line(format("float3 dy%d = ddy(v%d);", i, i));
+    else {
+      v = place("i.local", "l", 3);
+    }
+    const string id = idOf(i);
+    line(format("float3 v%s = %s;", id.c_str(), v.c_str()));
+    if (moved_ == nullptr) {
+      line(format("float3 dx%d = ddx(v%d);", i, i));
+      line(format("float3 dy%d = ddy(v%d);", i, i));
+    }
     const int64_t extension = code(n, "extension");
     const char *sampler = samplerOf(n);
     const string flags = readValues(int(images_[binding].flagsAt), 2);
+    /* A moved place is read with the one that isn't, which picks the sides, the mipmap and what Clip leaves out. */
+    const string at = moved_ == nullptr ? id : id + format(box ? ", v%d" : ".xy, v%d", i);
     if (box) {
       Result<string> nn = boxNormal(i);
       CDCC_TRY(nn.status());
       Result<string> blend = paramValue(i, "blend");
       CDCC_TRY(blend.status());
-      line(format("float4 t%d = imageBox(image%d, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s);", i, binding,
-                  sampler, i, nn->c_str(), i, i, blend->c_str(), (long long)extension, flags.c_str()));
+      line(format("float4 t%s = %s(image%d, %s, v%s, %s, dx%d, dy%d, %s, %lld, %s);", id.c_str(),
+                  moved_ == nullptr ? "imageBox" : "imageBoxBeside", binding, sampler, at.c_str(), nn->c_str(), i, i,
+                  blend->c_str(), (long long)extension, flags.c_str()));
     }
     else {
-      line(format("float4 t%d = imageFlat(image%d, %s, v%d.xy, dx%d.xy, dy%d.xy, %lld, %s);", i, binding,
-                  sampler, i, i, i, (long long)extension, flags.c_str()));
+      line(format("float4 t%s = %s(image%d, %s, v%s.xy, dx%d.xy, dy%d.xy, %lld, %s);", id.c_str(),
+                  moved_ == nullptr ? "imageFlat" : "imageFlatBeside", binding, sampler, at.c_str(), i, i,
+                  (long long)extension, flags.c_str()));
     }
-    line(format("float3 n%d_0 = t%d.rgb;", i, i));
-    line(format("float n%d_1 = t%d.a;", i, i));
+    line(format("float3 n%s_0 = t%s.rgb;", id.c_str(), id.c_str()));
+    line(format("float n%s_1 = t%s.a;", id.c_str(), id.c_str()));
     return Status();
   }
 
-  /* For Box: the normal that picks the sides of Image Texture node @p i. */
+  /* For Box: the normal that picks the sides of Image Texture node @p i. It is never a moved one. */
   Result<string> boxNormal(int i)
   {
     const FlatInput *normal = inputNamed(view_.nodes[i], "normal");
     if (normal != nullptr && normal->state != FlatInput::State::Value) {
-      return input(i, "normal");
+      const Moved *moved = moved_;
+      moved_ = nullptr;
+      Result<string> e = input(i, "normal");
+      moved_ = moved;
+      return e;
     }
     return string("objectNormal(i)");
   }
@@ -288,11 +316,7 @@ private:
       line(format("float3 n%d_0 = normalize(i.normal);", i));
       return Status();
     }
-    if (!derived_) {
-      derived_ = true;
-      line("float3 px = ddx(i.position);");
-      line("float3 py = ddy(i.position);");
-    }
+    derive("i.position", "p", 3);
     Result<string> strength = input(i, "strength");
     CDCC_TRY(strength.status());
     const string last = format("i.normal, px, py, %s, %s", strength->c_str(), code(n, "convention") == 1 ? "true" : "false");
@@ -320,6 +344,134 @@ private:
     line(format("float3 n%d_0 = normalMapBoxColor(%s, %s, v%d, %s, dx%d, dy%d, %s, %lld, %s);", i, color->c_str(),
                 there.c_str(), at, nn->c_str(), at, at, blend->c_str(), extension, last.c_str()));
     return Status();
+  }
+
+  /* The own or the linked normal, leant by the slope of the heights (bump.slang). The nodes behind Height are written
+   * again for each of four places around the pixel's. */
+  Status bump(int i)
+  {
+    const Heights &heights = layout_.heightsAt[i];
+    const bool linked = normalLinked(view_.nodes[i]);
+    string under = "float3(0.0)";
+    if (linked) {
+      Result<string> e = input(i, "normal");
+      CDCC_TRY(e.status());
+      under = *e;
+    }
+    if (heights.nodes.size() == 0) { /* the same height everywhere; layOut says so */
+      line(format("float3 n%d_0 = %s;", i, linked ? under.c_str() : "normalize(i.normal)"));
+      return Status();
+    }
+    derive("i.position", "p", 3);
+    if (!moves_) {
+      moves_ = true;
+      line("Moves moves = movesOf(px, py);");
+    }
+    string texels = "0.0";
+    for (int image : heights.images) {
+      CDCC_TRY(texelsOf(i, image, &texels));
+    }
+    line(format("float q%d = stepOf(moves, %s);", i, texels.c_str()));
+    string h[4];
+    for (int k = 0; k < 4; k++) {
+      const Moved moved = {i, k, &heights.nodes};
+      line(format("float2 o%d_%d = moves.%s * (%s * q%d);", i, k, k < 2 ? "alongPixels" : "besidePixels",
+                  k % 2 == 0 ? "0.5" : "-0.5", i));
+      moved_ = &moved;
+      Status s;
+      for (int n = 0; n < int(heights.nodes.size()) && s.ok(); n++) {
+        s = node(heights.nodes[n]);
+      }
+      Result<string> e = s.ok() ? input(i, "height") : Result<string>(s);
+      moved_ = nullptr;
+      CDCC_TRY(e.status());
+      h[k] = *e;
+    }
+    Result<string> strength = input(i, "strength");
+    CDCC_TRY(strength.status());
+    Result<string> distance = input(i, "distance");
+    CDCC_TRY(distance.status());
+    line(format("float4 h%d = float4(%s, %s, %s, %s);", i, h[0].c_str(), h[1].c_str(), h[2].c_str(), h[3].c_str()));
+    line(format("float3 n%d_0 = bumped(moves, q%d, h%d, %s, %s, i.normal, %s);", i, i, i, strength->c_str(), distance->c_str(),
+                under.c_str()));
+    return Status();
+  }
+
+  /* Bump node @p i's texels a unit so far, @p most, with those of Image Texture node @p image. */
+  Status texelsOf(int i, int image, string *most)
+  {
+    const int binding = layout_.imageAt[image];
+    const string flags = readValues(int(images_[binding].flagsAt), 2);
+    if (code(view_.nodes[image], "projection") == 0) {
+      Result<string> nn = boxNormal(image);
+      CDCC_TRY(nn.status());
+      Result<string> blend = paramValue(image, "blend");
+      CDCC_TRY(blend.status());
+      line(format("float q%d_%d = max(%s, texelsBox(moves, image%d, v%d, %s, dx%d, dy%d, %s, %s));", i, image, most->c_str(),
+                  binding, image, nn->c_str(), image, image, blend->c_str(), flags.c_str()));
+    }
+    else {
+      line(format("float q%d_%d = max(%s, texelsFlat(moves, image%d, v%d.xy, dx%d.xy, dy%d.xy, %s));", i, image, most->c_str(),
+                  binding, image, image, image, flags.c_str()));
+    }
+    *most = format("q%d_%d", i, image);
+    return Status();
+  }
+
+  /* A Bump's nodes written again: for which node, at which of its four places, and which nodes. */
+  struct Moved {
+    int bump;
+    int place;
+    const Vector<int> *nodes;
+  };
+
+  /* Whether output @p output of node @p i is read at the moved place. Geometry's Normal never is. */
+  bool isMoved(int i, int output) const
+  {
+    if (moved_ == nullptr || (output == 1 && is(view_.nodes[i], renderkit::kShaderGeometryNode))) {
+      return false;
+    }
+    for (int n : *moved_->nodes) {
+      if (n == i) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /* What the locals of node @p i, which is being written, are numbered: 12, or 12_7_2 at Bump node 7's third place. */
+  string idOf(int i) const
+  {
+    return moved_ == nullptr ? format("%d", i) : format("%d_%d_%d", i, moved_->bump, moved_->place);
+  }
+
+  /* The derivatives of @p value, a float2 or a float3, as `<name>x` and `<name>y`, once in the text. */
+  void derive(const char *value, const char *name, int count)
+  {
+    for (const string &have : derived_) {
+      if (strcmp(have.c_str(), name) == 0) {
+        return;
+      }
+    }
+    derived_.append(string(name));
+    line(format("float%d %sx = ddx(%s);", count, name, value));
+    line(format("float%d %sy = ddy(%s);", count, name, value));
+  }
+
+  /* @p value, which changes evenly over a triangle, at the place being written. */
+  string place(const char *value, const char *name, int count)
+  {
+    if (moved_ == nullptr) {
+      return string(value);
+    }
+    derive(value, name, count);
+    return format("(%s + %sx * o%d_%d.x + %sy * o%d_%d.y)", value, name, moved_->bump, moved_->place, name, moved_->bump,
+                  moved_->place);
+  }
+
+  string uvPlace(int set)
+  {
+    return place(format("uv%d", set).c_str(), format("uv%d", set).c_str(), 2);
   }
 
   Result<string> paramValue(int i, const char *name)
@@ -439,7 +591,8 @@ private:
       case FlatInput::State::RootInterface:
         return castAlong(readValues(layout_.inputAt[node][k], componentsOf(reprOf(in.chain[0]))), in);
       case FlatInput::State::Linked:
-        return castAlong(format("n%d_%d", in.node, in.output), in);
+        return castAlong(format("n%s_%d", isMoved(in.node, in.output) ? idOf(in.node).c_str() : format("%d", in.node).c_str(),
+                                in.output), in);
       default:
         return refused(format("%s's input '%s' has no value", describe(n).c_str(), key));
       }
@@ -461,8 +614,11 @@ private:
   const Layout &layout_;
   const Vector<NetworkImage> &images_;
   string text_;
-  /* Whether the position's derivatives, `px` and `py`, are in the text. */
-  bool derived_ = false;
+  /* The names of the derivatives in the text, and whether `moves` is there. */
+  Vector<string> derived_;
+  bool moves_ = false;
+  /* While a Bump's nodes are written again; else null. */
+  const Moved *moved_ = nullptr;
   /* Per node of the view: the lobes of its closure output (Principled, Mix Shader). */
   Vector<Vector<Lobe>> closures_;
 };

@@ -87,7 +87,8 @@ if(FORGEDCC_GPU)
     COMPILE_DEFINITIONS "_CRT_SECURE_NO_WARNINGS")
   forgedcc_embed_files(forgedcc_renderer SYMBOL render_shaders FILES render/shaders/brdf.slang
     render/shaders/frame.slang render/shaders/lighting.slang render/shaders/mesh.slang
-    render/shaders/mesh_interface.slang render/shaders/nodes.slang render/shaders/relief.slang render/shaders/post.slang
+    render/shaders/mesh_interface.slang render/shaders/nodes.slang render/shaders/relief.slang render/shaders/bump.slang
+    render/shaders/post.slang
     render/shaders/ibl.slang render/shaders/sampling.slang render/shaders/equirect.slang
     render/shaders/prefilter.slang render/shaders/ao.slang render/shaders/ao_blur.slang
     render/shaders/lines.slang render/shaders/sharpen.slang render/shaders/cast.slang

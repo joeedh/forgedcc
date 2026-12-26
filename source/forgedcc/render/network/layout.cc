@@ -218,8 +218,9 @@ Status layOut(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
       }
       /* An unlinked Normal is the surface's own, and no program reads its value. It takes no room, so that the text of a
        * network without relief stays what it was. */
-      const bool own = v.kind == FlatValue::Kind::Input && strcmp(n.typeName.c_str(), renderkit::kShaderPrincipledNode) == 0 &&
-                       strcmp(in.key.c_str(), "normal") == 0;
+      const bool own = v.kind == FlatValue::Kind::Input && strcmp(in.key.c_str(), "normal") == 0 &&
+                       (strcmp(n.typeName.c_str(), renderkit::kShaderPrincipledNode) == 0 ||
+                        strcmp(n.typeName.c_str(), renderkit::kShaderBumpNode) == 0);
       where = own ? -1 : packer.take(componentsOf(r));
       layout->inputAt[v.node][v.index] = where;
     }

@@ -1,6 +1,7 @@
-/* What a Normal Map node reads (docs/plans/2026-12-26-normal-and-height-maps.md, section 3). A color doesn't say which way
- * its image lies, so its Color is followed back to the Image Texture nodes behind it, and the first one's projection gives
- * the directions. The notes are made with the values, so a refill makes them again. */
+/* What the nodes with relief read (docs/plans/2026-12-26-normal-and-height-maps.md, sections 3 and 5). A color doesn't say
+ * which way its image lies, so a Normal Map's Color is followed back to the Image Texture nodes behind it, and the first
+ * one's projection gives the directions. A Bump's Height is followed back to every node that must be written again at
+ * other places. The notes are made with the values, so a refill makes them again. */
 #include "forgedcc/render/network/internal.h"
 
 #include <cstring>
@@ -81,21 +82,121 @@ bool sameLie(const FlatGraph &view, const Layout &layout, int a, int b)
          (projection != 0 || sameInput(view, layout, a, b, "normal"));
 }
 
-} // namespace
-
-bool viewHasRelief(const FlatGraph &view)
-{
-  for (const FlatNode &n : view.nodes) {
-    if (isType(n, renderkit::kShaderNormalMapNode) || (isType(n, renderkit::kShaderPrincipledNode) && normalLinked(n))) {
-      return true;
+/* Follows a Bump's Height back to the nodes that give another height at another place on the surface. */
+class HeightFinder {
+public:
+  HeightFinder(const FlatGraph &view, const Layout &layout) : view_(view), layout_(layout)
+  {
+    for (int i = 0; i < int(view.nodes.size()); i++) {
+      depends_.append(-1);
+      again_.append(false);
+      color_.append(false);
     }
   }
-  return false;
+
+  /* @p colors: the images whose color, not only their alpha, is read as a number. */
+  Heights find(const FlatInput &height, Vector<int> *colors)
+  {
+    follow(height);
+    Heights found;
+    for (int i = 0; i < int(view_.nodes.size()); i++) {
+      if (!again_[i]) {
+        continue;
+      }
+      found.nodes.append(i);
+      if (isType(view_.nodes[i], renderkit::kShaderImageTextureNode)) {
+        found.images.append(i);
+        if (color_[i]) {
+          colors->append(i);
+        }
+      }
+    }
+    return found;
+  }
+
+private:
+  /* Whether node @p i reads its place on the surface when nothing is linked to Vector. */
+  static bool readsPlace(const FlatNode &n)
+  {
+    const FlatInput *vector = inputNamed(n, "vector");
+    return (isType(n, renderkit::kShaderImageTextureNode) || isType(n, renderkit::kShaderNoiseNode)) &&
+           (vector == nullptr || vector->state == FlatInput::State::Value);
+  }
+
+  /* An Image Texture's Normal only picks the sides, which stay those of the place that isn't moved. */
+  static bool moves(const FlatNode &n, const FlatInput &in)
+  {
+    return in.state == FlatInput::State::Linked &&
+           !(isType(n, renderkit::kShaderImageTextureNode) && strcmp(in.key.c_str(), "normal") == 0);
+  }
+
+  /* Whether output @p output of node @p i changes from place to place, as far as a Bump is concerned: normals don't. */
+  bool dependsOnPlace(int i, int output)
+  {
+    const FlatNode &n = view_.nodes[i];
+    if (isType(n, renderkit::kShaderGeometryNode)) {
+      return output != 1;
+    }
+    if (depends_[i] >= 0) {
+      return depends_[i] == 1;
+    }
+    bool yes = isType(n, renderkit::kShaderUvMapNode) || readsPlace(n);
+    if (isType(n, renderkit::kShaderNormalMapNode) || isType(n, renderkit::kShaderBumpNode) ||
+        (isType(n, renderkit::kShaderImageTextureNode) && layout_.imageAt[i] < 0))
+    {
+      yes = false;
+    }
+    else {
+      for (const FlatInput &in : n.inputs) {
+        yes = yes || (moves(n, in) && dependsOnPlace(in.node, in.output));
+      }
+    }
+    depends_[i] = yes ? 1 : 0;
+    return yes;
+  }
+
+  void follow(const FlatInput &in)
+  {
+    if (in.state != FlatInput::State::Linked || !dependsOnPlace(in.node, in.output)) {
+      return;
+    }
+    color_[in.node] = color_[in.node] || in.output == 0;
+    if (again_[in.node]) {
+      return;
+    }
+    again_[in.node] = true;
+    const FlatNode &n = view_.nodes[in.node];
+    for (const FlatInput &from : n.inputs) {
+      if (moves(n, from)) {
+        follow(from);
+      }
+    }
+  }
+
+  const FlatGraph &view_;
+  const Layout &layout_;
+  /* By node: 1 or 0, and -1 while it isn't known. */
+  Vector<int> depends_;
+  Vector<bool> again_, color_;
+};
+
+} // namespace
+
+const char *moduleOf(const FlatGraph &view)
+{
+  bool relief = false;
+  for (const FlatNode &n : view.nodes) {
+    if (isType(n, renderkit::kShaderBumpNode)) {
+      return "bump";
+    }
+    relief = relief || isType(n, renderkit::kShaderNormalMapNode) || (isType(n, renderkit::kShaderPrincipledNode) && normalLinked(n));
+  }
+  return relief ? "relief" : "nodes";
 }
 
-bool normalLinked(const FlatNode &principled)
+bool normalLinked(const FlatNode &n)
 {
-  const FlatInput *in = inputNamed(principled, "normal");
+  const FlatInput *in = inputNamed(n, "normal");
   return in != nullptr && (in->state == FlatInput::State::Linked || in->state == FlatInput::State::RootInterface);
 }
 
@@ -103,7 +204,22 @@ void findRelief(const FlatGraph &view, Layout *layout, CompiledNetwork *out)
 {
   for (int i = 0; i < int(view.nodes.size()); i++) {
     layout->reliefAt.append(Relief());
+    layout->heightsAt.append(Heights());
     const FlatNode &n = view.nodes[i];
+    if (isType(n, renderkit::kShaderBumpNode)) {
+      const FlatInput *height = inputNamed(n, "height");
+      Vector<int> colors;
+      if (height != nullptr) {
+        layout->heightsAt.last() = HeightFinder(view, *layout).find(*height, &colors);
+      }
+      for (int image : colors) {
+        out->images[layout->imageAt[image]].numbersFor = describe(n);
+      }
+      if (layout->heightsAt.last().nodes.size() == 0) {
+        out->notes.append(format("%s's Height is the same all over the surface, so it changes nothing.", describe(n).c_str()));
+      }
+      continue;
+    }
     if (!isType(n, renderkit::kShaderNormalMapNode)) {
       continue;
     }
