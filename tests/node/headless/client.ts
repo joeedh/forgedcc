@@ -28,7 +28,7 @@ export interface ClientOptions {
   ignoreStderr?: boolean
 }
 
-const toolNames = /\b(document_(new|open|save|summary)|command_run|path_(get|describe|set)|script_run|render_to_file)\b/
+const toolNames = /\b(document_(new|open|save|summary)|command_run|path_(get|describe|set)|script_run|plugin_(load|list|remove|info)|render_to_file)\b/
 
 let sessions = 0
 /** The sessions that have not ended. */

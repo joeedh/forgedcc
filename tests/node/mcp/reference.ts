@@ -18,12 +18,13 @@ const readIndex = () => JSON.parse(readFileSync(indexFile(), 'utf8')) as ScriptA
 const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].map((m) => m[1])
 
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
-  assert.deepEqual(topicNames, ['scripts', 'geometry', 'values', 'documents', 'pictures', 'light', 'errors', 'limits'])
+  assert.deepEqual(topicNames, ['scripts', 'geometry', 'values', 'documents', 'pictures', 'light', 'errors', 'plugins', 'operators', 'limits'])
   for (const topic of topicNames) {
     const text = topicText(topic)
     assert.ok(text.length > 1000 && text.length < 10_000, `${topic}: ${text.length} characters`)
     assert.deepEqual(dottedNames(text), [], topic)
-    assert.doesNotMatch(text, /\]\(|\.md\b|<!--|JSON-RPC|shutdown/, topic)
+    /* In code, `](` can be a lambda of C++. */
+    assert.doesNotMatch(text.replace(/^```.*?^```$/gms, ''), /\]\(|\.md\b|<!--|JSON-RPC|shutdown/, topic)
     assert.ok(guide().includes(`\n- ${topic}: `))
   }
   /* What is code, and only looks like a method, stays. */

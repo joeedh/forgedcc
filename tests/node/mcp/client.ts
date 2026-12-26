@@ -8,7 +8,7 @@ import {StdioClientTransport} from '@modelcontextprotocol/client/stdio'
 
 import {methodTable} from '../../../source/forgedcc/ts/headless/methods/index.ts'
 import {styleOf} from '../../../source/forgedcc/ts/headless/style.ts'
-import {addon, launcher, out, type Any} from '../headless/client.ts'
+import {addon, inWorker, launcher, out, type Any} from '../headless/client.ts'
 
 const dotted = [...methodTable(styleOf('headless')).keys()].filter((name) => name.includes('.'))
 /** The names of the headless mode that a text for a model must not have. */
@@ -22,6 +22,9 @@ export interface ToolsOptions {
   args?: string[]
   env?: Record<string, string>
 }
+
+/** The environment of a server whose process can't open a document again after it ended. */
+export const spoils = () => inWorker('spoils', '', "if (m.type === 'restore' && m.document) m.document.bytes.fill(0)")
 
 let servers = 0
 /** Those that have not ended. */

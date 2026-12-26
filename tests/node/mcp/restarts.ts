@@ -4,8 +4,8 @@ import {existsSync, rmSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {test} from 'node:test'
 
-import {inWorker, out, recoveredFiles} from '../headless/client.ts'
-import {textOf, Tools} from './client.ts'
+import {out, recoveredFiles} from '../headless/client.ts'
+import {spoils, textOf, Tools} from './client.ts'
 
 const die = {code: 'process.exit(4)'}
 const count = (t: Tools) => t.get('complexes.length')
@@ -41,8 +41,6 @@ test('after three ends in a row the server goes on, with the document', async ()
   assert.equal(t.workerPids().length, 10)
   await t.close()
 })
-
-const spoils = () => inWorker('spoils', '', "if (m.type === 'restore' && m.document) m.document.bytes.fill(0)")
 
 test('a document that can not be opened again is written to a file, and the server goes on without it', async () => {
   const t = await withBox(spoils())
