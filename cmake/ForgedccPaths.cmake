@@ -15,6 +15,25 @@ function(forgedcc_define_path target name path)
   target_compile_definitions(${target} PRIVATE "${name}=\"${_path}\"")
 endfunction()
 
+# For UberTopo and what it adds, which are not ours to edit: writes the plain absolute paths in the compile definitions of
+# every target below <dir> as forgedcc_define_path does. Call it after add_subdirectory of them.
+function(forgedcc_rewrite_defined_paths dir)
+  get_filename_component(_dir "${dir}" ABSOLUTE)
+  _forgedcc_collect("${_dir}" _targets _tests)
+  set(_count 0)
+  foreach(_t IN LISTS _targets)
+    foreach(_property COMPILE_DEFINITIONS INTERFACE_COMPILE_DEFINITIONS)
+      get_property(_old TARGET ${_t} PROPERTY ${_property})
+      string(REGEX REPLACE "=\"([A-Za-z]:)/([^./])" "=\"\\1/./\\2" _new "${_old}")
+      if(NOT "${_new}" STREQUAL "${_old}")
+        set_property(TARGET ${_t} PROPERTY ${_property} "${_new}")
+        math(EXPR _count "${_count} + 1")
+      endif()
+    endforeach()
+  endforeach()
+  message(STATUS "forgedcc: ${_count} targets under ${dir} have paths in their compile definitions, kept in the cache's key")
+endfunction()
+
 # Stops the configure if one of <values> has a plain absolute path, or an expression that becomes one.
 function(_forgedcc_refuse_paths owner)
   foreach(_value IN LISTS ARGN)
