@@ -47,7 +47,7 @@ double sectionArea(const PlacedMesh &m, int axis, double at)
 {
   const int u = (axis + 1) % 3, v = (axis + 2) % 3;
   std::map<int, std::vector<Segment>> bodies;
-  for (size_t part = 0; part < m.parts.size(); part++) {
+  for (int part = 0; part < int(m.parts.size()); part++) {
     std::vector<Segment> &segments = bodies[m.face(m.parts[part].face).placement];
     for (uint32_t i = m.parts[part].first_index; i < m.index_end(part); i += 3) {
       double cut[2][2];

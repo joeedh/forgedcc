@@ -255,7 +255,7 @@ StringResult generatedHitKey(Context &ctx, const string &block, int32_t instance
   const StableRef face = dcc::generated_hit_ref(lib, data, generated->version(), hit);
   StringResult r;
   if (!face.isNull()) {
-    r.value = face.key[face.key.size() - 1].text;
+    r.value = face.key[int(face.key.size()) - 1].text;
   }
   return r;
 }

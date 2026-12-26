@@ -111,12 +111,13 @@ void testSame()
   const RenderResult complex = draw(other, t, "the ordinary complex");
   int colors = 0, ids = 0;
   double depth = 0.0, normal = 0.0;
-  for (size_t i = 0; i < generated.idPixels.size() && i < complex.idPixels.size(); i++) {
+  const int pixels = int(std::min(generated.idPixels.size(), complex.idPixels.size()));
+  for (int i = 0; i < pixels; i++) {
     colors += generated.displayPixels[i] != complex.displayPixels[i];
     ids += (generated.idPixels[i] != 0) != (complex.idPixels[i] != 0);
     if (generated.idPixels[i] != 0 && complex.idPixels[i] != 0) {
       depth = std::max(depth, std::fabs(double(generated.depthPixels[i]) - double(complex.depthPixels[i])));
-      for (size_t k = 0; k < 3; k++) {
+      for (int k = 0; k < 3; k++) {
         normal = std::max(normal, std::fabs(double(generated.normalPixels[3 * i + k] - complex.normalPixels[3 * i + k])));
       }
     }
