@@ -131,6 +131,10 @@ public:
   /** Drops the lists that no object has any more, and from the world what isn't drawn. */
   void end(RenderWorld *world);
 
+  /** The key that copy @p place of the list has, from the last extract: @p list is RenderPlacements::id. Null when there is no
+   * such copy. */
+  coredcc::Hash128 keyOf(uint64_t list, uint32_t place) const;
+
 private:
   struct MeshKey {
     const void *table = nullptr;

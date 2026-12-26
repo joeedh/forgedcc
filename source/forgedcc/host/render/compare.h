@@ -4,19 +4,20 @@
  * forgedcc::compareRenders (docs/renderer/readable-data.md): what changed
  * between two renders of one camera, on the CPU, from what the two results hold.
  *
- * - **A pixel changed** when its object or its face is another one by name (not by number), its normal moved by more
- *   than 0.001 in some component, or its point moved along the surface's normal by more than 1/32 of the pixel's
- *   footprint (its width in the world at that depth): |Δdepth| × max(|cos θ|, 1/64) > footprint / 32, θ between the
+ * - **A pixel changed** when its object, its face or its copy (RenderResult::instanceAt) is another one by name (not by
+ *   number, so a copy whose place in its list changed is the same), its normal moved by more than 0.001 in some
+ *   component, or its point moved along the surface's normal by more than 1/32 of the pixel's footprint (its width in the
+ *   world at that depth): |Δdepth| × max(|cos θ|, 1/64) > footprint / 32, θ between the
  *   pixel's ray and the first render's normal. A face triangulated another way moves it by under 1/346 of a footprint
  *   (stage 3c's measurements), so it is the same; a move of less than 1/32 of a pixel isn't seen.
- * - **An edge that moved by a hair** isn't a change either: a pixel showing another face (or object) whose depth is
+ * - **An edge that moved by a hair** isn't a change either: a pixel showing another face (or object, or copy) whose depth is
  *   within 1/32 of a footprint along the view, where each render's surface is one of the other's 8 neighbours.
  *   Another triangulation flips such pixels. So an edge between faces that meet at a shallow angle may move by up to
  *   a pixel unseen, where their depths there differ by less than that.
  * - **A pixel only shaded** has none of those changes, but another color in the picture. Moving an object refits the
  *   sun's shadow map, so such pixels can be anywhere; they are counted apart.
- * - **Both results need** ids, depth and normals; faces and the picture are compared when both have them, and one
- *   result with them and the other without is an error naming the setting.
+ * - **Both results need** ids, depth and normals; faces, with the copies, and the picture are compared when both have
+ *   them, and one result with them and the other without is an error naming the setting.
  * - **Within one document:** objects are named by their blocks' ids, which differ between documents, so compare a
  *   document before and after an edit, not two documents.
  * - **The camera must be the same,** to the bit: set the second render's with useCameraOf(first). Sheets are refused.

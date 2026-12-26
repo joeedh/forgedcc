@@ -23,6 +23,19 @@ if(FORGEDCC_GPU)
     set_tests_properties(scene_instances_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
   endforeach()
 
+  # Which copy a pixel shows: against coredcc's pick, in compared renders, and in outlines, cavity and scattering.
+  add_executable(forgedcc_which_copy_tests test_which_copy.cc "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(forgedcc_which_copy_tests PRIVATE forgedcc_host)
+  coredcc_target_flags(forgedcc_which_copy_tests)
+  forgedcc_gpu_runtime(forgedcc_which_copy_tests)
+  forgedcc_test_targets(forgedcc_which_copy_tests)
+  foreach(_case pick compare lines scatter)
+    forgedcc_add_test(NAME which_copy_${_case} COMMAND forgedcc_which_copy_tests ${_case} warp)
+    forgedcc_add_test(NAME which_copy_${_case}_hw COMMAND forgedcc_which_copy_tests ${_case} hardware)
+    set_tests_properties(which_copy_${_case} which_copy_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
+    set_tests_properties(which_copy_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
+  endforeach()
+
   # Its times, run by hand (docs/building.md).
   add_executable(forgedcc_instances_times instances_times.cc ../placements/copies.cc ../placements/power_line.cc ../harness.cc
     ../scene.cc ../reference.cc "${FORGEDCC_NO_DIALOGS}")

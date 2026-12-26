@@ -2,10 +2,13 @@
 
 /* Blocks that give lists of copies (coredcc's RenderInstances), for the tests: `testcopies.Placed`, which has only copies, and
  * `testcopies.Both`, which has a mesh of its own too. A test sets the list and the meshes. No kit of UberTopo's or coredcc's
- * has such a block yet, but the one of coredcc's test app. */
+ * has such a block yet, but the one of coredcc's test app. Both can be picked (coredcc's Spatial). */
 
 #include "../mesh_block.h"
 
+#include "coredcc/scene/capabilities.h"
+#include "coredcc/scene/instance_index.h"
+#include "coredcc/scene/pick.h"
 #include "coredcc/scene/render_instances.h"
 
 #include <cmath>
@@ -55,6 +58,27 @@ struct Shape {
       }
     }
     return Status();
+  }
+  coredcc::double3 corner(uint32_t vertex) const
+  {
+    const float *p = positions.data() + size_t(vertex) * 3;
+    return coredcc::double3(p[0], p[1], p[2]);
+  }
+  coredcc::Box3d bounds() const
+  {
+    coredcc::Box3d box;
+    for (size_t v = 0; v < positions.size() / 3; v++) {
+      const coredcc::double3 p = corner(uint32_t(v));
+      box.include(p[0], p[1], p[2]);
+    }
+    return box;
+  }
+  void pick(coredcc::PickSink &sink) const
+  {
+    for (size_t i = 0; i < indices.size(); i += 3) {
+      sink.element(coredcc::ElementDomain::Face, faces.empty() ? -1 : int32_t(faces[indices[i]]));
+      sink.triangle(corner(indices[i]), corner(indices[i + 1]), corner(indices[i + 2]));
+    }
   }
 };
 
@@ -147,6 +171,38 @@ struct Copies {
       (void)out.add(name);
     }
   }
+  /* coredcc's Spatial. The index is made for each pick: these lists are short. */
+  coredcc::InstanceList withBounds() const
+  {
+    coredcc::InstanceList l = list;
+    for (coredcc::InstancePrototype &p : l.prototypes) {
+      const auto shape = shapes.find(p.key.lo);
+      p.bounds = shape == shapes.end() ? coredcc::Box3d() : shape->second.bounds();
+    }
+    return l;
+  }
+  coredcc::Box3d localBounds() const
+  {
+    coredcc::Box3d box = coredcc::instanceBounds(withBounds());
+    if (!own.positions.empty()) {
+      box.include(own.bounds());
+    }
+    return box;
+  }
+  uint32_t domains() const
+  {
+    return 1u << uint32_t(coredcc::ElementDomain::Face);
+  }
+  void closestElements(const coredcc::NearQuery &, coredcc::NearSink &) const {}
+  void pick(const coredcc::PickQuery &query, coredcc::PickSink &sink) const
+  {
+    own.pick(sink);
+    coredcc::InstanceIndex index;
+    index.build(withBounds()).ignore();
+    index.pick(query, sink, [this](int32_t prototype, const coredcc::PickQuery &, coredcc::PickSink &found) {
+      shapes.at(list.prototypes[prototype].key.lo).pick(found);
+    });
+  }
   static lbt::Struct<Copies> *defineBindings()
   {
     auto *st = new lbt::Struct<Copies>("testcopies::Copies", sizeof(Copies));
@@ -157,6 +213,10 @@ struct Copies {
     BIND_STRUCT_METHOD(st, version, MARGS());
     BIND_STRUCT_METHOD(st, fill, MARGS("sink"));
     BIND_STRUCT_METHOD(st, materialNames, MARGS("out"));
+    BIND_STRUCT_METHOD(st, localBounds, MARGS());
+    BIND_STRUCT_METHOD(st, domains, MARGS());
+    BIND_STRUCT_METHOD(st, closestElements, MARGS("query", "sink"));
+    BIND_STRUCT_METHOD(st, pick, MARGS("query", "sink"));
     return st;
   }
 
@@ -248,6 +308,7 @@ inline Status registerType(coredcc::Runtime &rt, const char *type, bool ownMesh)
   info.storage = BlockStorage::Transient;
   CDCC_TRY(rt.ext<BlockTypeRegistry>().add(info, std::move(owned).value()).status());
   CDCC_TRY((registerImpl<RenderInstances, Copies>(rt, type)));
+  CDCC_TRY((registerImpl<Spatial, Copies>(rt, type)));
   if (ownMesh) {
     CDCC_TRY((registerImpl<RenderGeometry, Copies>(rt, type)));
   }

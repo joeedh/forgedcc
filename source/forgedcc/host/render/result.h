@@ -129,6 +129,10 @@ struct RenderResult {
   litestl::util::Vector<litestl::util::string> cutAreaList, overlapList;
   litestl::util::Vector<uint64_t> faceKeys;
   litestl::util::Vector<litestl::util::string> facePathList;
+  /* Not for scripts: which copy each pixel shows, 0 for none, else 1 + its place in instanceKeys, which has each copy's key
+   * once. Both are empty without RenderSettings::faces, and in a scene without copies. */
+  litestl::util::Vector<uint32_t> instancePixels;
+  litestl::util::Vector<litestl::util::string> instanceKeys;
   static uint64_t faceKey(uint32_t id, uint32_t facePlusOne)
   {
     return (uint64_t(id) << 32) | facePlusOne;
@@ -195,8 +199,13 @@ struct RenderResult {
   litestl::util::string tileAt(int32_t x, int32_t y) const;
   /** The face at pixel (@p x, @p y) as pointer text, as `<data>.faces["<id>"] : ubertopo.Face`, or for a generated
    * object `<data>.faces["<placement>/<face>"] : ubertopo.GeneratedFace`. "" for the background, an object without
-   * faces, a copy from a list of copies, a generated face whose key others have, outside the image, or without RenderSettings::faces. */
+   * faces, a copy from a list of copies (instanceAt says which), a generated face whose key others have, outside the image,
+   * or without RenderSettings::faces. */
   litestl::util::string faceAt(int32_t x, int32_t y) const;
+  /** The key of the copy at pixel (@p x, @p y), when its object draws a list of copies: 32 hexadecimal digits, as coredcc's
+   * `pick` gives it in `instanceKey`. It stays with the copy when others come or go. "" for what isn't a copy, the
+   * background, outside the image, or without RenderSettings::faces. */
+  litestl::util::string instanceAt(int32_t x, int32_t y) const;
 
   /** Whether the pixel shows a cut face (RenderSettings::cut), an overlap's too; false without the cut. */
   bool isCut(int32_t x, int32_t y) const;
