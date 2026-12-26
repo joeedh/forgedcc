@@ -38,7 +38,9 @@ and beside objects. Light from the sun, from point lights and from emission is n
 ## Faces
 With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer text a script can resolve, for example
 `@block(ubertopo, 67bd…).faces["0003bd3d858f6119f55f43be163ccb7d"] : ubertopo.Face`.
-- **Only complexes have faces.** An object whose geometry has no faces gives "" everywhere, as does the background.
+- **Only complexes and [generated objects](../scripting-geometry.md#generated-objects) have faces.** An object of another type gives "" everywhere, as does the background.
+  - A generated object's face is `….faces["<placement>/<face>"] : ubertopo.GeneratedFace`. It says what it is, such as a wall or a window.
+  - To read a face's members in a script, get its path with `elementPath`.
 - **The path is the face's persistent id.** An edit that removes or adds faces leaves the other faces' paths as they
   were (`scene_faces`).
 - **The paths are looked up when the result is made**, for every face in the picture: a face's number on the GPU is

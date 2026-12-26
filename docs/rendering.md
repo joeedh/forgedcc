@@ -109,7 +109,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `tileAt(x, y)` | In a sheet, the view of the tile there; "" elsewhere and in a render that isn't a sheet |
 | `isCut(x, y)` | With `cut.on`: whether the pixel shows a cut face |
 | `cutAreas()`, `overlaps()` | With `cut.on`: the area of each object's cut face, and the overlaps between them. See [Cutting](rendering/views.md#cutting) |
-| `faceAt(x, y)` | With `faces`: the face there as pointer text; "" for the background or an object without faces |
+| `faceAt(x, y)` | With `faces`: the face there as pointer text; "" for the background or an object without faces. See [Faces](rendering/shapes.md#faces) |
 
 - **Pixels** are counted from the top left. A double3 from the result holds its values in `vec`.
 - **The background** has id 0 and depth 0. A position has no spare value for it, so `hit` says whether a pixel has

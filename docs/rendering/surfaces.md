@@ -140,7 +140,7 @@ An object type that a script defines with `defineObjectType` and a `renderGeomet
 - **Several materials:** with `materialNames`, a type names its triangles, such as `brick` and `glass`, and each part is drawn with the material that its
   name means: one assigned with that `name`, or the document's material called so. [Several materials in one object](../materials.md) is the guide.
 - **UVs:** write the set `uv`. With no active set, an empty UV Map reads `uv`.
-- **`faceAt` gives `""`** on its pixels, since face paths come only from UberTopo's models.
+- **`faceAt` gives `""`** on its pixels, since face paths come only from UberTopo's complexes and generated objects.
 - **A throw in `fill`** leaves that object out, with a warning naming it and the message, and the rest of the frame is drawn.
   `fill` isn't called again until `version` changes.
 - **A throw in `version`** leaves the object out too, with "Object 'name' wasn't drawn: its renderGeometry.version
