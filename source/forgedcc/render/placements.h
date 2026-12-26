@@ -6,9 +6,9 @@
  * - **Groups:** the copies of one mesh with the same material of their own that are all mirrored or all not. They are in
  *   the order in which the list first has them.
  * - **Clumps:** a group's copies are sorted along a space-filling curve (Morton's, 10 bits an axis over the whole
- *   list's box) and cut into runs of at most kMaxClumpCopies. A run also ends where the next copy would make its box
- *   longer than a quarter of the whole list's box, unless it is empty: otherwise two copies at the two ends of a list
- *   would be one caster as large as the scene.
+ *   list's box) and cut into runs of at most kMaxClumpCopies. A run also ends where the next copy is
+ *   further from one of its others than a quarter of the whole list's longest side, by the middles of their boxes and
+ *   along an axis: otherwise two copies at the two ends of a list would be one caster as large as the scene.
  */
 
 #include "forgedcc/render/world.h"
