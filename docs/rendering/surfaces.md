@@ -293,7 +293,8 @@ An object type that a script defines with `defineObjectType` and a `renderGeomet
 A data block can give a list of copies: a few meshes, each at many places, such as the posts of a fence. Its object is drawn with all of
 them, and with the block's own mesh if it has one.
 - **Only blocks written in C++ can give such lists,** through coredcc's
-  [`RenderInstances`](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md). A script can't make one, and no command does yet.
+  [`RenderInstances`](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md). A script can't make one itself, but a
+  [procedural graph](../scripting-geometry.md#generated-objects) with wires does: UberTopo lists them as copies of thin tubes.
 - **It is one object:** it has one id, and is moved, hidden, isolated and framed as a whole.
 - **Comparing two renders** goes by the copies' keys: another copy at a pixel is a change, and another order of the list isn't.
 - **Materials** go by name, as for the parts of a mesh ([Several materials in one object](../materials.md)). All copies of a mesh have its

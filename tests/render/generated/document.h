@@ -7,9 +7,11 @@
 
 #include "ubertopo/dcc/proc/generated_block.h"
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace generated_tests {
 
@@ -40,7 +42,7 @@ struct Document {
   bool load(std::span<const uint8_t> bytes);
   /** One of UberTopo's. */
   bool loadKept(const char *name);
-  /** A material for each name that the kept documents' faces have. */
+  /** A material for each name that the kept documents' faces and wires have. */
   bool addMaterials();
   std::string text(const std::string &path);
   double number(const std::string &path);
@@ -64,6 +66,18 @@ int warningsWith(const RenderResult &r, const char *text);
 bool samePicture(const RenderResult &a, const RenderResult &b);
 int coveredPixels(const RenderResult &r);
 
+/** The tube of a wire where its copy has it, in the metres of the block's mesh. */
+struct WireTube {
+  std::vector<double> positions, normals;
+  std::vector<uint32_t> indices;
+  std::string material;
+  double radius = 0.0;
+  /** Where its middle line starts and ends. */
+  std::array<double, 3> start, end;
+};
+/** Those of the wires that the block with this name shows, if it has any. */
+std::vector<WireTube> wireTubes(Document &d, const char *name);
+
 /* The cases (test_generated.cc's head says what each does). */
 void testFaces();
 void testFacesOfLine();
@@ -71,5 +85,8 @@ void testFaceVersions();
 void testCutBuilding();
 void testCutPoles();
 void testCutMirrored();
+void testWires();
+void testWiresCut();
+void testBounced();
 
 } // namespace generated_tests

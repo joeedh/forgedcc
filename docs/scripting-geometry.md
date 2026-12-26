@@ -139,13 +139,16 @@ which saves the graph and not the geometry. `tests/node/procedural.test.ts` is a
   - A path reads what the block shows now. After a change of the graph, call `updateGenerated` before you read it.
 - **A cut leaves the rooms of a building open** and fills solid parts, such as the poles of a power line. Walls without thickness have no cut face, and
   their backs aren't drawn: `backFaces` "marked" shows them.
+- **Wires,** such as those of a power line, are thin tubes with six sides. They belong to the block's object and are drawn as
+  [copies](rendering/surfaces.md#many-copies-in-one-object). A wire has a material by name, like a face. In a cut, what a wire shares with its
+  own object isn't an overlap.
 - **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. Renders,
   `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
 - **What doesn't work yet:**
   - Vertices and edges have no keys.
   - A face has no key if another face of the block has the same one. That can happen if the block shows several outputs of the graph. `pickKey` is then undefined, and
     `faceAt` gives `""`.
-  - Wires aren't drawn, and a warning counts them.
+  - Wires have no keys. On a wire `pickKey` is undefined, also if a face is behind it. `cdcc.pick` gives its object, so a click selects the power line.
 
 ## Undo
 - **Several edits as one step:** `undoGroup(ctx, label, body)`. Every command the body runs is one undo step under

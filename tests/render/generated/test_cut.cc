@@ -42,34 +42,61 @@ double enclosed(const std::vector<Segment> &segments)
   return area;
 }
 
+/* Adds where the triangle with the corners @p p meets the plane where the coordinate @p axis is @p at. */
+void addSection(const double (&p)[3][3], int axis, double at, std::vector<Segment> *segments)
+{
+  const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+  double cut[2][2];
+  int points = 0;
+  for (int k = 0; k < 3; k++) {
+    const double *a = p[k], *b = p[(k + 1) % 3];
+    const double da = a[axis] - at, db = b[axis] - at;
+    if ((da < 0.0) != (db < 0.0)) {
+      const double t = da / (da - db);
+      cut[points][0] = a[u] + t * (b[u] - a[u]);
+      cut[points][1] = a[v] + t * (b[v] - a[v]);
+      points++;
+    }
+  }
+  if (points == 2) {
+    segments->push_back({{cut[0][0], cut[0][1]}, {cut[1][0], cut[1][1]}});
+  }
+}
+
 /* The area in which the plane where the coordinate @p axis is @p at cuts each placement's body, added up. */
 double sectionArea(const PlacedMesh &m, int axis, double at)
 {
-  const int u = (axis + 1) % 3, v = (axis + 2) % 3;
   std::map<int, std::vector<Segment>> bodies;
   for (int part = 0; part < int(m.parts.size()); part++) {
     std::vector<Segment> &segments = bodies[m.face(m.parts[part].face).placement];
-    for (uint32_t i = m.parts[part].first_index; i < m.index_end(part); i += 3) {
-      double cut[2][2];
-      int points = 0;
-      for (uint32_t k = 0; k < 3; k++) {
-        const float *a = &m.positions[3 * size_t(m.indices[i + k])];
-        const float *b = &m.positions[3 * size_t(m.indices[i + (k + 1) % 3])];
-        const double da = double(a[axis]) - at, db = double(b[axis]) - at;
-        if ((da < 0.0) != (db < 0.0)) {
-          const double t = da / (da - db);
-          cut[points][0] = a[u] + t * (double(b[u]) - a[u]);
-          cut[points][1] = a[v] + t * (double(b[v]) - a[v]);
-          points++;
-        }
+    for (uint32_t i = m.parts[part].first_index; i < m.index_end(size_t(part)); i += 3) {
+      double p[3][3];
+      for (uint32_t k = 0; k < 9; k++) {
+        p[k / 3][k % 3] = double(m.positions[3 * size_t(m.indices[i + k / 3]) + k % 3]);
       }
-      if (points == 2) {
-        segments.push_back({{cut[0][0], cut[0][1]}, {cut[1][0], cut[1][1]}});
-      }
+      addSection(p, axis, at, &segments);
     }
   }
   double area = 0.0;
   for (const auto &[placement, segments] : bodies) {
+    area += enclosed(segments);
+  }
+  return area;
+}
+
+/* The same of the wires, each with the whole section of its tube. */
+double wireSections(Document &d, const char *block, int axis, double at)
+{
+  double area = 0.0;
+  for (const WireTube &t : wireTubes(d, block)) {
+    std::vector<Segment> segments;
+    for (size_t i = 0; i < t.indices.size(); i += 3) {
+      double p[3][3];
+      for (size_t k = 0; k < 9; k++) {
+        p[k / 3][k % 3] = t.positions[3 * size_t(t.indices[i + k / 3]) + k % 3];
+      }
+      addSection(p, axis, at, &segments);
+    }
     area += enclosed(segments);
   }
   return area;
@@ -173,7 +200,7 @@ void testCutBuilding()
   CHECK(before.cutAreaCount == 0 && warningsWith(before, "House") == 0);
 }
 
-/* The poles are solid: each cut face has the area of its section. So have the insulators, which stand apart. An arm
+/* The poles are solid: each cut face has the area of its section. So have the insulators, which stand apart, and the wires. An arm
  * crosses its pole, and what both have is filled once. */
 void testCutPoles()
 {
@@ -193,15 +220,16 @@ void testCutPoles()
     RenderSettings s = sized(192, 144);
     s.isolate(object.c_str());
     const RenderResult r = drawCut(d, s, cut.axis, cut.at);
-    const double area = areaOf(r, object), expected = sectionArea(*d.mesh(cut.block), cut.axis, cut.at);
-    printf("%s: %g filled, %g by the triangles\n", cut.block, area, expected);
+    const double wires = wireSections(d, cut.block, cut.axis, cut.at);
+    const double area = areaOf(r, object), expected = sectionArea(*d.mesh(cut.block), cut.axis, cut.at) + wires;
+    printf("%s: %g filled, %g by the triangles, %g of it wires\n", cut.block, area, expected, wires);
     CHECK(expected > 0.01 && std::fabs(area - expected) < 1e-3 * expected);
-    CHECK(warningsWith(r, "wires") == r.warningCount());
+    CHECK(r.warningCount() == 0);
   }
   const std::string line = d.ref("scene.objects[\"Line\"]");
   RenderSettings s = sized(192, 144);
   s.isolate(line.c_str());
-  const double crossing = areaOf(drawCut(d, s, 2, 6.0), line);
+  const double crossing = areaOf(drawCut(d, s, 2, 6.0), line) - wireSections(d, "Line", 2, 6.0);
   const double both = sectionArea(*d.mesh("Line"), 2, 6.0), poles = sectionArea(*d.mesh("Poles"), 2, 6.0);
   printf("an arm across its pole: %g filled, %g by the triangles, %g of it poles\n", crossing, both, poles);
   CHECK(crossing > poles + 0.1 && crossing < both - 0.005);

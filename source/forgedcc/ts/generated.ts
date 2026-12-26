@@ -18,7 +18,7 @@ export interface GeneratedUpdate {
   error: string
   /** Whether the block shows something else than before. */
   changed: boolean
-  /** Wires in what it shows. They aren't drawn. */
+  /** Wires in what it shows. */
   wires: number
   /** Nodes that ran, and nodes whose result was known from an earlier run. */
   opRuns: number
@@ -60,6 +60,6 @@ export function updateGenerated(ctx: Context): GeneratedUpdate[] {
   return ran.map((run) => ({...run, block: new Ref(run.block)}))
 }
 
-/** For the headless mode: one sentence for each reason why objects of the active scene aren't drawn, or not whole, because
- * of their generated blocks. It updates the blocks and evaluates the scene first. */
+/** For the headless mode: one sentence for each reason why objects of the active scene aren't drawn because of their
+ * generated blocks. It updates the blocks and evaluates the scene first. */
 export const generatedProblems = (ctx: Context) => read<string[]>(fd.generatedProblems(ctx))

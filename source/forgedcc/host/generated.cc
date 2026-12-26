@@ -14,7 +14,6 @@
 #include "litestl/binding/manager.h"
 #include "litestl/util/map.h"
 
-#include <cstdio>
 #include <span>
 #include <string>
 #include <string_view>
@@ -81,18 +80,6 @@ string trouble(const Library &lib, const dcc::Generated &block, bool many)
     break;
   }
   return string();
-}
-
-string wiresOf(const dcc::Generated &block, bool many)
-{
-  const uint64_t wires = block.shown && block.shown->mesh ? block.shown->mesh->wires : 0;
-  if (wires == 0) {
-    return string();
-  }
-  char text[80];
-  snprintf(text, sizeof(text), " %s %llu wire%s, which can't be drawn yet.", many ? "each have" : "has",
-           static_cast<unsigned long long>(wires), wires == 1 ? "" : "s");
-  return string(text);
 }
 
 /* "Object 'A'", "Objects 'A' and 'B'", "Objects 'A', 'B', 'C' and 4 more". */
@@ -166,7 +153,6 @@ Vector<string> generatedWarnings(Context &ctx)
     const dcc::Generated *block = e.member && !hidden ? dcc::generated_of(lib, e.data) : nullptr;
     if (block != nullptr) {
       add(trouble(lib, *block, false), trouble(lib, *block, true), handles[int(i)]);
-      add(wiresOf(*block, false), wiresOf(*block, true), handles[int(i)]);
     }
   }
   for (const Reason &r : reasons) {

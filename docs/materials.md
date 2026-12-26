@@ -68,7 +68,8 @@ run('render.material.assign', {target: house, name: 'roof'})           // takes 
 - **`forgedcc.objectMaterials(ctx, [house])`** gives a list for each object: every name its mesh states, the `material`, and in `from` the step that
   it came from: `objectPair`, `dataPair`, `name`, `object`, `data` or `none`. `several` is true when several materials have that name.
   - It draws nothing and doesn't read the triangles, so names that no triangle has are listed too.
-  - The names of its list of copies come after those of its own mesh, and `instances` is the number of copies.
+  - The names of its list of copies come after those of its own mesh, and `instances` is the number of copies. The
+    wires of a power line are such copies. Its material is found by the name `wire`, for example.
   - A `materialNames` that throws, or a list that can't be read, gives that object an `error` in place of its names.
 - **`document.summary`** of the [headless mode](headless.md) has the same as `materials` for each object with names, or `materialsError`. It lists at
   most 50 names an object. When there are more, `materialCount` says how many.

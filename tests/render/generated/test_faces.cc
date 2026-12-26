@@ -74,8 +74,8 @@ bool isOn(const PlacedMesh &m, uint32_t face, const Point &p)
   return false;
 }
 
-/* The faces of the block @p name in a picture of it alone: by its key, the path. Every pixel's path resolves to the face
- * that is at the pixel's position, and says of it what the mesh does. */
+/* The faces of the block @p name in a picture of it alone: by its key, the path. The path of every pixel that isn't of a wire
+ * resolves to the face that is at the pixel's position, and says of it what the mesh does. */
 std::map<std::string, std::string> facesOf(Document &d, const char *name, const RenderSettings &settings)
 {
   RenderSettings s = settings;
@@ -92,10 +92,15 @@ std::map<std::string, std::string> facesOf(Document &d, const char *name, const 
     const PlacedMesh::Face f = m->face(n);
     numbers[dcc::generated_face_key(f.placement_id, f.face_id)] = n;
   }
-  int pixels = 0, unnamed = 0, wrong = 0;
+  int pixels = 0, wires = 0, unnamed = 0, wrong = 0;
   for (int y = 0; y < s.height; y++) {
     for (int x = 0; x < s.width; x++) {
       if (!r.hit(x, y)) {
+        CHECK(r.faceAt(x, y).size() == 0);
+        continue;
+      }
+      if (r.instanceAt(x, y).size() > 0) {
+        wires++;
         CHECK(r.faceAt(x, y).size() == 0);
         continue;
       }
@@ -124,13 +129,14 @@ std::map<std::string, std::string> facesOf(Document &d, const char *name, const 
     CHECK(facts.area > 0.0 && std::fabs(d.number(face + "area") - facts.area) < 1e-6 * facts.area);
     classes[std::string(facts.name)]++;
   }
-  printf("%s: %d pixels, %d without a path, %d away from their face, %d faces:", name, pixels, unnamed, wrong,
-         int(seen.size()));
+  printf("%s: %d pixels, %d without a path, %d away from their face, %d more of wires, %d faces:", name, pixels, unnamed, wrong,
+         wires, int(seen.size()));
   for (const auto &[what, count] : classes) {
     printf(" %d %s", count, what.c_str());
   }
   printf("\n");
   CHECK(pixels > 2000 && unnamed == 0 && wrong == 0);
+  CHECK((wires > 0) == (m->wires > 0));
   return seen;
 }
 
