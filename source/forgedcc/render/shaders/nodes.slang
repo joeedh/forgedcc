@@ -42,6 +42,8 @@ public Surface principled(float3 position, float3 normal, float3 baseColor, floa
     Surface s;
     s.position = position;
     s.normal = normalize(normal);
+    s.own = s.normal;
+    s.bent = false; // relief.slang's bentTo, where Normal is linked
     s.baseColor = saturate(baseColor);
     s.metallic = saturate(metallic);
     s.roughness = saturate(roughness);
@@ -273,7 +275,7 @@ public float3 objectNormal(FragmentIn i)
 
 // Clip's margin is a thousandth plus one pixel's change in (u, v): at 4 samples, a pixel on a silhouette is shaded at
 // its centre, which can lie up to about 0.7 of a pixel outside its face (nodes_image_clip_edge).
-static const float kClipMargin = 0.001;
+public static const float kClipMargin = 0.001;
 
 // The image at (u, v), v up from its lower left corner, with the derivatives of (u, v). flags: whether the pixels are
 // there, else magenta; whether their color is multiplied by alpha, which is divided out. Extension 2 is Clip.
