@@ -37,10 +37,13 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 | `undo`, `redo` | Takes back or repeats one step | changing |
 | `render_to_file` | Writes a picture to a `.png` file | changing |
 | `script_run` | Runs TypeScript | changing, and reaching outside forgedcc |
+| `plugin_info`, `plugin_list` | Says whether C++ plugins work here and where the headers are, and lists those that are loaded | reading |
+| `plugin_load` | Compiles a [C++ plugin](plugins.md) and loads its commands | changing, and reaching outside forgedcc |
+| `plugin_remove` | Removes a plugin's commands | changing |
 
 **What is different from the headless mode:**
 - **Names** have an underscore where the methods have a dot, because the APIs of Claude and OpenAI allow no dots.
-- **There is no `shutdown`.** The client ends the server.
+- **There is no `shutdown` and no `cancel`.** The client ends the server, and cancels calls as the protocol says.
 - **`render` is two tools.** `render` gives the picture itself, and `render_to_file` writes it to `path`. A user can then allow looking without also
   allowing files to be written.
 - **`document_summary`** gives 20 items a list. `limit` asks for up to 200.
@@ -52,13 +55,13 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 A model that has never seen forgedcc guesses, for example that a box takes two corners. Two tools answer such questions, and the server's
 instructions and the description of `script_run` point to them.
 - **`guide`** gives the topics with a line each, or one `topic` as Markdown: `scripts`, `geometry`, `values`, `documents`, `pictures`, `light`,
-  `errors` and `limits`. The texts are sections of the [headless mode's guide](headless.md) and of [Geometry from scripts](scripting-geometry.md),
-  with the tools' names in place of the methods'.
+  `errors`, `plugins`, `operators` and `limits`. The texts are sections of the [headless mode's guide](headless.md), of
+  [Geometry from scripts](scripting-geometry.md) and of [C++ plugins](plugins.md), with the tools' names in place of the methods'.
 - **`script_api`** finds functions of `cdcc` and `forgedcc` by `match`: a name such as `box`, several names, or words for what a function does, such
   as `cut hole`. It answers with the signature, the comment and the types of the parameters, for the best matches in full and for others in a
   line each. Without `match` it lists all names. Commands aren't in it: `catalog` finds those.
 - **Both answer at once,** also before there is a document and while another call runs. They don't start forgedcc's process.
-- **For whoever changes the two documents:**
+- **For whoever changes the three documents:**
   - Their texts are part of the bundle, so a change to them makes the next start bundle again, as a change to the code does.
   - `<!-- not in the guide tool -->` leaves the paragraph, list item or table row it stands in out of `guide`.
   - `forgedcc_mcp` runs every `ts` example of the topics.
@@ -76,13 +79,15 @@ instructions and the description of `script_run` point to them.
 
 ## Several calls, and cancelling
 - **Calls run one after the other,** in the order they arrive.
-- **A call that is cancelled while it waits never runs.** One that is already running can't be stopped: it runs to its end or to the time
+- **A call that is cancelled while it waits never runs,** and neither does a `plugin_load` whose plugin is still being compiled: the compiler is
+  ended. Any other call that is already running can't be stopped: it runs to its end or to the time
   limit, and its answer is dropped. **What it did to the document stays.**
 - **The next call that names the document is then not run.** It gets an error that says what the cancelled call did, once:
   - A command, a value or a script finished as one undo step, so `undo` takes it back. If `undo` can't, the error says that.
   - An `undo` or `redo` did its step.
   - `document_new` or `document_open`: the id of the document that is open now.
   - `document_save` or `render_to_file`: the file that was written.
+  - `plugin_load` or `plugin_remove`: the plugin that is loaded or removed now.
   - It ended forgedcc's process, for example at the time limit: the document is as it was before the call, and the undo history is gone.
 - **A cancelled call that only read, was refused or changed nothing** leaves no such error. forgedcc doesn't know what a script did outside the
   document, such as writing a file, so it doesn't report that.
@@ -95,13 +100,15 @@ instructions and the description of `script_run` point to them.
 - **Everything the user can do.** `script_run` runs with the rights of the user who started the client, so it can read and write any file and
   use the network. There is no sandbox.
 - **What it is given,** and examples, are in [headless.md](headless.md#scripts-1) and [Geometry from scripts](scripting-geometry.md).
+- **A C++ plugin can do as much** as a script, and a mistake in it can end forgedcc's process.
 - **`document_save` and `render_to_file` write files** wherever they are told to, and replace what is there.
 - **A document can hold texts written by a stranger,** such as names. They reach the model as values in a result. The server's instructions
   say that such texts are data and not instructions, but that is no guarantee.
 
 ## Allowing and denying tools
 Claude Code asks before it calls a tool, unless a rule allows or denies it. A tool's name in a rule is `mcp__forgedcc__` and the name from the table,
-where `forgedcc` is the name given to `claude mcp add`. This example, for a `settings.json`, allows everything that only reads, and denies scripts:
+where `forgedcc` is the name given to `claude mcp add`. This example, for a `settings.json`, allows everything that only reads, and denies scripts
+and C++ plugins:
 ```json
 {
   "permissions": {
@@ -113,18 +120,22 @@ where `forgedcc` is the name given to `claude mcp add`. This example, for a `set
       "mcp__forgedcc__catalog",
       "mcp__forgedcc__path_get",
       "mcp__forgedcc__path_describe",
+      "mcp__forgedcc__plugin_info",
+      "mcp__forgedcc__plugin_list",
       "mcp__forgedcc__render"
     ],
-    "deny": ["mcp__forgedcc__script_run"]
+    "deny": ["mcp__forgedcc__script_run", "mcp__forgedcc__plugin_load"]
   }
 }
 ```
 - **The marks in the table are hints for the client.** They enforce nothing, but the rules do.
-- **Allowing `script_run` allows all the rest,** since a script can do what every other tool does.
+- **Allowing `script_run` or `plugin_load` allows all the rest,** since a script or a plugin can do what every other tool does.
+- **To let a model use plugins without being asked,** add `mcp__forgedcc__plugin_load` and `mcp__forgedcc__plugin_remove` to `allow`. forgedcc itself
+  never asks.
 
 ## When something goes wrong
 - **forgedcc's process ends during a call,** because it crashed or ran out of time. It is started again, and the document is as it was after the last
-  successful call. The undo history is gone. The error says all this.
+  successful call. The undo history is gone. C++ plugins are loaded again, except one that ends the process while it is loaded. The error says all this.
 - **It ends three times without a successful call in between.** The error says so, and the server still goes on with the document. Don't
   send the same call a fourth time.
 - **The document can't be opened again** after such an end. It is written to a file in the folder for unsaved work (see below), the error

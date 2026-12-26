@@ -94,12 +94,15 @@ pictures are shortened with `…`, and so are the paths. `->` marks what the cli
 ```
 
 ## Methods
-All but `info`, `shutdown`, `document.new` and `document.open` also need `document`. A parameter with a `?` can be left out.
+All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those for plugins also need `document`. A parameter with a `?` can be left out.
 
 ### The session
 - **`info`** describes the session: `protocol`, `versions`, `addon`, `adapter`, `log`, `timeLimit`, and `document` with its id, its
   file and whether it has `unsaved` changes (null when none is open).
 - **`shutdown`** ends the session. Unsaved changes are lost. The result's `unsaved` says whether there were any.
+
+- **`cancel`** (`id`) takes back a request that waits, or whose plugin is still being compiled. That request fails with the status `Cancelled`.
+  One that already runs in forgedcc can't be stopped. The answer comes at once: `cancelled`, and if not, the `reason`. <!-- not in the guide tool -->
 
 ### Documents
 - **`document.new`** (`discard?`) makes a document with an empty scene, in place of the open one.
@@ -152,6 +155,10 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 
 ### Scripts
 - **`script.run`** (`code`) runs TypeScript. See [Scripts](#scripts-1).
+
+### C++ plugins
+- **`plugin.load`**, **`plugin.list`**, **`plugin.remove`** and **`plugin.info`** add commands written in C++ while forgedcc runs, for what no
+  command offers. See [C++ plugins](plugins.md).
 
 ### Pictures
 **`render`** draws the active scene. See [Looking inside a model](#looking-inside-a-model-and-checking-an-edit) for how to use it.
@@ -225,6 +232,8 @@ document's id still holds. The `status` says which of two things happened:
   started with a longer `--time-limit`.
 - `NotRun`: something happened before this request that you have to know first, such as an earlier end of the process, so it was not
   run. Check that it still fits, and send it again.
+
+C++ plugins are loaded again. The error or a `NotRun` says which.
 
 If the process ends three times without a successful request in between, the session is over. <!-- not in the guide tool -->
 
