@@ -35,6 +35,11 @@ public:
   FrameSettings settings(SunShadowSplit split) const;
   /** Fills in the rest of @p s for its world and camera. */
   void prepare(Scene *s);
+  /** Drops the cache of the scene prepared last, for a world whose meshes have its meshes' ids. */
+  void forget()
+  {
+    cache_.reset();
+  }
   /** Draws with the cache of the scene prepared last. Stops the program when the frame fails. */
   void draw(const RenderWorld &w, const FrameSettings &s, FrameOutputs *out);
   Image radiance(const RenderWorld &w, FrameSettings s, FrameOutputs *out = nullptr);
