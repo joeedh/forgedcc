@@ -26,7 +26,7 @@ coredcc::Result<FramePlan> planFrame(std::span<const PassDesc> passes, std::span
  * - a use of a target that isn't described;
  * - two makers of one target when neither use has a `when`;
  * - a use before the target is made, and a need or change of a target that no pass makes;
- * - a pass other than `prepass` that makes or changes `depth`, `normal`, `id` or `face`;
+ * - a pass other than `prepass` that makes or changes `depth`, `normal`, `id`, `face` or `copy`;
  * - a pass that draws through bundles and reads a pooled target (bundles hold group 0, which can't change with the
  *   pool's textures).
  */

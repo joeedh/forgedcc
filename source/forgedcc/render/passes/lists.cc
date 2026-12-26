@@ -87,7 +87,7 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
                                                   "main list, 4 samples",   "back-face list",
                                                   "prepass list with faces", "main list, soft shadows",
                                                   "scatter_light list",     "scatter_light list, 4 samples"};
-  const WGPUTextureFormat prepassFormats[4] = {kLinearDepthFormat, kHdrFormat, kIdFormat, kFaceFormat};
+  const WGPUTextureFormat prepassFormats[5] = {kLinearDepthFormat, kHdrFormat, kIdFormat, kFaceFormat, kCopyFormat};
   const WGPUTextureFormat separateFormats[4] = {kHdrFormat, kHdrFormat, kHdrFormat, kHdrFormat};
   const bool scatter = kind == PassKind::Scatter || kind == PassKind::ScatterMsaa;
   WGPURenderBundleEncoderDescriptor d = WGPU_RENDER_BUNDLE_ENCODER_DESCRIPTOR_INIT;
@@ -95,7 +95,7 @@ WGPURenderBundle Renderer::encodeBundle(RenderCache &cache, const RenderCache::D
   d.depthStencilFormat = kDepthFormat;
   d.sampleCount = kind == PassKind::MainMsaa || kind == PassKind::ScatterMsaa ? 4 : 1;
   if (kind == PassKind::Prepass || kind == PassKind::PrepassFaces) {
-    d.colorFormatCount = kind == PassKind::Prepass ? 3 : 4;
+    d.colorFormatCount = kind == PassKind::Prepass ? 3 : 5;
     d.colorFormats = prepassFormats;
   }
   else if (kind == PassKind::BackFaces) {

@@ -173,6 +173,7 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"normal", kHdrFormat});
   t.append({"id", kIdFormat});
   t.append({"face", kFaceFormat});
+  t.append({"copy", kCopyFormat});
   t.append({"back_mask", kMaskFormat});
   t.append({"ao_raw", kAoFormat, 2});
   t.append({"ao", kAoFormat, 2, false, false});
@@ -253,13 +254,14 @@ Vector<PassDesc> Renderer::framePasses()
   prepass.bundles = true;
   p.append(prepass);
 
-  /* Stage 3b: the same, with each pixel's face number too. Its own vertex shader reads a third buffer. */
+  /* Stage 3b: the same, with each pixel's face number and copy too. Its own vertex shader reads a third buffer. */
   PassDesc prepassFaces = prepass;
   prepassFaces.name = "prepass_faces";
   for (PassUse &u : prepassFaces.uses) {
     u.when = faces;
   }
   prepassFaces.uses.append({"face", UseKind::Makes, faces});
+  prepassFaces.uses.append({"copy", UseKind::Makes, faces});
   prepassFaces.on = faces;
   prepassFaces.encode = encodePrepassFaces;
   p.append(prepassFaces);
@@ -337,7 +339,8 @@ Vector<PassDesc> Renderer::framePasses()
   scatterBlur.uses = {{"scatter_light", UseKind::Needs}, {"scatter_shape", UseKind::Needs},
                       {"scatter_tint", UseKind::Needs, scatterTint}, {"depth", UseKind::Needs},
                       {"normal", UseKind::Needs},        {"id", UseKind::Needs},
-                      {"back_mask", UseKind::Reads},     {"radiance", UseKind::Changes}};
+                      {"copy", UseKind::Reads},          {"back_mask", UseKind::Reads},
+                      {"radiance", UseKind::Changes}};
   scatterBlur.on = scatter;
   scatterBlur.rate = PassRate::PerSample;
   scatterBlur.encode = encodeScatterBlur;
@@ -375,6 +378,7 @@ Vector<PassDesc> Renderer::framePasses()
                     {"normal", UseKind::Needs},
                     {"id", UseKind::Needs},
                     {"face", UseKind::Reads},
+                    {"copy", UseKind::Reads},
                     {"factor", UseKind::Makes}};
   linesPass.on = lines;
   linesPass.rate = PassRate::PerSample;
@@ -452,8 +456,8 @@ Vector<const char *> Renderer::outputNames(const OutputSet &o, uint32_t accumula
   const char *sum = sumTarget("radiance", accumulate - 1);
   const std::pair<bool, const char *> all[] = {
       {o.toneMapped, "tone_mapped"}, {o.display, "display"}, {o.depth, "depth"}, {o.normal, "normal"}, {o.id, "id"},
-      {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}, {o.factor, "factor"}, {o.radiance, "radiance"},
-      {o.radianceSum && accumulate > 1, sum}, {o.radianceMean, "radiance_mean"}};
+      {o.backMask, "back_mask"}, {o.ao, "ao"}, {o.face, "face"}, {o.copy, "copy"}, {o.factor, "factor"},
+      {o.radiance, "radiance"}, {o.radianceSum && accumulate > 1, sum}, {o.radianceMean, "radiance_mean"}};
   for (const auto &[asked, name] : all) {
     if (asked) {
       names.append(name);

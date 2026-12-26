@@ -122,7 +122,8 @@ Status Renderer::initScatter()
       {uniformEntry(0, 0, frag, sizeof(GpuView)), uniformEntry(0, 1, frag, sizeof(float) * 1024),
        textureEntry(0, 2, d2, unfilterable, frag), textureEntry(0, 3, d2, unfilterable, frag),
        textureEntry(0, 4, d2, unfilterable, frag), textureEntry(0, 5, d2, unfilterable, frag),
-       textureEntry(0, 6, d2, unfilterable, frag), textureEntry(0, 7, d2, uint, frag), textureEntry(0, 8, d2, uint, frag)},
+       textureEntry(0, 6, d2, unfilterable, frag), textureEntry(0, 7, d2, uint, frag), textureEntry(0, 8, d2, uint, frag),
+       textureEntry(0, 9, d2, uint, frag)},
       "scatter_blur");
   if (s.ok()) {
     s = compileForLayout(device_, compiler_, "scatter", {"fullscreenVertex", "scatterBlurFragment"}, scatterLayout_,
@@ -235,15 +236,16 @@ void Renderer::encodeScatterBlur(FrameContext &c, WGPUCommandEncoder enc)
   color.loadOp = WGPULoadOp_Load;
   color.storeOp = c.store("radiance");
   /* Made each frame: it holds pooled textures. Without the base color's target its slot holds the light again, and
-   * without marked back faces a 1×1 stands in for the mask. */
-  WGPUTextureView tint = c.view("scatter_tint"), mask = c.view("back_mask");
+   * without marked back faces, or copies, a 1×1 stands in for theirs. */
+  WGPUTextureView tint = c.view("scatter_tint"), mask = c.view("back_mask"), copy = c.view("copy");
   WGPUBindGroup group =
       makeGroup(r.device_, "scatter_blur", r.scatterLayout_.group(0),
                 {bufferEntry(0, r.view_.buffer()), bufferEntry(1, r.scatterTable_.buffer()),
                  viewEntry(2, c.view("scatter_light")), viewEntry(3, c.view("scatter_shape")),
                  viewEntry(4, tint != nullptr ? tint : c.view("scatter_light")), viewEntry(5, c.view("depth")),
                  viewEntry(6, c.view("normal")), viewEntry(7, c.view("id")),
-                 viewEntry(8, mask != nullptr ? mask : r.noMaskView_)});
+                 viewEntry(8, mask != nullptr ? mask : r.noMaskView_),
+                 viewEntry(9, copy != nullptr ? copy : r.noFaceView_)});
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   rp.label = {"scatter_blur", WGPU_STRLEN};
   rp.colorAttachmentCount = 1;

@@ -23,8 +23,9 @@
  *   environment by the split sum (ibl.h's cubes and harmonics), darkened by AO when it is on, into `rgba16float`
  *   radiance with reversed `depth32float`, 4 samples a pixel by default, resolved; then the background, the
  *   environment where nothing was drawn. The fragment shader runs once a pixel, at its centre;
- * - `prepass_faces` in the prepass's place when face numbers are drawn (stage 3b): the same, with each pixel's face
- *   number plus 1 (`r32uint`) from a third vertex buffer; its depths, normals and ids are the same bytes;
+ * - `prepass_faces` in the prepass's place when face numbers or copies are drawn (stage 3b): the same, with each
+ *   pixel's face number plus 1 (`r32uint`) from a third vertex buffer, and which copy of a list it is (`r32uint`,
+ *   FrameOutputs::copy); its depths, normals and ids are the same bytes;
  * - `average`, in an accumulated frame (stage 5, passes/average.cc): the running sum of the samples' radiance. With a
  *   light that casts a soft shadow (stage 6c, shaders/soft.slang) `main` draws four targets, `average` and
  *   `average_ratio` sum them, and `combine` makes one radiance of the sums; `sun_shadow` and `local_shadows` then
@@ -332,7 +333,8 @@ private:
   }
   WGPUShaderModule linesModule_ = nullptr, postLinesModule_ = nullptr, sharpenModule_ = nullptr;
   pipeline::UniformRecord lines_;
-  /* 1×1 stand-ins: no back faces marked, for the tone map with lines; no face numbers, for lines without them. */
+  /* 1×1 stand-ins: no back faces marked, for the tone map with lines; no face numbers or copies, for lines and the
+   * scattering blur without them. */
   WGPUTexture noMask_ = nullptr, noFace_ = nullptr;
   WGPUTextureView noMaskView_ = nullptr, noFaceView_ = nullptr;
   /*

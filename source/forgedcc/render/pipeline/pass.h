@@ -49,7 +49,7 @@ struct FrameInfo {
   bool backFaces = false;
   /** AO is on: the passes `ao` and `ao_blur` run, and the main pass reads it (stage 3a). */
   bool ao = false;
-  /** Face numbers are drawn: `prepass_faces` runs instead of `prepass` and makes `face` too (stage 3b). */
+  /** Face numbers and copies are drawn: `prepass_faces` runs instead of `prepass` and makes `face` and `copy` too. */
   bool faces = false;
   /** Outlines or cavity: the pass `lines` runs, and the tone map multiplies by its factor (stage 3b). */
   bool lines = false;

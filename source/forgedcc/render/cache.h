@@ -197,6 +197,13 @@ public:
     Bounds3d bounds;
   };
 
+  /** A list of copies in the transform buffer: its rows are `count` from `first` on. */
+  struct HeldList {
+    uint64_t id = 0, version = 0;
+    uint32_t first = 0, count = 0;
+    bool operator==(const HeldList &) const = default;
+  };
+
   /** An object that isn't drawn because there would be too many slots or copies. */
   struct LeftOut {
     /** By place in the world. */
@@ -285,6 +292,11 @@ public:
   {
     return leftOut_;
   }
+  /** The lists of copies after sync(), by `first`. */
+  const litestl::util::Vector<HeldList> &copyLists() const
+  {
+    return heldLists_;
+  }
   /** Group 1: the material values. Replaced when the buffer grows. */
   WGPUBindGroup valuesGroup() const
   {
@@ -356,12 +368,6 @@ private:
     /* The row of a fixed material that scatters, after every program's values; kNoRow for none. */
     uint32_t row = 0;
     uint32_t slot = 0;
-  };
-  /* A list of copies in the transform buffer. */
-  struct HeldList {
-    uint64_t id = 0, version = 0;
-    uint32_t first = 0, count = 0;
-    bool operator==(const HeldList &) const = default;
   };
 
   void releaseRanges(MeshRanges &m);

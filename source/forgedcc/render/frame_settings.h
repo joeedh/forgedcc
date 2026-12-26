@@ -32,6 +32,8 @@ struct OutputSet {
   bool ao = false;
   /** `r32uint`: each pixel's face number plus 1, 0 for none or the background (stage 3b). */
   bool face = false;
+  /** `r32uint`: which copy of a list each pixel shows; nothing is read in a scene without copies. */
+  bool copy = false;
   /** `r16float`: what the pass `lines` multiplies the picture by (stage 3b); needs outline.on or cavity.on. */
   bool factor = false;
   /** `depth32float`: the sun's shadow map, shadowMapSize texels square, when the frame drew one (stage 4a; for the
@@ -261,6 +263,14 @@ struct ProgramStats {
   uint32_t sessions = 0;
 };
 
+/** Where the rows of a list of copies are among those of all lists of a frame (FrameOutputs::copy). */
+struct CopyRows {
+  /** RenderPlacements::id. */
+  uint64_t list = 0;
+  uint32_t first = 0;
+  uint32_t count = 0;
+};
+
 struct FrameOutputs {
   /** `rgba16float`: the tone-mapped image before encoding, kept for tests. */
   gpu::Readback toneMapped;
@@ -278,6 +288,11 @@ struct FrameOutputs {
   gpu::Readback ao;
   /** `r32uint`: the face number plus 1, when asked for. */
   gpu::Readback face;
+  /** `r32uint`: 0 where no copy is seen, else 1 + the copy's row, counted through the lists in copyRows. Its place in
+   * that list is RenderPlacements::places[row - first]. Empty in a scene without copies. */
+  gpu::Readback copy;
+  /** The lists drawn, by `first`: each has its rows after those of the one before. */
+  litestl::util::Vector<CopyRows> copyRows;
   /** `r16float`: the lines' factor, when asked for. */
   gpu::Readback factor;
   /** `depth32float`: the sun's shadow map, when asked for and drawn. */

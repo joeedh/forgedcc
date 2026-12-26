@@ -119,6 +119,7 @@ Status Renderer::submitSamples(FrameContext &context, const FrameSettings &setti
                    {"back_mask", &out->backMask, want.backMask, -1},
                    {"ao", &out->ao, want.ao, -1},
                    {"face", &out->face, want.face, -1},
+                   {"copy", &out->copy, want.copy && out->copyRows.size() > 0, -1},
                    {"factor", &out->factor, want.factor, -1},
                    {"sun_map", &out->sunMap, want.sunMap && sunShadow, -1},
                    {"radiance", &out->radiance, want.radiance, -1},
