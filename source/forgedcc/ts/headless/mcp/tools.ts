@@ -13,7 +13,7 @@ const reads: ToolAnnotations = {readOnlyHint: true, openWorldHint: false}
 const changes: ToolAnnotations = {readOnlyHint: false, openWorldHint: false}
 const anything: ToolAnnotations = {readOnlyHint: false, openWorldHint: true}
 
-const marks: Record<Exclude<MethodName, 'shutdown'>, ToolAnnotations> = {
+const marks: Record<Exclude<MethodName, 'cancel' | 'shutdown'>, ToolAnnotations> = {
   info: reads,
   'document.summary': reads,
   catalog: reads,
@@ -28,6 +28,10 @@ const marks: Record<Exclude<MethodName, 'shutdown'>, ToolAnnotations> = {
   undo: changes,
   redo: changes,
   'script.run': anything,
+  'plugin.load': anything,
+  'plugin.list': reads,
+  'plugin.remove': changes,
+  'plugin.info': reads,
 }
 const annotations = new Map([
   ...Object.entries(marks).map(([method, mark]) => [name(method as MethodName), mark] as const),

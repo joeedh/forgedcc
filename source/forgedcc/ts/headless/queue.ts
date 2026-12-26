@@ -1,4 +1,4 @@
-import type {Incoming} from './rpc.ts'
+import type {Id, Incoming} from './rpc.ts'
 
 /** The requests that wait for their turn, in the order they arrived. */
 export class RequestQueue {
@@ -24,6 +24,13 @@ export class RequestQueue {
     this.items = []
     this.close()
     return left
+  }
+
+  /** Takes out the request with this id, if it waits. */
+  take(id: Id): boolean {
+    const at = this.items.findIndex((item) => item.kind === 'request' && item.id === id)
+    if (at >= 0) this.items.splice(at, 1)
+    return at >= 0
   }
 
   /** The next one; undefined once the queue is closed and empty. One caller at a time. */

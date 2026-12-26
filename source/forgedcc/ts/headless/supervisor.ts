@@ -5,9 +5,14 @@
  * It can also end between two, because of something a script left running. Then the next request that names a document
  * isn't run, and gets an error that says what happened. So does the one after a request that the client cancelled
  * while it ran: nobody got its answer.
+ *
+ * It also has the list of C++ plugins, and compiles them. A new worker loads them one by one before it opens the document,
+ * from the builds that were kept. One that ends it, or that it refuses, is left out.
  */
 import type {Answer, Checkpoint, Kept, Unsaved, WorkerOptions} from './messages.ts'
 import {withoutHints, type Notice} from './notices.ts'
+import {compilePlugin, wantedPlugin, type Wanted} from './plugins/compiler.ts'
+import type {ForWorker, LoadedPlugin} from './plugins/records.ts'
 import {ErrorCode, type Incoming, type RpcError} from './rpc.ts'
 import {styleOf} from './style.ts'
 import {WorkerProcess} from './worker_process.ts'
@@ -36,6 +41,7 @@ export interface Finished {
 export interface Start {
   document: Checkpoint | null
   notices: Notice[]
+  plugins: readonly LoadedPlugin[]
 }
 
 export interface SupervisorOptions {
@@ -52,6 +58,7 @@ export interface SupervisorOptions {
 }
 
 const notCancelled = () => false
+const neverAborted = new AbortController().signal
 
 export class Supervisor {
   /** Why it can't go on, once it can't. */
@@ -67,6 +74,13 @@ export class Supervisor {
   private lostRequest: string | undefined
   /** What the next request about a document has to be told. */
   private notices: Notice[]
+  /** The loaded plugins, in the order in which they are loaded again. */
+  private plugins: readonly LoadedPlugin[]
+  /** Those of the notices that say which plugins the last restart left out. */
+  private leftOut: Notice[] = []
+  /** The build that runs, and what ends it when the session ends. */
+  private building: Promise<ForWorker | {error: RpcError}> | undefined
+  private readonly ender = new AbortController()
   private deaths = 0
   /** Set by `end`: no worker is started any more. */
   private ending = false
@@ -74,10 +88,11 @@ export class Supervisor {
   /** With @p start, `begin` has to come before the first request. */
   constructor(
     private readonly options: SupervisorOptions,
-    start: Start = {document: null, notices: []}
+    start: Start = {document: null, notices: [], plugins: []}
   ) {
     this.last = start.document
     this.notices = start.notices
+    this.plugins = start.plugins
     this.worker = this.start()
   }
 
@@ -87,7 +102,12 @@ export class Supervisor {
 
   /** What another supervisor needs to go on in place of this one. */
   get rest(): Start {
-    return {document: this.last, notices: withoutHints(this.notices)}
+    return {document: this.last, notices: withoutHints(this.notices), plugins: this.plugins}
+  }
+
+  /** Whether the request that runs is still being compiled, so that its signal ends it. */
+  get compiling(): boolean {
+    return this.building !== undefined
   }
 
   /** Something else that the next request about a document has to be told. */
@@ -104,17 +124,27 @@ export class Supervisor {
 
   /**
    * Runs a request, on a new worker if the last one died. One at a time. One that is @p cancelled before it begins never
-   * runs. After that nobody gets its answer, and the next request about the document is told what it did.
+   * runs. After that nobody gets its answer, and the next request about the document is told what it did. @p signal ends the
+   * compiler of a request for a plugin.
    */
-  async run(request: Request, cancelled = notCancelled): Promise<Outcome> {
+  async run(request: Request, cancelled = notCancelled, signal: AbortSignal = neverAborted): Promise<Outcome> {
+    let plugin: ForWorker | undefined
+    const wanted = wantedPlugin(request, this.options.worker.frontEnd)
+    if (wanted && this.over === undefined) {
+      const compiled = await this.compile(wanted, signal)
+      if (this.ending) return this.isOver(false)
+      if ('error' in compiled) return refused(compiled.error)
+      plugin = compiled
+    }
     for (;;) {
       if (!(await this.workerReady())) return this.isOver(false)
       if (cancelled()) return refused({code: ErrorCode.refused, message: 'cancelled before it ran', data: {status: 'Cancelled'}})
       const {worker} = this
-      const {answer, kept} = worker.request(request.text, this.notices)
+      const {answer, kept} = worker.request(request.text, this.notices, plugin)
       const a = await answer
       if (a) {
         if (a.ok) this.deaths = 0
+        if (a.plugins) this.plugins = a.plugins
         const dropped = cancelled()
         /* A refusal that nobody got may have been the notices themselves. */
         if (a.ok || !dropped) this.notices = a.notices
@@ -137,6 +167,8 @@ export class Supervisor {
    */
   async end(limit?: number): Promise<Unsaved | null> {
     this.ending = true
+    this.ender.abort()
+    await this.building
     await this.keeping?.done
     const unsaved = await this.worker.end(limit)
     if (unsaved !== undefined) return unsaved
@@ -149,6 +181,17 @@ export class Supervisor {
     log(`worker ${worker.pid} started`)
     void worker.gone.then((why) => log(`worker ${worker.pid} ended: ${why}`))
     return worker
+  }
+
+  /** Compiles in this process, while the worker waits. */
+  private async compile(wanted: Wanted, signal: AbortSignal): Promise<ForWorker | {error: RpcError}> {
+    const {addon, folder} = this.options.worker
+    this.building = compilePlugin({addon, folder}, wanted, AbortSignal.any([signal, this.ender.signal]))
+    try {
+      return await this.building
+    } finally {
+      this.building = undefined
+    }
   }
 
   private keep(k: Kept | undefined, after: string) {
@@ -164,7 +207,7 @@ export class Supervisor {
   private noteCancelled(finished: Finished) {
     const notice = this.options.cancelled?.did(finished)
     /* What is lost from the document is said by the notice of the restart. */
-    if (notice && (finished.kept || notice.about === 'file')) this.notices.push(notice)
+    if (notice && (finished.kept || notice.about === 'session')) this.notices.push(notice)
   }
 
   /** Says that the process ended between two requests. The last time it did is enough. */
@@ -204,8 +247,10 @@ export class Supervisor {
     if (!(await this.restart(why))) return this.isOver(true)
     /* Only now: it may have been cancelled during the restart. */
     if (cancelled() && this.last) this.notices.push({about: 'document', text: `forgedcc's process ended during ${earlier} (${why}). ${back}`})
-    const hint = timedOut && request.method.startsWith('render') ? this.slowRender : ''
-    const message = `forgedcc's process ended during this request (${why}).${hint} ${back}`
+    const isLoad = wantedPlugin(request, this.options.worker.frontEnd) !== undefined
+    const hint = isLoad ? ' The plugin was not loaded.' : timedOut && request.method.startsWith('render') ? this.slowRender : ''
+    const plugins = request.id !== undefined && !cancelled() ? this.pluginsAfterRestart() : ''
+    const message = `forgedcc's process ended during this request (${why}).${hint} ${back}${plugins}`
     return refused({code: ErrorCode.restarted, message, data: {status: 'Ended'}})
   }
 
@@ -230,7 +275,16 @@ export class Supervisor {
     return `The document ${this.last.id} is back at its state ${this.since}, and its undo history is gone.`
   }
 
-  /** Starts a new worker and opens the checkpoint in it. */
+  /** What a restart did with the plugins, for an answer that says it in place of the notices. */
+  private pluginsAfterRestart(): string {
+    const {leftOut, plugins} = this
+    this.notices = this.notices.filter((notice) => !leftOut.includes(notice))
+    const texts = leftOut.map(({text}) => text)
+    if (plugins.length > 0) texts.unshift(`Loaded again, as before this request: the ${plugins.length > 1 ? 'plugins' : 'plugin'} ${plugins.map(({id}) => id).join(', ')}.`)
+    return texts.map((text) => ` ${text}`).join('')
+  }
+
+  /** Starts a new worker, loads the plugins and opens the checkpoint in it. */
   private async restart(why: string): Promise<boolean> {
     if (this.ending) return false
     this.worker = this.start()
@@ -240,16 +294,39 @@ export class Supervisor {
     return true
   }
 
-  /** Opens the checkpoint in a worker that was just started. */
+  /** Loads the plugins and opens the checkpoint in a worker that was just started, or in another if a plugin ends that. */
   private async openLast(): Promise<{cannot: 'start' | 'open'; why: string} | undefined> {
+    this.leftOut = []
+    do {
+      if (!(await this.worker.ready)) return {cannot: 'start', why: await this.worker.gone}
+    } while (!(await this.loadPlugins()))
     const {worker} = this
-    if (!(await worker.ready)) return {cannot: 'start', why: await worker.gone}
     const kept = await worker.restore(this.last)
     if (!kept) return {cannot: 'open', why: await worker.gone}
     this.keep(kept, 'the restart')
     this.lostRequest = undefined
-    this.notices = withoutHints(this.notices)
+    this.notices = [...withoutHints(this.notices), ...this.leftOut]
     return undefined
+  }
+
+  /** Loads the plugins into the new worker. False if one of them ended it: then there is another worker, and a plugin less. */
+  private async loadPlugins(): Promise<boolean> {
+    const load = styleOf(this.options.worker.frontEnd).name('plugin.load')
+    for (const plugin of this.plugins) {
+      const {worker} = this
+      const answer = await worker.loadAgain(plugin)
+      if (answer && answer.refused === undefined) continue
+      this.plugins = this.plugins.filter((p) => p !== plugin)
+      const text = answer
+        ? `The plugin ${plugin.id} was not loaded again: ${answer.refused}. Load it again with ${load}, from ${plugin.path}.`
+        : `The plugin ${plugin.id} is not loaded any more, since loading it again ended forgedcc's process (${await worker.gone}). Correct it before you load it again. It is from ${plugin.path}.`
+      this.leftOut.push({about: 'session', text})
+      this.options.log(text)
+      if (answer) continue
+      if (!this.ending) this.worker = this.start()
+      return false
+    }
+    return true
   }
 
   private giveUp(message: string): false {

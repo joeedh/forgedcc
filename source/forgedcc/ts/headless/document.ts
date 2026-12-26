@@ -7,23 +7,16 @@ import {readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs'
 import {basename, resolve} from 'node:path'
 
 import * as cdcc from 'coredcc-script'
-import {Ref, ScriptError, Session, StatusCode, type Context, type LoadReport, type SaveReport} from 'coredcc-script'
+import {Ref, ScriptError, StatusCode, type Context, type LoadReport, type SaveReport, type Session} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
-import type {Host} from 'coredcc-gen/forgedcc/Host'
 
 import {Refusal} from './errors.ts'
+import {hostOf} from './host_session.ts'
 import type {Checkpoint} from './messages.ts'
+import type {PluginSet} from './plugins/loaded.ts'
 import {KeptRenders} from './render/kept.ts'
 
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-
-function sessionOf(host: Host | undefined): Session {
-  if (!host) throw new Error('forgedcc made no document')
-  return new Session(host, fd.context(host) as Context)
-}
-
-/** The host of a session's context (coredcc's Session keeps it there). */
-const hostOf = (ctx: Context) => (ctx as unknown as {__host: Host}).__host
 
 /** An error of the file system, as a refusal that names the file. */
 export function fileError(doing: string, path: string, e: unknown): Refusal {
@@ -42,9 +35,9 @@ function useFirstScene(session: Session) {
   }
 }
 
-/** Loads @p bytes into a document of its own. @p useScene then picks the active scene. */
-function load(bytes: Uint8Array, sourceName: string, useScene: (session: Session) => void) {
-  const session = sessionOf(fd.newEmptyDocument())
+/** Loads @p bytes into a document of its own, with the plugins. @p useScene then picks the active scene. */
+function load(plugins: PluginSet, bytes: Uint8Array, sourceName: string, useScene: (session: Session) => void) {
+  const session = plugins.emptySession()
   try {
     const report = cdcc.loadLibrary(session.ctx, bytes, {sourceName})
     useScene(session)
@@ -55,8 +48,8 @@ function load(bytes: Uint8Array, sourceName: string, useScene: (session: Session
   }
 }
 
-const loadCopy = (bytes: Uint8Array, scene: string | null, file: string | null) =>
-  load(bytes, file === null ? '' : basename(file), ({ctx}) => cdcc.setScene(ctx, scene === null ? undefined : new Ref(scene)))
+const loadCopy = (plugins: PluginSet, bytes: Uint8Array, scene: string | null, file: string | null) =>
+  load(plugins, bytes, file === null ? '' : basename(file), ({ctx}) => cdcc.setScene(ctx, scene === null ? undefined : new Ref(scene)))
 
 /** The document as it was after a request. */
 interface Copy {
@@ -83,6 +76,7 @@ export class OpenDocument {
 
   private constructor(
     private session: Session,
+    private readonly plugins: PluginSet,
     /** Where it was opened from or last saved to. */
     public file: string | null,
     /** Never used twice, in this session or another. */
@@ -93,19 +87,19 @@ export class OpenDocument {
   }
 
   /** The document that another worker had open. */
-  static restore({id, file, unsaved, scene, bytes}: Checkpoint): OpenDocument {
-    const {session, report} = loadCopy(bytes, scene, file)
+  static restore({id, file, unsaved, scene, bytes}: Checkpoint, plugins: PluginSet): OpenDocument {
+    const {session, report} = loadCopy(plugins, bytes, scene, file)
     if (report.issues.total > 0) console.error('issues of the restored document:', report.issues)
-    const document = new OpenDocument(session, file, id)
+    const document = new OpenDocument(session, plugins, file, id)
     if (unsaved) document.saved = undefined
     return document
   }
 
-  static make(): OpenDocument {
-    return new OpenDocument(sessionOf(fd.newDocument()), null)
+  static make(plugins: PluginSet): OpenDocument {
+    return new OpenDocument(plugins.newSession(), plugins, null)
   }
 
-  static open(path: string): {document: OpenDocument; report: LoadReport} {
+  static open(path: string, plugins: PluginSet): {document: OpenDocument; report: LoadReport} {
     const file = resolve(path)
     let bytes: Uint8Array
     try {
@@ -113,8 +107,8 @@ export class OpenDocument {
     } catch (e) {
       throw fileError('open', file, e)
     }
-    const {session, report} = load(bytes, basename(file), useFirstScene)
-    return {document: new OpenDocument(session, file), report}
+    const {session, report} = load(plugins, bytes, basename(file), useFirstScene)
+    return {document: new OpenDocument(session, plugins, file), report}
   }
 
   get ctx(): Context {
@@ -202,7 +196,7 @@ export class OpenDocument {
       this.stale = false
       return 'same'
     }
-    const {session} = loadCopy(before.bytes, before.scene, this.file)
+    const {session} = loadCopy(this.plugins, before.bytes, before.scene, this.file)
     this.renders.clear()
     this.session[Symbol.dispose]()
     this.session = session

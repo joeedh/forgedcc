@@ -6,7 +6,7 @@
 import {LineReader} from './lines.ts'
 import type {WorkerOptions} from './messages.ts'
 import {RequestQueue} from './queue.ts'
-import {ErrorCode, errorLine, lineLimit, readLine, resultLine, tooLong, type Incoming, type RpcError} from './rpc.ts'
+import {ErrorCode, errorLine, lineLimit, readLine, resultLine, tooLong, type Id, type Incoming, type RpcError} from './rpc.ts'
 import {SessionFiles} from './session_files.ts'
 import {Supervisor} from './supervisor.ts'
 
@@ -20,16 +20,42 @@ export interface FrontOptions extends Omit<WorkerOptions, 'scratch' | 'frontEnd'
 const write = (stream: NodeJS.WriteStream, text: string) =>
   new Promise<boolean>((done) => stream.write(text, (e) => done(!e)))
 
+/** The id of the request that @p item cancels. Undefined if it is no `cancel`, or a wrong one, which the worker refuses. */
+function cancelledId(item: Incoming): Id | undefined {
+  if (item.kind !== 'request' || item.method !== 'cancel') return undefined
+  const {id, ...rest} = (JSON.parse(item.text) as {params?: {id?: unknown}}).params ?? {}
+  return Object.keys(rest).length === 0 && (typeof id === 'string' || typeof id === 'number') ? id : undefined
+}
+
 /** Serves one client until it closes stdin or asks for a shutdown. Resolves with the exit code. */
 export async function serve(options: FrontOptions): Promise<number> {
   const files = new SessionFiles(options.log)
   const say = (text: string) => write(process.stderr, `forgedcc headless: ${text}\n`)
 
   const queue = new RequestQueue()
+  let current: {id: Id | undefined; ender: AbortController} | undefined
+  /** Cancels a request, if it can be. The answer to `cancel`, which doesn't wait for its turn. */
+  const cancel = (id: Id): {cancelled: boolean; reason?: string} => {
+    if (current?.id === id) {
+      if (!session.compiling) return {cancelled: false, reason: "it is running, and can't be stopped"}
+      current.ender.abort()
+      return {cancelled: true}
+    }
+    if (!queue.take(id)) return {cancelled: false, reason: 'no request with this id waits or runs'}
+    const error: RpcError = {code: ErrorCode.refused, message: 'cancelled before it ran', data: {status: 'Cancelled'}}
+    void write(process.stdout, errorLine(id, error))
+    return {cancelled: true}
+  }
+  const arrived = (item: Incoming | undefined) => {
+    const id = item && cancelledId(item)
+    if (item?.kind !== 'request' || id === undefined) return queue.push(item)
+    const result = JSON.stringify(cancel(id))
+    if (item.id !== undefined) void write(process.stdout, resultLine(item.id, result))
+  }
   /* A closed pipe is found by the write that fails; without a listener it would end the process. */
   process.stdout.on('error', () => queue.close())
   process.stderr.on('error', () => {})
-  const reader = new LineReader(lineLimit, (line) => queue.push(readLine(line)), () => queue.push(tooLong()))
+  const reader = new LineReader(lineLimit, (line) => arrived(readLine(line)), () => queue.push(tooLong()))
   process.stdin.on('data', (chunk: Buffer) => reader.push(chunk))
   process.stdin.on('end', () => {
     reader.end()
@@ -56,7 +82,9 @@ export async function serve(options: FrontOptions): Promise<number> {
       if (!(await write(process.stdout, item.answer))) break
       continue
     }
-    const outcome = await session.run(item)
+    current = {id: item.id, ender: new AbortController()}
+    const outcome = await session.run(item, undefined, current.ender.signal)
+    current = undefined
     if (outcome.over) {
       await answerEnded(item, isOver(outcome.message))
       break

@@ -7,12 +7,13 @@ export type FrontEnd = 'headless' | 'mcp'
 
 /** The methods, by their names in the headless mode. */
 export type MethodName =
-  | 'info' | 'shutdown'
+  | 'info' | 'cancel' | 'shutdown'
   | 'document.new' | 'document.open' | 'document.save' | 'document.summary'
   | 'catalog' | 'command.run'
   | 'path.get' | 'path.describe' | 'path.set'
   | 'undo' | 'redo'
   | 'script.run'
+  | 'plugin.load' | 'plugin.list' | 'plugin.remove' | 'plugin.info'
   | 'render'
 
 export interface Style {

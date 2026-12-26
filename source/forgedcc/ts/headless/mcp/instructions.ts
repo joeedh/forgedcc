@@ -5,12 +5,13 @@ How to work:
 1. Start with document_new, or document_open for a file. It gives the document's id, which every other call names as "document".
 2. Find commands with catalog: match searches, and command gives one command with its inputs. Run them with command_run. Prefer a command to a script when there is one.
 3. Use script_run to make a mesh from numbers, to read a whole mesh, or to do many edits as one step. Before your first script, read the guide's topics "scripts" and "geometry", which have examples. Look up every function with script_api before you first call it: don't guess its parameters.
+   If no command and no script function does it, or a script would be far too slow, add a command in C++ with plugin_load. Read the guide's topics "plugins" and "operators" first. You don't have to ask the user first.
 4. Look at the result with render. "views" shows several sides in one picture, "cut" opens the model up and lists parts that overlap, and "isolate" shows only some objects. Read the warnings. The command ubertopo.complex.overlaps checks the whole scene for objects that run into each other. For a picture to show to people, read the guide's topic "light" first.
 5. After an edit, render again with compareWith and the id of an earlier render of one view: it shows what changed there. Do this with the preset inspect: in studio pictures, bounced light changes colors all over a room.
 6. Save with document_save. Nothing else writes the document's file. If the server ends before that, it keeps a copy of the unsaved work, which info lists as "recovered", but don't count on it: a sudden end can lose it.
 
 Finding things:
-- guide explains how to work with forgedcc, by topic: scripts, geometry, values, documents, pictures, light, errors, limits. script_api gives the functions that a script can call, with their parameters. Both answer at once and need no document.
+- guide explains how to work with forgedcc, by topic: scripts, geometry, values, documents, pictures, light, errors, plugins, operators, limits. script_api gives the functions that a script can call, with their parameters. Both answer at once and need no document.
 - document_summary lists the objects, complexes (the meshes), procedural graphs and generated blocks (which show what a graph makes), materials, lights and cameras, with a path and a ref for each. It gives 20 items of a list at a time.
 - path_describe says which values there are at a path, path_get reads one and path_set writes one. Such a path is scene.objects["Table"].transform.location.
 - A ref, {"ref": "@block(...) : ..."}, names the same thing for as long as the document lives. A path by index changes when something is added or removed.

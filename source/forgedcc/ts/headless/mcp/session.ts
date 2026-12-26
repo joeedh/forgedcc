@@ -51,7 +51,7 @@ export class Session {
 
   /**
    * Runs a method once the calls before it are done. Undefined if @p signal was aborted before its turn: then it never
-   * runs. One that runs already can't be stopped, and the next waits for it.
+   * runs. One that runs already can't be stopped, unless it is a plugin that is still compiled, and the next waits for it.
    */
   call(method: string, params: string, signal: AbortSignal): Promise<Answer | undefined> {
     const answer = this.last.then(() => {
@@ -120,7 +120,7 @@ export class Session {
       if (!ready && cancelled()) this.supervisor.tellLater({about, text: why})
       if (!ready) return ended(why, false)
     }
-    const outcome = await this.supervisor.run(request, cancelled)
+    const outcome = await this.supervisor.run(request, cancelled, signal)
     if (!outcome.over) return outcome
     if (this.ended) return undefined
     const {text, about} = await this.startAgain()
@@ -150,9 +150,9 @@ export class Session {
     } catch (e) {
       return {ready: false, text: `${lost}, nor written to a file (${message(e)}). It is still in memory. ${again}`, about: 'document'}
     }
-    const without = await this.replace({document: null, notices: old.rest.notices.filter(({about}) => about === 'file')})
+    const without = await this.replace({document: null, plugins: old.rest.plugins, notices: old.rest.notices.filter(({about}) => about === 'session')})
     const text = `${lost}. It was written to ${path} as it was ${old.since}, and no document is open now.`
-    return {ready: false, text: without ? `${text} The process could not be started again: ${without.why}. ${again}` : text, about: 'file'}
+    return {ready: false, text: without ? `${text} The process could not be started again: ${without.why}. ${again}` : text, about: 'session'}
   }
 
   private replace(start: Start) {
