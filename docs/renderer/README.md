@@ -6,7 +6,7 @@ file-level detail is in the header comments, which these pages don't repeat.
 - [The frame](frame.md): passes, the target pool, program versions, accumulated frames.
 - [Many copies of a mesh](copies.md): lists of copies in one object, clumps, their transforms, limits.
 - [Shadows](shadows.md): caster groups, the sun, point light cubes, soft and environment shadows.
-- [Lights](lights.md): the light block, lights with a size, the sample sequences.
+- [Lights](lights.md): the light block, lights with a size, normals that a network bends.
 - [Bounced light](bounced-light.md): light gathered by rays on the CPU, and how the main pass reads it.
 - [Readable data](readable-data.md): id colors, views, back faces, faces, lines, comparing renders.
 - [Experiments and test results](../research/renderer-pipeline/README.md): the measurements behind these choices.

@@ -85,7 +85,9 @@ checkout ([building](../building.md)).
 - **`albedo`:** `colorSpace='srgb'`, linked to the material's base color.
 - **`roughness` and `metallic`:** `colorSpace='data'`, linked to the inputs of the same name. Use these two files rather than `orm`,
   which packs three values into one image: there is no node that splits a color into its channels.
-- **`normal` and `height` can't be drawn yet:** there is no node for either.
+- **`normal`:** `colorSpace='data'`, linked to the Color of a Normal Map node (`render.shader.normalMap`), whose Normal goes to
+  Principled's Normal. The sets are in the OpenGL convention, the node's default.
+- **`height` can't be drawn yet:** there is no node for it.
 - **Scale:** an image covers 1 unit with `BOX`. The catalog doesn't say how large a set is in reality, so scale Vector until it
   looks right.
 - **A file of about 130 bytes** is a Git LFS pointer, not an image. The images weren't downloaded: run `git lfs pull` in the main
