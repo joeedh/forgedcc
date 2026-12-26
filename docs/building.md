@@ -99,6 +99,12 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   `forgedcc_copies_tests draw hardware <file.png>` makes a picture of a power line.
 - **`forgedcc_instances_times boxes|poles|whole <count> [warp|hardware] [--repeat N]`** (in `tests/render/instances`) times the same lists
   as a document's block gives them: the extract when nothing or one copy changed, and from there to the picture.
+- **`forgedcc_cut_copies_times forest|boxes|poles <count> [warp|hardware] [--repeat N] [--no-objects] [--picture FILE]`** (in
+  `tests/render/placements`) times the cut view with copies against an object for each: a forest cut through its middle, boxes that the plane cuts all of,
+  or a power line cut along a row of poles. It draws the scene uncut, cut, with the plane moved, and cut and uncut in turn.
+  `--picture` writes the cut one.
+- **`forgedcc_cut_copies_pictures <folder> [warp|hardware]`** (in `tests/render/instances`) draws two pictures for people: shelves of
+  hollow barrels and crates, and a forest, both cut through many copies.
 
 ## The area lights' table
 `source/forgedcc/render/data/ggx_area_64.bin` (32 KB, committed and compiled into the binary) holds the shape of the

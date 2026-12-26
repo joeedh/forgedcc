@@ -38,6 +38,7 @@
 
 **With the cut view:** light is gathered from the world after the cut, and the sky lights a room that a cut opens (decided by the owner). So copies that the cut leaves out have to be gone from what
 rays meet. A list that the cut shortens needs an id or a version of its own, or the tree of the uncut scene would be used.
+Both are built, and [what this plan needs to know about them](2026-12-26-copies-in-the-cut-view.md#for-stage-5-bounced-light) is written down there.
 
 ## 4. Order of work
 1. **A prototype,** which isn't merged: the power line of the copies plan and a dense forest whose boxes overlap, each against the same copies written out in full, where they fit. Times to make

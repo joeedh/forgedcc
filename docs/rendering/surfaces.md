@@ -172,7 +172,9 @@ them, and with the block's own mesh if it has one.
 - **`faceAt` gives `""`** on copies.
 - **Copies are drawn like separate objects:** outlines show the joints between touching copies, such as the boards of a fence, and light doesn't
   scatter from one copy into the next.
-- **The cut view and bounced light** leave copies out for now, and a warning says so.
+- **The cut view** cuts each copy as it cuts an object of its own, with a filled face. `instanceAt` gives the copy's key on the cut too.
+  [Cutting](views.md#cutting) says more.
+- **Bounced light** leaves copies out for now, and a warning says so.
 - **A scene can have 1,048,576 copies.** A list that several objects share counts once.
 - **On WARP** many copies are slow: 100,000 take over a second. Use a graphics card for a forest.
 

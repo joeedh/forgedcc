@@ -68,6 +68,13 @@ face where they are cut. The document doesn't change.
   - `idAt` and `objectOf` give a cut face its object. Where two overlap they give the one first in the id table. `faceAt`
     gives "" on a cut face, which is no face of the model.
   - `compareRenders` counts a pixel as changed when only one of the two renders shows a cut face there.
+- **Many copies in one object** ([surfaces.md](surfaces.md#many-copies-in-one-object)) are cut one by one, like objects of their own:
+  - `cutAreas()` has one line for the object, with the area of all its cut copies together.
+  - `overlaps()` counts copies with their object too. When copies of one object overlap, the line names it twice, as `0.2 <object> and <object>`.
+    Where they overlap, `instanceAt` gives one of them.
+  - With `cut.colorFrom` "object" a copy's cut face has the base color that covers most of that copy's mesh.
+  - At most 4,096 copies are cut in a picture. An object that would go over that shows none of the copies in the plane, and a warning says so. The copies
+    next to the plane are still drawn.
 - **The camera stays.** Framing, `cameraTarget` and AO's automatic radius are those of the whole scene, so pictures at
   several places of the plane match.
 - **Shadows:** the part left out casts none. Light falls into the opened solid, and cut faces block it.
@@ -112,6 +119,8 @@ by its faces.
 - "'Lid' isn't a closed solid, so its cut face isn't filled. Set backFaces to "marked" to see its inside."
 - "The cut leaves nothing out: the plane doesn't reach the scene." or "The cut leaves nothing to draw: the whole scene is on
   the side that cut.normal points to." Both say how far to move the plane.
+- "The cut goes through 6200 copies, and at most 4096 can be cut. So the 5000 in its plane of 'Forest' are left out. Move the cut, or hide some
+  objects."
 - "The cut's outline of 'Lid' crosses itself, so its cut face isn't filled. Move the cut a little."
 - "The cut faces of 'Lid' and 'Pin' couldn't be compared with those they meet, so overlaps may be missing and their colors
   mixed. Move the cut a little."
