@@ -560,9 +560,10 @@ int check(const Asked &a)
   printf("Of 200000 boxes: empty in full %lld, shared %lld, only shared %lld, only in full %lld; rays blocked in a box said to be empty %lld\n",
          (long long)emptyFlat, (long long)emptyShared, (long long)onlyShared, (long long)onlyFlat, (long long)wrong);
 
-  /* The light, and next to it what a tiny change of the same flat scene does: the centre moves by a tenth of a millimetre. */
+  /* The light, and next to it what a tiny change of the same flat scene does: the ground, and with it the centre, moves by
+   * less than a millimetre. */
   RenderWorld nudged = flat;
-  nudged.objects[0].world = Mat4d::scaling(double3(1.0 + 1e-6, 1.0 + 1e-6, 1.0));
+  nudged.objects[0].world = Mat4d::translation(double3(3e-4, 2e-4, 0.0));
   Way third;
   third.settings.threads = a.threads;
   Gathered gn;
