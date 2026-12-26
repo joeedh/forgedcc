@@ -55,6 +55,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - UX model language, interaction behaviour model and the DCC interaction-standards survey moved to path.ux (`C:/dev/path.ux/documentation/plans` and `documentation/research`, 2026-12-03); see `C:/dev/path.ux/resume.md`.
 
 ## Research
+- [C++ plugins: an experiment](research/2026-12-25-cpp-plugin-experiment.md): an UberTopo operator compiled, loaded, replaced and undone while forgedcc runs: what works, what crashes, times, and what the plan has to settle.
 - [Packing many meshes into shared GPU buffers](research/2026-12-24-mesh-gpu-packing.md): design report (steps 1 and 2 are built since, step 3 was turned down): where pictures and cuts of thousands of objects spend their time and memory, the options with a prototype's numbers, a recommendation in stages, and questions for the owner.
 - [Renderer pipeline: experiments and test results](research/renderer-pipeline/README.md): the measurements behind the renderer's choices, and each stage's errors, times and memory.
 - [Script geometry: what the API surfaces allow, and where they stop](research/2026-12-22-script-geometry-api-gaps.md): what a script can do with UberTopo complexes today, UberTopo's transactions against coredcc, 32 gaps with evidence, and the owner's decisions.
