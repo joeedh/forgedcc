@@ -61,7 +61,17 @@ coredcc::script::StringResult updateGenerated(coredcc::Context &ctx);
  * JSON list of texts. Refused as updateGenerated is. */
 coredcc::script::StringResult generatedProblems(coredcc::Context &ctx);
 
-/** Binds the two. */
+/**
+ * For `pickKey` (ts/pick.ts), `forgedcc::generatedHitKey`: the key `PLACEMENT/FACE` of the face that a pick hit on an
+ * object whose data is the generated block @p block, a pointer's text. @p instance and @p element are the pick's.
+ *
+ * - They number the faces of what the block shows now, so nothing may run between the pick and this call.
+ * - Empty for a hit that names no face, and for a face whose key others have.
+ */
+coredcc::script::StringResult generatedHitKey(coredcc::Context &ctx, const litestl::util::string &block, int32_t instance,
+                                              int32_t element);
+
+/** Binds the three. */
 void addGeneratedBindings(litestl::binding::BindingManager *mgr);
 
 } // namespace forgedcc

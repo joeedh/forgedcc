@@ -37,5 +37,5 @@ export {
 } from './geometry.ts'
 export {updateGenerated, type GeneratedUpdate} from './generated.ts'
 export {objectMaterials, type MaterialStep, type ObjectMaterials, type PartMaterial} from './materials.ts'
-export {complexOf, objectPath, pickKey, type PickedKey} from './pick.ts'
+export {complexOf, elementPath, objectPath, pickKey, type PickedKey} from './pick.ts'
 export {closeGroups, groupDepth, recover, undoGroup, withInteractive, type Recovered} from './steps.ts'

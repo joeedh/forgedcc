@@ -1,11 +1,14 @@
 #include "forgedcc/host/generated.h"
 
+#include "ubertopo/dcc/proc/generated_faces.h"
+
 #include "coredcc/api/ref_text.h"
 #include "coredcc/base/json_writer.h"
 #include "coredcc/bind/foreign_command.h"
 #include "coredcc/lib/library.h"
 #include "coredcc/scene/commands.h"
 #include "coredcc/scene/object.h"
+#include "coredcc/scene/pick.h"
 #include "coredcc/scene/scene.h"
 
 #include "litestl/binding/manager.h"
@@ -229,10 +232,39 @@ StringResult generatedProblems(Context &ctx)
   return answer(Status(), &out);
 }
 
+StringResult generatedHitKey(Context &ctx, const string &block, int32_t instance, int32_t element)
+{
+  if (Status s = script::hostGate(ctx, "forgedcc::generatedHitKey", script::HostGate::Read); !s.ok()) {
+    return answer(std::move(s));
+  }
+  const Library &lib = *ctx.library();
+  const Result<StableRef> ref = parseRef(ctx.runtime(), view(block));
+  if (!ref.ok()) {
+    return answer(ref.status());
+  }
+  const BlockHandle data = ref->owner.kind == OwnerKey::Kind::Block ? lib.find(ref->owner.block) : BlockHandle();
+  const dcc::Generated *generated = dcc::generated_of(lib, data);
+  if (generated == nullptr) {
+    return answer(Status::error(StatusCode::InvalidArgument,
+                                (string("forgedcc::generatedHitKey: ") + block + " isn't a generated block").c_str()));
+  }
+  PickHit hit;
+  hit.domain = ElementDomain::Face;
+  hit.instance = instance;
+  hit.element = element;
+  const StableRef face = dcc::generated_hit_ref(lib, data, generated->version(), hit);
+  StringResult r;
+  if (!face.isNull()) {
+    r.value = face.key[face.key.size() - 1].text;
+  }
+  return r;
+}
+
 void addGeneratedBindings(litestl::binding::BindingManager *mgr)
 {
   BIND_FUNCTION(mgr, "forgedcc::updateGenerated", forgedcc::updateGenerated, MARGS("ctx"));
   BIND_FUNCTION(mgr, "forgedcc::generatedProblems", forgedcc::generatedProblems, MARGS("ctx"));
+  BIND_FUNCTION(mgr, "forgedcc::generatedHitKey", forgedcc::generatedHitKey, MARGS("ctx", "block", "instance", "element"));
 }
 
 } // namespace forgedcc

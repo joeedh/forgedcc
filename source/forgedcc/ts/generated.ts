@@ -33,15 +33,17 @@ interface Texts extends Disposable {
   status: Parameters<typeof ScriptError.from>[0] & {ok(): boolean}
   value: string
 }
-/** The JSON in a native result, which is disposed of. Throws its error. */
-function read<T>(result: Texts): T {
+/** The text in a native result, which is disposed of. Throws its error. For the library's own files. */
+export function readText(result: unknown): string {
+  const texts = result as Texts
   try {
-    if (!result.status.ok()) throw ScriptError.from(result.status)
-    return JSON.parse(result.value) as T
+    if (!texts.status.ok()) throw ScriptError.from(texts.status)
+    return texts.value
   } finally {
-    result[Symbol.dispose]()
+    texts[Symbol.dispose]()
   }
 }
+const read = <T>(result: unknown) => JSON.parse(readText(result)) as T
 
 /**
  * Runs the graphs of the document's generated blocks (`generated["<name>"]`) where the graph or what it uses has changed,
@@ -54,10 +56,10 @@ function read<T>(result: Texts): T {
  * It makes no undo step. Throws Busy while coredcc evaluates or a render runs.
  */
 export function updateGenerated(ctx: Context): GeneratedUpdate[] {
-  const ran = read<(Omit<GeneratedUpdate, 'block'> & {block: string})[]>(fd.updateGenerated(ctx) as unknown as Texts)
+  const ran = read<(Omit<GeneratedUpdate, 'block'> & {block: string})[]>(fd.updateGenerated(ctx))
   return ran.map((run) => ({...run, block: new Ref(run.block)}))
 }
 
 /** For the headless mode: one sentence for each reason why objects of the active scene aren't drawn, or not whole, because
  * of their generated blocks. It updates the blocks and evaluates the scene first. */
-export const generatedProblems = (ctx: Context) => read<string[]>(fd.generatedProblems(ctx) as unknown as Texts)
+export const generatedProblems = (ctx: Context) => read<string[]>(fd.generatedProblems(ctx))
