@@ -26,6 +26,8 @@ public:
 
   /** Whether it was built from the visible objects that @p world has now, with their meshes' versions and places. */
   bool current(const RenderWorld &world, const MeshIndex &meshes) const;
+  /** Whether its places are less the centre that @p world has now. Copies count for the centre, but aren't in this tree. */
+  bool centred(const RenderWorld &world) const;
   /** On an error it is empty. */
   coredcc::Status build(const RenderWorld &world, const MeshIndex &meshes, int threads);
   void clear();
@@ -65,6 +67,7 @@ public:
   {
     return centre_;
   }
+  size_t bytes() const;
   /** How far a ray starts from the surface it leaves. */
   double offset() const
   {
@@ -106,5 +109,7 @@ private:
 
 /** The triangles of @p world's visible objects. */
 uint64_t visibleTriangles(const RenderWorld &world, const MeshIndex &meshes);
+/** The triangles of the meshes that its visible objects' copies use, each mesh counted once. */
+uint64_t sharedTriangles(const RenderWorld &world, const MeshIndex &meshes);
 
 } // namespace forgedcc::render::gather

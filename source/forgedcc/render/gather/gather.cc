@@ -89,7 +89,7 @@ void addReflected(const Scene &scene, const GatherSettings &settings, const Vect
       float3 sum(0.0f, 0.0f, 0.0f);
       for (int k = i * rays; k < (i + 1) * rays; k++) {
         if (hits[k].triangle >= 0) {
-          sum += scene.surface(hits[k].triangle).reflects * light[groupOfHit[k]];
+          sum += scene.surface(hits[k].triangle, hits[k].copy).reflects * light[groupOfHit[k]];
         }
       }
       for (int c = 0; c < 3; c++) {
@@ -132,7 +132,7 @@ Status check(const GatherSettings &s, uint32_t width, uint32_t height)
 
 litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes)
 {
-  const uint64_t triangles = visibleTriangles(world, meshes);
+  const uint64_t triangles = visibleTriangles(world, meshes) + sharedTriangles(world, meshes);
   if (triangles <= kMostTriangles) {
     return litestl::util::string();
   }
@@ -146,6 +146,11 @@ litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes
 
 Status LightGatherer::updateTree(const RenderWorld &world, const MeshIndex &meshes, int threads)
 {
+  if (hasCopies(world) && !trees_[0].centred(world)) {
+    /* A copy that moved can move the scene's centre, which the flat tree's places are less. */
+    built_++;
+    return trees_[0].build(world, meshes, threads);
+  }
   if (trees_[0].current(world, meshes)) {
     return Status();
   }
@@ -181,6 +186,7 @@ void LightGatherer::clear()
 {
   trees_[0].clear();
   trees_[1].clear();
+  copies_.clear();
   picture_ = EnvironmentPoints();
   pictureHash_ = 0;
 }
@@ -205,8 +211,22 @@ Status LightGatherer::gather(const RenderWorld &world, const GatherSettings &set
   }
   GatherTimes &t = out->times;
   t.tree = clock.lap();
+  if (hasCopies(world) && settings.withCopies) {
+    if (!copies_.current(world, meshes, trees_[0].centre(), settings.copies)) {
+      const Status s = copies_.build(world, meshes, trees_[0].centre(), settings.threads, settings.copies);
+      if (!s.ok()) {
+        return s;
+      }
+      t.meshTrees = copies_.meshSeconds;
+      t.topTree = copies_.topSeconds;
+    }
+  }
+  else {
+    copies_.clear();
+  }
+  t.copyTrees = clock.lap();
   updatePicture(world.lights.environment);
-  const Scene scene(world, meshes, trees_[0], picture_);
+  const Scene scene(world, meshes, trees_[0], picture_, &copies_);
   t.scene = clock.lap();
 
   findPoints(scene, settings, width, height, out);

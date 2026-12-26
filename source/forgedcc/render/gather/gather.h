@@ -10,6 +10,7 @@
  * - The same world, settings and size give the same bytes, whatever the number of threads.
  */
 
+#include "forgedcc/render/gather/copies.h"
 #include "forgedcc/render/gather/tree.h"
 
 #include "forgedcc/render/lights/environment_points.h"
@@ -43,12 +44,17 @@ struct GatherSettings {
   double cellPixels = 32.0;
   /** The height of the rays that look for walls inside a cell, as a share of the cell. */
   double wallHeight = 1.0 / 16.0;
+  /** The prototype's: whether copies are gathered from, and how. */
+  bool withCopies = true;
+  CopyOptions copies;
 };
 
 /** Seconds. */
 struct GatherTimes {
   /** Finding out whether a tree can be kept, building it if not, and reading the lights and materials. */
   double tree = 0.0, scene = 0.0;
+  /** Finding out whether the copies' trees can be kept, and building them; of it, the meshes' trees and the top one. */
+  double copyTrees = 0.0, meshTrees = 0.0, topTree = 0.0;
   double camera = 0.0, first = 0.0, sort = 0.0, walls = 0.0, paths = 0.0, sum = 0.0, blur = 0.0;
   /** From the camera's rays to the blur, without `tree` and `scene`. */
   double gather = 0.0;
@@ -77,6 +83,8 @@ struct GatherPoint {
   float depth = 0.0f;
   /** Counted over the visible objects in turn; -1 where the camera sees nothing. */
   int triangle = -1;
+  /** As in SurfaceHit. */
+  int copy = -1;
 };
 
 constexpr uint8_t kLinkRight = 1, kLinkDown = 2;
@@ -126,6 +134,14 @@ public:
   {
     return built_;
   }
+  const RayTree &tree() const
+  {
+    return trees_[0];
+  }
+  const CopyTrees &copies() const
+  {
+    return copies_;
+  }
   /** Lets go of what it keeps. */
   void clear();
 
@@ -135,6 +151,7 @@ private:
 
   /* The first is the one used last. */
   RayTree trees_[2];
+  CopyTrees copies_;
   int built_ = 0;
   EnvironmentPoints picture_;
   uint64_t pictureHash_ = 0;

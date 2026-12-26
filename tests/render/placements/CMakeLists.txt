@@ -24,6 +24,17 @@ foreach(_case match counts box flat shadows rules random power_line guards)
   set_tests_properties(render_copies_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
 
+# The prototype of copies in bounced light, run by hand; the second counts what rays do.
+foreach(_kind "" _counted)
+  set(_exe forgedcc_gathered_copies_times${_kind})
+  add_executable(${_exe} gathered_copies_times.cc copies.cc power_line.cc ../harness.cc ../scene.cc ../reference.cc
+    "${FORGEDCC_NO_DIALOGS}")
+  target_link_libraries(${_exe} PRIVATE forgedcc_gather${_kind} forgedcc_host forgedcc_renderer)
+  coredcc_target_flags(${_exe})
+  forgedcc_gpu_runtime(${_exe})
+  forgedcc_test_targets(${_exe})
+endforeach()
+
 # Their times, uncut and cut, run by hand (docs/building.md).
 foreach(_exe copies_times cut_copies_times)
   add_executable(forgedcc_${_exe} ${_exe}.cc copies.cc power_line.cc ../harness.cc ../scene.cc ../reference.cc

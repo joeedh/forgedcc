@@ -36,10 +36,17 @@ coredcc_target_flags(forgedcc_cut)
 
 # Bounced light, gathered on the CPU (docs/plans/2026-12-24-bounced-light.md, stage 1), on coredcc's ray tree. No GPU.
 add_library(forgedcc_gather STATIC render/gather/gather.cc render/gather/tree.cc render/gather/scene.cc
-  render/gather/material.cc render/gather/lights.cc render/gather/paths.cc render/gather/points.cc
+  render/gather/copies.cc render/gather/material.cc render/gather/lights.cc render/gather/paths.cc render/gather/points.cc
   render/gather/cells.cc render/gather/blur.cc)
 target_link_libraries(forgedcc_gather PUBLIC forgedcc_render coredcc_bvh)
 coredcc_target_flags(forgedcc_gather)
+# The same, counting what rays do (the prototype of copies in bounced light).
+add_library(forgedcc_gather_counted STATIC EXCLUDE_FROM_ALL render/gather/gather.cc render/gather/tree.cc render/gather/scene.cc
+  render/gather/copies.cc render/gather/material.cc render/gather/lights.cc render/gather/paths.cc render/gather/points.cc
+  render/gather/cells.cc render/gather/blur.cc)
+target_link_libraries(forgedcc_gather_counted PUBLIC forgedcc_render coredcc_bvh)
+target_compile_definitions(forgedcc_gather_counted PUBLIC FORGEDCC_GATHER_COUNTS)
+coredcc_target_flags(forgedcc_gather_counted)
 
 # The extractor (C2): the render world from a document's scene, with the complex's geometry source.
 add_library(forgedcc_extract STATIC render/extract/extract.cc render/extract/lights.cc render/extract/camera.cc

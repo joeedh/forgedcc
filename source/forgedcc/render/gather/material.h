@@ -13,6 +13,10 @@ namespace forgedcc::render::gather {
 const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t object, const RenderMesh &mesh,
                                          uint32_t triangle);
 
+/** The same for a copy whose object has materials for its groups, from row @p first of RenderWorld::partMaterials on. */
+const RenderMaterial &materialOfCopy(const RenderWorld &world, uint32_t object, int32_t first, const RenderMesh &mesh,
+                                     uint32_t triangle);
+
 struct Surface {
   /** The base color, 0 to 1. */
   float3 reflects{0.0f, 0.0f, 0.0f};

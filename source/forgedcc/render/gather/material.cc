@@ -8,6 +8,28 @@
 
 namespace forgedcc::render::gather {
 
+namespace {
+
+/* The last part that starts at or before it. Parts without triangles start where the next one does, so they are
+ * never the last. */
+int partOf(const RenderMesh &mesh, uint32_t triangle)
+{
+  int from = 0, to = int(mesh.parts.size());
+  while (to - from > 1) {
+    const int middle = (from + to) / 2;
+    (mesh.parts[middle].firstIndex <= triangle * 3 ? from : to) = middle;
+  }
+  return from;
+}
+
+} // namespace
+
+const RenderMaterial &materialOfCopy(const RenderWorld &world, uint32_t object, int32_t first, const RenderMesh &mesh,
+                                     uint32_t triangle)
+{
+  return first < 0 ? world.objects[int(object)].material : world.partMaterials[first + partOf(mesh, triangle)];
+}
+
 const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t object, const RenderMesh &mesh,
                                          uint32_t triangle)
 {
@@ -15,14 +37,7 @@ const RenderMaterial &materialOfTriangle(const RenderWorld &world, uint32_t obje
   if (o.partMaterials < 0) {
     return o.material;
   }
-  /* The last part that starts at or before it. Parts without triangles start where the next one does, so they are
-   * never the last. */
-  int from = 0, to = int(mesh.parts.size());
-  while (to - from > 1) {
-    const int middle = (from + to) / 2;
-    (mesh.parts[middle].firstIndex <= triangle * 3 ? from : to) = middle;
-  }
-  return world.partMaterials[o.partMaterials + from];
+  return world.partMaterials[o.partMaterials + partOf(mesh, triangle)];
 }
 
 namespace {

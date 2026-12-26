@@ -8,6 +8,7 @@
  * - Objects left out of shadows receive light, but no ray except the camera's is stopped by them.
  */
 
+#include "forgedcc/render/gather/copies.h"
 #include "forgedcc/render/gather/lights.h"
 #include "forgedcc/render/gather/material.h"
 #include "forgedcc/render/gather/tree.h"
@@ -28,13 +29,16 @@ struct SurfaceHit {
   double t = 0.0;
   double u = 0.0, v = 0.0;
   bool back = false;
+  /** The copy whose mesh `triangle` counts in, or -1: then it counts in the flat tree. */
+  int copy = -1;
 };
 
 class Scene {
 public:
   /** Reads @p world, @p tree (made from it) and @p picture (made from its environment; used only when that is a
    * picture), which must all outlive this. */
-  Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture);
+  Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture,
+        const CopyTrees *copies = nullptr);
 
   /** The closest hit from @p origin along the unit @p dir, passing through what casts no shadow. */
   SurfaceHit closest(const double3 &origin, const double3 &dir) const;
@@ -48,19 +52,29 @@ public:
   bool empty(const Bounds3d &box) const;
 
   /** What the triangle reflects and gives off. */
-  Surface surface(int triangle) const
+  Surface surface(int triangle, int copy = -1) const
   {
+    if (copy >= 0) {
+      const PlacedCopy &c = copies_->copy(copy);
+      return surfaceOf(world_, networks_, materialOfCopy(world_, c.object, c.firstMaterial, *copyMeshes_[c.tree], uint32_t(triangle)));
+    }
     const Drawn &d = drawn_[tree_.row(triangle)];
     return surfaceOf(world_, networks_, materialOfTriangle(world_, d.object, *d.mesh, tree_.inMesh(triangle)));
   }
   /** The index in RenderWorld::objects. */
-  uint32_t object(int triangle) const
+  uint32_t object(int triangle, int copy = -1) const
   {
-    return drawn_[tree_.row(triangle)].object;
+    return copy >= 0 ? copies_->copy(copy).object : drawn_[tree_.row(triangle)].object;
   }
   /** Of the triangle's plane, unit, to its front. */
-  double3 normal(int triangle) const
+  double3 normal(int triangle, int copy = -1) const
   {
+    if (copy >= 0) {
+      const PlacedCopy &c = copies_->copy(copy);
+      double3 n = c.normal(wide(copies_->meshTree(c).normals[triangle]));
+      n.normalize();
+      return n;
+    }
     return wide(tree_.normal(triangle));
   }
   /** The mesh's own normal at a hit, unit. */
@@ -111,9 +125,18 @@ private:
   {
     return drawn_[tree_.row(triangle)].casts;
   }
+  bool copyCasts(int copy) const
+  {
+    return allCopiesCast_ || world_.objects[int(copies_->copy(copy).object)].castsShadows;
+  }
 
   const RenderWorld &world_;
   const RayTree &tree_;
+  /** Null without copies. */
+  const CopyTrees *copies_ = nullptr;
+  bool allCopiesCast_ = true;
+  /* By the copies' trees. */
+  litestl::util::Vector<const RenderMesh *> copyMeshes_;
   const NetworkColors networks_;
   const EnvironmentPoints *picture_ = nullptr;
   double environmentScale_ = 0.0;

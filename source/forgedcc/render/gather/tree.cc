@@ -1,5 +1,6 @@
 #include "forgedcc/render/gather/tree.h"
 
+#include "forgedcc/render/gather/copies.h"
 #include "forgedcc/render/gather/sampling.h"
 #include "forgedcc/render/view.h"
 
@@ -22,6 +23,19 @@ void PlacedMesh::corners(uint32_t triangle, double3 out[3]) const
     const int corner = mirrored_ && k > 0 ? 3 - k : k;
     out[k] = place_.point(wide(mesh_.position(mesh_.indices[int(triangle * 3) + corner])));
   }
+}
+
+bool RayTree::centred(const RenderWorld &world) const
+{
+  const Bounds3d b = world.bounds();
+  const double3 centre = b.empty() ? double3(0.0, 0.0, 0.0) : (b.min + b.max) * 0.5;
+  return built_ && memcmp(&centre, &centre_, sizeof(centre)) == 0 &&
+         (b.empty() || offset_ == (b.max - b.min).length() * 5e-7);
+}
+
+size_t RayTree::bytes() const
+{
+  return treeBytes(tree_) + parts_.size() * sizeof(Part) + rows_.size() * sizeof(uint32_t) + normals_.size() * sizeof(float3);
 }
 
 bool RayTree::current(const RenderWorld &world, const MeshIndex &meshes) const
@@ -108,6 +122,24 @@ uint64_t visibleTriangles(const RenderWorld &world, const MeshIndex &meshes)
   uint64_t count = 0;
   for (const RenderObject &o : world.objects) {
     count += gathered(o) ? meshes.find(o.mesh)->triangleCount() : 0;
+  }
+  return count;
+}
+
+uint64_t sharedTriangles(const RenderWorld &world, const MeshIndex &meshes)
+{
+  litestl::util::Map<uint64_t, int> seen;
+  uint64_t count = 0;
+  for (const RenderObject &o : world.objects) {
+    if (!o.visible || o.placements == 0) {
+      continue;
+    }
+    for (const RenderPlacements::Group &g : meshes.placements(o.placements)->groups) {
+      if (seen.lookup_ptr(g.mesh) == nullptr) {
+        seen.insert(g.mesh, 1);
+        count += meshes.find(g.mesh)->triangleCount();
+      }
+    }
   }
   return count;
 }

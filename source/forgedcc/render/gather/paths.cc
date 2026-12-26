@@ -194,8 +194,8 @@ double3 pathLight(const Scene &scene, const GatherSettings &settings, PathStart 
       }
       return light + share * scene.environment(dir) * (kPi * weight);
     }
-    const Surface s = scene.surface(hit.triangle);
-    const double3 flat = scene.normal(hit.triangle);
+    const Surface s = scene.surface(hit.triangle, hit.copy);
+    const double3 flat = scene.normal(hit.triangle, hit.copy);
     if (s.glow > 0.0f && !hit.back) {
       double weight = 1.0;
       if (atGlow) {

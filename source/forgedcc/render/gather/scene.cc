@@ -17,9 +17,16 @@ Ray rayFrom(const double3 &origin, const double3 &dir)
 
 } // namespace
 
-Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture)
-    : world_(world), tree_(tree), networks_(world)
+Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture,
+             const CopyTrees *copies)
+    : world_(world), tree_(tree), copies_(copies != nullptr && !copies->empty() ? copies : nullptr), networks_(world)
 {
+  for (int i = 0; copies_ != nullptr && i < copies_->treeCount(); i++) {
+    copyMeshes_.append(meshes.find(copies_->treeMesh(i)));
+  }
+  for (const RenderObject &o : world.objects) {
+    allCopiesCast_ = allCopiesCast_ && (o.placements == 0 || o.castsShadows);
+  }
   const RenderLights &lights = world.lights;
   environmentScale_ = lights.environment.intensity;
   sky_ = wide(lights.environment.color) * environmentScale_;
@@ -76,36 +83,107 @@ double3 Scene::environment(const double3 &toward) const
   return picture_ != nullptr ? picture_->light(toward) * environmentScale_ : sky_;
 }
 
+namespace {
+
+/* The flat tree's answers. A build that counts goes through the tree itself, with the same result. */
+template <class Accept> inline RayHit flatClosest(const RayTree &tree, const Ray &ray, Accept &&accept)
+{
+#ifdef FORGEDCC_GATHER_COUNTS
+  RayHit best;
+  if (ray.valid() && tree.triangleCount() > 0) {
+    const coredcc::bvh::RayQuery q(ray);
+    double limit = q.tMax;
+    walkFrom(tree.tree(), 0, q, limit, true, [&](int i, const coredcc::bvh::PrimHit &h) {
+      const int id = tree.tree().bvh().order()[i];
+      const RayHit hit{id, q.toRayT(h.t), h.u, h.v, h.inside, h.backFacing};
+      if ((best.primitive < 0 || h.t < limit || (h.t == limit && id < best.primitive)) && accept(hit)) {
+        best = hit;
+        limit = h.t;
+      }
+      return true;
+    });
+  }
+  return best;
+#else
+  return tree.tree().rayClosest(ray, accept);
+#endif
+}
+
+template <class Accept> inline bool flatAny(const RayTree &tree, const Ray &ray, Accept &&accept)
+{
+#ifdef FORGEDCC_GATHER_COUNTS
+  bool any = false;
+  if (ray.valid() && tree.triangleCount() > 0) {
+    const coredcc::bvh::RayQuery q(ray);
+    double limit = q.tMax;
+    walkFrom(tree.tree(), 0, q, limit, true, [&](int i, const coredcc::bvh::PrimHit &h) {
+      any = accept(RayHit{tree.tree().bvh().order()[i], q.toRayT(h.t), h.u, h.v, h.inside, h.backFacing});
+      return !any;
+    });
+  }
+  return any;
+#else
+  return tree.tree().rayAny(ray, accept);
+#endif
+}
+
+SurfaceHit hitOf(const CopyHit &h)
+{
+  return {h.triangle, h.t, h.u, h.v, h.back, h.copy};
+}
+SurfaceHit hitOf(const RayHit &h)
+{
+  return {h.primitive, h.t, h.u, h.v, h.backFacing, -1};
+}
+
+} // namespace
+
 SurfaceHit Scene::closest(const double3 &origin, const double3 &dir) const
 {
+  FORGEDCC_COUNT(rays, 1);
   const Ray ray = rayFrom(origin, dir);
-  const RayHit h = allCast_ ? tree_.tree().rayClosest(ray) :
-                              tree_.tree().rayClosest(ray, [&](const RayHit &x) { return casts(x.primitive); });
-  return {h.primitive, h.t, h.u, h.v, h.backFacing};
+  const RayHit h = allCast_ ? flatClosest(tree_, ray, coredcc::bvh::AcceptAll()) :
+                              flatClosest(tree_, ray, [&](const RayHit &x) { return casts(x.primitive); });
+  if (copies_ == nullptr) {
+    return hitOf(h);
+  }
+  CopyHit best{h.primitive, -1, h.t, h.u, h.v, h.backFacing};
+  copies_->closest(ray, &best, [&](int copy, bool) { return copyCasts(copy); });
+  return hitOf(best);
 }
 
 SurfaceHit Scene::closestFront(const double3 &origin, const double3 &dir, double from, double to) const
 {
+  FORGEDCC_COUNT(rays, 1);
   Ray ray = rayFrom(origin, dir);
   ray.tMin = from;
   ray.tMax = to;
-  const RayHit h = tree_.tree().rayClosest(ray, [](const RayHit &x) { return !x.backFacing; });
-  return {h.primitive, h.t, h.u, h.v, h.backFacing};
+  const RayHit h = flatClosest(tree_, ray, [](const RayHit &x) { return !x.backFacing; });
+  if (copies_ == nullptr) {
+    return hitOf(h);
+  }
+  CopyHit best{h.primitive, -1, h.t, h.u, h.v, h.backFacing};
+  copies_->closest(ray, &best, [](int, bool back) { return !back; });
+  return hitOf(best);
 }
 
 bool Scene::blocked(const double3 &origin, const double3 &to) const
 {
+  FORGEDCC_COUNT(rays, 1);
   Ray ray = rayFrom(origin, to);
   ray.tMax = 1.0 - 1e-6;
-  return allCast_ ? tree_.tree().rayAny(ray) :
-                    tree_.tree().rayAny(ray, [&](const RayHit &x) { return casts(x.primitive); });
+  const bool flat = allCast_ ? flatAny(tree_, ray, coredcc::bvh::AcceptAll()) :
+                               flatAny(tree_, ray, [&](const RayHit &x) { return casts(x.primitive); });
+  return flat || (copies_ != nullptr && copies_->any(ray, [&](int copy) { return copyCasts(copy); }));
 }
 
 bool Scene::open(const double3 &origin, const double3 &dir) const
 {
+  FORGEDCC_COUNT(rays, 1);
   const Ray ray = rayFrom(origin, dir);
-  return allCast_ ? !tree_.tree().rayAny(ray) :
-                    !tree_.tree().rayAny(ray, [&](const RayHit &x) { return casts(x.primitive); });
+  const bool flat = allCast_ ? flatAny(tree_, ray, coredcc::bvh::AcceptAll()) :
+                               flatAny(tree_, ray, [&](const RayHit &x) { return casts(x.primitive); });
+  return !flat && (copies_ == nullptr || !copies_->any(ray, [&](int copy) { return copyCasts(copy); }));
 }
 
 bool Scene::empty(const Bounds3d &box) const
@@ -139,11 +217,23 @@ bool Scene::empty(const Bounds3d &box) const
                  }
                  return !found;
                });
-  return !found;
+  return !found && (copies_ == nullptr || copies_->nothingIn(box, offset(), [&](int copy) { return copyCasts(copy); }));
 }
 
 double3 Scene::smoothNormal(const SurfaceHit &hit) const
 {
+  if (hit.copy >= 0) {
+    const PlacedCopy &c = copies_->copy(hit.copy);
+    const RenderMesh &mesh = *copyMeshes_[c.tree];
+    const double weights[3] = {1.0 - hit.u - hit.v, hit.u, hit.v};
+    double3 n(0.0, 0.0, 0.0);
+    for (int k = 0; k < 3; k++) {
+      n += wide(mesh.normal(mesh.indices[hit.triangle * 3 + k])) * weights[k];
+    }
+    n = c.normal(n);
+    const double size = n.length();
+    return size > 0.0 ? n * (1.0 / size) : normal(hit.triangle, hit.copy);
+  }
   const int row = tree_.row(hit.triangle);
   const RenderMesh &mesh = *drawn_[row].mesh;
   const uint32_t t = tree_.inMesh(hit.triangle);

@@ -15,12 +15,14 @@ struct Hit {
   /** -1 when it left the scene. */
   int32_t triangle = -1;
   bool back = false;
+  /** As in SurfaceHit. */
+  int32_t copy = -1;
 };
 
 /** The normal of the side that was hit. */
 inline double3 normalAt(const Scene &scene, const Hit &hit)
 {
-  const double3 n = scene.normal(hit.triangle);
+  const double3 n = scene.normal(hit.triangle, hit.copy);
   return hit.back ? n * -1.0 : n;
 }
 
