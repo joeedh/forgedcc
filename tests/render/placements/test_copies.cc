@@ -601,22 +601,22 @@ void testGuards(Renderer &r)
     }
     return false;
   };
-  /* Bounced light: with other objects, and with copies alone. */
+  /* Bounced light: with other objects, and with copies alone. It says nothing, and is seen on the copies. */
   RenderWorld w = worldOf(assorted(), Mat4d(), true, true);
-  FrameSettings s = settings();
+  FrameSettings s = settings(), dark = s;
   s.bouncedLight.on = true;
   s.bouncedLight.rays = 8;
   FrameOutputs out, again;
-  CHECK(drawNew(r, w, s, &out) && out.bouncedLight && says(out, "leaves copies out"));
-  CHECK(compare(out, kCopies, out, kCopies, 1).pixels > 6000);
-  w.objects[0].visible = false;
-  CHECK(drawNew(r, w, s, &out) && says(out, "leaves copies out") && compare(out, kCopies, out, kCopies, 1).broken == 0);
-  w.objects[0].visible = true;
-  w.objects[1].visible = false;
-  CHECK(drawNew(r, w, s, &out) && !says(out, "leaves copies out"));
+  for (const bool floor : {true, false}) {
+    w.objects[0].visible = floor;
+    CHECK(drawNew(r, w, s, &out) && out.bouncedLight && drawNew(r, w, dark, &again));
+    const Difference d = compare(out, kCopies, again, kCopies, 1);
+    printf("bounced light%s changes %d of %d pixels of copies\n", floor ? "" : " without a floor", d.colors, d.pixels);
+    CHECK(d.pixels > 6000 && d.broken == 0 && d.colors > d.pixels / 4 && !says(out, "copies"));
+  }
 
   /* Lines, face numbers, back faces and shadows from the environment. */
-  w.objects[1].visible = true;
+  w.objects[0].visible = true;
   s = settings();
   s.outline.on = s.cavity.on = s.sharpen.on = s.backFaces = s.environmentShadows = true;
   s.outputs.face = true;

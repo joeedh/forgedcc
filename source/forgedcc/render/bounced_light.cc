@@ -5,6 +5,7 @@
 #include "forgedcc/render/environment.h"
 #include "forgedcc/render/gather/gather.h"
 #include "forgedcc/render/gather/sampling.h"
+#include "forgedcc/render/gather/scene.h"
 #include "forgedcc/render/pipeline/handles.h"
 
 #include <algorithm>
@@ -117,25 +118,63 @@ uint64_t hashOf(const RenderWorld &world, const FrameSettings &settings, uint32_
   for (const PointLight &l : world.lights.points) {
     addLight(&h, l);
   }
+  if (hasCopies(world)) {
+    /* With a cut it depends on what the cut left out, which nothing else here has. */
+    h.add(gather::sceneCentre(world));
+  }
   const MeshIndex meshes(world);
   for (const RenderObject &o : world.objects) {
     if (!o.visible) {
       continue;
     }
-    const RenderMesh *mesh = meshes.find(o.mesh);
-    if (mesh == nullptr) {
-      continue; /* it has copies only, which bounced light leaves out */
-    }
-    h.add(o.mesh);
-    h.add(mesh->version);
-    h.add(o.world);
-    h.add(int(o.castsShadows));
-    forEachMaterial(world, o, mesh, [&](const RenderMaterial &m, int part) {
+    const auto addPart = [&](const RenderMaterial &m, int part) {
       h.add(part);
       addMaterial(&h, world, m);
-    });
+    };
+    const RenderMesh *mesh = meshes.find(o.mesh);
+    const RenderPlacements *copies = meshes.placements(o.placements);
+    h.add(o.mesh);
+    h.add(o.placements);
+    h.add(o.world);
+    h.add(int(o.castsShadows));
+    if (mesh != nullptr) {
+      h.add(mesh->version);
+      forEachMaterial(world, o, mesh, addPart);
+    }
+    if (copies == nullptr) {
+      continue;
+    }
+    h.add(copies->version);
+    h.add(copies->meshVersion);
+    for (const RenderPlacements::Group &g : copies->groups) {
+      const RenderMesh *copied = meshes.find(g.mesh);
+      h.add(g.mesh);
+      h.add(copied->version);
+      forEachGroupMaterial(world, o, g, copied, addPart);
+    }
   }
   return h.value();
+}
+
+/* What the user should know of light that was gathered all the same. */
+void addProblems(uint32_t flat, uint64_t glowing, Vector<string> *problems)
+{
+  char text[320];
+  if (flat > 0) {
+    snprintf(text, sizeof(text),
+             "Bounced light leaves out %u %s scaled to nothing along an axis: %s no light and %s none.", flat,
+             flat == 1 ? "copy that is" : "copies that are", flat == 1 ? "it blocks" : "they block",
+             flat == 1 ? "gives" : "give");
+    problems->append(string(text));
+  }
+  if (glowing > gather::kMostGlowingInCopies) {
+    snprintf(text, sizeof(text),
+             "The copies have %llu glowing triangles, and bounced light aims rays at no more than %llu. So it finds these "
+             "only by chance, which gives the same light on average but more noise. Let fewer copies glow, or raise "
+             "bouncedLight.rays.",
+             static_cast<unsigned long long>(glowing), static_cast<unsigned long long>(gather::kMostGlowingInCopies));
+    problems->append(string(text));
+  }
 }
 
 /* A unit vector on an octahedron unfolded into a square, 8 bits each way: within a degree. */
@@ -222,6 +261,8 @@ Status BouncedLight::update(RenderCache &cache, const RenderWorld &world, const 
   }
   counts->gatherMilliseconds = g.times.total * 1000.0;
   counts->gatherRays = uint64_t(g.counts.rays());
+  problems_.clear();
+  addProblems(g.flatCopies, g.glowingInCopies, &problems_);
 
   const int count = int(g.points.size());
   Vector<uint16_t> light;

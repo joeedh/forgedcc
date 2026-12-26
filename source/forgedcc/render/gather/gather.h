@@ -10,6 +10,7 @@
  * - The same world, settings and size give the same bytes, whatever the number of threads.
  */
 
+#include "forgedcc/render/gather/copies.h"
 #include "forgedcc/render/gather/tree.h"
 
 #include "forgedcc/render/lights/environment_points.h"
@@ -49,8 +50,10 @@ struct GatherSettings {
 struct GatherTimes {
   /** Finding out whether a tree can be kept, building it if not, and reading the lights and materials. */
   double tree = 0.0, scene = 0.0;
+  /** The same for the copies' trees. */
+  double copies = 0.0;
   double camera = 0.0, first = 0.0, sort = 0.0, walls = 0.0, paths = 0.0, sum = 0.0, blur = 0.0;
-  /** From the camera's rays to the blur, without `tree` and `scene`. */
+  /** From the camera's rays to the blur, without the three above. */
   double gather = 0.0;
   /** All of it. */
   double total = 0.0;
@@ -66,8 +69,8 @@ struct GatherCounts {
   }
 };
 
-/** A surface point that the camera sees. */
-struct GatherPoint {
+/** A surface point that the camera sees; no triangle where it sees nothing. */
+struct GatherPoint : TriangleRef {
   /** In the world, less Gathered::centre. */
   double3 position{0.0, 0.0, 0.0};
   /** The surface's own normal, which a coarse mesh smooths, and its triangle's; both unit, in the world. */
@@ -75,8 +78,6 @@ struct GatherPoint {
   float3 flat{0.0f, 0.0f, 0.0f};
   /** Along the camera's axis. */
   float depth = 0.0f;
-  /** Counted over the visible objects in turn; -1 where the camera sees nothing. */
-  int triangle = -1;
 };
 
 constexpr uint8_t kLinkRight = 1, kLinkDown = 2;
@@ -102,6 +103,10 @@ struct Gathered {
   litestl::util::Vector<litestl::math::Vec<float, 2>> walls;
   /** The light before the blur. */
   litestl::util::Vector<litestl::math::Vec<float, 4>> raw;
+  /** Copies left out because their transform is flat. */
+  uint32_t flatCopies = 0;
+  /** Glowing triangles in copies, each copy's counted. Over kMostGlowingInCopies (scene.h) no ray is aimed at them. */
+  uint64_t glowingInCopies = 0;
   GatherTimes times;
   GatherCounts counts;
 
@@ -109,33 +114,49 @@ struct Gathered {
   uint64_t hash() const;
 };
 
-/** Above this many triangles in view there is a warning in place of light. */
+/** Above this many triangles (tracedTriangles()) there is a warning in place of light. */
 constexpr uint64_t kMostTriangles = 8000000;
+/** The same for copies, counted for each object that draws them: kMaxCopies counts a list that several objects share
+ * once. A million take 1.1 s and 290 MB. */
+constexpr uint64_t kMostCopies = 1048576;
 /** That warning, or nothing if @p world isn't too large. */
 litestl::util::string tooLarge(const RenderWorld &world, const MeshIndex &meshes);
 
-/** Gathers light, and keeps two trees between calls. For one document, since a mesh is known by its id and version. */
+/**
+ * Gathers light, and keeps trees between calls: the last two of the objects, and the last two of the copies with the trees
+ * of their meshes. A world without copies drops none of the copies'. For one document, since a mesh is known by its id and
+ * version.
+ */
 class LightGatherer {
 public:
   /** For @p world's camera and a picture of @p width by @p height pixels. @p world must be valid. */
   coredcc::Status gather(const RenderWorld &world, const GatherSettings &settings, uint32_t width, uint32_t height,
                          Gathered *out);
 
-  /** How many trees it has built. */
+  /** How many trees of the visible objects' triangles it has built. */
   int treesBuilt() const
   {
     return built_;
   }
+  /** How many times it has built the tree on top of the copies. */
+  int copyTreesBuilt() const
+  {
+    return copiesBuilt_;
+  }
+  /** The trees of copied meshes that it keeps. */
+  int meshTreesKept() const;
   /** Lets go of what it keeps. */
   void clear();
 
 private:
-  coredcc::Status updateTree(const RenderWorld &world, const MeshIndex &meshes, int threads);
+  coredcc::Status updateTree(const RenderWorld &world, const MeshIndex &meshes, const double3 &centre, int threads);
+  coredcc::Status updateCopies(const RenderWorld &world, const MeshIndex &meshes, const double3 &centre, int threads);
   void updatePicture(const Environment &environment);
 
   /* The first is the one used last. */
   RayTree trees_[2];
-  int built_ = 0;
+  CopyTrees copies_[2];
+  int built_ = 0, copiesBuilt_ = 0;
   EnvironmentPoints picture_;
   uint64_t pictureHash_ = 0;
 };

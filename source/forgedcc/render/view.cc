@@ -85,6 +85,13 @@ bool mirrors(const Mat4d &m)
   return column(m, 0).dot(column(m, 1).cross(column(m, 2))) < 0.0;
 }
 
+bool flattens(const Mat4d &m)
+{
+  const double3 a = column(m, 0), b = column(m, 1), c = column(m, 2);
+  const double lengths = std::sqrt(a.dot(a)) * std::sqrt(b.dot(b)) * std::sqrt(c.dot(c));
+  return std::fabs(a.cross(b).dot(c)) <= kFlatShare * lengths;
+}
+
 Mat4d normalMatrix(const Mat4d &m)
 {
   /* The inverse transpose is the cofactor matrix over the determinant. */

@@ -44,6 +44,12 @@ public:
   coredcc::Status update(RenderCache &cache, const RenderWorld &world, const FrameSettings &settings,
                          uint32_t environment, FrameCounts *counts, bool *remade);
 
+  /** What the user should know of the light that the textures hold, also when the last update() kept it. */
+  const litestl::util::Vector<litestl::util::string> &problems() const
+  {
+    return problems_;
+  }
+
   /** `rgba16float`: the irradiance, and the share of the environment's light that arrives. */
   WGPUTextureView light() const
   {
@@ -70,6 +76,7 @@ private:
   uint32_t width_ = 0, height_ = 0;
   /* What they hold: 0 is no document. */
   uint64_t document_ = 0, hash_ = 0;
+  litestl::util::Vector<litestl::util::string> problems_;
 };
 
 } // namespace forgedcc::render

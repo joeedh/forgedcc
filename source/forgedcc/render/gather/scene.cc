@@ -1,9 +1,13 @@
 #include "forgedcc/render/gather/scene.h"
 
+#include <algorithm>
+#include <utility>
+
 namespace forgedcc::render::gather {
 
 using coredcc::Ray;
 using coredcc::RayHit;
+using litestl::util::Vector;
 
 namespace {
 
@@ -15,10 +19,24 @@ Ray rayFrom(const double3 &origin, const double3 &dir)
   return ray;
 }
 
+/* The triangles of a part, or with -1 of the whole mesh: the first, and how many. */
+std::pair<uint32_t, uint32_t> trianglesOf(const RenderMesh &mesh, int part)
+{
+  return part < 0 ? std::pair(0u, mesh.triangleCount()) :
+                    std::pair(mesh.parts[part].firstIndex / 3, mesh.parts[part].indexCount / 3);
+}
+
+SurfaceHit hitOf(const RayHit &h)
+{
+  return {{h.primitive, -1}, h.t, h.u, h.v, h.backFacing};
+}
+
 } // namespace
 
-Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const EnvironmentPoints &picture)
-    : world_(world), tree_(tree), networks_(world)
+Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &tree, const CopyTrees &copies,
+             const EnvironmentPoints &picture)
+    : world_(world), tree_(tree), copies_(hasCopies(world) ? &copies : nullptr), offset_(rayOffset(world)),
+      networks_(world)
 {
   const RenderLights &lights = world.lights;
   environmentScale_ = lights.environment.intensity;
@@ -35,7 +53,6 @@ Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &t
       lamps.append(lamp);
     }
   }
-  double power = 0.0;
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
     if (!gathered(o)) {
@@ -48,27 +65,106 @@ Scene::Scene(const RenderWorld &world, const MeshIndex &meshes, const RayTree &t
     if (!o.castsShadows) {
       continue;
     }
-    const PlacedMesh placed(o, mesh, centre());
+    const PlacedMesh placed(mesh, relativeTo(o.world, centre()));
     forEachMaterial(world, o, &mesh, [&](const RenderMaterial &m, int part) {
-      const Surface s = surfaceOf(world, networks_, m);
-      if (!(s.glow > 0.0f)) {
-        return;
-      }
-      const uint32_t first = part < 0 ? 0 : mesh.parts[part].firstIndex / 3;
-      const uint32_t count = part < 0 ? mesh.triangleCount() : mesh.parts[part].indexCount / 3;
-      for (uint32_t t = first; t < first + count; t++) {
-        double3 p[3];
-        placed.corners(t, p);
-        const double3 ab = p[1] - p[0], ac = p[2] - p[0], n = ab.cross(ac);
-        const double twice = n.length();
-        if (twice > 0.0) {
-          glowing.append({p[0], ab, ac, n * (1.0 / twice), s.glows});
-          power += 0.5 * twice * double(s.glow);
-          glowSums.append(power);
-        }
-      }
+      addGlow(placed, mesh, part, surfaceOf(world, networks_, m));
     });
   }
+  if (copies_ != nullptr) {
+    readCopies(meshes);
+    if (glowingInCopies_ > 0 && glowingInCopies_ <= kMostGlowingInCopies) {
+      addGlowingCopies(meshes);
+    }
+  }
+}
+
+void Scene::addGlow(const PlacedMesh &placed, const RenderMesh &mesh, int part, const Surface &s)
+{
+  if (!(s.glow > 0.0f)) {
+    return;
+  }
+  double power = glowPower();
+  const auto [first, count] = trianglesOf(mesh, part);
+  for (uint32_t t = first; t < first + count; t++) {
+    double3 p[3];
+    placed.corners(t, p);
+    const double3 ab = p[1] - p[0], ac = p[2] - p[0], n = ab.cross(ac);
+    const double twice = n.length();
+    if (twice > 0.0) {
+      glowing.append({p[0], ab, ac, n * (1.0 / twice), s.glows});
+      power += 0.5 * twice * double(s.glow);
+      glowSums.append(power);
+    }
+  }
+}
+
+void Scene::readCopies(const MeshIndex &meshes)
+{
+  for (const auto &t : copies_->meshTrees()) {
+    copyMeshes_.append(meshes.find(t->mesh));
+  }
+  for (int i = 0; i < int(world_.objects.size()); i++) {
+    const RenderObject &o = world_.objects[i];
+    if (!hasGatheredCopies(o)) {
+      continue;
+    }
+    copyObjects_.append(uint32_t(i));
+    copiesCast_.append(o.castsShadows ? 1 : 0);
+    allCopiesCast_ = allCopiesCast_ && o.castsShadows;
+    if (!o.castsShadows) {
+      continue; /* it gives no light, as above */
+    }
+    const RenderPlacements &p = *meshes.placements(o.placements);
+    Vector<uint64_t> copiesOf;
+    copiesOf.resize(p.groups.size());
+    std::fill(copiesOf.begin(), copiesOf.end(), 0);
+    for (const RenderPlacements::Clump &c : p.clumps) {
+      copiesOf[int(c.group)] += c.count;
+    }
+    for (int g = 0; g < int(p.groups.size()); g++) {
+      const RenderMesh *mesh = meshes.find(p.groups[g].mesh);
+      forEachGroupMaterial(world_, o, p.groups[g], mesh, [&](const RenderMaterial &m, int part) {
+        if (copiesOf[g] > 0 && surfaceOf(world_, networks_, m).glow > 0.0f) {
+          glowingInCopies_ += copiesOf[g] * trianglesOf(*mesh, part).second;
+        }
+      });
+    }
+  }
+}
+
+void Scene::addGlowingCopies(const MeshIndex &meshes)
+{
+  for (const RenderObject &o : world_.objects) {
+    if (!hasGatheredCopies(o) || !o.castsShadows) {
+      continue;
+    }
+    forEachPlaced(meshes, o, [&](const Placed &placed) {
+      if (placed.clump == nullptr) {
+        return;
+      }
+      forEachPlacedMaterial(world_, o, placed, [&](const RenderMaterial &m, int part) {
+        const Surface s = surfaceOf(world_, networks_, m);
+        if (s.glow > 0.0f) {
+          forEachCopy(placed, centre(), [&](const Mat4d &place) {
+            addGlow(PlacedMesh(*placed.mesh, place), *placed.mesh, part, s);
+          });
+        }
+      });
+    });
+  }
+}
+
+const RenderMaterial &Scene::material(const TriangleRef &at) const
+{
+  if (at.copy < 0) {
+    const Drawn &d = drawn_[tree_.row(at.triangle)];
+    const RenderObject &o = world_.objects[int(d.object)];
+    return materialOfTriangle(world_, o.material, o.partMaterials, *d.mesh, tree_.inMesh(at.triangle));
+  }
+  const PlacedCopy &c = copies_->copy(at.copy);
+  const RenderObject &o = world_.objects[int(copyObjects_[c.row])];
+  return materialOfTriangle(world_, o.material, o.placementMaterials < 0 ? -1 : o.placementMaterials + c.firstMaterial,
+                            *copyMeshes_[c.tree], uint32_t(at.triangle));
 }
 
 double3 Scene::environment(const double3 &toward) const
@@ -81,7 +177,11 @@ SurfaceHit Scene::closest(const double3 &origin, const double3 &dir) const
   const Ray ray = rayFrom(origin, dir);
   const RayHit h = allCast_ ? tree_.tree().rayClosest(ray) :
                               tree_.tree().rayClosest(ray, [&](const RayHit &x) { return casts(x.primitive); });
-  return {h.primitive, h.t, h.u, h.v, h.backFacing};
+  SurfaceHit hit = hitOf(h);
+  if (copies_ != nullptr) {
+    copies_->closest(ray, copiesCast(), false, &hit);
+  }
+  return hit;
 }
 
 SurfaceHit Scene::closestFront(const double3 &origin, const double3 &dir, double from, double to) const
@@ -89,23 +189,30 @@ SurfaceHit Scene::closestFront(const double3 &origin, const double3 &dir, double
   Ray ray = rayFrom(origin, dir);
   ray.tMin = from;
   ray.tMax = to;
-  const RayHit h = tree_.tree().rayClosest(ray, [](const RayHit &x) { return !x.backFacing; });
-  return {h.primitive, h.t, h.u, h.v, h.backFacing};
+  SurfaceHit hit = hitOf(tree_.tree().rayClosest(ray, [](const RayHit &x) { return !x.backFacing; }));
+  if (copies_ != nullptr) {
+    copies_->closest(ray, nullptr, true, &hit);
+  }
+  return hit;
 }
 
 bool Scene::blocked(const double3 &origin, const double3 &to) const
 {
   Ray ray = rayFrom(origin, to);
   ray.tMax = 1.0 - 1e-6;
-  return allCast_ ? tree_.tree().rayAny(ray) :
-                    tree_.tree().rayAny(ray, [&](const RayHit &x) { return casts(x.primitive); });
+  return anything(ray);
+}
+
+bool Scene::anything(const Ray &ray) const
+{
+  return (allCast_ ? tree_.tree().rayAny(ray) :
+                     tree_.tree().rayAny(ray, [&](const RayHit &x) { return casts(x.primitive); })) ||
+         (copies_ != nullptr && copies_->any(ray, copiesCast()));
 }
 
 bool Scene::open(const double3 &origin, const double3 &dir) const
 {
-  const Ray ray = rayFrom(origin, dir);
-  return allCast_ ? !tree_.tree().rayAny(ray) :
-                    !tree_.tree().rayAny(ray, [&](const RayHit &x) { return casts(x.primitive); });
+  return !anything(rayFrom(origin, dir));
 }
 
 bool Scene::empty(const Bounds3d &box) const
@@ -139,23 +246,24 @@ bool Scene::empty(const Bounds3d &box) const
                  }
                  return !found;
                });
-  return !found;
+  return !found && (copies_ == nullptr || copies_->nothingIn(box, offset(), copiesCast()));
 }
 
 double3 Scene::smoothNormal(const SurfaceHit &hit) const
 {
-  const int row = tree_.row(hit.triangle);
-  const RenderMesh &mesh = *drawn_[row].mesh;
-  const uint32_t t = tree_.inMesh(hit.triangle);
-  const bool turned = tree_.mirrored(row);
+  const PlacedCopy *copy = hit.copy < 0 ? nullptr : &copies_->copy(hit.copy);
+  const int row = copy != nullptr ? -1 : tree_.row(hit.triangle);
+  const RenderMesh &mesh = copy != nullptr ? *copyMeshes_[copy->tree] : *drawn_[row].mesh;
+  const uint32_t t = copy != nullptr ? uint32_t(hit.triangle) : tree_.inMesh(hit.triangle);
+  const bool turned = copy == nullptr && tree_.mirrored(row);
   const double weights[3] = {1.0 - hit.u - hit.v, turned ? hit.v : hit.u, turned ? hit.u : hit.v};
   double3 n(0.0, 0.0, 0.0);
   for (int k = 0; k < 3; k++) {
     n += wide(mesh.normal(mesh.indices[int(t * 3 + uint32_t(k))])) * weights[k];
   }
-  n = tree_.normalMatrix(row).direction(n);
+  n = copy != nullptr ? copy->normal(n) : tree_.normalMatrix(row).direction(n);
   const double size = n.length();
-  return size > 0.0 ? n * (1.0 / size) : normal(hit.triangle);
+  return size > 0.0 ? n * (1.0 / size) : normal(hit);
 }
 
 } // namespace forgedcc::render::gather

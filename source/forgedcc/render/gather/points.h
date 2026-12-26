@@ -9,18 +9,16 @@
 
 namespace forgedcc::render::gather {
 
-/** Where a first ray ended. */
-struct Hit {
+/** Where a first ray ended: at no triangle when it left the scene. */
+struct Hit : TriangleRef {
   float3 position{0.0f, 0.0f, 0.0f};
-  /** -1 when it left the scene. */
-  int32_t triangle = -1;
   bool back = false;
 };
 
 /** The normal of the side that was hit. */
 inline double3 normalAt(const Scene &scene, const Hit &hit)
 {
-  const double3 n = scene.normal(hit.triangle);
+  const double3 n = scene.normal(hit);
   return hit.back ? n * -1.0 : n;
 }
 

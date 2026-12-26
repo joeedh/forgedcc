@@ -183,7 +183,7 @@ void draw(const std::string &path, const RenderWorld &world)
   for (int i = 0; i < int(g.points.size()); i++) {
     double3 color(0.5, 0.6, 0.8);
     if (g.points[i].triangle >= 0) {
-      const Surface surface = scene.surface(g.points[i].triangle);
+      const Surface surface = scene.surface(g.points[i]);
       const double3 direct = directAt(scene, g.points[i]);
       for (int c = 0; c < 3; c++) {
         color[c] = (direct[c] + double(g.light[i][c])) * double(surface.reflects[c]) / 3.14159 + double(surface.glows[c]);

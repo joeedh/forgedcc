@@ -23,6 +23,7 @@ public:
 private:
   MeshIndex meshes_;
   RayTree tree_;
+  CopyTrees copies_;
   EnvironmentPoints picture_;
   Scene scene_;
 };

@@ -34,11 +34,11 @@ void findPoints(const Scene &scene, const GatherSettings &settings, uint32_t wid
       const double along = ray.direction.dot(ahead);
       const SurfaceHit hit = scene.closestFront(origin, ray.direction, camera.nearClip / along, camera.farClip / along);
       GatherPoint p;
-      p.triangle = hit.triangle;
+      static_cast<TriangleRef &>(p) = hit;
       if (hit.triangle >= 0) {
         found++;
         p.position = origin + ray.direction * hit.t;
-        p.flat = narrow(scene.normal(hit.triangle));
+        p.flat = narrow(scene.normal(hit));
         p.normal = narrow(scene.smoothNormal(hit));
         p.depth = float(hit.t * along);
       }
@@ -126,14 +126,15 @@ private:
       return hit;
     }
     hit.position = narrow(p_ + dir * found.t);
-    hit.triangle = found.triangle;
+    static_cast<TriangleRef &>(hit) = found;
     hit.back = found.back;
-    const Surface s = scene_.surface(found.triangle);
+    const Surface s = scene_.surface(found);
     if (s.glow > 0.0f && !found.back && here > 0.0) {
       const double chance = rays_ * here / kPi;
-      const double aimed = atGlow_ == 0 ? 0.0 :
-                                          atGlow_ * glowChance(scene_, double(s.glow), found.t * found.t,
-                                                               -dir.dot(scene_.normal(found.triangle)));
+      const double aimed = atGlow_ == 0 || !scene_.aimedAt(found) ?
+                               0.0 :
+                               atGlow_ * glowChance(scene_, double(s.glow), found.t * found.t,
+                                                    -dir.dot(scene_.normal(found)));
       light_ += wide(s.glows) * (kPi / rays_ * (chance / (chance + aimed)));
     }
     return hit;

@@ -451,6 +451,8 @@ struct RenderWorld {
   /** The scene's bounds when only a part of it is in the world (the cut view), so that what is sized by them stays as
    * the part changes; else empty. */
   Bounds3d whole;
+  /** With `whole`, the tracedTriangles() of the whole scene. */
+  uint64_t wholeTriangles = 0;
 
   /** The mesh with that id, or null. It looks at each mesh in turn: to find many, make a MeshIndex. */
   const RenderMesh *findMesh(uint64_t id) const;
@@ -569,8 +571,29 @@ template <typename Fn> void forEachPlaced(const MeshIndex &index, const RenderOb
   }
 }
 
-/** Calls @p fn(material, part) for each material that @p placed, a part of what @p o draws, is drawn with, as
- * forEachMaterial() does. The part is -1 for a mesh drawn as a whole. */
+/** Calls @p fn(material, part) for each material that the copies of @p group, whose mesh is @p mesh, are drawn with in
+ * object @p o. The part is -1 for a mesh drawn as a whole. */
+template <typename Fn>
+void forEachGroupMaterial(const RenderWorld &world, const RenderObject &o, const RenderPlacements::Group &group,
+                          const RenderMesh *mesh, Fn &&fn)
+{
+  if (o.placementMaterials < 0) {
+    fn(o.material, -1);
+    return;
+  }
+  const int first = o.placementMaterials + int(group.firstMaterial);
+  if (mesh == nullptr || mesh->parts.size() == 0) {
+    fn(world.partMaterials[first], -1);
+    return;
+  }
+  for (int i = 0; i < int(mesh->parts.size()); i++) {
+    if (mesh->parts[i].indexCount > 0) {
+      fn(world.partMaterials[first + i], i);
+    }
+  }
+}
+
+/** The same for @p placed, a part of what @p o draws: forEachMaterial() for its own mesh. */
 template <typename Fn>
 void forEachPlacedMaterial(const RenderWorld &world, const RenderObject &o, const Placed &placed, Fn &&fn)
 {
@@ -578,25 +601,15 @@ void forEachPlacedMaterial(const RenderWorld &world, const RenderObject &o, cons
     forEachMaterial(world, o, placed.mesh, fn);
     return;
   }
-  if (o.placementMaterials < 0) {
-    fn(o.material, -1);
-    return;
-  }
-  const int first = o.placementMaterials + int(placed.group->firstMaterial);
-  if (placed.mesh == nullptr || placed.mesh->parts.size() == 0) {
-    fn(world.partMaterials[first], -1);
-    return;
-  }
-  for (int i = 0; i < int(placed.mesh->parts.size()); i++) {
-    if (placed.mesh->parts[i].indexCount > 0) {
-      fn(world.partMaterials[first + i], i);
-    }
-  }
+  forEachGroupMaterial(world, o, *placed.group, placed.mesh, fn);
 }
 
 /** The world bounds of all that @p o draws, visible or not. */
 Bounds3d objectBounds(const MeshIndex &index, const RenderObject &o);
 /** Whether any visible object of @p world has copies. */
 bool hasCopies(const RenderWorld &world);
+/** The triangles that rays through @p world are tested against (render/gather/): those of its visible objects, and those
+ * of each mesh that copies draw, once however many copies there are. @p index is the world's. */
+uint64_t tracedTriangles(const RenderWorld &world, const MeshIndex &index);
 
 } // namespace forgedcc::render
