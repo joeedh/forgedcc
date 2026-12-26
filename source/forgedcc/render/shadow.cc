@@ -3,6 +3,8 @@
 #include "forgedcc/render/shadow_region.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace forgedcc::render {
 
@@ -52,6 +54,18 @@ LightFrame lightFrame(const float3 &direction)
 }
 
 } // namespace
+
+SunFit sunFitFromEnvironment()
+{
+  SunFit f;
+  const char *e = getenv("FORGEDCC_SUN_FIT");
+  int maps = 0;
+  if (e != nullptr && sscanf(e, "%d %lf %lf", &maps, &f.coarse, &f.ratio) >= 2 && maps > 0) {
+    f.clip = f.rect = f.steady = f.level = f.within = true;
+    f.maps = uint32_t(maps);
+  }
+  return f;
+}
 
 bool boundsInView(const ViewMatrices &v, const Bounds3d &bounds)
 {
@@ -248,7 +262,12 @@ bool fitToView(ShadowView *s, const RenderWorld &world, const ViewMatrices &v, u
   nearest = seenFrom;
   if (fit.coarse > 0.0) {
     const double pixel = whole.pixelAt(nearest);
-    if (s->texelWorld <= fit.coarse * pixel) {
+    const double onGround = s->texelWorld / std::fmax(std::fabs(frame.z[2]), 0.02);
+    static const bool logs = getenv("FORGEDCC_SUN_LOG") != nullptr;
+    if (logs) {
+      fprintf(stderr, "sun: texel %g, nearest %g, ratio %g, level %g\n", s->texelWorld, nearest, s->texelWorld / pixel, onGround / pixel);
+    }
+    if ((fit.level ? onGround : s->texelWorld) <= fit.coarse * pixel) {
       return false;
     }
   }
@@ -274,7 +293,7 @@ bool fitToView(ShadowView *s, const RenderWorld &world, const ViewMatrices &v, u
       seen = seen.empty() ? all : seen;
     }
     s->ends[i] = to;
-    fitMap(s, i, seen, frame, casters, v, mapSize, fit);
+    fitMap(s, i, seen, frame, casters, v, fit.mapTexels(mapSize, s->maps), fit);
     from = to;
   }
   return true;

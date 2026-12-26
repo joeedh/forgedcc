@@ -73,7 +73,7 @@ void Renderer::encodeSunMap(pipeline::FrameContext &c, WGPUCommandEncoder enc, c
   rp.depthStencilAttachment = &depth;
   WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &rp);
   if (maps > 1) {
-    const uint32_t size = shadowMapSize_, x = (which % 2) * size, y = (which / 2) * size;
+    const uint32_t size = sunPart_, x = (which % 2) * size, y = (which / 2) * size;
     wgpuRenderPassEncoderSetViewport(pass, float(x), float(y), float(size), float(size), 0.0f, 1.0f);
     wgpuRenderPassEncoderSetScissorRect(pass, x, y, size, size);
   }

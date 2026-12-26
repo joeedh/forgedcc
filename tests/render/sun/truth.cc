@@ -254,7 +254,7 @@ double Lookup::at(const double3 &point, const double3 &normal) const
     p = (view_.maps > 0 ? view_.matrices[i] : view_.viewProjection).point(rel + normal * away);
     which = i;
     const double in = 1.0 - 6.0 / size_;
-    if (std::fabs(p[0]) < in && std::fabs(p[1]) < in) {
+    if (std::fabs(p[0]) < in && std::fabs(p[1]) < in && p[2] >= 0.0) {
       break;
     }
   }

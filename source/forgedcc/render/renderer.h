@@ -302,6 +302,8 @@ private:
   litestl::util::Vector<Mat4d> sunViews_;
   /* The maps a sample draws, side by side in shadowMap_. */
   uint32_t sunMaps_ = 1, sunMapsMade_ = 0;
+  /** The texels across one of the sun's maps. */
+  uint32_t sunPart_ = 0;
   /*
    * The point lights' cubes (stage 4b): a record a face, 6 a light; the cube array, which grows and doesn't shrink,
    * with a view a face for drawing; a 1×1 cube bound before it is made.

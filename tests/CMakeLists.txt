@@ -448,7 +448,8 @@ if(FORGEDCC_GPU)
   forgedcc_gpu_runtime(forgedcc_experiment_scatter)
   # The sun's shadows over a large object (docs/plans/2026-12-26-sun-shadows-on-large-objects.md). Run by hand; not a test.
   add_executable(forgedcc_experiment_sun render/sun/main.cc render/sun/bench.cc render/sun/tile.cc render/sun/truth.cc
-    render/sun/cause.cc render/sun/fixes.cc render/sun/times.cc "${FORGEDCC_NO_DIALOGS}")
+    render/sun/cause.cc render/sun/fixes.cc render/sun/times.cc render/sun/scenes.cc render/sun/pressure.cc render/sun/odd.cc
+    "${FORGEDCC_NO_DIALOGS}")
   target_link_libraries(forgedcc_experiment_sun PRIVATE forgedcc_renderer forgedcc_gather)
   coredcc_target_flags(forgedcc_experiment_sun)
   forgedcc_gpu_runtime(forgedcc_experiment_sun)

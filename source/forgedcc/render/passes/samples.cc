@@ -65,7 +65,7 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
       const ShadowView seen =
           turns ? fitShadow(world, v, settings.shadowMapSize, sunPlace(world.lights.sun, number), fit) : shadow;
       if (turns) {
-        storeSunShadow(&record, seen, settings.shadowMapSize);
+        storeSunShadow(&record, seen, fit.mapTexels(settings.shadowMapSize, sunMaps_));
       }
       for (uint32_t k = 0; k < sunMaps_; k++) {
         const Mat4d &m = seen.maps > 0 ? seen.matrices[k] : seen.viewProjection;

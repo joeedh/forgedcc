@@ -529,12 +529,14 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   const ShadowView shadow = fitShadow(world, v, settings.shadowMapSize, settings.sunFit);
   sunMaps_ = shadow.maps > 1 ? shadow.maps : 1;
   if (s.ok() && picture) {
-    if (sunMapsMade_ != sunMaps_) {
+    const uint32_t textures = settings.sunFit.within ? 1 : sunMaps_;
+    sunPart_ = settings.sunFit.mapTexels(settings.shadowMapSize, sunMaps_);
+    if (sunMapsMade_ != textures) {
       shadowMapSize_ = 0;
     }
     s = makeShadowMap("the shadow map", settings.shadowMapSize, &shadowMap_, &shadowMapView_, &shadowMapSize_,
-                      sunMaps_ > 1 ? 2 : 1, sunMaps_ > 2 ? 2 : 1);
-    sunMapsMade_ = s.ok() ? sunMaps_ : 0;
+                      textures > 1 ? 2 : 1, textures > 2 ? 2 : 1);
+    sunMapsMade_ = s.ok() ? textures : 0;
   }
   if (s.ok() && environmentShadows_) {
     s = makeShadowMap("the environment's shadow map", settings.environmentShadowSize, &environmentMap_,
@@ -616,7 +618,7 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
     }
   }
 
-  GpuView view = makeGpuView(v, world.lights, shadow, settings.shadowMapSize);
+  GpuView view = makeGpuView(v, world.lights, shadow, settings.sunFit.mapTexels(settings.shadowMapSize, sunMaps_));
   for (int i = 0, cube = 0; i < int(out->cubes.size()); i++) {
     if (out->cubes[i].valid) {
       storeCube(&view, i, out->cubes[i], uint32_t(cube++), v.origin, settings.pointShadowSize);

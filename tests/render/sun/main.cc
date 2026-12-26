@@ -4,10 +4,12 @@
  *
  *   forgedcc_experiment_sun <cause|fixes|moving|poles|samples|sky|times|pictures> [warp|hardware] [folder] [--repeat N]
  *
+ * and for the pressure test `switch` (with --only TEXT and --split), `grid`, `flight`, `borders`, `odd` and `many`.
+ *
  * It isn't a test: it prints tables, and with a folder writes pictures there.
  */
 
-#include "bench.h"
+#include "scenes.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -36,12 +38,19 @@ void runPictures(Bench &b, const std::string &folder)
 int main(int argc, char **argv)
 {
   using namespace sun_experiment;
-  std::string command, folder;
+  std::string command, folder, only;
+  bool split = false;
   bool hardware = false;
   int repeat = 7;
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--repeat") == 0 && i + 1 < argc) {
       repeat = atoi(argv[++i]);
+    }
+    else if (strcmp(argv[i], "--only") == 0 && i + 1 < argc) {
+      only = argv[++i];
+    }
+    else if (strcmp(argv[i], "--split") == 0) {
+      split = true;
     }
     else if (strcmp(argv[i], "warp") == 0 || strcmp(argv[i], "hardware") == 0) {
       hardware = argv[i][0] == 'h';
@@ -77,6 +86,24 @@ int main(int argc, char **argv)
   }
   else if (command == "times") {
     runTimes(b, repeat);
+  }
+  else if (command == "switch") {
+    runSwitch(b, folder, only, split);
+  }
+  else if (command == "grid") {
+    runGrid(b);
+  }
+  else if (command == "flight") {
+    runFlight(b);
+  }
+  else if (command == "borders") {
+    runBorders(b);
+  }
+  else if (command == "odd") {
+    runEdge(b);
+  }
+  else if (command == "many") {
+    runMany(b, repeat);
   }
   else if (command == "pictures" && !folder.empty()) {
     runPictures(b, folder);

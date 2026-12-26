@@ -58,6 +58,8 @@ public:
   /** The settings of a measured frame: one sample a pixel, no tone map. */
   forgedcc::render::FrameSettings settings(const Mode &m) const;
   void prepare(const TileOptions &o, View view, bool exact, Ground *g);
+  /** The rest of prepare(), for a world and a camera that @p g has already. */
+  void prepareWorld(Ground *g);
   /** The same world from another place or with another sun. */
   void look(bool exact, Ground *g);
   std::vector<float> visibility(const Ground &g, const Mode &m, forgedcc::render::FrameOutputs *out = nullptr);

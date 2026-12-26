@@ -82,6 +82,13 @@ std::vector<Mode> fixes()
   all.push_back(fitted("4 maps, not steady", boxes, true, 4, 0.0f));
   all.push_back(fitted("4 maps, by groups", groups, true, 4, 0.0f, true));
   all.push_back(fitted("4 maps, by triangles", triangles, true, 4, 0.0f, true));
+  /* The maps' ends at even ratios: the pressure test's choice. */
+  const std::vector<std::pair<uint32_t, uint32_t>> even{{4, 2048}, {3, 2048}, {4, 1024}, {4, 1536}};
+  for (const auto &[maps, size] : even) {
+    const std::string name = std::to_string(maps) + " of " + std::to_string(size) + ", even ratios";
+    all.push_back(fitted(name.c_str(), boxes, true, maps, 0.0f, true, size));
+    all.back().fit.ratio = 1.0;
+  }
   return all;
 }
 
@@ -178,6 +185,15 @@ void Bench::prepare(const TileOptions &o, View view, bool exact, Ground *g)
   placeCamera(&g->world, o, view);
   g->rays = std::make_unique<Rays>(g->world);
   look(exact, g);
+}
+
+void Bench::prepareWorld(Ground *g)
+{
+  for (const std::unique_ptr<Slot> &s : slots_) {
+    s->world = nullptr;
+  }
+  g->rays = std::make_unique<Rays>(g->world);
+  look(false, g);
 }
 
 void Bench::look(bool exact, Ground *g)

@@ -46,7 +46,16 @@ struct SunFit {
   /** Fit as before unless a texel of that fit is wider than this many pixels at the nearest surface seen; 0: always fit
    * the new way. */
   double coarse = 0.0;
+  /** With coarse: measure the texel along level ground, where a low sun draws it out by one over the sine of its height. */
+  bool level = false;
+  /** Several maps are the quarters of one map of the size given, instead of each having that size. */
+  bool within = false;
+
+  uint32_t mapTexels(uint32_t mapSize, uint32_t count) const { return within && count > 1 ? mapSize / 2 : mapSize; }
 };
+
+/** CLAUDENOTE: the pressure test's: FORGEDCC_SUN_FIT="maps coarse ratio" sets every frame's default. */
+SunFit sunFitFromEnvironment();
 
 struct ShadowView {
   /** False when nothing in view can receive a shadow, or the sun casts none. */

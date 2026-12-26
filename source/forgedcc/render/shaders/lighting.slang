@@ -139,7 +139,8 @@ float sunMapsVisibility(ViewData view, DepthTexture2D shadowMap, SamplerComparis
         float away = view.sunUp.w * dot(lean, view.sunTexels[i].xy);
         p = mul(view.sunMatrices[i], float4(position + away * normal, 1.0));
         map = i;
-        if (all(abs(p.xy) < 1.0 - 6.0 * texel))
+        // A point below a map's depths isn't in it, though its square holds the point: it would count as shaded.
+        if (all(abs(p.xy) < 1.0 - 6.0 * texel) && p.z >= 0.0)
             break;
     }
     float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);

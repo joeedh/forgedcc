@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <vector>
 
 namespace forgedcc::render {
@@ -80,8 +81,10 @@ const Clusters &clustersOf(const RenderMesh &m)
   const uint32_t n = m.triangleCount();
   const float3 size = m.bounds.max - m.bounds.min;
   const float most = std::max(size[0], std::max(size[1], size[2]));
-  std::vector<std::pair<uint32_t, uint32_t>> order(n);
-  for (uint32_t t = 0; t < n; t++) {
+  /* CLAUDENOTE: the pressure test's: without this the groups are the triangles in the mesh's own order. */
+  static const bool sorted = getenv("FORGEDCC_SUN_UNSORTED") == nullptr;
+  std::vector<std::pair<uint32_t, uint32_t>> order(sorted ? n : 0);
+  for (uint32_t t = 0; t < uint32_t(order.size()); t++) {
     uint32_t code = 0;
     for (int k = 0; k < 3; k++) {
       float x = 0.0f;
@@ -97,7 +100,7 @@ const Clusters &clustersOf(const RenderMesh &m)
   c.triangles.resize(n);
   c.boxes.resize((n + kCluster - 1) / kCluster);
   for (uint32_t i = 0; i < n; i++) {
-    const uint32_t t = order[i].second;
+    const uint32_t t = sorted ? order[i].second : i;
     c.triangles[i] = t;
     for (uint32_t k = 0; k < 3; k++) {
       c.boxes[i / kCluster].add(m.position(m.indices[int(t * 3 + k)]));

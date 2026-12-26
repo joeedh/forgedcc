@@ -127,7 +127,7 @@ struct FrameSettings {
   /** The sun's shadow map is this many texels square; with several maps (sunFit), each is. */
   uint32_t shadowMapSize = 2048;
   /** The prototype's fits, for the sun and for the environment's maps (which take one map and the old lookup). */
-  SunFit sunFit, environmentFit;
+  SunFit sunFit = sunFitFromEnvironment(), environmentFit;
   /** A point light's shadow cube has faces this many texels square: from 128 to 2048 (stage 4b). */
   uint32_t pointShadowSize = 512;
   /** The environment cube's and the prefiltered cube's faces are this many texels square: powers of two. */

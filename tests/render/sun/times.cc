@@ -53,12 +53,21 @@ void runTimes(Bench &b, int repeat)
   for (const Mode &m : fixes()) {
     /* The others cost the same as one of these. */
     for (const char *name : {"today, 2048", "today, 8192", "clip boxes, rect", "2 maps", "3 maps", "4 maps", "4 maps of 1024",
-                             "4 maps, by groups", "4 maps, by triangles"}) {
+                             "4 maps, by triangles", "4 of 2048, even ratios", "4 of 1024, even ratios"}) {
       if (m.name == name) {
         modes.push_back(m);
       }
     }
   }
+  Mode quarters = modes.back();
+  quarters.name = "quarters of one map of 2048";
+  quarters.size = 2048;
+  quarters.fit.within = quarters.fit.level = true;
+  quarters.fit.coarse = 6.0;
+  modes.push_back(quarters);
+  quarters.name = "the switch looks, and stays off";
+  quarters.fit.coarse = 1e9;
+  modes.push_back(quarters);
   Mode none = today(2048);
   none.name = "no shadows";
   modes.insert(modes.begin(), none);
@@ -117,7 +126,7 @@ void runTimes(Bench &b, int repeat)
     printf("  %-34s %14s %14s %12s %12s\n", "", "camera moves", "nothing moves", "fit on CPU", "map, MB");
     for (size_t k = 0; k < modes.size(); k++) {
       const Mode &m = modes[k];
-      const uint32_t tiles = m.fit.maps > 2 ? 4 : m.fit.maps;
+      const uint32_t tiles = m.fit.within ? 1 : m.fit.maps > 2 ? 4 : m.fit.maps;
       printf("  %-34s %14.2f %14.2f %12.3f %12.0f\n", m.name.c_str(), median(frames[k]), median(still[k]), median(fits[k]),
              k == 0 ? 0.0 : double(m.size) * m.size * 4.0 * tiles / 1048576.0);
     }
