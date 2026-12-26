@@ -7,8 +7,8 @@ whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md
 
 **State (2026-12-25):**
 - **Stage 3 is merged** (forgedcc#101). UberTopo's half is [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21).
-- **Stage 4, faces and rooms, is built** on the branch `procedural-generated-faces`: see ["Stage 4"](#stage-4-faces-and-rooms). It pins UberTopo `053e3de`, the tip of
-  UberTopo's branch `procedural/generated-faces`, which wasn't merged when it was pinned.
+- **Stage 4, faces and rooms, is built** on the branch `procedural-generated-faces`: see ["Stage 4"](#stage-4-faces-and-rooms).
+  UberTopo's half is [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24), merged.
 - **Open:** stage 5, wires and instances.
 
 The sections up to "Notes for the next steps" describe stage 3.
