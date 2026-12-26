@@ -76,6 +76,21 @@ settings.imageFolder = 'C:/textures'           // where relative paths start
 - **Not drawn by the network:** cut faces. They have the cut's color, or with `cut.colorFrom` "object" the material's own base
   color.
 
+### The PBR texture maps
+The submodule `extern/pbr-materials` has 13 tileable sets of 2048² maps, free to use (CC0). Its `catalog.json` lists each set's
+`id`, `title` and `maps`, and each map's `file` (relative to the catalog), size and `color_space`. The images are only in the main
+checkout ([building](../building.md)).
+
+- **Folder:** set `imageFolder` to the submodule's folder, and open the catalog's `file` as the path.
+- **`albedo`:** `colorSpace='srgb'`, linked to the material's base color.
+- **`roughness` and `metallic`:** `colorSpace='data'`, linked to the inputs of the same name. Use these two files rather than `orm`,
+  which packs three values into one image: there is no node that splits a color into its channels.
+- **`normal` and `height` can't be drawn yet:** there is no node for either.
+- **Scale:** an image covers 1 unit with `BOX`. The catalog doesn't say how large a set is in reality, so scale Vector until it
+  looks right.
+- **A file of about 130 bytes** is a Git LFS pointer, not an image. The images weren't downloaded: run `git lfs pull` in the main
+  checkout's submodule.
+
 ### UVs
 A UV set says where on an image each corner of a face lies. A script makes one by unwrapping the model, and a UV Map node
 reads it by name. `tests/node/uv.test.ts` does both.
