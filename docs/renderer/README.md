@@ -4,6 +4,7 @@ How `source/forgedcc/render/` works and why. What a script can ask of it is in [
 file-level detail is in the header comments, which these pages don't repeat.
 
 - [The frame](frame.md): passes, the target pool, program versions, accumulated frames.
+- [Many copies of a mesh](copies.md): lists of copies, clumps, their transforms, limits.
 - [Shadows](shadows.md): caster groups, the sun, point light cubes, soft and environment shadows.
 - [Lights](lights.md): the light block, lights with a size, the sample sequences.
 - [Bounced light](bounced-light.md): light gathered by rays on the CPU, and how the main pass reads it.

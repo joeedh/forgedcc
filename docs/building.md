@@ -90,6 +90,11 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   by hand: boxes in one material, the same boxes in 6 materials each, and an object for each side instead. It draws them
   in turns, unchanged and with the camera moved, with a shadowed sun and without. The second may be no slower than the
   third, and what the sun's shadow adds no more than for the first (4,000 boxes at 512²).
+- **`forgedcc_copies_times boxes|poles|whole <count> [warp|hardware] [--repeat N] [--rounds N] [--no-objects]`** times many
+  copies in one object against an object for each copy: that many boxes, or a power line with that many poles, in parts
+  or each as one mesh with three materials. It draws them in turns, unchanged, with the camera moved, with one copy or pole
+  moved, and for the first time. The limits are in section 8 of the [plan](plans/2026-12-25-draw-instances.md).
+  `forgedcc_copies_tests draw hardware <file.png>` makes a picture of a power line.
 
 ## The area lights' table
 `source/forgedcc/render/data/ggx_area_64.bin` (32 KB, committed and compiled into the binary) holds the shape of the
