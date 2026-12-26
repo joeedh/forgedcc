@@ -131,7 +131,7 @@ int32_t placementMaterials = -1;  /* into RenderWorld::partMaterials: for each g
 - **Until stage 4,** the cut view leaves an object's copies out, and bounced light doesn't see them. A warning says so.
 
 ## 5. Limits
-- **1,048,576 copies in a document's scene,** 48 MB of transforms. A list that several objects share counts once, and hidden objects count too. WebGPU allows a storage buffer 128 MiB by default. An object that goes over it
+- **1,048,576 copies in a document's scene,** 48 MB of transforms. A list that several objects share counts once, and an object hidden for one render counts too (one hidden in the document doesn't, section 13). WebGPU allows a storage buffer 128 MiB by default. An object that goes over it
   isn't drawn, and a warning gives the numbers.
 - **524,288 slots,** because the object buffer doubles its size and a slot has 176 bytes. A clump takes a slot for each part, so 4,096 clumps of a mesh
   with 256 parts would go over it, and the frame would fail. The renderer counts first, leaves the object out and warns.
