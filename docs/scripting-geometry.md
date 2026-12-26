@@ -117,8 +117,10 @@ It returns 4 new sides, 10 faces and a height of 0.15.
 - `complexOf(ctx, object)` is the name of the complex an object shows; `objectPath(ctx, object)` its path.
 
 ## Generated objects
-A procedural graph of UberTopo can make a building. An object shows it through a block `ubertopo.Generated`, which saves the graph and not
-the geometry. `tests/node/procedural.test.ts` is a worked example.
+A procedural graph of UberTopo can make a building, or a piece of ground with a road. An object shows it through a block `ubertopo.Generated`,
+which saves the graph and not the geometry. `tests/node/procedural.test.ts` is a worked example of a building. For ground, UberTopo's guide
+[Ground and roads](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-terrain.md) has a complete script. The command
+`ubertopo.heights.new` puts the ground's heights into the document.
 - **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
   `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
 - **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
