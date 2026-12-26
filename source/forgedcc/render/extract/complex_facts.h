@@ -2,8 +2,8 @@
 
 /** \file
  * What only UberTopo can say of a mesh, beside coredcc's RenderGeometry: a face's path and the spaces the cut view needs, for
- * a complex (ubertopo/dcc/complex_render.h) and for what a procedural graph makes (ubertopo/dcc/proc/generated_faces.h), and
- * what came of a complex's UV sets. For a block of another kind each says that it knows nothing. UberTopo's headers stay in
+ * a complex (ubertopo/dcc/complex_render.h) and for what a procedural graph makes (ubertopo/dcc/proc/generated_faces.h),
+ * what came of a complex's UV sets, and that a graph's copies are wires. For a block of another kind each says that it knows nothing. UberTopo's headers stay in
  * the source file.
  */
 
@@ -25,6 +25,10 @@ coredcc::StableRef faceRef(const coredcc::Library &lib, coredcc::BlockHandle dat
 /** Fills @p mesh's `sides` and `spaces`, or sets `spacesLost`, from its `faces`. It goes through every face: the extractor
  * calls it once for each version of a block. */
 void readSpaces(const coredcc::Library &lib, coredcc::BlockHandle data, RenderMesh *mesh);
+
+/** Whether the copies that @p block lists are fastened to its mesh (RenderPlacements::attached). Those of a generated block
+ * are: they are all wires. */
+bool copiesAreAttached(const coredcc::Library &lib, coredcc::BlockHandle block);
 
 /** What a complex's mesh holds of its faces. */
 struct FaceFacts {

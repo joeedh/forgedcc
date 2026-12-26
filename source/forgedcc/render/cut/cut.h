@@ -105,7 +105,8 @@ struct CutResult {
   /** How many copies the plane may cross, by their meshes' boxes, also those that are too many. */
   uint32_t copiesInPlane = 0;
   /** By their places in the world's objects, in ascending order: the areas of two objects' pieces summed. When copies of one
-   * object overlap, or a copy and its object's own mesh, both numbers are that object's. */
+   * object overlap, or a copy and its object's own mesh, both numbers are that object's. Copies that are attached to that
+   * mesh overlap neither it nor each other (overlap.h). */
   litestl::util::Vector<Overlap> overlaps;
   /** The same, piece by piece. */
   litestl::util::Vector<CutPair> pairs;
@@ -162,6 +163,7 @@ private:
     int clipped = -1;
     Mat4d world;
     double placeError = 0.0;
+    bool attached = false;
   };
   /* An object's copies, while they are cut. */
   struct Listed {
@@ -173,6 +175,7 @@ private:
     CutPlace place;
     uint64_t face = 0;
     Mat4d world;
+    bool attached = false;
   };
   struct Named {
     int place = 0; /* in the group */

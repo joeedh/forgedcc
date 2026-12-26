@@ -1,10 +1,11 @@
 /* An object's copies in the cut (render/cut/copies.h; docs/renderer/copies.md), against an object for each copy. No GPU.
  *
- *   forgedcc_cut_copies_tests objects|touching|limit|kept|bad
+ *   forgedcc_cut_copies_tests objects|touching|attached|limit|kept|bad
  *
  * - `objects`: random copies, turned, scaled, mirrored and flat, of three meshes, beside an ordinary object: which are kept,
  *   left out and cut, their areas, each overlap, and the faces drawn.
  * - `touching`: boxes side by side don't overlap, also far from the list's origin; boxes that overlap a little do.
+ * - `attached`: what attached copies share with their object's mesh and with each other isn't an overlap, and is drawn once.
  * - `limit`: kMaxCutCopies are cut, and one more isn't.
  * - `kept`: the ids and versions of the lists while the plane moves and the copies change, and the way back to the places. */
 #include "copied.h"
@@ -211,6 +212,80 @@ void touching()
   }
 }
 
+/* A block with two bars that stick out of it, 0.5 in it: 0.1 of each bar's face is the block's too. And a bar that goes on
+ * where the first ends, 0.1 in that one, which is 0.02 of both faces. */
+void attached()
+{
+  Copied bars;
+  bars.meshes = {boxMesh({0.5, -0.1, -0.1}, {3.0, 0.1, 0.1})};
+  bars.add(0, Mat4d());
+  bars.add(0, Mat4d::rotation({0, 0, 1}, 0.5 * 3.14159265358979323846));
+  bars.add(0, Mat4d::translation({2.4, 0, 0}));
+  const RenderMesh block = boxMesh({-1, -1, -1}, {1, 1, 1});
+  const CutPlane plane = planeAt({0, 0, 0.05}, {0, 0, 1});
+  const auto worldWith = [&](bool attached, bool oneObject) {
+    RenderWorld w;
+    w.meshes.append(block);
+    w.meshes.last().id = w.meshes.last().version = 1;
+    if (!oneObject) {
+      RenderObject o;
+      o.id = 1;
+      o.mesh = 1;
+      w.objects.append(o);
+    }
+    bars.addList(&w, 2);
+    w.objects.last().mesh = oneObject ? 1 : 0;
+    w.placements[0].attached = attached;
+    return w;
+  };
+  /* All that is drawn in the plane: 4 of the block, 0.4 of each bar beside it, and 0.48 of the third. */
+  const auto drawn = [&](const Cut &c, const RenderWorld &w) {
+    double sum = 0.0;
+    for (int i = 0; i < int(w.objects.size()); i++) {
+      sum += c.ownArea(w, i) + drawnArea(c.cut, c.r.objects[i].faces, bars.object);
+    }
+    return sum;
+  };
+  const RenderWorld wires = worldWith(true, true), loose = worldWith(false, true), apart = worldWith(true, false);
+  Cut c(wires, plane);
+  CHECK(c.r.overlaps.size() == 0 && c.r.pairs.size() == 0 && c.r.shared.size() == 0 && c.r.copies.size() == 3);
+  CHECK_NEAR(drawn(c, wires), 5.28, 1e-5);
+  CHECK_NEAR(c.ownArea(wires, 0), 4.0, 1e-5);
+  /* The same faces at the same places again, so what was kept of the last cut must not be used. */
+  for (int k = 0; k < 2; k++) {
+    c.again(loose, plane);
+    CHECK(c.r.overlaps.size() == 1 && c.r.pairs.size() == 3 && c.r.overlaps[0].first == 0 && c.r.overlaps[0].second == 0);
+    CHECK_NEAR(c.r.overlaps.size() == 1 ? c.r.overlaps[0].area : 0.0, 0.22, 1e-5);
+    CHECK_NEAR(drawn(c, loose), 5.06, 1e-5); /* less the overlaps, which are drawn on their own */
+    c.again(wires, plane);
+    CHECK(c.r.overlaps.size() == 0 && c.r.shared.size() == 0);
+    CHECK_NEAR(drawn(c, wires), 5.28, 1e-5);
+    /* The block is another object's. */
+    c.again(apart, plane);
+    CHECK(c.r.overlaps.size() == 1 && c.r.overlaps[0].first == 0 && c.r.overlaps[0].second == 1);
+    CHECK_NEAR(c.r.overlaps.size() == 1 ? c.r.overlaps[0].area : 0.0, 0.2, 1e-5);
+    c.again(wires, plane);
+    CHECK(c.r.overlaps.size() == 0);
+  }
+
+  /* An object that a bar goes through, away from the block, and one that has part of what both share. */
+  RenderWorld crossed = wires;
+  for (const RenderMesh &m : {boxMesh({2, -1, -1}, {2.5, 1, 1}), boxMesh({0.75, -0.05, -1}, {0.9, 0.05, 1})}) {
+    crossed.meshes.append(m);
+    crossed.meshes.last().id = crossed.meshes.last().version = uint64_t(crossed.objects.size()) + 1;
+    RenderObject o;
+    o.id = uint32_t(crossed.objects.size()) + 10;
+    o.mesh = crossed.meshes.last().id;
+    crossed.objects.append(o);
+  }
+  c.again(crossed, plane);
+  CHECK(c.r.overlaps.size() == 2);
+  for (const cut::Overlap &o : c.r.overlaps) {
+    CHECK(o.first == 0 && o.second > 0);
+    CHECK_NEAR(o.area, o.second == 1 ? 0.5 * 0.2 : 2 * 0.15 * 0.1, 1e-5); /* the last one with the block and with the bar */
+  }
+}
+
 void limit()
 {
   Copied m;
@@ -353,6 +428,6 @@ void bad()
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"objects", objects}, {"touching", touching}, {"limit", limit}, {"kept", kept}, {"bad", bad}};
+  const Case cases[] = {{"objects", objects}, {"touching", touching}, {"attached", attached}, {"limit", limit}, {"kept", kept}, {"bad", bad}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

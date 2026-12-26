@@ -237,6 +237,9 @@ struct RenderPlacements {
   /** What the numbers of that list were relative to, in its own space. They were floats, so a copy's place is known to
    * within a float step of its distance from here; the cut view asks, to tell copies that touch from copies that overlap. */
   double3 origin{0.0, 0.0, 0.0};
+  /** Its copies are fastened to the mesh of the object that draws them and may stick into it, as wires do in a pole, and
+   * into each other where they are fastened. The cut view doesn't call that an overlap. */
+  bool attached = false;
   litestl::util::Vector<Group> groups;
   litestl::util::Vector<Clump> clumps;
 

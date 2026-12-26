@@ -75,6 +75,11 @@ void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
   }
 }
 
+bool copiesAreAttached(const Library &lib, BlockHandle block)
+{
+  return dcc::generated_of(lib, block) != nullptr;
+}
+
 bool readFaceFacts(const Library &lib, BlockHandle data, std::span<const string> uvSets, FaceFacts *out)
 {
   *out = FaceFacts();

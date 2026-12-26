@@ -1,8 +1,8 @@
 # Many copies of a mesh
 
 An object can draw a few meshes at many places: a power line, a fence, a forest. It stays one object, with one id. The plan is
-[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); it is built: the
-renderer, the extractor, which copy is at a pixel, the cut view, and bounced light. No kit has a block that gives copies yet, except those of tests. What a user sees is in
+[Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); it is built: the renderer, the extractor, which copy is
+at a pixel, the cut view, and bounced light. UberTopo's generated blocks give their wires as copies. What a user sees is in
 [Objects, UVs and scripted types](../rendering/surfaces.md#many-copies-in-one-object).
 
 ## The render world
@@ -20,6 +20,7 @@ renderer, the extractor, which copy is at a pixel, the cut view, and bounced lig
 ## From a document
 `extract/instances.h` turns the lists that blocks give (coredcc's `RenderInstances`) into placements.
 - **A list** becomes one `RenderPlacements`, which all objects with the block share. Its id is the block's handle.
+  - An object with a mesh of its own and a list without copies is an ordinary object: its `placements` is 0. Generated buildings are such objects.
   - `InstanceBuffers` reads and checks it, and asks only for the version while that stays the same.
 - **A prototype** becomes one `RenderMesh` for each block type, prototype key and choice of UV sets. Blocks share it.
   - Its id has bit 62 set (`kPrototypeMeshBit`), so it is no block's handle and none of the cut view's meshes.
@@ -83,6 +84,9 @@ What that means for other code:
   towards `kMaxCopies`.
 - **Overlaps:** copies are compared with each other and with all other cut objects. What counts as touching allows for the float transforms of the
   list (`placeError`). Otherwise, touching copies far from the list's origin would be reported as overlaps.
+- **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires are to a power line. What such a copy
+  shares with that mesh, or with another copy of the object, isn't an overlap. The faces are still triangulated together, so that no two of them lie in
+  one plane. The extractor sets the mark for UberTopo's generated blocks (`copiesAreAttached` in `extract/complex_facts.h`).
 - **At most 4,096 copies are cut** (`kMaxCutCopies`), counted object after object. An object that would go over it has none of its crossing
   copies drawn; a later object with fewer can still be cut.
 - **The cut faces' colors with `colorFrom` "object"** are a matte material for each group of the block's list, made when that group has a cut copy.
