@@ -37,6 +37,16 @@ nothing for the rules below. The plan is `docs/plans/2026-12-26-normal-and-heigh
   - The directions come from the derivatives of the position and of the place in the image. There are no stored tangents.
   - `render/network/relief.cc` finds the Image Texture nodes behind a Normal Map's Color; the first one's projection gives the directions.
   - `bentTo` turns a normal that faces away from the camera back until it doesn't.
+- **Relief smaller than a pixel makes the surface rougher** (`roughened` in `relief.slang`). A mipmap averages the map's normals, and the
+  shorter the average, the more they differed (Toksvig, 2005).
+  - With L the average's length and alpha the roughness squared, alpha² becomes alpha² + 2 · strength² · (1 − L) / L, at most 1.
+  - The first 0.004 of 1 − L is ignored, because the normals of an 8-bit map aren't exactly 1 long. The rest counts from 0 at full size to
+    all of it at the first mipmap, so close up the roughness is exactly the material's.
+  - It applies when the map's Color comes straight from an Image Texture, and its Normal reaches Principled directly or through the Normal of
+    Bumps. `lostBehind` in `render/network/relief.cc` decides. With `blend`, each side's part counts by its weight.
+  - A Bump adds nothing, and a network without a Normal Map keeps its text.
+  - Mipmaps of 8-bit maps are 8-bit too, and the two adapters round them differently. For gentle relief on polished metal the highlight
+    differs by that: `tests/render/relief/test_distance.cc` has the same case with 16 bits, where they agree.
 - **`bump.slang`** makes the normal from heights, and only networks with a Bump node import it.
   - The compiler (`bump()` in `render/network/emit.cc`) writes the nodes behind Height four more times, reading places half a step to
     each side along two directions on the surface. The differences are the slope, which adds to the linked Normal's.

@@ -85,14 +85,130 @@ checkout ([building](../building.md)).
 - **`albedo`:** `colorSpace='srgb'`, linked to the material's base color.
 - **`roughness` and `metallic`:** `colorSpace='data'`, linked to the inputs of the same name. Use these two files rather than `orm`,
   which packs three values into one image: there is no node that splits a color into its channels.
-- **`normal`:** `colorSpace='data'`, linked to the Color of a Normal Map node (`render.shader.normalMap`), whose Normal goes to
-  Principled's Normal. The sets are in the OpenGL convention, the node's default.
-- **`height`:** `colorSpace='data'`, linked to the Height of a Bump node (`render.shader.bump`), whose Normal goes to Principled's
-  Normal. Use it or `normal`, not both: the normal maps were made from the heights.
+- **`normal`** and **`height`:** `colorSpace='data'`. Link one of them, through a Normal Map or a Bump node. The next section has an example
+  of each.
 - **Scale:** an image covers 1 unit with `BOX`. The catalog doesn't say how large a set is in reality, so scale Vector until it
   looks right.
 - **A file of about 130 bytes** is a Git LFS pointer, not an image. The images weren't downloaded: run `git lfs pull` in the main
   checkout's submodule.
+
+### Relief from normal and height maps
+Relief changes the light on a surface, not its shape. There are two nodes for it. Each gives a Normal, which goes to Principled's Normal.
+
+| Node | Reads | Use it for |
+|---|---|---|
+| Normal Map (`render.shader.normalMap`) | an image of directions | a set that has a normal map. It is the first choice: it costs less than a Bump, and stays right at a distance |
+| Bump (`render.shader.bump`) | heights: an image, a noise, or math on them | a height map without a normal map, a noise, or relief that you want to set in scene units |
+
+A set's `normal` and `height` show the same relief, so link one of them. With both, it is about twice as steep.
+
+**What both examples start with.** It makes a material from a set's colors and roughness. Scripts are given `ctx` and `cdcc`.
+
+```ts
+const sets = 'C:/dev/forgedcc/extern/pbr-materials/out'   // a full path needs no imageFolder
+
+function materialOf(name: string, set: string) {
+  const {material} = cdcc.invoke(ctx, `render.material.new(name='${name}')`)
+  cdcc.invoke(ctx, `render.material.newNetwork(material='${material.text}')`)
+  const net = `materials["${name}"].network`
+  const ids = Array.from({length: cdcc.get(ctx, `${net}.nodes.length`)}, (_, i) => i)
+  const at = ids.find((i) => cdcc.get(ctx, `${net}.nodes[${i}].type`) === 'render.shader.principled')
+  const principled = Number(cdcc.get(ctx, `${net}.nodes[${at}].id`))
+  const node = (type: string) => cdcc.addGraphNode(ctx, net, `render.shader.${type}`)
+  const link = (from: number, output: string, to: number, input: string) => cdcc.addGraphLink(ctx, net, from, output, to, input)
+  const setInput = (id: number, input: string, value: number) => cdcc.set(ctx, `${net}.nodes[#${id}].inputs.${input}`, value)
+  const image = (map: string, colorSpace: string) => {
+    const opened = cdcc.invoke(ctx, `render.image.open(path='${sets}/${set}/${map}.png' name='${name} ${map}' colorSpace='${colorSpace}')`)
+    const id = node('imageTexture')
+    cdcc.set(ctx, `${net}.nodes[#${id}].params.image`, opened.image)
+    return id
+  }
+  link(image('albedo', 'srgb'), 'color', principled, 'baseColor')
+  link(image('roughness', 'data'), 'color', principled, 'roughness')
+  return {material, net, principled, node, link, setInput, image}
+}
+```
+
+**With the normal map:**
+
+```ts
+function withNormalMap(name: string, set: string) {
+  const m = materialOf(name, set)
+  const map = m.node('normalMap')
+  m.link(m.image('normal', 'data'), 'color', map, 'color')
+  m.link(map, 'normal', m.principled, 'normal')
+  return {...m, map}
+}
+withNormalMap('Brick', 'brick')
+```
+
+**With the height map:**
+
+```ts
+function withHeights(name: string, set: string, distance: number) {
+  const m = materialOf(name, set)
+  const bump = m.node('bump')
+  m.link(m.image('height', 'data'), 'color', bump, 'height')
+  m.setInput(bump, 'distance', distance)
+  m.link(bump, 'normal', m.principled, 'normal')
+  return {...m, bump}
+}
+withHeights('Bark', 'heavy_tree_bark', 0.006)
+```
+
+**Stacked,** a fine noise on a normal map. Link the first node's Normal to the Bump's Normal, and the Bump's to Principled:
+
+```ts
+function withGrain(name: string, set: string) {
+  const m = withNormalMap(name, set)
+  const noise = m.node('noise'), bump = m.node('bump')
+  m.setInput(noise, 'scale', 150)
+  m.link(noise, 'factor', bump, 'height')
+  m.setInput(bump, 'distance', 0.002)
+  m.link(m.map, 'normal', bump, 'normal')
+  m.link(bump, 'normal', m.principled, 'normal')   // replaces the map's link
+  return {...m, noise, bump}
+}
+withGrain('Rough pebbles', 'pebbles')
+```
+
+Bumps stack on each other in the same way. A Normal Map has no Normal input, so it comes first.
+
+- **Open both kinds of map with `colorSpace='data'`,** although the catalog says `linear`: these are numbers, not colors. Opened as
+  `srgb`, the relief is wrong, and a warning says so.
+- **Strength:** on a Normal Map it multiplies the slopes, from 0 (flat) to 10. On a Bump it is the share of Distance that counts, from 0 to
+  1. To make a Bump steeper, raise Distance.
+- **Distance** is how high white is above black, in scene units. A negative one turns the relief inside out. These give about the relief of
+  the set's normal map when an image covers 1 unit:
+
+  | Set | Distance |
+  |---|---|
+  | `brick` | 0.007 |
+  | `heavy_tree_bark` | 0.006 |
+  | `pebbles` | 0.008 |
+  | `concrete` | 0.0015 |
+  | `rust` | 0.0015 |
+  | `fish_scales` | 0.0045 |
+
+- **Distance grows with the image.** If an image covers 2 units, double Distance to keep the same slopes. That also goes for an object
+  scaled by 2 whose Vector isn't linked: its images grow with it, and Distance doesn't. A Normal Map needs no change.
+- **OpenGL and DirectX:** in an OpenGL map green points up in the image, in a DirectX map down. The sets are OpenGL, the node's default. For
+  a DirectX map, set the Normal Map's `params.convention` to `DIRECTX`. With the wrong one, dents and bulges are swapped along the
+  image's height only.
+- **Use 16-bit files for heights.** The sets' are. An 8-bit file has 256 levels, which show as steps close up: at brick's Distance, one level
+  from a texel to the next is a slope of 3°. For a normal map 8 bits are enough.
+- **A noise finer than an image's texel needs a Bump of its own,** as in the third example. A Bump compares heights at least one texel
+  of its finest image apart. A noise added to that image's height, in the same Bump, loses everything smaller.
+- **At a distance,** relief smaller than a pixel makes a shiny surface look rougher, and a Normal Map does this by itself. Two things are
+  needed: its Color comes straight from an Image Texture, and its Normal goes to Principled directly or through the Normal of Bumps. With
+  another node between, such as a Mix Color, distant surfaces shine too sharply. Close up, the roughness is exactly the material's.
+- **What isn't done:**
+  - Displacement. The outline stays smooth, and the relief hides nothing behind it.
+  - Shadows cast by the relief.
+  - Lights with a size (panels, spheres) ignore that part of them is below the real surface, so relief there can be too bright.
+  - A Bump doesn't make a distant surface rougher. For a shiny floor seen from near to far, use a Normal Map.
+  - More than 8 Image Texture nodes with an image in one network.
+  - Cut faces, and the normals in data outputs, show no relief.
 
 ### UVs
 A UV set says where on an image each corner of a face lies. A script makes one by unwrapping the model, and a UV Map node
