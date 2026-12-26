@@ -15,6 +15,7 @@
 
 #include "coredcc/bvh/geometry_bvh.h"
 
+#include <bit>
 #include <memory>
 
 namespace forgedcc::render::gather {
@@ -30,11 +31,15 @@ struct CopyOptions {
   /** Above 1: this many boxes in the top tree for each copy, on average. The largest are opened first, and stand for
    * a part of the mesh's tree. */
   double opened = 1.0;
+  /** 1: the mesh's own box is tested with a few divisions before the ray is got ready for its tree. 2: and getting it
+   * ready does without the C library's frexp and ldexp. */
+  int quick = 0;
 };
 
 /** What rays did, summed over all threads; counted only when built with FORGEDCC_GATHER_COUNTS. */
 struct RayCounts {
-  uint64_t rays = 0, topNodes = 0, copies = 0, meshNodes = 0, meshTriangles = 0, flatNodes = 0, flatTriangles = 0;
+  /** Nodes are box tests; `met` are the copies of `copies` whose mesh's own box was met too, in the mesh's space. */
+  uint64_t rays = 0, topNodes = 0, copies = 0, met = 0, meshNodes = 0, meshTriangles = 0, flatNodes = 0, flatTriangles = 0;
   void add(const RayCounts &o);
 };
 #ifdef FORGEDCC_GATHER_COUNTS
@@ -193,6 +198,72 @@ private:
   bool built_ = false;
 };
 
+/** Whether a ray in a mesh's space can meet a node's box before `limit`, in the ray's own distances. It says yes too
+ * often, never too seldom: the box is made larger as RayQuery::nodeSlab does. */
+inline bool mayMeet(const coredcc::Ray &r, const coredcc::BvhNode<float> &n, double limit)
+{
+  double enter = r.tMin, leave = limit, reach = 0.0;
+  for (int i = 0; i < 3; i++) {
+    reach = (std::max)(reach, (std::max)(std::fabs(double(n.min[i]) - r.origin[i]), std::fabs(double(n.max[i]) - r.origin[i])));
+  }
+  const double pad = 2.0 * reach * coredcc::bvh::kNodeSlack;
+  for (int i = 0; i < 3; i++) {
+    if (std::fabs(r.dir[i]) < 1e-200) {
+      continue;
+    }
+    const double inv = 1.0 / r.dir[i];
+    const double a = (double(n.min[i]) - r.origin[i] - pad) * inv, b = (double(n.max[i]) - r.origin[i] + pad) * inv;
+    enter = (std::max)(enter, (std::min)(a, b));
+    leave = (std::min)(leave, (std::max)(a, b));
+  }
+  return enter <= leave + std::fabs(leave) * coredcc::bvh::kNodeSlack;
+}
+
+/** The same RayQuery as its constructor makes, to the bit, without frexp and ldexp. Only for measuring: it knows the
+ * order of RayQuery's members. The real thing would be a change of a few lines in coredcc. */
+inline coredcc::bvh::RayQuery quickQuery(const coredcc::Ray &ray)
+{
+  using coredcc::bvh::RayQuery;
+  struct Same {
+    double3 origin, dir;
+    double tMin, tMax;
+    int kx, ky, kz;
+    double shearX, shearY, shearZ;
+    int exponent = 0;
+    bool regular = true;
+    double inv[3];
+  };
+  static_assert(sizeof(Same) == sizeof(RayQuery) && std::is_trivially_copyable_v<RayQuery>);
+  int kz = 0;
+  for (int i = 1; i < 3; i++) {
+    kz = std::fabs(ray.dir[i]) > std::fabs(ray.dir[kz]) ? i : kz;
+  }
+  const int stored = int(std::bit_cast<uint64_t>(ray.dir[kz]) >> 52 & 0x7ff);
+  if (stored < 523 || stored > 1523) {
+    return RayQuery(ray);
+  }
+  Same q;
+  q.exponent = stored - 1022;
+  const double up = std::bit_cast<double>(uint64_t(1023 + q.exponent) << 52);
+  const double down = std::bit_cast<double>(uint64_t(1023 - q.exponent) << 52);
+  const double big = (std::numeric_limits<double>::max)();
+  q.origin = ray.origin;
+  q.kz = kz;
+  q.kx = (kz + 1) % 3;
+  q.ky = (q.kx + 1) % 3;
+  for (int i = 0; i < 3; i++) {
+    q.dir[i] = ray.dir[i] * down;
+    q.inv[i] = q.dir[i] != 0.0 ? 1.0 / q.dir[i] : 0.0;
+    q.regular = q.regular && q.dir[i] != 0.0 && coredcc::bvh::finite(q.inv[i]);
+  }
+  q.tMin = (std::max)((std::min)(ray.tMin * up, big), -big);
+  q.tMax = (std::max)((std::min)(ray.tMax * up, big), -big);
+  q.shearZ = q.inv[kz];
+  q.shearX = q.dir[q.kx] / q.dir[kz];
+  q.shearY = q.dir[q.ky] / q.dir[kz];
+  return std::bit_cast<RayQuery>(q);
+}
+
 /** Goes through a tree of triangles from node @p root down, nearest first, as GeometryBvh's own queries do. */
 template <class Hit>
 inline void walkFrom(const MeshTree::Tree &tree, uint32_t root, const coredcc::bvh::RayQuery &q, double &limit, bool flat, Hit &&hit)
@@ -203,6 +274,12 @@ inline void walkFrom(const MeshTree::Tree &tree, uint32_t root, const coredcc::b
   };
   const auto &nodes = tree.bvh().nodes();
   const auto keyOf = [&](uint32_t i) {
+    if (flat) {
+      FORGEDCC_COUNT(flatNodes, 1);
+    }
+    else {
+      FORGEDCC_COUNT(meshNodes, 1);
+    }
     double enter;
     return q.nodeSlab(nodes[int(i)].min, nodes[int(i)].max, limit, enter) ? enter : coredcc::bvh::kSkip;
   };
@@ -214,11 +291,8 @@ inline void walkFrom(const MeshTree::Tree &tree, uint32_t root, const coredcc::b
     if (s.key == coredcc::bvh::kSkip || s.key > limit) {
       continue;
     }
-    if (flat) {
-      FORGEDCC_COUNT(flatNodes, 1);
-    }
-    else {
-      FORGEDCC_COUNT(meshNodes, 1);
+    if (!flat && s.node == root) {
+      FORGEDCC_COUNT(met, 1);
     }
     const auto &n = nodes[int(s.node)];
     if (n.count > 0) {
@@ -292,7 +366,10 @@ template <class Accept> inline void CopyTrees::closest(const coredcc::Ray &ray, 
     if (!inMesh.valid()) {
       return true;
     }
-    const coredcc::bvh::RayQuery local(inMesh);
+    if (options_.quick > 0 && !mayMeet(inMesh, tree.bvh().nodes()[int(e.node)], inMesh.tMax)) {
+      return true;
+    }
+    const coredcc::bvh::RayQuery local = options_.quick > 1 ? quickQuery(inMesh) : coredcc::bvh::RayQuery(inMesh);
     double near = local.tMax;
     walkFrom(tree, e.node, local, near, false, [&](int i, const coredcc::bvh::PrimHit &h) {
       const int triangle = tree.bvh().order()[i];
@@ -330,7 +407,10 @@ template <class Accept> inline bool CopyTrees::any(const coredcc::Ray &ray, Acce
     if (!inMesh.valid()) {
       return true;
     }
-    const coredcc::bvh::RayQuery local(inMesh);
+    if (options_.quick > 0 && !mayMeet(inMesh, trees_[c.tree]->tree.bvh().nodes()[int(e.node)], inMesh.tMax)) {
+      return true;
+    }
+    const coredcc::bvh::RayQuery local = options_.quick > 1 ? quickQuery(inMesh) : coredcc::bvh::RayQuery(inMesh);
     double near = local.tMax;
     walkFrom(trees_[c.tree]->tree, e.node, local, near, false, [&](int, const coredcc::bvh::PrimHit &) {
       found = true;

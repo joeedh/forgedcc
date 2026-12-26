@@ -12,8 +12,11 @@
  *   --rounds N      5        --threads N  8        --size N  512
  *   --no-flat       only shared meshes
  *   --ways A,B      which ways of sharing: plan, any (any order), leaf4, leaf8, tightN, openN (N/10 boxes a copy, with
- *                   tight boxes), all others `plan`
+ *                   tight boxes), boxN (tight N, and the mesh's own box tested before the ray is got ready for its
+ *                   tree), fastN (boxN, and getting it ready without frexp and ldexp), all others `plan`
  *   --wires-flat    the power line's wires as ordinary objects beside the poles' copies
+ * "CPU ns a ray" is the processor time of all threads for one gathering with its trees kept, by its rays: other programs
+ * that take cores away change it less than the time that passed.
  * Each round measures every way once, in turn: with new trees, again with them kept, and after one copy moved. */
 #include "copies.h"
 #include "power_line.h"
@@ -250,6 +253,14 @@ CopyOptions optionsOf(const std::string &way)
   else if (way.rfind("tight", 0) == 0) {
     o.tight = atoi(way.c_str() + 5);
   }
+  else if (way.rfind("box", 0) == 0) {
+    o.quick = 1;
+    o.tight = atoi(way.c_str() + 3);
+  }
+  else if (way.rfind("fast", 0) == 0) {
+    o.quick = 2;
+    o.tight = atoi(way.c_str() + 4);
+  }
   else if (way.rfind("open", 0) == 0) {
     o.opened = atoi(way.c_str() + 4) / 10.0;
     o.tight = 32;
@@ -283,7 +294,10 @@ struct Way {
   std::string name;
   GatherSettings settings;
   LightGatherer gatherer;
-  Column trees, meshTrees, topTree, gather, ns, movedTrees, movedAll, other;
+  Column trees, meshTrees, topTree, gather, ns, cpu, movedTrees, movedAll, other;
+  /* Milliseconds of camera, first, sort, walls, paths, sum and blur, and the rays that three of them sent. */
+  Column phases[7];
+  GatherCounts counts;
   double millionRays = 0.0;
   uint64_t hash = 0;
   size_t flatBytes = 0, meshBytes = 0, topBytes = 0;
@@ -343,11 +357,19 @@ int times(const Asked &a)
       w.meshTrees.add(g.times.meshTrees * 1000.0);
       w.topTree.add(g.times.topTree * 1000.0);
       const uint64_t hash = g.hash();
+      const Busy again;
       if (!run(&w, world, a, &g)) {
         return 1;
       }
       const Busy after;
+      w.cpu.add((after.own - again.own) * 1e9 / double(g.counts.rays()));
       w.other.add(((after.all - before.all) - (after.own - before.own)) / (after.clock - before.clock));
+      const GatherTimes &t = g.times;
+      const double parts[7] = {t.camera, t.first, t.sort, t.walls, t.paths, t.sum, t.blur};
+      for (int p = 0; p < 7; p++) {
+        w.phases[p].add(parts[p] * 1000.0);
+      }
+      w.counts = g.counts;
       w.gather.add(g.times.gather * 1000.0);
       w.ns.add(g.times.gather * 1e9 / double(g.counts.rays()));
       w.millionRays = double(g.counts.rays()) * 1e-6;
@@ -376,19 +398,27 @@ int times(const Asked &a)
       w.gatherer.clear();
     }
   }
-  printf("| Way | Trees, ms: best / median | of it meshes, top | Gather, ms: best / median | ns a ray | M rays | After a move: trees "
-         "| all | MB: flat, meshes, top | Other cores | Hash |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+  printf("| Way | Trees, ms: best / median | of it meshes, top | Gather, ms: best / median | ns a ray | CPU ns a ray | M rays | After a move: trees "
+         "| all | MB: flat, meshes, top | Other cores | Hash |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
   for (const auto &w : ways) {
-    printf("| %s | %.1f / %.1f | %.1f, %.1f | %.0f / %.0f | %.0f / %.0f | %.2f | %.1f / %.1f | %.0f / %.0f | %.1f, %.1f, %.1f | "
+    printf("| %s | %.1f / %.1f | %.1f, %.1f | %.0f / %.0f | %.0f / %.0f | %.0f / %.0f | %.2f | %.1f / %.1f | %.0f / %.0f | %.1f, %.1f, %.1f | "
            "%.1f | %016llx |\n",
            w->name.c_str(), w->trees.best(), w->trees.median(), w->meshTrees.median(), w->topTree.median(), w->gather.best(),
-           w->gather.median(), w->ns.best(), w->ns.median(), w->millionRays, w->movedTrees.best(), w->movedTrees.median(),
+           w->gather.median(), w->ns.best(), w->ns.median(), w->cpu.best(), w->cpu.median(), w->millionRays, w->movedTrees.best(), w->movedTrees.median(),
            w->movedAll.best(), w->movedAll.median(), double(w->flatBytes) * 1e-6, double(w->meshBytes) * 1e-6,
            double(w->topBytes) * 1e-6, w->other.median(), static_cast<unsigned long long>(w->hash));
   }
+  printf("| Way, median ms (ns a ray) | camera | first hits | sort | walls | paths | sum | blur | boxes asked, k |\n"
+         "|---|---|---|---|---|---|---|---|---|\n");
+  for (const auto &w : ways) {
+    const Column *p = w->phases;
+    printf("| %s | %.1f | %.0f (%.0f) | %.1f | %.0f | %.0f (%.0f) | %.1f | %.1f | %.1f |\n", w->name.c_str(), p[0].median(),
+           p[1].median(), p[1].median() * 1e6 / double(w->counts.firstRays), p[2].median(), p[3].median(), p[4].median(),
+           p[4].median() * 1e6 / double(w->counts.pathRays), p[5].median(), p[6].median(), double(w->counts.cells) * 1e-3);
+  }
 #ifdef FORGEDCC_GATHER_COUNTS
-  printf("| Way, for each ray | top nodes | copies entered | mesh nodes | triangles in meshes | flat nodes | flat triangles |\n"
-         "|---|---|---|---|---|---|---|\n");
+  printf("| Way, for each ray | top nodes | copies entered | mesh's box met | mesh nodes | triangles in meshes | flat nodes | flat triangles |\n"
+         "|---|---|---|---|---|---|---|---|\n");
   const RenderWorld shared = model->world(true, version++);
   const RenderWorld flat = a.flat ? model->world(false, 1) : RenderWorld();
   for (const auto &w : ways) {
@@ -396,7 +426,7 @@ int times(const Asked &a)
     run(w.get(), w->name == "flat" ? flat : shared, a, &g);
     const RayCounts c = takeCounts();
     const double n = double(c.rays);
-    printf("| %s | %.1f | %.2f | %.1f | %.1f | %.1f | %.1f |\n", w->name.c_str(), c.topNodes / n, c.copies / n, c.meshNodes / n,
+    printf("| %s | %.1f | %.2f | %.2f | %.1f | %.1f | %.1f | %.1f |\n", w->name.c_str(), c.topNodes / n, c.copies / n, c.met / n, c.meshNodes / n,
            c.meshTriangles / n, c.flatNodes / n, c.flatTriangles / n);
   }
 #endif
@@ -580,11 +610,61 @@ int check(const Asked &a)
   return 0;
 }
 
+/* What it costs to take a ray into a mesh's space and get it ready, without a tree. */
+int entry()
+{
+  PlacedCopy c;
+  const Mat4d m = Mat4d::rotation(double3(1, 2, 3), 0.7) * Mat4d::scaling(double3(1.1, -0.9, 1.3));
+  for (int k = 0; k < 12; k++) {
+    c.inverse[k] = m.at(k / 4, k % 4);
+  }
+  const int kTimes = 5000000;
+  std::vector<coredcc::Ray> rays(1024);
+  Random random(5);
+  for (coredcc::Ray &r : rays) {
+    r.origin = double3(random.next(), random.next(), random.next());
+    r.dir = aroundNormal(double3(0, 0, 1), random.next(), random.next());
+    r.tMax = 100.0 * random.next();
+  }
+  for (int round = 0; round < 5; round++) {
+    double sum = 0.0;
+    const double a = now();
+    for (int i = 0; i < kTimes; i++) {
+      const coredcc::Ray &r = rays[size_t(i & 1023)];
+      const double3 p = c.point(r.origin), d = c.direction(r.dir);
+      sum += p[0] + p[1] + p[2] + d[0] + d[1] + d[2];
+    }
+    const double b = now();
+    for (int i = 0; i < kTimes; i++) {
+      coredcc::Ray r = rays[size_t(i & 1023)];
+      r.origin = c.point(r.origin);
+      r.dir = c.direction(r.dir);
+      const coredcc::bvh::RayQuery q(r);
+      sum += q.shearX + q.tMax;
+    }
+    const double e = now();
+    for (int i = 0; i < kTimes; i++) {
+      coredcc::Ray r = rays[size_t(i & 1023)];
+      r.origin = c.point(r.origin);
+      r.dir = c.direction(r.dir);
+      const coredcc::bvh::RayQuery q = quickQuery(r);
+      sum += q.shearX + q.tMax;
+    }
+    const double f = now();
+    printf("into the mesh's space %.1f ns; with a RayQuery made %.1f ns, a quick one %.1f ns (%g)\n", (b - a) * 1e9 / kTimes,
+           (e - b) * 1e9 / kTimes, (f - e) * 1e9 / kTimes, sum);
+  }
+  return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
   Asked a;
+  if (argc == 2 && strcmp(argv[1], "entry") == 0) {
+    return entry();
+  }
   if (argc < 5) {
     fprintf(stderr, "see the top of gathered_copies_times.cc\n");
     return 2;

@@ -24,6 +24,7 @@ void RayCounts::add(const RayCounts &o)
   rays += o.rays;
   topNodes += o.topNodes;
   copies += o.copies;
+  met += o.met;
   meshNodes += o.meshNodes;
   meshTriangles += o.meshTriangles;
   flatNodes += o.flatNodes;
@@ -184,7 +185,8 @@ bool CopyTrees::current(const RenderWorld &world, const MeshIndex &meshes, const
                         const CopyOptions &options) const
 {
   if (!built_ || memcmp(&centre, &centre_, sizeof(centre)) != 0 || options.topLeaf != options_.topLeaf ||
-      options.nearFirst != options_.nearFirst || options.tight != options_.tight || options.opened != options_.opened)
+      options.nearFirst != options_.nearFirst || options.tight != options_.tight || options.opened != options_.opened ||
+      options.quick != options_.quick)
   {
     return false;
   }
