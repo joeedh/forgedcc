@@ -71,6 +71,7 @@ line. A body that is a copy has to look and act as if it were in the block's own
   that the faces have in the block's whole picture, before anything reads them. So `faceAt`, the comparison of renders and a face's name are
   the same in both cases. It asks for each body in the picture once (`firstFaceOfCopy`), and keeps nothing for the next frame.
 - **Keys:** `instanceAt` gives a body's key. `RenderResult::instanceIsBody` says which keys are bodies'.
+  `compareRenders` leaves these out: when a kind of bodies becomes copies, or stops being copies, nothing changes that can be seen.
 
 ## In the cut view
 `render/cut/copies.h` sorts an object's copies by the plane, and `WorldCut` (`cut.h`) cuts those that it crosses, each as an object of its own is

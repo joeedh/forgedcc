@@ -13,6 +13,7 @@
  * - bounced, wires, wires_cut (test_wires.cc): a building in a "studio" picture, and a power line's wires, whole and cut.
  * - faces, faces_line, face_versions (test_faces.cc): the face at a pixel as a path, what it says and how long it holds.
  * - cut, cut_poles, cut_mirrored (test_cut.cc): the cut view, through rooms and through solid bodies.
+ * - bodies (test_bodies.cc): a power line's insulators as copies and in the mesh: pictures, faces, cuts and comparisons.
  * - two_documents: each document has its own blocks, also after the other one is gone.
  * The documents have no materials, and a render warns of each name without one. So the cases that count warnings add some.
  * document.h has what the files share.
@@ -271,6 +272,7 @@ int main(int argc, char **argv)
       {"bounced", testBounced}, {"wires", testWires}, {"wires_cut", testWiresCut},
       {"faces", testFaces}, {"faces_line", testFacesOfLine}, {"face_versions", testFaceVersions},
       {"cut", testCutBuilding}, {"cut_poles", testCutPoles}, {"cut_mirrored", testCutMirrored},
+      {"bodies", testBodies},
   };
   for (const auto &[name, run] : cases) {
     if (strcmp(which, name) == 0) {
