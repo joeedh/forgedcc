@@ -196,6 +196,9 @@ bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane 
   const uint8_t marked = mesh.marked;
   const OutsideTest outside = outsideOf(mesh, plane, toFrame);
   const CellOwners owners = ownersOf(r, 1, outside, std::span<const uint8_t>(&marked, 1));
+  if (!owners.ok) {
+    return false;
+  }
   if (notes != nullptr && mesh.marked) {
     notes->lost = owners.lost.size() > 0 && owners.lost[0] != 0;
     notes->emptied = owners.objects.size() == 0 && ownersOf(r, 1, outside).objects.size() > 0;

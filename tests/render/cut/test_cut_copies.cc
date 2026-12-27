@@ -1,7 +1,7 @@
 /* An object's copies in the cut (render/cut/copies.h; docs/renderer/copies.md), against an object for each copy. No GPU.
  *
  *   forgedcc_cut_copies_tests objects|touching|attached|once|first|empty|limit|triangles|
- *     kept|bad
+ *     dense|kept|bad
  *
  * - `objects`: random copies, turned, scaled, mirrored and flat, of three meshes, beside an ordinary object: which are kept,
  *   left out and cut, their areas, the overlaps, and the faces drawn. What copies share is in the area of the list once.
@@ -13,6 +13,7 @@
  * - `empty`: an object's own mesh without triangles counts for nothing beside its copies.
  * - `limit`: kMaxCutCopies are cut, and one more isn't. The first in the document's list are cut.
  * - `triangles`: the same for the limit of the triangles, and pieces that copies share count once.
+ * - `dense`: with thousands of copies in nearly one spot the overlaps aren't known, and the cut ends soon.
  * - `kept`: the ids and versions of the lists while the plane moves and the copies change, and the way back to the places. */
 #include "copied.h"
 
@@ -638,6 +639,77 @@ void limitTriangles()
   CHECK(c.r.copies.size() == 1 && c.r.objects[0].tooMany == 29 && c.r.objects[1].tooMany == 30);
 }
 
+/* Too many outlines in one spot: the cut gives up on their overlaps, before it needs much time or memory. Each bound is
+ * reached alone, and what is just as large but below it is still known. */
+void dense()
+{
+  const CutPlane plane = planeAt({0, 0, 0.5}, {0, 0, 1});
+  const auto nearly = [&](int count) {
+    Copied m;
+    m.meshes = {boxMesh({0, 0, 0}, {1, 1, 1})};
+    for (int i = 0; i < count; i++) {
+      m.add(0, Mat4d::translation({0.0012 * i, 0.0012 * i, 0}));
+    }
+    RenderWorld w;
+    m.addList(&w, 2);
+    return w;
+  };
+  Cut c(nearly(100), plane);
+  CHECK(!c.r.objects[0].overlapsUnknown && c.r.overlaps.size() == 1);
+  CHECK_NEAR(c.r.objects[0].area, 1.0 + 99 * (1.0 - 0.9988 * 0.9988), 1e-5);
+  /* 2 million crossings (kMaxSplits). The areas are then each copy's whole face. */
+  const RenderWorld many = nearly(2000);
+  c.again(many, plane);
+  CHECK(c.r.objects[0].overlapsUnknown && c.r.overlaps.size() == 0 && c.r.shared.size() == 0 && c.r.copies.size() == 2000);
+  CHECK_NEAR(c.r.objects[0].area, 2000.0, 2e-2);
+  for (const CutCopy &copy : c.r.copies) {
+    CHECK(copy.overlapsUnknown && copy.face != 0 && copy.area > 0.999);
+  }
+  checkDrawn(many, c);
+
+  /* Copies that lie on each other, beside small ones: `small` boxes in them, or bars across them. */
+  const auto piled = [&](int count, int small, const double3 &low, const double3 &high) {
+    Copied m;
+    m.meshes = {boxMesh({0, 0, 0}, {1, 1, 1}), boxMesh(low, high)};
+    for (int i = 0; i < count; i++) {
+      m.add(0, Mat4d());
+    }
+    for (int i = 0; i < small; i++) {
+      m.add(1, high[0] > 1.0 ? Mat4d::translation({0, 0.009 * i, 0})
+                             : Mat4d::translation({0.0135 * (i % 70), 0.0135 * (i / 70), 0}));
+    }
+    RenderWorld w;
+    m.addList(&w, 2);
+    w.meshes.last().version = high[0] > 1.0 ? 3 : 2; /* the cut keeps meshes by version */
+    return w;
+  };
+  const double3 low(0.02, 0.02, 0), high(0.03, 0.03, 1), barLow(-0.5, 0.05, 0), barHigh(1.5, 0.055, 1);
+  c.again(piled(4000, 100, low, high), plane);
+  CHECK(!c.r.objects[0].overlapsUnknown);
+  CHECK_NEAR(c.r.objects[0].area, 1.0, 1e-5);
+  c.again(piled(12000, 3600, low, high), plane); /* 32 million entries in cells (kMaxOwners) */
+  CHECK(c.r.objects[0].overlapsUnknown);
+  c.again(piled(4000, 100, barLow, barHigh), plane);
+  CHECK(!c.r.objects[0].overlapsUnknown);
+  CHECK_NEAR(c.r.objects[0].area, 1.0 + 100 * 0.005, 1e-5);
+  c.again(piled(16000, 100, barLow, barHigh), plane); /* 6 million walls (kMaxWalls) */
+  CHECK(c.r.objects[0].overlapsUnknown);
+
+  /* Objects in one spot, and more than 8 million pairs of them (kMaxPairs). */
+  for (const int count : {200, 4200}) {
+    Copied m;
+    m.meshes = {boxMesh({0, 0, 0}, {1, 1, 1})};
+    for (int i = 0; i < count; i++) {
+      m.add(0, Mat4d());
+    }
+    RenderWorld w;
+    m.addObjects(&w, 1);
+    c.again(w, plane);
+    CHECK(c.r.objects[0].overlapsUnknown == (count > 200));
+    CHECK(int(c.r.overlaps.size()) == (count > 200 ? 0 : count * (count - 1) / 2));
+  }
+}
+
 void kept()
 {
   Copied m;
@@ -743,6 +815,6 @@ void bad()
 int main(int argc, char **argv)
 {
   const Case cases[] = {{"objects", objects}, {"touching", touching}, {"attached", attached},
-                        {"once", once}, {"first", first}, {"empty", emptyOwn}, {"limit", limit}, {"triangles", limitTriangles}, {"kept", kept}, {"bad", bad}};
+                        {"once", once}, {"first", first}, {"empty", emptyOwn}, {"limit", limit}, {"triangles", limitTriangles}, {"dense", dense}, {"kept", kept}, {"bad", bad}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

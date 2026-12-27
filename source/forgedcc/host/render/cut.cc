@@ -256,8 +256,9 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
   }
   if (unknown.size() > 0) {
     out.append(string("The cut faces of ") + namesListed(unknown, name) +
-               " couldn't be compared with those they meet, so overlaps may be missing and their colors mixed. Move the "
-               "cut a little.");
+               " couldn't be compared with those they meet. So overlaps may be missing, areas count what copies share more than "
+               "once, and the faces' colors may be mixed. Move the cut a little, or hide some of the objects or copies that lie "
+               "in nearly one spot.");
   }
   if (tooMany.size() > 0) {
     char start[300];

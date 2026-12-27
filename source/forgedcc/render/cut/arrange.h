@@ -32,6 +32,12 @@ inline constexpr int kMaxRounds = 16;
  */
 inline constexpr int kExactRounds = 4;
 inline constexpr double kNear = 1e-12;
+/**
+ * arrange() gives up when one round would split walls more often than this, or when there would be more walls than this.
+ * Thousands of outlines in nearly one spot cross each other so often that the memory for it all wouldn't be there.
+ */
+inline constexpr size_t kMaxSplits = size_t(1) << 20;
+inline constexpr size_t kMaxWalls = size_t(4) << 20;
 
 /** A segment of an object's section, in the plane's two coordinates. The solid is on the left of a → b. */
 struct Piece {
@@ -70,7 +76,8 @@ struct Border {
 };
 
 struct Arrangement {
-  /** False when segments still crossed after kMaxRounds, or the triangulator gave up. Nothing else is then set. */
+  /** False when segments still crossed after kMaxRounds, there were too many crossings (kMaxSplits, kMaxWalls), or the
+   * triangulator gave up. Nothing else is then set. */
   bool ok = true;
   int rounds = 0;
   int crossings = 0;

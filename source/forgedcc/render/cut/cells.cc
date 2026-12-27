@@ -253,6 +253,7 @@ HeldSteps heldStepsOf(const Arrangement &r, const Vector<uint8_t> &marked, Vecto
 
 /* The counts of every cell, each cell's in ascending order of object. */
 struct Counts {
+  bool ok = true; /* false: more than kMaxOwners, and the rest isn't whole */
   Vector<Count> all;
   Vector<uint32_t> first, count; /* by cell */
   /* The same for the marked objects' spaces; empty when there are none. */
@@ -346,6 +347,10 @@ Counts countsOf(const Arrangement &r, const Vector<Count> &steps, const HeldStep
       seen[to] = 1;
       stack.append(to);
       const int way = e.left == to ? 1 : -1;
+      if (k.all.size() + k.count[c] + e.count > kMaxOwners || k.held.size() + k.heldCount[c] + 2 * size_t(e.count) > kMaxOwners) {
+        k.ok = false;
+        return k;
+      }
       const uint32_t begin = uint32_t(k.all.size());
       uint32_t a = k.first[c], s = e.first;
       const uint32_t aEnd = a + k.count[c], sEnd = e.first + e.count;
@@ -455,6 +460,11 @@ CellOwners ownersOf(const Arrangement &r, int objects, const OutsideTest &outsid
   }
   const HeldSteps held = any ? heldStepsOf(r, marked, &owners.lost) : HeldSteps();
   Counts k = countsOf(r, steps, held);
+  if (!k.ok) {
+    owners = CellOwners();
+    owners.ok = false;
+    return owners;
+  }
   k.marked = marked;
   k.lost = owners.lost;
   openCells(r, signs, outside, &k);

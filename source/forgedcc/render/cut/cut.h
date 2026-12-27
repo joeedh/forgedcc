@@ -49,7 +49,8 @@ struct CutPiece {
   bool spacesLost = false;
   /** Its section's segments still crossed after the last round, so it isn't filled. */
   bool crossing = false;
-  /** It meets other cut faces, but they couldn't be triangulated together: overlaps may be missing. */
+  /** It meets other cut faces, but they couldn't be triangulated together, or there are too many in one spot: overlaps may
+   * be missing. */
   bool overlapsUnknown = false;
 };
 
