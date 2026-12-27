@@ -77,8 +77,10 @@ face where they are cut. The document doesn't change.
   - The wires of a generated power line are fastened to it. What a wire shares with its own object or with another wire of it isn't an overlap.
     So two wires of one power line that cross aren't reported. A wire that goes through another object is.
   - With `cut.colorFrom` "object" a copy's cut face has the base color that covers most of that copy's mesh.
-  - At most 4,096 copies are cut in a picture. An object that would go over that shows none of the copies in the plane, and a warning says so. The copies
-    next to the plane are still drawn.
+  - At most 16,384 copies are cut in a picture. There is also a limit of 8 million triangles for what the cut leaves of them; copies that are cut
+    alike count once. The first copies in the objects' lists are cut. The rest of those in the plane are missing in the picture, and a warning says
+    how many. An object with missing copies has no line in `cutAreas()`, and its overlaps can be too small. The copies next to the plane are still
+    drawn.
 - **The camera stays.** Framing, `cameraTarget` and AO's automatic radius are those of the whole scene, so pictures at
   several places of the plane match.
 - **Shadows:** the part left out casts none. Light falls into the opened solid, and cut faces block it.
@@ -123,8 +125,10 @@ by its faces.
 - "'Lid' isn't a closed solid, so its cut face isn't filled. Set backFaces to "marked" to see its inside."
 - "The cut leaves nothing out: the plane doesn't reach the scene." or "The cut leaves nothing to draw: the whole scene is on
   the side that cut.normal points to." Both say how far to move the plane.
-- "The cut goes through 6200 copies, and at most 4096 can be cut. So the 5000 in its plane of 'Forest' are left out. Move the cut, or hide some
-  objects."
+- "The cut goes through 17200 copies, and at most 16384 can be cut. So 816 copies of 'Forest' in its plane are left out of the picture, and the
+  cut areas don't list that object. Move the cut so that it goes through fewer copies, or hide some objects."
+- "The cut goes through 15000 copies. What it leaves of the first 11138 has 8 million triangles, about the most that a cut can have. So 3862 copies
+  of 'Forest' in its plane are left out of the picture, …"
 - "The cut's outline of 'Lid' crosses itself, so its cut face isn't filled. Move the cut a little."
 - "The cut faces of 'Lid' and 'Pin' couldn't be compared with those they meet, so overlaps may be missing and their colors
   mixed. Move the cut a little."

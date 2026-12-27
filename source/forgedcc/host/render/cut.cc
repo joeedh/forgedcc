@@ -260,10 +260,22 @@ Vector<string> cutWarnings(const CutResult &cut, const CutPlane &plane, const re
                "cut a little.");
   }
   if (tooMany.size() > 0) {
-    char start[200];
-    snprintf(start, sizeof(start), "The cut goes through %u copies, and at most %u can be cut. So the %u in its plane of ",
-             cut.copiesInPlane, render::cut::kMaxCutCopies, copiesLeft);
-    out.append(string(start) + namesListed(tooMany, name) + " are left out. Move the cut, or hide some objects.");
+    char start[300];
+    if (cut.tooManyTriangles) {
+      snprintf(start, sizeof(start), "The cut goes through %u copies. What it leaves of the first %u has %.3g million "
+               "triangles, about the most that a cut can have. So ", cut.copiesInPlane, cut.copiesInPlane - copiesLeft,
+               double(render::cut::kMaxCutTriangles) * 1e-6);
+    }
+    else {
+      snprintf(start, sizeof(start), "The cut goes through %u copies, and at most %u can be cut. So ", cut.copiesInPlane,
+               render::cut::kMaxCutCopies);
+    }
+    char number[40];
+    snprintf(number, sizeof(number), "%u cop%s of ", copiesLeft, copiesLeft == 1 ? "y" : "ies");
+    out.append(string(start) + number + namesListed(tooMany, name) + " in its plane " + (copiesLeft == 1 ? "is" : "are") +
+               " left out of the picture, and the cut areas don't list " +
+               (tooMany.size() == 1 ? "that object" : "those objects") +
+               ". Move the cut so that it goes through fewer copies, or hide some objects.");
   }
   return out;
 }

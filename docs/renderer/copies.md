@@ -91,8 +91,11 @@ What that means for other code:
 - **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires are to a power line. What such a copy
   shares with that mesh, or with another copy of the object, isn't an overlap. The faces are still triangulated together, so that no two of them lie in
   one plane. The extractor sets the mark for UberTopo's generated blocks (`copiesAreAttached` in `extract/complex_facts.h`).
-- **At most 4,096 copies are cut** (`kMaxCutCopies`), counted object after object. An object that would go over it has none of its crossing
-  copies drawn; a later object with fewer can still be cut.
+- **At most 16,384 copies are cut** (`kMaxCutCopies`), and no more once their pieces have 8 million triangles (`kMaxCutTriangles`). A piece is a kept
+  part with its filled face; copies that are cut alike share it, and it counts once. Objects' own meshes don't count.
+  - They are counted object after object, and in an object by `places`. From the first that is too many on, all copies in the plane are left out.
+  - An object with copies left out has the area 0 and no line in `cutAreas()`. Its overlaps are those of the copies that are cut.
+  - `WorldCut::limits` sets lower limits for tests.
 - **The cut faces' colors with `colorFrom` "object"** are a matte material for each group of the block's list, made when that group has a cut copy.
 
 ## What is written when

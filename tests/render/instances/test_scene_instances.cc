@@ -461,8 +461,8 @@ void testLeftOut()
   /* One copy too many for the cut, and two that aren't in the plane. */
   listed.list->list = coredcc::InstanceList();
   listed.list->prototype(2, {"wood", "iron"});
-  for (int i = 0; i < 4097; i++) {
-    listed.list->addAt(0, 2.0f * float(i % 64), 2.0f * float(i / 64));
+  for (int i = 0; i < 16385; i++) {
+    listed.list->addAt(0, 2.0f * float(i % 128), 2.0f * float(i / 128));
   }
   listed.list->add(0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2});
   listed.list->add(0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -2});
@@ -471,9 +471,13 @@ void testLeftOut()
   checkOk(s.cutAt("top", 0.25), "the cut");
   const RenderResult many = renderDocument(listed.host, s);
   CHECK(checkOk(many.status, "too many") &&
-        says(many, "The cut goes through 4097 copies, and at most 4096 can be cut. So the 4097 in its plane of 'Row' are "
-                   "left out."));
-  CHECK(many.cutAreaCount == 0 && many.objectsDrawn == 2); /* the copy below the plane */
+        says(many, "The cut goes through 16385 copies, and at most 16384 can be cut. So 1 copy of 'Row' in its plane is left "
+                   "out of the picture, and the cut areas don't list that object."));
+  int cutPixels = 0;
+  for (int i = 0; i < many.width * many.height; i++) {
+    cutPixels += many.isCut(i % many.width, i / many.width);
+  }
+  CHECK(many.cutAreaCount == 0 && many.cutAreas().size() == 0 && cutPixels > 0);
 
   Scene both;
   BlockHandle house;

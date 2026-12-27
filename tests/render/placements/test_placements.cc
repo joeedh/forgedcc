@@ -332,20 +332,20 @@ void testReaders()
   /* More copies in the plane than can be cut: a warning with the numbers. */
   CopyModel many;
   many.addMesh(testing::makeBox(10, float3(0.5f, 0.5f, 0.5f)), {material(float3(0.5f, 0.5f, 0.5f), 0, 0.5f)});
-  for (int i = 0; i < 5000; i++) {
-    many.add(0, at(1.5 * (i % 70), 1.5 * (i / 70), 0.5));
+  for (int i = 0; i < 17000; i++) {
+    many.add(0, at(1.5 * (i % 130), 1.5 * (i / 130), 0.5));
   }
   addCopies(&w, many, 5, Mat4d());
   cs.point = double3(0, 0, 0.2);
-  CHECK(rtest::checkOk(cut.apply(cs, &w), "cutting") && !w.objects[4].visible && w.objects[2].visible);
+  CHECK(rtest::checkOk(cut.apply(cs, &w), "cutting") && w.objects[4].visible && w.objects[2].visible);
   bool said = false;
   for (const litestl::util::string &text : cutWarnings(cut.result, cut.plane, w.whole, false, [](int i) {
          return litestl::util::string(i == 4 ? "forest" : "gate");
        }))
   {
     printf("%s\n", text.c_str());
-    said = said || std::string(text.c_str()).find("goes through 5004 copies, and at most 4096 can be cut. So the 5000 in "
-                                                  "its plane of 'forest' are left out") != std::string::npos;
+    said = said || std::string(text.c_str()).find("goes through 17004 copies, and at most 16384 can be cut. So 620 copies "
+                                                  "of 'forest' in its plane are left out of the picture") != std::string::npos;
   }
   CHECK(said);
   cut.restore(&w);

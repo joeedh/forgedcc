@@ -19,9 +19,20 @@
 
 namespace forgedcc::render::cut {
 
-/** The most copies that one cut goes through. An object that would take the scene over it has the copies in the plane left
- * out, and CutObject::tooMany says how many those are. */
-inline constexpr uint32_t kMaxCutCopies = 4096;
+/** The most copies that one cut goes through, and the most triangles that what it leaves of them may have. */
+inline constexpr uint32_t kMaxCutCopies = 16384;
+inline constexpr uint64_t kMaxCutTriangles = 8'000'000;
+
+/**
+ * Where a cut stops cutting copies. They are counted object after object, and in an object as they are in the document's
+ * list. From the first that is too many on, those in the plane are left out, and CutObject::tooMany says how many.
+ */
+struct CutLimits {
+  uint32_t copies = kMaxCutCopies;
+  /** Of the kept parts and the filled faces. Copies that are cut alike share one piece, which counts once. The piece that
+   * reaches the limit is still cut. Objects' own meshes don't count. */
+  uint64_t triangles = kMaxCutTriangles;
+};
 
 /** A copy whose mesh's box the plane crosses. */
 struct CrossedCopy {

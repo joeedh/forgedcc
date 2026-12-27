@@ -65,7 +65,8 @@ struct CutObject : CutPiece {
   /** The placements of its copies' cut faces, in WorldCut::copies, or 0. A group's `firstMaterial` is the place of the
    * copy's group in the object's own placements. */
   uint64_t faces = 0;
-  /** The copies in the plane, when they aren't cut but left out because the scene would have more than kMaxCutCopies. */
+  /** How many of its copies in the plane are left out because of CutLimits. Its area is then 0, as part of it is missing,
+   * and its overlaps are only those of the copies that are cut. */
   uint32_t tooMany = 0;
 };
 
@@ -99,6 +100,8 @@ struct CutResult {
   litestl::util::Vector<CutCopy> copies;
   /** How many copies the plane may cross, by their meshes' boxes, also those that are too many. */
   uint32_t copiesInPlane = 0;
+  /** Copies are left out because of CutLimits::triangles, not of CutLimits::copies. */
+  bool tooManyTriangles = false;
   /** By their places in the world's objects, in ascending order, with the area of what both fill. When copies of one object
    * overlap, or a copy and its object's own mesh, both numbers are that object's, and the area is that of what two or more
    * of them fill. Copies that are attached to that mesh overlap neither it nor each other (overlap.h). */
@@ -129,6 +132,8 @@ public:
   CutLists copies;
   /** By id, or null. */
   const RenderMesh *find(uint64_t id) const;
+  /** For tests: a lower limit needs fewer copies to reach it. */
+  CutLimits limits;
   /** Drops everything. */
   void clear();
 
@@ -157,6 +162,13 @@ private:
     Mat4d world;
     double placeError = 0.0;
     bool attached = false;
+  };
+  /* What counts towards the limits, so far. */
+  struct Taken {
+    uint32_t copies = 0;
+    uint64_t triangles = 0;
+    bool full = false;
+    litestl::util::Vector<uint8_t> counted; /* by place in clipped_ */
   };
   /* An object's copies, while they are cut. */
   struct Listed {
@@ -215,7 +227,7 @@ private:
   int sourceOf(const RenderMesh &mesh);
   int clip(const RenderMesh &mesh, const CutPlane &local, bool flat, CutResult *out);
   CutPiece pieceOf(const Clipped &c, const RenderMesh &mesh, const Mat4d &world, const CutPlane &plane) const;
-  void cutCopies(const RenderObject &o, const MeshIndex &index, const CutPlane &plane, Listed *listed, uint32_t *taken,
+  void cutCopies(const RenderObject &o, const MeshIndex &index, const CutPlane &plane, Listed *listed, Taken *taken,
                  litestl::util::Vector<Filled> *filled, CutResult *out);
   void shareFaces(const CutPlane &plane, const litestl::util::Vector<Filled> &filled,
                   litestl::util::Vector<SharedFace> *shared, CutResult *out);
