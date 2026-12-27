@@ -54,5 +54,9 @@ RenderWorld makeGap();
 RenderWorld makePlaneAndBox(double size);
 /** @p across times @p across trees on ground 3 m apart, as copies in one object. */
 RenderWorld makeForest(int across);
+/** A floor of @p n boxes, each an object of its own with the same mesh. */
+RenderWorld makeBoxes(int n);
+/** Boxes of all sizes above ground, some hidden and some without a shadow, by any camera and sun: another for each @p seed. */
+RenderWorld makeMixed(uint32_t seed);
 
 } // namespace sunTests
