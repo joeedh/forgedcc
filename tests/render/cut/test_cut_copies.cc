@@ -18,8 +18,6 @@
 using namespace cuttest;
 using forgedcc::render::cut::CutCopy;
 using forgedcc::render::cut::CutLists;
-using forgedcc::render::cut::CutPair;
-using forgedcc::render::cut::CutPlace;
 using forgedcc::render::cut::CutShared;
 using forgedcc::render::cut::kMaxCutCopies;
 
@@ -112,24 +110,10 @@ int compare(const Copied &m, const RenderMesh &first, const CutPlane &plane)
   CHECK_NEAR(all.area, area, 1e-5 * most);
   CHECK_NEAR(a.r.objects[0].area, b.r.objects[0].area, 1e-5 * std::fmax(1.0, b.r.objects[0].area));
 
-  /* Each overlap, by the copies' places. */
-  const auto pieceOf = [&](const CutPlace &p) { return p.copy < 0 ? 0 : int(a.r.copies[p.copy].place) + 1; };
-  std::map<std::pair<int, int>, double> overlaps;
-  for (const CutPair &p : a.r.pairs) {
-    const int x = pieceOf(p.first), y = pieceOf(p.second);
-    overlaps[{std::min(x, y), std::max(x, y)}] += p.area;
-  }
-  CHECK(overlaps.size() == a.r.pairs.size());
+  /* The copies' overlaps, summed: those with the first object, and those with each other. */
   double shared = 0.0, others = 0.0;
   for (const cut::Overlap &o : b.r.overlaps) {
-    const double have = overlaps[{o.first, o.second}];
-    CHECK_NEAR(have, o.area, 2e-5 * std::fmax(1.0, o.area));
     (o.first == 0 ? others : shared) += o.area;
-  }
-  for (const auto &[pair, x] : overlaps) {
-    CHECK(x < 2e-5 || std::any_of(b.r.overlaps.begin(), b.r.overlaps.end(), [&, p = pair](const cut::Overlap &o) {
-      return o.first == p.first && o.second == p.second;
-    }));
   }
   double withFirst = 0.0, among = 0.0;
   for (const cut::Overlap &o : a.r.overlaps) {
@@ -201,7 +185,7 @@ void touching()
       RenderWorld w;
       row(at, by).addList(&w, 2);
       const Cut c(w, planeAt({0, 0, 0.5}, {0, 0, 1}));
-      CHECK(c.r.copies.size() == 40 && c.r.pairs.size() == (by > 0 ? 39 : 0));
+      CHECK(c.r.copies.size() == 40);
       CHECK(c.r.overlaps.size() == (by > 0 ? 1 : 0));
       if (c.r.overlaps.size() == 1) {
         CHECK(c.r.overlaps[0].first == 0 && c.r.overlaps[0].second == 0);
@@ -248,13 +232,13 @@ void attached()
   };
   const RenderWorld wires = worldWith(true, true), loose = worldWith(false, true), apart = worldWith(true, false);
   Cut c(wires, plane);
-  CHECK(c.r.overlaps.size() == 0 && c.r.pairs.size() == 0 && c.r.shared.size() == 0 && c.r.copies.size() == 3);
+  CHECK(c.r.overlaps.size() == 0 && c.r.shared.size() == 0 && c.r.copies.size() == 3);
   CHECK_NEAR(drawn(c, wires), 5.28, 1e-5);
   CHECK_NEAR(c.ownArea(wires, 0), 4.0, 1e-5);
   /* The same faces at the same places again, so what was kept of the last cut must not be used. */
   for (int k = 0; k < 2; k++) {
     c.again(loose, plane);
-    CHECK(c.r.overlaps.size() == 1 && c.r.pairs.size() == 3 && c.r.overlaps[0].first == 0 && c.r.overlaps[0].second == 0);
+    CHECK(c.r.overlaps.size() == 1 && c.r.overlaps[0].first == 0 && c.r.overlaps[0].second == 0);
     CHECK_NEAR(c.r.overlaps.size() == 1 ? c.r.overlaps[0].area : 0.0, 0.22, 1e-5);
     CHECK_NEAR(drawn(c, loose), 5.06, 1e-5); /* less the overlaps, which are drawn on their own */
     c.again(wires, plane);

@@ -80,13 +80,6 @@ struct CutCopy : CutPiece {
 struct CutPlace {
   int object = 0;
   int copy = -1;
-  bool operator==(const CutPlace &) const = default;
-};
-
-/** Two pieces whose cut faces overlap, and the overlap's area in the world. */
-struct CutPair {
-  CutPlace first, second;
-  double area = 0.0;
 };
 
 /** The overlaps of which an object is the first: one mesh in its frame, for those of its own mesh, and placements for
@@ -108,8 +101,6 @@ struct CutResult {
    * object overlap, or a copy and its object's own mesh, both numbers are that object's. Copies that are attached to that
    * mesh overlap neither it nor each other (overlap.h). */
   litestl::util::Vector<Overlap> overlaps;
-  /** The same, piece by piece. */
-  litestl::util::Vector<CutPair> pairs;
   litestl::util::Vector<CutShared> shared;
   /** Meshes made by this call; 0 when all were kept from the last one. */
   int made = 0;
@@ -190,7 +181,7 @@ private:
     CutPlane plane;
     litestl::util::Vector<Member> members;
     bool ok = true;
-    litestl::util::Vector<Overlap> overlaps; /* by place in the group */
+    litestl::util::Vector<Overlap> overlaps; /* by place in the group, of the first piece of each object */
     litestl::util::Vector<Named> faces, shared;
     bool used = true;
   };

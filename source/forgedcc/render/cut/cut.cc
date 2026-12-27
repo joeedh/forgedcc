@@ -351,7 +351,7 @@ void WorldCut::shareFaces(const CutPlane &plane, const Vector<Filled> &filled, V
       piece(m.place).overlapsUnknown = !g.ok;
     }
     for (const Overlap &o : g.overlaps) {
-      out->pairs.append({of[o.first].place, of[o.second].place, o.area});
+      out->overlaps.append({of[o.first].place.object, of[o.second].place.object, o.area});
     }
     for (const Named &f : g.faces) {
       piece(of[f.place].place).face = f.mesh;
@@ -360,27 +360,24 @@ void WorldCut::shareFaces(const CutPlane &plane, const Vector<Filled> &filled, V
       shared->append({of[f.place].place, f.mesh});
     }
   }
-  const auto before = [](const CutPlace &a, const CutPlace &b) {
-    return a.object != b.object ? a.object < b.object : a.copy < b.copy;
-  };
-  /* By the two objects first, so that each pair of objects is one run. */
-  std::sort(out->pairs.begin(), out->pairs.end(), [&](const CutPair &a, const CutPair &b) {
-    return a.first.object != b.first.object     ? a.first.object < b.first.object
-           : a.second.object != b.second.object ? a.second.object < b.second.object
-           : a.first != b.first                 ? before(a.first, b.first)
-                                                : before(a.second, b.second);
+  /* Two objects can overlap in several groups. */
+  std::stable_sort(out->overlaps.begin(), out->overlaps.end(), [](const Overlap &a, const Overlap &b) {
+    return a.first != b.first ? a.first < b.first : a.second < b.second;
   });
-  for (const CutPair &p : out->pairs) {
-    if (out->overlaps.size() > 0 && out->overlaps.last().first == p.first.object &&
-        out->overlaps.last().second == p.second.object)
-    {
-      out->overlaps.last().area += p.area;
-      continue;
+  size_t count = 0;
+  for (const Overlap &o : out->overlaps) {
+    Overlap *last = count > 0 ? &out->overlaps[int(count) - 1] : nullptr;
+    if (last != nullptr && last->first == o.first && last->second == o.second) {
+      last->area += o.area;
     }
-    out->overlaps.append({p.first.object, p.second.object, p.area});
+    else {
+      out->overlaps[int(count++)] = o;
+    }
   }
-  std::sort(shared->begin(), shared->end(),
-            [&](const SharedFace &a, const SharedFace &b) { return before(a.place, b.place); });
+  out->overlaps.resize(count);
+  std::sort(shared->begin(), shared->end(), [](const SharedFace &a, const SharedFace &b) {
+    return a.place.object != b.place.object ? a.place.object < b.place.object : a.place.copy < b.place.copy;
+  });
 }
 
 /* The lists that draw the copies, and what an object's copies say of it. */

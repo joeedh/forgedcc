@@ -34,12 +34,14 @@ struct FaceInput {
   double error = 0.0;
   /** How far off its matrix may place it, in the world: a copy's comes from floats, an object's doesn't. */
   double placeError = 0.0;
-  /** The object that it is a piece of, and whether it is a copy that is attached to that object's mesh. */
+  /** The object that it is a piece of, and whether it is a copy that is attached to that object's mesh. The pieces of one
+   * body follow each other. */
   int body = -1;
   bool attached = false;
 };
 
-/** Two objects whose cut faces overlap, first < second, and the overlap's area in the world. */
+/** Two objects whose cut faces overlap, first <= second, and the overlap's area in the world. Both are the same when two
+ * pieces of one body overlap. */
 struct Overlap {
   int first = 0;
   int second = 0;
@@ -55,6 +57,7 @@ struct SplitFace {
 struct GroupFaces {
   /** False when segments still crossed after the last round: the overlaps aren't known. */
   bool ok = true;
+  /** By body: the pieces of one count as its first in the group, and their areas are summed. */
   litestl::util::Vector<Overlap> overlaps;
   /** The faces of the objects that share a cell, without the overlaps. One with no triangles has nothing of its own left. */
   litestl::util::Vector<SplitFace> faces;
