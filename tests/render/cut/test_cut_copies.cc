@@ -1,11 +1,12 @@
 /* An object's copies in the cut (render/cut/copies.h; docs/renderer/copies.md), against an object for each copy. No GPU.
  *
- *   forgedcc_cut_copies_tests objects|touching|attached|limit|kept|bad
+ *   forgedcc_cut_copies_tests objects|touching|attached|empty|limit|kept|bad
  *
  * - `objects`: random copies, turned, scaled, mirrored and flat, of three meshes, beside an ordinary object: which are kept,
- *   left out and cut, their areas, each overlap, and the faces drawn.
+ *   left out and cut, their areas, the overlaps, and the faces drawn.
  * - `touching`: boxes side by side don't overlap, also far from the list's origin; boxes that overlap a little do.
  * - `attached`: what attached copies share with their object's mesh and with each other isn't an overlap, and is drawn once.
+ * - `empty`: an object's own mesh without triangles counts for nothing beside its copies.
  * - `limit`: kMaxCutCopies are cut, and one more isn't.
  * - `kept`: the ids and versions of the lists while the plane moves and the copies change, and the way back to the places. */
 #include "copied.h"
@@ -192,6 +193,30 @@ void touching()
         CHECK_NEAR(c.r.overlaps[0].area, 39 * by, 39 * 4e-3);
       }
       CHECK_NEAR(c.r.objects[0].area, 40 * (0.7 + by), 1e-4);
+    }
+  }
+}
+
+/* Two boxes, one on the other, beside an own mesh without triangles, and beside none. */
+void emptyOwn()
+{
+  Copied m;
+  m.meshes = {boxMesh({0, 0, 0}, {1, 1, 1})};
+  m.add(0, Mat4d());
+  m.add(0, Mat4d::translation({0, 0, 2}));
+  const CutState expected[] = {CutState::LeftOut, CutState::Cut, CutState::Parted, CutState::Cut, CutState::Whole};
+  for (const bool empty : {true, false}) {
+    RenderWorld w;
+    m.addList(&w, 2);
+    if (empty) {
+      w.meshes.append(RenderMesh());
+      w.meshes.last().id = w.meshes.last().version = 1;
+      w.objects[0].mesh = 1;
+    }
+    for (int i = 0; i < 5; i++) {
+      const Cut c(w, planeAt({0, 0, i - 0.5}, {0, 0, 1}));
+      CHECK(c.r.objects[0].state == expected[i] && c.r.objects[0].own == CutState::Hidden);
+      CHECK_NEAR(c.r.objects[0].area, i % 2 == 1 ? 1.0 : 0.0, 1e-6);
     }
   }
 }
@@ -412,6 +437,6 @@ void bad()
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"objects", objects}, {"touching", touching}, {"attached", attached}, {"limit", limit}, {"kept", kept}, {"bad", bad}};
+  const Case cases[] = {{"objects", objects}, {"touching", touching}, {"attached", attached}, {"empty", emptyOwn}, {"limit", limit}, {"kept", kept}, {"bad", bad}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

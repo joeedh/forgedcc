@@ -8,7 +8,8 @@
  * `cut`: the same in the cut view, with planes along the axes and aslant: also which pixels show a cut face or an overlap,
  * each pixel's copy, the areas and the overlaps. Two of the copies and the floor overlap.
  * `empty`: with bounced light, a list without copies changes nothing, until it gets its first copy.
- * `left_out`: bounced light leaves out copies without a thickness and says so, and the cut view that it can't cut so many.
+ * `left_out`: bounced light leaves out copies without a thickness and says so, and the cut view that it can't cut so many, or
+ * that nothing is left, also when an object with copies has a mesh of its own without triangles.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "copies_block.h"
 
@@ -471,6 +472,17 @@ void testLeftOut()
         says(many, "The cut goes through 4097 copies, and at most 4096 can be cut. So the 4097 in its plane of 'Row' are "
                    "left out."));
   CHECK(many.cutAreaCount == 0 && many.objectsDrawn == 2); /* the copy below the plane */
+
+  Scene both;
+  BlockHandle house;
+  copiesblock::Copies *c = copiesblock::addCopies(both.host, copiesblock::kBoth, "House", &house);
+  c->shapes[1] = shapeOf(1);
+  c->addAt(c->prototype(1, {"wood", "iron"}), 1.5f);
+  c->changed();
+  s = settings();
+  checkOk(s.cutAt("top", -5.0), "the cut");
+  const RenderResult none = renderDocument(both.host, s);
+  CHECK(checkOk(none.status, "nothing left") && says(none, "The cut leaves nothing to draw") && none.objectsDrawn == 0);
 }
 
 } // namespace

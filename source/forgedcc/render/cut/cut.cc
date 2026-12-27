@@ -240,11 +240,12 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
     const RenderObject &o = world.objects[i];
     out->objects.append(CutObject());
     CutObject &r = out->objects.last();
-    if (!o.visible || o.mesh == 0) {
+    const RenderMesh *own = o.visible && o.mesh != 0 ? index.find(o.mesh) : nullptr;
+    if (own == nullptr || own->indices.size() == 0) {
       r.state = r.own = CutState::Hidden;
     }
     else {
-      const RenderMesh &mesh = *index.find(o.mesh);
+      const RenderMesh &mesh = *own;
       CutPlane local;
       PlaneSide side;
       int at = -1;

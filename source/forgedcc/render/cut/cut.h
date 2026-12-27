@@ -54,7 +54,7 @@ struct CutPiece {
 /** What the cut did to one object. `mesh` and `face` are of its own mesh. The area is the sum over its mesh and its
  * copies, so what two of them share counts twice, and each of the flags is set when it is for one of them. */
 struct CutObject : CutPiece {
-  /** Of its mesh and its copies together, and of its mesh alone: Hidden without one. */
+  /** Of its mesh and its copies together, and of its mesh alone: Hidden without one, or when it has no triangles. */
   CutState state = CutState::Whole;
   CutState own = CutState::Whole;
   /** The placements to draw it with: its own when all copies are kept as they are, else a list in WorldCut::copies, or 0

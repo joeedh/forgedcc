@@ -538,7 +538,7 @@ void errors()
   /* An empty mesh, and an empty world. */
   Scene e;
   e.add(RenderMesh());
-  CHECK(cut.cut(e.world, kMiddle, &r).ok() && r.objects[0].state == CutState::Whole);
+  CHECK(cut.cut(e.world, kMiddle, &r).ok() && r.objects[0].state == CutState::Hidden);
   CHECK(cut.cut(RenderWorld(), kMiddle, &r).ok() && r.objects.size() == 0);
 }
 
