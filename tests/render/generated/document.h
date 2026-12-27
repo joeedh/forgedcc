@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -54,6 +55,9 @@ struct Document {
   const dcc::Generated *generated(const char *name);
   /** What the block with this name shows. Null, and a failure, if it shows nothing. */
   const PlacedMesh *mesh(const char *name);
+  /** The same with the triangles of all bodies, also of those that the block shows as copies. The faces have the same
+   * numbers. It brings the block over to such a mesh and back. */
+  std::shared_ptr<const PlacedMesh> wholeMesh(const char *name);
   /** The storeys of the building in the graph @p graph, whose group node is 101 with the input 2. */
   bool setStoreys(const char *graph, int storeys);
 };
@@ -65,6 +69,8 @@ RenderResult draw(Document &d, const RenderSettings &s, const char *what);
 int warningsWith(const RenderResult &r, const char *text);
 bool samePicture(const RenderResult &a, const RenderResult &b);
 int coveredPixels(const RenderResult &r);
+/** Whether the pixel shows a wire, and not a body that is drawn as a copy. */
+bool isWire(const RenderResult &r, int x, int y);
 
 /** The tube of a wire where its copy has it, in the metres of the block's mesh. */
 struct WireTube {

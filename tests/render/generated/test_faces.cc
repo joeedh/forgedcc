@@ -81,30 +81,31 @@ std::map<std::string, std::string> facesOf(Document &d, const char *name, const 
   RenderSettings s = settings;
   s.faces = true;
   s.isolate(d.ref(std::string("scene.objects[\"") + name + "\"]").c_str());
-  const RenderResult r = draw(d, s, name);
   std::map<std::string, std::string> seen;
-  const PlacedMesh *m = d.mesh(name);
-  if (m == nullptr) {
+  const std::shared_ptr<const PlacedMesh> m = d.wholeMesh(name);
+  if (!m) {
     return seen;
   }
+  const RenderResult r = draw(d, s, name);
   std::map<std::string, uint32_t> numbers;
   for (uint32_t n = 0; n < m->faces; n++) {
     const PlacedMesh::Face f = m->face(n);
     numbers[dcc::generated_face_key(f.placement_id, f.face_id)] = n;
   }
-  int pixels = 0, wires = 0, unnamed = 0, wrong = 0;
+  int pixels = 0, bodies = 0, wires = 0, unnamed = 0, wrong = 0;
   for (int y = 0; y < s.height; y++) {
     for (int x = 0; x < s.width; x++) {
       if (!r.hit(x, y)) {
         CHECK(r.faceAt(x, y).size() == 0);
         continue;
       }
-      if (r.instanceAt(x, y).size() > 0) {
+      if (isWire(r, x, y)) {
         wires++;
         CHECK(r.faceAt(x, y).size() == 0);
         continue;
       }
       pixels++;
+      bodies += r.instanceAt(x, y).size() > 0;
       const std::string path = r.faceAt(x, y).c_str(), key = keyOf(path);
       const auto number = numbers.find(key);
       if (number == numbers.end()) {
@@ -129,14 +130,14 @@ std::map<std::string, std::string> facesOf(Document &d, const char *name, const 
     CHECK(facts.area > 0.0 && std::fabs(d.number(face + "area") - facts.area) < 1e-6 * facts.area);
     classes[std::string(facts.name)]++;
   }
-  printf("%s: %d pixels, %d without a path, %d away from their face, %d more of wires, %d faces:", name, pixels, unnamed, wrong,
-         wires, int(seen.size()));
+  printf("%s: %d pixels, %d without a path, %d away from their face, %d of copies, %d more of wires, %d faces:", name, pixels,
+         unnamed, wrong, bodies, wires, int(seen.size()));
   for (const auto &[what, count] : classes) {
     printf(" %d %s", count, what.c_str());
   }
   printf("\n");
   CHECK(pixels > 2000 && unnamed == 0 && wrong == 0);
-  CHECK((wires > 0) == (m->wires > 0));
+  CHECK((wires > 0) == (m->wires > 0) && (bodies > 0) == (d.mesh(name)->copies.size() > 0));
   return seen;
 }
 

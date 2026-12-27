@@ -1,5 +1,7 @@
 #include "document.h"
 
+#include "forgedcc/host/generated.h"
+
 #include "ubertopo/shape/wire_tube.h"
 
 #include "coredcc/api/library_io.h"
@@ -123,6 +125,20 @@ const PlacedMesh *Document::mesh(const char *name)
   return CHECK(block != nullptr && block->shown && block->shown->mesh) ? block->shown->mesh.get() : nullptr;
 }
 
+std::shared_ptr<const PlacedMesh> Document::wholeMesh(const char *name)
+{
+  std::shared_ptr<const PlacedMesh> whole;
+  for (const bool copies : {false, true}) {
+    checkOk(listGeneratedBodies(ctx(), copies), "where bodies are drawn");
+    checkOk(updateGenerated(ctx()).status, "an update");
+    if (!copies && mesh(name) != nullptr) {
+      whole = generated(name)->shown->mesh;
+      CHECK(whole->copies.size() == 0);
+    }
+  }
+  return whole;
+}
+
 bool Document::setStoreys(const char *graph, int storeys)
 {
   return set(std::string("graphs[\"") + graph + "\"].nodes[#101].sockets[#2].value", PropValue::ofInt(storeys));
@@ -163,6 +179,13 @@ bool samePicture(const RenderResult &a, const RenderResult &b)
 {
   const auto same = [](const auto &x, const auto &y) { return std::equal(x.begin(), x.end(), y.begin(), y.end()); };
   return a.displayPixels.size() > 0 && same(a.displayPixels, b.displayPixels) && same(a.depthPixels, b.depthPixels);
+}
+
+bool isWire(const RenderResult &r, int x, int y)
+{
+  /* Without copies in the picture there are no such pixels. */
+  const uint32_t copy = r.instancePixels.size() > 0 ? r.instancePixels[y * r.width + x] : 0;
+  return copy != 0 && r.instanceIsBody[int(copy - 1)] == 0;
 }
 
 int coveredPixels(const RenderResult &r)

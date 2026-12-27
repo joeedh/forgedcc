@@ -232,6 +232,8 @@ public:
     ctx.setExecutor(&ex);
     ctx.setTools(&tools);
     rt.ext<DocumentGenerators>().generators = &generators;
+    /* Before the first update, so that nothing is made twice. */
+    generators.set_list_bodies(true);
     if (withScene) {
       Result<BlockHandle> scene = newScene(lib, "Scene");
       CDCC_CHECK(scene.ok(), "forgedcc: making the document's scene");

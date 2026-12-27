@@ -12,7 +12,7 @@
  * faces stay as they were if all are.
  *
  * What an attached copy (RenderPlacements::attached) shares with the mesh of its own object, or with another copy of that
- * object, isn't an overlap: two wires that start at one connector meet there. It belongs to the first of them, however wide
+ * object, isn't an overlap: two wires that start at one connector meet there, and an insulator stands on its arm. It belongs to the first of them, however wide
  * it is.
  *
  * Each cell counts once for a pair of objects, however many of their pieces fill it, and once for an object that overlaps

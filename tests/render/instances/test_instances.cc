@@ -363,7 +363,7 @@ void testEmpty()
   c->changed();
   CHECK(d.extract() && hasCopies(d.world) && d.counts.meshesBuilt == 1);
   COPIES(d, "House", "1: tree");
-  CHECK(!d.placements("House")->attached); /* only UberTopo's wires are */
+  CHECK(!d.placements("House")->attached); /* only UberTopo's wires and bodies are */
   SAID(d, "");
   c->list = coredcc::InstanceList();
   c->changed();

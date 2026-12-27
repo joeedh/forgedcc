@@ -118,18 +118,18 @@ describe('generated objects', () => {
     assert.ok(!('warnings' in (await summary())))
   })
 
-  test('the wires of a power line are copies in its object, and nothing warns of them', async () => {
+  test('the wires and insulators of a power line are copies in its object, and nothing warns of them', async () => {
     await c.open('document.open', {path: join(documents, 'power-line-1.document'), discard: true})
     await c.script("for (const name of ['concrete', 'porcelain', 'steel', 'wire', 'wood']) cdcc.run(ctx, 'render.material.new', {name})")
     const s = await summary()
     assert.ok(!('warnings' in s), JSON.stringify(s.warnings))
     const shown = s.objects.items.filter((o: Any) => o.type === 'ubertopo.Generated')
     assert.deepEqual(shown.map((o: Any) => [o.name, o.instances]).sort(), [
-      ['Line', 32],
+      ['Line', 59],
       ['Poles', undefined],
     ])
     const drawn = async (name: string) => (({wires, bodyCopies, kindsWithRooms}) => [wires, bodyCopies, kindsWithRooms])(await block(name))
-    assert.deepEqual([await drawn('Line'), await drawn('Poles')], [[32, 0, 0], [0, 0, 0]])
+    assert.deepEqual([await drawn('Line'), await drawn('Poles')], [[32, 27, 0], [0, 0, 0]])
     const line = shown.find((o: Any) => o.name === 'Line')
     assert.ok(line.materials.some((m: Any) => m.name === 'wire' && m.from === 'name'), JSON.stringify(line.materials))
     assert.deepEqual((await c.about('render', {views: ['iso'], size: 64})).warnings, [])
