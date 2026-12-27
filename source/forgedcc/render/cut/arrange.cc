@@ -169,12 +169,16 @@ bool Arranger::splitCrossings()
   };
   /* Whether @p p lies on the segment from a to b, with the box @p box and with @p side as its orientation there. Once near_
    * is set, also when it is near it, but not near an end: a split there would make a longer segment again. */
-  auto on = [this](const Box &box, const double2 &a, const double2 &b, const double2 &p, int side) {
-    if (near_ == 0.0) {
-      return side == 0 && box.low[0] <= p[0] && p[0] <= box.high[0] && box.low[1] <= p[1] && p[1] <= box.high[1];
+  const double near = near_;
+  auto on = [near](const Box &box, const double2 &a, const double2 &b, const double2 &p, int side) {
+    if (side != 0 && near == 0.0) {
+      return false;
+    }
+    if (near == 0.0) {
+      return box.low[0] <= p[0] && p[0] <= box.high[0] && box.low[1] <= p[1] && p[1] <= box.high[1];
     }
     const double2 d = b - a, x = p - a, y = p - b;
-    const double along = x.dot(d), length = d.dot(d), most = near_ * near_;
+    const double along = x.dot(d), length = d.dot(d), most = near * near;
     if (!(along > 0.0 && along < length)) {
       return false;
     }

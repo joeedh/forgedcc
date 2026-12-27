@@ -4,8 +4,8 @@
  *   forgedcc_cut_copies_times <what> <count> [warp|hardware] [--repeat N] [--no-objects] [--picture FILE]
  *
  * <what> is `forest`, that many trees in a square, cut along its middle; `boxes`, cut level, so that the plane goes through
- * every one; or `poles`, a power line with that many poles (power_line.h), cut along a row of poles. At 512 x 512 with a
- * shadowed sun, as one object with copies and as an object for each copy:
+ * every one; `spheres`, of 1,024 triangles, each turned another way and cut level, so that no two have a piece in common; or
+ * `poles`, a power line with that many poles (power_line.h), cut along a row of poles. At 512 x 512 with a shadowed sun, as one object with copies and as an object for each copy:
  *   uncut         nothing changed since the last frame
  *   same cut      the cut and the picture, nothing changed
  *   moving plane  the plane moved a little before each
@@ -82,13 +82,16 @@ Scene forest(int count)
   return s;
 }
 
-Scene boxes(int count)
+/* Boxes, or spheres that are turned. */
+Scene inGrid(int count, bool spheres)
 {
   Scene s;
-  s.model.addMesh(testing::makeBox(1000, float3(0.4f, 0.4f, 0.4f)), {material(float3(0.2f, 0.8f, 0.4f), 0.0f, 0.5f)});
+  s.model.addMesh(spheres ? testing::makeUvSphere(1000, 0.4f, 32, 17) : testing::makeBox(1000, float3(0.4f, 0.4f, 0.4f)),
+                  {material(float3(0.2f, 0.8f, 0.4f), 0.0f, 0.5f)});
   const int across = int(std::ceil(std::sqrt(double(count))));
   for (int i = 0; i < count; i++) {
-    s.model.add(0, Mat4d::translation(double3(i % across, i / across, 0.4)));
+    const Mat4d turn = spheres ? Mat4d::rotation(double3(std::sin(i * 1.7), std::cos(i * 2.3), 0.5), 0.61 * i) : Mat4d();
+    s.model.add(0, Mat4d::translation(double3(i % across, i / across, 0.4)) * turn);
   }
   Bounds3d grid;
   grid.add(double3(-0.4, -0.4, 0.0));
@@ -144,9 +147,9 @@ int main(int argc, char **argv)
   }
   const std::string what = positional[0];
   const int many = atoi(positional[1]);
-  if ((what != "forest" && what != "boxes" && what != "poles") || many < 2 || repeat < 1) {
-    printf("usage: forgedcc_cut_copies_times forest|boxes|poles <count> [warp|hardware] [--repeat N] [--no-objects] "
-           "[--picture FILE]\n");
+  if ((what != "forest" && what != "boxes" && what != "spheres" && what != "poles") || many < 2 || repeat < 1) {
+    printf("usage: forgedcc_cut_copies_times forest|boxes|spheres|poles <count> [warp|hardware] [--repeat N] "
+           "[--no-objects] [--picture FILE]\n");
     return 1;
   }
   const bool hardware = strcmp(positional[2], "hardware") == 0;
@@ -161,7 +164,7 @@ int main(int argc, char **argv)
   if (!rtest::checkOk(r.init(), "the renderer")) {
     return 1;
   }
-  const Scene scene = what == "forest" ? forest(many) : what == "boxes" ? boxes(many) : poles(many);
+  const Scene scene = what == "forest" ? forest(many) : what == "poles" ? poles(many) : inGrid(many, what == "spheres");
   printf("%s %d: %zu copies of %zu meshes on %s\n", what.c_str(), many, scene.model.copies.size(), scene.model.meshes.size(),
          dev.adapter().toString().c_str());
   FrameSettings settings;
