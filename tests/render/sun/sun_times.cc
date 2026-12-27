@@ -233,12 +233,13 @@ void runFit(int rounds)
       if (is) {
         /* What the samples of a wide sun add. */
         SunSlices slices;
-        ShadowView s = fitSun(w, v, 2048, SunShadowSplit::Auto, &groups, &slices);
+        const FitBoxes boxes = fitBoxesOf(w, v);
+        ShadowView s = fitSun(w, boxes, v, 2048, SunShadowSplit::Auto, &groups, &slices);
         SunLight sun = w.lights.sun;
         sun.angle = kWide;
         const Clock::time_point t = Clock::now();
         for (uint32_t k = 0; k < kSamples; k++) {
-          fitQuarters(&s, slices, v, 2048, sunPlace(sun, k));
+          fitQuarters(&s, slices, boxes, v, 2048, sunPlace(sun, k));
         }
         wide.push_back(since(t));
         sink += s.quarters[0].texelWorld[0];

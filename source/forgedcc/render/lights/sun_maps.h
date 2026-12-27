@@ -16,6 +16,7 @@
  * - **Depth** runs as in the one map: to the nearest caster over the map, wherever that is.
  */
 
+#include "forgedcc/render/lights/fit_boxes.h"
 #include "forgedcc/render/lights/triangle_groups.h"
 #include "forgedcc/render/shadow.h"
 #include "forgedcc/render/view.h"
@@ -43,22 +44,25 @@ struct SunSlices {
    * its part of the others. */
   litestl::util::Vector<Bounds3d> inside[kSunQuarters];
   litestl::util::Vector<double3> seen[kSunQuarters];
-  /** The boxes of all that casts, relative to the camera's origin. */
-  litestl::util::Vector<Bounds3d> casters;
 };
 
 /**
  * Whether the view @p v of @p world is to have four maps in place of @p one, the map that fitShadow made for the sun,
- * and their slices. @p groups makes finding the nearest surface quick; without it every triangle near enough is looked at.
+ * and their slices. @p boxes are those of the world and the view. @p groups makes finding the nearest surface quick; without it every triangle near enough is looked at.
  */
-SunSlices sliceForSun(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const ShadowView &one,
-                      SunShadowSplit split, TriangleGroups *groups);
+SunSlices sliceForSun(const RenderWorld &world, const FitBoxes &boxes, const ViewMatrices &v, uint32_t mapSize,
+                      const ShadowView &one, SunShadowSplit split, TriangleGroups *groups);
 
-/** Fits the quarters of @p s to @p slices, which are split, for light travelling along @p direction. */
-void fitQuarters(ShadowView *s, const SunSlices &slices, const ViewMatrices &v, uint32_t mapSize,
+/** Fits the quarters of @p s to @p slices, which are split, for light travelling along @p direction. @p boxes are those that
+ * the slices were made from: what casts. */
+void fitQuarters(ShadowView *s, const SunSlices &slices, const FitBoxes &boxes, const ViewMatrices &v, uint32_t mapSize,
                  const float3 &direction);
 
-/** The sun's shadow in a frame: fitShadow, and its quarters if they are to be used, whose slices go to @p slices. */
+/** The sun's shadow in a frame: the one map, and its quarters if they are to be used, whose slices go to @p slices. It isn't
+ * valid when the sun casts none, and @p boxes may then be empty. */
+ShadowView fitSun(const RenderWorld &world, const FitBoxes &boxes, const ViewMatrices &v, uint32_t mapSize,
+                  SunShadowSplit split, TriangleGroups *groups = nullptr, SunSlices *slices = nullptr);
+/** The same with boxes of its own. */
 ShadowView fitSun(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, SunShadowSplit split,
                   TriangleGroups *groups = nullptr, SunSlices *slices = nullptr);
 

@@ -1,4 +1,5 @@
-/* Stage 2's fit of the sun's maps (plain_fit.h), but for its groups of triangles: every triangle is looked at. */
+/* Stage 2's fit of the sun's maps (plain_fit.h), but every triangle is looked at, not groups, and boxes are always turned
+ * corner by corner. */
 #include "plain_fit.h"
 
 #include "forgedcc/render/lights/light_frame.h"
@@ -286,6 +287,16 @@ double steadyDistance(double d, bool up)
   return std::exp2(0.5 * (up ? std::ceil(steps) : std::floor(steps)));
 }
 
+/* The box around the corners of @p b, less @p origin, on the axes of @p frame. */
+Bounds3d turned(const LightFrame &frame, const Bounds3d &b, const double3 &origin)
+{
+  Bounds3d out;
+  for (int i = 0; i < 8; i++) {
+    out.add(frame.of(cornerOf(b, i) - origin));
+  }
+  return out;
+}
+
 struct PlainSlices {
   bool split = false;
   double ends[kSunQuarters + 1] = {};
@@ -385,7 +396,7 @@ void plainQuarters(ShadowView *s, const PlainSlices &slices, const ViewMatrices 
   Vector<Bounds3d> casters;
   casters.resize(slices.casters.size());
   for (int i = 0; i < int(casters.size()); i++) {
-    casters[i] = frame.around(slices.casters[i]);
+    casters[i] = turned(frame, slices.casters[i], double3(0, 0, 0));
   }
   s->split = true;
   for (uint32_t i = 0; i < kSunQuarters; i++) {
@@ -396,7 +407,7 @@ void plainQuarters(ShadowView *s, const PlainSlices &slices, const ViewMatrices 
       seen.add(frame.of(p));
     }
     for (const Bounds3d &b : slices.inside[i]) {
-      const Bounds3d l = frame.around(b);
+      const Bounds3d l = turned(frame, b, double3(0, 0, 0));
       seen.add(l.min);
       seen.add(l.max);
     }
@@ -467,7 +478,7 @@ ShadowView plainFitAlong(const RenderWorld &world, const ViewMatrices &v, uint32
       s.receivers.add(b.min);
       s.receivers.add(b.max);
       s.nearestBox = std::fmin(s.nearestBox, nearestCorner(v, b));
-      const Bounds3d l = frame.of(b, v.origin);
+      const Bounds3d l = turned(frame, b, v.origin);
       seen.add(l.min);
       seen.add(l.max);
     });
@@ -493,7 +504,7 @@ ShadowView plainFitAlong(const RenderWorld &world, const ViewMatrices &v, uint32
       if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
         return;
       }
-      const Bounds3d l = frame.of(p.bounds(), v.origin);
+      const Bounds3d l = turned(frame, p.bounds(), v.origin);
       const bool over = l.max[0] >= cx - half && l.min[0] <= cx + half && l.max[1] >= cy - half &&
                         l.min[1] <= cy + half;
       if (over && l.max[2] > nearest) {
