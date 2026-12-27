@@ -70,7 +70,7 @@ export interface MakeOptions {
   seed?: string
   /** Where the complex's (0, 0, 0) is; positions are relative to it. */
   origin?: Vec3
-  /** Accept faces that aren't exactly planar but project along an axis. */
+  /** Accept bent faces that project along an axis. A face that is flat except for rounding needs no option. */
   projectable?: boolean
   /** Weld vertices whose positions are exactly equal. */
   weld?: boolean
@@ -230,8 +230,8 @@ export interface SetPositionsOptions {
  * `vertices` are keys, or ids 16 bytes a vertex (from a view or a make); `positions` are 3 a vertex, relative to
  * the origin, as `co`. One undo step; drops the cached view. Returns the complex's version after the move.
  *
- * A face the move bends throws, naming the face, unless the complex was made `projectable`. Rounding bends the
- * faces of a rotation by positions, so to turn a complex, turn its object.
+ * A face the move bends throws, naming the face, unless the complex was made `projectable`. Rounding doesn't count as
+ * bending, so a shape can be turned by its corners.
  */
 export function setPositions(
   ctx: Context,
@@ -282,7 +282,7 @@ export interface Extruded {
  * Moves faces of the complex `complexes["<name>"]` by `offset` with `ubertopo.complex.extrude`, joining them to where
  * they were with side quads. `faces` are keys, or ids 16 bytes a face: from the result of a make, or `key()` of a face of
  * `topology`. Faces that share edges move as one region; the moved faces keep their keys and values.
- * An offset along an axis keeps every side exactly planar. One undo step; drops the cached view.
+ * The offset can have any direction. One undo step; drops the cached view.
  *
  * Refused, naming the element: an offset parallel to an edge of the region's outline (a side of no area), a face
  * that the move bends (unless the complex is `projectable`), a seed that collides.
@@ -319,9 +319,8 @@ export function extrude(
 /**
  * Cuts a hole in the face `face` (a key) of the complex `complexes["<name>"]` with `ubertopo.complex.cutHole`.
  * `polygon` is one flat list, 3 numbers a corner, such as `[1, 0, 1, 2, 0, 1, 2, 0, 2, 1, 0, 2]`. They are relative to
- * the origin as `co`, exactly in the face's plane, inside its outline and clear of its other holes: on a face along an
- * axis, give that coordinate exactly. One undo step; drops the cached view. Returns the corners' ids and the complex's
- * version.
+ * the origin as `co`, in the face's plane except for rounding, inside its outline and clear of its other holes. A bent
+ * face can't have a new hole. One undo step; drops the cached view. Returns the corners' ids and the complex's version.
  */
 export function cutHole(
   ctx: Context,
