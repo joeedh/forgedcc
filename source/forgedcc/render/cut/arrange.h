@@ -82,4 +82,15 @@ struct Arrangement {
 
 Arrangement arrange(std::span<const Piece> pieces, int maxRounds = kMaxRounds);
 
+/**
+ * The order in which arrange() puts @p points into the triangulation, by their places. The triangulation is the same for
+ * every order; only its time isn't.
+ *
+ * The points come in random rounds, each about twice as large as the one before, the first of about 16 points. Within a
+ * round they follow a Morton curve, so that each lies near the last one. With one curve through all points nearly every new
+ * point is outside or at the edge of what is there, and many triangles are replaced each time: 189 on average in long
+ * ground with 2,000 poles, and 4 with the rounds. The same points give the same order.
+ */
+litestl::util::Vector<uint32_t> insertionOrder(std::span<const double2> points);
+
 } // namespace forgedcc::render::cut
