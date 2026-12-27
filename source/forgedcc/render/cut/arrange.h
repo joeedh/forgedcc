@@ -19,8 +19,10 @@ namespace forgedcc::render::cut {
 
 using litestl::math::double2;
 
-/** How often crossing segments are split before giving up. One round was enough in every test. */
-inline constexpr int kMaxRounds = 4;
+/** How often crossing segments are split before giving up. One round is usually enough. A crossing's point is rounded, so the
+ * two halves of a segment bend a little there and can cross a neighbour that the whole one didn't. Four segments that nearly
+ * lie on each other took 6 rounds in a test. */
+inline constexpr int kMaxRounds = 16;
 
 /** A segment of an object's section, in the plane's two coordinates. The solid is on the left of a → b. */
 struct Piece {

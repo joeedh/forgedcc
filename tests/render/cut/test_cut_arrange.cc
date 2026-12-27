@@ -1,6 +1,6 @@
 /* Arranging outlines in the plane (render/cut/arrange.h), and what it costs with many of them, without a clock. No GPU.
  *
- *   forgedcc_cut_arrange_tests outlines|order|frame|corners|sweeps|crossings
+ *   forgedcc_cut_arrange_tests outlines|order|frame|corners|sweeps|crossings|rounds
  *
  * - `outlines`: random outlines, against a triangulation of the same points in plain order: the same triangles, cells, owners
  *   and filled parts.
@@ -8,7 +8,8 @@
  * - `frame`: faces that overlap are split at the same points, whatever the order of the faces' triangles.
  * - `corners`: a face's corners become vertices in the order they come, and large corner numbers cost nothing.
  * - `sweeps`: how many boxes are compared with each other, for rows of bodies along each axis and a diagonal.
- * - `crossings`: outlines that cross give the same result whichever axis the sweep goes along. */
+ * - `crossings`: outlines that cross give the same result whichever axis the sweep goes along.
+ * - `rounds`: segments that nearly lie on each other, whose halves cross again after a split. */
 #include "cut_cases.h"
 
 #include "forgedcc/render/cut/arrange.h"
@@ -446,11 +447,29 @@ void crossings()
   CHECK(crossed > 10000);
 }
 
+/* Four segments of a mesh of 400 crossing bodies, whose cut face stayed open with 4 rounds. */
+void rounds()
+{
+  const float ends[4][4] = {{-1.57601981e-16f, -0.857945204f, 0.0129651753f, -0.857605696f},
+                            {-0.0371390581f, -0.827121556f, 0.000208452475f, -0.85000813f},
+                            {0.0f, -1.0f, 0.0f, -0.71989435f},
+                            {0.0f, -0.237861499f, 0.0f, -1.0f}};
+  Vector<Piece> pieces;
+  for (const float(&e)[4] : ends) {
+    pieces.append({double2(e[0], e[1]), double2(e[2], e[3])});
+  }
+  const std::span<const Piece> all(pieces.data(), pieces.size());
+  const Arrangement r = arrange(all);
+  printf("%d rounds, %d crossings\n", r.rounds, r.crossings);
+  CHECK(r.ok && r.rounds > 4 && r.crossings > 0 && r.cells > 0);
+  CHECK(!arrange(all, r.rounds - 1).ok);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
   const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}, {"corners", corners}, {"sweeps", sweeps},
-                        {"crossings", crossings}};
+                        {"crossings", crossings}, {"rounds", rounds}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }
