@@ -36,11 +36,11 @@ Where the rest is:
 | C5 | [Point light shadows: fewer draws, faster tests](plans/2026-12-22-cube-shadow-speed.md) | §8 | — | done (2026-12-22). [Notes](tasklist/plans/rendering.md#c5-point-light-shadows-fewer-draws-faster-tests) |
 | SG | [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md) | §7, §8, §10, §14 | UberTopo and coredcc masters | done (2026-12-23): stages 0 to 8, merged to the masters of UberTopo and coredcc. [Notes](tasklist/plans/scripting-and-headless.md#sg-ubertopo-geometry-editable-by-script) |
 | C7 | [Several materials in one object](plans/2026-12-24-object-materials.md) | §7, §8 | coredcc's mesh materials (`172d291`) | stages 0 to 3 built (2026-12-25). Open: complexes have no names for their parts ([open](#open)). [Notes](tasklist/plans/rendering.md#c7-several-materials-in-one-object) |
-| K1 | [Generated buildings](plans/2026-12-25-generated-output.md) | §8 | [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21), [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24); C7 | in progress: stages 3 and 4 and the wires of stage 5 built (2026-12-26). Open: poles and a building's parts as copies. [Notes](tasklist/plans/rendering.md#k1-generated-buildings) |
-| C8 | [Drawing many copies of one mesh](plans/2026-12-25-draw-instances.md) | §7, §8 | coredcc's instances (`172d291`); C7, K1 | stages 1 to 5 built (2026-12-26). Open: `faceAt` on a copy ([open](#open)). [Notes](tasklist/plans/rendering.md#c8-drawing-many-copies-of-one-mesh) |
+| K1 | [Generated buildings](plans/2026-12-25-generated-output.md) | §8 | [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21), [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24); C7 | in progress: stages 3 and 4 and the wires of stage 5 built (2026-12-26). Repeated detailed bodies, such as insulators, are drawn as copies (2026-12-27, [outcome](plans/2026-12-27-bodies-as-copies-outcome.md)). Open: bodies with rooms as copies. [Notes](tasklist/plans/rendering.md#k1-generated-buildings) |
+| C8 | [Drawing many copies of one mesh](plans/2026-12-25-draw-instances.md) | §7, §8 | coredcc's instances (`172d291`); C7, K1 | stages 1 to 5 built (2026-12-26). Open: `faceAt` on copies that aren't a generated block's bodies ([open](#open)). [Notes](tasklist/plans/rendering.md#c8-drawing-many-copies-of-one-mesh) |
 | C9 | [Normal maps and height maps](plans/2026-12-26-normal-and-height-maps.md) | §8 | C4b | approved (2026-12-26). All three stages are built: the Normal Map node and Principled's Normal input (#123), the Bump node (#127), and roughness at a distance with [the guide](rendering/surfaces.md#relief-from-normal-and-height-maps) (#128) |
 | C10 | [Sun shadows on large objects](plans/2026-12-26-sun-shadows-on-large-objects.md) | §8 | C5 | done (2026-12-26): stages 1 to 3. [Notes](tasklist/plans/rendering.md#c10-sun-shadows-on-large-objects) |
-| C11 | [A faster cut view](plans/2026-12-26-faster-cut.md) | §8 | C8 | built (2026-12-27, [outcome](plans/2026-12-26-faster-cut/outcome.md)); approved by the owner (2026-12-26) as the first step of UberTopo's plan for repeated bodies as copies. Part A is speed; part B counts areas once and cuts up to 16,384 copies |
+| C11 | [A faster cut view](plans/2026-12-26-faster-cut.md) | §8 | C8 | built (2026-12-27, [outcome](plans/2026-12-26-faster-cut/outcome.md)); approved by the owner (2026-12-26) as the first step of UberTopo's plan for repeated bodies as copies. Part A is speed; part B counts areas once and cuts up to 16,384 copies (20,480 since 2026-12-27) |
 | H1 | [Headless mode with a remote protocol](plans/2026-12-23-headless-mode.md) | §10 | SG | done (2026-12-23). [Notes](tasklist/plans/scripting-and-headless.md#h1-headless-mode-with-a-remote-protocol) |
 | H3 | [Large scenes: faster headless requests](plans/2026-12-23-large-scene-speed.md) | §10 | H1 | done (2026-12-23). [Notes](tasklist/plans/scripting-and-headless.md#h3-large-scenes-faster-headless-requests) |
 | H4 | [Packing meshes into shared GPU buffers](plans/2026-12-24-mesh-gpu-packing.md) | §8 | H3 | done (2026-12-24). [Notes](tasklist/plans/rendering.md#h4-packing-meshes-into-shared-gpu-buffers) |
@@ -53,8 +53,8 @@ Where the rest is:
 
 ## Open
 What the plans leave open. What waits for a pin is in the two sections after this one.
-- **Generated buildings (K1):** poles and a building's parts as copies.
-- **Many copies of one mesh (C8):** `faceAt` on a copy needs changes in coredcc and UberTopo
+- **Generated buildings (K1):** bodies with rooms as copies. coredcc's `RenderInstances` would have to say which spaces of a copy are empty.
+- **Many copies of one mesh (C8):** `faceAt` on copies other than a generated block's bodies needs changes in coredcc and UberTopo
   ([what it needs](plans/2026-12-25-draw-instances.md#what-faceat-on-a-copy-needs)).
 - **Several materials in one object (C7):** complexes have no names for their parts yet. That is UberTopo's.
 - **Slang to WGSL (S2):** the optional step 8, the same WGSL on NW.js's own WebGPU, is not done.

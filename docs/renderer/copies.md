@@ -2,7 +2,8 @@
 
 An object can draw a few meshes at many places: a power line, a fence, a forest. It stays one object, with one id. The plan is
 [Drawing many copies of one mesh](../plans/2026-12-25-draw-instances.md); it is built: the renderer, the extractor, which copy is
-at a pixel, the cut view, and bounced light. UberTopo's generated blocks give their wires as copies. What a user sees is in
+at a pixel, the cut view, and bounced light. UberTopo's generated blocks give their wires and their
+repeated detailed bodies as copies. What a user sees is in
 [Objects, UVs and scripted types](../rendering/surfaces.md#many-copies-in-one-object).
 
 ## The render world
@@ -68,6 +69,11 @@ at a pixel, the cut view, and bounced light. UberTopo's generated blocks give th
 ## Bodies of a generated block
 UberTopo's generated blocks can list two kinds of copies: wires, and bodies that the graph places often, such as the insulators of a power
 line. A body that is a copy has to look and act as if it were in the block's own mesh, since an edit can move it from one to the other.
+- **Which bodies:** UberTopo decides ([its guide](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-generated-block.md)). Bodies of one
+  kind become copies when there are 8 or more of them, each has 100 triangles or more, and none of their space is marked as empty. forgedcc asks for it in
+  every document (`Generators::set_list_bodies`, in `host/host.cc`), before the first update.
+- **To compare both ways,** tests and measurements call `forgedcc::listGeneratedBodies(ctx, false)`. The next update then puts all bodies into the mesh.
+  Users have no reason to call it.
 - **Which copies are bodies:** `copyIsBody` in `extract/complex_facts.h` asks UberTopo (`generated_copy`). Only the extractor and the host know it.
 - **Faces:** the pixels of a body have the numbers of its prototype's faces. `namePixels` (`host/render/name_pixels.h`) gives them the numbers
   that the faces have in the block's whole picture, before anything reads them. So `faceAt`, the comparison of renders and a face's name are
@@ -75,7 +81,16 @@ line. A body that is a copy has to look and act as if it were in the block's own
 - **Patterns:** the groups of bodies have `objectSpace`, so noise, box images and bumps run through them as they do through the mesh. Groups of
   wires don't have it: each wire has the pattern of its own mesh. The cut's lists keep the mark.
 - **Keys:** `instanceAt` gives a body's key. `RenderResult::instanceIsBody` says which keys are bodies'.
-  `compareRenders` leaves these out: when a kind of bodies becomes copies, or stops being copies, nothing changes that can be seen.
+  `compareRenders` leaves these out, because the same body has a key when it is a copy and none when it is in the mesh. Its face tells which body it is.
+- **What still differs** when a kind of bodies becomes copies, or stops being copies:
+  - **The object's box:** that of a turned body as a copy is the box round its mesh's turned box, so it can be larger. An automatically framed camera
+    moves a little then, and the sun's shadow map is fitted a little differently, which moves the edges of shadows. In a close picture of a pole, 1,895
+    of 102,400 pixels had another color; without shadows none had. `useCameraOf` keeps the camera.
+  - **Cavity** isn't drawn across the gap between two bodies that are copies.
+  - **Far from the origin** patterns differ a little, because floats are coarse there: 40 km away, in about 15 % of the bodies' pixels.
+  - **Triangles' edges:** a few pixels along them can show the neighbouring face, because the corners are rounded differently.
+- **Rooms:** a body with a room inside stays in the mesh, because `RenderInstances` can't say which spaces of a copy are empty. `kindsWithRooms` counts the
+  kinds that this keeps out.
 
 ## In the cut view
 `render/cut/copies.h` sorts an object's copies by the plane, and `WorldCut` (`cut.h`) cuts those that it crosses, each as an object of its own is
@@ -106,7 +121,7 @@ What that means for other code:
     than 1 million splits of segments in one round or 4 million walls (`arrange.h`), 32 million objects in cells (`cells.h`), 8 million pairs of
     objects, or 1 billion pairs in cells (`overlap.h`). Each is counted before the memory is taken. Of boxes 1.2 mm apart, 450 are still
     compared; the time until the cut gives up is at most about 15 s, with 720. 2,000 take 0.2 s.
-- **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires are to a power line. What such a copy
+- **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires and insulators are to a power line. What such a copy
   shares with that mesh, or with another copy of the object, isn't an overlap. The faces are still triangulated together, so that no two of them lie in
   one plane. The extractor sets the mark for UberTopo's generated blocks (`copiesAreAttached` in `extract/complex_facts.h`).
 - **At most 20,480 copies are cut** (`kMaxCutCopies`), and no more once their pieces have 8 million triangles (`kMaxCutTriangles`). A piece is a kept
@@ -166,7 +181,7 @@ Copies block light, get it and give it, as objects do. They share one ray tree f
 ## Not built yet
 - A block can't say which spaces of a copied mesh are solid or empty. The cut view uses `RenderMesh::spaces` of such a mesh, but coredcc's
   `RenderInstances` has no place for them, so the extractor never fills them in.
-- `faceAt` is "" on copies. The renderer has the copy and the number of its mesh's face at each pixel, but coredcc has no way to ask a block
+- `faceAt` is "" on copies that aren't a generated block's bodies. The renderer has the copy and the number of its mesh's face at each pixel, but coredcc has no way to ask a block
   for the name of such a face. The [plan](../plans/2026-12-25-draw-instances.md#what-faceat-on-a-copy-needs) says what is missing.
 
 ## Tests and times
@@ -178,5 +193,7 @@ Copies block light, get it and give it, as objects do. They share one ray tree f
     frames in turn. `scene_instances_cut` compares pictures, areas and overlaps with an object for each copy.
   - `ctest -R which_copy` checks the keys against coredcc's `pick`, comparing renders, and the outlines, cavity and scattering of
     touching boards against an object for each board.
+- `ctest -R scene_generated_bodies` draws a power line with its insulators as copies and in the mesh, whole and cut. `tests/node/bodies.test.ts`
+  (`ctest -R forgedcc_procedural`) does it with rows of posts: faces, sheets, comparing renders while a kind becomes copies, and patterns.
 - `ctest -R render_cut_copies` tests the cut of lists without a GPU, against the same copies as objects.
 - `forgedcc_copies_times`, `forgedcc_instances_times` and `forgedcc_cut_copies_times` measure it ([building.md](../building.md)).

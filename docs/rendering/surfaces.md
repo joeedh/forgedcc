@@ -294,9 +294,11 @@ A data block can give a list of copies: a few meshes, each at many places, such 
 them, and with the block's own mesh if it has one.
 - **Only blocks written in C++ can give such lists,** through coredcc's
   [`RenderInstances`](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md). A script can't make one itself, but a
-  [procedural graph](../scripting-geometry.md#generated-objects) with wires does: UberTopo lists them as copies of thin tubes.
+  [procedural graph](../scripting-geometry.md#generated-objects) does it by itself: UberTopo lists its wires as copies of
+  thin tubes, and detailed bodies that it places 8 times or more, such as the insulators of a power line.
 - **It is one object:** it has one id, and is moved, hidden, isolated and framed as a whole.
-- **Comparing two renders** goes by the copies' keys: another copy at a pixel is a change, and another order of the list isn't.
+- **Comparing two renders** goes by the copies' keys: another copy at a pixel is a change, and another order of the list isn't. The
+  bodies of a generated object are the exception: their faces are compared, and not their keys.
 - **Materials** go by name, as for the parts of a mesh ([Several materials in one object](../materials.md)). All copies of a mesh have its
   materials, but a copy can have one of its own.
 - **`forgedcc.objectMaterials`** and `document.summary` say how many copies an object has, as `instances`, and what its names mean.
@@ -304,7 +306,8 @@ them, and with the block's own mesh if it has one.
   background, on ordinary objects and on the block's own mesh.
   - The key is the `instanceKey` that `pick` gives. A result keeps its keys when the list changes later.
   - Copies of two objects that share a list have the same keys. `idAt` tells the objects apart.
-- **`faceAt` gives `""`** on copies.
+- **`faceAt` gives `""`** on copies, except on the bodies of a generated object. Those have the faces that they would have in its mesh, and
+  patterns run through them as through the mesh.
 - **Copies are drawn like separate objects:** outlines show the joints between touching copies, such as the boards of a fence, and light doesn't
   scatter from one copy into the next.
 - **The cut view** cuts each copy as it cuts an object of its own, with a filled face. `instanceAt` gives the copy's key on the cut too.

@@ -71,7 +71,8 @@ Plan: [Several materials in one object](../../plans/2026-12-24-object-materials.
 Plan: [Generated buildings](../../plans/2026-12-25-generated-output.md). Strategy: §8. Depends on: [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21), [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24); C7.
 
 - in progress: stage 3 of UberTopo's plan merged (2026-12-25, #101): buildings drawn from a script's document. Stage 4 built (2026-12-25, branch `procedural-generated-faces`): keys for their faces, and their rooms in the cut view;
-- merged, #108. Stage 5, wires, built (2026-12-26, branch `procedural-wires`). Open: poles and a building's parts as copies
+- merged, #108. Stage 5, wires, built (2026-12-26, branch `procedural-wires`);
+- repeated detailed bodies as copies: stage 4 of UberTopo's plan for them built (2026-12-27, branch `procedural-bodies-as-copies`, [outcome](../../plans/2026-12-27-bodies-as-copies-outcome.md)). Open: bodies with rooms as copies
 
 ## C8: Drawing many copies of one mesh
 Plan: [Drawing many copies of one mesh](../../plans/2026-12-25-draw-instances.md). Strategy: §7, §8. Depends on: coredcc's instances (`172d291`); C7, K1.
