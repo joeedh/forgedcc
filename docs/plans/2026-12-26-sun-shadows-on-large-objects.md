@@ -1,8 +1,8 @@
 # Sun shadows on large objects
 
 - **Status:** draft 2, pressure-tested on 2026-12-26 by an agent that didn't write it ("Pressure test"). The owner approved it on
-  2026-12-26 with both recommendations ("Decisions of the owner"). **Stages 1 and 2 are built** (2026-12-26, branch
-  `forgedcc/sun-shadows`): see "What was built". Open: stage 3, many objects.
+  2026-12-26 with both recommendations ("Decisions of the owner"). **All three stages are built** (2026-12-26): stages 1 and 2 on
+  the branch `forgedcc/sun-shadows` ("What was built"), stage 3 on `forgedcc/sun-shadows-many` ("Stage 3"). The plan is done.
 - **Branch:** `forgedcc/sun-shadows-prototype` has a prototype with every fix behind a switch that is off, and the
   experiment, `forgedcc_experiment_sun` (`tests/render/sun/`, run by hand). It isn't meant to be merged.
 - **Today's code:** `docs/renderer/shadows.md`, `source/forgedcc/render/shadow.h`, `passes/shadow.cc`, `sunVisibility` in
@@ -416,6 +416,27 @@ byte, also with boxes 10^7 and 10^18 m away, flat ones, zeros of both signs and 
     renderer makes the list for either, as a local of the frame. Nothing is left of it when the frame ends or fails.
   - *3.5 ms for the split fit* looked too good. The prototype took 6.2, and 5.3 at best.
 - **Not tried by it:** anything on the GPU.
+
+### Results of stage 3
+Medians in ms, RTX 5050 Laptop, old and new program in turns. Whole frames vary by several ms from one run to the next, because other programs ran too.
+
+| | Before | After |
+| --- | --- | --- |
+| Fit, 10,000 boxes: one map, split | 2.7, 12.2 | 1.1, 5.1 |
+| Fit, 99,856 copies: one map, split | 0.10, 0.46 | 0.05, 0.23 |
+| Fit, tile and bumpy tile, split | 0.20, 0.46 | 0.17, 0.42 |
+| Whole frame, 10,000 boxes: one map, split | 25.2, 32.2 | 21.3, 25.1 |
+| Whole frame, split: 10,000 copies, 99,856 copies, tile | 8.5, 11.0, 11.6 | 8.0, 10.9, 10.9 |
+| 16 samples of a sun 5° wide, 10,000 boxes: one map, split | 107, 91 | 70, 91 |
+| The same, split: 10,000 copies, 99,856 copies, tile | 15.5, 25.5, 18.0 | 14.8, 25.2, 16.0 |
+
+- **The split fit takes 5.1, not the 3.5 expected.** Where the rest goes wasn't measured again.
+- **A wide sun that is split gains nothing with 10,000 boxes:** its slices were found once for all samples already.
+- **The environment's shadows** read the same list. Their time wasn't measured.
+- **Unchanged pictures:** the dump's 104 files are the same to the byte on WARP and on hardware. So are 296 files of the sun tests' worlds:
+  pictures, maps and matrices with the split at "auto" and "always", with samples of a wide sun, and after a move and an edit. `render_sun_same` compares about 4,500 fits with a plain copy of the old code.
+- **Mistakes planted on purpose,** each caught by a test and taken out again: a group left out of a quarter, the list kept from an earlier frame, no list when
+  only the environment casts, casters outside the view left out, one "in view" for both uses, and a cut that asks only a polygon's first point.
 
 ## Left out
 
