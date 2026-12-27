@@ -254,6 +254,12 @@ void GroupSplitter::findOverlaps(Vector<Overlap> *out)
       }
     }
   }
+  Vector<int> bodyOf; /* the first member of each one's body */
+  for (int o = 0; o < int(group_.size()); o++) {
+    const bool more = o > 0 && group_[size_t(o)].body >= 0 && group_[size_t(o)].body == group_[size_t(o) - 1].body;
+    bodyOf.append(more ? bodyOf.last() : o);
+  }
+  /* By body and not by member: thousands of copies in one place have millions of pairs. */
   KeyTable<1> pairs;
   for (int c = 0; c < r_.cells; c++) {
     const std::span<const int> in = owners_.of(c);
@@ -269,9 +275,10 @@ void GroupSplitter::findOverlaps(Vector<Overlap> *out)
         if (fastened(a, b)) {
           continue;
         }
-        const uint32_t k = pairs.add({{uint64_t(uint32_t(a)) << 32 | uint32_t(b)}});
+        const int p = bodyOf[a], q = bodyOf[b];
+        const uint32_t k = pairs.add({{uint64_t(uint32_t(p)) << 32 | uint32_t(q)}});
         if (k == out->size()) {
-          out->append({group_[size_t(a)].object, group_[size_t(b)].object, 0.0});
+          out->append({group_[size_t(p)].object, group_[size_t(q)].object, 0.0});
         }
         (*out)[k].area += area[c];
         sharedBy_[c] = sharedBy_[c] < 0 ? a : std::min(sharedBy_[c], a);

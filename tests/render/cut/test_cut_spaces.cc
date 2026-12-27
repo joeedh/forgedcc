@@ -628,8 +628,8 @@ void copies()
     m.addList(&listed, 1);
     m.addObjects(&apart, 1);
     const Cut a(listed, plane), c(apart, plane);
-    CHECK(a.r.copies.size() == 15 && a.r.pairs.size() == (room ? 5 : 10));
-    CHECK(c.r.overlaps.size() == a.r.pairs.size());
+    CHECK(a.r.copies.size() == 15 && a.r.overlaps.size() == 1);
+    CHECK(c.r.overlaps.size() == (room ? 5 : 10));
     for (const auto &copy : a.r.copies) {
       const int mesh = m.copies[copy.place].mesh;
       CHECK_NEAR(copy.area, mesh == 0 ? (room ? 12.0 : 16.0) : mesh == 1 ? 1.0 : 0.5, 2e-5);
