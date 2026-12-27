@@ -81,7 +81,8 @@ bool sameCopies(const RenderPlacements &a, const RenderPlacements &b)
               a.clumps.size() == b.clumps.size();
   for (int i = 0; same && i < int(a.groups.size()); i++) {
     const RenderPlacements::Group &g = a.groups[i], &h = b.groups[i];
-    same = g.key == h.key && g.mirrored == h.mirrored && g.firstMaterial == h.firstMaterial;
+    same = g.key == h.key && g.mirrored == h.mirrored && g.firstMaterial == h.firstMaterial &&
+           g.objectSpace == h.objectSpace;
   }
   for (int i = 0; same && i < int(a.clumps.size()); i++) {
     const RenderPlacements::Clump &c = a.clumps[i], &d = b.clumps[i];

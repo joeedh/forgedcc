@@ -144,9 +144,9 @@ void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float inte
 
 /** One object drawn with its `material`, relative to @p origin. */
 GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t valuesStart = 0);
-/** The clump @p c of @p o's copies, whose first transform is at @p firstTransform. @p mirrored: they are mirrored. */
-GpuObject makeGpuClump(const RenderObject &o, const RenderPlacements::Clump &c, bool mirrored, const double3 &origin,
-                       uint32_t firstTransform);
+/** The clump @p c of @p o's copies, in the group @p group, whose first transform is at @p firstTransform. */
+GpuObject makeGpuClump(const RenderObject &o, const RenderPlacements::Clump &c, const RenderPlacements::Group &group,
+                       const double3 &origin, uint32_t firstTransform);
 /** Gives @p g another material, whose program's values start at @p valuesStart. */
 void storeMaterial(GpuObject *g, const RenderMaterial &m, uint32_t valuesStart);
 

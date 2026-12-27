@@ -5,6 +5,9 @@
 
 #include "forgedcc/host/generated.h"
 #include "forgedcc/host/render/compare.h"
+#include "forgedcc/render/extract/extract.h"
+
+#include "ubertopo/dcc/proc/generated_faces.h"
 
 #include <algorithm>
 #include <cmath>
@@ -101,6 +104,35 @@ RenderResult otherKeys(const RenderResult &r, bool bodies)
   return out;
 }
 
+/* In the render world, only the bodies are shaded in the object's space (RenderPlacements::Group::objectSpace). Wires keep
+ * the pattern of their own mesh. */
+void checkSpaces(Document &d)
+{
+  render::RenderWorld world;
+  render::extract::Extractor extractor;
+  render::extract::ExtractCounts counts;
+  if (!checkOk(extractor.extract(d.ctx(), &world, &counts), "extracting")) {
+    return;
+  }
+  int bodies = 0, wires = 0;
+  for (const render::RenderPlacements &p : world.placements) {
+    const dcc::Generated *block = dcc::generated_of(*d.ctx().library(), extractor.copyBlock(p.id));
+    if (!CHECK(block != nullptr)) {
+      continue;
+    }
+    for (const render::RenderPlacements::Clump &c : p.clumps) {
+      const bool objectSpace = p.groups[int(c.group)].objectSpace;
+      (objectSpace ? bodies : wires) += int(c.count);
+      for (uint32_t row = c.first; row < c.first + c.count; row++) {
+        const auto kind = dcc::generated_copy(*block, int32_t(p.places[int(row)])).kind;
+        CHECK(kind == (objectSpace ? dcc::GeneratedCopy::Kind::Body : dcc::GeneratedCopy::Kind::Wire));
+      }
+    }
+  }
+  printf("%d copies have the object's space and %d their mesh's\n", bodies, wires);
+  CHECK(bodies == 27 && wires == 32);
+}
+
 } // namespace
 
 void testBodies()
@@ -114,6 +146,7 @@ void testBodies()
   const PlacedMesh *m = d.mesh("Line");
   CHECK(m != nullptr && m->copies.size() == 27 && m->wires == 32);
   checkSame(whole, "whole");
+  checkSpaces(d);
 
   /* Which body a pixel shows is told by its face, and which wire by its key. */
   CHECK(compareRenders(whole.copies, otherKeys(whole.copies, true)).same);

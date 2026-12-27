@@ -389,6 +389,15 @@ Result<bool> Instances::build(coredcc::Context &ctx, BlockInstances *list, Rende
   *placements = std::move(made);
   placements->id = id;
   placements->attached = copiesAreAttached(*ctx.library(), list->buffers.block());
+  /* A group has the copies of one prototype, so its first copy tells what they are. The clumps go by group. */
+  uint32_t known = 0;
+  for (const RenderPlacements::Clump &c : placements->clumps) {
+    if (c.group >= known) {
+      placements->groups[c.group].objectSpace =
+          copyIsBody(*ctx.library(), list->buffers.block(), placements->places[c.first]);
+      known = c.group + 1;
+    }
+  }
   placements->version = placements->meshVersion = ++*version;
   return list->drawable();
 }

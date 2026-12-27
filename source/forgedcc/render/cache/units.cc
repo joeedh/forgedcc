@@ -262,7 +262,7 @@ Status RenderCache::syncObjects(const RenderWorld &world, const double3 &origin,
       const Unit &unit = units_[int(p.unit)];
       const RenderObject &o = world.objects[int(unit.object)];
       g = unit.clump == nullptr ? makeGpuObject(o, origin) :
-                                  makeGpuClump(o, *unit.clump, unit.group->mirrored, origin, unit.firstTransform);
+                                  makeGpuClump(o, *unit.clump, *unit.group, origin, unit.firstTransform);
     }
     storeMaterial(&g, *p.material,
                   p.material->shader >= 0 ? valuesStart_[p.material->shader] : p.row == kNoRow ? 0 : p.row);

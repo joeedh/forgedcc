@@ -165,13 +165,18 @@ GpuObject makeGpuObject(const RenderObject &o, const double3 &origin, uint32_t v
   return g;
 }
 
-GpuObject makeGpuClump(const RenderObject &o, const RenderPlacements::Clump &c, bool mirrored, const double3 &origin,
-                       uint32_t firstTransform)
+GpuObject makeGpuClump(const RenderObject &o, const RenderPlacements::Clump &c, const RenderPlacements::Group &group,
+                       const double3 &origin, uint32_t firstTransform)
 {
   GpuObject g;
   memset(&g, 0, sizeof(g));
   storeRows(g.model, relativeTo(o.world * Mat4d::translation(c.centre), origin));
-  storeRows(g.normalMatrix, cofactorMatrix(o.world, mirrored));
+  storeRows(g.normalMatrix, cofactorMatrix(o.world, group.mirrored));
+  /* Directions don't use the last column (ObjectData in frame.slang). */
+  for (int k = 0; k < 3; k++) {
+    g.normalMatrix[k * 4 + 3] = group.objectSpace ? float(c.centre[k]) : 0.0f;
+  }
+  g.normalMatrix[15] = group.objectSpace ? 1.0f : 0.0f;
   g.id[0] = o.id;
   g.id[3] = firstTransform + 1;
   storeMaterial(&g, o.material, 0);

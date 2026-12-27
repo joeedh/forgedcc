@@ -202,6 +202,9 @@ struct RenderPlacements {
     bool mirrored = false;
     /** Where its materials start, from RenderObject::placementMaterials: one for each part of its mesh, or one. */
     uint32_t firstMaterial = 0;
+    /** Its copies are shaded as if they were in the object's own mesh: materials get the position and the normal in the
+     * object's space, so a pattern runs on from copy to copy. False for copies that all have the pattern of their mesh. */
+    bool objectSpace = false;
   };
   /** Up to kMaxClumpCopies neighbouring copies of a group. */
   struct Clump {
