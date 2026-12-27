@@ -14,7 +14,6 @@
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/lights/sun_maps.h"
-#include "forgedcc/render/testing/meshes.h"
 #include "forgedcc/render/view.h"
 
 #include <algorithm>
@@ -24,7 +23,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <random>
 
 using namespace forgedcc;
 using namespace forgedcc::render;
@@ -53,29 +51,6 @@ constexpr SunShadowSplit kModes[] = {SunShadowSplit::Never, SunShadowSplit::Auto
 const char *nameOf(SunShadowSplit s)
 {
   return s == SunShadowSplit::Never ? "one map" : "split";
-}
-
-/* A floor of @p n boxes. */
-RenderWorld makeBoxes(int n)
-{
-  RenderWorld w;
-  w.meshes.append(testing::makeBox(1, float3(0.4f, 0.4f, 0.4f)));
-  int across = 1;
-  while (across * across < n) {
-    across++;
-  }
-  for (int i = 0; i < n; i++) {
-    RenderObject o;
-    o.id = uint32_t(i) + 1;
-    o.mesh = 1;
-    o.world = Mat4d::translation(double3(i % across, i / across, 0.4));
-    w.objects.append(o);
-  }
-  w.lights.sun.direction = float3(0.35f, 0.5f, -1.0f);
-  look(&w, double3(-3, -3, 4), double3(across * 0.4, across * 0.4, 0));
-  w.camera.nearClip = 0.1;
-  w.camera.farClip = 4000.0;
-  return w;
 }
 
 void runErrors(Bench &b, const std::string &folder)
@@ -333,30 +308,6 @@ void runFrames(Bench &b, int rounds, bool wide)
            names[i], b.size, median(moving[0]), median(moving[1]), median(still[0]), median(still[1]), counts[1].castGroups,
            counts[0].castersDrawn, counts[0].shadowMaps, counts[1].castersDrawn, counts[1].shadowMaps);
   }
-}
-
-/* Boxes of all sizes, some hidden and some without a shadow, above ground, before any camera. */
-RenderWorld makeMixed(uint32_t seed)
-{
-  std::mt19937 rng(seed);
-  const auto between = [&rng](double a, double b) { return a + (b - a) * (double(rng()) / 4294967296.0); };
-  RenderWorld w = makePlaneAndBox(400.0);
-  for (int i = 0; i < 300; i++) {
-    const double size = std::exp(between(-2.0, 2.0));
-    addBox(&w, double3(0, 0, 0), double3(size, size * between(0.2, 1.0), size * between(0.2, 3.0)), float3(0.5f, 0.4f, 0.3f));
-    RenderObject &o = w.objects.last();
-    o.world = Mat4d::translation(double3(between(-150, 150), between(-150, 150), between(0, 20))) *
-              Mat4d::rotation(double3(between(-1, 1), between(-1, 1), 1), between(0, 3));
-    o.visible = between(0, 1) > 0.1;
-    o.castsShadows = between(0, 1) > 0.2;
-  }
-  look(&w, double3(between(-60, 60), between(-60, 60), between(3, 40)), double3(0, 0, 0), between(0.4, 1.4));
-  if (seed % 3 == 2) {
-    w.camera.projection = Projection::Orthographic;
-    w.camera.orthoHeight = between(5, 80);
-  }
-  setSun(&w, between(4, 80), between(0, 360));
-  return w;
 }
 
 void writeBytes(const std::string &path, const void *data, size_t bytes)
