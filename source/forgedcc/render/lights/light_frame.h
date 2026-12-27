@@ -8,9 +8,6 @@
 
 namespace forgedcc::render {
 
-/** The eight corners of @p b, relative to @p origin. */
-void boxCorners(const Bounds3d &b, const double3 &origin, double3 out[8]);
-
 /** z towards the light, x and y across it: unit, right-handed. */
 struct LightFrame {
   double3 x, y, z;
@@ -22,9 +19,10 @@ struct LightFrame {
   {
     return double3(p.dot(x), p.dot(y), p.dot(z));
   }
-  /** The box around @p world, less @p origin, on these axes. */
-  Bounds3d of(const Bounds3d &world, const double3 &origin) const;
-  /** The same without an origin, quicker, and off by a rounding of the last bits. */
+  /**
+   * The box around @p box on these axes: what `of` gives its eight corners, to the last bit. A sum of three products grows
+   * with each of them, also when it is rounded, so the least products make the least sum.
+   */
   Bounds3d around(const Bounds3d &box) const;
 };
 

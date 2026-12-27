@@ -162,8 +162,9 @@ private:
   /** The samples' submits, the copies of the outputs and their readbacks (stage 5). */
   coredcc::Status submitSamples(pipeline::FrameContext &context, const FrameSettings &settings, bool sunShadow);
   /** The samples' view records and the sun's matrices (passes/samples.cc). */
-  coredcc::Status writeSamples(const RenderWorld &world, const ViewMatrices &v, const GpuView &view,
-                               const ShadowView &shadow, const FrameSettings &settings, FrameOutputs *out);
+  coredcc::Status writeSamples(const RenderWorld &world, const FitBoxes &boxes, const ViewMatrices &v,
+                               const GpuView &view, const ShadowView &shadow, const FrameSettings &settings,
+                               FrameOutputs *out);
   static coredcc::Status checkAccumulate(const FrameSettings &settings);
   /** Group 0 for the camera's passes, with the current shadow map and cubes. */
   coredcc::Status makeViewGroups();

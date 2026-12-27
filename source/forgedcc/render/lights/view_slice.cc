@@ -37,10 +37,21 @@ struct ViewSlice::Polygon {
 
 void ViewSlice::cut(Polygon *polygon, const Plane &plane)
 {
+  double at[16];
+  bool whole = true;
+  for (int i = 0; i < polygon->n; i++) {
+    at[i] = plane.at(polygon->p[i]);
+    whole = whole && at[i] >= 0.0;
+  }
+  /* Most planes cut nothing off, and a copy of the points would take most of the time. */
+  if (whole) {
+    return;
+  }
   Polygon out;
   for (int i = 0; i < polygon->n; i++) {
-    const double3 &p = polygon->p[i], &q = polygon->p[(i + 1) % polygon->n];
-    const double dp = plane.at(p), dq = plane.at(q);
+    const int next = (i + 1) % polygon->n;
+    const double3 &p = polygon->p[i], &q = polygon->p[next];
+    const double dp = at[i], dq = at[next];
     if (dp >= 0.0) {
       out.p[out.n++] = p;
     }
@@ -48,7 +59,10 @@ void ViewSlice::cut(Polygon *polygon, const Plane &plane)
       out.p[out.n++] = p + (q - p) * (dp / (dp - dq));
     }
   }
-  *polygon = out;
+  polygon->n = out.n;
+  for (int i = 0; i < out.n; i++) {
+    polygon->p[i] = out.p[i];
+  }
 }
 
 ViewSlice::ViewSlice(const ViewMatrices &v, double from, double to)

@@ -32,8 +32,9 @@ constexpr double kSampleWaitSeconds = 300.0;
  * and points of the lights that cast soft shadows; from stage 7 on for the direction into the environment and its map,
  * whose matrices follow the sun's in sunCasts_.
  */
-Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, const GpuView &view,
-                              const ShadowView &shadow, const FrameSettings &settings, FrameOutputs *out)
+Status Renderer::writeSamples(const RenderWorld &world, const FitBoxes &boxes, const ViewMatrices &v,
+                              const GpuView &view, const ShadowView &shadow, const FrameSettings &settings,
+                              FrameOutputs *out)
 {
   const uint32_t n = settings.accumulate;
   const bool turns = settings.picture && n > 1 && shadow.valid && world.lights.sun.angle > 0.0f;
@@ -62,10 +63,10 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
       if (turns) {
         const float3 along = sunPlace(world.lights.sun, number);
         if (shadow.split) {
-          fitQuarters(&seen, sunSlices_, v, settings.shadowMapSize, along);
+          fitQuarters(&seen, sunSlices_, boxes, v, settings.shadowMapSize, along);
         }
         else {
-          seen = fitShadow(world, v, settings.shadowMapSize, along);
+          seen = fitShadowAlong(boxes, settings.shadowMapSize, along);
         }
         storeSunShadow(&record, seen, settings.shadowMapSize);
       }
@@ -79,7 +80,7 @@ Status Renderer::writeSamples(const RenderWorld &world, const ViewMatrices &v, c
     if (environmentShadows_) {
       const EnvironmentPlace place = environmentPoints_.place(number);
       const float3 along(-float(place.toward[0]), -float(place.toward[1]), -float(place.toward[2]));
-      const ShadowView seen = fitShadowAlong(world, v, environmentMapSize_, along);
+      const ShadowView seen = fitShadowAlong(boxes, environmentMapSize_, along);
       storeEnvironmentPlace(&record, place, world.lights.environment.intensity, seen);
       if (seen.valid) {
         environmentViews_.append(seen.viewProjection);

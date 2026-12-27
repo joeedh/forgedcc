@@ -1,38 +1,30 @@
 #include "forgedcc/render/shadow.h"
 
+#include "forgedcc/render/lights/fit_boxes.h"
 #include "forgedcc/render/lights/light_frame.h"
 
 #include <cmath>
 
 namespace forgedcc::render {
 
-namespace {
-
-/* The distance of the nearest corner of @p b, in the world, along the view direction. */
-double nearestCorner(const ViewMatrices &v, const Bounds3d &b)
+bool castsSunShadow(const RenderWorld &world)
 {
-  double d = -v.view.at(2, 3);
-  for (int k = 0; k < 3; k++) {
-    const double along = -v.view.at(2, k);
-    d += along * ((along > 0.0 ? b.min[k] : b.max[k]) - v.origin[k]);
-  }
-  return d;
+  return world.lights.sun.shadowed && world.lights.sun.intensity > 0.0f;
 }
-
-} // namespace
 
 bool boundsInView(const ViewMatrices &v, const Bounds3d &bounds)
 {
   if (bounds.empty()) {
     return false;
   }
-  double3 c[8];
-  boxCorners(bounds, v.origin, c);
   double clip[8][4];
   for (int i = 0; i < 8; i++) {
+    const double3 c = double3(i & 1 ? bounds.max[0] : bounds.min[0], i & 2 ? bounds.max[1] : bounds.min[1],
+                              i & 4 ? bounds.max[2] : bounds.min[2]) -
+                      v.origin;
     for (int r = 0; r < 4; r++) {
-      clip[i][r] = v.viewProjection.at(r, 0) * c[i][0] + v.viewProjection.at(r, 1) * c[i][1] +
-                   v.viewProjection.at(r, 2) * c[i][2] + v.viewProjection.at(r, 3);
+      clip[i][r] = v.viewProjection.at(r, 0) * c[0] + v.viewProjection.at(r, 1) * c[1] +
+                   v.viewProjection.at(r, 2) * c[2] + v.viewProjection.at(r, 3);
     }
   }
   /* The frustum's six planes in clip space, as distances that are negative outside: x and y within
@@ -68,16 +60,10 @@ void padDepths(double *nearest, double *farthest)
 
 ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize)
 {
-  return fitShadow(world, v, mapSize, world.lights.sun.direction);
+  return castsSunShadow(world) ? fitShadowAlong(fitBoxesOf(world, v), mapSize, world.lights.sun.direction) : ShadowView();
 }
 
-ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction)
-{
-  const SunLight &sun = world.lights.sun;
-  return sun.shadowed && sun.intensity > 0.0f ? fitShadowAlong(world, v, mapSize, direction) : ShadowView();
-}
-
-ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction)
+ShadowView fitShadowAlong(const FitBoxes &boxes, uint32_t mapSize, const float3 &direction)
 {
   ShadowView s;
   if (mapSize <= 2 * uint32_t(kShadowMarginTexels)) {
@@ -85,30 +71,16 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
   }
   const LightFrame frame(direction);
 
-  const MeshIndex index(world);
-
-  /* The receivers, in the world and seen from the sun. */
-  s.nearestBox = INFINITY;
+  /* The receivers, seen from the sun. */
+  s.receivers = boxes.receivers;
+  s.nearestBox = boxes.nearestBox;
   Bounds3d seen;
-  for (const RenderObject &o : world.objects) {
-    if (!o.visible) {
-      continue;
-    }
-    forEachPlaced(index, o, [&](const Placed &p) {
-      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
-        return;
-      }
-      const Bounds3d b = p.bounds();
-      if (!boundsInView(v, b)) {
-        return;
-      }
-      s.receivers.add(b.min);
-      s.receivers.add(b.max);
-      s.nearestBox = std::fmin(s.nearestBox, nearestCorner(v, b));
-      const Bounds3d l = frame.of(b, v.origin);
+  for (const FitBox &b : boxes.boxes) {
+    if (b.inView) {
+      const Bounds3d l = frame.around(b.box);
       seen.add(l.min);
       seen.add(l.max);
-    });
+    }
   }
   if (seen.empty()) {
     return s;
@@ -123,21 +95,15 @@ ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint3
 
   /* Depth: from the receivers' far side to the nearest point towards the sun of anything over them. */
   double nearest = seen.max[2], farthest = seen.min[2];
-  for (const RenderObject &o : world.objects) {
-    if (!o.visible || !o.castsShadows) {
+  for (const FitBox &b : boxes.boxes) {
+    if (!b.casts) {
       continue;
     }
-    forEachPlaced(index, o, [&](const Placed &p) {
-      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
-        return;
-      }
-      const Bounds3d l = frame.of(p.bounds(), v.origin);
-      const bool over = l.max[0] >= cx - half && l.min[0] <= cx + half && l.max[1] >= cy - half &&
-                        l.min[1] <= cy + half;
-      if (over && l.max[2] > nearest) {
-        nearest = l.max[2];
-      }
-    });
+    const Bounds3d l = frame.around(b.box);
+    const bool over = l.max[0] >= cx - half && l.min[0] <= cx + half && l.max[1] >= cy - half && l.min[1] <= cy + half;
+    if (over && l.max[2] > nearest) {
+      nearest = l.max[2];
+    }
   }
   padDepths(&nearest, &farthest);
   const double span = nearest - farthest;

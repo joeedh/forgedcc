@@ -54,14 +54,15 @@ struct Count {
   int fits = 0, split = 0, differ = 0;
 };
 
-/* One world's fits: the sun's own, with groups and without, @p samples points of a wide sun and as many directions from
- * above. */
+/* One world's fits, all from one list of boxes as in a frame: the sun's own, with groups and without, @p samples points of a
+ * wide sun and as many directions from above. */
 Count compareFits(const char *name, RenderWorld w, uint32_t samples)
 {
   Count c;
   const ViewMatrices v = viewMatrices(w.camera, kPicture, kPicture);
   w.lights.sun.angle = 0.0873f;
   TriangleGroups groups;
+  const FitBoxes boxes = fitBoxesOf(w, v);
   const auto compare = [&](const ShadowView &now, const ShadowView &plain) {
     c.fits++;
     c.split += now.split ? 1 : 0;
@@ -69,17 +70,17 @@ Count compareFits(const char *name, RenderWorld w, uint32_t samples)
   };
   for (const SunShadowSplit split : {SunShadowSplit::Never, SunShadowSplit::Auto, SunShadowSplit::Always}) {
     SunSlices slices;
-    const ShadowView own = fitSun(w, v, kMap, split, &groups, &slices);
+    const ShadowView own = fitSun(w, boxes, v, kMap, split, &groups, &slices);
     compare(own, plainFitSun(w, v, kMap, split, w.lights.sun.direction));
     compare(fitSun(w, v, kMap, split), own);
     for (uint32_t k = 1; k <= samples; k++) {
       const float3 along = sunPlace(w.lights.sun, k);
       ShadowView s = own;
       if (own.split) {
-        fitQuarters(&s, slices, v, kMap, along);
+        fitQuarters(&s, slices, boxes, v, kMap, along);
       }
       else {
-        s = fitShadow(w, v, kMap, along);
+        s = fitShadowAlong(boxes, kMap, along);
       }
       compare(s, plainFitSun(w, v, kMap, split, along));
     }
@@ -87,7 +88,7 @@ Count compareFits(const char *name, RenderWorld w, uint32_t samples)
   for (uint32_t k = 0; k < samples; k++) {
     const float turn = 2.4f * float(k);
     const float3 along(std::cos(turn) * float(k) * 0.3f, std::sin(turn) * float(k) * 0.3f, -1.0f);
-    compare(fitShadowAlong(w, v, kMap, along), plainFitAlong(w, v, kMap, along));
+    compare(fitShadowAlong(boxes, kMap, along), plainFitAlong(w, v, kMap, along));
   }
   if (name != nullptr) {
     printf("%s: %d fits, %d split, %d differ\n", name, c.fits, c.split, c.differ);

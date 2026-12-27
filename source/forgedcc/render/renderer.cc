@@ -608,9 +608,10 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   }
 
   /* The sun's fit is worked out without the picture too, so that the view's bytes stay the same; but not its split map,
-   * which nothing would read. */
+   * which nothing would read. The boxes serve every sample and the environment's maps too. */
+  const FitBoxes boxes = castsSunShadow(world) || environmentShadows_ ? fitBoxesOf(world, v) : FitBoxes();
   const ShadowView shadow =
-      fitSun(world, v, settings.shadowMapSize, picture ? settings.sunShadowSplit : SunShadowSplit::Never,
+      fitSun(world, boxes, v, settings.shadowMapSize, picture ? settings.sunShadowSplit : SunShadowSplit::Never,
              &cache.triangleGroups(), &sunSlices_);
   GpuView view = makeGpuView(v, world.lights, shadow, settings.shadowMapSize);
   for (int i = 0, cube = 0; i < int(out->cubes.size()); i++) {
@@ -640,7 +641,7 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
       out->problems.append(weak);
     }
   }
-  s = writeSamples(world, v, view, shadow, settings, out);
+  s = writeSamples(world, boxes, v, view, shadow, settings, out);
   if (!s.ok()) {
     device_.popErrorScopes("the frame").ignore();
     return s;

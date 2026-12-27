@@ -12,11 +12,11 @@ using litestl::util::Vector;
 
 namespace {
 
-/* What a frame draws and the camera may see: a mesh, or a clump of copies. */
+/* A box that the camera may see. */
 struct Receiver {
-  Placed placed;
-  /** Relative to the camera's origin. */
-  Bounds3d box;
+  const FitBox *drawn = nullptr;
+  /** Whether all of it is in the view. */
+  bool inside = false;
   /** The distances of its box along the view. */
   double from = 0.0, to = 0.0;
 };
@@ -45,8 +45,8 @@ double fineFrom(const ViewMatrices &v, const ShadowView &one, const float3 &dire
  * The distance of the nearest surface in view, or @p best when none is nearer. The boxes go by distance, so few meshes
  * are asked for their triangles. Copies count with their clump's box.
  */
-double nearestSurface(const Vector<Receiver> &receivers, const ViewSlice &view, const double3 &origin,
-                      TriangleGroups *groups, double best)
+double nearestSurface(const RenderWorld &world, const Vector<Receiver> &receivers, const ViewSlice &view,
+                      const double3 &origin, TriangleGroups *groups, double best)
 {
   Vector<uint32_t> order;
   for (uint32_t i = 0; i < uint32_t(receivers.size()); i++) {
@@ -64,16 +64,16 @@ double nearestSurface(const Vector<Receiver> &receivers, const ViewSlice &view, 
     if (r.from >= best) {
       break;
     }
-    if (r.placed.clump != nullptr) {
+    if (r.drawn->clump) {
       part.clear();
-      view.clip(r.box, &part);
+      view.clip(r.drawn->box, &part);
       for (const double3 &p : part) {
         best = std::fmin(best, view.depth(p));
       }
       continue;
     }
-    const RenderMesh &m = *r.placed.mesh;
-    best = view.nearest(m, relativeTo(r.placed.world, origin), groups != nullptr ? &groups->of(m) : nullptr, best);
+    const RenderMesh &m = *r.drawn->mesh;
+    best = view.nearest(m, relativeTo(world.objects[int(r.drawn->object)].world, origin), groups != nullptr ? &groups->of(m) : nullptr, best);
   }
   return best;
 }
@@ -87,8 +87,8 @@ double steadyDistance(double d, bool up)
 
 } // namespace
 
-SunSlices sliceForSun(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const ShadowView &one,
-                      SunShadowSplit split, TriangleGroups *groups)
+SunSlices sliceForSun(const RenderWorld &world, const FitBoxes &boxes, const ViewMatrices &v, uint32_t mapSize,
+                      const ShadowView &one, SunShadowSplit split, TriangleGroups *groups)
 {
   SunSlices s;
   if (!one.valid || split == SunShadowSplit::Never || mapSize / kSunQuarterSide <= 2 * uint32_t(kShadowMarginTexels)) {
@@ -101,30 +101,19 @@ SunSlices sliceForSun(const RenderWorld &world, const ViewMatrices &v, uint32_t 
   }
 
   const ViewSlice whole(v, nearClip, farClip);
-  const MeshIndex index(world);
   Vector<Receiver> receivers;
-  for (const RenderObject &o : world.objects) {
-    if (!o.visible) {
-      continue;
+  receivers.reserve_exact(boxes.boxes.size());
+  for (const FitBox &b : boxes.boxes) {
+    const ViewSlice::Place place = whole.place(b.box);
+    if (place != ViewSlice::Place::Outside) {
+      Receiver r;
+      r.drawn = &b;
+      r.inside = place == ViewSlice::Place::Inside;
+      whole.depths(b.box, &r.from, &r.to);
+      receivers.append(r);
     }
-    forEachPlaced(index, o, [&](const Placed &p) {
-      if (p.mesh == nullptr || p.mesh->indices.size() == 0) {
-        return;
-      }
-      Bounds3d b = p.bounds();
-      b.min = b.min - v.origin;
-      b.max = b.max - v.origin;
-      if (o.castsShadows) {
-        s.casters.append(b);
-      }
-      if (whole.place(b) != ViewSlice::Place::Outside) {
-        Receiver r{p, b};
-        whole.depths(b, &r.from, &r.to);
-        receivers.append(r);
-      }
-    });
   }
-  const double nearest = nearestSurface(receivers, whole, v.origin, groups, fine);
+  const double nearest = nearestSurface(world, receivers, whole, v.origin, groups, fine);
   if (nearest >= fine) {
     return s;
   }
@@ -135,12 +124,12 @@ SunSlices sliceForSun(const RenderWorld &world, const ViewMatrices &v, uint32_t 
     if (r.to <= farthest) {
       continue;
     }
-    if (whole.place(r.box) == ViewSlice::Place::Inside) {
+    if (r.inside) {
       farthest = r.to;
       continue;
     }
     part.clear();
-    whole.clip(r.box, &part);
+    whole.clip(r.drawn->box, &part);
     for (const double3 &p : part) {
       farthest = std::fmax(farthest, whole.depth(p));
     }
@@ -158,12 +147,12 @@ SunSlices sliceForSun(const RenderWorld &world, const ViewMatrices &v, uint32_t 
       if (r.from > s.ends[i + 1] || r.to < s.ends[i]) {
         continue;
       }
-      const ViewSlice::Place place = slice.place(r.box);
+      const ViewSlice::Place place = slice.place(r.drawn->box);
       if (place == ViewSlice::Place::Inside) {
-        s.inside[i].append(r.box);
+        s.inside[i].append(r.drawn->box);
       }
       else if (place == ViewSlice::Place::Across) {
-        slice.clip(r.box, &s.seen[i]);
+        slice.clip(r.drawn->box, &s.seen[i]);
       }
     }
   }
@@ -171,15 +160,17 @@ SunSlices sliceForSun(const RenderWorld &world, const ViewMatrices &v, uint32_t 
   return s;
 }
 
-void fitQuarters(ShadowView *s, const SunSlices &slices, const ViewMatrices &v, uint32_t mapSize,
+void fitQuarters(ShadowView *s, const SunSlices &slices, const FitBoxes &boxes, const ViewMatrices &v, uint32_t mapSize,
                  const float3 &direction)
 {
   const LightFrame frame(direction);
   const double n = double(mapSize / kSunQuarterSide);
   Vector<Bounds3d> casters;
-  casters.resize(slices.casters.size());
-  for (int i = 0; i < int(casters.size()); i++) {
-    casters[i] = frame.around(slices.casters[i]);
+  casters.reserve_exact(boxes.boxes.size());
+  for (const FitBox &b : boxes.boxes) {
+    if (b.casts) {
+      casters.append(frame.around(b.box));
+    }
   }
   s->split = true;
   for (uint32_t i = 0; i < kSunQuarters; i++) {
@@ -231,17 +222,24 @@ void fitQuarters(ShadowView *s, const SunSlices &slices, const ViewMatrices &v, 
   }
 }
 
+ShadowView fitSun(const RenderWorld &world, const FitBoxes &boxes, const ViewMatrices &v, uint32_t mapSize,
+                  SunShadowSplit split, TriangleGroups *groups, SunSlices *slices)
+{
+  const float3 &direction = world.lights.sun.direction;
+  ShadowView s = castsSunShadow(world) ? fitShadowAlong(boxes, mapSize, direction) : ShadowView();
+  SunSlices own;
+  SunSlices &parts = slices != nullptr ? *slices : own;
+  parts = sliceForSun(world, boxes, v, mapSize, s, split, groups);
+  if (parts.split) {
+    fitQuarters(&s, parts, boxes, v, mapSize, direction);
+  }
+  return s;
+}
+
 ShadowView fitSun(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, SunShadowSplit split,
                   TriangleGroups *groups, SunSlices *slices)
 {
-  ShadowView s = fitShadow(world, v, mapSize);
-  SunSlices own;
-  SunSlices &parts = slices != nullptr ? *slices : own;
-  parts = sliceForSun(world, v, mapSize, s, split, groups);
-  if (parts.split) {
-    fitQuarters(&s, parts, v, mapSize, world.lights.sun.direction);
-  }
-  return s;
+  return fitSun(world, castsSunShadow(world) ? fitBoxesOf(world, v) : FitBoxes(), v, mapSize, split, groups, slices);
 }
 
 } // namespace forgedcc::render

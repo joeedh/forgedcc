@@ -20,6 +20,8 @@
 
 namespace forgedcc::render {
 
+struct FitBoxes;
+
 /** Whether the sun's shadow map is split into quarters: where its texels are coarse, always, or never. */
 enum class SunShadowSplit : int32_t { Auto, Always, Never };
 
@@ -67,13 +69,14 @@ void padDepths(double *nearest, double *farthest);
  */
 bool boundsInView(const ViewMatrices &v, const Bounds3d &bounds);
 
+/** Whether @p world's sun is on and casts shadows. */
+bool castsSunShadow(const RenderWorld &world);
+
 /** The shadow view of @p world's sun for the camera's view @p v, into a map @p mapSize texels square. */
 ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize);
 
-/** The same for light travelling along @p direction in place of the sun's own (stage 6c: a point of its disc). */
-ShadowView fitShadow(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction);
-
-/** The same for any light travelling along @p direction, whatever the world's sun is (stage 7: the environment's). */
-ShadowView fitShadowAlong(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction);
+/** The same map for any light travelling along @p direction, whatever the world's sun is: a point of the sun's disc (stage 6c)
+ * or of the environment (stage 7). @p boxes are those of the world and the view (lights/fit_boxes.h). */
+ShadowView fitShadowAlong(const FitBoxes &boxes, uint32_t mapSize, const float3 &direction);
 
 } // namespace forgedcc::render
