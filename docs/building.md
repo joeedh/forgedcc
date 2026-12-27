@@ -105,9 +105,9 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   `forgedcc_copies_tests draw hardware <file.png>` makes a picture of a power line.
 - **`forgedcc_instances_times boxes|poles|whole <count> [warp|hardware] [--repeat N]`** (in `tests/render/instances`) times the same lists
   as a document's block gives them: the extract when nothing or one copy changed, and from there to the picture.
-- **`forgedcc_cut_copies_times forest|boxes|poles <count> [warp|hardware] [--repeat N] [--no-objects] [--picture FILE]`** (in
-  `tests/render/placements`) times the cut view with copies against an object for each: a forest cut through its middle, boxes that the plane cuts all of,
-  or a power line cut along a row of poles. It draws the scene uncut, cut, with the plane moved, and cut and uncut in turn.
+- **`forgedcc_cut_copies_times forest|boxes|spheres|poles <count> [warp|hardware] [--repeat N] [--no-objects] [--picture FILE]`** (in
+  `tests/render/placements`) times the cut view with copies against an object for each: a forest cut through its middle, boxes that the plane cuts all of
+  alike, spheres of 1,024 triangles that are each turned another way, so that each needs a cut mesh of its own, or a power line cut along a row of poles. It draws the scene uncut, cut, with the plane moved, and cut and uncut in turn.
   `--picture` writes the cut one.
 - **`forgedcc_gathered_copies_times forest|apart|poles|whole <count> <triangles> [--depth D] [--inside] [--rounds N] [--size N] [--no-flat]`**
   (in `tests/render/gather/copies`) times gathering bounced light with that many copies of a mesh, against an object for each. `--depth` is how
