@@ -323,6 +323,7 @@ void testKept(Renderer &r)
   printf("the environment's light: the same by a new renderer: %s, with shadows: %s\n", same(out.display, first.display) ? "yes" : "NO",
          same(out.display, without.display) ? "NO" : "yes");
   CHECK(!out.shadow.valid && same(out.display, first.display) && !same(out.display, without.display));
+  CHECK(out.counts.shadowMaps == s.accumulate);
 }
 
 } // namespace
