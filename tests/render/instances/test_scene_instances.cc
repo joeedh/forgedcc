@@ -461,7 +461,7 @@ void testLeftOut()
   /* One copy too many for the cut, and two that aren't in the plane. */
   listed.list->list = coredcc::InstanceList();
   listed.list->prototype(2, {"wood", "iron"});
-  for (int i = 0; i < 16385; i++) {
+  for (int i = 0; i < 20481; i++) {
     listed.list->addAt(0, 2.0f * float(i % 128), 2.0f * float(i / 128));
   }
   listed.list->add(0, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2});
@@ -471,7 +471,7 @@ void testLeftOut()
   checkOk(s.cutAt("top", 0.25), "the cut");
   const RenderResult many = renderDocument(listed.host, s);
   CHECK(checkOk(many.status, "too many") &&
-        says(many, "The cut goes through 16385 copies, and at most 16384 can be cut. So 1 copy of 'Row' in its plane is left "
+        says(many, "The cut goes through 20481 copies, and at most 20480 can be cut. So 1 copy of 'Row' in its plane is left "
                    "out of the picture, and the cut areas don't list that object."));
   int cutPixels = 0;
   for (int i = 0; i < many.width * many.height; i++) {

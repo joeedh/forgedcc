@@ -158,7 +158,7 @@ Undo doesn't take that back.
 - `{"point": …, "normal": …}` is any other plane. What the normal points to is left out.
 - **`cutAreas`** gives the area of each object's cut face. `filled: false` means that the object has no cut face there. Either it isn't a
   closed solid, and a warning says so, or the plane goes only through its open rooms and through walls without thickness.
-  An object isn't listed when the cut goes through more copies than it can cut (16,384), and some of its copies are left out. A warning says so.
+  An object isn't listed when the cut goes through more copies than it can cut (20,480), and some of its copies are left out. A warning says so.
 - **A room inside thick walls** can come out filled, as if it were solid, until it is marked as empty. The command
   `ubertopo.complex.setOccupancyAt` does that: its `object` is the object with the room, its `point` any point in the room, in world coordinates,
   and its `value` is `EMPTY`.

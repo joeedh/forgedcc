@@ -19,8 +19,9 @@
 
 namespace forgedcc::render::cut {
 
-/** The most copies that one cut goes through, and the most triangles that what it leaves of them may have. */
-inline constexpr uint32_t kMaxCutCopies = 16384;
+/** The most copies that one cut goes through, and the most triangles that what it leaves of them may have. The first is about
+ * what WARP draws within 10 s (docs/renderer/copies.md has the measurements), the second bounds the memory. */
+inline constexpr uint32_t kMaxCutCopies = 20480;
 inline constexpr uint64_t kMaxCutTriangles = 8'000'000;
 
 /**

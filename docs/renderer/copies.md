@@ -109,11 +109,31 @@ What that means for other code:
 - **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires are to a power line. What such a copy
   shares with that mesh, or with another copy of the object, isn't an overlap. The faces are still triangulated together, so that no two of them lie in
   one plane. The extractor sets the mark for UberTopo's generated blocks (`copiesAreAttached` in `extract/complex_facts.h`).
-- **At most 16,384 copies are cut** (`kMaxCutCopies`), and no more once their pieces have 8 million triangles (`kMaxCutTriangles`). A piece is a kept
+- **At most 20,480 copies are cut** (`kMaxCutCopies`), and no more once their pieces have 8 million triangles (`kMaxCutTriangles`). A piece is a kept
   part with its filled face; copies that are cut alike share it, and it counts once. Objects' own meshes don't count.
   - They are counted object after object, and in an object by `places`. From the first that is too many on, all copies in the plane are left out.
   - An object with copies left out has the area 0 and no line in `cutAreas()`. Its overlaps are those of the copies that are cut.
   - `WorldCut::limits` sets lower limits for tests.
+  - The number is the highest, in steps of 2,048, whose first picture takes at most 10 s on both adapters. Measured on 2026-12-27 at 1024 × 1024
+    with upright posts of 100 triangles, or turned ones, each of which is cut differently. The time is the whole first picture's, with the cut and
+    without running the graph, and the memory is the process's largest. The times on WARP are those of a machine with little else to do; with
+    other work on it they doubled.
+
+    | Copies in the plane | Graphics card | WARP |
+    |---|---|---|
+    | 16,384 upright | 2.2 s, 0.4 GB | 4.2 s, 1.4 GB |
+    | 16,384 turned | 5.0 s, 1.2 GB | 7.4 s, 2.2 GB |
+    | 20,480 turned | 5.7 s, 1.0 GB | 8.9 to 9.5 s, 2.6 GB |
+    | 22,528 turned | not measured | 10.3 s, 2.9 GB |
+    | 24,576 turned | 7.0 s, 1.6 GB | 10.2 to 10.6 s, 2.9 GB |
+    | 65,536 upright | 3.5 s, 0.9 GB | 13.9 s, 4.0 GB |
+    | 65,536 turned, of which 52,632 are cut (8 million triangles) | 12.0 s, 3.2 GB | 20.7 s, 5.9 GB |
+    | 20,480 that overlap their neighbours, upright | 15.4 s, 0.7 GB | 18.1 s, 2.1 GB |
+    | 20,480 that overlap their neighbours, turned | 17.8 s, 1.1 GB | 23.2 s, 2.6 GB |
+    | 20,480 in nearly one spot, which aren't compared | 7.6 to 9.1 s, 1.1 GB | 24 s, 5.2 GB |
+    | 65,536 that overlap their neighbours, upright | 79 s, 1.6 GB | 82 s, 5.2 GB |
+
+    In the mesh of their object, 16,384 turned posts take 16 s on the graphics card and 12 s on WARP, and 65,536 take 35 and 44 s.
 - **The cut faces' colors with `colorFrom` "object"** are a matte material for each group of the block's list, made when that group has a cut copy.
 
 ## What is written when

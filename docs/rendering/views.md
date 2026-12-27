@@ -77,7 +77,7 @@ face where they are cut. The document doesn't change.
   - The wires of a generated power line are fastened to it. What a wire shares with its own object or with another wire of it isn't an overlap.
     So two wires of one power line that cross aren't reported. A wire that goes through another object is.
   - With `cut.colorFrom` "object" a copy's cut face has the base color that covers most of that copy's mesh.
-  - At most 16,384 copies are cut in a picture. There is also a limit of 8 million triangles for what the cut leaves of them; copies that are cut
+  - At most 20,480 copies are cut in a picture. There is also a limit of 8 million triangles for what the cut leaves of them; copies that are cut
     alike count once. The first copies in the objects' lists are cut. The rest of those in the plane are missing in the picture, and a warning says
     how many. An object with missing copies has no line in `cutAreas()`, and its overlaps can be too small. The copies next to the plane are still
     drawn.
@@ -125,7 +125,7 @@ by its faces.
 - "'Lid' isn't a closed solid, so its cut face isn't filled. Set backFaces to "marked" to see its inside."
 - "The cut leaves nothing out: the plane doesn't reach the scene." or "The cut leaves nothing to draw: the whole scene is on
   the side that cut.normal points to." Both say how far to move the plane.
-- "The cut goes through 17200 copies, and at most 16384 can be cut. So 816 copies of 'Forest' in its plane are left out of the picture, and the
+- "The cut goes through 21000 copies, and at most 20480 can be cut. So 520 copies of 'Forest' in its plane are left out of the picture, and the
   cut areas don't list that object. Move the cut so that it goes through fewer copies, or hide some objects."
 - "The cut goes through 15000 copies. What it leaves of the first 11138 has 8 million triangles, about the most that a cut can have. So 3862 copies
   of 'Forest' in its plane are left out of the picture, …"
