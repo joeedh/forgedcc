@@ -210,6 +210,20 @@ struct Row {
     }
     return n + (withLights ? 2 : 0);
   }
+  /* The casters of the groups that touch each of the sun's maps. */
+  uint32_t overMaps()
+  {
+    ViewMatrices cull = viewMatrices(w.camera, kFrame, kFrame);
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < (last.shadow.split ? kSunQuarters : 1); i++) {
+      const SunQuarter &q = last.shadow.quarters[i];
+      cull.viewProjection = last.shadow.split ? q.viewProjection : last.shadow.viewProjection;
+      for (const RenderCache::CastGroup &g : cache.castGroups()) {
+        n += (q.valid || !last.shadow.split) && boundsInView(cull, g.bounds) ? uint32_t(g.items.size()) : 0;
+      }
+    }
+    return n;
+  }
   bool drawnAll(const FrameCounts &c) const
   {
     const uint32_t all = casters(w);
@@ -267,7 +281,8 @@ struct Row {
       }
     }
     last = static_cast<FrameOutputs &&>(out);
-    return c;
+    CHECK(withLights || last.counts.castersDrawn == overMaps());
+    return last.counts;
   }
 
   /* How many of the sun's matrices changed in the last frame, against @p before's, as the floats that are written. */
