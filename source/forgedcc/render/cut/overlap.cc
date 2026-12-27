@@ -151,7 +151,7 @@ public:
       marked.append(f.closed->marked);
     }
     owners_ = ownersOf(r_, int(group_.size()), outside, std::span<const uint8_t>(marked.data(), marked.size()));
-    findOverlaps(&out.overlaps);
+    findOverlaps(&out);
     if (std::find(split_.begin(), split_.end(), uint8_t(1)) != split_.end()) {
       buildFaces(&out);
     }
@@ -175,13 +175,7 @@ private:
   Vector<uint8_t> split_;
 
   bool arrangeAll();
-  /* Whether one of the two is a copy that is attached to the mesh of the object that both are pieces of. */
-  bool fastened(int a, int b) const
-  {
-    const FaceInput &x = group_[size_t(a)], &y = group_[size_t(b)];
-    return x.body == y.body && (x.attached || y.attached);
-  }
-  void findOverlaps(Vector<Overlap> *out);
+  void findOverlaps(GroupFaces *out);
   void buildFaces(GroupFaces *out);
   void buildFace(int member, std::span<const int> triangles, RenderMesh *out);
 };
@@ -223,7 +217,7 @@ bool GroupSplitter::arrangeAll()
   return r_.ok;
 }
 
-void GroupSplitter::findOverlaps(Vector<Overlap> *out)
+void GroupSplitter::findOverlaps(GroupFaces *out)
 {
   Vector<double> circle, area, limit; /* by cell, by cell, by entry of owners_.objects */
   circle.resize(size_t(r_.cells));
@@ -231,6 +225,7 @@ void GroupSplitter::findOverlaps(Vector<Overlap> *out)
   limit.resize(owners_.objects.size());
   sharedBy_.resize(size_t(r_.cells));
   split_.resize(group_.size());
+  out->repeated.resize(group_.size());
   for (int t = 0; t < int(r_.cellOf.size()); t++) {
     const uint32_t *p = r_.triangles.data() + t * 3;
     const double2 a = r_.points[p[0]], b = r_.points[p[1]], c = r_.points[p[2]];
@@ -259,33 +254,58 @@ void GroupSplitter::findOverlaps(Vector<Overlap> *out)
     const bool more = o > 0 && group_[size_t(o)].body >= 0 && group_[size_t(o)].body == group_[size_t(o) - 1].body;
     bodyOf.append(more ? bodyOf.last() : o);
   }
-  /* By body and not by member: thousands of copies in one place have millions of pairs. */
+  struct Body {
+    int first = 0; /* its first member in the group */
+    int loose = 0; /* how many of its members here aren't attached */
+  };
   KeyTable<1> pairs;
+  Vector<int> wide; /* the members of a cell for which it is wide enough to count */
+  Vector<Body> bodies;
+  const auto add = [&](int p, int q, double by) {
+    const uint32_t k = pairs.add({{uint64_t(uint32_t(p)) << 32 | uint32_t(q)}});
+    if (k == out->overlaps.size()) {
+      out->overlaps.append({group_[size_t(p)].object, group_[size_t(q)].object, 0.0});
+    }
+    out->overlaps[k].area += by;
+  };
   for (int c = 0; c < r_.cells; c++) {
     const std::span<const int> in = owners_.of(c);
-    const uint32_t first = owners_.first[c];
     sharedBy_[c] = -1;
-    for (uint32_t j = 1; j < uint32_t(in.size()); j++) {
-      for (uint32_t i = 0; i < j; i++) {
-        if (!(circle[c] > std::fmax(limit[first + i], limit[first + j]))) {
-          continue;
-        }
-        const int a = in[i], b = in[j];
-        split_[a] = split_[b] = 1;
-        if (fastened(a, b)) {
-          continue;
-        }
-        const int p = bodyOf[a], q = bodyOf[b];
-        const uint32_t k = pairs.add({{uint64_t(uint32_t(p)) << 32 | uint32_t(q)}});
-        if (k == out->size()) {
-          out->append({group_[size_t(p)].object, group_[size_t(q)].object, 0.0});
-        }
-        (*out)[k].area += area[c];
-        sharedBy_[c] = sharedBy_[c] < 0 ? a : std::min(sharedBy_[c], a);
+    wide.clear();
+    bodies.clear();
+    for (uint32_t i = 0; i < uint32_t(in.size()); i++) {
+      if (circle[c] > limit[owners_.first[c] + i]) {
+        wide.append(in[i]);
       }
     }
+    if (wide.size() < 2) {
+      continue;
+    }
+    int loose = -1; /* the first that isn't attached */
+    for (int m : wide) {
+      split_[m] = 1;
+      if (bodies.size() > 0 && bodies.last().first == bodyOf[m]) {
+        out->repeated[m] += area[c];
+      }
+      else {
+        bodies.append({bodyOf[m], 0});
+      }
+      if (!group_[size_t(m)].attached) {
+        bodies.last().loose++;
+        loose = loose < 0 ? m : loose;
+      }
+    }
+    for (int j = 0; j < int(bodies.size()); j++) {
+      for (int i = 0; i < j; i++) {
+        add(bodies[i].first, bodies[j].first, area[c]);
+      }
+      if (bodies[j].loose > 1) {
+        add(bodies[j].first, bodies[j].first, area[c]);
+      }
+    }
+    sharedBy_[c] = bodies.size() > 1 ? wide[0] : bodies[0].loose > 1 ? loose : -1;
   }
-  std::sort(out->begin(), out->end(), [](const Overlap &a, const Overlap &b) {
+  std::sort(out->overlaps.begin(), out->overlaps.end(), [](const Overlap &a, const Overlap &b) {
     return a.first != b.first ? a.first < b.first : a.second < b.second;
   });
 }

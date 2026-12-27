@@ -1,11 +1,14 @@
 /* An object's copies in the cut (render/cut/copies.h; docs/renderer/copies.md), against an object for each copy. No GPU.
  *
- *   forgedcc_cut_copies_tests objects|touching|attached|empty|limit|kept|bad
+ *   forgedcc_cut_copies_tests objects|touching|attached|once|first|empty|limit|kept|bad
  *
  * - `objects`: random copies, turned, scaled, mirrored and flat, of three meshes, beside an ordinary object: which are kept,
- *   left out and cut, their areas, the overlaps, and the faces drawn.
+ *   left out and cut, their areas, the overlaps, and the faces drawn. What copies share is in the area of the list once.
  * - `touching`: boxes side by side don't overlap, also far from the list's origin; boxes that overlap a little do.
  * - `attached`: what attached copies share with their object's mesh and with each other isn't an overlap, and is drawn once.
+ * - `once`: boxes of one to three objects, own meshes, copies, mirrored and attached ones, whose areas are counted on a grid:
+ *   each part of the plane counts once for an object, once for a pair, and is drawn by the first piece that has it.
+ * - `first`: that piece is the first in the document's list, whatever is far away and whatever was cut before.
  * - `empty`: an object's own mesh without triangles counts for nothing beside its copies.
  * - `limit`: kMaxCutCopies are cut, and one more isn't.
  * - `kept`: the ids and versions of the lists while the plane moves and the copies change, and the way back to the places. */
@@ -67,10 +70,24 @@ void checkDrawn(const RenderWorld &w, const Cut &c)
   CHECK(s.ok());
 }
 
+/* All that is drawn in the plane, and what of it is overlaps, for a world without lists. No two faces lie on each other, so
+ * the first is the area of what the objects fill together. */
+struct Plain {
+  double all = 0.0, shared = 0.0;
+  Plain(const RenderWorld &w, const Cut &c)
+  {
+    for (int i = 0; i < int(w.objects.size()); i++) {
+      shared += c.sharedArea(w, i);
+      all += c.ownArea(w, i);
+    }
+    all += shared;
+  }
+};
+
 /* Cuts both worlds: in each the first object is ordinary, and then come the copies. Returns how many copies are cut. */
 int compare(const Copied &m, const RenderMesh &first, const CutPlane &plane)
 {
-  RenderWorld listed, apart;
+  RenderWorld listed, apart, alone; /* the last one has the copies' objects without the first */
   for (RenderWorld *w : {&listed, &apart}) {
     w->meshes.append(first);
     w->meshes.last().id = w->meshes.last().version = 1;
@@ -81,7 +98,8 @@ int compare(const Copied &m, const RenderMesh &first, const CutPlane &plane)
   }
   m.addList(&listed, 2);
   m.addObjects(&apart, 2);
-  const Cut a(listed, plane), b(apart, plane);
+  m.addObjects(&alone, 2);
+  const Cut a(listed, plane), b(apart, plane), d(alone, plane);
   checkDrawn(listed, a);
   std::map<uint32_t, int> cutAt; /* place -> row of a.r.copies */
   for (int i = 0; i < int(a.r.copies.size()); i++) {
@@ -90,7 +108,7 @@ int compare(const Copied &m, const RenderMesh &first, const CutPlane &plane)
   }
   CHECK(cutAt.size() == a.r.copies.size());
   const std::set<uint32_t> kept = keptPlaces(listed, a, 1);
-  double area = 0.0, most = 1.0;
+  double area = 0.0, once = 0.0, most = 1.0;
   bool any = false;
   for (uint32_t i = 0; i < uint32_t(m.copies.size()); i++) {
     const CutObject &o = b.r.objects[int(i) + 1];
@@ -100,7 +118,8 @@ int compare(const Copied &m, const RenderMesh &first, const CutPlane &plane)
     area += o.area;
     if (cutAt.count(i) == 1 && o.state == CutState::Cut) {
       const CutCopy &c = a.r.copies[cutAt[i]];
-      CHECK_NEAR(c.area, o.area, 1e-5 * std::fmax(1.0, o.area));
+      CHECK(c.area >= 0.0 && c.area <= o.area + 1e-5 * std::fmax(1.0, o.area));
+      once += c.area;
       CHECK(c.open == o.open && c.wallLost == o.wallLost && c.overlapsUnknown == o.overlapsUnknown);
       CHECK(!!a.cut.find(c.face) == !!b.cut.find(o.face));
     }
@@ -108,30 +127,26 @@ int compare(const Copied &m, const RenderMesh &first, const CutPlane &plane)
   most = std::fmax(1.0, area);
   const CutObject &all = a.r.objects[1];
   CHECK((all.state == CutState::Cut) == any && all.tooMany == 0 && all.own == CutState::Hidden);
-  CHECK_NEAR(all.area, area, 1e-5 * most);
+  const Plain filled(alone, d);
+  CHECK_NEAR(all.area, once, 1e-9 * most);
+  CHECK_NEAR(all.area, filled.all, 2e-5 * most);
   CHECK_NEAR(a.r.objects[0].area, b.r.objects[0].area, 1e-5 * std::fmax(1.0, b.r.objects[0].area));
 
-  /* The copies' overlaps, summed: those with the first object, and those with each other. */
-  double shared = 0.0, others = 0.0;
-  for (const cut::Overlap &o : b.r.overlaps) {
-    (o.first == 0 ? others : shared) += o.area;
-  }
+  /* What the copies share with the first object, and with each other. */
+  const Plain both(apart, b);
   double withFirst = 0.0, among = 0.0;
   for (const cut::Overlap &o : a.r.overlaps) {
     CHECK(o.first <= o.second);
     (o.first == 0 ? withFirst : among) += o.area;
   }
   CHECK(a.r.overlaps.size() <= 2);
-  CHECK_NEAR(withFirst, others, 2e-5 * most);
-  CHECK_NEAR(among, shared, 2e-5 * std::fmax(most, shared));
+  CHECK_NEAR(withFirst, filled.all + b.r.objects[0].area - both.all, 4e-5 * most);
+  CHECK_NEAR(among, filled.shared, 2e-5 * most);
 
   /* What is drawn. */
-  double facesA = a.ownArea(listed, 0) + a.sharedArea(listed, 0) + drawnArea(a.cut, all.faces, m.object), facesB = 0.0;
+  double facesA = a.ownArea(listed, 0) + a.sharedArea(listed, 0) + drawnArea(a.cut, all.faces, m.object), facesB = both.all;
   for (const CutShared &s : a.r.shared) {
     facesA += s.object == 1 ? drawnArea(a.cut, s.placements, m.object) : 0.0;
-  }
-  for (int i = 0; i < int(apart.objects.size()); i++) {
-    facesB += b.ownArea(apart, i) + b.sharedArea(apart, i);
   }
   CHECK_NEAR(facesA, facesB, 2e-5 * std::fmax(1.0, facesB));
   return int(a.r.copies.size());
@@ -192,7 +207,7 @@ void touching()
         CHECK(c.r.overlaps[0].first == 0 && c.r.overlaps[0].second == 0);
         CHECK_NEAR(c.r.overlaps[0].area, 39 * by, 39 * 4e-3);
       }
-      CHECK_NEAR(c.r.objects[0].area, 40 * (0.7 + by), 1e-4);
+      CHECK_NEAR(c.r.objects[0].area, 40 * 0.7 + by, by > 0 ? 39 * 4e-3 : 1e-4);
     }
   }
 }
@@ -260,6 +275,7 @@ void attached()
   CHECK(c.r.overlaps.size() == 0 && c.r.shared.size() == 0 && c.r.copies.size() == 3);
   CHECK_NEAR(drawn(c, wires), 5.28, 1e-5);
   CHECK_NEAR(c.ownArea(wires, 0), 4.0, 1e-5);
+  CHECK_NEAR(c.r.objects[0].area, 5.28, 1e-5);
   /* The same faces at the same places again, so what was kept of the last cut must not be used. */
   for (int k = 0; k < 2; k++) {
     c.again(loose, plane);
@@ -291,8 +307,219 @@ void attached()
   CHECK(c.r.overlaps.size() == 2);
   for (const cut::Overlap &o : c.r.overlaps) {
     CHECK(o.first == 0 && o.second > 0);
-    CHECK_NEAR(o.area, o.second == 1 ? 0.5 * 0.2 : 2 * 0.15 * 0.1, 1e-5); /* the last one with the block and with the bar */
+    CHECK_NEAR(o.area, o.second == 1 ? 0.5 * 0.2 : 0.15 * 0.1, 1e-5); /* the block and the bar have the last one both */
   }
+}
+
+/* Boxes with sides on a grid, as pieces of objects. The plane goes through all of them, and counting the grid's squares says
+ * what each piece and each pair has. */
+struct Squares {
+  static constexpr int kSide = 16;
+  static constexpr double kSquare = 0.25;
+  struct Rect {
+    int from[2], to[2];
+    bool mirrored = false;
+    bool has(int x, int y) const
+    {
+      return from[0] <= x && x < to[0] && from[1] <= y && y < to[1];
+    }
+  };
+  struct Object {
+    std::vector<Rect> pieces; /* its own mesh first, when it has one */
+    bool own = false, attached = false, mirrored = false;
+  };
+  std::vector<Object> objects;
+  Mat4d turn;
+  uint64_t version = 1; /* of the objects' own meshes, for a cut that keeps what it made for other squares */
+
+  static Rect random(Random *r)
+  {
+    Rect x;
+    for (int k = 0; k < 2; k++) {
+      x.from[k] = r->below(kSide - 1);
+      x.to[k] = x.from[k] + 1 + r->below(std::min(8, kSide - x.from[k]));
+    }
+    x.mirrored = r->below(3) == 0;
+    return x;
+  }
+  /* The matrix that makes the box of side 1 that sits on the origin into @p x. */
+  static Mat4d placed(const Rect &x)
+  {
+    const double3 size((x.to[0] - x.from[0]) * kSquare, (x.to[1] - x.from[1]) * kSquare, 1);
+    return Mat4d::translation({(x.mirrored ? x.to[0] : x.from[0]) * kSquare, x.from[1] * kSquare, 0}) *
+           Mat4d::scaling({x.mirrored ? -size[0] : size[0], size[1], 1});
+  }
+  /* @p far: a copy at the end of each list, 10 km away. */
+  RenderWorld world(bool far = false) const
+  {
+    RenderWorld w;
+    for (int i = 0; i < int(objects.size()); i++) {
+      const Object &x = objects[size_t(i)];
+      const Mat4d flip = Mat4d::scaling({x.mirrored ? -1.0 : 1.0, 1, 1});
+      Copied m;
+      m.meshes = {boxMesh({0, 0, 0}, {1, 1, 1})};
+      m.object = turn * flip;
+      for (size_t k = x.own ? 1 : 0; k < x.pieces.size(); k++) {
+        m.add(0, flip * placed(x.pieces[k]));
+      }
+      if (far) {
+        m.add(0, Mat4d::translation({(x.mirrored ? 1.0 : -1.0) * (7000 + 5 * i), 7000, 0}));
+      }
+      m.addList(&w, uint32_t(i) + 2);
+      w.placements.last().attached = x.attached;
+      if (x.own) {
+        w.meshes.append(baked(m.meshes[0], flip * placed(x.pieces[0])));
+        w.meshes.last().id = uint64_t(i) + 1;
+        w.meshes.last().version = version;
+        w.objects.last().mesh = uint64_t(i) + 1;
+      }
+    }
+    return w;
+  }
+  CutPlane plane() const
+  {
+    return planeAt(turn.point({0, 0, 0.5}), turn.direction({0, 0, 1}));
+  }
+  /* Checks the areas, and which piece draws what. @p far as for world(). */
+  void check(const Cut &c, bool far) const
+  {
+    using Piece = std::pair<int, int>; /* object, and -1 or the copy's place */
+    std::map<Piece, double> area, shared;
+    std::map<std::pair<int, int>, double> pairs;
+    const double one = kSquare * kSquare;
+    for (int at = 0; at < kSide * kSide; at++) {
+      std::vector<Piece> in; /* the first piece of each object */
+      int found = 0;
+      for (int i = 0; i < int(objects.size()); i++) {
+        const Object &x = objects[size_t(i)];
+        int count = 0;
+        for (int k = 0; k < int(x.pieces.size()); k++) {
+          if (x.pieces[size_t(k)].has(at % kSide, at / kSide)) {
+            const Piece p(i, k - (x.own ? 1 : 0));
+            if (count++ == 0) {
+              in.push_back(p);
+            }
+          }
+        }
+        if (count > 1 && !x.attached) {
+          pairs[{i, i}] += one;
+          found++;
+        }
+      }
+      for (size_t j = 0; j < in.size(); j++) {
+        area[in[j]] += one;
+        for (size_t i = 0; i < j; i++) {
+          pairs[{in[i].first, in[j].first}] += one;
+          found++;
+        }
+      }
+      if (found > 0) {
+        shared[in[0]] += one;
+      }
+    }
+    CHECK(c.r.overlaps.size() == pairs.size());
+    for (const cut::Overlap &o : c.r.overlaps) {
+      CHECK_NEAR(o.area, (pairs[{o.first, o.second}]), 2e-5);
+    }
+    const double kFar = far ? 1.0 : 0.0; /* what the copy that is far away adds */
+    for (int i = 0; i < int(objects.size()); i++) {
+      double sum = kFar;
+      for (const auto &[piece, its] : area) {
+        sum += piece.first == i ? its : 0.0;
+      }
+      CHECK_NEAR(c.r.objects[i].area, sum, 2e-5);
+      CHECK(!c.r.objects[i].overlapsUnknown);
+    }
+    for (const CutCopy &p : c.r.copies) {
+      const Object &x = objects[size_t(p.object)];
+      if (p.place + (x.own ? 1 : 0) < x.pieces.size()) {
+        CHECK_NEAR(p.area, (area[{p.object, int(p.place)}]), 2e-5);
+      }
+    }
+    std::map<Piece, double> drawn;
+    for (const CutShared &s : c.r.shared) {
+      const Mat4d object = turn * Mat4d::scaling({objects[size_t(s.object)].mirrored ? -1.0 : 1.0, 1, 1});
+      if (s.mesh != 0) {
+        drawn[{s.object, -1}] += areaOf(c.cut, s.mesh, object);
+      }
+      drawnAreas(c.cut, s.placements, object, [&](uint32_t place, double its) { drawn[{s.object, int(place)}] += its; });
+    }
+    /* A piece can also have a gap between two others that is as wide as a double's rounding. */
+    for (const auto &[piece, its] : shared) {
+      drawn[piece] += 0.0;
+    }
+    for (const auto &[piece, its] : drawn) {
+      CHECK_NEAR(its, shared[piece], 2e-5);
+    }
+  }
+};
+
+/* Some objects, not all of whose pieces touch. */
+Squares randomSquares(Random *r, int most)
+{
+  Squares s;
+  s.turn = Mat4d::translation({3, -2, 1}) * r->turn();
+  s.version = r->state;
+  const int n = 1 + r->below(3);
+  for (int i = 0; i < n; i++) {
+    Squares::Object o;
+    o.own = r->below(2) == 0;
+    o.attached = o.own && r->below(3) == 0;
+    o.mirrored = r->below(3) == 0;
+    for (int k = 1 + r->below(most); k >= 0; k--) {
+      o.pieces.push_back(Squares::random(r));
+    }
+    s.objects.push_back(o);
+  }
+  return s;
+}
+
+void once()
+{
+  /* Three crates, each a step of 0.5 along both sides from the last, and a block of another object over all of them. */
+  Squares crates;
+  Squares::Object three, block;
+  for (int k = 0; k < 3; k++) {
+    three.pieces.push_back({{2 * k, 2 * k}, {2 * k + 8, 2 * k + 8}, false});
+  }
+  block.own = true;
+  block.pieces.push_back({{0, 5}, {12, 7}, false});
+  crates.objects = {three, block};
+  const Cut c(crates.world(), crates.plane());
+  CHECK_NEAR(c.r.objects[0].area, 4 + 1.75 + 1.75, 1e-5);
+  CHECK_NEAR(c.r.objects[1].area, 1.5, 1e-5);
+  CHECK(c.r.overlaps.size() == 2);
+  crates.check(c, false);
+
+  Random r(77);
+  for (int k = 0; k < 150; k++) {
+    const Squares s = randomSquares(&r, 8);
+    const RenderWorld w = s.world();
+    Cut each(w, s.plane());
+    s.check(each, false);
+    each.again(w, s.plane()); /* from what was kept */
+    CHECK(each.r.made == 0);
+    s.check(each, false);
+  }
+}
+
+void first()
+{
+  Random r(78);
+  int moved = 0;
+  Cut kept(randomSquares(&r, 4).world(), planeAt({0, 0, 0}, {0, 0, 1}));
+  for (int k = 0; k < 40; k++) {
+    const Squares s = randomSquares(&r, 30);
+    const RenderWorld near = s.world(), far = s.world(true);
+    for (int i = 0; i < int(near.placements.size()); i++) {
+      const auto &a = near.placements[i].places, &b = far.placements[i].places;
+      moved += !std::is_sorted(a.begin(), a.end()) || !std::is_sorted(b.begin(), b.end());
+    }
+    kept.again(near, s.plane());
+    s.check(kept, false);
+    kept.again(far, s.plane());    s.check(kept, true);
+  }
+  CHECK(moved > 20); /* else the lists' rows are in the document's order anyway */
 }
 
 void limit()
@@ -437,6 +664,7 @@ void bad()
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"objects", objects}, {"touching", touching}, {"attached", attached}, {"empty", emptyOwn}, {"limit", limit}, {"kept", kept}, {"bad", bad}};
+  const Case cases[] = {{"objects", objects}, {"touching", touching}, {"attached", attached},
+                        {"once", once}, {"first", first}, {"empty", emptyOwn}, {"limit", limit}, {"kept", kept}, {"bad", bad}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

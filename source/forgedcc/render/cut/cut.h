@@ -37,7 +37,9 @@ struct CutPiece {
   uint64_t mesh = 0;
   /** The cut face, without what is shared with other pieces. 0 when nothing is filled, or all of it is shared. */
   uint64_t face = 0;
-  /** The whole cut face's area in the world, with what is shared. */
+  /** The whole cut face's area in the world, with what is shared with other objects. What an earlier piece of the same
+   * object has too isn't in it: the object's own mesh comes first, and then its copies as they are in the document's list.
+   * With overlapsUnknown it is in it. */
   double area = 0.0;
   /** It is cut where it isn't a closed solid, and isn't filled there. */
   bool open = false;
@@ -51,8 +53,8 @@ struct CutPiece {
   bool overlapsUnknown = false;
 };
 
-/** What the cut did to one object. `mesh` and `face` are of its own mesh. The area is the sum over its mesh and its
- * copies, so what two of them share counts twice, and each of the flags is set when it is for one of them. */
+/** What the cut did to one object. `mesh` and `face` are of its own mesh. The area is that of its mesh and its copies
+ * together, and what several of them share counts once. Each of the flags is set when it is for one of them. */
 struct CutObject : CutPiece {
   /** Of its mesh and its copies together, and of its mesh alone: Hidden without one, or when it has no triangles. */
   CutState state = CutState::Whole;
@@ -83,7 +85,7 @@ struct CutPlace {
 };
 
 /** The overlaps of which an object is the first: one mesh in its frame, for those of its own mesh, and placements for
- * those of its copies, each with the copy that is the first. Either can be 0. */
+ * those of its copies, each with the copy that is the first in the document's list. Either can be 0. */
 struct CutShared {
   int object = 0;
   uint64_t mesh = 0;
@@ -97,9 +99,9 @@ struct CutResult {
   litestl::util::Vector<CutCopy> copies;
   /** How many copies the plane may cross, by their meshes' boxes, also those that are too many. */
   uint32_t copiesInPlane = 0;
-  /** By their places in the world's objects, in ascending order: the areas of two objects' pieces summed. When copies of one
-   * object overlap, or a copy and its object's own mesh, both numbers are that object's. Copies that are attached to that
-   * mesh overlap neither it nor each other (overlap.h). */
+  /** By their places in the world's objects, in ascending order, with the area of what both fill. When copies of one object
+   * overlap, or a copy and its object's own mesh, both numbers are that object's, and the area is that of what two or more
+   * of them fill. Copies that are attached to that mesh overlap neither it nor each other (overlap.h). */
   litestl::util::Vector<Overlap> overlaps;
   litestl::util::Vector<CutShared> shared;
   /** Meshes made by this call; 0 when all were kept from the last one. */
@@ -182,6 +184,7 @@ private:
     litestl::util::Vector<Member> members;
     bool ok = true;
     litestl::util::Vector<Overlap> overlaps; /* by place in the group, of the first piece of each object */
+    litestl::util::Vector<double> repeated;  /* GroupFaces::repeated */
     litestl::util::Vector<Named> faces, shared;
     bool used = true;
   };
