@@ -137,7 +137,8 @@ class GroupSplitter {
 public:
   GroupSplitter(std::span<const FaceInput> group, const CutPlane &plane) : group_(group), ownCorner_(group.size())
   {
-    const double3 near = group[0].world.point(wide(group[0].face->position(0)));
+    /* Not a vertex of the face: which of them is first depends on how it was triangulated. */
+    const double3 near = group[0].world.point(wide(group[0].section->segments[0].a));
     frame_.origin = near + plane.normal * plane.depth(near);
     planeAxes(plane.normal, &frame_.u, &frame_.v);
   }

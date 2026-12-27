@@ -1,14 +1,16 @@
 /* Arranging outlines in the plane (render/cut/arrange.h), and what it costs with many of them, without a clock. No GPU.
  *
- *   forgedcc_cut_arrange_tests outlines|order
+ *   forgedcc_cut_arrange_tests outlines|order|frame
  *
  * - `outlines`: random outlines, against a triangulation of the same points in plain order: the same triangles, cells, owners
  *   and filled parts.
- * - `order`: how many triangles each new point replaces, for a large outline around many small ones. */
+ * - `order`: how many triangles each new point replaces, for a large outline around many small ones.
+ * - `frame`: faces that overlap are split at the same points, whatever the order of the faces' triangles. */
 #include "cut_cases.h"
 
 #include "forgedcc/render/cut/arrange.h"
 #include "forgedcc/render/cut/cells.h"
+#include "forgedcc/render/cut/overlap.h"
 
 #include "ubertopo/geom/cdt/constrain.h"
 
@@ -300,10 +302,59 @@ void order()
   }
 }
 
+/* The faces of a group are placed in a frame near one of them. Were that at the face's first vertex, another order of its
+ * triangles would move every corner by a rounding error. */
+void frame()
+{
+  Random r(31);
+  for (int k = 0; k < 200; k++) {
+    const CutPlane plane = planeAt({0, 0, 0}, r.direction());
+    const RenderMesh meshes[2] = {ball(5), boxMesh({-1, -1, -1}, {1, 1, 1})};
+    forgedcc::render::cut::ClosedMesh closed[2];
+    forgedcc::render::cut::Section sections[2];
+    RenderMesh faces[2], turned[2];
+    std::vector<forgedcc::render::cut::FaceInput> group, other;
+    for (int i = 0; i < 2; i++) {
+      forgedcc::render::cut::FaceInput f;
+      f.object = f.body = i;
+      f.world = Mat4d::translation(r.direction() * 0.3) * r.turn();
+      CHECK(forgedcc::render::cut::planeInFrame(plane, f.world, &f.plane));
+      const double tolerance = forgedcc::render::cut::snapTolerance(meshes[i]);
+      closed[i] = forgedcc::render::cut::closedPart(meshes[i], tolerance);
+      sections[i] = forgedcc::render::cut::traceSection(closed[i], f.plane, tolerance);
+      CHECK(forgedcc::render::cut::fillSection(sections[i], closed[i], f.plane, &faces[i]));
+      /* the same triangles, the last one first, with a vertex for each corner */
+      for (int c = 0; c < int(faces[i].indices.size()); c++) {
+        const int at = int(faces[i].indices.size()) - 3 - c / 3 * 3 + c % 3;
+        const float3 p = faces[i].position(faces[i].indices[at]);
+        for (int x = 0; x < 3; x++) {
+          turned[i].positions.append(p[x]);
+        }
+        turned[i].indices.append(uint32_t(c));
+      }
+      f.section = &sections[i];
+      f.closed = &closed[i];
+      f.face = &faces[i];
+      group.push_back(f);
+      f.face = &turned[i];
+      other.push_back(f);
+    }
+    const auto a = forgedcc::render::cut::splitOverlaps(group, plane);
+    const auto b = forgedcc::render::cut::splitOverlaps(other, plane);
+    CHECK(a.ok && b.ok && a.overlaps.size() == 1 && b.overlaps.size() == 1 && a.faces.size() == b.faces.size());
+    CHECK(a.shared.size() == 1 && b.shared.size() == 1);
+    for (int i = 0; i < int(a.faces.size()) && i < int(b.faces.size()); i++) {
+      const auto &p = a.faces[i].mesh.positions, &q = b.faces[i].mesh.positions;
+      CHECK(p.size() == q.size() && std::equal(p.begin(), p.end(), q.begin()));
+    }
+    CHECK(a.overlaps[0].area == b.overlaps[0].area);
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"outlines", outlines}, {"order", order}};
+  const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }
