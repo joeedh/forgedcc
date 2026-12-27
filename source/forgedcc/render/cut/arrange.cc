@@ -47,11 +47,11 @@ public:
         r.ok = false;
         return static_cast<Arrangement &&>(r);
       }
-      r.rounds++;
-      mergeWalls();
-      if (r.rounds == kExactRounds) {
+      if (r.rounds == kExactRounds) { /* and they still cross */
         near_ = nearDistance();
       }
+      r.rounds++;
+      mergeWalls();
     }
     r.ok = triangulate();
     return static_cast<Arrangement &&>(r);
@@ -60,7 +60,7 @@ public:
 private:
   Arrangement r;
   int sweep_;
-  /* Not 0 after kExactRounds: a point that is no further from a border than this splits it. */
+  /* Not 0 when kExactRounds weren't enough: a point that is no further from a border than this splits it. */
   double near_ = 0.0;
   KeyTable<2> welded_;
 

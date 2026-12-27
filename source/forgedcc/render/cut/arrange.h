@@ -22,7 +22,7 @@ using litestl::math::double2;
 /** How often crossing segments are split before giving up. One round is usually enough. */
 inline constexpr int kMaxRounds = 16;
 /**
- * After so many rounds a segment is also split at points that are only near it: no further than kNear of how far all points
+ * When segments still cross after so many rounds, a segment is from then on also split at points that are only near it: no further than kNear of how far all points
  * reach from the first one. A crossing near a segment's end is then that end, and no new point.
  *
  * A crossing's point is rounded, so the two halves of a segment bend a little there and can cross a neighbour that the whole
