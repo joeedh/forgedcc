@@ -130,5 +130,7 @@ by its faces.
 - "The cut goes through 15000 copies. What it leaves of the first 11138 has 8 million triangles, about the most that a cut can have. So 3862 copies
   of 'Forest' in its plane are left out of the picture, …"
 - "The cut's outline of 'Lid' crosses itself, so its cut face isn't filled. Move the cut a little."
-- "The cut faces of 'Lid' and 'Pin' couldn't be compared with those they meet, so overlaps may be missing and their colors
-  mixed. Move the cut a little."
+- "The cut faces of 'Lid' and 'Pin' couldn't be compared with those they meet. So overlaps may be missing, areas count what copies share more
+  than once, and the faces' colors may be mixed. Move the cut a little, or hide some of the objects or copies that lie in nearly one spot."
+  This comes when outlines cross each other more than about half a million times: about 700 boxes, each moved by 1 mm. Boxes in a row, a grid or a
+  diagonal, and 16,000 that lie 4 deep, stay far below or under it.

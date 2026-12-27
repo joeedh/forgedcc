@@ -151,7 +151,11 @@ public:
       marked.append(f.closed->marked);
     }
     owners_ = ownersOf(r_, int(group_.size()), outside, std::span<const uint8_t>(marked.data(), marked.size()));
-    findOverlaps(&out);
+    if (!owners_.ok || !findOverlaps(&out)) {
+      out = GroupFaces();
+      out.ok = false;
+      return out;
+    }
     if (std::find(split_.begin(), split_.end(), uint8_t(1)) != split_.end()) {
       buildFaces(&out);
     }
@@ -175,7 +179,8 @@ private:
   Vector<uint8_t> split_;
 
   bool arrangeAll();
-  void findOverlaps(GroupFaces *out);
+  /* False when there are too many pairs of objects (kMaxPairs). */
+  bool findOverlaps(GroupFaces *out);
   void buildFaces(GroupFaces *out);
   void buildFace(int member, std::span<const int> triangles, RenderMesh *out);
 };
@@ -217,7 +222,7 @@ bool GroupSplitter::arrangeAll()
   return r_.ok;
 }
 
-void GroupSplitter::findOverlaps(GroupFaces *out)
+bool GroupSplitter::findOverlaps(GroupFaces *out)
 {
   Vector<double> circle, area, limit; /* by cell, by cell, by entry of owners_.objects */
   circle.resize(size_t(r_.cells));
@@ -259,6 +264,7 @@ void GroupSplitter::findOverlaps(GroupFaces *out)
     int loose = 0; /* how many of its members here aren't attached */
   };
   KeyTable<1> pairs;
+  size_t added = 0; /* for each cell, the pairs of objects that fill it */
   Vector<int> wide; /* the members of a cell for which it is wide enough to count */
   Vector<Body> bodies;
   const auto add = [&](int p, int q, double by) {
@@ -295,6 +301,11 @@ void GroupSplitter::findOverlaps(GroupFaces *out)
         loose = loose < 0 ? m : loose;
       }
     }
+    const size_t here = bodies.size() * (bodies.size() - 1) / 2;
+    added += here;
+    if (here > kMaxPairs || pairs.size() > kMaxPairs || added > kMaxPairsInCells) {
+      return false;
+    }
     for (int j = 0; j < int(bodies.size()); j++) {
       for (int i = 0; i < j; i++) {
         add(bodies[i].first, bodies[j].first, area[c]);
@@ -308,6 +319,7 @@ void GroupSplitter::findOverlaps(GroupFaces *out)
   std::sort(out->overlaps.begin(), out->overlaps.end(), [](const Overlap &a, const Overlap &b) {
     return a.first != b.first ? a.first < b.first : a.second < b.second;
   });
+  return true;
 }
 
 void GroupSplitter::buildFaces(GroupFaces *out)

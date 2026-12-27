@@ -43,6 +43,11 @@ struct FaceInput {
   bool attached = false;
 };
 
+/** splitOverlaps() gives up when more pairs of objects than this overlap, or when the pairs in each cell together are more
+ * than kMaxPairsInCells. */
+inline constexpr size_t kMaxPairs = size_t(8) << 20;
+inline constexpr size_t kMaxPairsInCells = size_t(1024) << 20;
+
 /** Two objects whose cut faces overlap, first <= second, and the overlap's area in the world. Both are the same when two
  * pieces of one body overlap. */
 struct Overlap {
@@ -58,7 +63,8 @@ struct SplitFace {
 };
 
 struct GroupFaces {
-  /** False when segments still crossed after the last round: the overlaps aren't known. */
+  /** False when segments still crossed after the last round, or there is too much of something (kMaxPairs, kMaxOwners,
+   * kMaxSplits): the overlaps aren't known. */
   bool ok = true;
   /** By body: the pieces of one count as its first in the group. The area is that of the cells that both fill. */
   litestl::util::Vector<Overlap> overlaps;

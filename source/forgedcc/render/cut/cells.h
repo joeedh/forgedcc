@@ -29,8 +29,14 @@
 
 namespace forgedcc::render::cut {
 
+/** ownersOf() gives up when the cells together would have more objects than this: of thousands in nearly one spot, each cell
+ * has most. */
+inline constexpr size_t kMaxOwners = size_t(32) << 20;
+
 /** Cells and the objects in each: of(c), in ascending order. */
 struct CellOwners {
+  /** False when there would be more than kMaxOwners. Nothing else is then set. */
+  bool ok = true;
   litestl::util::Vector<int> objects;
   /** For each cell, where its run begins in `objects`; one more entry ends the last. */
   litestl::util::Vector<uint32_t> first;

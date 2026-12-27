@@ -43,7 +43,7 @@ public:
     r.parts = splitIntoParts(&r.walls);
     mergeWalls();
     while (splitCrossings()) {
-      if (r.rounds == maxRounds) {
+      if (r.rounds == maxRounds || tooMany_) {
         r.ok = false;
         return static_cast<Arrangement &&>(r);
       }
@@ -62,6 +62,7 @@ private:
   int sweep_;
   /* Not 0 when kExactRounds weren't enough: a point that is no further from a border than this splits it. */
   double near_ = 0.0;
+  bool tooMany_ = false;
   KeyTable<2> welded_;
 
   uint32_t pointAt(double2 p)
@@ -125,7 +126,7 @@ private:
     }
     return most * kNear;
   }
-  /* Splits borders where they cross or where one ends on another. False when none did. */
+  /* Splits borders where they cross or where one ends on another. False when none did. With tooMany_ set it hasn't. */
   bool splitCrossings();
   bool triangulate();
 };
@@ -181,6 +182,10 @@ bool Arranger::splitCrossings()
     return side == 0 || (off * off <= most * length && x.dot(x) > most && y.dot(y) > most);
   };
   for (uint32_t i = 0; i < n; i++) {
+    if (splits.size() + 2 * crossings.size() > kMaxSplits) {
+      tooMany_ = true;
+      return true;
+    }
     const Box &s = boxes.data()[i];
     for (uint32_t j = i + 1; j < n && boxes.data()[j].low[axis] <= s.high[axis]; j++) {
       const Box &t = boxes.data()[j];
@@ -249,6 +254,14 @@ bool Arranger::splitCrossings()
   }
   if (splits.size() == 0) {
     return false;
+  }
+  size_t walls = r.walls.size();
+  for (const Split &s : splits) {
+    walls += r.borders[s.border].count;
+  }
+  if (walls > kMaxWalls) {
+    tooMany_ = true;
+    return true;
   }
   std::sort(splits.begin(), splits.end(), [](const Split &x, const Split &y) {
     return x.border != y.border ? x.border < y.border : x.along != y.along ? x.along < y.along : x.point < y.point;
