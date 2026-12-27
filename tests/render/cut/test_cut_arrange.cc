@@ -463,6 +463,30 @@ void rounds()
   printf("%d rounds, %d crossings\n", r.rounds, r.crossings);
   CHECK(r.ok && r.rounds > 4 && r.crossings > 0 && r.cells > 0);
   CHECK(!arrange(all, r.rounds - 1).ok);
+
+  /* Boxes on a grid, turned together: many of their sides nearly lie on each other. */
+  Random random(5);
+  int most = 0;
+  for (int k = 0; k < 20; k++) {
+    pieces.clear();
+    const double turn = random.between(0, 6), c = std::cos(turn), s = std::sin(turn);
+    for (int i = 0; i < 90; i++) {
+      const double x = 0.25 * random.below(16), y = 0.25 * random.below(16);
+      const double w = 0.25 * (1 + random.below(8)), h = 0.25 * (1 + random.below(8));
+      double2 p[4] = {double2(x, y), double2(x + w, y), double2(x + w, y + h), double2(x, y + h)};
+      for (double2 &q : p) {
+        q = double2(c * q[0] - s * q[1] + 3.0, s * q[0] + c * q[1] - 2.0);
+      }
+      for (int j = 0; j < 4; j++) {
+        pieces.append({p[j], p[(j + 1) % 4], i});
+      }
+    }
+    const Arrangement grid = arrange(std::span<const Piece>(pieces.data(), pieces.size()));
+    CHECK(grid.ok);
+    most = std::max(most, grid.rounds);
+  }
+  printf("at most %d rounds for boxes on a grid\n", most);
+  CHECK(most > 4);
 }
 
 } // namespace

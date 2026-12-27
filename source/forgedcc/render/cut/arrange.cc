@@ -49,6 +49,9 @@ public:
       }
       r.rounds++;
       mergeWalls();
+      if (r.rounds == kExactRounds) {
+        near_ = nearDistance();
+      }
     }
     r.ok = triangulate();
     return static_cast<Arrangement &&>(r);
@@ -57,6 +60,8 @@ public:
 private:
   Arrangement r;
   int sweep_;
+  /* Not 0 after kExactRounds: a point that is no further from a border than this splits it. */
+  double near_ = 0.0;
   KeyTable<2> welded_;
 
   uint32_t pointAt(double2 p)
@@ -112,6 +117,14 @@ private:
       r.borders.last().count++;
     }
   }
+  double nearDistance() const
+  {
+    double most = 0.0;
+    for (const double2 &p : r.points) {
+      most = std::fmax(most, std::fmax(std::fabs(p[0] - r.points[0][0]), std::fabs(p[1] - r.points[0][1])));
+    }
+    return most * kNear;
+  }
   /* Splits borders where they cross or where one ends on another. False when none did. */
   bool splitCrossings();
   bool triangulate();
@@ -136,8 +149,8 @@ bool Arranger::splitCrossings()
   boxes.ensure_capacity(n);
   for (uint32_t i = 0; i < n; i++) {
     const double2 a = r.points[r.borders[i].a], b = r.points[r.borders[i].b];
-    boxes.append({{double2(std::fmin(a[0], b[0]), std::fmin(a[1], b[1])),
-                   double2(std::fmax(a[0], b[0]), std::fmax(a[1], b[1]))},
+    boxes.append({{double2(std::fmin(a[0], b[0]) - near_, std::fmin(a[1], b[1]) - near_),
+                   double2(std::fmax(a[0], b[0]) + near_, std::fmax(a[1], b[1]) + near_)},
                   i});
   }
   const int axis = sweep_ < 0 ? sweepAxis(boxes) : sweep_, across = 1 - axis;
@@ -153,8 +166,19 @@ bool Arranger::splitCrossings()
       splits.append({border, (r.points[point] - a).dot(d), point});
     }
   };
-  auto within = [](const Box &b, const double2 &p) {
-    return b.low[0] <= p[0] && p[0] <= b.high[0] && b.low[1] <= p[1] && p[1] <= b.high[1];
+  /* Whether @p p lies on the segment from a to b, with the box @p box and with @p side as its orientation there. Once near_
+   * is set, also when it is near it, but not near an end: a split there would make a longer segment again. */
+  auto on = [this](const Box &box, const double2 &a, const double2 &b, const double2 &p, int side) {
+    if (near_ == 0.0) {
+      return side == 0 && box.low[0] <= p[0] && p[0] <= box.high[0] && box.low[1] <= p[1] && p[1] <= box.high[1];
+    }
+    const double2 d = b - a, x = p - a, y = p - b;
+    const double along = x.dot(d), length = d.dot(d), most = near_ * near_;
+    if (!(along > 0.0 && along < length)) {
+      return false;
+    }
+    const double off = x[0] * d[1] - x[1] * d[0];
+    return side == 0 || (off * off <= most * length && x.dot(x) > most && y.dot(y) > most);
   };
   for (uint32_t i = 0; i < n; i++) {
     const Box &s = boxes.data()[i];
@@ -167,19 +191,20 @@ bool Arranger::splitCrossings()
       const Border es = r.borders[s.border], et = r.borders[t.border];
       const double2 a = r.points[es.a], b = r.points[es.b], c = r.points[et.a], d = r.points[et.b];
       const int oc = orient2d(a, b, c), od = orient2d(a, b, d), oa = orient2d(c, d, a), ob = orient2d(c, d, b);
-      if (oc == 0 && within(s, c)) {
+      const size_t before = splits.size();
+      if (on(s, a, b, c, oc)) {
         put(s.border, et.a);
       }
-      if (od == 0 && within(s, d)) {
+      if (on(s, a, b, d, od)) {
         put(s.border, et.b);
       }
-      if (oa == 0 && within(t, a)) {
+      if (on(t, c, d, a, oa)) {
         put(t.border, es.a);
       }
-      if (ob == 0 && within(t, b)) {
+      if (on(t, c, d, b, ob)) {
         put(t.border, es.b);
       }
-      if (oc * od < 0 && oa * ob < 0) {
+      if (oc * od < 0 && oa * ob < 0 && splits.size() == before) {
         crossings.append({s.border, t.border});
       }
     }
@@ -210,7 +235,15 @@ bool Arranger::splitCrossings()
     const double2 e = r.points[r.borders[s].b] - a, f = r.points[r.borders[t].b] - c, w = c - a;
     double k = (w[0] * f[1] - w[1] * f[0]) / (e[0] * f[1] - e[1] * f[0]);
     k = std::isfinite(k) ? std::fmin(std::fmax(k, 0.0), 1.0) : 0.5;
-    const uint32_t at = pointAt(a + e * k);
+    const double2 p = a + e * k;
+    uint32_t at = kNoIndex; /* an end that is near */
+    for (const uint32_t end : {r.borders[s].a, r.borders[s].b, r.borders[t].a, r.borders[t].b}) {
+      const double2 off = r.points[end] - p;
+      if (at == kNoIndex && near_ > 0.0 && off.dot(off) <= near_ * near_) {
+        at = end;
+      }
+    }
+    at = at == kNoIndex ? pointAt(p) : at;
     put(s, at);
     put(t, at);
   }
