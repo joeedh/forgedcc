@@ -1,6 +1,13 @@
 /* The cut view's times (docs/plans/2026-12-19-cut-view.md, "Cost"). Run by hand, with nothing else running:
  *
- *   forgedcc_cut_times */
+ *   forgedcc_cut_times [bodies-x|bodies-y|row-x|row-y|grid|diagonal|long|terrain [count]]
+ *
+ * Without a name, the scenes of that plan. With one, the first cut of one large scene
+ * (docs/plans/2026-12-26-faster-cut.md, "Goals"), once:
+ * - `bodies-x` and `bodies-y`: one mesh with 2,000 separate tubes in a row along that axis.
+ * - `row-x`, `row-y`, `grid` and `diagonal`: 16,000 boxes that overlap their neighbours, each an object. `long`: 16,000 apart,
+ *   and one box through all of them.
+ * - `terrain`: arranging the section of long ground with 2,000 poles in it. */
 #include "complex_mesh.h"
 
 #include "forgedcc/render/cut/arrange.h"
@@ -10,7 +17,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
+#include <string>
 
 using namespace cuttest;
 
@@ -100,10 +109,144 @@ Scene boxes(int n, double spacing, double turn)
   return s;
 }
 
+double msOf(const std::function<void()> &f)
+{
+  const auto start = std::chrono::steady_clock::now();
+  f();
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+/* One mesh of @p n upright tubes with @p sides sides, 0.5 apart along x or y. */
+RenderMesh tubes(int n, int sides, bool alongY)
+{
+  RenderMesh m;
+  const uint32_t k = uint32_t(sides);
+  for (int i = 0; i < n; i++) {
+    const uint32_t at = uint32_t(i) * k * 2;
+    for (uint32_t j = 0; j < k * 2; j++) {
+      const double a = 2 * 3.14159265358979 * (j % k) / k, x = i * 0.5 + 0.1 * std::cos(a), y = 0.1 * std::sin(a);
+      m.positions.append(float(alongY ? -y : x));
+      m.positions.append(float(alongY ? x : y));
+      m.positions.append(j < k ? 0.0f : 2.0f);
+      m.normals.append(0.0f);
+      m.normals.append(0.0f);
+      m.normals.append(1.0f);
+    }
+    const auto triangle = [&](uint32_t a, uint32_t b, uint32_t c) {
+      m.indices.append(at + a);
+      m.indices.append(at + b);
+      m.indices.append(at + c);
+    };
+    for (uint32_t j = 0; j < k; j++) {
+      const uint32_t next = (j + 1) % k;
+      triangle(j, next, k + next);
+      triangle(j, k + next, k + j);
+      if (j > 0 && j + 1 < k) {
+        triangle(0, j + 1, j);
+        triangle(k, k + j, k + j + 1);
+      }
+    }
+  }
+  m.computeBounds();
+  return m;
+}
+
+/* @p n objects with the unit box as their mesh, and for `long` a box through all of them. */
+Scene manyBoxes(const std::string &how, int n)
+{
+  Scene s;
+  s.add(boxMesh({0, 0, 0}, {1, 1, 1}));
+  const RenderObject one = s.world.objects[0];
+  s.world.objects.clear();
+  if (how == "long") {
+    s.add(boxMesh({0, 0.25, 0}, {n * 1.5, 0.75, 1}));
+    s.world.objects.last().id = uint32_t(n) + 1;
+  }
+  const int across = int(std::ceil(std::sqrt(double(n))));
+  for (int i = 0; i < n; i++) {
+    const double3 at = how == "row-x" ? double3(i * 0.75, 0, 0) :
+                       how == "row-y" ? double3(0, i * 0.75, 0) :
+                       how == "grid"  ? double3((i % across) * 0.75, (i / across) * 0.75, 0) :
+                       how == "long"  ? double3(i * 1.5, 0, 0) :
+                                        double3(i * 0.75, i * 0.75, 0);
+    s.world.objects.append(one);
+    s.world.objects.last().id = uint32_t(i) + 1;
+    s.world.objects.last().world = Mat4d::translation(at);
+  }
+  return s;
+}
+
+/* The section of ground 3 long for each pole, with 20,000 points on top, and the poles' squares below them. */
+Vector<forgedcc::render::cut::Piece> terrain(int poles)
+{
+  Vector<forgedcc::render::cut::Piece> pieces;
+  const auto outline = [&](const std::vector<double2> &p) {
+    for (size_t i = 0; i < p.size(); i++) {
+      const double2 a = p[i], b = p[(i + 1) % p.size()];
+      pieces.append({double2(float(a[0]), float(a[1])), double2(float(b[0]), float(b[1]))});
+    }
+  };
+  const int points = 20000;
+  const double wide = poles * 3.0;
+  std::vector<double2> ground = {{0, -20}, {wide, -20}};
+  for (int i = points; i >= 0; i--) {
+    ground.push_back({wide * i / points, 3 * std::sin(i * 0.003)});
+  }
+  outline(ground);
+  for (int i = 0; i < poles; i++) {
+    const double x = i * 3 + 1;
+    outline({{x, -6}, {x + 0.3, -6}, {x + 0.3, -5}, {x, -5}});
+  }
+  return pieces;
+}
+
+int large(const std::string &name, int count)
+{
+  namespace cut = forgedcc::render::cut;
+  if (name == "terrain") {
+    const Vector<cut::Piece> pieces = terrain(count > 0 ? count : 2000);
+    cut::Arrangement r;
+    const double ms = msOf([&] { r = cut::arrange(std::span<const cut::Piece>(pieces.data(), pieces.size())); });
+    CHECK(r.ok && r.crossings == 0);
+    printf("terrain: %d points arranged in %.1f ms\n", int(r.points.size()), ms);
+    return failures;
+  }
+  const bool bodies = name == "bodies-x" || name == "bodies-y";
+  if (!bodies && name != "row-x" && name != "row-y" && name != "grid" && name != "diagonal" && name != "long") {
+    printf("no scene %s\n", name.c_str());
+    return 1;
+  }
+  Scene s;
+  if (bodies) {
+    s.add(tubes(count > 0 ? count : 2000, 256, name == "bodies-y"));
+  }
+  else {
+    s = manyBoxes(name, count > 0 ? count : 16000);
+  }
+  WorldCut kept;
+  CutResult r;
+  bool ok = false;
+  const double ms = msOf([&] { ok = kept.cut(s.world, planeAt({0, 0, 0.7}, {0, 0, 1}), &r).ok(); });
+  double area = 0.0, shared = 0.0;
+  for (const CutObject &o : r.objects) {
+    CHECK(!o.crossing && !o.overlapsUnknown);
+    area += o.area;
+  }
+  for (const cut::Overlap &o : r.overlaps) {
+    shared += o.area;
+  }
+  CHECK(ok && area > 0.0);
+  printf("%s: first cut %.1f ms, area %.4f, %d overlaps of %.4f\n", name.c_str(), ms, area, int(r.overlaps.size()), shared);
+  return failures;
+}
+
 } // namespace
 
-int main()
+int main(int argc, char **argv)
 {
+  if (argc > 1) {
+    return large(argv[1], argc > 2 ? std::atoi(argv[2]) : 0) == 0 ? 0 : 1;
+  }
   const CutPlane aslant = planeAt({0, 0, 0.5}, {0.005, 0.01, 1});
   report("100 boxes apart", boxes(100, 1.6, 0.1).world, aslant, 41);
   report("100 boxes that overlap their neighbours", boxes(100, 0.9, 0.1).world, aslant, 41);
