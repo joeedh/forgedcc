@@ -235,7 +235,7 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
   copies.begin(world);
   Vector<Filled> filled;
   Vector<Listed> listed;
-  uint32_t taken = 0; /* copies in the plane so far, without those that are too many */
+  Taken taken;
   for (int i = 0; i < int(world.objects.size()); i++) {
     const RenderObject &o = world.objects[i];
     out->objects.append(CutObject());
@@ -286,26 +286,44 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
 
 /* Which of an object's copies are kept, and the cut ones into @p out and @p filled. */
 void WorldCut::cutCopies(const RenderObject &o, const MeshIndex &index, const CutPlane &plane, Listed *listed,
-                         uint32_t *taken, Vector<Filled> *filled, CutResult *out)
+                         Taken *taken, Vector<Filled> *filled, CutResult *out)
 {
   const RenderPlacements &list = *listed->list;
   listed->sides = sidesOf(list, o.world, plane, index);
   Vector<CrossedCopy> &crossing = listed->sides.crossing;
   out->copiesInPlane += uint32_t(crossing.size());
-  if (uint64_t(*taken) + crossing.size() > kMaxCutCopies) {
-    out->objects[listed->object].tooMany = uint32_t(crossing.size());
-    for (const CrossedCopy &c : crossing) {
-      listed->sides.rows[int(c.row)] = uint8_t(PlaneSide::LeftOut);
-    }
-    return;
-  }
-  *taken += uint32_t(crossing.size());
-  const size_t before = filled->size();
+  /* As in the document's list. The rows' order can change with any copy, also one that is far away, and neither the first of
+   * an overlap nor which copies are cut may depend on that. */
+  std::sort(crossing.begin(), crossing.end(), [&list](const CrossedCopy &a, const CrossedCopy &b) {
+    return list.places[int(a.row)] < list.places[int(b.row)];
+  });
+  Vector<CutCopy> cut;
+  Vector<Filled> faces; /* with the place in `cut` */
   for (const CrossedCopy &c : crossing) {
+    uint8_t &row = listed->sides.rows[int(c.row)];
+    if (!taken->full && (taken->copies >= limits.copies || taken->triangles >= limits.triangles)) {
+      taken->full = true;
+      out->tooManyTriangles = taken->copies < limits.copies;
+    }
+    if (taken->full) {
+      out->objects[listed->object].tooMany++;
+      row = uint8_t(PlaneSide::LeftOut);
+      continue;
+    }
     const int at = clip(*c.mesh, c.plane, flattens(c.world), out);
-    listed->sides.rows[int(c.row)] = uint8_t(clipped_[at].side);
+    taken->copies++;
+    row = uint8_t(clipped_[at].side);
     if (clipped_[at].side != PlaneSide::Crossing) {
       continue;
+    }
+    while (int(taken->counted.size()) <= at) {
+      taken->counted.append(0);
+    }
+    if (taken->counted[at] == 0) {
+      taken->counted[at] = 1;
+      for (uint64_t id : {clipped_[at].mesh, clipped_[at].face}) {
+        taken->triangles += id != 0 ? kept(id)->indices.size() / 3 : 0;
+      }
     }
     CutCopy copy;
     static_cast<CutPiece &>(copy) = pieceOf(clipped_[at], *c.mesh, c.world, plane);
@@ -313,16 +331,27 @@ void WorldCut::cutCopies(const RenderObject &o, const MeshIndex &index, const Cu
     copy.row = c.row;
     copy.clump = c.clump;
     copy.place = list.places[int(c.row)];
-    out->copies.append(copy);
     if (copy.face != 0) {
       const double off = placeError(list, list.clumps[int(c.clump)], c.row) * largestColumn(o.world);
-      filled->append({{listed->object, int(out->copies.size()) - 1}, at, c.world, off, list.attached});
+      faces.append({{listed->object, int(cut.size())}, at, c.world, off, list.attached});
     }
+    cut.append(copy);
   }
-  /* The rows' order can change with any copy, also one that is far away, and the first of an overlap mustn't. */
-  std::sort(filled->data() + before, filled->data() + filled->size(), [out](const Filled &a, const Filled &b) {
-    return out->copies[a.place.copy].place < out->copies[b.place.copy].place;
-  });
+  /* The result has them by row, and the filled ones stay as they are in the document. */
+  Vector<int> byRow, now;
+  for (int i = 0; i < int(cut.size()); i++) {
+    byRow.append(i);
+  }
+  now.resize(cut.size());
+  std::sort(byRow.begin(), byRow.end(), [&cut](int a, int b) { return cut[a].row < cut[b].row; });
+  for (int i : byRow) {
+    now[i] = int(out->copies.size());
+    out->copies.append(cut[i]);
+  }
+  for (Filled &f : faces) {
+    f.place.copy = now[f.place.copy];
+    filled->append(f);
+  }
 }
 
 void WorldCut::shareFaces(const CutPlane &plane, const Vector<Filled> &filled, Vector<SharedFace> *shared, CutResult *out)
@@ -424,6 +453,7 @@ void WorldCut::listCopies(const RenderWorld &world, const MeshIndex &index, cons
     if (faces.size() > 0) {
       r.faces = copies.keep(id, CutLists::kFaces, singled(*l.list, {faces.data(), faces.size()}));
     }
+    r.area = r.tooMany > 0 ? 0.0 : r.area;
     const bool some = whole > 0 || r.own == CutState::Whole;
     const bool gone = whole + cut.size() < sides.size() || r.own == CutState::LeftOut;
     r.state = cut.size() > 0 || r.own == CutState::Cut ? CutState::Cut

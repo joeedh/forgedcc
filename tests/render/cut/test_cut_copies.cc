@@ -1,6 +1,7 @@
 /* An object's copies in the cut (render/cut/copies.h; docs/renderer/copies.md), against an object for each copy. No GPU.
  *
- *   forgedcc_cut_copies_tests objects|touching|attached|once|first|empty|limit|kept|bad
+ *   forgedcc_cut_copies_tests objects|touching|attached|once|first|empty|limit|triangles|
+ *     kept|bad
  *
  * - `objects`: random copies, turned, scaled, mirrored and flat, of three meshes, beside an ordinary object: which are kept,
  *   left out and cut, their areas, the overlaps, and the faces drawn. What copies share is in the area of the list once.
@@ -10,7 +11,8 @@
  *   each part of the plane counts once for an object, once for a pair, and is drawn by the first piece that has it.
  * - `first`: that piece is the first in the document's list, whatever is far away and whatever was cut before.
  * - `empty`: an object's own mesh without triangles counts for nothing beside its copies.
- * - `limit`: kMaxCutCopies are cut, and one more isn't.
+ * - `limit`: kMaxCutCopies are cut, and one more isn't. The first in the document's list are cut.
+ * - `triangles`: the same for the limit of the triangles, and pieces that copies share count once.
  * - `kept`: the ids and versions of the lists while the plane moves and the copies change, and the way back to the places. */
 #include "copied.h"
 
@@ -522,12 +524,14 @@ void first()
   CHECK(moved > 20); /* else the lists' rows are in the document's order anyway */
 }
 
+/* The most copies, in one object and in the second of two, and in the document's order. */
 void limit()
 {
   Copied m;
   m.meshes = {boxMesh({0, 0, 0}, {1, 1, 1})};
-  for (int i = 0; i < int(kMaxCutCopies); i++) {
-    m.add(0, Mat4d::translation({1.5 * (i % 64), 1.5 * (i / 64), 0}));
+  const uint32_t most = kMaxCutCopies;
+  for (int i = 0; i < int(most); i++) {
+    m.add(0, Mat4d::translation({1.5 * (i % 128), 1.5 * (i / 128), 0}));
   }
   m.add(0, Mat4d::translation({0, 0, 10})); /* above the plane, where it is left out, and below it */
   m.add(0, Mat4d::translation({0, 0, -10}));
@@ -535,9 +539,9 @@ void limit()
   RenderWorld w;
   m.addList(&w, 2);
   Cut c(w, plane);
-  CHECK(c.r.copiesInPlane == kMaxCutCopies && c.r.copies.size() == kMaxCutCopies && c.r.objects[0].tooMany == 0);
-  CHECK_NEAR(c.r.objects[0].area, double(kMaxCutCopies), 1e-2);
-  CHECK(keptPlaces(w, c, 0) == std::set<uint32_t>{kMaxCutCopies + 1});
+  CHECK(c.r.copiesInPlane == most && c.r.copies.size() == most && c.r.objects[0].tooMany == 0);
+  CHECK_NEAR(c.r.objects[0].area, double(most), 1e-2);
+  CHECK(keptPlaces(w, c, 0) == std::set<uint32_t>{most + 1});
 
   /* Another object has one more. The first has all of its copies cut, and the second none. */
   Copied one;
@@ -546,18 +550,92 @@ void limit()
   one.add(0, Mat4d::translation({-3, 0, -10}));
   one.addList(&w, 3);
   c.again(w, plane);
-  CHECK(c.r.copiesInPlane == kMaxCutCopies + 1 && c.r.copies.size() == kMaxCutCopies);
+  CHECK(c.r.copiesInPlane == most + 1 && c.r.copies.size() == most && !c.r.tooManyTriangles);
   CHECK(c.r.objects[0].tooMany == 0 && c.r.objects[1].tooMany == 1);
   CHECK(c.r.objects[1].state == CutState::Parted && c.r.objects[1].area == 0.0 && c.r.objects[1].faces == 0);
   CHECK(keptPlaces(w, c, 1) == std::set<uint32_t>{1});
   checkDrawn(w, c);
 
-  /* The other way round, the small one is cut, and the large one has too many. */
+  /* The other way round, the small one is cut, and the last copy of the large one is too many. */
   std::swap(w.objects[0], w.objects[1]);
   c.again(w, plane);
-  CHECK(c.r.copies.size() == 1 && c.r.objects[0].state == CutState::Cut && c.r.objects[1].tooMany == kMaxCutCopies);
-  CHECK(keptPlaces(w, c, 1) == std::set<uint32_t>{kMaxCutCopies + 1});
+  CHECK(c.r.copies.size() == most && c.r.objects[0].state == CutState::Cut && c.r.objects[0].area > 0.9);
+  const CutObject &large = c.r.objects[1];
+  CHECK(large.tooMany == 1 && large.state == CutState::Cut && large.area == 0.0 && large.faces != 0);
+  for (const CutCopy &copy : c.r.copies) {
+    CHECK(copy.object == 0 || copy.place != most - 1);
+  }
+  CHECK(keptPlaces(w, c, 1) == std::set<uint32_t>{most + 1});
   checkDrawn(w, c);
+}
+
+/* The most triangles, and which copies are left out when they are given in any order. The limits are low here. */
+void limitTriangles()
+{
+  Random r(91);
+  Copied m;
+  m.meshes = {boxMesh({0, 0, 0}, {1, 1, 1})};
+  std::vector<int> spots;
+  for (int i = 0; i < 40; i++) {
+    spots.insert(spots.begin() + r.below(i + 1), i);
+  }
+  for (int i : spots) { /* each at a height of its own, so that no two are cut alike */
+    m.add(0, Mat4d::translation({1.5 * (i % 8), 1.5 * (i / 8), 0.01 * i}));
+  }
+  const CutPlane plane = planeAt({0, 0, 0.5}, {0, 0, 1});
+  RenderWorld w;
+  w.meshes.append(boxMesh({-5, 0, 0}, {-4, 1, 1}));
+  w.meshes.last().id = w.meshes.last().version = 1;
+  m.addList(&w, 2);
+  w.objects[0].mesh = 1;
+  Cut c(w, plane);
+  CHECK(c.r.copies.size() == 40 && c.r.objects[0].tooMany == 0 && !std::is_sorted(w.placements[0].places.begin(), w.placements[0].places.end()));
+  CHECK_NEAR(c.r.objects[0].area, 41.0, 1e-4);
+  const auto trianglesOf = [&c](const CutCopy &copy) {
+    return (c.cut.find(copy.mesh)->indices.size() + c.cut.find(copy.face)->indices.size()) / 3;
+  };
+  const uint64_t each = trianglesOf(c.r.copies[0]);
+  for (const CutCopy &copy : c.r.copies) {
+    CHECK(trianglesOf(copy) == each);
+  }
+  const auto firstOnes = [&](uint32_t count, bool byTriangles) {
+    c.again(w, plane);
+    CHECK(c.r.copies.size() == count && c.r.objects[0].tooMany == 40 - count && c.r.copiesInPlane == 40);
+    CHECK(c.r.tooManyTriangles == byTriangles && c.r.objects[0].state == CutState::Cut);
+    CHECK((c.r.objects[0].area == 0.0) == (count < 40));
+    for (const CutCopy &copy : c.r.copies) {
+      CHECK(copy.place < count);
+    }
+    checkDrawn(w, c);
+  };
+  c.cut.limits.triangles = 7 * each; /* the seventh reaches it */
+  firstOnes(7, true);
+  CHECK(c.r.made == 0);
+  c.cut.limits.triangles = 7 * each + 1;
+  firstOnes(8, true);
+  c.cut.limits.triangles = 40 * each;
+  firstOnes(40, false);
+  c.cut.limits = {5, 7 * each};
+  firstOnes(5, false);
+  c.cut.limits = {8, 7 * each};
+  firstOnes(7, true);
+
+  /* Copies that are cut alike share a piece, which counts once, and so do those of two objects. */
+  Copied alike;
+  alike.meshes = m.meshes;
+  for (int i = 0; i < 30; i++) {
+    alike.add(0, Mat4d::translation({1.5 * i, 0, 0}));
+  }
+  RenderWorld two;
+  alike.addList(&two, 2);
+  alike.object = Mat4d::translation({0, 20, 0});
+  alike.addList(&two, 3);
+  c.cut.limits = {60, each + 1};
+  c.again(two, plane);
+  CHECK(c.r.copies.size() == 60 && c.r.objects[0].tooMany == 0 && c.r.objects[1].tooMany == 0);
+  c.cut.limits = {60, each};
+  c.again(two, plane);
+  CHECK(c.r.copies.size() == 1 && c.r.objects[0].tooMany == 29 && c.r.objects[1].tooMany == 30);
 }
 
 void kept()
@@ -665,6 +743,6 @@ void bad()
 int main(int argc, char **argv)
 {
   const Case cases[] = {{"objects", objects}, {"touching", touching}, {"attached", attached},
-                        {"once", once}, {"first", first}, {"empty", emptyOwn}, {"limit", limit}, {"kept", kept}, {"bad", bad}};
+                        {"once", once}, {"first", first}, {"empty", emptyOwn}, {"limit", limit}, {"triangles", limitTriangles}, {"kept", kept}, {"bad", bad}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

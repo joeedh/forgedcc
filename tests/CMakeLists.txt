@@ -210,7 +210,7 @@ foreach(_case known random touching long copies)
   set_tests_properties(render_cut_overlap_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()
 # An object's copies (docs/renderer/copies.md).
-foreach(_case objects touching attached once first empty limit kept bad)
+foreach(_case objects touching attached once first empty limit triangles kept bad)
   forgedcc_add_test(NAME render_cut_copies_${_case} COMMAND forgedcc_cut_copies_tests ${_case})
   set_tests_properties(render_cut_copies_${_case} PROPERTIES LABELS render TIMEOUT 180)
 endforeach()

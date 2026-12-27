@@ -213,7 +213,8 @@ struct RenderResult {
   /** Whether the pixel shows a cut face (RenderSettings::cut), an overlap's too; false without the cut. */
   bool isCut(int32_t x, int32_t y) const;
   /** One line for each object the plane cuts: the whole area of its cut face, in scene units squared, and the object, as
-   * "6.5 <object>". 0 for one that isn't filled. What several copies of an object fill counts once. */
+   * "6.5 <object>". 0 for one that isn't filled. What several copies of an object fill counts once. An object has no line
+   * when the cut leaves out some of its copies because there are too many; a warning says so. */
   litestl::util::Vector<litestl::util::string> cutAreas() const
   {
     return cutAreaList;

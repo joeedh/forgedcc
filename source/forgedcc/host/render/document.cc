@@ -381,7 +381,7 @@ void describeCut(coredcc::Context &ctx, const RenderState &st, const RenderSetti
   std::vector<int> cutPlaces;
   std::vector<double> areas;
   for (int i = 0; i < int(cut.objects.size()); i++) {
-    if (cut.objects[i].state == render::cut::CutState::Cut) {
+    if (cut.objects[i].state == render::cut::CutState::Cut && cut.objects[i].tooMany == 0) {
       cutPlaces.push_back(i);
       areas.push_back(cut.objects[i].area);
     }
