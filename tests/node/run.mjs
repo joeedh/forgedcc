@@ -19,7 +19,7 @@ import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
 
-import {bundle as bundleTs, forgedccTs, generateBindings, installed, root, run, tsc, typePaths} from '../../tools/bundle-ts.mjs'
+import {bundle as bundleTs, compilerOptions, forgedccTs, generateBindings, installed, root, run, tsc} from '../../tools/bundle-ts.mjs'
 import {reportHang} from './hang.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -74,20 +74,7 @@ writeFileSync(
   tsconfig,
   JSON.stringify(
     {
-      compilerOptions: {
-        target: 'ES2022',
-        module: 'ESNext',
-        moduleResolution: 'bundler',
-        strict: true,
-        noEmit: true,
-        skipLibCheck: true,
-        isolatedModules: true,
-        allowImportingTsExtensions: true,
-        lib: ['ES2022', 'DOM', 'ESNext.Disposable'],
-        types: ['node'],
-        typeRoots: [join(here, 'node_modules', '@types')],
-        paths: typePaths(gen),
-      },
+      compilerOptions: compilerOptions(gen),
       files: [forgedccTs, pluginBuild, ...headless, ...suites.map((s) => join(here, s))],
       include: [join(gen, '**', '*.ts')],
     },
