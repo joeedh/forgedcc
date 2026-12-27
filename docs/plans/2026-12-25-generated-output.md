@@ -193,6 +193,10 @@ The block `ubertopo.Generated` lists a power line's wires as copies of thin tube
   `overlap.cc` gives the shared part to one of the two. The renderer knows only the mark, not UberTopo.
 - **`document.summary` leaves `instances` out** for an object without copies.
 
+### Pressure test
+- UberTopo's plan for wires was pressure-tested, and the record is there: `docs/plans/2026-12-26-wires-as-copies/pressure-test.md`. forgedcc's changes were only proposals in it.
+- The rule that two wires of one line are no overlap came later. It wasn't pressure-tested, only tested by `wires_cut` and `render_cut_copies_attached`.
+
 ### Decisions
 - **A click on a wire selects the object.** `pickKey` gives undefined there and `faceAt` an empty text (the owner's decision, UberTopo's PD-039).
 - **Two wires of one power line are no overlap either.** Consecutive spans end in the same connector, so a cut along the line reported "Line, Line" of
