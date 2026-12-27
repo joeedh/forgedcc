@@ -121,10 +121,9 @@ bool Arranger::splitCrossings()
 {
   struct Box : Box2 {
     uint32_t border;
-    uint32_t rank; /* among all, by low[0] */
   };
   struct Crossing {
-    uint32_t first, second; /* the ranks of its two boxes */
+    uint32_t first, second; /* borders */
   };
   struct Split {
     uint32_t border;
@@ -139,19 +138,13 @@ bool Arranger::splitCrossings()
     const double2 a = r.points[r.borders[i].a], b = r.points[r.borders[i].b];
     boxes.append({{double2(std::fmin(a[0], b[0]), std::fmin(a[1], b[1])),
                    double2(std::fmax(a[0], b[0]), std::fmax(a[1], b[1]))},
-                  i, 0});
+                  i});
   }
   const int axis = sweep_ < 0 ? sweepAxis(boxes) : sweep_, across = 1 - axis;
-  std::sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.low[0] < b.low[0]; });
-  Vector<uint32_t> borderAt; /* by rank */
-  borderAt.resize(n);
-  for (uint32_t i = 0; i < n; i++) {
-    boxes[i].rank = i;
-    borderAt[i] = boxes[i].border;
-  }
-  if (axis == 1) {
-    std::sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.low[1] < b.low[1]; });
-  }
+  const auto sortAlong = [&boxes](int k) {
+    std::sort(boxes.begin(), boxes.end(), [k](const Box &a, const Box &b) { return a.low[k] < b.low[k]; });
+  };
+  sortAlong(axis);
   Vector<Crossing> crossings;
   auto put = [&](uint32_t border, uint32_t point) {
     const Border &e = r.borders[border];
@@ -164,15 +157,13 @@ bool Arranger::splitCrossings()
     return b.low[0] <= p[0] && p[0] <= b.high[0] && b.low[1] <= p[1] && p[1] <= b.high[1];
   };
   for (uint32_t i = 0; i < n; i++) {
-    const Box &one = boxes.data()[i];
-    for (uint32_t j = i + 1; j < n && boxes.data()[j].low[axis] <= one.high[axis]; j++) {
-      const Box &two = boxes.data()[j];
+    const Box &s = boxes.data()[i];
+    for (uint32_t j = i + 1; j < n && boxes.data()[j].low[axis] <= s.high[axis]; j++) {
+      const Box &t = boxes.data()[j];
       r.compared++;
-      if (one.low[across] > two.high[across] || two.low[across] > one.high[across]) {
+      if (s.low[across] > t.high[across] || t.low[across] > s.high[across]) {
         continue;
       }
-      const bool turned = two.rank < one.rank;
-      const Box &s = turned ? two : one, &t = turned ? one : two;
       const Border es = r.borders[s.border], et = r.borders[t.border];
       const double2 a = r.points[es.a], b = r.points[es.b], c = r.points[et.a], d = r.points[et.b];
       const int oc = orient2d(a, b, c), od = orient2d(a, b, d), oa = orient2d(c, d, a), ob = orient2d(c, d, b);
@@ -189,20 +180,32 @@ bool Arranger::splitCrossings()
         put(t.border, es.b);
       }
       if (oc * od < 0 && oa * ob < 0) {
-        crossings.append({s.rank, t.rank});
+        crossings.append({s.border, t.border});
       }
     }
   }
   /* A crossing's point is rounded along the first of the two, and later rounds depend on the points' numbers. So they are
    * made in the order along x whatever the axis is, and the axis changes no result. */
-  if (axis == 1) {
-    std::sort(crossings.begin(), crossings.end(), [](const Crossing &x, const Crossing &y) {
-      return x.first != y.first ? x.first < y.first : x.second < y.second;
+  if (axis == 1 && crossings.size() > 0) {
+    std::sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.border < b.border; });
+    sortAlong(0);
+    Vector<uint32_t> rank; /* by border */
+    rank.resize(n);
+    for (uint32_t i = 0; i < n; i++) {
+      rank[boxes[i].border] = i;
+    }
+    for (Crossing &x : crossings) {
+      if (rank[x.second] < rank[x.first]) {
+        std::swap(x.first, x.second);
+      }
+    }
+    std::sort(crossings.begin(), crossings.end(), [&rank](const Crossing &x, const Crossing &y) {
+      return x.first != y.first ? rank[x.first] < rank[y.first] : rank[x.second] < rank[y.second];
     });
   }
   r.crossings += int(crossings.size());
   for (const Crossing &x : crossings) {
-    const uint32_t s = borderAt[x.first], t = borderAt[x.second];
+    const uint32_t s = x.first, t = x.second;
     const double2 a = r.points[r.borders[s].a], c = r.points[r.borders[t].a];
     const double2 e = r.points[r.borders[s].b] - a, f = r.points[r.borders[t].b] - c, w = c - a;
     double k = (w[0] * f[1] - w[1] * f[0]) / (e[0] * f[1] - e[1] * f[0]);
