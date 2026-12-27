@@ -332,7 +332,7 @@ void testReaders()
   /* More copies in the plane than can be cut: a warning with the numbers. */
   CopyModel many;
   many.addMesh(testing::makeBox(10, float3(0.5f, 0.5f, 0.5f)), {material(float3(0.5f, 0.5f, 0.5f), 0, 0.5f)});
-  for (int i = 0; i < 17000; i++) {
+  for (int i = 0; i < 21000; i++) {
     many.add(0, at(1.5 * (i % 130), 1.5 * (i / 130), 0.5));
   }
   addCopies(&w, many, 5, Mat4d());
@@ -344,7 +344,7 @@ void testReaders()
        }))
   {
     printf("%s\n", text.c_str());
-    said = said || std::string(text.c_str()).find("goes through 17004 copies, and at most 16384 can be cut. So 620 copies "
+    said = said || std::string(text.c_str()).find("goes through 21004 copies, and at most 20480 can be cut. So 524 copies "
                                                   "of 'forest' in its plane are left out of the picture") != std::string::npos;
   }
   CHECK(said);
