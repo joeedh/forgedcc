@@ -1,0 +1,309 @@
+/* Arranging outlines in the plane (render/cut/arrange.h), and what it costs with many of them, without a clock. No GPU.
+ *
+ *   forgedcc_cut_arrange_tests outlines|order
+ *
+ * - `outlines`: random outlines, against a triangulation of the same points in plain order: the same triangles, cells, owners
+ *   and filled parts.
+ * - `order`: how many triangles each new point replaces, for a large outline around many small ones. */
+#include "cut_cases.h"
+
+#include "forgedcc/render/cut/arrange.h"
+#include "forgedcc/render/cut/cells.h"
+
+#include "ubertopo/geom/cdt/constrain.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+using namespace cuttest;
+using forgedcc::render::cut::arrange;
+using forgedcc::render::cut::Arrangement;
+using forgedcc::render::cut::Border;
+using forgedcc::render::cut::insertionOrder;
+using forgedcc::render::cut::Piece;
+namespace cdt = ubertopo::geom::cdt;
+
+namespace {
+
+/* An outline through @p points, the solid on its left, or on its right with @p turned. */
+void addOutline(Vector<Piece> *pieces, const std::vector<double2> &points, int object = 0, bool turned = false)
+{
+  for (size_t i = 0; i < points.size(); i++) {
+    const double2 a = points[i], b = points[(i + 1) % points.size()];
+    Piece p{double2(float(a[0]), float(a[1])), double2(float(b[0]), float(b[1])), object};
+    if (turned) {
+      std::swap(p.a, p.b);
+    }
+    pieces->append(p);
+  }
+}
+
+std::vector<double2> circle(const double2 &middle, double radius, int corners, double turn = 0.0)
+{
+  std::vector<double2> p;
+  for (int i = 0; i < corners; i++) {
+    const double a = 2 * 3.14159265358979 * i / corners + turn;
+    p.push_back(middle + double2(std::cos(a), std::sin(a)) * radius);
+  }
+  return p;
+}
+
+std::vector<double2> rectangle(const double2 &low, const double2 &size)
+{
+  return {low, low + double2(size[0], 0), low + size, low + double2(0, size[1])};
+}
+
+/* Each point's rank among all, by x and then y. */
+std::vector<uint32_t> ranksOf(std::span<const double2> p)
+{
+  std::vector<uint32_t> sorted(p.size()), rank(p.size());
+  for (uint32_t i = 0; i < uint32_t(p.size()); i++) {
+    sorted[i] = i;
+  }
+  std::sort(sorted.begin(), sorted.end(), [&](uint32_t a, uint32_t b) {
+    return p[a][0] != p[b][0] ? p[a][0] < p[b][0] : p[a][1] < p[b][1];
+  });
+  for (uint32_t i = 0; i < uint32_t(p.size()); i++) {
+    rank[sorted[i]] = i;
+  }
+  return rank;
+}
+
+/* @p r with its triangles and cells made again, the points inserted by their numbers. False when no triangle exists. */
+bool inPlainOrder(Arrangement *r)
+{
+  const uint32_t n = uint32_t(r->points.size());
+  const std::span<const double2> points(r->points.data(), n);
+  const std::vector<uint32_t> rank = ranksOf(points);
+  std::vector<uint32_t> order(n);
+  for (uint32_t i = 0; i < n; i++) {
+    order[i] = i;
+  }
+  cdt::Triangulation<double> tr(points, rank);
+  const uint32_t used = tr.init(order);
+  for (uint32_t k = used; k < n && used > 0; k++) {
+    CHECK(tr.insert(k, k - 1));
+  }
+  if (used == 0) {
+    return false;
+  }
+  cdt::Constrainer<double> constrainer(tr);
+  for (const Border &e : r->borders) {
+    CHECK(constrainer.insert(e.a, e.b) == cdt::ConstrainResult::Ok);
+  }
+  r->triangles.clear();
+  r->cellOf.clear();
+  r->cells = 0;
+  std::vector<int> cell(tr.tris.size(), -1);
+  std::vector<uint32_t> stack;
+  for (uint32_t t = 0; t < uint32_t(tr.tris.size()); t++) {
+    if (tr.tris[t].dead || cell[t] >= 0) {
+      continue;
+    }
+    cell[t] = r->cells;
+    stack.push_back(t);
+    while (!stack.empty()) {
+      const cdt::Tri &x = tr.tris[stack.back()];
+      stack.pop_back();
+      if (tr.is_ghost(x)) {
+        r->outer = r->cells;
+      }
+      else {
+        for (const uint32_t v : x.v) {
+          r->triangles.append(v);
+        }
+        r->cellOf.append(r->cells);
+      }
+      for (int i = 0; i < 3; i++) {
+        if (x.n[i] != cdt::kNone && (x.cons & (1u << i)) == 0 && cell[x.n[i]] < 0) {
+          cell[x.n[i]] = r->cells;
+          stack.push_back(x.n[i]);
+        }
+      }
+    }
+    r->cells++;
+  }
+  for (Border &e : r->borders) {
+    uint32_t slot;
+    e.left = cell[constrainer.find_edge(e.a, e.b, &slot)];
+    e.right = cell[constrainer.find_edge(e.b, e.a, &slot)];
+  }
+  return true;
+}
+
+/* What an arrangement says, whatever the order of its triangles and the numbers of its cells: each triangle, from its
+ * lowest corner, with the objects that fill it, and for each border how many fill its left and its right. */
+struct Filled {
+  std::set<std::vector<uint32_t>> triangles;
+  std::vector<size_t> sides;
+  int cells = 0;
+  size_t full = 0;
+
+  Filled(const Arrangement &r, int objects) : cells(r.cells)
+  {
+    const auto closed = [](int, std::span<const double2> points, Vector<uint8_t> *open) {
+      open->clear();
+      open->resize(points.size());
+    };
+    const auto owners = forgedcc::render::cut::ownersOf(r, objects, closed);
+    for (int t = 0; t < int(r.cellOf.size()); t++) {
+      const uint32_t *p = r.triangles.data() + t * 3;
+      std::vector<uint32_t> x(p, p + 3);
+      std::rotate(x.begin(), std::min_element(x.begin(), x.end()), x.end());
+      const std::span<const int> of = owners.of(r.cellOf[t]);
+      full += of.empty() ? 0 : 1;
+      x.insert(x.end(), of.begin(), of.end());
+      CHECK(triangles.insert(x).second);
+    }
+    for (const Border &e : r.borders) {
+      sides.push_back(owners.of(e.left).size());
+      sides.push_back(owners.of(e.right).size());
+    }
+  }
+};
+
+/* Clusters of outlines that cross, nest, or touch at points and along edges, far apart or near, some open or flat. */
+Vector<Piece> randomOutlines(Random &r, int objects, bool many)
+{
+  Vector<Piece> pieces;
+  const bool lattice = r.below(5) < 2;
+  const double span = std::pow(10.0, r.between(0, 5));
+  for (int g = 0, groups = 1 + r.below(5); g < groups; g++) {
+    const double2 middle(r.between(-span, span), r.between(-span, span));
+    for (int i = 0, n = many ? 40 : 1 + r.below(6); i < n; i++) {
+      double2 at = middle + double2(r.between(-2, 2), r.between(-2, 2));
+      if (lattice) {
+        at = double2(std::round(at[0]), std::round(at[1]));
+      }
+      const int kind = r.below(8), object = r.below(objects);
+      const bool turned = r.below(3) == 0;
+      if (kind < 3) {
+        const int corners = many ? 40 : 3 + r.below(30);
+        addOutline(&pieces, circle(at, lattice ? 1.0 : r.between(0.05, 2.5), corners, lattice ? 0.0 : r.between(0, 6)), object, turned);
+      }
+      else if (kind < 5) {
+        const double2 size = lattice ? double2(1 + r.below(3), 1) : double2(r.between(0.01, 4), r.between(0.001, 3));
+        addOutline(&pieces, rectangle(at, size), object, turned);
+      }
+      else if (kind == 5) { /* crosses itself */
+        std::vector<double2> p;
+        for (int k = 0, corners = 3 + r.below(8); k < corners; k++) {
+          p.push_back(at + double2(r.between(-2, 2), r.between(-2, 2)));
+        }
+        addOutline(&pieces, p, object, turned);
+      }
+      else if (kind == 6) { /* open */
+        addOutline(&pieces, circle(at, 1.0, 8), object, turned);
+        pieces.pop_back();
+      }
+      else { /* a flat one */
+        addOutline(&pieces, {at, at + double2(1, 1)}, object, turned);
+      }
+    }
+  }
+  return pieces;
+}
+
+void outlines()
+{
+  size_t full = 0, most = 0;
+  int large = 0, crossed = 0;
+  for (int k = 0; k < 1500; k++) {
+    Random r(uint64_t(k) + 400);
+    const int objects = 1 + r.below(4);
+    const Vector<Piece> pieces = randomOutlines(r, objects, k % 50 == 0);
+    const Arrangement have = arrange(std::span<const Piece>(pieces.data(), pieces.size()));
+    CHECK(have.ok);
+    Arrangement plain = have;
+    if (!have.ok || !inPlainOrder(&plain)) {
+      CHECK(have.cells == 0);
+      continue;
+    }
+    const Filled a(have, objects), b(plain, objects);
+    CHECK(a.triangles == b.triangles && a.sides == b.sides && a.cells == b.cells);
+    full += a.full;
+    crossed += have.crossings > 0;
+    large += have.points.size() > 4096;
+    most = std::max(most, size_t(have.points.size()));
+  }
+  printf("%zu filled triangles, %d with crossings, %d with over 4,096 points, at most %zu\n", full, crossed, large, most);
+  CHECK(full > 10000 && crossed > 300 && large > 5);
+}
+
+/* The number of triangles that each point replaces when it is inserted, on average, in the order arrange() has. */
+double replacedByEach(std::span<const double2> points)
+{
+  const Vector<uint32_t> order = insertionOrder(points);
+  const uint32_t n = uint32_t(points.size());
+  CHECK(order.size() == n);
+  const std::vector<uint32_t> rank = ranksOf(points);
+  cdt::Triangulation<double> tr(points, rank);
+  const uint32_t used = tr.init(std::span<const uint32_t>(order.data(), n));
+  CHECK(used > 0);
+  uint64_t replaced = 0;
+  for (uint32_t k = used; k < n; k++) {
+    const uint32_t p = order.data()[k];
+    if (!tr.insert(p, order.data()[k - 1])) {
+      CHECK(!"a point twice");
+      return 0.0;
+    }
+    /* The hole that the replaced triangles leave has two sides more than them, and each has a new triangle at the point. */
+    const uint32_t start = tr.vertex_tri(p);
+    uint32_t t = start, around = 0;
+    do {
+      t = tr.tris[t].n[(tr.index_of(t, p) + 1) % 3];
+      around++;
+    } while (t != start);
+    replaced += around - 2;
+  }
+  return double(replaced) / (n - used);
+}
+
+void order()
+{
+  /* Ground with 5,000 points on top, and 500 squares below them. */
+  std::vector<double2> ground = {{0, -20}, {1500, -20}};
+  for (int i = 5000; i >= 0; i--) {
+    ground.push_back({1500.0 * i / 5000, 3 * std::sin(i * 0.012)});
+  }
+  for (int i = 0; i < 500; i++) {
+    const std::vector<double2> pole = rectangle(double2(i * 3 + 1.0, -6), double2(0.3, 1));
+    ground.insert(ground.end(), pole.begin(), pole.end());
+  }
+  /* A circle of 2,000 points round 2,000 small ones. */
+  std::vector<double2> round = circle({0, 0}, 100, 2000);
+  for (int i = 0; i < 2000; i++) {
+    const std::vector<double2> small = circle(double2((i % 45 - 22) * 3.0, (i / 45 - 22) * 3.0), 1.0, 5, i);
+    round.insert(round.end(), small.begin(), small.end());
+  }
+  /* One outline that goes to and fro. */
+  std::vector<double2> comb;
+  for (int i = 0; i < 4000; i++) {
+    comb.push_back({i * 0.5, (i / 2) % 2 == 0 ? 0.0 : 50.0});
+  }
+  std::vector<double2> ring = circle({3, 1}, 1, 674);
+  for (const std::vector<double2> *points : {&ground, &round, &comb, &ring}) {
+    const double each = replacedByEach(std::span<const double2>(points->data(), points->size()));
+    printf("%zu points: each replaces %.1f triangles\n", points->size(), each);
+    CHECK(each < 8.0); /* 4 in an order that is random throughout */
+  }
+  /* Every point once, for few and for many, and also when all are in one place. */
+  for (const int n : {0, 1, 2, 31, 32, 2048, 9000}) {
+    std::vector<double2> points;
+    for (int i = 0; i < n; i++) {
+      points.push_back(n == 2048 ? double2(1, 1) : double2(i % 90, i / 90));
+    }
+    const Vector<uint32_t> given = insertionOrder(points);
+    std::set<uint32_t> seen(given.begin(), given.end());
+    CHECK(int(given.size()) == n && int(seen.size()) == n && (n == 0 || *seen.rbegin() == uint32_t(n) - 1));
+  }
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+  const Case cases[] = {{"outlines", outlines}, {"order", order}};
+  return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
+}

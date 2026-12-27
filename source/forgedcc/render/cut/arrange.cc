@@ -209,42 +209,6 @@ bool Arranger::splitCrossings()
   return true;
 }
 
-/* The points along a Morton curve, so that each is inserted near the last one: three times as fast on a section with
- * many points. */
-Vector<uint32_t> mortonOrder(const Vector<double2> &points)
-{
-  struct Keyed {
-    uint32_t code, point;
-  };
-  double2 low = points[0], high = points[0];
-  for (const double2 &p : points) {
-    low = double2(std::fmin(low[0], p[0]), std::fmin(low[1], p[1]));
-    high = double2(std::fmax(high[0], p[0]), std::fmax(high[1], p[1]));
-  }
-  const double side = std::fmax(high[0] - low[0], high[1] - low[1]);
-  auto spread = [](uint32_t v) {
-    v = (v | v << 8) & 0x00ff00ffu;
-    v = (v | v << 4) & 0x0f0f0f0fu;
-    v = (v | v << 2) & 0x33333333u;
-    return (v | v << 1) & 0x55555555u;
-  };
-  Vector<Keyed> keyed;
-  keyed.ensure_capacity(points.size());
-  for (uint32_t i = 0; i < uint32_t(points.size()); i++) {
-    const double2 q = side > 0.0 ? (points.data()[i] - low) * (65535.0 / side) : double2(0.0, 0.0);
-    keyed.append({spread(uint32_t(q[0])) | spread(uint32_t(q[1])) << 1, i});
-  }
-  std::sort(keyed.begin(), keyed.end(), [](const Keyed &a, const Keyed &b) {
-    return a.code != b.code ? a.code < b.code : a.point < b.point;
-  });
-  Vector<uint32_t> order;
-  order.ensure_capacity(points.size());
-  for (const Keyed &k : keyed) {
-    order.append(k.point);
-  }
-  return order;
-}
-
 bool Arranger::triangulate()
 {
   const uint32_t n = uint32_t(r.points.size());
@@ -265,7 +229,7 @@ bool Arranger::triangulate()
   for (uint32_t i = 0; i < n; i++) {
     rank.data()[sorted.data()[i]] = i;
   }
-  const Vector<uint32_t> order = mortonOrder(r.points);
+  const Vector<uint32_t> order = insertionOrder(std::span<const double2>(p, n));
   cdt::Triangulation<double> tr(std::span<const double2>(p, n), std::span<const uint32_t>(rank.data(), n));
   const uint32_t used = tr.init(std::span<const uint32_t>(order.data(), n));
   if (used == 0) {
@@ -326,7 +290,71 @@ bool Arranger::triangulate()
   return true;
 }
 
+/* About how many points the first round of insertionOrder has. With 1,000, a sphere's section of 674 points
+ * took five times as long. */
+constexpr uint32_t kFirstRound = 16;
+
+/* A number that looks random, always the same for the same point. */
+uint64_t scrambled(uint32_t point)
+{
+  uint64_t h = (uint64_t(point) + 1) * 0x9E3779B97F4A7C15ull;
+  h = (h ^ h >> 32) * 0xD6E8FEB86659FD93ull;
+  return h ^ h >> 32;
+}
+
 } // namespace
+
+Vector<uint32_t> insertionOrder(std::span<const double2> points)
+{
+  const uint32_t n = uint32_t(points.size());
+  Vector<uint32_t> order;
+  if (n == 0) {
+    return order;
+  }
+  struct Keyed {
+    uint32_t code, point;
+  };
+  double2 low = points[0], high = points[0];
+  for (const double2 &p : points) {
+    low = double2(std::fmin(low[0], p[0]), std::fmin(low[1], p[1]));
+    high = double2(std::fmax(high[0], p[0]), std::fmax(high[1], p[1]));
+  }
+  const double side = std::fmax(high[0] - low[0], high[1] - low[1]);
+  auto spread = [](uint32_t v) {
+    v = (v | v << 8) & 0x00ff00ffu;
+    v = (v | v << 4) & 0x0f0f0f0fu;
+    v = (v | v << 2) & 0x33333333u;
+    return (v | v << 1) & 0x55555555u;
+  };
+  Vector<Keyed> keyed;
+  keyed.ensure_capacity(n);
+  for (uint32_t i = 0; i < n; i++) {
+    const double2 q = side > 0.0 ? (points[i] - low) * (65535.0 / side) : double2(0.0, 0.0);
+    keyed.append({spread(uint32_t(q[0])) | spread(uint32_t(q[1])) << 1, i});
+  }
+  std::sort(keyed.begin(), keyed.end(), [](const Keyed &a, const Keyed &b) {
+    return a.code != b.code ? a.code < b.code : a.point < b.point;
+  });
+  /* Half of the points are in the last round, a quarter in the one before, and so on. Few points are one round. */
+  int last = 0;
+  while (n >> (last + 1) >= kFirstRound) {
+    last++;
+  }
+  const auto roundOf = [last](uint32_t point) { return last - std::min(last, std::countr_zero(scrambled(point))); };
+  Vector<uint32_t> next; /* by round, where its next point goes */
+  next.resize(size_t(last) + 2);
+  for (uint32_t i = 0; i < n && last > 0; i++) {
+    next[roundOf(i) + 1]++;
+  }
+  for (int k = 0; k < last; k++) {
+    next[k + 1] += next[k];
+  }
+  order.resize(n);
+  for (const Keyed &k : keyed) {
+    order.data()[next[last > 0 ? roundOf(k.point) : 0]++] = k.point;
+  }
+  return order;
+}
 
 Arrangement arrange(std::span<const Piece> pieces, int maxRounds)
 {
