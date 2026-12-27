@@ -54,7 +54,7 @@ at a pixel, the cut view, and bounced light. UberTopo's generated blocks give th
   transforms, or 0 where no copy is. An object's own mesh has 0 too.
 - **The renderer reads it back only if the scene has copies.** `FrameOutputs::copyRows` says which rows belong to which list, and
   `RenderPlacements::places` which place in the block's list a row has.
-- **The host turns each number seen into the copy's key** when the result is made (`CopyKeys` in `host/render/document.cc`), so
+- **The host turns each number seen into the copy's key** when the result is made (`host/render/name_pixels.h`), so
   `instanceAt` stays right when the list changes later. coredcc's `pick` gives the same keys.
 - **The number tells copies apart within one frame only.** Another version of a list can put a copy in another row.
 - **Another copy counts as another object** for outlines, cavity and scattering:
@@ -62,6 +62,15 @@ at a pixel, the cut view, and bounced light. UberTopo's generated blocks give th
   - cavity isn't drawn across it;
   - light doesn't scatter across it.
 - **What runs for it:** outlines always need the prepass with face numbers. Cavity and scattering need it only if the scene has copies.
+
+## Bodies of a generated block
+UberTopo's generated blocks can list two kinds of copies: wires, and bodies that the graph places often, such as the insulators of a power
+line. A body that is a copy has to look and act as if it were in the block's own mesh, since an edit can move it from one to the other.
+- **Which copies are bodies:** `copyIsBody` in `extract/complex_facts.h` asks UberTopo (`generated_copy`). Only the extractor and the host know it.
+- **Faces:** the pixels of a body have the numbers of its prototype's faces. `namePixels` (`host/render/name_pixels.h`) gives them the numbers
+  that the faces have in the block's whole picture, before anything reads them. So `faceAt`, the comparison of renders and a face's name are
+  the same in both cases. It asks for each body in the picture once (`firstFaceOfCopy`), and keeps nothing for the next frame.
+- **Keys:** `instanceAt` gives a body's key. `RenderResult::instanceIsBody` says which keys are bodies'.
 
 ## In the cut view
 `render/cut/copies.h` sorts an object's copies by the plane, and `WorldCut` (`cut.h`) cuts those that it crosses, each as an object of its own is

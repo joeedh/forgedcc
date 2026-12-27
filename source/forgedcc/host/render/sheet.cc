@@ -119,6 +119,9 @@ void mergeInstances(const RenderResult &r, gpu::Readback *copies, RenderResult *
   for (const string &key : r.instanceKeys) {
     sheet->instanceKeys.append(key);
   }
+  for (const uint8_t body : r.instanceIsBody) {
+    sheet->instanceIsBody.append(body);
+  }
 }
 
 /* Adds @p tile's faces to @p sheet's table, which is sorted by key; a key in both names one face. */

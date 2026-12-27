@@ -44,6 +44,12 @@ coredcc::StableRef faceRef(const Library &lib, BlockHandle data, double version,
                                                  : dcc::render_face_ref(lib, data, version, float(number));
 }
 
+coredcc::StableRef shownFaceRef(const Library &lib, BlockHandle block, uint32_t number)
+{
+  const dcc::Generated *g = dcc::generated_of(lib, block);
+  return g == nullptr ? coredcc::StableRef() : faceRef(lib, block, g->version(), number);
+}
+
 void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
 {
   mesh->sides.clear();
@@ -78,6 +84,19 @@ void readSpaces(const Library &lib, BlockHandle data, RenderMesh *mesh)
 bool copiesAreAttached(const Library &lib, BlockHandle block)
 {
   return dcc::generated_of(lib, block) != nullptr;
+}
+
+bool copyIsBody(const Library &lib, BlockHandle block, uint32_t place)
+{
+  const dcc::Generated *g = dcc::generated_of(lib, block);
+  return g != nullptr && dcc::generated_copy(*g, int32_t(place)).kind == dcc::GeneratedCopy::Kind::Body;
+}
+
+uint32_t firstFaceOfCopy(const Library &lib, BlockHandle block, uint32_t place)
+{
+  const dcc::Generated *g = dcc::generated_of(lib, block);
+  static_assert(ubertopo::shape::PlacedMesh::kNoFace == UINT32_MAX);
+  return g == nullptr ? UINT32_MAX : dcc::generated_copy_face(*g, g->version(), int32_t(place), 0);
 }
 
 bool readFaceFacts(const Library &lib, BlockHandle data, std::span<const string> uvSets, FaceFacts *out)

@@ -133,9 +133,12 @@ struct RenderResult {
   litestl::util::Vector<uint64_t> faceKeys;
   litestl::util::Vector<litestl::util::string> facePathList;
   /* Not for scripts: which copy each pixel shows, 0 for none, else 1 + its place in instanceKeys, which has each copy's key
-   * once. Both are empty without RenderSettings::faces, and in a scene without copies. */
+   * once. All are empty without RenderSettings::faces, and in a scene without copies.
+   * instanceIsBody, for each key: 1 for a body that a generated block lists as a copy (docs/renderer/copies.md). Its faces
+   * have paths, and the block could as well have it in its mesh, so its key isn't compared (compare.h). */
   litestl::util::Vector<uint32_t> instancePixels;
   litestl::util::Vector<litestl::util::string> instanceKeys;
+  litestl::util::Vector<uint8_t> instanceIsBody;
   static uint64_t faceKey(uint32_t id, uint32_t facePlusOne)
   {
     return (uint64_t(id) << 32) | facePlusOne;
@@ -202,12 +205,12 @@ struct RenderResult {
   litestl::util::string tileAt(int32_t x, int32_t y) const;
   /** The face at pixel (@p x, @p y) as pointer text, as `<data>.faces["<id>"] : ubertopo.Face`, or for a generated
    * object `<data>.faces["<placement>/<face>"] : ubertopo.GeneratedFace`. "" for the background, an object without
-   * faces, a copy from a list of copies (instanceAt says which), a generated face whose key others have, outside the image,
+   * faces, a wire or another copy from a list of copies (instanceAt says which), a generated face whose key others have, outside the image,
    * or without RenderSettings::faces. */
   litestl::util::string faceAt(int32_t x, int32_t y) const;
   /** The key of the copy at pixel (@p x, @p y), when its object draws a list of copies: 32 hexadecimal digits, as coredcc's
-   * `pick` gives it in `instanceKey`. It stays with the copy when others come or go. "" for what isn't a copy, the
-   * background, outside the image, or without RenderSettings::faces. */
+   * `pick` gives it in `instanceKey`. It stays with the copy when others come or go. A detailed body of a generated block is
+   * a copy too when the block has 8 or more of it, and it has faces beside its key. "" for what isn't a copy, the background, outside the image, or without RenderSettings::faces. */
   litestl::util::string instanceAt(int32_t x, int32_t y) const;
 
   /** Whether the pixel shows a cut face (RenderSettings::cut), an overlap's too; false without the cut. */

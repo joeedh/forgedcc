@@ -103,6 +103,12 @@ public:
     return instances_.keyOf(list, place);
   }
 
+  /** The block that gives the list of copies @p list (RenderPlacements::id), from the last extract. */
+  coredcc::BlockHandle copyBlock(uint64_t list) const
+  {
+    return instances_.blockOf(list);
+  }
+
   /** The objects that the last extract left out because their geometry can't be read, or for the limit of copies. */
   const litestl::util::Vector<coredcc::BlockHandle> &unreadable() const
   {
