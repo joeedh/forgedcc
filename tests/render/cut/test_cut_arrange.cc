@@ -1,12 +1,13 @@
 /* Arranging outlines in the plane (render/cut/arrange.h), and what it costs with many of them, without a clock. No GPU.
  *
- *   forgedcc_cut_arrange_tests outlines|order|frame|corners
+ *   forgedcc_cut_arrange_tests outlines|order|frame|corners|sweeps
  *
  * - `outlines`: random outlines, against a triangulation of the same points in plain order: the same triangles, cells, owners
  *   and filled parts.
  * - `order`: how many triangles each new point replaces, for a large outline around many small ones.
  * - `frame`: faces that overlap are split at the same points, whatever the order of the faces' triangles.
- * - `corners`: a face's corners become vertices in the order they come, and large corner numbers cost nothing. */
+ * - `corners`: a face's corners become vertices in the order they come, and large corner numbers cost nothing.
+ * - `sweeps`: how many boxes are compared with each other, for rows of bodies along each axis and a diagonal. */
 #include "cut_cases.h"
 
 #include "forgedcc/render/cut/arrange.h"
@@ -369,10 +370,61 @@ void corners()
   }
 }
 
+void sweeps()
+{
+  const CutPlane plane = planeAt({0, 0, 0.5}, {0, 0, 1});
+  double3 u, v;
+  forgedcc::render::cut::planeAxes(plane.normal, &u, &v);
+  const RenderMesh box = boxMesh({0, 0, 0}, {1, 1, 1});
+  const double tolerance = forgedcc::render::cut::snapTolerance(box);
+  const auto closed = forgedcc::render::cut::closedPart(box, tolerance);
+  const auto section = forgedcc::render::cut::traceSection(closed, plane, tolerance);
+  RenderMesh face;
+  CHECK(forgedcc::render::cut::fillSection(section, closed, plane, &face));
+  const int n = 2000;
+  const double3 ways[] = {u, v, u + v, u - v};
+  for (const double3 &way : ways) {
+    for (const bool one : {false, true}) {
+      Vector<Piece> pieces;
+      std::vector<forgedcc::render::cut::FaceInput> faces;
+      for (int i = 0; i < n; i++) {
+        /* They overlap their neighbours; with `one`, a long one lies across all. */
+        Mat4d world = Mat4d::translation(way * (i * 0.75));
+        if (one && i == 0) {
+          world = Mat4d::translation(way * (n * 0.375)) * Mat4d::scaling({1 + n * std::fabs(way[0]), 1 + n * std::fabs(way[1]), 1}) *
+                  Mat4d::translation({-0.5, -0.5, 0});
+        }
+        const double3 corners[4] = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}};
+        for (int k = 0; k < 4; k++) {
+          const double3 a = world.point(corners[k]), b = world.point(corners[(k + 1) % 4]);
+          pieces.append({double2(a.dot(u), a.dot(v)), double2(b.dot(u), b.dot(v)), i});
+        }
+        forgedcc::render::cut::FaceInput f;
+        f.object = f.body = i;
+        f.world = world;
+        CHECK(forgedcc::render::cut::planeInFrame(plane, world, &f.plane));
+        f.section = &section;
+        f.closed = &closed;
+        f.face = &face;
+        faces.push_back(f);
+      }
+      uint64_t compared = 0;
+      const auto groups = forgedcc::render::cut::facesThatMeet(faces, plane, &compared);
+      CHECK(groups.size() == 1 && int(groups[0].size()) == n);
+      const Arrangement r = arrange(std::span<const Piece>(pieces.data(), pieces.size()));
+      CHECK(r.ok);
+      const double perFace = double(compared) / n, perBorder = double(r.compared) / double(pieces.size());
+      printf("along (%g, %g)%s: %.1f boxes compared for each face, %.1f for each border\n", way.dot(u), way.dot(v),
+             one ? " with a long one" : "", perFace, perBorder);
+      CHECK(perFace < 4 && perBorder < 40);
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}, {"corners", corners}};
+  const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}, {"corners", corners}, {"sweeps", sweeps}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

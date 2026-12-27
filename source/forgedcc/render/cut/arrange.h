@@ -63,6 +63,8 @@ struct Arrangement {
   bool ok = true;
   int rounds = 0;
   int crossings = 0;
+  /** How many pairs of boxes round borders were compared, in all rounds. */
+  uint64_t compared = 0;
   /** The pieces' own ends come first, then the crossings. */
   litestl::util::Vector<double2> points;
   uint32_t givenPoints = 0;
