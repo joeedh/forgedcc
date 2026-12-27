@@ -134,6 +134,8 @@ public:
   /** The key that copy @p place of the list has, from the last extract: @p list is RenderPlacements::id. Null when there is no
    * such copy. */
   coredcc::Hash128 keyOf(uint64_t list, uint32_t place) const;
+  /** The block that gives the list, from the last extract. A null handle when there is no such list. */
+  coredcc::BlockHandle blockOf(uint64_t list) const;
 
 private:
   struct MeshKey {

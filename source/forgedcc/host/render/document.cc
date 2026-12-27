@@ -2,6 +2,7 @@
  * binding of the function. */
 #include "forgedcc/host/render_api.h"
 #include "forgedcc/host/render/frame.h"
+#include "forgedcc/host/render/name_pixels.h"
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/disk_cache.h"
@@ -223,134 +224,6 @@ void checkExposure(const render::FrameOutputs &out, double ev100, Vector<string>
            "The picture is %s (mean %.1f%%). Try the camera's exposure at about EV100 %.1f, or change the lights.",
            mean < 0.02 ? "almost black" : "almost white", mean * 100.0, suggest);
   warnings->append(string(text));
-}
-
-/* The keys of the copies in a frame's rows (FrameOutputs::copy) as text, high half first, as coredcc's pick writes them.
- * @p cut: the lists that the cut view drew instead of some of the world's (SceneCut::lists). */
-class CopyKeys {
-public:
-  CopyKeys(const render::extract::Extractor &extractor, const render::RenderWorld &world,
-           const Vector<render::RenderPlacements> &cut, const render::FrameOutputs &out)
-      : extractor_(extractor), rows_(out.copyRows)
-  {
-    for (const Vector<render::RenderPlacements> *lists : {&world.placements, &cut}) {
-      for (const render::RenderPlacements &p : *lists) {
-        lists_.insert(p.id, &p);
-      }
-    }
-  }
-  size_t rowCount() const
-  {
-    const int n = int(rows_.size());
-    return n == 0 ? 0 : size_t(rows_[n - 1].first) + rows_[n - 1].count;
-  }
-  /* "" for a row that no list has. */
-  string of(uint32_t row) const
-  {
-    const render::CopyRows *first = rows_.data(), *last = first + rows_.size();
-    const render::CopyRows *at =
-        std::upper_bound(first, last, row, [](uint32_t r, const render::CopyRows &c) { return r < c.first; });
-    if (at == first) {
-      return string();
-    }
-    --at;
-    const render::RenderPlacements *const *found = lists_.lookup_ptr(at->list);
-    const uint32_t place = row - at->first;
-    if (found == nullptr || place >= at->count || place >= (*found)->copyCount()) {
-      return string();
-    }
-    const render::RenderPlacements &list = **found;
-    const uint64_t block = list.source != 0 ? list.source : list.id;
-    const coredcc::Hash128 key = extractor_.copyKey(block, list.places[int(place)]);
-    /* By hand, since a picture can show 100,000 copies and snprintf took half of their time. */
-    char text[33] = {};
-    for (int i = 0; i < 16; i++) {
-      text[15 - i] = "0123456789abcdef"[key.hi >> (4 * i) & 15];
-      text[31 - i] = "0123456789abcdef"[key.lo >> (4 * i) & 15];
-    }
-    return key == coredcc::Hash128() ? string() : string(text);
-  }
-
-private:
-  const render::extract::Extractor &extractor_;
-  const Vector<render::CopyRows> &rows_;
-  litestl::util::Map<uint64_t, const render::RenderPlacements *> lists_;
-};
-
-/* Every (id, face) in the picture, with its face's pointer text, into @p r's table, merged with what is there
- * (a sheet's earlier tiles). Done when the result is made, while the numbers still name those faces. */
-void nameFaces(coredcc::Context &ctx, const render::extract::Extractor &extractor, const render::FrameOutputs &out,
-               RenderResult *r)
-{
-  if (out.face.data.size() == 0 || out.id.data.size() != out.face.data.size()) {
-    return;
-  }
-  std::vector<uint64_t> keys;
-  const size_t n = out.face.data.size() / 4;
-  uint64_t last = ~0ull;
-  for (size_t i = 0; i < n; i++) {
-    uint32_t id, face;
-    memcpy(&id, out.id.data.data() + i * 4, 4);
-    memcpy(&face, out.face.data.data() + i * 4, 4);
-    const uint64_t key = RenderResult::faceKey(id, face);
-    if (face != 0 && key != last) {
-      keys.push_back(key);
-      last = key;
-    }
-  }
-  for (int i = 0; i < int(r->faceKeys.size()); i++) {
-    keys.push_back(r->faceKeys[i]);
-  }
-  std::sort(keys.begin(), keys.end());
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  const coredcc::Library &lib = *ctx.library();
-  litestl::util::Vector<litestl::util::string> paths;
-  for (uint64_t key : keys) {
-    const uint64_t *first = r->faceKeys.data(), *end = first + r->faceKeys.size();
-    const uint64_t *had = std::lower_bound(first, end, key);
-    if (had != end && *had == key) {
-      paths.append(r->facePathList[int(had - first)]);
-      continue;
-    }
-    const coredcc::BlockHandle data = extractor.dataOf(uint32_t(key >> 32));
-    const coredcc::StableRef ref = extractor.faceRef(lib, data, uint32_t(key) - 1);
-    paths.append(string(ref.isNull() ? "" : coredcc::formatRef(ctx.runtime(), ref).c_str()));
-  }
-  r->faceKeys.clear();
-  for (uint64_t key : keys) {
-    r->faceKeys.append(key);
-  }
-  r->facePathList = static_cast<litestl::util::Vector<litestl::util::string> &&>(paths);
-}
-
-/* Turns the copies in @p out from rows (FrameOutputs::copy) into 1 + the place of their keys in @p r's table, which it makes.
- * Done when the result is made, as a row names a copy only in the version of the list it was drawn from. */
-void nameInstances(const RenderState &st, render::FrameOutputs *out, RenderResult *r)
-{
-  if (out->copy.data.size() == 0) {
-    return;
-  }
-  const CopyKeys keys(st.extractor, st.world, st.cut.lists(), *out);
-  /* For each row, 1 + the place of its key once it has one. */
-  std::vector<uint32_t> known(keys.rowCount(), 0u);
-  for (size_t at = 0; at < out->copy.data.size(); at += 4) {
-    uint8_t *pixel = out->copy.data.data() + at;
-    uint32_t row;
-    memcpy(&row, pixel, 4);
-    if (row == 0) {
-      continue;
-    }
-    uint32_t code = 0; /* a row past every list's has no key */
-    if (row <= known.size()) {
-      uint32_t &had = known[row - 1];
-      if (had == 0) {
-        r->instanceKeys.append(keys.of(row - 1));
-        had = uint32_t(r->instanceKeys.size());
-      }
-      code = had;
-    }
-    memcpy(pixel, &code, 4);
-  }
 }
 
 /* The places in a list of areas that cut.most leaves: all of them in their order, or the largest first. */
@@ -699,8 +572,7 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
     r.idList.append(int32_t(e.id));
     r.objectList.append(objectText(ctx, st->extractor.objectOf(e.id)));
   }
-  nameFaces(ctx, st->extractor, out, &r);
-  nameInstances(*st, &out, &r);
+  namePixels(ctx, *st, &out, &r);
   r.totalMs = millisecondsSince(start);
   return true;
 }

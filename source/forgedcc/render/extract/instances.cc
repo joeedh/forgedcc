@@ -493,6 +493,12 @@ coredcc::Hash128 Instances::keyOf(uint64_t list, uint32_t place) const
   return (*found)->buffers.list().keys[int(place)];
 }
 
+BlockHandle Instances::blockOf(uint64_t list) const
+{
+  const std::shared_ptr<BlockInstances> *found = lists_.lookup_ptr(list);
+  return found == nullptr ? BlockHandle() : (*found)->buffers.block();
+}
+
 void Instances::end(RenderWorld *world)
 {
   Vector<uint64_t> gone;
