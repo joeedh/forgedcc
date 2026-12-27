@@ -320,7 +320,7 @@ void GroupSplitter::buildFaces(GroupFaces *out)
 
 void GroupSplitter::buildFace(int member, std::span<const int> triangles, RenderMesh *out)
 {
-  FaceBuilder builder(out, group_[size_t(member)].plane.normal);
+  FaceBuilder builder(out, group_[size_t(member)].plane.normal, triangles.size() + 2);
   auto corner = [&](uint32_t point) {
     return builder.corner(point, [&] {
       const uint32_t own = ownCorner_.lookup({{uint64_t(uint32_t(member)) << 32 | point}});

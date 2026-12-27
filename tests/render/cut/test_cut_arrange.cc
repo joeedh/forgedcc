@@ -1,11 +1,12 @@
 /* Arranging outlines in the plane (render/cut/arrange.h), and what it costs with many of them, without a clock. No GPU.
  *
- *   forgedcc_cut_arrange_tests outlines|order|frame
+ *   forgedcc_cut_arrange_tests outlines|order|frame|corners
  *
  * - `outlines`: random outlines, against a triangulation of the same points in plain order: the same triangles, cells, owners
  *   and filled parts.
  * - `order`: how many triangles each new point replaces, for a large outline around many small ones.
- * - `frame`: faces that overlap are split at the same points, whatever the order of the faces' triangles. */
+ * - `frame`: faces that overlap are split at the same points, whatever the order of the faces' triangles.
+ * - `corners`: a face's corners become vertices in the order they come, and large corner numbers cost nothing. */
 #include "cut_cases.h"
 
 #include "forgedcc/render/cut/arrange.h"
@@ -351,10 +352,27 @@ void frame()
   }
 }
 
+void corners()
+{
+  RenderMesh m;
+  for (int face = 0; face < 1000; face++) {
+    const double3 normal(0, 0, face % 2 == 0 ? 1 : -1);
+    forgedcc::render::cut::FaceBuilder builder(&m, normal, size_t(face % 7));
+    const uint32_t first = m.vertexCount();
+    for (int i = 0; i < 40; i++) {
+      /* Each corner twice. The numbers are of a group with 4 billion, whose table has no room for one entry each. */
+      const uint32_t key = 0xffffffffu - uint32_t(face) * 1000003u - uint32_t(i % 20) * 65536u;
+      const uint32_t v = builder.corner(key, [&] { return float3(float(i), float(face), 0.0f); });
+      CHECK(v == first + uint32_t(i % 20));
+    }
+    CHECK(m.vertexCount() == first + 20 && m.position(first + 7)[0] == 7.0f && m.position(first + 7)[1] == float(face));
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}};
+  const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}, {"corners", corners}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }

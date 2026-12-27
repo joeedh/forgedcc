@@ -1,7 +1,5 @@
 #include "forgedcc/render/cut/section.h"
 
-#include "forgedcc/render/cut/key_table.h"
-
 #include <bit>
 #include <cmath>
 
@@ -141,19 +139,15 @@ OutsideTest outsideOf(const ClosedMesh &mesh, const CutPlane &plane, std::functi
   };
 }
 
-FaceBuilder::FaceBuilder(RenderMesh *out, const double3 &normal)
-    : out_(out), normal_(float(normal[0]), float(normal[1]), float(normal[2]))
+FaceBuilder::FaceBuilder(RenderMesh *out, const double3 &normal, size_t corners)
+    : out_(out), normal_(float(normal[0]), float(normal[1]), float(normal[2])), first_(out->vertexCount()), corners_(corners)
 {
 }
 
 uint32_t FaceBuilder::corner(uint32_t key, const std::function<float3()> &point)
 {
-  while (vertexOf_.size() <= key) {
-    vertexOf_.append(kNoIndex);
-  }
-  uint32_t &v = vertexOf_.data()[key];
-  if (v == kNoIndex) {
-    v = out_->vertexCount();
+  const uint32_t v = first_ + corners_.add({{key}});
+  if (v == out_->vertexCount()) {
     const float3 p = point();
     for (int i = 0; i < 3; i++) {
       out_->positions.append(p[i]);
@@ -211,7 +205,7 @@ bool fillSection(const Section &section, const ClosedMesh &mesh, const CutPlane 
   for (uint32_t i = 0; i < uint32_t(r.ends.size()); i++) {
     endAt.data()[r.ends.data()[i]] = i;
   }
-  FaceBuilder builder(out, plane.normal);
+  FaceBuilder builder(out, plane.normal, r.points.size());
   auto corner = [&](uint32_t point) {
     return builder.corner(point, [&] {
       if (point < r.givenPoints) {

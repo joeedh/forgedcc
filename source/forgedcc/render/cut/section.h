@@ -7,6 +7,7 @@
 
 #include "forgedcc/render/cut/cells.h"
 #include "forgedcc/render/cut/closed.h"
+#include "forgedcc/render/cut/key_table.h"
 
 #include <functional>
 
@@ -35,10 +36,12 @@ Section traceSection(const ClosedMesh &mesh, const CutPlane &plane, double toler
 /** An OutsideTest for one mesh, whose plane coordinates @p toFrame turns into points of the mesh's frame. */
 OutsideTest outsideOf(const ClosedMesh &mesh, const CutPlane &plane, std::function<double3(const double2 &)> toFrame);
 
-/** Triangles with one normal, built corner by corner. */
+/** Triangles with one normal, built corner by corner. Its cost depends only on the face's own corners, whatever their
+ * numbers are: the faces of a group number theirs together. */
 class FaceBuilder {
 public:
-  FaceBuilder(RenderMesh *out, const double3 &normal);
+  /** @p corners: about how many there will be. */
+  FaceBuilder(RenderMesh *out, const double3 &normal, size_t corners);
   /** The vertex for corner number @p key, at @p point if it is new. */
   uint32_t corner(uint32_t key, const std::function<float3()> &point);
   /** Triangles with two corners at one vertex are left out. */
@@ -47,7 +50,9 @@ public:
 private:
   RenderMesh *out_;
   float3 normal_;
-  litestl::util::Vector<uint32_t> vertexOf_;
+  uint32_t first_;
+  /* The corners' numbers, in the order of their vertices from first_ on. */
+  KeyTable<1> corners_;
 };
 
 struct FillNotes {
