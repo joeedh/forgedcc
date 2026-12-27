@@ -632,12 +632,14 @@ void copies()
     CHECK(c.r.overlaps.size() == (room ? 5 : 10));
     for (const auto &copy : a.r.copies) {
       const int mesh = m.copies[copy.place].mesh;
-      CHECK_NEAR(copy.area, mesh == 0 ? (room ? 12.0 : 16.0) : mesh == 1 ? 1.0 : 0.5, 2e-5);
-      CHECK_NEAR(copy.area, c.r.objects[int(copy.place)].area, 2e-5);
+      const double whole = mesh == 0 ? (room ? 12.0 : 16.0) : mesh == 1 ? 1.0 : 0.5;
+      CHECK_NEAR(c.r.objects[int(copy.place)].area, whole, 2e-5);
+      /* The block is the first in the list, so what it shares with the other two is its own. */
+      CHECK_NEAR(copy.area, mesh == 0 || (room && mesh == 1) ? whole : 0.0, 2e-5);
       CHECK(!copy.spacesLost);
     }
     CHECK_NEAR(a.r.overlaps[0].area, room ? 2.5 : 7.5, 1e-4);
-    CHECK_NEAR(a.r.objects[0].area, room ? 67.5 : 87.5, 1e-3);
+    CHECK_NEAR(a.r.objects[0].area, room ? 65.0 : 80.0, 1e-3);
   }
   Copied lost;
   lost.meshes = {silent};
