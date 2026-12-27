@@ -1,6 +1,7 @@
 #include "forgedcc/render/cut/overlap.h"
 
 #include "forgedcc/render/cut/key_table.h"
+#include "forgedcc/render/cut/sweep.h"
 #include "forgedcc/render/view.h"
 
 #include "litestl/math/predicates.h"
@@ -19,15 +20,6 @@ double3 wide(const float3 &p)
 {
   return double3(p[0], p[1], p[2]);
 }
-
-struct Box2 {
-  double2 low, high;
-
-  bool meets(const Box2 &b) const
-  {
-    return low[0] < b.high[0] && b.low[0] < high[0] && low[1] < b.high[1] && b.low[1] < high[1];
-  }
-};
 
 struct FlatTriangle {
   double2 p[3]; /* counter-clockwise */
@@ -352,11 +344,12 @@ double largestColumn(const Mat4d &m)
   return s;
 }
 
-Vector<Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPlane &plane)
+Vector<Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPlane &plane, uint64_t *compared)
 {
   double3 u, v;
   planeAxes(plane.normal, &u, &v);
   Vector<FlatFace> placed;
+  Vector<Box2> boxes;
   Vector<int> up;
   for (int i = 0; i < int(faces.size()); i++) {
     up.append(i);
@@ -375,10 +368,12 @@ Vector<Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPla
         f.box.high[k] = std::fmax(f.box.high[k], t.box.high[k]);
       }
     }
+    boxes.append(f.box);
     placed.append(static_cast<FlatFace &&>(f));
   }
+  const int axis = sweepAxis(boxes);
   std::sort(placed.begin(), placed.end(),
-            [](const FlatFace &a, const FlatFace &b) { return a.box.low[0] < b.box.low[0]; });
+            [axis](const FlatFace &a, const FlatFace &b) { return a.box.low[axis] < b.box.low[axis]; });
   auto root = [&](int i) {
     while (up[i] != i) {
       up[i] = up[up[i]];
@@ -386,13 +381,18 @@ Vector<Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPla
     }
     return i;
   };
+  uint64_t count = 0;
   for (int i = 0; i < int(placed.size()); i++) {
-    for (int j = i + 1; j < int(placed.size()) && placed[j].box.low[0] < placed[i].box.high[0]; j++) {
+    for (int j = i + 1; j < int(placed.size()) && placed[j].box.low[axis] < placed[i].box.high[axis]; j++) {
+      count++;
       const int a = root(placed[i].face), b = root(placed[j].face);
       if (a != b && overlap(placed[i], placed[j])) {
         up[std::max(a, b)] = std::min(a, b);
       }
     }
+  }
+  if (compared != nullptr) {
+    *compared = count;
   }
   Vector<Vector<int>> groups;
   Vector<int> groupOf;

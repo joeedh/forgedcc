@@ -65,8 +65,10 @@ struct GroupFaces {
 /** The length of the longest column of @p m's upper 3×3: how much it can lengthen an axis. */
 double largestColumn(const Mat4d &m);
 
-/** Groups of @p faces that meet, by their places in it; each group has two or more, in ascending order. */
-litestl::util::Vector<litestl::util::Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPlane &plane);
+/** Groups of @p faces that meet, by their places in it; each group has two or more, in ascending order. @p compared, when it
+ * is given, gets how many pairs of the faces' boxes were compared. */
+litestl::util::Vector<litestl::util::Vector<int>> facesThatMeet(std::span<const FaceInput> faces, const CutPlane &plane,
+                                                                uint64_t *compared = nullptr);
 
 /** One group's faces split at their overlaps. @p group in ascending order of object. */
 GroupFaces splitOverlaps(std::span<const FaceInput> group, const CutPlane &plane);

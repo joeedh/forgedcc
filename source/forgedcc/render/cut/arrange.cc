@@ -2,6 +2,7 @@
 
 #include "forgedcc/render/cut/blocks.h"
 #include "forgedcc/render/cut/key_table.h"
+#include "forgedcc/render/cut/sweep.h"
 
 #include "litestl/math/predicates.h"
 #include "ubertopo/geom/cdt/cdt.h"
@@ -117,8 +118,7 @@ private:
 
 bool Arranger::splitCrossings()
 {
-  struct Box {
-    double2 low, high;
+  struct Box : Box2 {
     uint32_t border;
   };
   struct Split {
@@ -132,10 +132,12 @@ bool Arranger::splitCrossings()
   boxes.ensure_capacity(n);
   for (uint32_t i = 0; i < n; i++) {
     const double2 a = r.points[r.borders[i].a], b = r.points[r.borders[i].b];
-    boxes.append({double2(std::fmin(a[0], b[0]), std::fmin(a[1], b[1])),
-                  double2(std::fmax(a[0], b[0]), std::fmax(a[1], b[1])), i});
+    boxes.append({{double2(std::fmin(a[0], b[0]), std::fmin(a[1], b[1])),
+                   double2(std::fmax(a[0], b[0]), std::fmax(a[1], b[1]))},
+                  i});
   }
-  std::sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.low[0] < b.low[0]; });
+  const int axis = sweepAxis(boxes), across = 1 - axis;
+  std::sort(boxes.begin(), boxes.end(), [axis](const Box &a, const Box &b) { return a.low[axis] < b.low[axis]; });
   auto put = [&](uint32_t border, uint32_t point) {
     const Border &e = r.borders[border];
     if (point != e.a && point != e.b) {
@@ -147,12 +149,16 @@ bool Arranger::splitCrossings()
     return b.low[0] <= p[0] && p[0] <= b.high[0] && b.low[1] <= p[1] && p[1] <= b.high[1];
   };
   for (uint32_t i = 0; i < n; i++) {
-    const Box &s = boxes.data()[i];
-    for (uint32_t j = i + 1; j < n && boxes.data()[j].low[0] <= s.high[0]; j++) {
-      const Box &t = boxes.data()[j];
-      if (s.low[1] > t.high[1] || t.low[1] > s.high[1]) {
+    const Box &one = boxes.data()[i];
+    for (uint32_t j = i + 1; j < n && boxes.data()[j].low[axis] <= one.high[axis]; j++) {
+      const Box &two = boxes.data()[j];
+      r.compared++;
+      if (one.low[across] > two.high[across] || two.low[across] > one.high[across]) {
         continue;
       }
+      /* The first along x is s whatever the axis is, as the point where they cross is rounded along s. */
+      const bool turned = axis == 1 && two.low[0] < one.low[0];
+      const Box &s = turned ? two : one, &t = turned ? one : two;
       const Border es = r.borders[s.border], et = r.borders[t.border];
       const double2 a = r.points[es.a], b = r.points[es.b], c = r.points[et.a], d = r.points[et.b];
       const int oc = orient2d(a, b, c), od = orient2d(a, b, d), oa = orient2d(c, d, a), ob = orient2d(c, d, b);
