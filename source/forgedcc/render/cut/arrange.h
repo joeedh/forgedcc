@@ -82,7 +82,9 @@ struct Arrangement {
   int outer = -1;
 };
 
-Arrangement arrange(std::span<const Piece> pieces, int maxRounds = kMaxRounds);
+/** The sweep that finds the crossings goes along the axis @p sweep, 0 or 1, or the faster one with -1. The result is the same
+ * but for `compared`. */
+Arrangement arrange(std::span<const Piece> pieces, int maxRounds = kMaxRounds, int sweep = -1);
 
 /**
  * The order in which arrange() puts @p points into the triangulation, by their places. The triangulation is the same for

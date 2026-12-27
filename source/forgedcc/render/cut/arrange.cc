@@ -21,7 +21,7 @@ namespace {
 
 class Arranger {
 public:
-  explicit Arranger(std::span<const Piece> pieces) : welded_(pieces.size())
+  Arranger(std::span<const Piece> pieces, int sweep) : sweep_(sweep), welded_(pieces.size())
   {
     r.ends.ensure_capacity(pieces.size() * 2);
     for (const Piece &p : pieces) {
@@ -56,6 +56,7 @@ public:
 
 private:
   Arrangement r;
+  int sweep_;
   KeyTable<2> welded_;
 
   uint32_t pointAt(double2 p)
@@ -120,6 +121,10 @@ bool Arranger::splitCrossings()
 {
   struct Box : Box2 {
     uint32_t border;
+    uint32_t rank; /* among all, by low[0] */
+  };
+  struct Crossing {
+    uint32_t first, second; /* the ranks of its two boxes */
   };
   struct Split {
     uint32_t border;
@@ -134,10 +139,20 @@ bool Arranger::splitCrossings()
     const double2 a = r.points[r.borders[i].a], b = r.points[r.borders[i].b];
     boxes.append({{double2(std::fmin(a[0], b[0]), std::fmin(a[1], b[1])),
                    double2(std::fmax(a[0], b[0]), std::fmax(a[1], b[1]))},
-                  i});
+                  i, 0});
   }
-  const int axis = sweepAxis(boxes), across = 1 - axis;
-  std::sort(boxes.begin(), boxes.end(), [axis](const Box &a, const Box &b) { return a.low[axis] < b.low[axis]; });
+  const int axis = sweep_ < 0 ? sweepAxis(boxes) : sweep_, across = 1 - axis;
+  std::sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.low[0] < b.low[0]; });
+  Vector<uint32_t> borderAt; /* by rank */
+  borderAt.resize(n);
+  for (uint32_t i = 0; i < n; i++) {
+    boxes[i].rank = i;
+    borderAt[i] = boxes[i].border;
+  }
+  if (axis == 1) {
+    std::sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.low[1] < b.low[1]; });
+  }
+  Vector<Crossing> crossings;
   auto put = [&](uint32_t border, uint32_t point) {
     const Border &e = r.borders[border];
     if (point != e.a && point != e.b) {
@@ -156,8 +171,7 @@ bool Arranger::splitCrossings()
       if (one.low[across] > two.high[across] || two.low[across] > one.high[across]) {
         continue;
       }
-      /* The first along x is s whatever the axis is, as the point where they cross is rounded along s. */
-      const bool turned = axis == 1 && two.low[0] < one.low[0];
+      const bool turned = two.rank < one.rank;
       const Box &s = turned ? two : one, &t = turned ? one : two;
       const Border es = r.borders[s.border], et = r.borders[t.border];
       const double2 a = r.points[es.a], b = r.points[es.b], c = r.points[et.a], d = r.points[et.b];
@@ -175,15 +189,27 @@ bool Arranger::splitCrossings()
         put(t.border, es.b);
       }
       if (oc * od < 0 && oa * ob < 0) {
-        r.crossings++;
-        const double2 e = b - a, f = d - c, w = c - a;
-        double k = (w[0] * f[1] - w[1] * f[0]) / (e[0] * f[1] - e[1] * f[0]);
-        k = std::isfinite(k) ? std::fmin(std::fmax(k, 0.0), 1.0) : 0.5;
-        const uint32_t at = pointAt(a + e * k);
-        put(s.border, at);
-        put(t.border, at);
+        crossings.append({s.rank, t.rank});
       }
     }
+  }
+  /* A crossing's point is rounded along the first of the two, and later rounds depend on the points' numbers. So they are
+   * made in the order along x whatever the axis is, and the axis changes no result. */
+  if (axis == 1) {
+    std::sort(crossings.begin(), crossings.end(), [](const Crossing &x, const Crossing &y) {
+      return x.first != y.first ? x.first < y.first : x.second < y.second;
+    });
+  }
+  r.crossings += int(crossings.size());
+  for (const Crossing &x : crossings) {
+    const uint32_t s = borderAt[x.first], t = borderAt[x.second];
+    const double2 a = r.points[r.borders[s].a], c = r.points[r.borders[t].a];
+    const double2 e = r.points[r.borders[s].b] - a, f = r.points[r.borders[t].b] - c, w = c - a;
+    double k = (w[0] * f[1] - w[1] * f[0]) / (e[0] * f[1] - e[1] * f[0]);
+    k = std::isfinite(k) ? std::fmin(std::fmax(k, 0.0), 1.0) : 0.5;
+    const uint32_t at = pointAt(a + e * k);
+    put(s, at);
+    put(t, at);
   }
   if (splits.size() == 0) {
     return false;
@@ -362,9 +388,9 @@ Vector<uint32_t> insertionOrder(std::span<const double2> points)
   return order;
 }
 
-Arrangement arrange(std::span<const Piece> pieces, int maxRounds)
+Arrangement arrange(std::span<const Piece> pieces, int maxRounds, int sweep)
 {
-  return Arranger(pieces).run(maxRounds);
+  return Arranger(pieces, sweep).run(maxRounds);
 }
 
 } // namespace forgedcc::render::cut

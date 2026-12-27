@@ -1,13 +1,14 @@
 /* Arranging outlines in the plane (render/cut/arrange.h), and what it costs with many of them, without a clock. No GPU.
  *
- *   forgedcc_cut_arrange_tests outlines|order|frame|corners|sweeps
+ *   forgedcc_cut_arrange_tests outlines|order|frame|corners|sweeps|crossings
  *
  * - `outlines`: random outlines, against a triangulation of the same points in plain order: the same triangles, cells, owners
  *   and filled parts.
  * - `order`: how many triangles each new point replaces, for a large outline around many small ones.
  * - `frame`: faces that overlap are split at the same points, whatever the order of the faces' triangles.
  * - `corners`: a face's corners become vertices in the order they come, and large corner numbers cost nothing.
- * - `sweeps`: how many boxes are compared with each other, for rows of bodies along each axis and a diagonal. */
+ * - `sweeps`: how many boxes are compared with each other, for rows of bodies along each axis and a diagonal.
+ * - `crossings`: outlines that cross give the same result whichever axis the sweep goes along. */
 #include "cut_cases.h"
 
 #include "forgedcc/render/cut/arrange.h"
@@ -25,6 +26,7 @@ using forgedcc::render::cut::arrange;
 using forgedcc::render::cut::Arrangement;
 using forgedcc::render::cut::Border;
 using forgedcc::render::cut::insertionOrder;
+using forgedcc::render::cut::kMaxRounds;
 using forgedcc::render::cut::Piece;
 namespace cdt = ubertopo::geom::cdt;
 
@@ -423,10 +425,32 @@ void sweeps()
   }
 }
 
+/* Outlines that cross give the same whichever axis the sweep goes along, down to the last digit. */
+void crossings()
+{
+  int crossed = 0, failed = 0;
+  for (int k = 0; k < 1000; k++) {
+    Random r(uint64_t(k) + 9000);
+    const Vector<Piece> pieces = randomOutlines(r, 1 + r.below(4), k % 20 == 0);
+    const std::span<const Piece> all(pieces.data(), pieces.size());
+    const Arrangement x = arrange(all, kMaxRounds, 0), y = arrange(all, kMaxRounds, 1);
+    CHECK(x.ok == y.ok && x.rounds == y.rounds && x.crossings == y.crossings && x.cells == y.cells);
+    CHECK(x.points.size() == y.points.size() && x.borders.size() == y.borders.size());
+    CHECK(std::equal(x.points.begin(), x.points.end(), y.points.begin(), y.points.end(),
+                     [](const double2 &a, const double2 &b) { return a[0] == b[0] && a[1] == b[1]; }));
+    CHECK(std::equal(x.triangles.begin(), x.triangles.end(), y.triangles.begin(), y.triangles.end()));
+    crossed += x.crossings;
+    failed += !x.ok;
+  }
+  printf("%d crossings, %d not arranged\n", crossed, failed);
+  CHECK(crossed > 10000);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-  const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}, {"corners", corners}, {"sweeps", sweeps}};
+  const Case cases[] = {{"outlines", outlines}, {"order", order}, {"frame", frame}, {"corners", corners}, {"sweeps", sweeps},
+                        {"crossings", crossings}};
   return runCase(argc, argv, cases, int(sizeof(cases) / sizeof(cases[0])));
 }
