@@ -86,6 +86,9 @@ One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, rever
 - **Depth** runs to the nearest caster over the map, so casters outside the view keep their shadows.
 - **The lookup** (`quartersVisibility` in `lighting.slang`) takes the first map that holds the point, **across and in depth**. Without the check
   in depth, everything below a near map's depths would count as shaded, such as the ground seen from a tower's roof. A point that no map holds is lit.
+- **The boxes of everything drawn are collected once a frame** (`lights/fit_boxes.h`). The one map, the four maps and every sample of a wide sun or of
+  the environment are fitted to that list. It is a local of `Renderer::render`, so no edit can leave it out of date.
+  - Its `inView` is for the one map only. The slices are a little wider than the picture and ask for themselves (`ViewSlice::place`).
 - **With an accumulated frame** the slices are found once, a little wider for the samples' shifts. A sun with an `angle` fits its maps to them
   for each sample.
 
@@ -93,7 +96,8 @@ One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, rever
 - **Maps aren't blended where two meet.** Farther texels are larger, so the soft edge of a shadow gets wider there in one step. It shows where the sun
   only grazes the ground, such as beside a road's edge with the sun at 5°.
 - **Shadows of the environment** keep one map for each sample.
-- **Each map draws every caster group that touches it,** and with thousands of objects the fit goes over their boxes for each map: 11 ms for 10,000.
+- **Each map draws every caster group that touches it,** and with thousands of objects the fit goes over their boxes for each map: 5 ms for 10,000, against 1 ms
+  with one map.
 
 ## Point light cubes
 One cube of `pointShadowSize` faces a casting light, in one cube array.
