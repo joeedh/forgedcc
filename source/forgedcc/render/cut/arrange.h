@@ -19,10 +19,19 @@ namespace forgedcc::render::cut {
 
 using litestl::math::double2;
 
-/** How often crossing segments are split before giving up. One round is usually enough. A crossing's point is rounded, so the
- * two halves of a segment bend a little there and can cross a neighbour that the whole one didn't. Four segments that nearly
- * lie on each other took 6 rounds in a test. */
+/** How often crossing segments are split before giving up. One round is usually enough. */
 inline constexpr int kMaxRounds = 16;
+/**
+ * After so many rounds a segment is also split at points that are only near it: no further than kNear of how far all points
+ * reach from the first one. A crossing near a segment's end is then that end, and no new point.
+ *
+ * A crossing's point is rounded, so the two halves of a segment bend a little there and can cross a neighbour that the whole
+ * one didn't. With many segments that nearly lie on each other, as those of boxes that stand on one grid and are turned
+ * together, each round then made twice as many crossings as the one before, without end. Split at one another's points they
+ * become the same segments. kNear is far more than the rounding of doubles and far less than that of the meshes' floats.
+ */
+inline constexpr int kExactRounds = 4;
+inline constexpr double kNear = 1e-12;
 
 /** A segment of an object's section, in the plane's two coordinates. The solid is on the left of a → b. */
 struct Piece {
