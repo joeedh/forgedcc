@@ -12,7 +12,7 @@ import * as fd from 'coredcc-gen/forgedcc/functions'
 import {box, elementPath, pickKey, updateGenerated} from 'forgedcc-script'
 
 import {makePosts, type Posts} from './posts.ts'
-import {gpu, hostOf, ok, open, renderer, settings, sheetRenderer, type RenderResult, type RenderSettings} from './support.ts'
+import {comparer, gpu, hostOf, ok, open, renderer, settings, sheetRenderer, type RenderResult, type RenderSettings} from './support.ts'
 
 const material = (ctx: Context, name: string) => cdcc.run(ctx, 'render.material.new', {name})
 
@@ -32,7 +32,7 @@ const lowCut: Change = (s) => ok(s.cutAt('top', 0.6))
 
 /** The scene from a camera that doesn't depend on what is in it. */
 function draw(ctx: Context, change: Change = () => {}): RenderResult {
-  using s = settings(400, 260)
+  using s = settings(300, 200)
   s.faces = s.normals = s.depth = true
   s.lookFrom(-3, -7, 5, 8, 1.4, 0.8)
   change(s)
@@ -116,7 +116,7 @@ test('render: the faces of bodies that are copies', {skip: gpu}, (t) => {
     using a = mesh, b = copies
     const {copies: pixels, unnamed} = copiesIn(b)
     assert.deepEqual([copiesIn(a).copies, unnamed, differing(a, b, face)], [0, 0, 0], what)
-    assert.ok(pixels > 200, `${what}: ${pixels} pixels of copies`)
+    assert.ok(pixels > 100, `${what}: ${pixels} pixels of copies`)
     assert.ok(colorsDiffer(a, b) < 20, `${what}: ${colorsDiffer(a, b)} colors`)
     seen.push(pixels)
   }
@@ -160,4 +160,30 @@ test('render: a sheet names the faces of bodies in each view', {skip: gpu}, () =
     for (let y = 0; y < b.height; y += 2) for (let x = 0; x < b.width; x += 2) n += +(b.tileAt(x, y) === view && b.instanceAt(x, y) !== '')
     assert.ok(n > 20, `${view}: ${n}`)
   }
+})
+
+/* 7 posts are in the mesh and 8 are copies. Only the pixels of the new post change, as they do without copies. */
+test('render: a kind of bodies that becomes copies', {skip: gpu}, (t) => {
+  using session = open()
+  const ctx = session.ctx
+  const posts = scene(ctx, 7)
+  const said: string[] = []
+  for (const [what, change] of [['whole', undefined], ['cut', cut], ['cut lower', lowCut]] as const) {
+    const [mesh, copies] = bothWays(ctx, () => {
+      cdcc.set(ctx, posts.count, 7)
+      using seven = draw(ctx, change)
+      assert.equal(copiesIn(seven).copies, 0)
+      cdcc.set(ctx, posts.count, 8)
+      using eight = draw(ctx, change)
+      using d = comparer()(seven, eight)
+      assert.ok(d.status.ok(), d.status.message())
+      const last = copiesIn(eight).copies
+      return {changed: d.changedPixels, bounds: [d.left, d.top, d.right, d.bottom], faces: Array.from(d.faces()), last}
+    })
+    assert.ok(mesh.last === 0 && copies.last > 50, `${what}: ${copies.last} pixels of copies`)
+    assert.ok(copies.changed > 3 && copies.changed < copies.last / 2, `${what}: ${copies.changed} of ${copies.last}`)
+    assert.deepEqual({...copies, last: 0}, mesh, what)
+    said.push(`${what}: ${copies.changed} pixels, ${copies.faces.length} faces`)
+  }
+  t.diagnostic(said.join('; '))
 })

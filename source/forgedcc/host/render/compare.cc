@@ -109,7 +109,8 @@ Vector<int32_t> objectCodes(const RenderResult &r, const Vector<int32_t> &codes,
 }
 
 /* Each pixel's object code together with the code of its copy's key, and with what it shows of the cut
- * (RenderResult::cutPixels), so that a cut face and the rest of its object differ. 0, the background, stays 0. */
+ * (RenderResult::cutPixels), so that a cut face and the rest of its object differ. 0, the background, stays 0.
+ * A listed body has no code for its key, since the same body can be in the object's own mesh in the other render. */
 Vector<int64_t> surfaceCodes(const RenderResult &r, const Vector<int32_t> &objects, const Vector<int32_t> &copies)
 {
   Vector<int64_t> out;
@@ -118,7 +119,8 @@ Vector<int64_t> surfaceCodes(const RenderResult &r, const Vector<int32_t> &objec
   const bool copied = r.instancePixels.size() == objects.size();
   for (int i = 0; i < int(objects.size()); i++) {
     const uint32_t copy = copied ? r.instancePixels[i] : 0;
-    const int64_t key = copy > 0 && copy <= copies.size() ? copies[int(copy - 1)] : 0;
+    const bool compared = copy > 0 && copy <= copies.size() && r.instanceIsBody[int(copy - 1)] == 0;
+    const int64_t key = compared ? copies[int(copy - 1)] : 0;
     out[i] = key * (int64_t(1) << 34) + int64_t(objects[i]) * 3 + (cut ? int64_t(r.cutPixels[i]) : 0);
   }
   return out;

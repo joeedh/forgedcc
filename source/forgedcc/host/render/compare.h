@@ -10,6 +10,9 @@
  *   world at that depth): |Δdepth| × max(|cos θ|, 1/64) > footprint / 32, θ between the
  *   pixel's ray and the first render's normal. A face triangulated another way moves it by under 1/346 of a footprint
  *   (stage 3c's measurements), so it is the same; a move of less than 1/32 of a pixel isn't seen.
+ * - **The keys of a generated object's repeated bodies aren't compared** (RenderResult::instanceIsBody). With one body more
+ *   or less, all of its kind can change between copies and the object's own mesh, which nobody sees. Their faces' names
+ *   tell the bodies apart. The keys of wires and of other copies are compared.
  * - **An edge that moved by a hair** isn't a change either: a pixel showing another face (or object, or copy) whose depth is
  *   within 1/32 of a footprint along the view, where each render's surface is one of the other's 8 neighbours.
  *   Another triangulation flips such pixels. So an edge between faces that meet at a shallow angle may move by up to

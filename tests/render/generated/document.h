@@ -88,5 +88,6 @@ void testCutMirrored();
 void testWires();
 void testWiresCut();
 void testBounced();
+void testBodies();
 
 } // namespace generated_tests
