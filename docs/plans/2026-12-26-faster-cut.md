@@ -1,53 +1,79 @@
 # A faster cut view for many outlines and copies
 
-Status: draft 1 (2026-12-26), not yet pressure-tested.
+Status: **draft 2** (2026-12-26), after a [pressure test](2026-12-26-faster-cut/pressure-test.md) of draft 1. Being built.
 
-This is stage 1 of UberTopo's plan `docs/plans/2026-12-26-bodies-as-copies.md` (approved by the owner on 2026-12-26, UberTopo's PD-040), with the measurements
-behind it. It helps every scene with many separate outlines or many copies in the cutting plane. It needs no change in UberTopo or coredcc.
+This is stage 1 of UberTopo's plan `docs/plans/2026-12-26-bodies-as-copies.md`, which the owner approved on 2026-12-26 (UberTopo's PD-040). It helps every scene with many separate
+outlines or many copies in the cutting plane. It needs no change in UberTopo or coredcc.
 
-Marks: [run] measured with a throwaway prototype, [read] seen in the code, [inferred] follows from those, **not checked**.
+Marks: [run] measured or tried, [read] seen in the code, [inferred] follows from those, **not checked**.
 
-## What is slow or wrong today
-- **One triangulation covers all outlines of a face.** For one object of 2,000 separate bodies with 1,020 triangles each it takes 16.6 of 20.5 s [run].
-- **The overlap step compares too much.** It always sorts boxes along the same axis of the plane, so a row of copies across that axis compares each with each other one.
-  16,000 overlapping copies take 31.5 s [run].
-- **Areas count a shared cell more than once.** Three crates that overlap gave 12.27 m² as copies in place of 8, and an overlap with another object 4.55 m² in place of 3.4 [run].
-- **Above 4,096 copies in the plane** the copies of the object that would go over the limit disappear, all of them.
-- **A scene that has only copies** gets no warning when the cut leaves nothing to draw.
+## What draft 2 changed
+- **The slow triangulation has a cause that can be fixed:** the order in which points are inserted. Triangulating separate outlines on their own, draft 1's main change, gains nothing for a terrain with poles in it,
+  and isn't built.
+- **What still grew with the square of the number** is an array that each cut face fills. A small table replaces it.
+- **Two loops need the choice of axis,** not one.
+- **"The first copy"** is the first in the document's list. The order that the cut uses today can change when a copy far away is added.
+- **The limit** counts triangles too, and there is a bound for copies that nearly all stand in one spot.
+- The work is in two parts, each with a pull request of its own. The first changes no result.
 
-## Changes
-1. **Outlines that don't touch are triangulated each on its own** (`arrange.cc`). Borders that are connected, or whose boxes meet, are one group.
-   - **Doubt to settle first:** outlines inside a large one, such as poles standing in the outline of a terrain, fall into one group. Then nothing is gained.
-     Why does one large triangulation take so long? If it has a cause that can be fixed, that is better than groups, or needed as well.
-2. **`splitCrossings` sorts along the longer side** of what it is given. That took 16,000 overlapping copies from 31.5 to 2.9 s [run].
-   - Of those, 2.0 s are for building the faces, and still grow with the square of the number. Find out why, and fix it.
-3. **Each cell counts once for an object, and once for a pair of objects.** In the result for each copy, a shared cell belongs to the first copy, which also draws it.
-   If the cells can't be made (`overlapsUnknown`), the sum stays, with the warning that exists.
-4. **The limit goes from 4,096 to 16,384 copies.** Above it, the first ones in the order of the scene are cut, and only the rest is left out. The warning says how many.
-5. **The warning "The cut leaves nothing to draw"** also for scenes that have only copies.
-6. **A bug report, not a fix:** the cut of a very large mesh loses area. A power line of 1,050 poles has 56.0 m² at z = 3 in place of 61.8. Likely cause: points nearer to the
-   plane than the mesh's tolerance count as cut off, and the tolerance grows with the mesh's size, to 4 cm here [inferred].
+## Part A: faster, with the same results
+1. **The order of points** (`mortonOrder` in `arrange.cc`): random rounds, each about twice as large as the one before, starting with about 1,000 points, and in Morton order inside a round.
+   The random numbers come from a fixed hash of a point's number, so that results repeat. A terrain with 2,000 poles: 4,022 → 99 ms [run].
+2. **A small hash table for each face** in `FaceBuilder::corner` (`section.cc`), in place of an array as long as all points of the group.
+3. **The axis for sorting** in `splitCrossings` and in `facesThatMeet`: the one along which the boxes are narrower relative to their extent.
+4. **`CutResult::pairs` goes.** Only the cut's own tests read it, and it can have millions of entries.
+5. **The warning "The cut leaves nothing to draw"** also when an object has copies and a mesh of its own without triangles. Such a mesh counts as hidden.
 
-## What must stay the same
-- Pictures, ids, areas and overlaps of all scenes without overlapping copies.
-- The results don't depend on the order of a hash table, or on addresses.
+**Goals** (first cut):
 
-## Tests
-- Random outlines in clusters, nested, touching at a point and along an edge, and far apart, against today's single triangulation: the same area for each owner and the same filled parts.
-- Overlapping rows along both axes and diagonally.
-- Three overlapping crates as copies, and a block through them: exact areas.
-- One copy above the limit, and two objects of which the second goes over it.
-- Areas are compared with exact values or with an object for each body, not with one large mesh (see 6).
-- Permanent tests: under 1 minute in total.
-
-## Goals
 | | Today | Goal |
 |---|---|---|
-| First cut, 2,000 bodies of 1,020 triangles in one mesh | 20.9 s | 7 s |
-| First cut, 16,000 overlapping copies | 31.5 s | 3 s |
-| First cut, power line at z = 3 | 960 ms | 800 ms |
-| Any scene of today's tests and timing programs | | not more than 5% slower |
+| 2,000 bodies of 1,020 triangles in one mesh, in a row along either axis | 9.8 and 55.6 s | 7 s |
+| 16,000 overlapping copies: a row, a grid, a diagonal, one long copy across all | 33.8 s for a row | 3 s |
+| Power line of 1,050 poles, z = 3 | about 1,000 ms | 800 ms |
+| Terrain with 2,000 poles, the triangulation alone | 4.0 s | 0.2 s |
+| Today's timing programs, and one sphere | | not more than 5% slower |
 
-## Not planned
-- Drawing the pieces of cut copies together. It pays only with the software renderer and for small pieces (stage 1b in UberTopo's plan).
-- A smaller tolerance for large meshes.
+The first row's times are of `WorldCut` alone. In a whole picture, with other bodies, it was 20.9 s.
+
+## Part B: areas, and what happens with too many copies
+1. **Each cell of the plane counts once for an object, and once for a pair of objects.**
+   - Today three crates that overlap give 12.27 m² as copies in place of 8, and an overlap with another object 4.55 m² in place of 3.4 [run].
+   - A shared cell belongs to the first copy, which also draws it. An object's own mesh comes before its copies. Otherwise the place in the document's list decides, also between two cuts.
+   - This also changes the area of each copy, and which copy `instanceAt` answers in an overlap. Ids and colors stay.
+   - Copies marked as attached, such as wires, still report no overlap. The object's area counts the part they share once.
+   - The texts and tests that promise sums today are listed in the [pressure test](2026-12-26-faster-cut/pressure-test.md#4-each-cell-once).
+2. **The limit:** 16,384 copies or 8 million triangles of cut pieces in a scene, whichever comes first. Pieces that are cut alike and shared count once.
+   - Above it, the first copies in the document's order are cut, and the rest is left out. The warning gives their number.
+   - The object then has no area, as today, since a number that is too small would look right.
+3. **A bound for copies in nearly one spot.** 500 boxes, each moved by 1.2 mm, take 194 s today, and 2,000 end the process [run]. Crossings and entries in cells get a bound, and above it the
+   answer is `overlapsUnknown`, with the warning that exists. The areas are then sums.
+
+**Goals:** 2,000 boxes in nearly one spot end within 5 s with that warning. 16,384 spheres of about 1,000 triangles, each turned, stay under 5 GB. Scenes without overlaps are as fast as after part A.
+
+## What must stay the same
+- Part A: all pictures, ids, areas and overlaps. Only the order of triangles in a cut face may change.
+- Part B: everything in scenes without overlapping copies and under the limit.
+- No result depends on addresses or on the order of a hash table.
+
+## Tests
+- **Part A:**
+  - Random outlines (clusters, nested, touching at points and along edges, crossed, far apart) with the new order against a plain order: the same owners and the same filled parts.
+  - A guard against slow orders that doesn't use a clock: the number of triangles replaced for each point, for a large outline around many small ones.
+  - The same guard for the sweeps: the number of compared boxes for rows along both axes and a diagonal.
+  - The warning, with an empty mesh of its own.
+- **Part B:**
+  - Three overlapping crates as copies, a block through them, three copies from two objects, mirrored copies, attached copies, an object with a mesh and a list: exact areas.
+  - The same overlap with and without a copy 10 km away: the same first copy.
+  - One copy above the limit, in one object and in the second of two. The limit by triangles, with a small limit set by the test.
+  - Copies in nearly one spot end with `overlapsUnknown`.
+- Areas are compared with exact values where copies overlap, otherwise with an object for each body. Never with one large mesh (see below).
+- `forgedcc_cut_copies_times` gets a case with turned copies.
+- Permanent tests: under 1 minute in total.
+
+## Known, and left
+- 16,000 copies in exactly one place still take a long time (8,000 take 17 s), until the bound of part B stops them.
+- A large face is compared with each copy whose box meets it. A ring of 80,000 triangles around 16,000 copies takes 7.1 s though nothing overlaps [run].
+- **Large meshes lose or gain area.** A point nearer to the plane than the mesh's tolerance counts as cut off, and the tolerance grows with the mesh's size: up to 1 cm for 10 km, and 4 cm for 40 km.
+  The [pressure test](2026-12-26-faster-cut/pressure-test.md#6-loss-of-area-in-large-meshes) has the smallest example. It is a bug of its own.
+- Drawing the pieces of cut copies together isn't planned. It pays only with the software renderer and for small pieces.
