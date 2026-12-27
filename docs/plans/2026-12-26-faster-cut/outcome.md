@@ -48,8 +48,8 @@ Built as planned, in one commit for each item, and three that correct them. Part
 **Tests**
 - New: `forgedcc_cut_arrange_tests` (`outlines`, `order`, `frame`, `corners`, `sweeps`, `crossings`), and the case `empty` in `test_cut_copies.cc`. `left_out` in
   `test_scene_instances.cc` checks the warning.
-- 127 tests passed before the last two commits: `render_cut`, `cut_view`, `cut_instances`, `scene_generated` and `scene_instances_left_out`. On the final code 66 of
-  these ran and passed: `render_cut`, `cut_instances`, the cuts of `scene_generated`, and six of `cut_view` on WARP (`result`, `rays`, `gaps`, `rooms`, `uvs`, `linked`).
+- On the final code `render_cut`, all 46 of `cut_view`, `cut_instances` and the cuts of `scene_generated` pass. The rest of `scene_generated` and
+  `scene_instances_left_out` passed before the last two commits.
 - Faults put in on purpose, each seen by a test:
 
 | Fault | Seen by |
