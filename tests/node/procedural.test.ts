@@ -177,7 +177,7 @@ test('procedural: pickKey gives the nearest of buildings and complexes', () => {
   assert.equal(pickKey(ctx, above, ...pixel(122, -36.7), {domains: 1 << 0})?.complex, 'Under')
 })
 
-test('procedural: a wire has no key, and hides what is behind it', () => {
+test('procedural: a wire has no key and hides what is behind it, and an insulator has one', () => {
   const host = fd.newEmptyDocument() as Host
   using session = new Session(host, fd.context(host) as Context)
   const ctx = session.ctx
@@ -195,15 +195,21 @@ test('procedural: a wire has no key, and hides what is behind it', () => {
   const column = (x: number) => Array.from({length: 400}, (_, y) => ({hit: cdcc.pick(ctx, top, x, y)[0], found: pickKey(ctx, top, x, y)}))
   /* 80 cm beside the pole there are only wires, and the field below them. */
   const beside = column(280)
-  const wires = beside.filter(({hit}) => hit.instance >= 0)
+  const wireCount = cdcc.get(ctx, 'generated["Line"].wires') as number
+  const isWire = (hit: {instance: number}) => hit.instance >= 0 && hit.instance < wireCount
+  const wires = beside.filter(({hit}) => isWire(hit))
   assert.ok(wires.length >= 4 && wires.length < 100, `${wires.length} pixels of wires`)
   assert.ok(wires.every(({found}) => found === undefined), 'a wire has no key, and nothing behind it counts')
-  assert.ok(beside.every(({hit, found}) => hit.instance >= 0 || found?.complex === 'Field'))
+  assert.ok(beside.every(({hit, found}) => isWire(hit) || found?.complex === 'Field'))
   /* The object of a wire is that of the line. */
   assert.equal(cdcc.get(ctx, `${objectPath(ctx, wires[0].hit.object)}.data.name`), 'Line')
   /* The pole and its arms have keys, where no wire is above them. */
   const pole = column(200).filter(({hit}) => hit.instance < 0)
   assert.ok(pole.some(({found}) => found?.generated && cdcc.get(ctx, `${found.path}.key`) === found.key))
+  /* An insulator is a copy too, behind the wires in the list, but its faces have keys. */
+  const insulator = column(208).filter(({hit}) => hit.instance >= wireCount)
+  assert.ok(insulator.length > 0, 'no pixel of an insulator')
+  assert.ok(insulator.every(({found}) => found?.generated === 'Line' && cdcc.get(ctx, `${found.path}.material`) === 'porcelain'))
 })
 
 test('procedural: repeated detailed bodies are counted apart from wires, when they are copies', () => {
@@ -218,6 +224,7 @@ test('procedural: repeated detailed bodies are counted apart from wires, when th
     ok(copies.status)
     return JSON.parse(copies.value)
   }
+  assert.deepEqual(counts(), {Line: [32, 27, 0], Poles: [0, 0, 0]}, 'they are copies unless something says otherwise')
   ok(fd.listGeneratedBodies(ctx, false))
   assert.deepEqual(counts(), {Line: [32, 0, 0], Poles: [0, 0, 0]})
   assert.deepEqual(now('Line'), {bodyCopies: 0, kindsWithRooms: 0})

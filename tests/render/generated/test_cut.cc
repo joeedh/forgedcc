@@ -221,7 +221,7 @@ void testCutPoles()
     s.isolate(object.c_str());
     const RenderResult r = drawCut(d, s, cut.axis, cut.at);
     const double wires = wireSections(d, cut.block, cut.axis, cut.at);
-    const double area = areaOf(r, object), expected = sectionArea(*d.mesh(cut.block), cut.axis, cut.at) + wires;
+    const double area = areaOf(r, object), expected = sectionArea(*d.wholeMesh(cut.block), cut.axis, cut.at) + wires;
     printf("%s: %g filled, %g by the triangles, %g of it wires\n", cut.block, area, expected, wires);
     CHECK(expected > 0.01 && std::fabs(area - expected) < 1e-3 * expected);
     CHECK(r.warningCount() == 0);
@@ -230,7 +230,7 @@ void testCutPoles()
   RenderSettings s = sized(192, 144);
   s.isolate(line.c_str());
   const double crossing = areaOf(drawCut(d, s, 2, 6.0), line) - wireSections(d, "Line", 2, 6.0);
-  const double both = sectionArea(*d.mesh("Line"), 2, 6.0), poles = sectionArea(*d.mesh("Poles"), 2, 6.0);
+  const double both = sectionArea(*d.wholeMesh("Line"), 2, 6.0), poles = sectionArea(*d.mesh("Poles"), 2, 6.0);
   printf("an arm across its pole: %g filled, %g by the triangles, %g of it poles\n", crossing, both, poles);
   CHECK(crossing > poles + 0.1 && crossing < both - 0.005);
 }

@@ -2,6 +2,8 @@
  * and a building, whose list is empty. */
 #include "document.h"
 
+#include "forgedcc/host/generated.h"
+
 #include "../mesh_block.h"
 
 #include <algorithm>
@@ -56,7 +58,7 @@ int pixelsOfWires(const RenderResult &r)
   int n = 0;
   for (int y = 0; y < r.height; y++) {
     for (int x = 0; x < r.width; x++) {
-      n += r.instanceAt(x, y).size() > 0;
+      n += isWire(r, x, y);
     }
   }
   return n;
@@ -117,14 +119,16 @@ void testWires()
   const RenderResult r = draw(d, sized(192, 144), "the power line");
   CHECK(r.objectsDrawn == 2 && r.warningCount() == 0);
   const std::vector<WireTube> wires = wireTubes(d, "Line");
-  const PlacedMesh *mesh = d.mesh("Line");
-  if (mesh == nullptr || !CHECK(wires.size() == 32)) {
+  const std::shared_ptr<const PlacedMesh> mesh = d.wholeMesh("Line");
+  if (!mesh || !CHECK(wires.size() == 32)) {
     return;
   }
   Document tubes(true);
   if (!tubes.addMaterials() || !addTubes(tubes, *mesh, wires)) {
     return;
   }
+  /* The insulators' boxes as copies are larger, which moves the edges of shadows. Without them only the wires differ. */
+  checkOk(listGeneratedBodies(d.ctx(), false), "insulators in the mesh");
   RenderSettings s = sized(320, 240);
   s.isolate(d.ref("scene.objects[\"Line\"]").c_str());
   for (const int wire : {0, 13, 31}) {
@@ -225,7 +229,8 @@ void testWiresCut()
   }
 }
 
-/* Bounced light has nothing to say of a building, whose list is empty, nor of a power line, whose wires are copies. */
+/* Bounced light has nothing to say of a building, whose list is empty, nor of a power line, whose wires and
+ * insulators are copies. */
 void testBounced()
 {
   for (const char *kept : {"building-1", "power-line-1"}) {

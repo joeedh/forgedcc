@@ -78,7 +78,8 @@ coredcc::script::StringResult generatedCopies(coredcc::Context &ctx, const lites
 
 /**
  * For tests and measurements, `forgedcc::listGeneratedBodies`: whether repeated detailed bodies of this document's
- * generated blocks are drawn as copies of one mesh (Generators::set_list_bodies). The next update brings all blocks over.
+ * generated blocks are drawn as copies of one mesh (Generators::set_list_bodies), as they are in every document that
+ * nobody called this for. The next update brings all blocks over.
  * Both ways show the same, so a user has no reason to switch it.
  */
 coredcc::Status listGeneratedBodies(coredcc::Context &ctx, bool on);
