@@ -91,7 +91,7 @@ What that means for other code:
   - **Many copies in nearly one spot** would need more time and memory than there is. So a group of faces that meet is given up on when it has more
     than 1 million splits of segments in one round or 4 million walls (`arrange.h`), 32 million objects in cells (`cells.h`), 8 million pairs of
     objects, or 1 billion pairs in cells (`overlap.h`). Each is counted before the memory is taken. Of boxes 1.2 mm apart, 450 are still
-    compared; the time until the cut gives up is at most about 14 s, with 720. 2,000 take 0.2 s.
+    compared; the time until the cut gives up is at most about 15 s, with 720. 2,000 take 0.2 s.
 - **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires are to a power line. What such a copy
   shares with that mesh, or with another copy of the object, isn't an overlap. The faces are still triangulated together, so that no two of them lie in
   one plane. The extractor sets the mark for UberTopo's generated blocks (`copiesAreAttached` in `extract/complex_facts.h`).

@@ -1,6 +1,6 @@
 # A faster cut view for many outlines and copies
 
-Status: **draft 2** (2026-12-26), after a [pressure test](2026-12-26-faster-cut/pressure-test.md) of draft 1. Part A is built (2026-12-27, [outcome](2026-12-26-faster-cut/outcome.md)), part B is not.
+Status: **draft 2** (2026-12-26), after a [pressure test](2026-12-26-faster-cut/pressure-test.md) of draft 1. Both parts are built (2026-12-27, [outcome](2026-12-26-faster-cut/outcome.md)).
 
 This is stage 1 of UberTopo's plan `docs/plans/2026-12-26-bodies-as-copies.md`, which the owner approved on 2026-12-26 (UberTopo's PD-040). It helps every scene with many separate
 outlines or many copies in the cutting plane. It needs no change in UberTopo or coredcc.
@@ -72,7 +72,7 @@ The first row's times are of `WorldCut` alone. In a whole picture, with other bo
 - Permanent tests: under 1 minute in total.
 
 ## Known, and left
-- 16,000 copies in exactly one place still take a long time (8,000 take 17 s), until the bound of part B stops them.
+- Copies in nearly one spot can take up to about 15 s before part B's bound stops them ([outcome](2026-12-26-faster-cut/outcome.md)).
 - A large face is compared with each copy whose box meets it. A ring of 80,000 triangles around 16,000 copies takes 7.1 s though nothing overlaps [run].
 - **Large meshes lose or gain area.** A point nearer to the plane than the mesh's tolerance counts as cut off, and the tolerance grows with the mesh's size: up to 1 cm for 10 km, and 4 cm for 40 km.
   The [pressure test](2026-12-26-faster-cut/pressure-test.md#6-loss-of-area-in-large-meshes) has the smallest example. It is a bug of its own.

@@ -1,7 +1,7 @@
 # A faster cut view: outcome
 
 ## Part A (2026-12-27)
-Built as planned, in one commit for each item, and three that correct them. Part B is not built, so the limit is still 4,096 copies.
+Built as planned, in one commit for each item, and three that correct them.
 
 **What was built**
 - `insertionOrder()` in `arrange.cc`: points go into the triangulation in random rounds, in Morton order inside a round.
@@ -42,8 +42,7 @@ Built as planned, in one commit for each item, and three that correct them. Part
   - in 9 scenes slivers under 0.01 mm wide come or go. The narrowest real piece there has 0.2 mm.
 - **Found on the way:** the first version of the sweep did change a result. In one scene a face was filled that the old code leaves open. The case `crossings` guards
   against it now.
-- **An old bug, not fixed:** that face, of area 17.8 in scene 314 of the 400, stays open with the flag `crossing`: `arrange()` gives up on it. Whether the rounds of
-  splitting run out or the triangulation fails wasn't looked into.
+- **An old bug:** that face, of area 17.8 in scene 314 of the 400, stays open, as `arrange()` gives up on it. Part B fixes it.
 
 **Tests**
 - New: `forgedcc_cut_arrange_tests` (`outlines`, `order`, `frame`, `corners`, `sweeps`, `crossings`), and the case `empty` in `test_cut_copies.cc`. `left_out` in
@@ -65,3 +64,57 @@ Built as planned, in one commit for each item, and three that correct them. Part
 - The other tests of forgedcc, and MSVC. CI does both.
 - Memory.
 - The old code with 16,000 real copies, only with 4,000. The areas and overlaps were the same there.
+
+## Part B (2026-12-27)
+Built as planned, on the branch `procedural-cut-areas`, one commit for each item. Before them, scene 314 is fixed.
+
+**Scene 314**
+- **Cause:** the rounds of splitting ran out. A crossing's point is rounded, so the halves bend a little and can cross their neighbours again. The scene needs 5
+  rounds, and 4 were allowed. The smallest example has 4 segments and needs 6. It is in the test `rounds`.
+- **Fix:** 16 rounds. After the fourth, a segment is also split at points that are nearer than 1e-12 of the scene's reach. Without that, 90 boxes on a turned grid got
+  2.4 million points. What 4 rounds arranged stays exactly as it was.
+- 60,000 random sets of segments all end, after 8 rounds at most.
+
+**The goals**
+
+| | Goal | Now |
+|---|---|---|
+| 2,000 boxes in nearly one spot, moved by 1.2 mm each / turned about one point | 5 s, with the warning | 0.1–0.2 / 0.3 s |
+| 16,384 turned spheres of 1,024 triangles, whole picture | under 5 GB | 2.6 GB (graphics card), 3.1 GB (WARP) |
+| Scenes without overlaps, median of 5 runs in turn with part A | at most 5% slower | first cut 2% faster to 1% slower; plane moved, or the same cut again, up to 5% slower |
+
+- The spheres reach the limit of 8 million triangles: 9,937 are cut, and the rest is left out with the warning.
+- 16,384 real copies that overlap in a row, a grid or a diagonal take 0.9 to 1.8 s, and 1.1 s in exactly one place.
+- The machine was fully loaded with other work, so differences of a few percent aren't certain.
+
+**The bounds for one spot** (`copies.md` has all of them)
+- About half a million crossings, chosen by measuring. A grid of 16,384 has 65,000, and 16,384 turned boxes lying 4 deep have 325,000 and take 4 to 7 s. Lying 10 deep they are over it.
+- Boxes 1.2 mm apart are compared up to about 460, in 6 s. Between 480 and 720 the cut gives up only after 5 to 15 s, since the entries in cells are counted late.
+- They hold for objects too, not only for copies. 300 objects, moved by 1.2 mm each, still have their overlaps, 400 don't. Both take 18 s.
+
+**Different from the plan**
+- Triangles of objects' own meshes don't count towards the limit, and the piece that reaches it is still cut.
+- An object with copies left out has no line in `cutAreas()` at all, in place of a 0. Its overlaps are listed, and can be too small.
+- The warning about overlaps that aren't known now says that areas count shared parts more than once, and to hide some of what lies in one spot.
+- `test_cut_spaces.cc` promised sums too. The pressure test's list didn't have it.
+
+**Are the results the same?**
+- The 20 pictures are the same byte for byte.
+- 400 random scenes, two cuts each, against part A with scene 314 fixed: 218 are the same to the last bit. In the other 182 only areas, overlaps with copies and the
+  split of shared faces changed, where copies of one object share a part. No area or overlap got larger, and no flag, kept mesh or pair changed.
+
+**Faults put in on purpose**, each seen by a test:
+
+| Fault | Seen by |
+|---|---|
+| "First" by the order of the cut | `first` |
+| A cell counted twice for a pair, three copies from two objects | `once` |
+| The limit off by one | `limit` |
+| No bound for walls, for entries in cells, or for pairs | `dense` |
+| No bound at all | `dense`: stopped by hand above 8 GB |
+| An area for an object with copies left out: in the cut / in the picture's list | `limit`, `triangles` / `left_out` |
+
+**Tests:** new are `rounds`, `once`, `first`, `triangles` and `dense`, about 8 s together. `render_cut`, `cut_view`, `cut_instances`, `scene_instances`,
+`scene_generated`, `forgedcc_headless` and `forgedcc_mcp` pass.
+
+**Not checked:** the other tests, and MSVC (CI does both); the memory of the graphics card itself; the bound of 1 billion pairs in cells has no test, as reaching it takes 24 s.

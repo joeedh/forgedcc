@@ -404,3 +404,9 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 - **What only looks like a fix:** clearing to 0, a submit for the pass, Dawn's `clear_color_with_draw`. Each still failed in some setting.
 - **How to spot it next time:** make the pass's clear color magenta. If the tiles turn magenta, it is this. Compare many pictures:
   asking for more outputs, such as ids or depth, can hide it. The test is `render_average_wide_hw`.
+
+### A cut face stays open though the mesh is closed
+- **Symptom:** the cut view's warning about an outline that crosses itself, for one scene in hundreds.
+- **Cause:** `arrange()` ran out of rounds. A crossing's point is rounded, so the halves bend and can cross a neighbour again.
+- **Fix:** more rounds, and near splits after the fourth ([outcome](plans/2026-12-26-faster-cut/outcome.md), "Scene 314").
+- **How to spot it next time:** `Arrangement::rounds` is `kMaxRounds`. If crossings double each round, segments nearly lie on each other.
