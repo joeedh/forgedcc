@@ -332,8 +332,11 @@ void testFlat(Renderer &r)
     m->add(0, at(-2, 2.4, 0.5) * scale(1, m == &flat ? 0.0 : 1e-4, m == &flat ? 0.0 : 1e-4));
     m->add(1, at(2, 2.4, 0.5) * scale(m == &flat ? 0.0 : 1e-4, m == &flat ? 0.0 : 1e-4, m == &flat ? 0.0 : 1e-4));
   }
+  /* One map: flat copies are in other clumps than almost flat ones, and the split map is fitted to the clumps' boxes. */
+  FrameSettings s = settings();
+  s.sunShadowSplit = SunShadowSplit::Never;
   FrameOutputs a, b;
-  if (!drawNew(r, worldOf(flat, Mat4d(), true), settings(), &a) || !drawNew(r, worldOf(thin, Mat4d(), true), settings(), &b)) {
+  if (!drawNew(r, worldOf(flat, Mat4d(), true), s, &a) || !drawNew(r, worldOf(thin, Mat4d(), true), s, &b)) {
     return;
   }
   const Difference d = compare(a, kCopies, b, kCopies, 1);

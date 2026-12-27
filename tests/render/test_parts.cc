@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <string>
@@ -266,6 +267,23 @@ std::string differing(const FrameOutputs &a, const FrameOutputs &b, uint32_t whi
   return names;
 }
 
+/* How many pixels of two 8-bit pictures have a channel more than @p limit apart; all of them when the sizes differ. */
+int pixelsApart(const gpu::Readback &a, const gpu::Readback &b, int limit)
+{
+  if (a.data.size() != b.data.size()) {
+    return int(kFrame * kFrame);
+  }
+  int n = 0;
+  for (int i = 0; i + 3 < int(a.data.size()); i += 4) {
+    bool apart = false;
+    for (int k = 0; k < 4; k++) {
+      apart = apart || std::abs(int(a.data[i + k]) - int(b.data[i + k])) > limit;
+    }
+    n += apart;
+  }
+  return n;
+}
+
 uint32_t idAt(const FrameOutputs &out, uint32_t x, uint32_t y)
 {
   uint32_t id;
@@ -347,6 +365,7 @@ void testPictures(Renderer &r)
   for (const Case &c : cases) {
     RenderWorld one = boxesWorld(c.materials, c.at, true), three = boxesWorld(c.materials, c.at, false);
     FrameSettings s = partSettings();
+    s.sunShadowSplit = SunShadowSplit::Never;
     if (c.soft) {
       s.accumulate = 4;
       s.ao.on = true;
@@ -366,6 +385,16 @@ void testPictures(Renderer &r)
     check(seen[0] > 300 && seen[1] > 300 && seen[2] > 300, "each box is in the picture", __LINE__);
     CHECK(a.counts.objectsDrawn == 2 && b.counts.objectsDrawn == 4 && a.counts.objectsWritten == 4);
     CHECK(a.counts.lists == b.counts.lists);
+    /* The split map is fitted to the objects' boxes, and one box around all three gives a map another size than three do.
+     * So only the edges of shadows may differ, and by little. */
+    s.sunShadowSplit = SunShadowSplit::Always;
+    if (!drawNew(r, one, s, &a) || !drawNew(r, three, s, &b)) {
+      return;
+    }
+    const int edges = pixelsApart(a.display, b.display, 8);
+    printf("  with the map split: %d pixels are more than 8 of 255 apart\n", edges);
+    CHECK(a.shadow.split && b.shadow.split && edges < int(kFrame * kFrame / 200));
+    check(differing(a, b, kDepth | kNormals | kFaces).empty(), "the same surfaces with the map split", __LINE__);
   }
 }
 
