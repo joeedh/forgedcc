@@ -74,8 +74,8 @@ face where they are cut. The document doesn't change.
     line names it twice, as `0.2 <object> and <object>`. The area is what two or more of them fill.
   - Where copies overlap, `instanceAt` gives the one that comes first in the object's list. It stays the same one when the plane moves or
     when other copies come and go.
-  - The wires of a generated power line are fastened to it. What a wire shares with its own object or with another wire of it isn't an overlap.
-    So two wires of one power line that cross aren't reported. A wire that goes through another object is.
+  - The wires of a generated power line are fastened to it, and so are its insulators. What such a copy shares with its own object or with another
+    copy of it isn't an overlap. So two wires of one power line that cross aren't reported. A wire that goes through another object is.
   - With `cut.colorFrom` "object" a copy's cut face has the base color that covers most of that copy's mesh.
   - At most 20,480 copies are cut in a picture. There is also a limit of 8 million triangles for what the cut leaves of them; copies that are cut
     alike count once. The first copies in the objects' lists are cut. The rest of those in the plane are missing in the picture, and a warning says

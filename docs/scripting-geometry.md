@@ -143,6 +143,13 @@ which saves the graph and not the geometry. `tests/node/procedural.test.ts` is a
 - **Wires,** such as those of a power line, are thin tubes with six sides. They belong to the block's object and are drawn as
   [copies](rendering/surfaces.md#many-copies-in-one-object). A wire has a material by name, like a face. In a cut, what a wire shares with its
   own object isn't an overlap.
+- **Repeated bodies:** a detailed body that the graph places 8 times or more, such as an insulator, is drawn as copies of one mesh too. That
+  saves memory, and edits and first cuts take less time. Nothing has to be done for it.
+  - Its faces keep their keys, materials and patterns, and `pickKey` and `faceAt` give them as before. Don't take
+    `hit.instance >= 0` or a key from `result.instanceAt` for a sign of a wire: a body that is a copy has them too. The wires come first in the
+    list, so `hit.instance` is less than the block's `wires` on a wire.
+  - When an edit makes the eighth, or takes it away, the picture can move a little, because the object's box changes. To compare two renders, draw the
+    second with `useCameraOf(first)`. The edges of the sun's shadows can still move by a pixel or so.
 - **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. Renders,
   `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
 - **What doesn't work yet:**
