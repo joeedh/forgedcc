@@ -57,7 +57,7 @@ From coredcc at the pin `82c9899` (references are to coredcc's `source/coredcc/`
     after it, in post (`render/shaders/post.slang`). A smooth metal's specular peak under C2's own sun of 3.0
     already exceeds 65504 at the shader's smallest roughness; it becomes infinity, then NaN in the tone map.
   - `RenderWorld::validate` fails the frame on a negative or non-finite material value (`render/world.cc:93-106`).
-- **The host doesn't load kits yet** ("For the next coredcc pin" in `docs/tasklist.md`). Boxes are made by
+- **The host doesn't load kits yet** ("For the next coredcc pin" in `docs/tasklist/pins/coredcc-changes.md`). Boxes are made by
   `addBoxAt` outside any command (`host/box.cc:72-75`); UberTopo has no command that makes a primitive.
 
 ## 3. Design
