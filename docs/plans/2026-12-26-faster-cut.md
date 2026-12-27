@@ -1,6 +1,6 @@
 # A faster cut view for many outlines and copies
 
-Status: **draft 2** (2026-12-26), after a [pressure test](2026-12-26-faster-cut/pressure-test.md) of draft 1. Being built.
+Status: **draft 2** (2026-12-26), after a [pressure test](2026-12-26-faster-cut/pressure-test.md) of draft 1. Part A is built (2026-12-27, [outcome](2026-12-26-faster-cut/outcome.md)), part B is not.
 
 This is stage 1 of UberTopo's plan `docs/plans/2026-12-26-bodies-as-copies.md`, which the owner approved on 2026-12-26 (UberTopo's PD-040). It helps every scene with many separate
 outlines or many copies in the cutting plane. It needs no change in UberTopo or coredcc.
