@@ -5,7 +5,7 @@ Stage 4 of UberTopo's plan
 `procedural-bodies-as-copies`. How it works now: [Bodies of a generated block](../renderer/copies.md#bodies-of-a-generated-block).
 
 ## What was built
-1. **The pin:** UberTopo `6db6e4f` ([record](../tasklist.md)). It also brings UberTopo#32, faces that are flat except for rounding. Nothing in forgedcc
+1. **The pin:** UberTopo `6db6e4f` ([record](../tasklist/pins/from-2026-12-24.md)). It also brings UberTopo#32, faces that are flat except for rounding. Nothing in forgedcc
    needed a change for it.
 2. **Counts:** `updateGenerated` and `document.summary` give `bodyCopies` and `kindsWithRooms` beside `wires`.
 3. **Faces:** the pixels of a body that is a copy have the face that they would have in the object's mesh (`host/render/name_pixels.h`), in `faceAt`,

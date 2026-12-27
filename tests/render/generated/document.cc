@@ -2,7 +2,7 @@
 
 #include "forgedcc/host/generated.h"
 
-#include "ubertopo/shape/wire_tube.h"
+#include "ubertopo/shape/wire/wire_tube.h"
 
 #include "coredcc/api/library_io.h"
 #include "coredcc/api/ref_text.h"

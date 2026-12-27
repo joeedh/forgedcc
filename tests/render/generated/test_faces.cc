@@ -5,7 +5,7 @@
 #include "forgedcc/render/extract/complex_facts.h"
 
 #include "ubertopo/dcc/proc/generated_faces.h"
-#include "ubertopo/shape/placed_faces.h"
+#include "ubertopo/shape/draw/placed_faces.h"
 
 #include "coredcc/api/ref_text.h"
 #include "coredcc/api/resolve.h"
