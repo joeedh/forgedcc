@@ -3,6 +3,7 @@ import * as cdcc from 'coredcc-script'
 import {Ref, type Context, type SceneResults} from 'coredcc-script'
 import {updateGenerated} from 'forgedcc-script'
 
+import {generatedCopies} from '../generated.ts'
 import {objectMaterials} from '../materials.ts'
 import type {OpenDocument} from './document.ts'
 import {blockOf} from './render/objects.ts'
@@ -79,7 +80,7 @@ function objects({ctx}: OpenDocument): List {
   }
 }
 
-/** The materials that the names of the objects' parts mean (docs/materials.md), and how many copies of meshes each object has;
+/** The materials that the names of the objects' parts mean (docs/materials.md), and how many copies of meshes each object has, wires and bodies together;
  * nothing for an object without names or copies. */
 function addMaterials(ctx: Context, items: Item[]) {
   objectMaterials(ctx, items.map((item) => new Ref(item.ref as string))).forEach(({parts, instances, error}, i) => {
@@ -153,7 +154,9 @@ function listOf(document: OpenDocument, name: ListName): List {
       return blocks(document, name, [], (path) => ({nodes: Number(cdcc.get(ctx, `${path}.nodes.length`))}))
     case 'generated':
       updateGenerated(ctx)
-      return blocks(document, name, ['graph', 'output', 'state', 'error', 'materials', 'wires'])
+      return blocks(document, name, ['graph', 'output', 'state', 'error', 'materials', 'wires'], (path) => ({
+        ...generatedCopies(ctx, cdcc.get(ctx, path) as Ref),
+      }))
     case 'materials':
       return blocks(document, name, ['baseColor', 'metallic', 'roughness', 'network'])
     case 'lights':

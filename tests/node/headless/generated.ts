@@ -128,7 +128,8 @@ describe('generated objects', () => {
       ['Line', 32],
       ['Poles', undefined],
     ])
-    assert.equal((await block('Line')).wires, 32)
+    const drawn = async (name: string) => (({wires, bodyCopies, kindsWithRooms}) => [wires, bodyCopies, kindsWithRooms])(await block(name))
+    assert.deepEqual([await drawn('Line'), await drawn('Poles')], [[32, 0, 0], [0, 0, 0]])
     const line = shown.find((o: Any) => o.name === 'Line')
     assert.ok(line.materials.some((m: Any) => m.name === 'wire' && m.from === 'name'), JSON.stringify(line.materials))
     assert.deepEqual((await c.about('render', {views: ['iso'], size: 64})).warnings, [])

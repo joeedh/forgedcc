@@ -99,7 +99,7 @@ instructions and the description of `script_run` point to them.
 ## What a script can do
 - **Everything the user can do.** `script_run` runs with the rights of the user who started the client, so it can read and write any file and
   use the network. There is no sandbox.
-- **What it is given,** and examples, are in [headless.md](headless.md#scripts-1) and [Geometry from scripts](scripting-geometry.md).
+- **What it is given,** and examples, are in [headless.md](headless.md#scripts) and [Geometry from scripts](scripting-geometry.md).
 - **A C++ plugin can do as much** as a script, and a mistake in it can end forgedcc's process.
 - **`document_save` and `render_to_file` write files** wherever they are told to, and replace what is there.
 - **A document can hold texts written by a stranger,** such as names. They reach the model as values in a result. The server's instructions
