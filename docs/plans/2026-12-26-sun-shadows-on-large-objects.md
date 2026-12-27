@@ -401,6 +401,22 @@ Medians in ms, RTX 5050 Laptop, 900 × 900 pixels, 10,000 boxes. One map, then s
 - **Taking the boxes from `RenderCache`,** which works them out too. It would save 0.5 and tie the fit to the GPU's cache.
 - **The GPU's 3.3 more** stay: four passes in place of one.
 
+### Pressure test of stage 3
+By a fresh agent, before anything was built. It wrote the design as a prototype of its own and compared about 63,000 fits with today's code byte by
+byte, also with boxes 10^7 and 10^18 m away, flat ones, zeros of both signs and a sun along the axes: **none differ.**
+
+- **Survived:** the least and largest sums (40 million boxes), the cut that returns early, asking once whether a box is all in view, that nothing changes the world or
+  the camera between the first fit and the last sample, that no other code uses the fits, and that groups are already left out by each quarter's matrix.
+- **Broke, and what changed:**
+  - *The bounds of all receivers can be worked out from the relative boxes.* In 226 of 400 worlds they had other last bits. They are now added up from the
+    world's boxes while collecting.
+  - *One "in view" is enough.* The slices are 1/128 wider than the picture. A box 3 cm beside the picture made the one map's texel 2.3 times as large.
+    So the list holds the one map's answer, and the slices ask for theirs. That box is now a test.
+  - *The sun's fit makes the list.* With the sun off and the environment's shadows on, it returns early, and the samples would read an empty or old list. So the
+    renderer makes the list for either, as a local of the frame. Nothing is left of it when the frame ends or fails.
+  - *3.5 ms for the split fit* looked too good. The prototype took 6.2, and 5.3 at best.
+- **Not tried by it:** anything on the GPU.
+
 ## Left out
 
 - Marks from flat triangles near the terminator: not found here.

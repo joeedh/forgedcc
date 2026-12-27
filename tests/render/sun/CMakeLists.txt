@@ -20,7 +20,7 @@ endif()
 
 # Drawn, against rays, on WARP and on the hardware adapter. The second program, run by hand, has its tables and times
 # (docs/building.md).
-add_executable(forgedcc_sun_tests test_sun_shadows.cc bench.cc truth.cc tile.cc ../harness.cc ../reference.cc
+add_executable(forgedcc_sun_tests test_sun_shadows.cc plain_fit.cc bench.cc truth.cc tile.cc ../harness.cc ../reference.cc
   "${FORGEDCC_NO_DIALOGS}")
 add_executable(forgedcc_sun_times sun_times.cc bench.cc truth.cc tile.cc "${FORGEDCC_NO_DIALOGS}")
 foreach(_target forgedcc_sun_tests forgedcc_sun_times)
@@ -29,7 +29,7 @@ foreach(_target forgedcc_sun_tests forgedcc_sun_times)
   forgedcc_gpu_runtime(${_target})
   forgedcc_test_targets(${_target})
 endforeach()
-foreach(_case tile scenes wide again)
+foreach(_case tile scenes wide again kept)
   forgedcc_add_test(NAME render_sun_${_case} COMMAND forgedcc_sun_tests ${_case} warp)
   forgedcc_add_test(NAME render_sun_${_case}_hw COMMAND forgedcc_sun_tests ${_case} hardware)
   set_tests_properties(render_sun_${_case} render_sun_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 300)

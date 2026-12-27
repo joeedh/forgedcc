@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace sunTests {
 
@@ -448,6 +449,11 @@ void plainQuarters(ShadowView *s, const PlainSlices &slices, const ViewMatrices 
   }
 }
 
+template <typename T> bool equal(const T &a, const T &b)
+{
+  return memcmp(&a, &b, sizeof(T)) == 0;
+}
+
 } // namespace
 
 ShadowView plainFitAlong(const RenderWorld &world, const ViewMatrices &v, uint32_t mapSize, const float3 &direction)
@@ -550,6 +556,19 @@ ShadowView plainFitSun(const RenderWorld &world, const ViewMatrices &v, uint32_t
   ShadowView s = middle;
   plainQuarters(&s, slices, v, mapSize, direction);
   return s;
+}
+
+bool sameFit(const ShadowView &a, const ShadowView &b)
+{
+  bool same = a.valid == b.valid && a.split == b.split && equal(a.viewProjection, b.viewProjection) &&
+              equal(a.texelWorld, b.texelWorld) && equal(a.depthSpan, b.depthSpan) && equal(a.receivers, b.receivers) &&
+              equal(a.nearestBox, b.nearestBox);
+  for (uint32_t i = 0; i < kSunQuarters; i++) {
+    const SunQuarter &p = a.quarters[i], &q = b.quarters[i];
+    same = same && p.valid == q.valid && equal(p.viewProjection, q.viewProjection) &&
+           equal(p.texelWorld[0], q.texelWorld[0]) && equal(p.texelWorld[1], q.texelWorld[1]) && equal(p.depthSpan, q.depthSpan);
+  }
+  return same;
 }
 
 } // namespace sunTests

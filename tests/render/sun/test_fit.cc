@@ -105,6 +105,8 @@ int quarterOf(const ShadowView &s, const double3 &p)
 
 struct Coverage {
   int points = 0, lost = 0, late = 0, casters = 0, cut = 0;
+  /* Of the casters' points over a quarter: of an object outside the view, and of one that drawCasts would leave out. */
+  int outside = 0, left = 0;
   int used[kSunQuarters] = {};
 };
 
@@ -116,7 +118,20 @@ Coverage cover(const RenderWorld &w, const ViewMatrices &v, const ShadowView &s,
   /* An accumulated frame moves the picture by up to half a pixel, here a large one. */
   const ViewMatrices moved = shiftedView(v, between(0, 1) < 0.5 ? -0.5 : 0.5, between(0, 1) < 0.5 ? -0.5 : 0.5, kSmall, kSmall);
   const ViewSlice whole(v, w.camera.nearClip, w.camera.farClip);
+  const MeshIndex index(w);
+  std::vector<Bounds3d> bounds;
+  for (const RenderObject &o : w.objects) {
+    bounds.push_back(objectBounds(index, o));
+  }
   eachTriangle(w, step, [&](const RenderObject &o, const double3 *corner) {
+    const Bounds3d &box = bounds[size_t(&o - w.objects.data())];
+    const bool inView = boundsInView(v, box);
+    bool drawn[kSunQuarters];
+    for (uint32_t i = 0; i < kSunQuarters; i++) {
+      ViewMatrices cull = v;
+      cull.viewProjection = s.quarters[i].viewProjection;
+      drawn[i] = s.quarters[i].valid && boundsInView(cull, box);
+    }
     for (int n = 0; n < perTriangle; n++) {
       const double3 p = somewhereIn(corner) - v.origin;
       if (inPicture(moved, p)) {
@@ -127,17 +142,23 @@ Coverage cover(const RenderWorld &w, const ViewMatrices &v, const ShadowView &s,
         /* Not in a coarser one than its slice's. */
         c.late += q > 0 && whole.depth(p) < slices.ends[q] * (1 - 1e-9) ? 1 : 0;
       }
-      for (const SunQuarter &q : s.quarters) {
+      for (uint32_t i = 0; i < kSunQuarters; i++) {
+        const SunQuarter &q = s.quarters[i];
         const double3 at = q.valid && o.castsShadows ? q.viewProjection.point(p) : double3(2, 2, 2);
         if (std::fabs(at[0]) < 1.0 && std::fabs(at[1]) < 1.0) {
           c.casters++;
           c.cut += at[2] > 1.0 ? 1 : 0;
+          c.outside += inView ? 0 : 1;
+          c.left += at[2] > 0.0 && !drawn[i] ? 1 : 0;
         }
       }
     }
   });
   return c;
 }
+
+/* Points of casters outside the view, in all worlds. */
+int64_t outsiders = 0;
 
 void coversOne(const char *name, const RenderWorld &w, uint32_t step = 1, int perTriangle = 4)
 {
@@ -148,12 +169,14 @@ void coversOne(const char *name, const RenderWorld &w, uint32_t step = 1, int pe
     return;
   }
   const Coverage c = cover(w, v, s, slices, step, perTriangle);
-  if (name != nullptr || c.lost > 0 || c.cut > 0 || c.late > 0) {
-    printf("%s: %d points in view, %d lost, %d in too coarse a map; %d of casters, %d cut off; %d %d %d %d\n",
-           name != nullptr ? name : "a random world", c.points, c.lost, c.late, c.casters, c.cut, c.used[0], c.used[1],
+  outsiders += c.outside;
+  if (name != nullptr || c.lost > 0 || c.cut > 0 || c.late > 0 || c.left > 0) {
+    printf("%s: %d points in view, %d lost, %d in too coarse a map; %d of casters, %d outside the view, %d cut off, %d of "
+           "objects not drawn; %d %d %d %d\n",
+           name != nullptr ? name : "a random world", c.points, c.lost, c.late, c.casters, c.outside, c.cut, c.left, c.used[0], c.used[1],
            c.used[2], c.used[3]);
   }
-  CHECK(c.lost == 0 && c.late == 0 && c.cut == 0);
+  CHECK(c.lost == 0 && c.late == 0 && c.cut == 0 && c.left == 0);
   CHECK(name == nullptr || (c.points > 500 && c.casters > 500));
 }
 
@@ -204,8 +227,9 @@ void testCovers()
     coversOne(nullptr, w, 1, 40);
     split += fitSun(w, viewMatrices(w.camera, kPicture, kPicture), kMap, SunShadowSplit::Always).split ? 1 : 0;
   }
-  printf("%d of 400 random worlds have quarters\n", split);
-  CHECK(split > 300);
+  printf("%d of 400 random worlds have quarters; %lld points of casters outside the view in all\n", split,
+         (long long)outsiders);
+  CHECK(split > 300 && outsiders > 1000);
 }
 
 void testSteady()

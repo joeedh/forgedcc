@@ -20,4 +20,7 @@ forgedcc::render::ShadowView plainFitSun(const forgedcc::render::RenderWorld &wo
                                          forgedcc::render::SunShadowSplit split,
                                          const forgedcc::render::float3 &direction);
 
+/** Whether all the numbers of two fits have the same bytes. */
+bool sameFit(const forgedcc::render::ShadowView &a, const forgedcc::render::ShadowView &b);
+
 } // namespace sunTests

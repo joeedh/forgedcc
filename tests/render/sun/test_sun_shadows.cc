@@ -6,8 +6,11 @@
  *   from 300 m on, so that a quarter is empty; and trees as copies in one object.
  * - wide: a sun 5 degrees wide in an accumulated frame.
  * - again: maps of other sizes, odd ones too. Frames after the camera, the sun, or the mesh changed are those that a new
- *   cache draws, and a small scene's picture is the same with the split off and at its default. */
+ *   cache draws, and a small scene's picture is the same with the split off and at its default.
+ * - kept: nothing of a frame's fit is left in the next one, whatever changed in between, also when the next needs maps only for
+ *   the environment's light. And each quarter draws the groups of casters that touch it, all of them and no other. */
 #include "bench.h"
+#include "plain_fit.h"
 
 #include "../harness.h"
 
@@ -238,6 +241,90 @@ void testAgain(Renderer &r)
   CHECK(always.shadow.split && !same(always.sunMap, never.sunMap));
 }
 
+/* The fits of one renderer's frames against the plain one. */
+void testKept(Renderer &r)
+{
+  FrameSettings s;
+  s.width = s.height = 128;
+  s.sunShadowSplit = SunShadowSplit::Always;
+  RenderWorld w = makeMixed(1);
+  std::unique_ptr<RenderCache> cache = std::make_unique<RenderCache>(r.device());
+  ShadowView last;
+  const auto next = [&](const char *what) {
+    for (const SunShadowSplit split : {SunShadowSplit::Never, SunShadowSplit::Always}) {
+      s.sunShadowSplit = split;
+      FrameOutputs out;
+      if (!rtest::checkOk(r.render(*cache, w, s, &out), what)) {
+        return;
+      }
+      const ViewMatrices v = viewMatrices(w.camera, s.width, s.height);
+      const bool right = sameFit(out.shadow, plainFitSun(w, v, s.shadowMapSize, split, w.lights.sun.direction));
+      const bool changed = !sameFit(out.shadow, last);
+      printf("%s, %s: the plain fit: %s, another than before: %s\n", what, split == SunShadowSplit::Always ? "split" : "one map",
+             right ? "yes" : "NO", changed ? "yes" : "NO");
+      CHECK(right && changed);
+      last = out.shadow;
+    }
+  };
+  next("the first frame");
+  RenderObject &o = w.objects[1];
+  o.visible = o.castsShadows = true;
+  o.world = Mat4d::translation(double3(0, 0, 60)) * o.world;
+  next("an object moved");
+  RenderMesh &m = w.meshes[1];
+  for (float &p : m.positions) {
+    p *= 3.0f;
+  }
+  m.computeBounds();
+  m.version++;
+  next("its mesh edited");
+  o.visible = false;
+  next("it is hidden");
+  w.camera.world = Mat4d::translation(double3(3, 2, 1)) * w.camera.world;
+  next("the camera moved");
+  w = makeMixed(2);
+  cache = std::make_unique<RenderCache>(r.device());
+  next("another world");
+
+  /* Most of many casters are over one quarter. */
+  w = makeBoxes(2500);
+  cache = std::make_unique<RenderCache>(r.device());
+  FrameOutputs many;
+  if (rtest::checkOk(r.render(*cache, w, s, &many), "many boxes")) {
+    uint32_t touching = 0;
+    for (const SunQuarter &q : many.shadow.quarters) {
+      ViewMatrices cull = viewMatrices(w.camera, s.width, s.height);
+      cull.viewProjection = q.viewProjection;
+      for (const RenderCache::CastGroup &g : cache->castGroups()) {
+        touching += q.valid && boundsInView(cull, g.bounds) ? uint32_t(g.items.size()) : 0;
+      }
+    }
+    printf("2500 boxes: %u casters drawn in %u maps, %u in groups that touch them\n", many.counts.castersDrawn,
+           many.counts.shadowMaps, touching);
+    CHECK(many.counts.castersDrawn == touching && touching > 2300 && touching < 5000 && many.counts.shadowMaps > 1);
+  }
+
+  /* Its matrices aren't told, so its picture is compared with that of a renderer that has drawn nothing else. */
+  w = makeMixed(3);
+  w.lights.sun.shadowed = false;
+  s.accumulate = 8;
+  s.environmentShadows = true;
+  FrameOutputs out, first, without;
+  Renderer other(r.device());
+  RenderCache its(r.device()), another(r.device()), third(r.device());
+  if (!rtest::checkOk(other.init(), "another renderer") ||
+      !rtest::checkOk(r.render(another, w, s, &out), "the environment's light") ||
+      !rtest::checkOk(other.render(its, w, s, &first), "the same by another renderer"))
+  {
+    return;
+  }
+  s.environmentShadows = false;
+  rtest::checkOk(r.render(third, w, s, &without), "without its shadows");
+  printf("the environment's light: the same by a new renderer: %s, with shadows: %s\n", same(out.display, first.display) ? "yes" : "NO",
+         same(out.display, without.display) ? "NO" : "yes");
+  CHECK(!out.shadow.valid && same(out.display, first.display) && !same(out.display, without.display));
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -280,8 +367,11 @@ int main(int argc, char **argv)
       testSizes(b);
       testAgain(r);
     }
+    else if (which == "kept") {
+      testKept(r);
+    }
     else {
-      printf("usage: forgedcc_sun_tests tile|scenes|wide|again [warp|hardware]\n");
+      printf("usage: forgedcc_sun_tests tile|scenes|wide|again|kept [warp|hardware]\n");
       return 1;
     }
   }

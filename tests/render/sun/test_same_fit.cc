@@ -7,11 +7,11 @@
 
 #include "forgedcc/render/lights/light_points.h"
 #include "forgedcc/render/lights/sun_maps.h"
+#include "forgedcc/render/lights/view_slice.h"
 #include "forgedcc/render/testing/meshes.h"
 
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <string>
 
 using namespace forgedcc::render;
@@ -31,24 +31,6 @@ void check(bool ok, const char *what, int line)
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
 constexpr uint32_t kMap = 2048, kPicture = 512;
-
-template <typename T> bool equal(const T &a, const T &b)
-{
-  return memcmp(&a, &b, sizeof(T)) == 0;
-}
-
-bool sameFit(const ShadowView &a, const ShadowView &b)
-{
-  bool same = a.valid == b.valid && a.split == b.split && equal(a.viewProjection, b.viewProjection) &&
-              equal(a.texelWorld, b.texelWorld) && equal(a.depthSpan, b.depthSpan) && equal(a.receivers, b.receivers) &&
-              equal(a.nearestBox, b.nearestBox);
-  for (uint32_t i = 0; i < kSunQuarters; i++) {
-    const SunQuarter &p = a.quarters[i], &q = b.quarters[i];
-    same = same && p.valid == q.valid && equal(p.viewProjection, q.viewProjection) &&
-           equal(p.texelWorld[0], q.texelWorld[0]) && equal(p.texelWorld[1], q.texelWorld[1]) && equal(p.depthSpan, q.depthSpan);
-  }
-  return same;
-}
 
 struct Count {
   int fits = 0, split = 0, differ = 0;
@@ -95,6 +77,24 @@ Count compareFits(const char *name, RenderWorld w, uint32_t samples)
   }
   CHECK(c.differ == 0);
   return c;
+}
+
+/* A box just outside the picture, but within the slices, which are a little wider: the one map leaves it out. */
+RenderWorld makeEdge()
+{
+  RenderWorld w;
+  addBox(&w, double3(0, 10, 1), double3(1, 1, 1), float3(0.5f, 0.5f, 0.5f));
+  const double left = 11.0 * std::tan(0.4) * (1.0 + 0.5 * kSliceMargin);
+  addBox(&w, double3(left + 10.0, 10.5, 1), double3(10.0, 0.5, 1), float3(0.5f, 0.5f, 0.5f));
+  look(&w, double3(0, 0, 1), double3(0, 10, 1), 0.8);
+  setSun(&w, 30.0, 40.0);
+  const ViewMatrices v = viewMatrices(w.camera, kPicture, kPicture);
+  Bounds3d box = worldBounds(w.meshes[1].bounds, w.objects[1].world);
+  CHECK(!boundsInView(v, box));
+  box.min = box.min - v.origin;
+  box.max = box.max - v.origin;
+  CHECK(ViewSlice(v, w.camera.nearClip, w.camera.farClip).place(box) == ViewSlice::Place::Across);
+  return w;
 }
 
 /* @p w and its camera 10,000 km from the origin. */
@@ -156,6 +156,7 @@ void testWorlds()
   compareFits("copies", makeForest(100), 4);
   compareFits("the odd forest", makeOddForest(), 4);
   compareFits("copies, far away", farAway(makeForest(40)), 4);
+  compareFits("a box beside the picture", makeEdge(), 4);
   RenderWorld none;
   none.camera = tile.camera;
   compareFits("nothing", none, 2);
