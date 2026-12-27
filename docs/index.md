@@ -21,7 +21,11 @@
 - [The renderer, inside](renderer/README.md): passes, the target pool, many copies of a mesh, shadows, lights, readable data, and the rules for a change.
 
 ## State
-- [Task list](tasklist.md): the plans, their state, and the pins forgedcc builds against.
+- [Task list](tasklist.md): the plans, their state, what is open, and the pins forgedcc builds against.
+  - Notes on the plans, stage by stage: [rendering](tasklist/plans/rendering.md), [scripting, the headless mode and tools](tasklist/plans/scripting-and-headless.md).
+  - Earlier pins, what each brought and what was checked: [from 2026-12-24](tasklist/pins/from-2026-12-24.md), [from 2026-12-16 to 2026-12-23](tasklist/pins/from-2026-12-16.md), [from 2026-12-02 to 2026-12-15](tasklist/pins/from-2026-12-02.md).
+  - [What forgedcc asked UberTopo for](tasklist/pins/ubertopo-requests.md) and [what changed in coredcc](tasklist/pins/coredcc-changes.md).
+  - [Known failures elsewhere](tasklist/known-failures.md): tests of other repositories that fail now and then.
 - [Debugging](debugging.md): problems that took effort to find, and techniques worth reusing.
 
 ## Strategy

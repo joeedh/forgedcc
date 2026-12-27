@@ -144,7 +144,7 @@ add_subdirectory(tests)
 forgedcc_check_defined_paths()
 
 # coredcc's test_lib_library_hostile can crash (0xC0000005) when the machine runs out of commit
-# beside other tests (forge-planner, 2026-12-01): run it alone. docs/tasklist.md, "Known failures".
+# beside other tests (forge-planner, 2026-12-01): run it alone. docs/tasklist/known-failures.md.
 # (TEST ... DIRECTORY needs CMake 3.28; the presets use 4.x.)
 set_property(TEST test_lib_library_hostile DIRECTORY "${PROJECT_SOURCE_DIR}/extern/coredcc/tests"
   PROPERTY RUN_SERIAL TRUE)

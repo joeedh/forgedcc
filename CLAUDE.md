@@ -64,7 +64,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tests and CI must not need the pack: CI doesn't download it.
 
 ## Project status
-`docs/tasklist.md` is the plan list, its state and the pins; `docs/index.md` lists all documentation.
+`docs/tasklist.md` is the plan list, its state and the pins (older pins and long notes: `docs/tasklist/`); `docs/index.md` lists all documentation.
 
 ### Layout
 - `extern/UberTopo` (supplies litestl, `source/litestl`) and `extern/coredcc` (its own `extern/litestl` stays
