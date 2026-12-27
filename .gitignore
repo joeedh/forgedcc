@@ -1,2 +1,4 @@
 build/
 node_modules/
+# Written by tools/editor.mjs
+/tsconfig.json

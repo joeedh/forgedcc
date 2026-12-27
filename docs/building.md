@@ -48,6 +48,15 @@ build and test presets. The build folder is `build/<configure preset>`.
   - A `-R` pattern with `|` can't go through `devshell.cmd` (cmd.exe makes it a pipe). Run the `ctest.exe` beside
     the configured CMake directly, as `tools/s3.mjs` does.
 
+## Editor
+For VS Code.
+- **C++:** Microsoft's C/C++ extension (cpptools) and a configured `native-clang`. `.vscode/settings.json` names that preset's
+  compile database, which covers the submodules in `extern/` too. Configure again after a new file or a moved pin.
+  - The database has each file twice. Its Debug entry comes first, so code under `#ifdef NDEBUG` can be greyed out.
+- **TypeScript:** build `forgedcc_napi` in RelWithDebInfo, run `npm ci` in `tests/node`, then `node tools/editor.mjs`. It
+  generates the bindings' TypeScript into `build/editor/gen` and writes the root's `tsconfig.json`, which git ignores. Run it
+  again when the bindings change.
+
 ## S3: the whole run
 `node tools/s3.mjs <preset> [--full] [--jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
 tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.

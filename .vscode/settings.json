@@ -1,0 +1,15 @@
+{
+  // The flags of each file, from the configure preset native-clang (docs/building.md, "Editor").
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/build/native-clang/compile_commands.json",
+  "C_Cpp.default.intelliSenseMode": "windows-clang-x64",
+  // For what the database doesn't list: headers that no open file includes, and new files.
+  "C_Cpp.default.cppStandard": "c++20",
+  "C_Cpp.default.includePath": [
+    "${workspaceFolder}/source",
+    "${workspaceFolder}/kits/renderkit/include",
+    "${workspaceFolder}/third_party",
+    "${workspaceFolder}/extern/coredcc/source",
+    "${workspaceFolder}/extern/UberTopo/source",
+    "${workspaceFolder}/extern/UberTopo/source/litestl"
+  ]
+}

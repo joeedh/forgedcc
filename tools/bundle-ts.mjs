@@ -74,6 +74,8 @@ export function bundle(entry, outfile, gen, stdio = 'inherit', more = []) {
     [
       esbuild,
       entry, '--bundle', '--platform=node', '--format=esm', '--target=node20', '--loader:.md=text',
+      /* Not the tsconfig.json that tools/editor.mjs writes for editors: esbuild would follow its paths. */
+      '--tsconfig-raw={}',
       ...aliases, ...more, `--outfile=${outfile}`, '--log-level=warning',
     ],
     {tries: 2, stdio, env: {...process.env, NODE_PATH: packages}}
@@ -91,6 +93,22 @@ export const typePaths = (gen) => ({
   ...Object.fromEntries(Object.entries(pluginBuild).map(([name, file]) => [name, [file]])),
   '@modelcontextprotocol/server': [join(mcpSdk, 'dist/index.d.mts')],
   '@modelcontextprotocol/server/stdio': [join(mcpSdk, 'dist/stdio.d.mts')],
+})
+
+/** The options that the TypeScript is checked with, by tests/node/run.mjs and in an editor (tools/editor.mjs). */
+export const compilerOptions = (gen) => ({
+  target: 'ES2022',
+  module: 'ESNext',
+  moduleResolution: 'bundler',
+  strict: true,
+  noEmit: true,
+  skipLibCheck: true,
+  isolatedModules: true,
+  allowImportingTsExtensions: true,
+  lib: ['ES2022', 'DOM', 'ESNext.Disposable'],
+  types: ['node'],
+  typeRoots: [join(packages, '@types')],
+  paths: typePaths(gen),
 })
 
 /** Writes the bindings' TypeScript into @p gen with coredcc's generator, run against @p addon. Its bundle goes to @p out. */
