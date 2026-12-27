@@ -361,8 +361,10 @@ void corners()
     forgedcc::render::cut::FaceBuilder builder(&m, normal, size_t(face % 7));
     const uint32_t first = m.vertexCount();
     for (int i = 0; i < 40; i++) {
-      /* Each corner twice. The numbers are of a group with 4 billion, whose table has no room for one entry each. */
-      const uint32_t key = 0xffffffffu - uint32_t(face) * 1000003u - uint32_t(i % 20) * 65536u;
+      /* Each corner twice. A small group's numbers, one after the other, or those of a group with 4 billion, whose table has
+       * no room for one entry each. */
+      const uint32_t far = 0xffffffffu - uint32_t(face) * 1000003u, n = uint32_t(i % 20);
+      const uint32_t key = face % 3 == 0 ? n : face % 3 == 1 ? far - n : far - n * 65536u;
       const uint32_t v = builder.corner(key, [&] { return float3(float(i), float(face), 0.0f); });
       CHECK(v == first + uint32_t(i % 20));
     }
