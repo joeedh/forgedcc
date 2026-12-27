@@ -84,6 +84,10 @@ What that means for other code:
   towards `kMaxCopies`.
 - **Overlaps:** copies are compared with each other and with all other cut objects. What counts as touching allows for the float transforms of the
   list (`placeError`). Otherwise, touching copies far from the list's origin would be reported as overlaps.
+  - **A part of the plane that several pieces of an object fill** counts once in the object's area, and once in its overlap with another object. It
+    belongs to the first piece, which also draws it: the object's own mesh, and then the copies by their `places`. The order of the list's rows
+    doesn't matter, since any copy that comes or goes can change it.
+  - **When cut faces can't be compared** (`overlapsUnknown`), the areas are sums over the pieces, and what they share counts for each.
 - **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires are to a power line. What such a copy
   shares with that mesh, or with another copy of the object, isn't an overlap. The faces are still triangulated together, so that no two of them lie in
   one plane. The extractor sets the mark for UberTopo's generated blocks (`copiesAreAttached` in `extract/complex_facts.h`).

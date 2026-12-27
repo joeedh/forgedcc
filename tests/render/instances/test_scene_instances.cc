@@ -6,7 +6,8 @@
  * same scene is made again with an object for each copy. The pictures, depths and normals are the same but for single pixels at
  * edges, and again after a copy moves. What the result says of the copies is their object, and no face.
  * `cut`: the same in the cut view, with planes along the axes and aslant: also which pixels show a cut face or an overlap,
- * each pixel's copy, the areas and the overlaps. Two of the copies and the floor overlap.
+ * each pixel's copy, the areas and the overlaps. Two of the copies overlap, and so do one and the floor. What two copies share
+ * is in the list's area once, and belongs to the first of them.
  * `empty`: with bounced light, a list without copies changes nothing, until it gets its first copy.
  * `left_out`: bounced light leaves out copies without a thickness and says so, and the cut view that it can't cut so many, or
  * that nothing is left, also when an object with copies has a mesh of its own without triangles.
@@ -309,7 +310,7 @@ void compareCut(Listed &listed, Apart &apart, const RenderSettings &s, const cha
     faces += ia > 1 && a.isCut(x, y);
     kinds += a.cutPixels[i] != b.cutPixels[i];
     ids += (ia == 0) != (ib == 0) || (ia == 1) != (ib == 1);
-    if (ia > 1 && ib > 1 && a.cutPixels[i] != 2) { /* of two that overlap, either may have the face */
+    if (ia > 1 && ib > 1) { /* also of two that overlap: the first has the face */
       char key[40];
       snprintf(key, sizeof(key), "0000000000000003%016x", ib - 1);
       keys += !(a.instanceAt(x, y) == litestl::util::string(key));
@@ -329,12 +330,13 @@ void compareCut(Listed &listed, Apart &apart, const RenderSettings &s, const cha
   const std::string floor = a.objectOf(1).c_str(), floorApart = b.objectOf(1).c_str();
   const double areaA = areasOf(a.cutAreas(), floor, false), areaB = areasOf(b.cutAreas(), floorApart, false);
   const double floorA = areasOf(a.cutAreas(), floor, true), floorB = areasOf(b.cutAreas(), floorApart, true);
-  double sharedA = 0.0, sharedB = 0.0;
+  double sharedA = 0.0, sharedB = 0.0, among = 0.0; /* the last of two copies: once in the list's area, twice in the objects' */
   for (const litestl::util::string &l : a.overlaps()) {
     sharedA += atof(l.c_str());
   }
   for (const litestl::util::string &l : b.overlaps()) {
     sharedB += atof(l.c_str());
+    among += strstr(l.c_str(), floorApart.c_str()) == nullptr ? atof(l.c_str()) : 0.0;
   }
   printf("%s: %d pixels of copies, %d of them cut faces; other ids %d, copies %d, kinds %d, colors %d, depths %d, normals %d; "
          "areas %g %g and %g %g, overlaps %g %g in %d and %d\n",
@@ -342,7 +344,7 @@ void compareCut(Listed &listed, Apart &apart, const RenderSettings &s, const cha
          a.overlapCount, b.overlapCount);
   CHECK(copies > 500 && faces > 100);
   CHECK(ids <= 8 && keys <= 8 && kinds <= 8 && colors <= 40 && depths <= 8 && normals <= 8);
-  CHECK(areaA > 0.0 && std::fabs(areaA - areaB) < 1e-4 * areaB && std::fabs(floorA - floorB) < 1e-4);
+  CHECK(areaA > 0.0 && std::fabs(areaA - (areaB - among)) < 1e-4 * areaB && std::fabs(floorA - floorB) < 1e-4);
   CHECK(std::fabs(sharedA - sharedB) < 1e-4);
   CHECK(a.warningList.size() == b.warningList.size());
   /* The objects that are drawn, once each. */

@@ -69,9 +69,11 @@ face where they are cut. The document doesn't change.
     gives "" on a cut face, which is no face of the model.
   - `compareRenders` counts a pixel as changed when only one of the two renders shows a cut face there.
 - **Many copies in one object** ([surfaces.md](surfaces.md#many-copies-in-one-object)) are cut one by one, like objects of their own:
-  - `cutAreas()` has one line for the object, with the area of all its cut copies together.
-  - `overlaps()` counts copies with their object too. When copies of one object overlap, the line names it twice, as `0.2 <object> and <object>`.
-    Where they overlap, `instanceAt` gives one of them.
+  - `cutAreas()` has one line for the object, with the area of its own mesh and its cut copies together. What several of them fill counts once.
+  - `overlaps()` counts copies with their object too, and each part of the plane once for two objects. When copies of one object overlap, the
+    line names it twice, as `0.2 <object> and <object>`. The area is what two or more of them fill.
+  - Where copies overlap, `instanceAt` gives the one that comes first in the object's list. It stays the same one when the plane moves or
+    when other copies come and go.
   - The wires of a generated power line are fastened to it. What a wire shares with its own object or with another wire of it isn't an overlap.
     So two wires of one power line that cross aren't reported. A wire that goes through another object is.
   - With `cut.colorFrom` "object" a copy's cut face has the base color that covers most of that copy's mesh.

@@ -14,6 +14,9 @@
  * What an attached copy (RenderPlacements::attached) shares with the mesh of its own object, or with another copy of that
  * object, isn't an overlap: two wires that start at one connector meet there. It belongs to the first of them, however wide
  * it is.
+ *
+ * Each cell counts once for a pair of objects, however many of their pieces fill it, and once for an object that overlaps
+ * itself. GroupFaces::repeated is what an object's pieces have in common, so that its own area can count that once too.
  */
 
 #include "forgedcc/render/cut/section.h"
@@ -35,7 +38,7 @@ struct FaceInput {
   /** How far off its matrix may place it, in the world: a copy's comes from floats, an object's doesn't. */
   double placeError = 0.0;
   /** The object that it is a piece of, and whether it is a copy that is attached to that object's mesh. The pieces of one
-   * body follow each other. */
+   * body follow each other, its own mesh first and then its copies as they are in the document. */
   int body = -1;
   bool attached = false;
 };
@@ -57,8 +60,11 @@ struct SplitFace {
 struct GroupFaces {
   /** False when segments still crossed after the last round: the overlaps aren't known. */
   bool ok = true;
-  /** By body: the pieces of one count as its first in the group, and their areas are summed. */
+  /** By body: the pieces of one count as its first in the group. The area is that of the cells that both fill. */
   litestl::util::Vector<Overlap> overlaps;
+  /** By place in the group: how much of its cut face an earlier piece of its body fills too, attached or not. In the world,
+   * and without what is too narrow to count. */
+  litestl::util::Vector<double> repeated;
   /** The faces of the objects that share a cell, without the overlaps. One with no triangles has nothing of its own left. */
   litestl::util::Vector<SplitFace> faces;
   /** The overlaps' faces, one for each first object. */

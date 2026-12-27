@@ -270,7 +270,8 @@ Status WorldCut::cut(const RenderWorld &world, const CutPlane &plane, CutResult 
       }
     }
     if (o.visible && o.placements != 0) {
-      /* After its own mesh: a piece's place among the filled ones says which is the first of an overlap. */
+      /* After its own mesh, and in the document's order: a piece's place among the filled ones says which is the first of an
+       * overlap. */
       listed.append({i, index.placements(o.placements), CopySides()});
       cutCopies(o, index, plane, &listed.last(), &taken, &filled, out);
     }
@@ -299,6 +300,7 @@ void WorldCut::cutCopies(const RenderObject &o, const MeshIndex &index, const Cu
     return;
   }
   *taken += uint32_t(crossing.size());
+  const size_t before = filled->size();
   for (const CrossedCopy &c : crossing) {
     const int at = clip(*c.mesh, c.plane, flattens(c.world), out);
     listed->sides.rows[int(c.row)] = uint8_t(clipped_[at].side);
@@ -317,6 +319,10 @@ void WorldCut::cutCopies(const RenderObject &o, const MeshIndex &index, const Cu
       filled->append({{listed->object, int(out->copies.size()) - 1}, at, c.world, off, list.attached});
     }
   }
+  /* The rows' order can change with any copy, also one that is far away, and the first of an overlap mustn't. */
+  std::sort(filled->data() + before, filled->data() + filled->size(), [out](const Filled &a, const Filled &b) {
+    return out->copies[a.place.copy].place < out->copies[b.place.copy].place;
+  });
 }
 
 void WorldCut::shareFaces(const CutPlane &plane, const Vector<Filled> &filled, Vector<SharedFace> *shared, CutResult *out)
@@ -348,8 +354,12 @@ void WorldCut::shareFaces(const CutPlane &plane, const Vector<Filled> &filled, V
       of.append(members[p]);
     }
     const Group &g = groupFor(plane, std::span<const FaceInput>(in.data(), in.size()), of, out);
-    for (const Member &m : of) {
-      piece(m.place).overlapsUnknown = !g.ok;
+    for (int i = 0; i < int(of.size()); i++) {
+      CutPiece &p = piece(of[i].place);
+      p.overlapsUnknown = !g.ok;
+      if (g.ok && g.repeated[i] > 0.0) {
+        p.area = std::fmax(p.area - g.repeated[i], 0.0);
+      }
     }
     for (const Overlap &o : g.overlaps) {
       out->overlaps.append({of[o.first].place.object, of[o.second].place.object, o.area});
@@ -478,6 +488,7 @@ const WorldCut::Group &WorldCut::groupFor(const CutPlane &plane, std::span<const
   g.members = members;
   g.ok = split.ok;
   g.overlaps = split.overlaps;
+  g.repeated = split.repeated;
   for (SplitFace &f : split.faces) {
     const bool empty = f.mesh.indices.size() == 0;
     g.faces.append({f.object, empty ? 0 : keep(static_cast<RenderMesh &&>(f.mesh), out)});

@@ -305,7 +305,7 @@ Undo doesn't take that back.
   and its `value` is `EMPTY`.
   - [Rendering](rendering/views.md#cutting) has more about it, under "Rooms that stay open". <!-- not in the guide tool -->
 - **`overlaps`** gives the area where the cut faces of two objects lie on each other. An empty list means that nothing overlaps in this
-  plane. It says nothing about other planes.
+  plane. It says nothing about other planes. An object that is listed with itself has copies that overlap.
 
 **Hiding and isolating** take a list of objects, each a `{"ref"}` or a `{"path"}`.
 - The children of an object aren't included.

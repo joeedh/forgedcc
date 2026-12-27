@@ -104,27 +104,44 @@ inline const RenderPlacements *listOf(const WorldCut &cut, uint64_t id)
   return nullptr;
 }
 
-/* The area of the triangles that the list @p id of @p cut draws, in the world. */
-inline double drawnArea(const WorldCut &cut, uint64_t id, const Mat4d &object)
+/* The area of the triangles of @p cut's mesh @p id in the world. */
+inline double areaOf(const WorldCut &cut, uint64_t id, const Mat4d &w)
+{
+  const RenderMesh *m = cut.find(id);
+  CHECK(m != nullptr);
+  double sum = 0.0;
+  for (int t = 0; m != nullptr && t < int(m->indices.size()); t += 3) {
+    double3 p[3];
+    for (int i = 0; i < 3; i++) {
+      const float3 at = m->position(m->indices[t + i]);
+      p[i] = w.direction({at[0], at[1], at[2]});
+    }
+    const double3 n = (p[1] - p[0]).cross(p[2] - p[0]);
+    sum += 0.5 * std::sqrt(n.dot(n));
+  }
+  return sum;
+}
+
+/* Calls @p each with the place of every copy that the list @p id of @p cut draws, and the area of its triangles in the
+ * world. */
+template <typename F> void drawnAreas(const WorldCut &cut, uint64_t id, const Mat4d &object, const F &each)
 {
   const RenderPlacements *list = listOf(cut, id);
   CHECK(id == 0 || list != nullptr);
-  double sum = 0.0;
   for (int k = 0; list != nullptr && k < int(list->clumps.size()); k++) {
     const RenderPlacements::Clump &c = list->clumps[k];
-    const RenderMesh *m = cut.find(list->groups[int(c.group)].mesh);
-    CHECK(m != nullptr && c.count == 1);
-    const Mat4d w = object * Mat4d::translation(c.centre) * copyMatrix(&list->rows[int(c.first * 12)]);
-    for (int t = 0; m != nullptr && t < int(m->indices.size()); t += 3) {
-      double3 p[3];
-      for (int i = 0; i < 3; i++) {
-        const float3 at = m->position(m->indices[t + i]);
-        p[i] = w.direction({at[0], at[1], at[2]});
-      }
-      const double3 n = (p[1] - p[0]).cross(p[2] - p[0]);
-      sum += 0.5 * std::sqrt(n.dot(n));
-    }
+    CHECK(c.count == 1);
+    each(list->places[int(c.first)],
+         areaOf(cut, list->groups[int(c.group)].mesh,
+                object * Mat4d::translation(c.centre) * copyMatrix(&list->rows[int(c.first * 12)])));
   }
+}
+
+/* The sum of drawnAreas(). */
+inline double drawnArea(const WorldCut &cut, uint64_t id, const Mat4d &object)
+{
+  double sum = 0.0;
+  drawnAreas(cut, id, object, [&sum](uint32_t, double area) { sum += area; });
   return sum;
 }
 
