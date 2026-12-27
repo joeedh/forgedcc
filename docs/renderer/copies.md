@@ -48,6 +48,8 @@ at a pixel, the cut view, and bounced light. UberTopo's generated blocks give th
   the length becomes 0, the normal is a fixed direction.
 - **`LOCAL_POSITION`** is the mesh's own space, so every copy has the same pattern. `objectNormal` (`nodes.slang`) undoes the copy's
   transform as well as the object's.
+  - A group with `objectSpace` has the object's space instead, as if its copies were in the object's own mesh. Its clumps say so in the last
+    column of `ObjectData.normalMatrix`, which directions don't use: the clump's centre, and 1 (`copiesInObjectSpace` in `frame.slang`).
 
 ## Which copy is at a pixel
 - **The prepass with face numbers has a fifth target, `copy`:** 1 + the place of the copy's transform in the scene's buffer of
@@ -70,6 +72,8 @@ line. A body that is a copy has to look and act as if it were in the block's own
 - **Faces:** the pixels of a body have the numbers of its prototype's faces. `namePixels` (`host/render/name_pixels.h`) gives them the numbers
   that the faces have in the block's whole picture, before anything reads them. So `faceAt`, the comparison of renders and a face's name are
   the same in both cases. It asks for each body in the picture once (`firstFaceOfCopy`), and keeps nothing for the next frame.
+- **Patterns:** the groups of bodies have `objectSpace`, so noise, box images and bumps run through them as they do through the mesh. Groups of
+  wires don't have it: each wire has the pattern of its own mesh. The cut's lists keep the mark.
 - **Keys:** `instanceAt` gives a body's key. `RenderResult::instanceIsBody` says which keys are bodies'.
   `compareRenders` leaves these out: when a kind of bodies becomes copies, or stops being copies, nothing changes that can be seen.
 

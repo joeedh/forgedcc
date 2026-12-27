@@ -4,6 +4,9 @@
  * bodies are in the object's own mesh. `forgedcc::listGeneratedBodies` switches between the two.
  */
 import assert from 'node:assert/strict'
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
@@ -11,6 +14,7 @@ import type {Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import {box, elementPath, pickKey, updateGenerated} from 'forgedcc-script'
 
+import {png} from './png.ts'
 import {makePosts, type Posts} from './posts.ts'
 import {comparer, gpu, hostOf, ok, open, renderer, settings, sheetRenderer, type RenderResult, type RenderSettings} from './support.ts'
 
@@ -186,4 +190,64 @@ test('render: a kind of bodies that becomes copies', {skip: gpu}, (t) => {
     said.push(`${what}: ${copies.changed} pixels, ${copies.faces.length} faces`)
   }
   t.diagnostic(said.join('; '))
+})
+
+/** Gives the material a network with patterns in the object's space: an image from three sides, and bumps from a noise. */
+function addPatterns(ctx: Context, name: string) {
+  cdcc.run(ctx, 'render.material.newNetwork', {material: cdcc.get(ctx, `materials["${name}"]`) as cdcc.Ref})
+  const net = `materials["${name}"].network`
+  const count = cdcc.get(ctx, `${net}.nodes.length`) as number
+  const type = (i: number) => cdcc.get(ctx, `${net}.nodes[${i}].type`)
+  const shader = Array.from({length: count}, (_, i) => i).find((i) => type(i) === 'render.shader.principled')
+  const principled = Number(cdcc.get(ctx, `${net}.nodes[${shader}].id`))
+  const [image, noise, bump] = ['imageTexture', 'noise', 'bump'].map((node, i) =>
+    cdcc.addGraphNode(ctx, net, `render.shader.${node}`, -600 + 200 * i, 0)
+  )
+  const {image: file} = cdcc.run(ctx, 'render.image.open', {path: 'stripes.png'}) as {image: cdcc.Ref}
+  cdcc.set(ctx, `${net}.nodes[#${image}].params.image`, file)
+  cdcc.set(ctx, `${net}.nodes[#${noise}].inputs.scale`, 6)
+  cdcc.set(ctx, `${net}.nodes[#${bump}].inputs.distance`, 0.03)
+  cdcc.addGraphLink(ctx, net, image, 'color', principled, 'baseColor')
+  cdcc.addGraphLink(ctx, net, noise, 'factor', bump, 'height')
+  cdcc.addGraphLink(ctx, net, bump, 'normal', principled, 'normal')
+  assert.deepEqual(cdcc.graphDiagnostics(ctx, net), [])
+}
+
+test('render: patterns run through bodies as they do in the mesh', {skip: gpu}, (t) => {
+  using session = open()
+  const ctx = session.ctx
+  const folder = mkdtempSync(join(tmpdir(), 'forgedcc-bodies-'))
+  try {
+    /* Stripes that differ across and along, so that each side of the image is told apart. */
+    const size = 64, rgb = new Uint8Array(size * size * 3)
+    for (let i = 0; i < size * size; i++) {
+      const x = i % size, y = Math.floor(i / size)
+      rgb.set([(x >> 3) & 1 ? 220 : 60, (y >> 4) & 1 ? 200 : 40, x * 3], i * 3)
+    }
+    writeFileSync(join(folder, 'stripes.png'), png(size, size, rgb))
+    scene(ctx)
+    addPatterns(ctx, 'steel')
+    /* The object turned, scaled and moved: its own space isn't the world's. */
+    const object = 'scene.objects["Posts"]'
+    cdcc.set(ctx, `${object}.transform.location`, [0.3, -0.2, 0.1])
+    cdcc.set(ctx, `${object}.transform.scale`, [0.9, 1.1, 1])
+    const far = (r: RenderResult, s: RenderResult, x: number, y: number) =>
+      [0, 8, 16].some((k) => Math.abs(((r.colorAt(x, y) >>> k) & 255) - ((s.colorAt(x, y) >>> k) & 255)) > 6)
+    for (const [what, change] of [['whole', undefined], ['cut', cut]] as const) {
+      const [mesh, copies] = bothWays(ctx, () => draw(ctx, (s) => ((s.imageFolder = folder), change?.(s))))
+      using a = mesh, b = copies
+      let bodies = 0, other = 0
+      for (let y = 0; y < b.height; y++) {
+        for (let x = 0; x < b.width; x++) {
+          if (b.instanceAt(x, y) === '') continue
+          bodies++
+          other += +far(a, b, x, y)
+        }
+      }
+      t.diagnostic(`${what}: ${other} of ${bodies} pixels of posts have another color`)
+      assert.ok(bodies > 300 && other < bodies / 50, `${what}: ${other} of ${bodies}`)
+    }
+  } finally {
+    rmSync(folder, {recursive: true, force: true})
+  }
 })

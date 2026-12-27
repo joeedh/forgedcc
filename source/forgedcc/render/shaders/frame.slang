@@ -63,7 +63,8 @@ public static const float kAoDepthTolerance = 0.02;
 public struct ObjectData
 {
     public float4x4 model;             // local to relative world
-    public float4x4 normalMatrix;      // the inverse transpose of model's 3×3
+    public float4x4 normalMatrix;      // the inverse transpose of model's 3×3. For a clump whose copies are shaded in the
+                                       // object's space, [3][3] is 1 and the last column the clump's centre there
     public float4 baseColorMetallic;
     public float4 emissionRoughness;
     public uint4 id;                   // x: the object's id; y: its material's first float4 in materialValues;
@@ -81,6 +82,12 @@ public struct CopyData
     public float4 y;
     public float4 z;
 };
+
+// Whether a slot's copies have the object's space for patterns, not their mesh's (RenderPlacements::Group::objectSpace).
+public bool copiesInObjectSpace(ObjectData o)
+{
+    return o.id.w != 0 && o.normalMatrix[3][3] != 0.0;
+}
 
 // The place of a copy's transform; only for a slot whose id.w isn't 0.
 public uint copyTransformAt(ObjectData o, uint copy)

@@ -63,7 +63,7 @@ public struct VertexOut
     public float4 clip : SV_Position;
     public float3 position : RELATIVE_POSITION; // relative to the camera's origin
     public float3 normal : NORMAL;
-    public float3 local : LOCAL_POSITION;       // in the object's own space, or for a copy in its mesh's
+    public float3 local : LOCAL_POSITION;       // in the object's own space, or for a copy in its mesh's (copiesInObjectSpace)
     public nointerpolation uint instance : SLOT; // the slot times kCopiesPerSlot, plus the copy
 };
 
@@ -106,6 +106,8 @@ public FragmentIn placeVertex(float3 position, float3 normal, uint instance)
     if (o.id.w != 0 && !(dot(r.normal, r.normal) > 1e-20))
         r.normal = float3(0.36, 0.48, 0.8);
     r.local = position;
+    if (copiesInObjectSpace(o))
+        r.local = at + float3(o.normalMatrix[0][3], o.normalMatrix[1][3], o.normalMatrix[2][3]);
     return r;
 }
 
