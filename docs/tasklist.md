@@ -88,27 +88,21 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `0e08c45` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG`, `9359ccc` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances |
-| UberTopo | `979f353` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits |
+| UberTopo | `6db6e4f` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 coredcc's pin is recorded with [the UberTopo pin that it came with](tasklist/pins/from-2026-12-24.md#ubertopo-379e96a-coredcc-0e08c45-pinned-2026-12-26-masters). The newest record is below.
 
-### UberTopo `979f353` (pinned 2026-12-27, its master)
-- UberTopo `26fd24b` to `979f353` (10 commits, [UberTopo#31](https://github.com/joeedh/UberTopo/pull/31)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are
-  unchanged, and forgedcc needed no change to its code.
-  - **Generators keep the wires that didn't change.** After one pole of a power line is moved, only the wires at that pole are made again.
-  - A line of 1,050 poles, one pole moved, drawn at 1,024 × 1,024 with the graphics card (medians, old and new in turn; the old side is from before the faster cut view,
-    [C11](plans/2026-12-26-faster-cut.md)):
-
-    | | Before | After |
-    |---|---|---|
-    | The whole edit | 863 ms | 500 ms |
-    | – with a cut at z = 3 | 1,573 ms | 941 ms |
-    | – with bounced light | 1,237 ms | 907 ms |
-    | First cut at z = 3 | 993 ms | 647 ms |
-- Checked: `scene_generated`, `scene_instances`, `render_instances`, `cut_instances`, `forgedcc_procedural` and `forgedcc_smoke`.
-  The other tests, MSVC and Debug are left to CI.
+### UberTopo `6db6e4f` (pinned 2026-12-27, its master)
+- UberTopo `979f353` to `6db6e4f` (26 commits, [UberTopo#32](https://github.com/joeedh/UberTopo/pull/32) and
+  [UberTopo#33](https://github.com/joeedh/UberTopo/pull/33)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
+  - **Faces that are flat except for rounding count as flat.** A complex can be turned by its corners with `setPositions`, and an extrude's offset can have any direction.
+    - A new hole has to lie on a flat face, and a refused bend says by how much the face is bent and what helps.
+    - forgedcc's code needed no change: nothing in it reads the projection mark or depends on such a refusal. The guide and the doc comments of
+      `forgedcc-script` said that rounding bends faces, which is corrected. `geometry.test.ts` turns a box by its corners.
+  - **Repeated detailed bodies of a generated block can be copies of one mesh,** if the host asks. Without that, everything is as before.
+- Checked: `forgedcc_script_geometry`, `forgedcc_procedural`, `forgedcc_smoke`, `scene_generated` and `host_generated`. The other tests, MSVC and Debug are left to CI.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the

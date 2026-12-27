@@ -197,6 +197,15 @@ test('setPositions: the top face up from a script, by keys and by ids; undo, red
   setPositions(ctx, 'Box', made.vertIds!.subarray(64, 128), at(4))
   assert.deepEqual(co(keys[0]), [0, 0, 4])
 
+  /* turned by its corners: rounding doesn't bend a face */
+  const [c, s] = [Math.cos(0.7), Math.sin(0.7)]
+  const turned = Array.from({length: 8}, (_, i) => {
+    const [x, y, z] = [corners[3 * i], corners[3 * i + 1], corners[3 * i + 2] * 2]
+    return [c * x - s * z, y, s * x + c * z]
+  })
+  setPositions(ctx, 'Box', made.vertKeys(), turned.flat())
+  cdcc.undo(ctx)
+
   /* refusals change nothing */
   assert.throws(() => setPositions(ctx, 'Box', keys, at(5), {expectVersion: old.version}), /the complex moved on/)
   assert.throws(() => setPositions(ctx, 'Box', [keys[0]], [0, 0, 9]), /NonPlanarFace at face [0-9a-f]{32}/)

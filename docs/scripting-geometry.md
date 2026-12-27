@@ -38,8 +38,8 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   - `vertIds` and `faceIds`, explicit ids in place of ids from the seed.
 - **`box(ctx, size, opts)`** and **`prism(ctx, {sides, radius, height}, opts)`** make the two shapes UberTopo has.
   A box's faces come bottom, top, y = 0, y = max, x = 0, x = max.
-- **Options** (`MakeOptions`): `name` ("Complex" by default), `seed`, `origin`, `projectable` (accept faces that are
-  only nearly planar), `weld` (merge vertices at exactly equal positions), `object` (make a scene object; true by
+- **Options** (`MakeOptions`): `name` ("Complex" by default), `seed`, `origin`, `projectable` (accept
+  bent faces that project along an axis; a face that is flat except for rounding needs no option), `weld` (merge vertices at exactly equal positions), `object` (make a scene object; true by
   default), `returnIds`, `parent`, `select`, `location`.
 - **The result** (`MadeComplex`): `complex` and `object` as Refs, `vertIds` and `faceIds` with `vertKeys()` and
   `faceKeys()` in input order, and the Builder's `warnings`.
@@ -69,14 +69,15 @@ The [headless mode](headless.md) runs such scripts for another program, and give
 ## Editing
 - **`setPositions(ctx, name, vertices, positions, {expectVersion})`** moves many vertices at once. Every position is
   written before any face is checked, so a face's corners move together. A face the move bends throws, naming it,
-  unless the complex was made `projectable`. Rounding bends the faces of a rotation done by positions: to turn a
-  complex, turn its object.
+  unless the complex was made `projectable`. The message says by how much the face would be bent. Rounding doesn't
+  count, so a shape can be turned by its corners.
 - **`extrude(ctx, name, faces, offset, {seed, expectVersion})`** moves faces by `offset` and joins them to where they
   were with side quads. Faces that share edges move as one region and keep their keys and values. The result
   (`Extruded`) has the moved corners, the corners they came from, the sides and the edges the sides rise from, as
-  parallel id lists. An offset along an axis keeps every side exactly planar.
+  parallel id lists. The offset can have any direction.
 - **`cutHole(ctx, name, face, polygon, {seed, expectVersion})`** cuts a hole in a face. The polygon is 3 numbers a
-  corner, exactly in the face's plane, inside its outline and clear of its other holes.
+  corner, in the face's plane except for rounding, inside its outline and clear of its other holes. A bent face can't
+  have a new hole.
 - **`addFace(ctx, name, corners, {loopSizes, seed, expectVersion})`** adds a face over corners that exist, for example to close a hole.
   - The `openLoops` of `ubertopo.complex.validate` have the corners of each hole in order, also of the outside of a sheet.
   - The face is turned to fit its neighbours. Corners that don't lie in one plane are refused: use several faces, such as triangles.
