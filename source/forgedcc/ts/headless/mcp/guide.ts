@@ -1,10 +1,13 @@
 /**
  * The tool `guide`: how to work with forgedcc, for a model that has never seen it. Its texts are sections of
- * docs/headless.md, docs/scripting-geometry.md and docs/plugins.md, which are bundled with the server.
+ * docs/headless.md, docs/headless/methods.md, docs/scripting-geometry.md and docs/plugins.md, which are bundled with the server.
  */
 /// <reference path="../markdown.d.ts" />
+import {posix} from 'node:path'
+
 import geometryGuide from '../../../../../docs/scripting-geometry.md'
 import headlessGuide from '../../../../../docs/headless.md'
+import methodsGuide from '../../../../../docs/headless/methods.md'
 import pluginGuide from '../../../../../docs/plugins.md'
 
 import {methodTable} from '../methods/index.ts'
@@ -14,7 +17,12 @@ import {sectionsOf, textOfSection, type Section} from './guide_text.ts'
 
 const {name} = styleOf('mcp')
 
-const documents = {'headless.md': sectionsOf(headlessGuide), 'scripting-geometry.md': sectionsOf(geometryGuide), 'plugins.md': sectionsOf(pluginGuide)}
+const documents = {
+  'headless.md': sectionsOf(headlessGuide),
+  'headless/methods.md': sectionsOf(methodsGuide),
+  'scripting-geometry.md': sectionsOf(geometryGuide),
+  'plugins.md': sectionsOf(pluginGuide),
+}
 type DocumentName = keyof typeof documents
 
 interface Topic {
@@ -24,7 +32,7 @@ interface Topic {
   /** What the documents don't say, because it holds only for the tools. */
   note?: string
   from: DocumentName
-  /** The anchors of its sections. */
+  /** The anchors of its sections. One in another document than `from` has that document's name before the #. */
   sections: string[]
 }
 
@@ -34,7 +42,7 @@ const topics: Record<string, Topic> = {
     about: `what ${name('script.run')} gives a script and takes back, what doesn't work in one, and two examples`,
     note: '`script_api` finds the functions of `cdcc` and `forgedcc`, with their parameters.',
     from: 'headless.md',
-    sections: ['scripts-1'],
+    sections: ['scripts'],
   },
   geometry: {
     title: 'Geometry in scripts',
@@ -46,13 +54,13 @@ const topics: Record<string, Topic> = {
   values: {
     title: 'Paths and values',
     about: 'paths to values in the document, and how objects, bytes, enums and large numbers are written',
-    from: 'headless.md',
+    from: 'headless/methods.md',
     sections: ['paths', 'values'],
   },
   documents: {
     title: 'Documents, commands and undo',
     about: 'opening, saving and listing a document, finding and running commands, and what one undo step is',
-    from: 'headless.md',
+    from: 'headless/methods.md',
     sections: ['documents', 'commands', 'undo'],
   },
   pictures: {
@@ -60,7 +68,7 @@ const topics: Record<string, Topic> = {
     about: 'rendering, cutting a model open, finding overlaps, showing single objects, and comparing before and after an edit',
     note: `Two tools take the parameters below. \`${name('render')}\` shows the pictures, which come after the text of its result, and has no \`path\`. \`${renderToFile}\` writes them to \`path\`.`,
     from: 'headless.md',
-    sections: ['pictures', 'looking-inside-a-model-and-checking-an-edit'],
+    sections: ['headless/methods.md#pictures', 'looking-inside-a-model-and-checking-an-edit'],
   },
   light: {
     title: 'Light and materials',
@@ -71,7 +79,7 @@ const topics: Record<string, Topic> = {
   errors: {
     title: 'Errors',
     about: "what the status of an error means, and what is left after forgedcc's process ended",
-    from: 'headless.md',
+    from: 'headless/methods.md',
     sections: ['refused-requests', 'when-forgedccs-process-ends'],
   },
   plugins: {
@@ -96,6 +104,10 @@ const topics: Record<string, Topic> = {
 }
 export const topicNames = Object.keys(topics)
 
+/** The document and the anchor of each of a topic's sections. */
+const placesOf = ({from, sections}: Topic) =>
+  sections.map((section) => (section.includes('#') ? section.split('#') : [from, section]) as [DocumentName, string])
+
 function sectionOf(document: DocumentName, anchor: string): Section {
   const found = documents[document].find((s) => s.anchor === anchor)
   if (!found) throw new Error(`docs/${document} has no section #${anchor}`)
@@ -105,8 +117,9 @@ function sectionOf(document: DocumentName, anchor: string): Section {
 /** The topic that a link in @p document leads to: one that has the section, or the first from a whole document. */
 function topicOf(document: DocumentName, target: string): string | undefined {
   const [file, anchor] = target.split('#')
-  const to = file || document
-  return topicNames.find((t) => topics[t].from === to && (anchor === undefined || topics[t].sections.includes(anchor)))
+  const to = file ? posix.join(posix.dirname(document), file) : document
+  if (anchor === undefined) return topicNames.find((t) => topics[t].from === to)
+  return topicNames.find((t) => placesOf(topics[t]).some(([place, a]) => place === to && a === anchor))
 }
 
 const dotted = [...methodTable(styleOf('headless')).keys()].filter((method) => method.includes('.'))
@@ -116,16 +129,17 @@ const withToolNames = (code: string) => code.replace(dottedName, (method) => nam
 
 /** One topic as Markdown. */
 export function topicText(topic: string): string {
-  const {title, note, from, sections} = topics[topic]
-  const rewrite = {
+  const {title, note} = topics[topic]
+  const places = placesOf(topics[topic])
+  const rewrite = (document: DocumentName) => ({
     nameOf(target: string) {
-      const to = topicOf(from, target)
+      const to = topicOf(document, target)
       return to === undefined || to === topic ? undefined : `topic ${to}`
     },
     code: withToolNames,
-  }
-  const level = sections.length > 1 ? 2 : 0
-  const texts = sections.map((anchor) => textOfSection(sectionOf(from, anchor), level, rewrite))
+  })
+  const level = places.length > 1 ? 2 : 0
+  const texts = places.map(([document, anchor]) => textOfSection(sectionOf(document, anchor), level, rewrite(document)))
   return [`# ${title}`, ...(note ? [note] : []), ...texts].join('\n\n')
 }
 

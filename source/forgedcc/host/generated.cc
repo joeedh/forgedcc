@@ -82,6 +82,20 @@ string trouble(const Library &lib, const dcc::Generated &block, bool many)
   return string();
 }
 
+/* The generated block that @p text points to, for the function @p what, and its handle. */
+Result<const dcc::Generated *> blockAt(Context &ctx, const char *what, const string &text, BlockHandle *data)
+{
+  const Library &lib = *ctx.library();
+  const Result<StableRef> ref = parseRef(ctx.runtime(), view(text));
+  CDCC_TRY(ref.status());
+  *data = ref->owner.kind == OwnerKey::Kind::Block ? lib.find(ref->owner.block) : BlockHandle();
+  const dcc::Generated *generated = dcc::generated_of(lib, *data);
+  if (generated == nullptr) {
+    return Status::error(StatusCode::InvalidArgument, (string(what) + ": " + text + " isn't a generated block").c_str());
+  }
+  return generated;
+}
+
 /* "Object 'A'", "Objects 'A' and 'B'", "Objects 'A', 'B', 'C' and 4 more". */
 string listed(const Library &lib, const std::vector<BlockHandle> &objects)
 {
@@ -184,6 +198,8 @@ StringResult updateGenerated(Context &ctx)
     out.key("error").string(view(error));
     out.key("changed").boolean(run.changed);
     out.key("wires").number(double(run.wires));
+    out.key("bodyCopies").number(double(run.body_copies));
+    out.key("kindsWithRooms").number(double(run.kinds_with_rooms));
     out.key("opRuns").number(double(run.op_runs));
     out.key("cacheHits").number(double(run.cache_hits));
     out.key("translateMs").number(run.translate_ms);
@@ -220,25 +236,20 @@ StringResult generatedProblems(Context &ctx)
 
 StringResult generatedHitKey(Context &ctx, const string &block, int32_t instance, int32_t element)
 {
-  if (Status s = script::hostGate(ctx, "forgedcc::generatedHitKey", script::HostGate::Read); !s.ok()) {
+  const char *what = "forgedcc::generatedHitKey";
+  if (Status s = script::hostGate(ctx, what, script::HostGate::Read); !s.ok()) {
     return answer(std::move(s));
   }
-  const Library &lib = *ctx.library();
-  const Result<StableRef> ref = parseRef(ctx.runtime(), view(block));
-  if (!ref.ok()) {
-    return answer(ref.status());
-  }
-  const BlockHandle data = ref->owner.kind == OwnerKey::Kind::Block ? lib.find(ref->owner.block) : BlockHandle();
-  const dcc::Generated *generated = dcc::generated_of(lib, data);
-  if (generated == nullptr) {
-    return answer(Status::error(StatusCode::InvalidArgument,
-                                (string("forgedcc::generatedHitKey: ") + block + " isn't a generated block").c_str()));
+  BlockHandle data;
+  const Result<const dcc::Generated *> generated = blockAt(ctx, what, block, &data);
+  if (!generated.ok()) {
+    return answer(generated.status());
   }
   PickHit hit;
   hit.domain = ElementDomain::Face;
   hit.instance = instance;
   hit.element = element;
-  const StableRef face = dcc::generated_hit_ref(lib, data, generated->version(), hit);
+  const StableRef face = dcc::generated_hit_ref(*ctx.library(), data, (*generated)->version(), hit);
   StringResult r;
   if (!face.isNull()) {
     r.value = face.key[int(face.key.size()) - 1].text;
@@ -246,11 +257,45 @@ StringResult generatedHitKey(Context &ctx, const string &block, int32_t instance
   return r;
 }
 
+StringResult generatedCopies(Context &ctx, const string &block)
+{
+  const char *what = "forgedcc::generatedCopies";
+  if (Status s = script::hostGate(ctx, what, script::HostGate::Read); !s.ok()) {
+    return answer(std::move(s));
+  }
+  BlockHandle data;
+  const Result<const dcc::Generated *> generated = blockAt(ctx, what, block, &data);
+  if (!generated.ok()) {
+    return answer(generated.status());
+  }
+  const auto &shown = (*generated)->shown;
+  const bool any = shown && shown->mesh;
+  JsonWriter out;
+  out.beginObject();
+  out.key("bodyCopies").number(any ? double(shown->mesh->copies.size()) : 0.0);
+  out.key("kindsWithRooms").number(any ? double(shown->mesh->kinds_with_rooms) : 0.0);
+  out.endObject();
+  return answer(Status(), &out);
+}
+
+Status listGeneratedBodies(Context &ctx, bool on)
+{
+  CDCC_TRY(mayRun(ctx, "forgedcc::listGeneratedBodies"));
+  dcc::Generators *generators = ctx.runtime().ext<DocumentGenerators>().generators;
+  if (generators == nullptr) {
+    return Status::error(StatusCode::FailedPrecondition, "The document has no generators: it isn't one of forgedcc's.");
+  }
+  generators->set_list_bodies(on);
+  return Status();
+}
+
 void addGeneratedBindings(litestl::binding::BindingManager *mgr)
 {
   BIND_FUNCTION(mgr, "forgedcc::updateGenerated", forgedcc::updateGenerated, MARGS("ctx"));
   BIND_FUNCTION(mgr, "forgedcc::generatedProblems", forgedcc::generatedProblems, MARGS("ctx"));
   BIND_FUNCTION(mgr, "forgedcc::generatedHitKey", forgedcc::generatedHitKey, MARGS("ctx", "block", "instance", "element"));
+  BIND_FUNCTION(mgr, "forgedcc::generatedCopies", forgedcc::generatedCopies, MARGS("ctx", "block"));
+  BIND_FUNCTION(mgr, "forgedcc::listGeneratedBodies", forgedcc::listGeneratedBodies, MARGS("ctx", "on"));
 }
 
 } // namespace forgedcc

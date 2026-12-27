@@ -45,7 +45,7 @@ test('procedural: the building G1 by script, and what updateGenerated tells', (t
 
   const [run, ...others] = updateGenerated(ctx)
   assert.deepEqual(others, [])
-  assert.deepEqual([run.name, run.state, run.error, run.changed, run.wires], ['G1', 'Ready', '', true, 0])
+  assert.deepEqual([run.name, run.state, run.error, run.changed, run.wires, run.bodyCopies], ['G1', 'Ready', '', true, 0, 0])
   assert.equal(run.block.text, (cdcc.get(ctx, 'generated[0]') as Ref).text)
   assert.ok(run.opRuns > 60)
   assert.deepEqual(strings(ctx, 'generated["G1"].materials'), NAMES)
@@ -204,6 +204,27 @@ test('procedural: a wire has no key, and hides what is behind it', () => {
   /* The pole and its arms have keys, where no wire is above them. */
   const pole = column(200).filter(({hit}) => hit.instance < 0)
   assert.ok(pole.some(({found}) => found?.generated && cdcc.get(ctx, `${found.path}.key`) === found.key))
+})
+
+test('procedural: repeated detailed bodies are counted apart from wires, when they are copies', () => {
+  const host = fd.newEmptyDocument() as Host
+  using session = new Session(host, fd.context(host) as Context)
+  const ctx = session.ctx
+  cdcc.loadLibrary(ctx, readFileSync(join(process.env.FORGEDCC_ROOT as string, 'extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents/power-line-1.document')))
+  ok(fd.useFirstScene(host))
+  const counts = () => Object.fromEntries(updateGenerated(ctx).map((r) => [r.name, [r.wires, r.bodyCopies, r.kindsWithRooms]]))
+  const now = (name: string) => {
+    using copies = fd.generatedCopies(ctx, (cdcc.get(ctx, `generated["${name}"]`) as Ref).text)
+    ok(copies.status)
+    return JSON.parse(copies.value)
+  }
+  ok(fd.listGeneratedBodies(ctx, false))
+  assert.deepEqual(counts(), {Line: [32, 0, 0], Poles: [0, 0, 0]})
+  assert.deepEqual(now('Line'), {bodyCopies: 0, kindsWithRooms: 0})
+  ok(fd.listGeneratedBodies(ctx, true))
+  assert.deepEqual(counts(), {Line: [32, 27, 0], Poles: [0, 0, 0]}, 'the insulators')
+  assert.deepEqual([now('Line'), now('Poles')], [{bodyCopies: 27, kindsWithRooms: 0}, {bodyCopies: 0, kindsWithRooms: 0}])
+  assert.equal(cdcc.get(ctx, 'generated["Line"].wires'), 32, 'the block counts only wires')
 })
 
 test("procedural: a picked face's path is that of its own block, also if another has the name", () => {

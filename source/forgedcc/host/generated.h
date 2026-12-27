@@ -51,9 +51,9 @@ bool isGenerated(const coredcc::Library &lib, coredcc::BlockHandle data);
 
 /**
  * For scripts, `forgedcc::updateGenerated`: brings every generated block up to date, and gives what ran as a JSON list.
- * An item has `block` (pointer text), `name`, `state`, `error` (empty without one), `changed`, `wires`, `opRuns`,
- * `cacheHits`, `translateMs`, `runMs` and `meshMs`. Refused from a model slot (hostGate, Read, as a render is), while a
- * render runs, and while coredcc evaluates.
+ * An item has `block` (pointer text), `name`, `state`, `error` (empty without one), `changed`, `wires`, `bodyCopies`,
+ * `kindsWithRooms`, `opRuns`, `cacheHits`, `translateMs`, `runMs` and `meshMs`. ubertopo::dcc::GeneratedRun says what
+ * each means. Refused from a model slot (hostGate, Read, as a render is), while a render runs, and while coredcc evaluates.
  */
 coredcc::script::StringResult updateGenerated(coredcc::Context &ctx);
 
@@ -63,7 +63,8 @@ coredcc::script::StringResult generatedProblems(coredcc::Context &ctx);
 
 /**
  * For `pickKey` (ts/pick.ts), `forgedcc::generatedHitKey`: the key `PLACEMENT/FACE` of the face that a pick hit on an
- * object whose data is the generated block @p block, a pointer's text. @p instance and @p element are the pick's.
+ * object whose data is the generated block @p block, a pointer's text. @p instance and @p element are the pick's. A hit on
+ * a body that is drawn as a copy has the key that the face has in the mesh.
  *
  * - They number the faces of what the block shows now, so nothing may run between the pick and this call.
  * - Empty for a hit on a wire, or on anything else that isn't a face, and for a face whose key others have.
@@ -71,7 +72,18 @@ coredcc::script::StringResult generatedProblems(coredcc::Context &ctx);
 coredcc::script::StringResult generatedHitKey(coredcc::Context &ctx, const litestl::util::string &block, int32_t instance,
                                               int32_t element);
 
-/** Binds the three. */
+/** For the summary of the headless mode, `forgedcc::generatedCopies`: `bodyCopies` and `kindsWithRooms` (as
+ * updateGenerated gives them) of what the block @p block shows now, as a JSON object. It runs no graph. */
+coredcc::script::StringResult generatedCopies(coredcc::Context &ctx, const litestl::util::string &block);
+
+/**
+ * For tests and measurements, `forgedcc::listGeneratedBodies`: whether repeated detailed bodies of this document's
+ * generated blocks are drawn as copies of one mesh (Generators::set_list_bodies). The next update brings all blocks over.
+ * Both ways show the same, so a user has no reason to switch it.
+ */
+coredcc::Status listGeneratedBodies(coredcc::Context &ctx, bool on);
+
+/** Binds the five. */
 void addGeneratedBindings(litestl::binding::BindingManager *mgr);
 
 } // namespace forgedcc

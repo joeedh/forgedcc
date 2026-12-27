@@ -128,8 +128,8 @@ which saves the graph and not the geometry. `tests/node/procedural.test.ts` is a
   `materials`, `wires` and `faces`.
 - **Changing it:** set a value in the graph, such as `graphs["Name"].nodes[#5].inputs.x`. Undo, redo and saving work as for any other value.
 - **The graphs run by themselves** before a render, `pickKey` and the headless methods. Only what changed runs.
-- **`updateGenerated(ctx)`** runs them now, and returns the blocks that ran, with their state, error and times. Call it before coredcc's own
-  `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, and before you read a block's members. Otherwise they give the last output.
+- **`updateGenerated(ctx)`** runs them now, and returns the blocks that ran, with their state, error and times, and how many copies each shows: `wires`
+  and `bodyCopies`. Call it before coredcc's own `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, and before you read a block's members. Otherwise they give the last output.
 - **Materials:** the graph gives its faces names, such as `brick`, which [Several materials in one object](materials.md) explains. Make a material called
   `brick`, or assign one with `name`. A name without a material is drawn grey, with a warning.
 - **Each face has a key** of two ids, `PLACEMENT/FACE`: the placed part, and the face in it. `pickKey` gives it with its path,

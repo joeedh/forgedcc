@@ -20,6 +20,12 @@ export interface GeneratedUpdate {
   changed: boolean
   /** Wires in what it shows. */
   wires: number
+  /** Bodies in what it shows that are drawn as copies of one mesh, because they are detailed and there are 8 or more of a
+   * kind. */
+  bodyCopies: number
+  /** Kinds of bodies that would be copies too, if none of their spaces were stated to be empty. `body.finish` states that
+   * if the graph doesn't say what is inside, so give a solid body `inside: 'solid'`. */
+  kindsWithRooms: number
   /** Nodes that ran, and nodes whose result was known from an earlier run. */
   opRuns: number
   cacheHits: number
@@ -63,3 +69,8 @@ export function updateGenerated(ctx: Context): GeneratedUpdate[] {
 /** For the headless mode: one sentence for each reason why objects of the active scene aren't drawn because of their
  * generated blocks. It updates the blocks and evaluates the scene first. */
 export const generatedProblems = (ctx: Context) => read<string[]>(fd.generatedProblems(ctx))
+
+/** For the headless mode: how many bodies the block `block` shows as copies, and how many kinds only their rooms keep from
+ * that. Call it after `updateGenerated`. */
+export const generatedCopies = (ctx: Context, block: Ref) =>
+  read<Pick<GeneratedUpdate, 'bodyCopies' | 'kindsWithRooms'>>(fd.generatedCopies(ctx, block.text))
