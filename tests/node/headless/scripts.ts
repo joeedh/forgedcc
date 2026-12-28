@@ -41,8 +41,17 @@ describe('scripts', () => {
     assert.deepEqual(await c.about('undo'), {canUndo: true, canRedo: true})
     const now = async () => [await c.get('complexes.length'), await c.get('scene.objects[0].transform.location')]
     assert.deepEqual(await now(), [1, [0, 0, 0]])
+    /* One whose commands had nothing to do is none either. The box has only triangles from here on. */
     await c.about('redo')
     assert.deepEqual(await now(), [4, [0, 0, 7]])
+    const split = {id: 'ubertopo.complex.triangulate', inputs: {block: {path: 'complexes[0]'}}}
+    await c.about('command.run', split)
+    await c.script('cdcc.set(ctx, "scene.objects[0].transform.location", [0, 0, 8])')
+    await c.about('undo')
+    await c.about('command.run', split)
+    await c.script('for (let i = 0; i < 2; i++) forgedcc.triangulate(ctx, cdcc.get(ctx, "complexes[0].name"))')
+    assert.deepEqual(await c.about('redo'), {canUndo: true, canRedo: false})
+    assert.deepEqual(await now(), [4, [0, 0, 8]])
   })
 
   test('a script cuts a box into bands and twists it, in one undo step', async () => {

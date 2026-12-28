@@ -113,6 +113,9 @@ pluginTest('plugins: a command is compiled, loaded, run, undone and redone', asy
   calls()
   cdcc.undo(ctx)
   assert.deepEqual(counts(ctx), PLAIN)
+  /* a run that finds nothing to do and says so is no step, and leaves the redo */
+  run(ctx, [keys[1]], {height: 0})
+  assert.equal(cdcc.canUndo(ctx), true)
   cdcc.redo(ctx)
   assert.deepEqual(counts(ctx), ONCE)
   assert.equal(calls(), 'undo1 redo1')

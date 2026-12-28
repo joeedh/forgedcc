@@ -135,6 +135,15 @@ describe('cancelling a call that runs', () => {
       assert.equal(await t.get('scene.name'), 'Scene', name)
     }
     assert.equal(await count(), 0)
+
+    /* A command that succeeds with nothing to do: undo would take back the step before it. */
+    await t.call('command_run', box)
+    const split = {id: 'ubertopo.complex.triangulate', inputs: {block: {path: 'complexes[0]'}}}
+    await t.call('command_run', split)
+    await cancel(t, 'command_run', split)
+    assert.equal(await t.get('complexes[0].faces.length'), 12)
+    await t.call('undo')
+    assert.equal(await t.get('complexes[0].faces.length'), 6)
   })
 
   test('a script that failed and cost the undo history says so', async () => {

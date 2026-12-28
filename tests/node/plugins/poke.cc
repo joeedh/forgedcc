@@ -72,6 +72,9 @@ struct Poke : dcc::EditCommand<double, Poke> {
 #endif
     s.on_commit();
     const coredcc::Status done = s.txn("poke", [&](topo::Editor<double> &ed) {
+      if (height == 0) {
+        return EditCode::Ok; // nothing to do
+      }
       for (const uint32_t f : *faces) {
         if (const EditCode c = poke(ed, topo::FaceRef(f), height); c != EditCode::Ok) {
           return c;
@@ -79,7 +82,9 @@ struct Poke : dcc::EditCommand<double, Poke> {
       }
       return EditCode::Ok;
     });
-    return done.ok() && s.complex().regions_dirty ? s.rebuild_regions() : done;
+    const coredcc::Status rebuilt = done.ok() && s.complex().regions_dirty ? s.rebuild_regions() : done;
+    ctx.setChangedNothing(s.changed_nothing());
+    return rebuilt;
   }
 
   static EditCode poke(topo::Editor<double> &ed, topo::FaceRef f, double height)

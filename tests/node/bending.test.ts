@@ -187,9 +187,15 @@ test('some faces are cut, and the pieces again in another direction', () => {
   assert.equal(second.vertKeys().length, 2 * 15)
   assert.equal(topology(ctx, 'Roof').count('face'), 32 + 4)
 
-  /* the same call again changes nothing */
+  /* the same call again changes nothing, so an undo takes back the call before it */
   const again = cutBands(ctx, 'Roof', {along: [0, 1, 0], count: 4, faces: second.faces})
   assert.deepEqual([again.version, again.cuts, again.faceKeys(), again.faces], [second.version, 3, [], second.faces])
+  cdcc.undo(ctx)
+  assert.equal(topology(ctx, 'Roof').count('face'), 8 + 4)
+  /* and the redo stays */
+  cutBands(ctx, 'Roof', {along: [1, 0, 0], count: 4, faces: first.faces})
+  cdcc.redo(ctx)
+  assert.equal(topology(ctx, 'Roof').count('face'), 32 + 4)
 
   /* a dome over all of it */
   const lift = (p: number) => Math.sin((p / 8) * Math.PI)
@@ -216,9 +222,11 @@ test('triangulate: some faces and all, and triangles are left alone', () => {
   cdcc.undo(ctx)
   assert.equal(topology(ctx, 'Nut').count('face'), 8 + 1)
   cdcc.redo(ctx)
-  /* nothing is left to split */
+  /* nothing is left to split, and that is no undo step */
   assert.deepEqual(triangulate(ctx, 'Nut').faceKeys(), [])
   assert.equal(topology(ctx, 'Nut').count('face'), 12 + 8)
+  cdcc.undo(ctx)
+  assert.equal(topology(ctx, 'Nut').count('face'), 8 + 1)
 })
 
 test('setPositions without split refuses a bend, and with it splits only what bends', () => {
