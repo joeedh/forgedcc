@@ -45,4 +45,5 @@ export {
 export {updateGenerated, type GeneratedUpdate} from './generated.ts'
 export {objectMaterials, type MaterialStep, type ObjectMaterials, type PartMaterial} from './materials.ts'
 export {complexOf, elementPath, objectPath, pickKey, type PickedKey} from './pick.ts'
+export {shadeFlat, shadeSmooth} from './shading.ts'
 export {closeGroups, groupDepth, recover, undoGroup, withInteractive, type Recovered} from './steps.ts'
