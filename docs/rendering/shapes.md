@@ -57,16 +57,20 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
   outlines turn on for themselves.
   - `outline.strength`, from 0 to 1: 1 is black.
   - `outline.width`, in pixels at a picture height of 512, scaled with the height: from 0.25 to 8. So 8 is 32 pixels at
-    a height of 2048 (`lines_width`). Wide lines cost: at 2048² with both widths at 8, outlines and cavity take about
-    7.5 ms on the RTX 5050 and 2.7 s on WARP.
+    a height of 2048 (`lines_width`). Wide lines cost: at 2048² on the RTX 5050, a sample of an accumulated frame
+    takes 31 ms with outlines 8 wide and 5.6 ms at the default width. On WARP, wide lines take seconds.
   - `outline.smoothAngle`, in radians from 0 to π/2: between faces that meet at less, the line fades, and is gone at
     half of it. The default (0.35, 20°) leaves the facets of a cylinder of 64 sides without lines, and keeps them at
     its rims and its silhouette (`lines_smooth`).
   - A step between two parallel faces is found however small: a step of 0.1 mm on a part of 200 mm is outlined all
     along (`lines_outline`), because the two faces are different faces and don't meet.
+  - Bent, twisted and smooth meshes get lines only at real edges and steps, also coarse ones (`bent_shapes`). A twist
+    without cuts across keeps its stripes, because its triangles really meet at an angle.
+  - Where the ground rolls gently, a crest's line ends where the step behind it gets less than about a pixel deep.
 - **Cavity** (`cavity.on`) lightens convex edges and darkens concave ones, from how the normal changes across
   `cavity.width` pixels. `cavity.ridge` and `cavity.valley`, from 0 to 1, say how much. Across a jump in depth it does
-  nothing, and flat areas are unchanged.
+  nothing, and flat areas are unchanged. The band along an edge is twice `cavity.width` wide. It runs the prepass with
+  face numbers, as outlines do.
 - **Sharpening** (`sharpen.on`) pushes each pixel of the picture away from the mean of its 4 neighbours by
   `sharpen.strength` (0 to 1), and keeps it within the range of those 5 pixels: no halos, and a flat picture is
   unchanged.

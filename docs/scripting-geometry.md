@@ -195,8 +195,8 @@ return sum / 6
 ```
 
 - **To curve a plate in two directions,** or to smooth a cube into a ball, cut it once in each direction, and then move all vertices once.
-- **Bent surfaces are drawn with flat triangles,** which show in close pictures. More bands make a bend smoother, and cuts across make a twist smoother. The preset `inspect` can still show
-  small dots on a twisted surface.
+- **Bent surfaces are drawn with flat triangles,** which show in close pictures. More bands make a bend smoother, and cuts across make a twist smoother.
+  The preset `inspect` draws lines only at real edges, and its light grid on a bent surface is the edges between the flat pieces.
 - **To compare pictures before and after a bend,** cut the bands and call `triangulate` first, and render then. A comparison knows a face by its key, so every pixel of
   a face that was divided in between counts as changed.
 - **A refused move or cut changes nothing.** A place outside the mesh is refused, and the message says how far the mesh reaches.

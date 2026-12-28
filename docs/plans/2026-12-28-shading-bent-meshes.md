@@ -1,6 +1,7 @@
 # Bent, twisted and smoothed meshes: lines and shading
 
-- **Status:** approved by the owner on 2026-12-28, with yes to all three questions at the end. Pressure-tested (see "Pressure test", which also lists what changed since draft 1). Stage 1 is being built.
+- **Status:** approved by the owner on 2026-12-28, with yes to all three questions at the end. Pressure-tested (see "Pressure test", which also lists what changed since draft 1).
+  Stage 1, the line rule, is built (2026-12-28, see "Outcome of stage 1"). Stage 2, averaged normals, is not started.
 - **Asked by:** the owner, through forge-planner.
 - **Two parts:** A, the false marks in the `inspect` view; B, how the small faces of a bent mesh are shaded. A can stand alone. B needs A.
 - **Marks in this text:** [run] was measured or drawn with a prototype, [read] is from the code or docs, [inferred] is a conclusion that nobody checked.
@@ -23,6 +24,7 @@ All in `c:/dev/artifacts`, each ending in `_forgedcc_forge-planner_2026-12-28.pn
 | `bent-shading-shapes` | Plate, plate with holes, ball and rounded cube: flat and averaged |
 | `bent-shading-keep` | Box, prisms and a low roof: what one limit of 25° for everything would change |
 | `bent-shading-limits` | A low sun on coarse balls, and averaged normals with the line rule of today |
+| `bent-lines-built` | `inspect` before and after stage 1, with the ground also from low above it |
 | `bent-review-cone` | Cones, flat and averaged as in the prototype: the sides turn towards the tip's normal |
 
 ## Part A: what is wrong
@@ -282,12 +284,73 @@ changes them too, and none was checked on its own.
 
 **Not checked:** averaged normals with normal maps and UV seams, lists with many copies, `compareRenders` itself after a small edit, undo and saving (nothing exists yet), and adapters other than the RTX 5050 and WARP.
 
+## Outcome of stage 1
+Built on 2026-12-28 as part A describes, with the additions below. Everything here was measured with the renderer itself on the RTX 5050 unless a line says otherwise.
+
+**What differs from the plan**
+- **Crests keep their lines.** A second condition finds the ground behind a crest: a pixel's neighbour lies behind a crest of its own object if the depth between them grows by over
+  3 pixels (for each pixel between them) more than the planes at the neighbour explain. Those are its own plane and the planes of the 5 pixels around it that lie farther on or to its sides.
+- **Far orthographic cameras needed more than room for rounding.** The new test `bent_far` drew most of a box black from 10,000 view heights away when the clip planes were close together.
+  The steps from pixel to pixel were a difference of two large points. They now come from the rows of the camera's matrix.
+- **The neighbours are read only when the first comparison fails,** which most pixels never need.
+
+**False and missed pixels,** 12 views at 384², counted as in part A's second table:
+
+| Shape | False before | False now | Missed before | Missed now |
+|---|---|---|---|---|
+| Twisted post, 8 across | 2,916 | 19 | 0 | 0 |
+| Twisted post, 1 across | 491 | 416 | 0 | 0 |
+| Bent plate with holes | 269 | 33 | 2 | 2 |
+| Cube made into a ball | 496 | 32 | 0 | 0 |
+| Rounded cube | 718 | 63 | 1 | 1 |
+| Coarse sphere, smooth normals | 487,149 | 2 | 0 | 6 |
+| Generated ground | 169,105 | 123 | 71 | 0 |
+| Small steps, gaps, boxes that touch | 10 | 11 | 9 | 10 |
+| Box | 4 | 4 | 0 | 0 |
+| Prism, 8 sides | 5 | 5 | 0 | 0 |
+
+- The post with 4 across was not measured again.
+- The ground and the plate with holes have more false pixels than the plan's rule gave (17 and 7). They are the price of the crest lines. In the simulation nearly all of those extra pixels
+  lay within 5 pixels of a real step. In a picture they are a few loose dots beside the end of a crest line.
+
+**What was tried for the crests**, simulated on smooth hills in 18 views. "Missed" counts pixel pairs at a real step without a line, by the depth of the step in pixels:
+
+| Rule | False | Missed, 1 to 4 deep (of 1,942) | Missed, 4 to 16 deep (of 1,802) |
+|---|---|---|---|
+| The plan's rule | 493 | 245 | 62 |
+| **Built:** 3 pixels, planes farther on and to the sides | 1,033 | 40 | 0 |
+| 2 pixels, only the planes farther on, taken 1.5 times as steep | 1,566 | 34 | 0 |
+| 2 pixels, planes farther on and to the sides | 1,629 | 20 | 0 |
+| 1 pixel | 8,779 | not noted | not noted |
+| As built, but only where the nearer plane reaches 1.5 times as deep as the step | 707 | 97 | 10 |
+
+- In the renderer, the last one left 512 wrong pixels in the test `bent_crests` where the built rule leaves 715. It missed 147 of 1,595 steps of 1 to 4 pixels where the built one misses 68. So it was dropped.
+- Steps under a pixel deep are still often missed: 512 of 1,579 in `bent_crests`.
+
+**Times** with `forgedcc_render_times`, the best of several runs, before and now. On the RTX 5050 each frame accumulates 64 samples, on WARP it is one sample:
+
+| Picture | Before | Now |
+|---|---|---|
+| 2048², outlines at the default width, a sample | 3.8 ms | 5.6 ms |
+| 2048², outlines 8 wide, a sample | 19 ms | 31 ms |
+| 2048², `inspect`, 64 samples | 306 to 336 ms | 462 to 467 ms |
+| 1024², only the cavity, 64 samples | 38 to 46 ms | 56 to 64 ms |
+| WARP, 512², outlines | 74 ms | 87 ms |
+| WARP, 512², `inspect` | 91 to 96 ms | 110 ms |
+
+- Without outlines and cavity nothing changes: `forgedcc_render_dump` gave the same 104 files before and after, on hardware and on WARP.
+
+**Tests** (`tests/render/bent/`, `ctest -R "^bent_"`), each on WARP and hardware
+- `bent_shapes`, `bent_crests` and `bent_far` fail with the renderer from before. `bent_crests` also fails without the condition for crests, and `bent_far` without the room for rounding.
+- `bent_cavity` passes with the renderer from before too. It guards the new rule: the cavity by itself must give the same picture as with face numbers.
+- `lines_width` now expects the whole band of the cavity: twice the width, without a gap.
+- `pipeline_*` and `gpu_pipelines`, which the pressure test left out, pass.
+
 ## Open
 - The new rule on lists with many copies, and at 4096².
 - Averaged normals with normal maps, and what `compareRenders` reports after a small edit.
-- Whether crests on gentle ground can keep their lines without bringing the dots back. No rule for it was tried.
 - The dotted seams of the sun's shadow. They are there today, and are a matter of the shadow's offset, not of this plan.
-- The outlines that both rules miss where surfaces are seen edge-on, and those that only the new one misses on generated ground.
+- The outlines that both rules miss where surfaces are seen edge-on, and steps under a pixel deep at the crests of gentle ground.
 
 ## Questions for the owner
 The owner answered yes to all three on 2026-12-28.
