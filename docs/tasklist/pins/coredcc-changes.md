@@ -1,7 +1,7 @@
 # What changed in coredcc, and what it meant for forgedcc
 
 Notes from coredcc's session, one for each change, with what forgedcc had to do or check. Some items say "not pinned", "in progress" or
-"nothing built". That was so when they were written: every coredcc commit named here is in the pin `0e08c45`.
+"nothing built". That was so when they were written: every coredcc commit named here is in the pin `e8ea960`.
 
 - What is still to do is in [the task list](../../tasklist.md#for-the-next-coredcc-pin). New notes go there first, and move here when they are done.
 - The text is as it was in the single task list. "Above", "below" and section names in quotes mean that list:
@@ -9,6 +9,12 @@ Notes from coredcc's session, one for each change, with what forgedcc had to do 
   "Known failures elsewhere" [here](../known-failures.md), and "Visual design" is in [the task list](../../tasklist.md#visual-design).
 
 ## For the next coredcc pin
+- **Runs that changed nothing, coredcc `e8ea960`** ([coredcc#29](https://github.com/joeedh/coredcc/pull/29), 2026-12-28; pinned with UberTopo `95522a9`). A command says
+  `ctx.setChangedNothing(true)`, in scripts `cdcc.changedNothing(ctx)`. The run succeeds, adds no undo step and leaves redo alone. coredcc `docs/embedding.md`,
+  "Runs that changed nothing", and `docs/script-hosts.md`.
+  - Nothing had to change here (checked 2026-12-28). The headless mode compares the history's `serial` before and after a request, and a script that failed is taken
+    back with `undoGroup` and `recover`, which count groups and not steps. No code of forgedcc undoes a fixed number of steps after a command.
+  - The commands of the kit `render` don't say it yet: assigning the material that an object has already is still an undo step.
 - **The evaluator's structural changes, S2 and S3** (coredcc-2 via forge-planner, 2026-12-14; coredcc
   `docs/plans/2026-12-13-evaluator-structural-changes.md`). S0 and S1 change no behaviour (S0 is in the
   `4bf9b13` pin). coredcc-2 will message when S2 and S3 reach coredcc master.

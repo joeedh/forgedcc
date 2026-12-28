@@ -7,9 +7,13 @@ Every item here is done and pinned. New requests go in [the task list](../../tas
   "Known failures elsewhere" [here](../known-failures.md), and "Visual design" is in [the task list](../../tasklist.md#visual-design).
 
 ## For the next UberTopo pin
+- **For UberTopo (2026-12-27): a call that changes nothing leaves an undo step.** Run `cutBands` or `triangulate` twice: the first undo afterwards does nothing.
+  - It needed a way in coredcc for a command to say so: [coredcc#29](https://github.com/joeedh/coredcc/pull/29).
+  - Done in UberTopo `95522a9` (2026-12-28, [UberTopo#44](https://github.com/joeedh/UberTopo/pull/44)), also for `setOccupancy` and `setOccupancyAt`, and pinned: see
+    "UberTopo `95522a9`" in [the task list](../../tasklist.md#pins). `tests/node/steps.test.ts` has all four.
 - **For UberTopo (2026-12-27): `cutBands` refuses an edge that leans by a rounding step,** with `NotOnEdge`.
   - Example: a sheet with the corners (4, 0, 0), (8, 0, 0), (8, 4, 0) and (4 - 4.44e-16, 4, 0), cut along y at 1 and 3. With 4 + 4.44e-16 it works.
-  - Done in UberTopo `32e4d42` (2026-12-28) and pinned: see "UberTopo `ba8706a`" in [the task list](../../tasklist.md#pins). `tests/node/bending.test.ts` has the example.
+  - Done in UberTopo `32e4d42` (2026-12-28) and pinned: see ["UberTopo `ba8706a`"](from-2026-12-24.md#ubertopo-ba8706a-pinned-2026-12-28-its-master). `tests/node/bending.test.ts` has the example.
 - **For ubertopo-1 (2026-12-21): coredcc `868c6cf` or later, and litestl `818e036` or later, as one move.** Asked: `source/litestl`
   at `818e036` or later, and `UBERTOPO_COREDCC_TAG` at `868c6cf` or later. forgedcc then pins all three together.
   - Why: with litestl `da28365` and coredcc `d4f718a`, coredcc's `testapp_napi` fails on CI's MSVC preset (890 of 891; found by
