@@ -65,9 +65,7 @@ What the plans leave open. What waits for a pin is in the two sections after thi
   - Item 6: the API for overlays. It waits until the owner asks for it.
 
 ## For the next UberTopo pin
-One fault in commands of `ba8706a` is open. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
-- **For UberTopo (2026-12-27): a call that changes nothing leaves an undo step.** Run `cutBands` or `triangulate` twice: the first undo afterwards does nothing.
-  - A fix is on UberTopo's branch `forgedcc/bands-changed-nothing` (2026-12-28). It moves `UBERTOPO_COREDCC_TAG` to `e8ea960`, so its pin moves coredcc too.
+Nothing is known that a new pin would need. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
 
 ## For the next coredcc pin
 Nothing is known that a new pin would need. These are left from [the changes so far](tasklist/pins/coredcc-changes.md):
@@ -89,23 +87,23 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
-| coredcc | `0e08c45` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG`, `9359ccc` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances |
-| UberTopo | `ba8706a` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes |
+| coredcc | `e8ea960` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks that it contains it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances, runs that say they changed nothing |
+| UberTopo | `95522a9` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from the four commands that say they changed nothing |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
-coredcc's pin is recorded with [the UberTopo pin that it came with](tasklist/pins/from-2026-12-24.md#ubertopo-379e96a-coredcc-0e08c45-pinned-2026-12-26-masters). The newest record is below.
+The newest record is below. It has coredcc's pin too.
 
-### UberTopo `ba8706a` (pinned 2026-12-28, its master)
-- UberTopo `8f75429` to `ba8706a` (49 commits, UberTopo [#42](https://github.com/joeedh/UberTopo/pull/42) and
-  [#43](https://github.com/joeedh/UberTopo/pull/43)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
-  - **A procedural graph can make a wood or a hedge:** thousands of trees and shrubs in different sizes, clear of roads and clearings, with the stand's numbers.
-    They are drawn, picked and cut as copies. [Generated objects](scripting-geometry.md#generated-objects) links to UberTopo's guide.
-  - **`cutBands` accepts sides that lean by a rounding step.** It refused them with `NotOnEdge`, for example on a plate with round holes that was cut in one
-    direction and then in the other. The guide's advice for that is gone.
-- Checked: all `forgedcc_` tests (scripts, headless, MCP and plugins), `host_`, `scene_generated`, `scene_instances`, `scene_materials`, `render_extract`,
-  `render_instances`, `render_placements`, `render_copies`, `render_gather_copies`, and those of the cut view, 251 in all. The other tests, those labelled `long`, MSVC
-  and Debug are left to CI. UberTopo's full CI run passed on the same plan 8 code before it was moved onto #42.
+### UberTopo `95522a9`, coredcc `e8ea960` (pinned 2026-12-28, their masters)
+- UberTopo `ba8706a` to `95522a9` (2 commits, [UberTopo#44](https://github.com/joeedh/UberTopo/pull/44)), coredcc `0e08c45` to `e8ea960`
+  (8 commits, one of them code, [coredcc#29](https://github.com/joeedh/coredcc/pull/29)). `UBERTOPO_COREDCC_TAG` is `e8ea960` too. litestl is unchanged.
+  - **A run that changed nothing adds no undo step** and leaves what could be redone, if its command says so. Four of UberTopo's do: `cutBands` and
+    `triangulate` with nothing to divide, `setOccupancy` and `setOccupancyAt` for a space that has the value already.
+  - **forgedcc's code needed no change.** The headless mode and the MCP server look at what a request did to the undo history, and not at which command ran.
+    After such a command that was cancelled, they now say nothing, which is right.
+  - The guides for scripts, the headless mode and plugins say it, and so do the MCP server's instructions.
+- Checked: all `forgedcc_` tests of scripts, the headless mode, MCP and plugins, `host_kits`, `host_scenes`, `host_generated`, `renderkit_`, UberTopo's tests of the four commands
+  and coredcc's `test_command_changed_nothing`. The new script tests fail with the pins before. The other tests, MSVC and Debug are left to CI.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
