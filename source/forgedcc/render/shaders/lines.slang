@@ -76,11 +76,14 @@ float nearness(float depth)
 static float3 stepX;
 static float3 stepY;
 
+// From the matrix's rows, not from two points: those of a far orthographic camera are too large to subtract in float.
 void findSteps(float2 size)
 {
-    const float3 corner = positionAt(float2(0.0, 0.0), 1.0, size);
-    stepX = (positionAt(float2(size.x, 0.0), 1.0, size) - corner) / size.x;
-    stepY = (positionAt(float2(0.0, size.y), 1.0, size) - corner) / size.y;
+    const float3 f = view.forward.xyz;
+    const float3 x = view.viewProj[0].xyz - f * dot(view.viewProj[0].xyz, f);
+    const float3 y = view.viewProj[1].xyz - f * dot(view.viewProj[1].xyz, f);
+    stepX = x * (2.0 / (size.x * dot(x, x)));
+    stepY = y * (-2.0 / (size.y * dot(y, y)));
 }
 
 // Surface.slope of the plane with the normal @p plane through @p position.
@@ -169,6 +172,18 @@ void findAround(Surface p, int2 pixel, int2 size)
     }
 }
 
+// A pixel's height at the depth of @p p.
+float pixelAt(Surface p)
+{
+    return length(stepY) * (orthographic() ? 1.0 : p.depth);
+}
+
+// How much nearness() changes at @p p over a depth of @p pixels of its pixels, and a millionth of its depth for rounding.
+float roomAt(Surface p, float pixels)
+{
+    return (pixels * pixelAt(p) + 1e-6 * p.depth) / (orthographic() ? 1.0 : p.depth * p.depth);
+}
+
 // Whether nearness changes from the pixel's surface @p p to @p q, @p way pixels from it, by what the planes between them
 // give, those of the two and of the bent surface around p. A triangle narrower than a pixel may have no pixel to give
 // its plane. For it a small offset passes on one object.
@@ -177,9 +192,8 @@ bool planesReach(Surface p, Surface q, int2 way)
     const float2 w = float2(way);
     const float pixels = length(w);
     const float change = nearness(q.depth) - nearness(p.depth);
-    // A pixel's height at p's depth. The room is 0.05 of it a pixel, and a millionth of the depth for rounding.
-    const float pixel = length(stepY) * (orthographic() ? 1.0 : p.depth);
-    const float room = (0.05 * pixels * pixel + 1e-6 * p.depth) / (orthographic() ? 1.0 : p.depth * p.depth);
+    const float pixel = pixelAt(p);
+    const float room = roomAt(p, 0.05 * pixels);
     const float atP = dot(p.slope, w), atQ = dot(q.slope, w);
     float low = min(atP, atQ), high = max(atP, atQ);
     if (change >= low - room && change <= high + room)
@@ -210,8 +224,7 @@ bool behindCrest(Surface p, Surface q, int2 at, int2 way, int2 size)
     if (p.depth >= q.depth || !sameObject(p, q))
         return false;
     const float2 w = float2(way);
-    const float pixel = length(stepY) / (orthographic() ? 1.0 : p.depth);
-    const float drop = nearness(p.depth) - nearness(q.depth) - 3.0 * length(w) * pixel;
+    const float drop = nearness(p.depth) - nearness(q.depth) - roomAt(p, 3.0 * length(w));
     if (drop <= -dot(q.slope, w))
         return false;
     for (int i = 0; i < 8; i++)

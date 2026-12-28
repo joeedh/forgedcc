@@ -360,6 +360,7 @@ if(FORGEDCC_GPU)
   add_subdirectory(render/placements)
   add_subdirectory(render/gather/copies)
   add_subdirectory(render/relief)
+  add_subdirectory(render/bent)
 
   # The render cache's pages (docs/plans/2026-12-24-mesh-gpu-packing.md, stage 2), on WARP and on the hardware adapter.
   add_executable(forgedcc_page_tests render/test_pages.cc render/harness.cc render/scene.cc render/reference.cc
