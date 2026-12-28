@@ -130,6 +130,7 @@ export interface RenderResult extends Disposable {
   generateMs: number
   extractMs: number
   renderMs: number
+  startMs: number
   totalMs: number
   ids(): ArrayLike<number>
   idAt(x: number, y: number): number
@@ -203,4 +204,17 @@ export const rendered = (r: RenderResult) => {
   assert.ok(r.status.ok(), r.status.message())
   assert.deepEqual(warnings, [])
   return r
+}
+/** In how many pixels of two pictures the color differs at all. */
+export function differing(a: RenderResult, b: RenderResult) {
+  let n = 0
+  for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) n += +(a.colorAt(x, y) !== b.colorAt(x, y))
+  return n
+}
+/** The members of the face that a render's `faceAt` gave. */
+export function faceOf(ctx: Context, block: string, ref: string) {
+  const key = (/faces\["([^"]+)"\]/.exec(ref) as RegExpExecArray)[1]
+  const path = `generated["${block}"].faces["${key}"]`
+  const [part, material, area] = ['class', 'material', 'area'].map((name) => cdcc.get(ctx, `${path}.${name}`))
+  return {placement: key.split('/')[0], path, part, material, area: area as number}
 }

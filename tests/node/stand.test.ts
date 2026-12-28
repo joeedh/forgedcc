@@ -16,7 +16,7 @@ import {pickKey, updateGenerated} from 'forgedcc-script'
 import {GraphMaker} from './graph_maker.ts'
 import {groundAt, makeStand, paintStand, TINY} from './stand_maker.ts'
 import {levelCut, measurePlant, outlines, tipsIn, viewFromAbove, type Plant} from './stand_plants.ts'
-import {gpu, hostOf, ok, open, rendered, renderer, settings, values, type RenderResult, type RenderSettings} from './support.ts'
+import {differing, faceOf, gpu, hostOf, ok, open, rendered, renderer, settings, values, type RenderResult, type RenderSettings} from './support.ts'
 
 /** A plant has 81 faces: its foot, and five rings of 16. */
 const FACES = 81
@@ -69,19 +69,6 @@ const slanted: Change = (s) => {
 }
 /** Whether one of the three channels differs by more than 3 of 255. */
 const farApart = (a: number, b: number) => [0, 8, 16].some((k) => Math.abs(((a >>> k) & 255) - ((b >>> k) & 255)) > 3)
-/** In how many pixels the color differs at all. */
-function differing(a: RenderResult, b: RenderResult) {
-  let n = 0
-  for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) n += +(a.colorAt(x, y) !== b.colorAt(x, y))
-  return n
-}
-/** The members of the face that a render's `faceAt` gave. */
-function faceOf(ctx: Context, block: string, ref: string) {
-  const key = (/faces\["([^"]+)"\]/.exec(ref) as RegExpExecArray)[1]
-  const path = `generated["${block}"].faces["${key}"]`
-  const [part, material, area] = ['class', 'material', 'area'].map((name) => cdcc.get(ctx, `${path}.${name}`))
-  return {placement: key.split('/')[0], path, part, material, area: area as number}
-}
 const areas = (r: RenderResult) => new Map(Array.from(r.cutAreas(), (line) => [line.slice(line.indexOf(' ') + 1), Number(line.split(' ')[0])]))
 
 test('render: every plant of the wood is a copy, in its own size', {skip: gpu}, (t) => {
