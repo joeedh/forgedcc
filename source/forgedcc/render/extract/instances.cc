@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <string>
 #include <utility>
 
@@ -139,7 +140,7 @@ BlockHandle Instances::ownerOf(const Library &lib, BlockHandle object, BlockHand
   return lib.query<coredcc::RenderInstances>(object) ? object : BlockHandle();
 }
 
-Result<BlockInstances *> Instances::ask(coredcc::Context &ctx, BlockHandle block, BlockHandle object)
+Result<BlockInstances *> Instances::ask(coredcc::Context &ctx, BlockHandle block, BlockHandle object, float smooth)
 {
   /* An error that something else left would be taken for the block's. */
   if (ctx.runtime().hasStickyError()) {
@@ -155,6 +156,7 @@ Result<BlockInstances *> Instances::ask(coredcc::Context &ctx, BlockHandle block
     list.tooMany = 0;
     list.askedSets.clear();
     list.objects.clear();
+    list.limit = SharedLimit();
     list.uvsTold.clear();
     (void)list.buffers.update(ctx, block); /* it keeps the error, for warn() */
     if (list.buffers.valid()) {
@@ -174,6 +176,7 @@ Result<BlockInstances *> Instances::ask(coredcc::Context &ctx, BlockHandle block
     }
   }
   list.objects.append(object);
+  list.limit.add(smooth);
   return &list;
 }
 
@@ -226,11 +229,11 @@ void Instances::readNames(BlockInstances *list)
   list->names.parts.append({-1, 0.0});
 }
 
-int Instances::choiceOf(const Vector<string> &sets, const string &active)
+int Instances::choiceOf(const Vector<string> &sets, const string &active, float smooth)
 {
   Vector<string> sorted = sets;
   std::sort(sorted.begin(), sorted.end(), [](const string &a, const string &b) { return std::string_view(a.c_str()) < b.c_str(); });
-  string text;
+  string text = number(std::bit_cast<uint32_t>(smooth)) + "\x1e";
   for (const string &set : sorted) {
     text += set.size() == 0 ? string("\x1f") + active + "\x1e" : set + "\x1e";
   }
@@ -256,7 +259,7 @@ Result<std::shared_ptr<const PrototypeMesh>> Instances::meshOf(coredcc::Context 
   made->sets = list.sets;
   RenderMesh mesh;
   const Status read = readPrototype(ctx, list.buffers, prototype, std::span<const string>(list.sets.data(), list.sets.size()),
-                                    list.active, &mesh, &made->facts);
+                                    list.active, list.smooth, &mesh, &made->facts);
   if (!read.ok()) {
     made->failed = true;
     made->failure = read.message();
@@ -293,7 +296,7 @@ Result<bool> Instances::build(coredcc::Context &ctx, BlockInstances *list, Rende
   const string active(
       std::string(coredcc::activeAttribute(*ctx.library(), list->buffers.block(), coredcc::GeometryRole::Uv)).c_str());
   /* UV sets nobody asks for any more stay until something else changes. */
-  bool enough = list->built;
+  bool enough = list->built && list->smooth == list->limit.angle;
   for (const string &set : list->askedSets) {
     enough = enough && has(list->sets, set);
   }
@@ -305,7 +308,8 @@ Result<bool> Instances::build(coredcc::Context &ctx, BlockInstances *list, Rende
   const Vector<std::shared_ptr<const PrototypeMesh>> before = std::move(list->meshes);
   list->sets = list->askedSets;
   list->active = active;
-  list->choice = choiceOf(list->sets, active);
+  list->smooth = list->limit.angle;
+  list->choice = choiceOf(list->sets, active, list->smooth);
   list->meshes = Vector<std::shared_ptr<const PrototypeMesh>>();
   const InstanceList &l = list->buffers.list();
   list->meshes.resize(l.prototypes.size());

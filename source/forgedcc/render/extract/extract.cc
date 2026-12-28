@@ -236,10 +236,11 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     }
 
     const BlockHandle object = handles[int(i)];
+    const float smooth = renderkit::smoothNormalsAngle(lib, object);
     Drawn d;
     d.index = i;
     if (listOwner) {
-      coredcc::Result<BlockInstances *> list = instances_.ask(ctx, listOwner, object);
+      coredcc::Result<BlockInstances *> list = instances_.ask(ctx, listOwner, object, smooth);
       CDCC_TRY(list.status());
       d.list = *list;
     }
@@ -296,6 +297,7 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
     }
     Asked &of = asked[place];
     of.version = *version;
+    of.limit.add(smooth);
     if (of.named == nullptr) {
       const RenderMaterial material = materials.of(renderkit::assignedMaterial(lib, object, e.data));
       const renderkit::MaterialSlot *slot = renderkit::materialSlotOf(lib, object);
@@ -341,6 +343,8 @@ Status Extractor::extract(coredcc::Context &ctx, RenderWorld *world, ExtractCoun
   for (const NamesFailed &failed : namesFailed) {
     warnNamesFailed(lib, failed, counts);
   }
+  warnLimits(lib, std::span<const Asked>(asked.data(), asked.size()), std::span<const Drawn>(drawn.data(), drawn.size()),
+             std::span<const BlockHandle>(handles.data(), handles.size()), counts);
 
   MeshPlaces places;
   for (int i = 0; i < int(world->meshes.size()); i++) {
@@ -511,6 +515,47 @@ void Extractor::warnNamesFailed(const Library &lib, const NamesFailed &failed, E
                           failed.message + ".");
 }
 
+void Extractor::warnLimits(const Library &lib, std::span<const Asked> asked, std::span<const Drawn> drawn,
+                           std::span<const BlockHandle> handles, ExtractCounts *counts)
+{
+  const auto warn = [&](std::span<const BlockHandle> objects, float angle) {
+    char as[64] = "flat";
+    if (angle > 0.0f) {
+      snprintf(as, sizeof(as), "with the smallest, %.4g degrees", double(angle) * 180.0 / 3.14159265358979323846);
+    }
+    counts->warnings.append(listed(lib, objects) + " share their data but not one limit for averaged normals, so all are drawn " + as +
+                            ". Give each the same limit with render.object.setSmoothNormals, or data of its own.");
+  };
+  Vector<BlockHandle> objects;
+  for (int i = 0; i < int(asked.size()); i++) {
+    if (!asked[i].limit.differs) {
+      continue;
+    }
+    objects.clear();
+    for (const Drawn &d : drawn) {
+      if (d.asked == i) {
+        objects.append(handles[d.index]);
+      }
+    }
+    warn(std::span<const BlockHandle>(objects.data(), objects.size()), asked[i].limit.angle);
+  }
+  /* Lists of copies, unless their block's own mesh told it above. */
+  Vector<const BlockInstances *> told;
+  for (const Drawn &d : drawn) {
+    if (d.list == nullptr || !d.list->limit.differs || (d.source && d.source == d.list->buffers.block())) {
+      continue;
+    }
+    bool had = false;
+    for (const BlockInstances *list : told) {
+      had = had || list == d.list;
+    }
+    if (!had) {
+      told.append(d.list);
+      warn(std::span<const BlockHandle>(d.list->objects.data(), d.list->objects.size()), d.list->limit.angle);
+    }
+  }
+}
+
 void Extractor::warnUnreadable(const Library &lib, std::span<const BlockHandle> objects, const MeshEntry &entry,
                                ExtractCounts *counts) const
 {
@@ -536,7 +581,8 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
   if (sameVersion && had->failed) {
     return false;
   }
-  const bool current = sameVersion && mesh != nullptr;
+  const float smooth = asked.limit.angle;
+  const bool current = sameVersion && mesh != nullptr && had->smooth == smooth;
   bool lacks = false;
   for (const string &name : asked.names) {
     lacks = lacks || mesh == nullptr || mesh->findUvSet(name) == nullptr;
@@ -557,10 +603,11 @@ coredcc::Result<bool> Extractor::buildMesh(coredcc::Context &ctx, BlockHandle da
     MeshEntry entry;
     entry.read = version;
     entry.active = active;
+    entry.smooth = smooth;
     /* Now, as a script could delete the object. */
     const string first = ctx.library()->get(asked.first)->name();
     const uint64_t epoch = ctx.library()->epoch();
-    Status status = readMesh(ctx, data, std::span<const string>(sets.data(), sets.size()), active, &read, &facts);
+    Status status = readMesh(ctx, data, std::span<const string>(sets.data(), sets.size()), active, smooth, &read, &facts);
     CDCC_TRY(unchangedOrTaken(ctx, unchangedBy(*ctx.library(), epoch, data, first)));
     /* With other names, a material could be drawn whose UV sets weren't asked for. */
     if (status.ok() && !sameNames(facts.named.get(), asked.named.get())) {
