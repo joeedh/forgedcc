@@ -176,7 +176,7 @@ test('setPositions: the top face up from a script, by keys and by ids; undo, red
   const co = (key: string) => cdcc.get(ctx, `complexes["Box"].verts["${key}"].co`)
   const old = topology(ctx, 'Box')
 
-  const version = setPositions(ctx, 'Box', keys, at(3), {expectVersion: old.version})
+  const {version} = setPositions(ctx, 'Box', keys, at(3), {expectVersion: old.version})
   assert.equal(version, Number(cdcc.get(ctx, 'complexes["Box"].version')))
   assert.deepEqual(co(keys[3]), [2, 2, 3])
   /* the old view is stale and says so; a new one has the move */

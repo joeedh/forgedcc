@@ -103,7 +103,8 @@ Use a script to make a mesh from numbers, to read a whole mesh, or to do many ed
   - `ctx`, the document, which most functions take first;
   - `cdcc`, coredcc's library: `cdcc.run`, `cdcc.get`, `cdcc.set` and more;
   - `forgedcc`, the library for geometry: `forgedcc.box`, `forgedcc.makeComplex`, `forgedcc.extrude`, `forgedcc.cutHole`,
-    `forgedcc.addFace`, `forgedcc.topology` and more. See [Geometry from scripts](scripting-geometry.md).
+    `forgedcc.addFace`, `forgedcc.topology` and more. See [Geometry from scripts](scripting-geometry.md). It also says how to
+    [bend, twist or smooth a mesh](scripting-geometry.md#bending-twisting-and-smoothing), with `forgedcc.cutBands` and `forgedcc.setPositions`.
 - **`cdcc.run(ctx, id, inputs)` runs any command** that `catalog` lists, and returns its outputs. For some commands an input that isn't
   given has the value of an earlier run, unlike with `command.run`. For the defaults, add `{lastUsed: false}` as a fourth parameter.
   - Commands name their inputs differently, so look one up with `catalog` and `command` before its first use.

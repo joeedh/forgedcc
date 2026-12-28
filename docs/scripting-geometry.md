@@ -67,17 +67,24 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   elements given, in order, or the whole column in row order), `uvCoords(ctx, name, layout)`.
 
 ## Editing
-- **`setPositions(ctx, name, vertices, positions, {expectVersion})`** moves many vertices at once. Every position is
-  written before any face is checked, so a face's corners move together. A face the move bends throws, naming it,
-  unless the complex was made `projectable`. The message says by how much the face would be bent. Rounding doesn't
-  count, so a shape can be turned by its corners.
+- **`setPositions(ctx, name, vertices, positions, {split, expectVersion})`** moves many vertices at once. Every position is
+  written before any face is checked, so a face's corners move together.
+  - A move that bends a face throws, naming the face and saying by how much it would be bent. Rounding doesn't count, so a shape can
+    be turned by its corners.
+  - With `split: true` the faces that would bend are split into triangles first, and only those. The result has the new `version`
+    and the triangles.
+- **`cutBands(ctx, name, {along, count, from, to, at, faces, expectVersion})`** cuts a finished mesh into bands, so that it has corners where it
+  should bend. See [Bending, twisting and smoothing](#bending-twisting-and-smoothing).
+- **`triangulate(ctx, name, faces?, {expectVersion})`** splits faces into triangles, all of them without `faces`. The shape stays the same.
+- **Divided faces:** the results of these three have `faceIds` with `faceKeys()`, the new faces, and `pieces()`, a map from the key of each divided face
+  to the keys of its pieces. The old key is gone until undo. Materials, UVs and other values are copied to the pieces.
 - **`extrude(ctx, name, faces, offset, {seed, expectVersion})`** moves faces by `offset` and joins them to where they
   were with side quads. Faces that share edges move as one region and keep their keys and values. The result
   (`Extruded`) has the moved corners, the corners they came from, the sides and the edges the sides rise from, as
   parallel id lists. The offset can have any direction.
 - **`cutHole(ctx, name, face, polygon, {seed, expectVersion})`** cuts a hole in a face. The polygon is 3 numbers a
   corner, in the face's plane except for rounding, inside its outline and clear of its other holes. A bent face can't
-  have a new hole.
+  have a new hole, so cut holes before you bend.
 - **`addFace(ctx, name, corners, {loopSizes, seed, expectVersion})`** adds a face over corners that exist, for example to close a hole.
   - The `openLoops` of `ubertopo.complex.validate` have the corners of each hole in order, also of the outside of a sheet.
   - The face is turned to fit its neighbours. Corners that don't lie in one plane are refused: use several faces, such as triangles.
@@ -90,6 +97,86 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   inputs came from. A refused edit changes nothing, but the version still moves (the rollback writes the columns
   back), so read it again after catching one.
 - Each helper is one undo step, and each throws a ScriptError naming the element when the command refuses.
+
+## Bending, twisting and smoothing
+A mesh bends only where it has corners, and a finished box has them only at its ends. So cut it into bands first, and then move its vertices.
+
+**The order:**
+1. Cut the holes, with `cutHole`. A bent face can't have a new hole.
+2. Cut the bands, with `cutBands`. A cut that meets a hole goes on behind it. The shape doesn't change.
+3. Move all vertices with one `setPositions` and `split: true`. Always use `split` for bending and twisting: without it, a move that bends any face is refused.
+
+**Where the cuts go:**
+- **`along`** is the direction in which the bands follow each other: `[0, 0, 1]` to twist about z, `[1, 0, 0]` to bend a plate that is long in x.
+- **`count`** is the number of bands between `from` and `to`, which are the two ends of the mesh if they are left out. A bend in the middle needs both,
+  and gets cuts there too.
+- **`at`** is a list of places instead, one for each cut: `{along: [1, 0, 0], at: [0.1, 0.3, 0.7]}` for uneven bands, or a single cut.
+- **A place is a distance** along `along`, or a point `[x, y, z]`, which is easier for a slanted direction. Both are in the mesh's own coordinates, before
+  the object's location, rotation and scale. `position()` of a vertex gives the same ones. **A `box` starts at its origin and isn't centered on it:** its places go from 0 to
+  its size, and its middle is at half its size.
+- **`faces`** limits the cuts to some faces. The result's `faces` are those faces as they are now. A second call in another direction needs them:
+  `cutBands(ctx, 'Plate', {along: [0, 1, 0], count: 16, faces: first.faces})`. When all faces are cut, leave `faces` out both times.
+- **The result** also has `cuts`, how many cuts met the mesh, and `reach`, its two ends along the direction.
+
+**How many bands:** 16 or more for each 45 degrees where the volume matters, so 32 for a quarter turn. This is the volume after a twist by 45 degrees, divided by the
+right one:
+
+| Shape | 1 band | 4 | 16 | 64 |
+|---|---|---|---|---|
+| Box, and plates of any thickness | 0.902 | 0.994 | 1.000 | 1.000 |
+| Three-sided bar | 0.766 | 0.956 | 0.990 | 0.998 |
+| T beam with thick walls | refused | 0.952 | 0.989 | 0.997 |
+
+- **Lopsided shapes,** such as T beams and three-sided bars, need the most. A T beam can also come out too large by as much. One with thin walls still had 0.956 with 16 bands: use 64.
+- **More bands cost time.** A box with 100 cuts takes less than a second, but tens of thousands of new faces take many seconds. One call makes at most 1,000 cuts.
+
+**Example: twist a post by 90 degrees** about its middle line.
+```ts
+forgedcc.box(ctx, [1, 1, 4], {name: 'Post'})
+forgedcc.cutBands(ctx, 'Post', {along: [0, 0, 1], count: 32})
+const corners = [...forgedcc.topology(ctx, 'Post').verts()]
+const moved = corners.flatMap((v) => {
+  // From the middle line, which is at x = y = 0.5: a box starts at its origin.
+  const [x, y, z] = [v.position()[0] - 0.5, v.position()[1] - 0.5, v.position()[2]]
+  const angle = (Math.PI / 2) * (z / 4)
+  const [c, s] = [Math.cos(angle), Math.sin(angle)]
+  return [0.5 + x * c - y * s, 0.5 + x * s + y * c, z]
+})
+const {version} = forgedcc.setPositions(ctx, 'Post', corners.map((v) => v.key()), moved, {split: true})
+return {version, valid: cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes["Post"]')}).valid}
+```
+
+**Example: bend a plate by 90 degrees in its middle.** What is before x = 4 stays, the part up to x = 6 becomes an arc, and the rest points up.
+```ts
+const [length, width, thick, from, to] = [10, 3, 0.2, 4, 6]
+forgedcc.box(ctx, [length, width, thick], {name: 'Plate'})
+forgedcc.cutBands(ctx, 'Plate', {along: [1, 0, 0], count: 32, from, to})
+const full = Math.PI / 2
+// The middle of the thickness keeps its length, and so the plate keeps its volume. The radius must be more than half the thickness.
+const radius = (to - from) / full
+const corners = [...forgedcc.topology(ctx, 'Plate').verts()]
+const moved = corners.flatMap((v) => {
+  const [x, y, z] = v.position()
+  if (x <= from) return [x, y, z]
+  const angle = Math.min((x - from) / (to - from), 1) * full
+  const inward = radius - (z - thick / 2)
+  const rest = Math.max(x - to, 0)
+  return [
+    from + inward * Math.sin(angle) + rest * Math.cos(angle),
+    y,
+    thick / 2 + radius - inward * Math.cos(angle) + rest * Math.sin(angle),
+  ]
+})
+forgedcc.setPositions(ctx, 'Plate', corners.map((v) => v.key()), moved, {split: true})
+return {valid: cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes["Plate"]')}).valid}
+```
+
+- **To curve a plate in two directions,** or to smooth a cube into a ball, cut it once in each direction, and then move all vertices once.
+- **Bent surfaces are drawn with flat triangles,** which show in close pictures. More bands make them smaller.
+- **To compare pictures before and after a bend,** cut the bands and call `triangulate` first, and render then. A comparison knows a face by its key, so every pixel of
+  a face that was divided in between counts as changed.
+- **A refused move or cut changes nothing.** A place outside the mesh is refused, and the message says how far the mesh reaches.
+- **A shape that runs through itself isn't refused.** `ubertopo.complex.validate`, as in the examples, finds that. Make the radius larger or the angle smaller.
 
 ## An example
 A table top with a raised part, as the headless mode and the MCP server take it. It finds a face by its position, extrudes it, and

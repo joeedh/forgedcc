@@ -15,10 +15,25 @@ function indexFile(): string {
   return join(folder, readdirSync(folder)[0], 'script-api.json')
 }
 const readIndex = () => JSON.parse(readFileSync(indexFile(), 'utf8')) as ScriptApi
+/** A script that gives the volumes of these meshes, which have no holes. */
+const volumesOf = (...names: string[]) => `
+  return ${JSON.stringify(names)}.map((name) => {
+    let sum = 0
+    for (const f of forgedcc.topology(ctx, name).faces()) {
+      const p = Array.from(f.verts(), (v) => v.position())
+      for (let i = 1; i + 1 < p.length; i++) {
+        const [a, b, c] = [p[0], p[i], p[i + 1]]
+        sum += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+      }
+    }
+    return sum / 6
+  })`
 const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].map((m) => m[1])
 
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
-  assert.deepEqual(topicNames, ['scripts', 'geometry', 'values', 'documents', 'pictures', 'light', 'errors', 'plugins', 'operators', 'limits'])
+  assert.deepEqual(topicNames, [
+    'scripts', 'geometry', 'bending', 'values', 'documents', 'pictures', 'light', 'errors', 'plugins', 'operators', 'limits',
+  ])
   for (const topic of topicNames) {
     const text = topicText(topic)
     assert.ok(text.length > 1000 && text.length < 10_000, `${topic}: ${text.length} characters`)
@@ -59,6 +74,12 @@ describe('script_api', () => {
     assert.match(first('close hole'), /^forgedcc\.addFace/)
     assert.match(first('move vertices'), /^forgedcc\.setPositions/)
     assert.match(first('cylinder'), /^forgedcc\.prism/)
+    for (const words of ['bands', 'cut bands', 'bend', 'twist', 'bend plate', 'twist box', 'smooth']) {
+      assert.match(first(words), /^forgedcc\.(cutBands|setPositions)\(/, words)
+      assert.match(api.answer(words), /^forgedcc\.cutBands\(/m, words)
+    }
+    assert.match(first('triangulate'), /^forgedcc\.triangulate/)
+    assert.match(api.answer('cutBands'), /interface BandOptions \{.*from\?: Place.*type Place = number \| Vec3/s)
   })
 
   test('many matches are counted, and the answer stays short', () => {
@@ -133,8 +154,11 @@ describe('guide and script_api from the server', () => {
     await t.open({discard: true})
     const results: Any[] = []
     for (const topic of topicNames) for (const script of scriptsOf(topicText(topic))) results.push(await t.script(script))
-    assert.equal(results.length, 4)
-    const [house, open, top] = results
+    assert.equal(results.length, 6)
+    const [house, open, top, twisted, bent] = results
+    assert.deepEqual([twisted.valid, bent.valid], [true, true])
+    const volumes = await t.script(volumesOf('Post', 'Plate'))
+    assert.ok(Math.abs(volumes[0] - 4) < 0.004 && Math.abs(volumes[1] - 6) < 0.006, String(volumes))
     assert.deepEqual(Object.keys(house), ['walls', 'roof'])
     assert.deepEqual(Object.keys(open), ['Walls'])
     assert.deepEqual(open.Walls.map((loop: string[]) => loop.length), [4])
