@@ -128,12 +128,17 @@ right one:
 | T beam with thick walls | refused | 0.952 | 0.989 | 0.997 |
 
 - **Lopsided shapes,** such as T beams and three-sided bars, need the most. A T beam can also come out too large by as much. One with thin walls still had 0.956 with 16 bands: use 64.
+- **A twist needs cuts across it too,** or its sides look striped in every picture. Each band is two triangles that lie at an angle to each other. More bands along the twist don't
+  change that angle, but narrower pieces do: 8 across are enough for the post below. The volume stays the same. A plate that is only bent doesn't need them.
 - **More bands cost time.** A box with 100 cuts takes less than a second, but tens of thousands of new faces take many seconds. One call makes at most 1,000 cuts.
 
 **Example: twist a post by 90 degrees** about its middle line.
 ```ts
 forgedcc.box(ctx, [1, 1, 4], {name: 'Post'})
 forgedcc.cutBands(ctx, 'Post', {along: [0, 0, 1], count: 32})
+// Across the twist, so that the sides look smooth.
+forgedcc.cutBands(ctx, 'Post', {along: [1, 0, 0], count: 8})
+forgedcc.cutBands(ctx, 'Post', {along: [0, 1, 0], count: 8})
 const corners = [...forgedcc.topology(ctx, 'Post').verts()]
 const moved = corners.flatMap((v) => {
   // From the middle line, which is at x = y = 0.5: a box starts at its origin.
@@ -171,12 +176,32 @@ forgedcc.setPositions(ctx, 'Plate', corners.map((v) => v.key()), moved, {split: 
 return {valid: cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes["Plate"]')}).valid}
 ```
 
+**The volume** has no command. This script gives it for a closed mesh, also with holes:
+```ts
+let sum = 0
+for (const face of forgedcc.topology(ctx, 'Post').faces()) {
+  const [first] = face.verts()
+  const p = first.position()
+  for (const loop of face.loops()) {
+    const at = Array.from(loop.verts(), (v) => v.position())
+    at.forEach((a, i) => {
+      const b = at[(i + 1) % at.length]
+      sum += p[0] * (a[1] * b[2] - a[2] * b[1]) + p[1] * (a[2] * b[0] - a[0] * b[2]) + p[2] * (a[0] * b[1] - a[1] * b[0])
+    })
+  }
+}
+return sum / 6
+```
+
 - **To curve a plate in two directions,** or to smooth a cube into a ball, cut it once in each direction, and then move all vertices once.
-- **Bent surfaces are drawn with flat triangles,** which show in close pictures. More bands make them smaller.
+- **Bent surfaces are drawn with flat triangles,** which show in close pictures. More bands make a bend smoother, and cuts across make a twist smoother. The preset `inspect` can still show
+  small dots on a twisted surface.
 - **To compare pictures before and after a bend,** cut the bands and call `triangulate` first, and render then. A comparison knows a face by its key, so every pixel of
   a face that was divided in between counts as changed.
 - **A refused move or cut changes nothing.** A place outside the mesh is refused, and the message says how far the mesh reaches.
-- **A shape that runs through itself isn't refused.** `ubertopo.complex.validate`, as in the examples, finds that. Make the radius larger or the angle smaller.
+- **If a second `cutBands` is refused with `NotOnEdge`,** an older corner is a rounding step beside a cut, which is common with round holes. Make the two calls in the other order, or change
+  `count` by one.
+- **A shape that runs through itself is refused** with `FaceIntersection`. Make the radius larger or the angle smaller.
 
 ## An example
 A table top with a raised part, as the headless mode and the MCP server take it. It finds a face by its position, extrudes it, and

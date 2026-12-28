@@ -24,6 +24,6 @@ const step = (style: Style, name: 'undo' | 'redo', description: string) =>
   })
 
 export const historyMethods = (style: Style) => [
-  step(style, 'undo', `Takes back the last command or ${style.name('path.set')}.`),
+  step(style, 'undo', `Takes back the last command, script or ${style.name('path.set')}.`),
   step(style, 'redo', 'Does again what the last undo took back.'),
 ]
