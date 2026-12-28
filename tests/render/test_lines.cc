@@ -7,8 +7,8 @@
  * - lines_cavity: the factor is 1 on flat areas, above 1 on the part's convex edges, below 1 on its concave one.
  * - lines_sharpen: no pixel leaves the range of its 5 taps, the picture changes, and a flat picture doesn't.
  * - lines_width: widths scale with the picture's height, with no cap below the checked range: a width of 8 is a line
- *   of 16 pixels at a height of 1024 and of 32 at 2048, and the cavity marks as many pixels across a convex edge
- *   (review of PR #19).
+ *   of 16 pixels at a height of 1024 and of 32 at 2048 (review of PR #19), and the cavity marks as many on each side of a
+ *   convex edge, without a gap.
  * - post_plain: a background of radiance (0.8, 0.05, 0.05) comes back as its sRGB values, within 1 of 255. */
 #include "test_frame.h"
 
@@ -402,12 +402,12 @@ void testWidth(Renderer &r)
         }
       }
     }
-    // A pixel counts when its sample across the edge passes together(), which fails where the two lie about
-    // equally far from the edge (a 90° edge: from 0.24 to 0.76 of the width), so the band has a gap.
+    // The cavity compares the pixels a width to the left and right, so every pixel within a width of the edge counts,
+    // on both sides of it.
     printf("height %u: a width of 8 draws an outline %d pixels wide (expected %d); the cavity marks %d pixels "
            "(expected about %d) from x %d to %d\n",
-           height, outlineRun, expect, cavityBand, expect, cavityFirst, cavityLast);
-    CHECK(outlineRun == expect && std::abs(cavityBand - expect) <= 2);
+           height, outlineRun, expect, cavityBand, 2 * expect, cavityFirst, cavityLast);
+    CHECK(outlineRun == expect && std::abs(cavityBand - 2 * expect) <= 2 && cavityLast - cavityFirst + 1 == cavityBand);
   }
 }
 

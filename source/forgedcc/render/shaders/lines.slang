@@ -1,5 +1,6 @@
 // The pass `lines` (docs/renderer/readable-data.md): outlines and cavity as
-// one factor a pixel, which the tone map multiplies the picture by. passes/lines.cc describes both.
+// one factor a pixel, which the tone map multiplies the picture by. passes/lines.cc describes both. The prepass with
+// face numbers makes every texture it reads, so they all have the picture's size.
 import frame;
 
 struct LinesData
@@ -14,12 +15,18 @@ struct LinesData
 [[vk::binding(2, 0)]] Texture2D<float> depthTexture;   // linear view depth; 0 where nothing is drawn
 [[vk::binding(3, 0)]] Texture2D<float4> normalTexture; // world normals
 [[vk::binding(4, 0)]] Texture2D<uint> idTexture;
-[[vk::binding(5, 0)]] Texture2D<uint> faceTexture;     // the face number plus 1; a 1×1 zero without faces
-[[vk::binding(6, 0)]] Texture2D<uint> copyTexture;     // which copy, 0 for none; there when faces are
+[[vk::binding(5, 0)]] Texture2D<uint> faceTexture;     // the face number plus 1, 0 for none
+[[vk::binding(6, 0)]] Texture2D<uint> copyTexture;     // which copy, 0 for none
+[[vk::binding(7, 0)]] Texture2D<uint> planeTexture;    // the normal of the pixel's triangle, packed by mesh.slang
 
 // Widths arrive in pixels, already scaled by the picture's height / 512 and checked in C++ (at most 8 there), so
 // the largest is 8 × 16384 / 512 = 256. This only guards the loops; it never thins a valid width.
 static const int kMaxWidth = 256;
+
+// Right, lower, and the two lower diagonals, then their opposites.
+static const int2 kDirs[8] = { int2(1, 0), int2(0, 1), int2(1, 1), int2(-1, 1),
+                               int2(-1, 0), int2(0, -1), int2(-1, -1), int2(1, -1) };
+static const float kSoftCos = 0.93937; // the cosine of 20 degrees: an edge below that angle is soft
 
 [shader("vertex")]
 float4 fullscreenVertex(uint id : SV_VertexID) : SV_Position
@@ -34,7 +41,9 @@ struct Surface
     bool hit;
     float depth;
     float3 position;
-    float3 normal;
+    float3 normal; // the shading normal
+    float3 plane;  // the normal of its triangle
+    float2 slope;  // how much its plane's nearness() changes from a pixel to the next, along x and along y
     uint id;
     uint face;
     uint copy;
@@ -51,14 +60,59 @@ float3 positionAt(float2 pixel, float depth, float2 size)
     return start + ray * ((depth - dot(start, view.forward.xyz)) / dot(ray, view.forward.xyz));
 }
 
+bool orthographic()
+{
+    return all(view.viewProj[3].xyz == float3(0.0, 0.0, 0.0));
+}
+
+// What changes evenly across the picture on a plane, and falls with the depth: 1 / depth, or -depth in an
+// orthographic view.
+float nearness(float depth)
+{
+    return orthographic() ? -depth : 1.0 / depth;
+}
+
+// How far the point at depth 1 moves from a pixel to the next, along x and along y. The same all over the picture.
+static float3 stepX;
+static float3 stepY;
+
+void findSteps(float2 size)
+{
+    const float3 corner = positionAt(float2(0.0, 0.0), 1.0, size);
+    stepX = (positionAt(float2(size.x, 0.0), 1.0, size) - corner) / size.x;
+    stepY = (positionAt(float2(0.0, size.y), 1.0, size) - corner) / size.y;
+}
+
+// Surface.slope of the plane with the normal @p plane through @p position.
+float2 slopeOf(float3 plane, float3 position)
+{
+    // The eye is view.eye from the camera's origin. A plane seen exactly edge-on would divide by zero.
+    float facing = orthographic() ? dot(plane, view.forward.xyz) : dot(plane, position - view.eye.xyz);
+    const float least = 1e-7 * (orthographic() ? 1.0 : length(position - view.eye.xyz));
+    facing = abs(facing) < least ? least : facing;
+    return float2(dot(plane, stepX), dot(plane, stepY)) / facing;
+}
+
+// The reverse of mesh.slang's packPlane.
+float3 unpackPlane(uint p)
+{
+    const float2 e = (float2(float(p & 0xffff), float(p >> 16)) - 32768.0) / 32767.0;
+    float3 n = float3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0)
+        n.xy = (1.0 - abs(n.yx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
 // Outside the picture counts as no surface.
-Surface surfaceAt(int2 p, int2 size, uint2 faceSize)
+Surface surfaceAt(int2 p, int2 size)
 {
     Surface s;
     s.hit = false;
     s.depth = 0.0;
     s.position = float3(0.0, 0.0, 0.0);
     s.normal = float3(0.0, 0.0, 1.0);
+    s.plane = s.normal;
+    s.slope = float2(0.0, 0.0);
     s.id = 0;
     s.face = 0;
     s.copy = 0;
@@ -71,9 +125,10 @@ Surface surfaceAt(int2 p, int2 size, uint2 faceSize)
     s.position = positionAt(float2(p) + 0.5, s.depth, float2(size));
     s.normal = normalize(normalTexture.Load(int3(p, 0)).xyz);
     s.id = idTexture.Load(int3(p, 0));
-    const bool faces = all(uint2(p) < faceSize);
-    s.face = faces ? faceTexture.Load(int3(p, 0)) : 0u;
-    s.copy = faces ? copyTexture.Load(int3(p, 0)) : 0u;
+    s.plane = unpackPlane(planeTexture.Load(int3(p, 0)));
+    s.slope = slopeOf(s.plane, s.position);
+    s.face = faceTexture.Load(int3(p, 0));
+    s.copy = copyTexture.Load(int3(p, 0));
     return s;
 }
 
@@ -83,14 +138,97 @@ bool sameObject(Surface a, Surface b)
     return a.id == b.id && a.copy == b.copy;
 }
 
-// Whether @p a and @p b lie on one surface: each is as far from the other's plane as the angle between their normals
-// explains (a crease between them), with room for the normals' half-float rounding. Parallel faces apart are not.
-bool together(Surface a, Surface b, float sinAngle)
+// Whether the edge between two surfaces is a soft one, by their planes or by their shading normals.
+bool softly(Surface a, Surface b)
 {
-    const float3 d = b.position - a.position;
-    const float apart = length(d);
-    const float off = abs(dot(d, a.normal)) + abs(dot(d, b.normal));
-    return off <= apart * (1.25 * sinAngle + 0.01) + 1e-6 * a.depth;
+    return max(dot(a.plane, b.plane), dot(a.normal, b.normal)) > kSoftCos;
+}
+
+// The sine of the angle between their planes.
+float tiltBetween(Surface a, Surface b)
+{
+    return length(cross(a.plane, b.plane));
+}
+
+// Those of the pixel's 8 neighbours that belong to the same bent surface, and the largest tilt of one.
+static Surface around[8];
+static int aroundCount;
+static float aroundTilt;
+
+void findAround(Surface p, int2 pixel, int2 size)
+{
+    aroundCount = 0;
+    aroundTilt = 0.0;
+    for (int i = 0; i < 8; i++)
+    {
+        const Surface r = surfaceAt(pixel + kDirs[i], size);
+        if (!r.hit || !sameObject(r, p) || !softly(r, p))
+            continue;
+        aroundTilt = max(aroundTilt, tiltBetween(r, p));
+        around[aroundCount++] = r;
+    }
+}
+
+// Whether nearness changes from the pixel's surface @p p to @p q, @p way pixels from it, by what the planes between them
+// give, those of the two and of the bent surface around p. A triangle narrower than a pixel may have no pixel to give
+// its plane. For it a small offset passes on one object.
+bool planesReach(Surface p, Surface q, int2 way)
+{
+    const float2 w = float2(way);
+    const float pixels = length(w);
+    const float change = nearness(q.depth) - nearness(p.depth);
+    // A pixel's height at p's depth. The room is 0.05 of it a pixel, and a millionth of the depth for rounding.
+    const float pixel = length(stepY) * (orthographic() ? 1.0 : p.depth);
+    const float room = (0.05 * pixels * pixel + 1e-6 * p.depth) / (orthographic() ? 1.0 : p.depth * p.depth);
+    const float atP = dot(p.slope, w), atQ = dot(q.slope, w);
+    float low = min(atP, atQ), high = max(atP, atQ);
+    if (change >= low - room && change <= high + room)
+        return true;
+    if (!sameObject(p, q))
+        return false;
+    for (int i = 0; i < aroundCount; i++)
+    {
+        if (!softly(around[i], q))
+            continue;
+        const float s = dot(around[i].slope, w);
+        low = min(low, s);
+        high = max(high, s);
+    }
+    if (change >= low - room && change <= high + room)
+        return true;
+    const float tilt = max(aroundTilt, softly(p, q) ? tiltBetween(p, q) : 0.0);
+    const float3 d = q.position - p.position;
+    const float off = abs(dot(d, p.plane)) + abs(dot(d, q.plane));
+    return off <= min(length(d), 4.0 * pixel * pixels) * min(max(0.2, tilt), 2.0 * tilt);
+}
+
+// Whether @p q lies behind a crest of its own object that ends at @p p. Just before a crest the ground is seen nearly
+// edge-on, so its plane reaches nearly any depth behind it. On one surface, that of q and what follows it would go
+// about as steeply. The 3 pixels of depth keep small bends out.
+bool behindCrest(Surface p, Surface q, int2 at, int2 way, int2 size)
+{
+    if (p.depth >= q.depth || !sameObject(p, q))
+        return false;
+    const float2 w = float2(way);
+    const float pixel = length(stepY) / (orthographic() ? 1.0 : p.depth);
+    const float drop = nearness(p.depth) - nearness(q.depth) - 3.0 * length(w) * pixel;
+    if (drop <= -dot(q.slope, w))
+        return false;
+    for (int i = 0; i < 8; i++)
+    {
+        if (dot(float2(kDirs[i]), float2(sign(way))) < 0.0)
+            continue;
+        const Surface r = surfaceAt(at + kDirs[i], size);
+        if (!r.hit || !sameObject(r, p) || drop <= -dot(r.slope, w))
+            return false;
+    }
+    return true;
+}
+
+// Whether the pixel's surface @p p and @p q, at the pixel @p at, @p way from it, are one surface.
+bool together(Surface p, Surface q, int2 at, int2 way, int2 size)
+{
+    return planesReach(p, q, way) && !behindCrest(p, q, at, way, size);
 }
 
 float angleBetween(float3 n, float3 m)
@@ -99,30 +237,28 @@ float angleBetween(float3 n, float3 m)
 }
 
 // How much of a line @p p has, from 0 to 1.
-float outlineAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
+float outlineAt(Surface p, int2 pixel, int2 size)
 {
     const int width = clamp(int(round(lines.outline.y)), 1, kMaxWidth);
     const float smooth = lines.outline.z;
     float line = 0.0;
-    // Right, lower, and the two lower diagonals: these find changes of object or face, which only one side takes.
-    // Their opposites too, for jumps in depth, which the nearer side takes.
-    const int2 dirs[8] = { int2(1, 0), int2(0, 1), int2(1, 1), int2(-1, 1),
-                           int2(-1, 0), int2(0, -1), int2(-1, -1), int2(1, -1) };
+    // The first 4 directions find changes of object or face, which only one side takes. All 8 find jumps in depth,
+    // which the nearer side takes.
     for (int k = 1; k <= width; k++)
     {
         for (int i = 0; i < 8; i++)
         {
-            const int2 at = pixel + dirs[i] * k;
+            const int2 way = kDirs[i] * k;
+            const int2 at = pixel + way;
             if (any(at < int2(0, 0)) || any(at >= size))
                 continue;
-            const Surface q = surfaceAt(at, size, faceSize);
+            const Surface q = surfaceAt(at, size);
             if (!q.hit)
             {
                 line = 1.0; // the silhouette, against the background
                 continue;
             }
-            const float angle = angleBetween(p.normal, q.normal);
-            if (!together(p, q, sin(angle)))
+            if (!together(p, q, at, way, size))
             {
                 if (p.depth < q.depth)
                     line = 1.0; // a jump in depth, or a step between parallel faces: the nearer side takes it
@@ -132,6 +268,7 @@ float outlineAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
             const bool otherFace = q.face != p.face;
             if (i < 4 && (otherObject || otherFace))
             {
+                const float angle = angleBetween(p.normal, q.normal);
                 const float fade = otherObject ? 1.0 : smoothstep(0.5 * smooth, smooth, angle);
                 line = max(line, smooth <= 0.0 ? 1.0 : fade);
             }
@@ -141,19 +278,19 @@ float outlineAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
 }
 
 // The cavity's factor: 1 flat, above 1 convex, below 1 concave.
-float cavityAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
+float cavityAt(Surface p, int2 pixel, int2 size)
 {
     const int width = clamp(int(round(lines.cavity.z)), 1, kMaxWidth);
     float bend = 0.0;
     const int2 axes[2] = { int2(1, 0), int2(0, 1) };
     for (int i = 0; i < 2; i++)
     {
-        const Surface a = surfaceAt(pixel - axes[i] * width, size, faceSize);
-        const Surface b = surfaceAt(pixel + axes[i] * width, size, faceSize);
+        const int2 way = axes[i] * width;
+        const Surface a = surfaceAt(pixel - way, size);
+        const Surface b = surfaceAt(pixel + way, size);
         if (!a.hit || !b.hit || !sameObject(a, p) || !sameObject(b, p))
             continue;
-        if (!together(p, a, sin(angleBetween(p.normal, a.normal))) ||
-            !together(p, b, sin(angleBetween(p.normal, b.normal))))
+        if (!together(p, a, pixel - way, -way, size) || !together(p, b, pixel + way, way, size))
             continue;
         const float3 along = b.position - a.position;
         const float len = length(along);
@@ -168,18 +305,19 @@ float cavityAt(Surface p, int2 pixel, int2 size, uint2 faceSize)
 [shader("fragment")]
 float linesFragment(float4 position : SV_Position) : SV_Target
 {
-    uint w, h, fw, fh;
+    uint w, h;
     depthTexture.GetDimensions(w, h);
-    faceTexture.GetDimensions(fw, fh);
     const int2 size = int2(int(w), int(h));
     const int2 pixel = int2(position.xy);
-    const Surface p = surfaceAt(pixel, size, uint2(fw, fh));
+    findSteps(float2(size));
+    const Surface p = surfaceAt(pixel, size);
     if (!p.hit)
         return 1.0;
+    findAround(p, pixel, size);
     float factor = 1.0;
     if (lines.outline.w != 0.0)
-        factor *= 1.0 - lines.outline.x * outlineAt(p, pixel, size, uint2(fw, fh));
+        factor *= 1.0 - lines.outline.x * outlineAt(p, pixel, size);
     if (lines.cavity.w != 0.0)
-        factor *= cavityAt(p, pixel, size, uint2(fw, fh));
+        factor *= cavityAt(p, pixel, size);
     return factor;
 }

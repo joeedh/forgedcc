@@ -174,6 +174,7 @@ Vector<TargetDesc> Renderer::frameTargets()
   t.append({"id", kIdFormat});
   t.append({"face", kFaceFormat});
   t.append({"copy", kCopyFormat});
+  t.append({"plane", kPlaneFormat});
   t.append({"back_mask", kMaskFormat});
   t.append({"ao_raw", kAoFormat, 2});
   t.append({"ao", kAoFormat, 2, false, false});
@@ -254,7 +255,7 @@ Vector<PassDesc> Renderer::framePasses()
   prepass.bundles = true;
   p.append(prepass);
 
-  /* Stage 3b: the same, with each pixel's face number and copy too. Its own vertex shader reads a third buffer. */
+  /* Stage 3b: the same, with each pixel's face number, copy and plane too. Its own vertex shader reads a third buffer. */
   PassDesc prepassFaces = prepass;
   prepassFaces.name = "prepass_faces";
   for (PassUse &u : prepassFaces.uses) {
@@ -262,6 +263,7 @@ Vector<PassDesc> Renderer::framePasses()
   }
   prepassFaces.uses.append({"face", UseKind::Makes, faces});
   prepassFaces.uses.append({"copy", UseKind::Makes, faces});
+  prepassFaces.uses.append({"plane", UseKind::Makes, faces});
   prepassFaces.on = faces;
   prepassFaces.encode = encodePrepassFaces;
   p.append(prepassFaces);
@@ -377,8 +379,9 @@ Vector<PassDesc> Renderer::framePasses()
   linesPass.uses = {{"depth", UseKind::Needs},
                     {"normal", UseKind::Needs},
                     {"id", UseKind::Needs},
-                    {"face", UseKind::Reads},
-                    {"copy", UseKind::Reads},
+                    {"face", UseKind::Needs},
+                    {"copy", UseKind::Needs},
+                    {"plane", UseKind::Needs},
                     {"factor", UseKind::Makes}};
   linesPass.on = lines;
   linesPass.rate = PassRate::PerSample;

@@ -207,7 +207,17 @@ struct PrepassFacesOut
     uint id : SV_Target2;
     uint face : SV_Target3; // the face number plus 1; 0 for none
     uint copy : SV_Target4; // the place of the copy's transform plus 1; 0 for none
+    uint plane : SV_Target5; // the triangle's own normal in the world, by packPlane
 };
+
+// A unit normal on an octahedron, unfolded, in 16 bits each way. lines.slang's unpackPlane reads it.
+uint packPlane(float3 n)
+{
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    float2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    const uint2 u = uint2(round(clamp(e, -1.0, 1.0) * 32767.0 + 32768.0));
+    return u.x | (u.y << 16);
+}
 
 [shader("fragment")]
 PrepassFacesOut prepassFacesFragment(VertexFaceOut i)
@@ -219,6 +229,11 @@ PrepassFacesOut prepassFacesFragment(VertexFaceOut i)
     r.id = o.id.x;
     r.face = i.face >= 0.0 ? uint(i.face) + 1 : 0;
     r.copy = o.id.w == 0 ? 0 : copyTransformAt(o, i.instance % kCopiesPerSlot) + 1;
+    // The normals of a mesh can lean away from its triangles. The derivatives of a flat triangle's position don't.
+    float3 plane = cross(ddy(i.position), ddx(i.position));
+    const float size = length(plane);
+    plane = size > 0.0 ? plane / size : normalize(i.normal);
+    r.plane = packPlane(dot(plane, i.normal) < 0.0 ? -plane : plane);
     return r;
 }
 

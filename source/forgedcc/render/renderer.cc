@@ -502,9 +502,8 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
   /* Scattering: on, and something drawn scatters (docs/plans/2026-12-21-subsurface-scattering.md). */
   scatter_ = picture && settings.scatter.on && worldScatters(world);
   scatterTint_ = scatter_ && settings.scatter.colorAfter;
-  /* Outlines draw face numbers. The same prepass says which copy a pixel shows, for lines and scattering. */
-  const bool faces = settings.outputs.face || (picture && settings.outline.on) ||
-                     (copies && (settings.outputs.copy || lines || scatter_));
+  /* The lines need the face numbers and the planes. The same prepass says which copy a pixel shows. */
+  const bool faces = settings.outputs.face || lines || (copies && (settings.outputs.copy || scatter_));
   if (picture) {
     fixed = pipelineFor(frameKey(0, version_, msaa, mainTargets_));
     requestScatter(0, msaa);

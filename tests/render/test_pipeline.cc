@@ -262,12 +262,13 @@ void testCombinations()
   copy.append("copy");
   CHECK(!planFrame(spanOf(f.passes), spanOf(f.targets), info, spanOf(copy)).ok());
 
-  /* Lines and sharpening: `lines` before the tone map, which makes `display_soft` for `sharpen` instead of `display`. */
+  /* Lines and sharpening: `lines` before the tone map, which makes `display_soft` for `sharpen` instead of `display`.
+   * The renderer never asks for lines without faces, whose prepass makes what they read. */
   for (int bits = 0; bits < 8; bits++) {
     FrameInfo l;
     l.lines = (bits & 1) != 0;
     l.sharpen = (bits & 2) != 0;
-    l.faces = (bits & 4) != 0;
+    l.faces = l.lines || (bits & 4) != 0;
     const char *prepass = l.faces ? "prepass_faces" : "prepass";
     const std::string picture = ran(f, l, {"display"}), ids = ran(f, l, {"id"});
     std::string expect = l.lines ? std::string(prepass) + " main lines tone_map" : std::string("main tone_map");
@@ -611,7 +612,7 @@ void testSamples()
     in.backFaces = (bits & 2) != 0;
     in.ao = (bits & 4) != 0;
     in.lines = (bits & 8) != 0;
-    in.faces = (bits & 16) != 0;
+    in.faces = in.lines || (bits & 16) != 0;
     in.sharpen = (bits & 32) != 0;
     in.softShadows = in.localShadows = (bits & 64) != 0;
     in.sunTurns = (bits & 128) != 0;

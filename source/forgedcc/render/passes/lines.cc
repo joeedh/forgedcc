@@ -1,12 +1,14 @@
 /* Outlines, cavity and sharpening (renderer.h; docs/renderer/readable-data.md):
  * the passes `lines` and `sharpen`, their settings' check, and what they need made once.
  *
- * `lines` (shaders/lines.slang) makes `factor`, which the tone map multiplies the picture by, from the prepass's
- * depth, normals, ids, face numbers and copies (a copy is told apart as another object is):
+ * `lines` (shaders/lines.slang) makes `factor`, which the tone map multiplies the picture by, from the depth, normals,
+ * ids, face numbers, copies (a copy is told apart as another object is) and triangles' planes of `prepass_faces`:
  * - Outline: a pixel is on a line when a neighbour within the width has another object or face, or isn't on the
  *   pixel's surface; the nearer of the two takes the line, so lines don't double. Two neighbours are on one surface
- *   when each is as far from the other's plane as the angle between their normals explains. Between faces that meet
- *   at less than the smooth angle the line fades, and is gone at half of it.
+ *   when 1 / depth changes between them by what the triangles' planes around there give. The shading normals don't
+ *   count, as they can lean away from the triangles. Behind a crest, where the ground is seen nearly edge-on and its
+ *   plane reaches any depth, the ground beyond has to go about as steeply. Between faces that meet at less than the
+ *   smooth angle the line fades, and is gone at half of it.
  * - Cavity: the change of normal across the width, along x and along y, signed by whether the normals turn away from
  *   each other (convex, lightened) or towards each other (concave, darkened). Neighbours not on the pixel's surface
  *   or of another object are left out, so a jump in depth has no effect.
@@ -109,7 +111,8 @@ Status Renderer::initLines()
                                 textureEntry(0, 2, d2, unfilterable, frag), textureEntry(0, 3, d2, unfilterable, frag),
                                 textureEntry(0, 4, d2, WGPUTextureSampleType_Uint, frag),
                                 textureEntry(0, 5, d2, WGPUTextureSampleType_Uint, frag),
-                                textureEntry(0, 6, d2, WGPUTextureSampleType_Uint, frag)},
+                                textureEntry(0, 6, d2, WGPUTextureSampleType_Uint, frag),
+                                textureEntry(0, 7, d2, WGPUTextureSampleType_Uint, frag)},
                                "lines");
   if (s.ok()) {
     s = postLinesLayout_.init(device_,
@@ -193,14 +196,12 @@ void Renderer::encodeLines(FrameContext &c, WGPUCommandEncoder enc)
   color.loadOp = WGPULoadOp_Clear;
   color.storeOp = c.store("factor");
   color.clearValue = {1.0, 1.0, 1.0, 1.0};
-  /* Made each frame: it holds pooled textures. Without face numbers, a 1×1 zero stands in for them and for the
-   * copies. */
-  WGPUTextureView face = c.view("face"), copy = c.view("copy");
+  /* Made each frame: it holds pooled textures. */
   WGPUBindGroup group = makeGroup(r.device_, "lines", r.linesLayout_.group(0),
                                   {bufferEntry(0, r.view_.buffer()), bufferEntry(1, r.lines_.buffer()),
                                    viewEntry(2, c.view("depth")), viewEntry(3, c.view("normal")),
-                                   viewEntry(4, c.view("id")), viewEntry(5, face != nullptr ? face : r.noFaceView_),
-                                   viewEntry(6, copy != nullptr ? copy : r.noFaceView_)});
+                                   viewEntry(4, c.view("id")), viewEntry(5, c.view("face")),
+                                   viewEntry(6, c.view("copy")), viewEntry(7, c.view("plane"))});
   WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
   rp.label = {"lines", WGPU_STRLEN};
   rp.colorAttachmentCount = 1;

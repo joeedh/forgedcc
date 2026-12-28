@@ -1,17 +1,17 @@
-/* The passes `prepass` and `prepass_faces`: linear depth, world normals, ids and, in the second, face numbers
- * and which copy it is; one sample (renderer.h). */
+/* The passes `prepass` and `prepass_faces`: linear depth, world normals, ids and, in the second, face numbers,
+ * which copy it is and the triangle's own plane; one sample (renderer.h). */
 #include "forgedcc/render/renderer.h"
 
 namespace forgedcc::render {
 
 void Renderer::encodeAnyPrepass(pipeline::FrameContext &c, WGPUCommandEncoder enc, bool faces)
 {
-  WGPURenderPassColorAttachment colors[5] = {
+  WGPURenderPassColorAttachment colors[6] = {
       WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT, WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
       WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT, WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
-      WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
-  const char *const names[5] = {"depth", "normal", "id", "face", "copy"};
-  const int count = faces ? 5 : 3;
+      WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT, WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
+  const char *const names[6] = {"depth", "normal", "id", "face", "copy", "plane"};
+  const int count = faces ? 6 : 3;
   for (int i = 0; i < count; i++) {
     colors[i].view = c.view(names[i]);
     colors[i].loadOp = WGPULoadOp_Clear;

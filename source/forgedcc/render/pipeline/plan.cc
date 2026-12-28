@@ -45,7 +45,7 @@ template <typename T> Vector<T> filled(int n, T value)
 
 bool isPrepassTarget(const char *name)
 {
-  for (const char *t : {"depth", "normal", "id", "face", "copy"}) {
+  for (const char *t : {"depth", "normal", "id", "face", "copy", "plane"}) {
     if (strcmp(name, t) == 0) {
       return true;
     }
