@@ -271,7 +271,7 @@ export interface TriangulateOptions {
  * twist a mesh, `setPositions` with `split` does this in the same call, and only for the faces that need it.
  *
  * The shape, the vertices and the old edges stay, and so do materials and other values. Triangles are left alone, and aren't
- * in the result. One undo step; drops the cached view.
+ * in the result. One undo step, or none if there was nothing to split; drops the cached view.
  */
 export function triangulate(
   ctx: Context,
@@ -344,7 +344,8 @@ function distanceOf(what: string, place: Place, along: Vec3): number {
  *
  * Distances are in the mesh's own coordinates, before the object's transform, as a vertex's `position()`: a `box` begins at 0
  * and isn't centered. The shape doesn't change. Every face that a cut crosses is divided, and its pieces keep its values and
- * materials. Cut holes before the bands. One undo step; drops the cached view. The same call again changes nothing.
+ * materials. Cut holes before the bands. One undo step; drops the cached view. The same call again changes nothing and
+ * adds no undo step.
  *
  * Refused, saying how far the faces reach: a place outside them. At most 1,000 cuts in one call.
  */

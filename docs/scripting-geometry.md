@@ -96,7 +96,8 @@ The [headless mode](headless.md) runs such scripts for another program, and give
 - **`expectVersion`** refuses an edit unless the complex is at that version, such as the version of the view the
   inputs came from. A refused edit changes nothing, but the version still moves (the rollback writes the columns
   back), so read it again after catching one.
-- Each helper is one undo step, and each throws a ScriptError naming the element when the command refuses.
+- Each helper is one undo step, and each throws a ScriptError naming the element when the command refuses. `cutBands` and `triangulate` add no
+  undo step when there is nothing to divide.
 
 ## Bending, twisting and smoothing
 A mesh bends only where it has corners, and a finished box has them only at its ends. So cut it into bands first, and then move its vertices.

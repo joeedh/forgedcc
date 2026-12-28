@@ -19,7 +19,7 @@ Finding things:
 
 When something goes wrong:
 - An error starts with what is wrong, often with a suggestion. A refused call changed nothing.
-- undo takes back the last step. A command, a path_set and a whole script are one step each.
+- undo takes back the last step. A command, a path_set and a whole script are one step each. Some commands add none when they find nothing to do, such as triangulate on a mesh of triangles.
 - If forgedcc's process ends during a call, the document is back at its state after the last successful call, and the undo history is gone. Don't repeat that call unchanged.
 - A call that is cancelled while it runs finishes all the same. If it changed something, the next call that names the document is not run, and says what happened.
 

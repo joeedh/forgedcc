@@ -305,6 +305,11 @@ Three functions of UberTopo cut and move a mesh as the script functions do. Call
 It isn't an `EditCommand`, so it has the five functions of every command itself. `measure.length` adds up the lengths of a complex's edges, and gives
 the sum as an output.
 
+- **A command that never changes anything** has the flag `NoUndo`, as this one does.
+- **A command that edits, but finds nothing to do in this run,** calls `ctx.setChangedNothing(true)` in its `exec` instead. The run succeeds, adds no
+  undo step, and what could be redone still can be. Say it only when it is true: a change made all the same can't be undone.
+  - In an `EditCommand`, let the session decide: `ctx.setChangedNothing(s.changed_nothing());` at the end of `edit`, after its last change.
+
 ```cpp
 #include "coredcc/plugin/plugin.h"
 #include "ubertopo/dcc/complex_ops.h"

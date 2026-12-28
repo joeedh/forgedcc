@@ -61,6 +61,8 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 ### Undo
 - **`undo`** and **`redo`** take or repeat one step and return `canUndo` and `canRedo`. A command, a `path.set` and a script are one
   step each.
+  - Some commands add no step when they find nothing to do, such as `ubertopo.complex.triangulate` on a mesh of triangles. What could be redone
+    still can be. A script that ran only such commands is no step either.
 
 ### Scripts
 - **`script.run`** (`code`) runs TypeScript. See [Scripts](../headless.md#scripts).

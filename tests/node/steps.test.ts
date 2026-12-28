@@ -1,14 +1,14 @@
 /**
  * Undo steps of scripts (forgedcc-script's steps.ts; docs/plans/2026-12-22-script-geometry.md, stage 8): make,
  * setPositions and a `cdcc.set` as one `undoGroup`; a throw that rewinds one; `withInteractive` around a drag;
- * `recover` after a script left a group and a drag open; and hostGate, which refuses forgedcc's facades in a model
- * slot.
+ * `recover` after a script left a group and a drag open; commands with nothing to do, which are no step; and hostGate,
+ * which refuses forgedcc's facades in a model slot.
  */
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
-import {ViewGone, groupDepth, makeComplex, recover, setPositions, topology, undoGroup, withInteractive} from 'forgedcc-script'
+import {ViewGone, box, cutBands, groupDepth, makeComplex, recover, setPositions, topology, triangulate, undoGroup, withInteractive} from 'forgedcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 
 import {hostOf, open} from './support.ts'
@@ -125,6 +125,52 @@ test('recover: a group and a drag that a script left open are taken back, and th
   /* The make before the group is the step to undo. */
   cdcc.undo(ctx)
   assert.throws(() => topology(ctx, 'Kept'), ViewGone)
+})
+
+test('commands with nothing to do are no step, alone or in an undoGroup, and what could be redone still can be', () => {
+  using session = open()
+  const ctx = session.ctx
+  const {object} = box(ctx, [1, 1, 4], {name: 'Post'})
+  const face = () => `complexes["Post"].faces["${[...topology(ctx, 'Post').faces()][0].key()}"]`
+  const calls = [
+    () => cutBands(ctx, 'Post', {along: [0, 0, 1], count: 4}),
+    () => triangulate(ctx, 'Post'),
+    () => cdcc.run(ctx, 'ubertopo.complex.setOccupancyAt', {object, point: [0.5, 0.5, 2.1], value: 'SOLID'}),
+    () => cdcc.run(ctx, 'ubertopo.complex.setOccupancy', {face: cdcc.get(ctx, face()) as cdcc.Ref, side: 'BACK', value: 'SOLID'}),
+  ]
+  /* the last one finds the space solid already */
+  for (const [i, call] of calls.entries()) {
+    const {undoId} = cdcc.historyState(ctx)
+    call()
+    assert.equal(cdcc.historyState(ctx).undoId !== undoId, i < 3, `call ${i}`)
+  }
+  const weight = `${face()}.weight`
+  cdcc.set(ctx, weight, 0.5)
+
+  const nothing = () => {
+    const before = cdcc.historyState(ctx)
+    calls.forEach((call, i) => {
+      call()
+      assert.deepEqual(cdcc.historyState(ctx), before, `call ${i} again`)
+    })
+    undoGroup(ctx, 'Nothing', () => calls.forEach((call) => call()))
+    assert.deepEqual(cdcc.historyState(ctx), before, 'a group of them')
+  }
+  nothing()
+  cdcc.undo(ctx)
+  assert.equal(cdcc.get(ctx, weight), 0, 'undo takes back the last real step')
+  nothing()
+  cdcc.redo(ctx)
+  assert.equal(cdcc.get(ctx, weight), 0.5)
+
+  /* a group with one real step is that step */
+  undoGroup(ctx, 'One step', () => {
+    calls[0]()
+    cdcc.set(ctx, weight, 0.75)
+    calls[1]()
+  })
+  cdcc.undo(ctx)
+  assert.equal(cdcc.get(ctx, weight), 0.5)
 })
 
 test("hostGate: forgedcc's facades are refused inside a script object's model slot", () => {
