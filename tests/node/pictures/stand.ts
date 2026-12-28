@@ -18,16 +18,16 @@ import {join} from 'node:path'
 
 import * as cdcc from 'coredcc-script'
 import type {Context, Ref, Writable} from 'coredcc-script'
-import {box, elementPath, updateGenerated, type GeneratedUpdate} from 'forgedcc-script'
+import {box, elementPath, updateGenerated} from 'forgedcc-script'
 
 import {groundAt, LARGE, makeStand, paintStand, SMALL, SPECIES, type Species, type Tile, type Vec} from '../stand_maker.ts'
 import {measurePlant, outlines, tipsIn, uprightCut} from '../stand_plants.ts'
-import {hostOf, ok, open, renderer, settings, values, type RenderResult, type RenderSettings} from '../support.ts'
+import {ok, open, values, type RenderResult, type RenderSettings} from '../support.ts'
+import {camera, measure as measureFrom, rendered, say, sunAndSky, type Look} from './scene.ts'
 
 const out = process.env.FORGEDCC_RENDER_OUT ?? process.env.FORGEDCC_OUT ?? '.'
 const wanted = process.env.FORGEDCC_SHOTS?.split(',')
 const wants = (shot: string) => !wanted || wanted.includes(shot)
-const say = (text: string) => console.log(text)
 /** Runs what has changed, and gives the update of the plants. */
 function update(ctx: Context, what: string) {
   const start = performance.now()
@@ -45,44 +45,11 @@ function update(ctx: Context, what: string) {
 /** Materials, a sun and a sky. */
 function setTheScene(ctx: Context) {
   paintStand(ctx)
-  const {object: sun} = cdcc.run(ctx, 'render.light.newObject', {name: 'Sun', kind: 'sun', location: [-60, -80, 85]}, {lastUsed: false}) as {object: Ref}
-  cdcc.invoke(ctx, `render.lookAt(object='${sun.text}' target=(0.0, 0.0, 0.0))`)
-  cdcc.set(ctx, 'lights["Sun"].angle', 0.0093)
-  cdcc.run(ctx, 'render.light.newObject', {name: 'Sky', kind: 'environment'}, {lastUsed: false})
-  cdcc.set(ctx, 'lights["Sky"].color', [0.6, 0.78, 1])
-  cdcc.set(ctx, 'lights["Sky"].luminance', 9000)
+  sunAndSky(ctx)
 }
 
 /* ---- Pictures ---- */
 
-type Camera = RenderSettings & {orthographic: boolean; orthoHeight: number; fovY: number; nearClip: number; farClip: number}
-interface Look {
-  from: Vec
-  to: Vec
-  fovY?: number
-  /** Metres from the picture's top to its bottom, for a view without perspective. */
-  height?: number
-  /** The exposure. A lower number is brighter. */
-  ev100?: number
-}
-function camera(look: Look, width: number, height: number) {
-  const s = settings(width, height) as Camera
-  s.lookFrom(...look.from, ...look.to)
-  s.cameraFrom = 'settings'
-  s.ev100 = look.ev100 ?? 13.6
-  s.orthographic = look.height !== undefined
-  s.orthoHeight = look.height ?? 10
-  s.fovY = look.fovY ?? 0.8
-  s.farClip = 6000
-  s.nearClip = look.height || look.from[2] > 400 ? 5 : 0.1
-  return s
-}
-function rendered(ctx: Context, s: RenderSettings) {
-  const r = renderer()(hostOf(ctx), s)
-  assert.ok(r.status.ok(), r.status.message())
-  for (let i = 0; i < r.warningCount(); i++) say(`  warning: ${r.warning(i)}`)
-  return r
-}
 function picture(ctx: Context, name: string, look: Look, width = 1800, height = 1200, bounced = false, change = (_: RenderSettings) => {}) {
   if (!wants(name)) return
   using s = camera(look, width, height)
@@ -374,30 +341,8 @@ function countPlants(tile: Tile) {
   say(`${tile.side} m: ${SPECIES.map((s, i) => `${s} ${counts[i]}`).join(', ')}, together ${all}; ${all * TRIANGLES} triangles of plants`)
 }
 
-/** The middle of several runs, each after `change`: what the blocks' updates take, and then a frame that draws the result. */
-function measure(tile: Tile, what: string, change: (run: number) => Context) {
-  const all: Record<string, number>[] = []
-  for (let run = 0; run < 5; run++) {
-    const ctx = change(run)
-    const start = performance.now()
-    const runs = updateGenerated(ctx)
-    const row: Record<string, number> = {all: performance.now() - start}
-    const add = (r: GeneratedUpdate) => {
-      assert.equal(r.state, 'Ready', r.error)
-      Object.assign(row, {[`${r.name} read`]: r.translateMs, [`${r.name} graph`]: r.runMs, [`${r.name} mesh`]: r.meshMs, [`${r.name} nodes`]: r.opRuns})
-    }
-    runs.forEach(add)
-    row.rest = row.all - runs.reduce((sum, r) => sum + r.translateMs + r.runMs + r.meshMs, 0)
-    using s = camera(slanted(tile), 1800, 1200)
-    using r = rendered(ctx, s)
-    Object.assign(row, {'frame: extract': r.extractMs, 'frame: render': r.renderMs - r.compileMs})
-    all.push(row)
-  }
-  const middle = (key: string) => all.map((row) => row[key] ?? 0).sort((a, b) => a - b)[2].toFixed(0)
-  say(`${what}: ${Object.keys(all[4]).map((key) => `${key} ${middle(key)}`).join(', ')}`)
-}
-
 function times(tile: Tile) {
+  const measure = (tile: Tile, what: string, change: (run: number) => Context) => measureFrom(what, slanted(tile), change)
   const sessions: Disposable[] = []
   let made: {ctx: Context; graph: {at(place: string): string}} | undefined
   measure(tile, 'the first update', () => {
