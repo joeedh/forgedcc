@@ -1,6 +1,6 @@
 # Bent, twisted and smoothed meshes: lines and shading
 
-- **Status:** draft 2 (2026-12-28). Pressure-tested (see "Pressure test", which also lists what changed since draft 1), nothing built. The owner chooses from the pictures and the questions at the end.
+- **Status:** approved by the owner on 2026-12-28, with yes to all three questions at the end. Pressure-tested (see "Pressure test", which also lists what changed since draft 1). Stage 1 is being built.
 - **Asked by:** the owner, through forge-planner.
 - **Two parts:** A, the false marks in the `inspect` view; B, how the small faces of a bent mesh are shaded. A can stand alone. B needs A.
 - **Marks in this text:** [run] was measured or drawn with a prototype, [read] is from the code or docs, [inferred] is a conclusion that nobody checked.
@@ -290,6 +290,8 @@ changes them too, and none was checked on its own.
 - The outlines that both rules miss where surfaces are seen edge-on, and those that only the new one misses on generated ground.
 
 ## Questions for the owner
+The owner answered yes to all three on 2026-12-28.
+
 1. **Shall part A be built first, by itself?** Recommended: yes. All `inspect` pictures change a little, and wide cavities get stronger. The price is that outlines over the crests of gentle ground can break up where the
    step behind them is less than about 16 pixels deep. Today such ground is mostly black.
 2. **Shall averaged normals be something an object asks for, with flat as the default?** Recommended: yes, with 25° in the guides. The other way is smooth by default, which hides
