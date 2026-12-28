@@ -30,12 +30,12 @@ endif()
 set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # A building that a script makes with a procedural graph, and forgedcc draws (docs/plans/2026-12-25-generated-output.md),
-# repeated bodies that are drawn as copies, and a small wood with plants of many sizes.
+# repeated bodies that are drawn as copies, a small wood with plants of many sizes, and a fenced site whose gate opens.
 forgedcc_add_test(NAME forgedcc_procedural
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
     --addon $<TARGET_FILE:forgedcc_napi>
     --out "${CMAKE_CURRENT_BINARY_DIR}/procedural/$<CONFIG>"
-    --suites procedural.test.ts,bodies.test.ts,stand.test.ts)
+    --suites procedural.test.ts,bodies.test.ts,stand.test.ts,site.test.ts)
 if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_procedural PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()

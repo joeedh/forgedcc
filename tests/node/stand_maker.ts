@@ -12,7 +12,8 @@ import type {Context, Ref} from 'coredcc-script'
 import {makeGraphFromText} from './graph_text.ts'
 
 const root = process.env.FORGEDCC_ROOT ?? '.'
-const readText = (name: string) => readFileSync(join(root, 'extern/UberTopo/source/ubertopo/tests/data/proc', name), 'utf8')
+/** One of UberTopo's files with the text of a graph or its values. */
+export const readText = (name: string) => readFileSync(join(root, 'extern/UberTopo/source/ubertopo/tests/data/proc', name), 'utf8')
 
 export type Vec = [number, number, number]
 export const SPECIES = ['oak', 'pine', 'hazel'] as const
@@ -49,7 +50,8 @@ export const TINY: Tile = {
 
 /* ---- The ground: large_height() of UberTopo's tests/support/proc_terrain_proof.h ---- */
 
-function wave(at: number, period: number) {
+/** height_wave() of the same file. */
+export function wave(at: number, period: number) {
   const t = (at % period) / period
   return 16 * t * t * (1 - t) * (1 - t)
 }
@@ -77,22 +79,38 @@ export function readNumbers(tile: Tile) {
   return (tile.changes ?? []).reduce((text, [from, to]) => replaced(text, `  row ${from}\n`, `  row ${to}\n`), readText(tile.values))
 }
 
+/** The texts of a graph with leaves of another name for each species, such as `oak leaves`. The definition `plant` makes one
+ * plant, and `species` the three of a species. The nodes 91 to 93 of `root` run `species`. */
+export function nameLeaves(texts: {graph: string; values: string}, labels: {plant: string; species: string; root: string}) {
+  const defs = texts.graph.split(/^(?=def )/m)
+  const change = (label: string, from: string, to: string) => {
+    const i = defs.findIndex((def) => def.startsWith(`def ${label} `))
+    defs[i] = replaced(defs[i], from, to)
+  }
+  /* Both groups get an input for the leaves' material. */
+  change(labels.plant, '  in 3 connector "connectors"\n', '  in 3 connector "connectors"\n  in 4 string "leaves"\n')
+  change(labels.plant, '    yes_text = value\n', '    yes_text = in 4\n')
+  change(labels.species, '  in 8 int "segments"\n', '  in 8 int "segments"\n  in 9 string "leaves"\n')
+  for (const i of [1, 2, 3]) {
+    const node = `  node 10${i} group ${labels.plant}\n    1 = in ${2 * i + 1}\n    2 = in 8\n    3 = none\n`
+    change(labels.species, node, `${node}    4 = in 9\n`)
+  }
+  let values = texts.values
+  SPECIES.forEach((name, i) => {
+    const node = `  node ${91 + i} group ${labels.species}\n`
+    change(labels.root, node, `${node}    9 = value\n`)
+    const segments = new RegExp(`^value ${labels.root}/${91 + i}\\.8 .*\\n`, 'm').exec(values)?.[0] ?? ''
+    values = replaced(values, segments, `${segments}value ${labels.root}/${91 + i}.9 "${name} leaves"\n`)
+  })
+  return {graph: defs.join(''), values}
+}
+
 /** The texts with leaves of another name for each species. With `only`, plants of one species. */
 function standTexts(tile: Tile, only?: Species) {
-  let graph = readText('stand.graph.txt')
-  let numbers = readNumbers(tile)
-  if (only) graph = replaced(graph, '    items = in 1\n    flags = 113 flags\n', '    items = in 1\n    flags = 122 flags\n')
-  /* The groups `plant` and `species` get an input for the leaves' material. */
-  graph = replaced(graph, '  in 3 connector "connectors"\n', '  in 3 connector "connectors"\n  in 4 string "leaves"\n')
-  graph = replaced(graph, '    yes_text = value\n', '    yes_text = in 4\n')
-  graph = replaced(graph, '  in 8 int "segments"\n', '  in 8 int "segments"\n  in 9 string "leaves"\n')
-  graph = graph.replaceAll('    2 = in 8\n    3 = none\n', '    2 = in 8\n    3 = none\n    4 = in 9\n')
-  SPECIES.forEach((name, i) => {
-    const next = i < 2 ? `  node ${92 + i} group d2\n` : '  node 101 group d3\n    1 = 51 profile\n'
-    graph = replaced(graph, `    8 = value\n${next}`, `    8 = value\n    9 = value\n${next}`)
-    numbers = replaced(numbers, `value d9/${91 + i}.8 16\n`, `value d9/${91 + i}.8 16\nvalue d9/${91 + i}.9 "${name} leaves"\n`)
-  })
+  const named = nameLeaves({graph: readText('stand.graph.txt'), values: readNumbers(tile)}, {plant: 'd1', species: 'd2', root: 'd9'})
+  let {graph, values: numbers} = named
   if (only) {
+    graph = replaced(graph, '    items = in 1\n    flags = 113 flags\n', '    items = in 1\n    flags = 122 flags\n')
     const nodes = ['node 120 attr.get', '  param name "species"', '  items = in 1', 'node 121 column.is', '  a = 120 values', '  text = value']
     nodes.push('node 122 logic', '  param kind and', '  a = 113 flags', '  b = 121 flags', '')
     graph = replaced(graph, '  node 103 query.inside\n', nodes.map((n) => n && `  ${n}\n`).join('') + '  node 103 query.inside\n')
@@ -121,16 +139,18 @@ export function makeStand(ctx: Context, tile: Tile, only?: Species) {
   return {stand: stand.object, ground: ground.object, graph, madeMs}
 }
 
+/** Makes a material, which every part with its name gets. */
+export const paint = (ctx: Context, name: string, baseColor: Vec, roughness: number, metallic = 0) =>
+  cdcc.run(ctx, 'render.material.new', {name, baseColor, roughness, metallic}, {lastUsed: false})
 /** Materials by the names that the graph gives its faces. */
 export function paintStand(ctx: Context) {
-  const paint = (name: string, baseColor: Vec, roughness: number) => cdcc.run(ctx, 'render.material.new', {name, baseColor, roughness}, {lastUsed: false})
-  paint('grass', [0.13, 0.17, 0.055], 1)
-  paint('earth', [0.16, 0.1, 0.06], 1)
-  paint('asphalt', [0.05, 0.05, 0.055], 0.9)
-  paint('gravel', [0.34, 0.31, 0.26], 1)
-  paint('bank', [0.2, 0.15, 0.08], 1)
-  paint('bark', [0.13, 0.085, 0.055], 0.95)
-  paint('oak leaves', [0.075, 0.16, 0.03], 0.85)
-  paint('pine leaves', [0.025, 0.085, 0.045], 0.85)
-  paint('hazel leaves', [0.2, 0.27, 0.05], 0.85)
+  paint(ctx, 'grass', [0.13, 0.17, 0.055], 1)
+  paint(ctx, 'earth', [0.16, 0.1, 0.06], 1)
+  paint(ctx, 'asphalt', [0.05, 0.05, 0.055], 0.9)
+  paint(ctx, 'gravel', [0.34, 0.31, 0.26], 1)
+  paint(ctx, 'bank', [0.2, 0.15, 0.08], 1)
+  paint(ctx, 'bark', [0.13, 0.085, 0.055], 0.95)
+  paint(ctx, 'oak leaves', [0.075, 0.16, 0.03], 0.85)
+  paint(ctx, 'pine leaves', [0.025, 0.085, 0.045], 0.85)
+  paint(ctx, 'hazel leaves', [0.2, 0.27, 0.05], 0.85)
 }
