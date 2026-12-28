@@ -1,24 +1,25 @@
 /**
  * Pictures of a generated wood: the graph `stand` of UberTopo's plan 8, made in a document from its text. It isn't a test, and
- * needs an UberTopo that has the ops of plan 8 up to prune.spacing. To run it by hand, with FORGEDCC_ADAPTER=hardware:
+ * needs an UberTopo that has the ops of plan 8 up to corridor.clearance. To run it by hand, with FORGEDCC_ADAPTER=hardware:
  *
  *   node tests/node/run.mjs --addon build/native-clang/source/forgedcc/RelWithDebInfo/forgedcc.node --suites pictures/stand.ts
  *
  * - It writes to the folder FORGEDCC_RENDER_OUT.
- * - FORGEDCC_SHOTS names what is wanted, such as `tile,inside`: tile, above, low, inside, close and foot are pictures of the
- *   tile of 600 m, and large one of 2 km. `times` prints times and counts, and `edge` how far the trunks reach. The default
- *   is everything, which takes about 3 minutes.
+ * - FORGEDCC_SHOTS names what is wanted, such as `tile,inside`: tile, above, low, inside, close, foot, along (above the road),
+ *   driver (on it), line (the power line's course, with posts that only this script makes) and moved (as above, after the
+ *   road was moved) are pictures of the tile of 600 m, and large one of 2 km. `times` prints times and counts, and `edge`
+ *   how far the trunks reach. The default is everything, which takes 3 to 4 minutes.
  * - FORGEDCC_SMOKE_LIMIT is the number of seconds that run.mjs allows, if they aren't enough.
  *
- * The road is left out, because the mask that keeps plants off it isn't built. So are the other two masks and the record.
+ * The record of the stand is left out, because its ops (aggregate, stand.measure, stand.layers) aren't built.
  */
 import assert from 'node:assert/strict'
 import {mkdirSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 
 import * as cdcc from 'coredcc-script'
-import type {Context, Ref} from 'coredcc-script'
-import {elementPath, updateGenerated} from 'forgedcc-script'
+import type {Context, Ref, Writable} from 'coredcc-script'
+import {box, elementPath, updateGenerated, type GeneratedUpdate} from 'forgedcc-script'
 
 import {makeGraphFromText} from '../graph_text.ts'
 import {hostOf, open, renderer, settings, values, type RenderResult, type RenderSettings} from '../support.ts'
@@ -38,9 +39,11 @@ interface Tile {
   /** Its side in metres, and its samples with a margin of 10 on each side. */
   side: number
   samples: number
+  /** The two ends of the power line. */
+  line: [number, number][]
 }
-const SMALL: Tile = {values: 'stand.values.txt', side: 600, samples: 141}
-const LARGE: Tile = {values: 'stand.large.values.txt', side: 2000, samples: 421}
+const SMALL: Tile = {values: 'stand.values.txt', side: 600, samples: 141, line: [[-250, -295], [-60, 295]]}
+const LARGE: Tile = {values: 'stand.large.values.txt', side: 2000, samples: 421, line: [[-830, -990], [-200, 990]]}
 
 /* ---- The ground: large_height() of UberTopo's tests/support/proc_terrain_proof.h ---- */
 
@@ -67,14 +70,11 @@ function replaced(text: string, from: string, to: string) {
   return text.replace(from, () => to)
 }
 
-/** The texts without what isn't built, and with leaves of another name for each species. With `only`, plants of one species. */
+/** The texts with leaves of another name for each species. With `only`, plants of one species. */
 function standTexts(tile: Tile, only?: Species) {
   let graph = readText('stand.graph.txt')
   let numbers = readText(tile.values)
-  /* Only the noise takes plants away. */
-  graph = replaced(graph, '    items = in 1\n    flags = 113 flags\n', `    items = in 1\n    flags = ${only ? 122 : 102} flags\n`)
-  /* The ground's body without the road in it. */
-  graph = replaced(graph, '    content = 42 body\n', '    content = 17 body\n')
+  if (only) graph = replaced(graph, '    items = in 1\n    flags = 113 flags\n', '    items = in 1\n    flags = 122 flags\n')
   /* The groups `plant` and `species` get an input for the leaves' material. */
   graph = replaced(graph, '  in 3 connector "connectors"\n', '  in 3 connector "connectors"\n  in 4 string "leaves"\n')
   graph = replaced(graph, '    yes_text = value\n', '    yes_text = in 4\n')
@@ -87,7 +87,7 @@ function standTexts(tile: Tile, only?: Species) {
   })
   if (only) {
     const nodes = ['node 120 attr.get', '  param name "species"', '  items = in 1', 'node 121 column.is', '  a = 120 values', '  text = value']
-    nodes.push('node 122 logic', '  param kind and', '  a = 102 flags', '  b = 121 flags', '')
+    nodes.push('node 122 logic', '  param kind and', '  a = 113 flags', '  b = 121 flags', '')
     graph = replaced(graph, '  node 103 query.inside\n', nodes.map((n) => n && `  ${n}\n`).join('') + '  node 103 query.inside\n')
     numbers = replaced(numbers, 'value d4/101.size 60\n', `value d4/101.size 60\nvalue d4/121.text "${only}"\n`)
   }
@@ -133,6 +133,9 @@ function setTheScene(ctx: Context) {
   const paint = (name: string, baseColor: Vec, roughness: number) => cdcc.run(ctx, 'render.material.new', {name, baseColor, roughness}, {lastUsed: false})
   paint('grass', [0.13, 0.17, 0.055], 1)
   paint('earth', [0.16, 0.1, 0.06], 1)
+  paint('asphalt', [0.05, 0.05, 0.055], 0.9)
+  paint('gravel', [0.34, 0.31, 0.26], 1)
+  paint('bank', [0.2, 0.15, 0.08], 1)
   paint('bark', [0.13, 0.085, 0.055], 0.95)
   paint('oak leaves', [0.075, 0.16, 0.03], 0.85)
   paint('pine leaves', [0.025, 0.085, 0.045], 0.85)
@@ -294,19 +297,65 @@ function insideLook(tile: Tile, plants: Plant[], x: number, y: number, size: num
   return {from: [at[0], at[1], groundAt(tile, at[0], at[1]) + 1.7], to: [ahead[0], ahead[1], groundAt(tile, ahead[0], ahead[1]) + 3.5], fovY: 0.95, ev100: 12.6}
 }
 
-/** The foot of the oak on the steepest ground, from below it: whether a flat foot shows a gap there. */
+/** The foot of the oak on the steepest ground that falls towards the sun, from below it: whether a gap shows there. */
 function footLook(tile: Tile, plants: Plant[]): Look {
   const slopeAt = ([x, y]: [number, number]) =>
     [groundAt(tile, x + 2, y) - groundAt(tile, x - 2, y), groundAt(tile, x, y + 2) - groundAt(tile, x, y - 2)].map((d) => d / 4)
   const steepness = (p: Plant) => Math.hypot(...slopeAt(p.at))
-  const {at, radius} = plants.filter((p) => p.species === 'oak').reduce((a, b) => (steepness(b) > steepness(a) ? b : a))
+  const toSun = (p: Plant) => {
+    const [dx, dy] = slopeAt(p.at)
+    return (0.6 * dx + 0.8 * dy) / steepness(p) > 0.7
+  }
+  const {at, radius} = plants.filter((p) => p.species === 'oak' && toSun(p)).reduce((a, b) => (steepness(b) > steepness(a) ? b : a))
   const [sx, sy] = slopeAt(at)
   const slope = Math.hypot(sx, sy)
-  say(`the steepest ground under an oak rises ${(100 * slope).toFixed(0)} %, and its crown has a radius of ${radius.toFixed(1)} m`)
+  say(`the steepest ground that falls towards the sun under an oak rises ${(100 * slope).toFixed(0)} %, and its crown has a radius of ${radius.toFixed(1)} m`)
   /* Below the oak and a little to the side of it. */
   const [ux, uy] = [-sx / slope, -sy / slope]
   const from = [at[0] + 2.4 * ux - 1.2 * uy, at[1] + 2.4 * uy + 1.2 * ux]
   return {from: [from[0], from[1], groundAt(tile, from[0], from[1]) + 0.35], to: [at[0], at[1], groundAt(tile, at[0], at[1]) + 0.1], fovY: 0.5, ev100: 12.6}
+}
+
+/* ---- The road, as it is drawn ---- */
+
+/** Places in the middle of the road, one every 4 m along x, found from above without the plants. */
+function roadPlaces(ctx: Context, stand: Ref, tile: Tile): Vec[] {
+  const pixels = 2400
+  using s = camera({from: [0, -0.001, 900], to: [0, 0, 200], height: tile.side}, pixels, pixels)
+  s.hide(stand.text)
+  s.faces = true
+  s.depth = true
+  using r = rendered(ctx, s)
+  const materials = new Map<string, string>()
+  const materialAt = (px: number, py: number) => {
+    const face = r.faceAt(px, py)
+    if (!face) return ''
+    if (!materials.has(face)) materials.set(face, cdcc.get(ctx, `${elementPath(ctx, face)}.material`) as string)
+    return materials.get(face)
+  }
+  const places: Vec[] = []
+  const step = Math.round((4 * pixels) / tile.side)
+  for (let px = 2 * step; px < pixels - 2 * step; px += step) {
+    const lanes: number[] = []
+    for (let py = 0; py < pixels; py++) if (materialAt(px, py) === 'asphalt') lanes.push(py)
+    if (lanes.length > 0) places.push(values(r.positionAt(px, lanes[lanes.length >> 1])) as Vec)
+  }
+  assert.ok(places.length > 20, 'no road')
+  return places
+}
+/** A camera `above` metres over the road, `beside` metres to the right of its middle, that looks `ahead` metres along it. */
+function alongRoad(places: Vec[], x: number, above: number, beside: number, ahead: number): Look {
+  const from = places.findIndex((p) => p[0] >= x)
+  const to = places.findIndex((p, i) => i > from && distance(p, places[from]) >= ahead)
+  assert.ok(from >= 0 && to >= 0, 'the road ends too soon')
+  const [here, next, target] = [places[from], places[from + 2], places[to]]
+  const length = distance(next, here)
+  const right = [(next[1] - here[1]) / length, -(next[0] - here[0]) / length]
+  return {from: [here[0] + beside * right[0], here[1] + beside * right[1], here[2] + above], to: [target[0], target[1], target[2] + Math.min(above, 1.2)]}
+}
+/** Puts the third point of the road's line `by` metres along y from where `bends` has it. */
+function moveRoad(ctx: Context, points: string, bends: Record<string, number | string>[], by: number) {
+  cdcc.set(ctx, points, bends.map((b, i) => (i === 2 ? {...b, y: (b.y as number) + by} : b)) as unknown as Writable)
 }
 
 /* ---- What it does ---- */
@@ -324,47 +373,133 @@ function countPlants(tile: Tile) {
   say(`${tile.side} m: ${SPECIES.map((s, i) => `${s} ${counts[i]}`).join(', ')}, together ${all}; ${all * TRIANGLES} triangles of plants`)
 }
 
-function withTile(tile: Tile, pictures: (ctx: Context, ground: Ref) => void) {
+/** The middle of several runs, each after `change`: what the blocks' updates take, and then a frame that draws the result. */
+function measure(tile: Tile, what: string, change: (run: number) => Context) {
+  const all: Record<string, number>[] = []
+  for (let run = 0; run < 5; run++) {
+    const ctx = change(run)
+    const start = performance.now()
+    const runs = updateGenerated(ctx)
+    const row: Record<string, number> = {all: performance.now() - start}
+    const add = (r: GeneratedUpdate) => {
+      assert.equal(r.state, 'Ready', r.error)
+      Object.assign(row, {[`${r.name} read`]: r.translateMs, [`${r.name} graph`]: r.runMs, [`${r.name} mesh`]: r.meshMs, [`${r.name} nodes`]: r.opRuns})
+    }
+    runs.forEach(add)
+    row.rest = row.all - runs.reduce((sum, r) => sum + r.translateMs + r.runMs + r.meshMs, 0)
+    using s = camera(slanted(tile), 1800, 1200)
+    using r = rendered(ctx, s)
+    Object.assign(row, {'frame: extract': r.extractMs, 'frame: render': r.renderMs - r.compileMs})
+    all.push(row)
+  }
+  const middle = (key: string) => all.map((row) => row[key] ?? 0).sort((a, b) => a - b)[2].toFixed(0)
+  say(`${what}: ${Object.keys(all[4]).map((key) => `${key} ${middle(key)}`).join(', ')}`)
+}
+
+function times(tile: Tile) {
+  const sessions: Disposable[] = []
+  let made: {ctx: Context; graph: {at(place: string): string}} | undefined
+  measure(tile, 'the first update', () => {
+    sessions.pop()?.[Symbol.dispose]()
+    const session = open()
+    sessions.push(session)
+    made = {ctx: session.ctx, graph: makeStand(session.ctx, tile).graph}
+    setTheScene(session.ctx)
+    return session.ctx
+  })
+  const {ctx, graph} = made as NonNullable<typeof made>
+  const set = (place: string, value: Writable) => {
+    cdcc.set(ctx, graph.at(place), value)
+    return ctx
+  }
+  measure(tile, 'another limit of the noise', (run) => set('d9/102.6', -0.199 + 0.001 * run))
+  set('d9/102.6', -0.2)
+  measure(tile, 'another shape of the oaks', (run) => set('d9/91.8', 17 + run))
+  set('d9/91.8', 16)
+  updateGenerated(ctx)
+  const points = graph.at('d9/21.points')
+  const bends = cdcc.get(ctx, points) as unknown as Record<string, number | string>[]
+  measure(tile, 'the road moved', (run) => (moveRoad(ctx, points, bends, 5 * (run + 1)), ctx))
+  sessions.pop()?.[Symbol.dispose]()
+}
+
+interface Scene {
+  ctx: Context
+  ground: Ref
+  stand: Ref
+  /** Moves a point of the road by so many metres along y. */
+  moveRoad(by: number): void
+}
+function withTile(tile: Tile, pictures: (scene: Scene) => void) {
   say(`---- ${tile.side} m ----`)
+  if (wants('times')) times(tile)
   using session = open()
   const ctx = session.ctx
-  const {graph, ground, madeMs} = makeStand(ctx, tile)
+  const {graph, ground, stand, madeMs} = makeStand(ctx, tile)
   setTheScene(ctx)
   say(`the graphs were made in ${madeMs.toFixed(0)} ms`)
   const first = update(ctx, 'the first update')
-  say(`${first?.bodyCopies} plants are copies, and ${first?.kindsWithRooms} kinds are not. They have ${cdcc.get(ctx, 'generated["Stand"].faces.length')} faces`)
+  const faces = (name: string) => cdcc.get(ctx, `generated["${name}"].faces.length`)
+  say(`${first?.bodyCopies} plants are copies, and ${first?.kindsWithRooms} kinds are not. They have ${faces('Stand')} faces, the ground ${faces('Ground')}`)
   if (wants('times')) {
-    const limit = graph.at('d9/102.6')
-    for (const above of [-0.19, -0.18, -0.17]) {
-      cdcc.set(ctx, limit, above)
-      update(ctx, `the noise above ${above}`)
-    }
-    cdcc.set(ctx, limit, -0.2)
-    update(ctx, 'the noise above -0.2 again')
     timeRender(ctx, tile)
     countPlants(tile)
   }
-  pictures(ctx, ground)
+  const points = graph.at('d9/21.points')
+  const bends = cdcc.get(ctx, points) as unknown as Record<string, number | string>[]
+  pictures({ctx, ground, stand, moveRoad: (by) => moveRoad(ctx, points, bends, by)})
+}
+
+/** Posts of 14 m along the power line, only to show its course. The graph has no power line, only the ground kept free for it. */
+function helperPosts(ctx: Context, tile: Tile) {
+  const material = cdcc.run(ctx, 'render.material.new', {name: 'helper', baseColor: [0.9, 0.16, 0.02], roughness: 0.7}, {lastUsed: false}).material as Ref
+  const [a, b] = tile.line
+  const count = 14
+  for (let i = 0; i <= count; i++) {
+    const [x, y] = [0, 1].map((k) => a[k] + ((b[k] - a[k]) * i) / count)
+    const {object} = box(ctx, [0.6, 0.6, 14.5], {name: `Helper post ${i + 1}`, location: [x - 0.3, y - 0.3, groundAt(tile, x, y) - 0.5]})
+    cdcc.run(ctx, 'render.material.assign', {target: object as Ref, material})
+  }
 }
 
 mkdirSync(out, {recursive: true})
-if (['times', 'tile', 'above', 'low', 'inside', 'close', 'foot', 'edge'].some(wants)) {
-  withTile(SMALL, (ctx, ground) => {
+if (['times', 'tile', 'above', 'low', 'inside', 'close', 'foot', 'edge', 'along', 'driver', 'line', 'moved'].some(wants)) {
+  withTile(SMALL, ({ctx, ground, stand, moveRoad}) => {
+    const above: Look = {from: [0, -0.001, 900], to: [0, 0, 200], height: 630}
     picture(ctx, 'tile', slanted(SMALL))
-    picture(ctx, 'above', {from: [0, -0.001, 900], to: [0, 0, 200], height: 630}, 1500, 1500)
+    picture(ctx, 'above', above, 1500, 1500)
     const [x, y] = [-40, -120]
     picture(ctx, 'low', {from: [x, y, groundAt(SMALL, x, y) + 30], to: [x + 45, y + 90, groundAt(SMALL, x + 45, y + 90)], fovY: 0.8})
+    if (['along', 'driver'].some(wants)) {
+      const road = roadPlaces(ctx, stand, SMALL)
+      picture(ctx, 'along', {...alongRoad(road, -200, 25, 0, 110), fovY: 0.85})
+      picture(ctx, 'driver', {...alongRoad(road, -15, 1.2, 1.75, 45), fovY: 0.75, ev100: 13.2}, 1800, 1200, true)
+    }
     if (wants('edge')) {
       const plants = plantsIn(ctx, ground, 0, 0, 640)
       const farthest = (axis: number, sign: number) => Math.max(...plants.map((p) => sign * p.at[axis])).toFixed(2)
       say(`${plants.length} plants seen from below; their trunks reach ${farthest(0, -1)} m west, ${farthest(0, 1)} east, ${farthest(1, -1)} south, ${farthest(1, 1)} north`)
     }
-    if (['inside', 'close', 'foot'].some(wants)) {
+    if (wants('foot')) picture(ctx, 'foot', footLook(SMALL, plantsIn(ctx, ground, 0, 0, 600)), 1500, 1000, true)
+    if (['inside', 'close'].some(wants)) {
       const plants = plantsIn(ctx, ground, 0, 0, 300)
       picture(ctx, 'inside', insideLook(SMALL, plants, 0, 0, 300), 1800, 1200, true)
-      picture(ctx, 'foot', footLook(SMALL, plants), 1500, 1000, true)
       picture(ctx, 'close', closeLook(SMALL, plants, 32), 1800, 1200, true)
+    }
+    if (wants('moved')) {
+      moveRoad(30)
+      update(ctx, 'the road moved by 30 m')
+      picture(ctx, 'moved', above, 1500, 1500)
+      moveRoad(0)
+      update(ctx, 'the road moved back')
+    }
+    if (wants('line')) {
+      helperPosts(ctx, SMALL)
+      const [a, b] = SMALL.line
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]].map((d) => d / distance(a, b))
+      const from = [a[0] - 100 * dx - 40 * dy, a[1] - 100 * dy + 40 * dx]
+      picture(ctx, 'line', {from: [from[0], from[1], 345], to: [a[0] + 170 * dx + 20 * dy, a[1] + 170 * dy - 20 * dx, 215], fovY: 0.7})
     }
   })
 }
-if (['times', 'large'].some(wants)) withTile(LARGE, (ctx) => picture(ctx, 'large', slanted(LARGE)))
+if (['times', 'large'].some(wants)) withTile(LARGE, ({ctx}) => picture(ctx, 'large', slanted(LARGE)))
