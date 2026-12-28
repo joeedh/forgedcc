@@ -195,5 +195,6 @@ Copies block light, get it and give it, as objects do. They share one ray tree f
     touching boards against an object for each board.
 - `ctest -R scene_generated_bodies` draws a power line with its insulators as copies and in the mesh, whole and cut. `tests/node/bodies.test.ts`
   (`ctest -R forgedcc_procedural`) does it with rows of posts: faces, sheets, comparing renders while a kind becomes copies, and patterns.
+  `tests/node/stand.test.ts`, in the same test, has a small wood with plants of many sizes, whole and cut, against an object for each plant.
 - `ctest -R render_cut_copies` tests the cut of lists without a GPU, against the same copies as objects.
 - `forgedcc_copies_times`, `forgedcc_instances_times` and `forgedcc_cut_copies_times` measure it ([building.md](../building.md)).
