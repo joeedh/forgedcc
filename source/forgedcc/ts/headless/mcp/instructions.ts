@@ -11,7 +11,7 @@ How to work:
 6. Save with document_save. Nothing else writes the document's file. If the server ends before that, it keeps a copy of the unsaved work, which info lists as "recovered", but don't count on it: a sudden end can lose it.
 
 Finding things:
-- guide explains how to work with forgedcc, by topic: scripts, geometry, bending, values, documents, pictures, light, errors, plugins, operators, limits. script_api gives the functions that a script can call, with their parameters. Both answer at once and need no document.
+- guide explains how to work with forgedcc, by topic: scripts, geometry, bending, procedural, values, documents, pictures, light, errors, plugins, operators, limits. script_api gives the functions that a script can call, with their parameters. Both answer at once and need no document.
 - document_summary lists the objects, complexes (the meshes), procedural graphs and generated blocks (which show what a graph makes), materials, lights and cameras, with a path and a ref for each. It gives 20 items of a list at a time.
 - path_describe says which values there are at a path, path_get reads one and path_set writes one. Such a path is scene.objects["Table"].transform.location.
 - A ref, {"ref": "@block(...) : ..."}, names the same thing for as long as the document lives. A path by index changes when something is added or removed.

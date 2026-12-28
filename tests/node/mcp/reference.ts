@@ -19,7 +19,7 @@ const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].
 
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
   assert.deepEqual(topicNames, [
-    'scripts', 'geometry', 'bending', 'values', 'documents', 'pictures', 'light', 'errors', 'plugins', 'operators', 'limits',
+    'scripts', 'geometry', 'bending', 'procedural', 'values', 'documents', 'pictures', 'light', 'errors', 'plugins', 'operators', 'limits',
   ])
   for (const topic of topicNames) {
     const text = topicText(topic)
