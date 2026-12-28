@@ -10,6 +10,7 @@
 #include "coredcc/command/block_commands.h"
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
+#include "coredcc/command/snapshot_audit.h"
 #include "coredcc/graph/kind.h"
 #include "coredcc/graph/node_type.h"
 #include "coredcc/graph/provider.h"
@@ -194,5 +195,39 @@ inline litestl::util::Vector<uint8_t> saved(Bare &b)
   checkOk(s.status(), "saving");
   return s.ok() ? std::move(s).value() : litestl::util::Vector<uint8_t>();
 }
+
+/** Runs @p nothing, a command that finds everything as it asks, and checks that it adds no undo step: the history is the
+ * same, a step that was undone before it can still be redone, the saved file is the same, and coredcc's audit finds no
+ * changed block. That undone step stays undone, so what could be redone before this call can't be any more. */
+template <typename Fn> void checkNothingToDo(Bare &b, const char *what, Fn nothing)
+{
+  checkOk(invoke(b.ctx, "core.object.new(name='Undone')").status(), "a step to undo");
+  checkOk(b.history.undo(b.ctx), "undoing it");
+  SnapshotAudit &audit = b.rt.ext<SnapshotAudit>();
+  const int findings = audit.findings();
+  const HistoryState before = b.history.state();
+  const litestl::util::Vector<uint8_t> file = saved(b);
+  audit.setEnabled(true);
+  const Status ran = nothing();
+  audit.setEnabled(false);
+  checkOk(ran, what);
+  const HistoryState after = b.history.state();
+  const litestl::util::Vector<uint8_t> now = saved(b);
+  const bool same = after.serial == before.serial && after.undoId == before.undoId && after.redoId == before.redoId;
+  if (!same || !b.history.canRedo()) {
+    printf("FAILED: %s added an undo step\n", what);
+    failures++;
+  }
+  if (now.size() != file.size() || memcmp(now.data(), file.data(), size_t(file.size())) != 0) {
+    printf("FAILED: %s changed the saved file\n", what);
+    failures++;
+  }
+  CHECK(audit.findings() == findings);
+  checkOk(b.history.redo(b.ctx), "redoing the undone step");
+  checkOk(b.history.undo(b.ctx), "undoing it again");
+}
+
+/** test_nothing_to_do.cc: the kit's commands, called again with what is there already. */
+void testNothingToDo();
 
 } // namespace renderkitTests

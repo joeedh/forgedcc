@@ -250,10 +250,8 @@ void testAssign()
   const BlockHandle red = newMaterial(b, "Red"), blue = newMaterial(b, "Blue");
   const TypeId type = TypeId::of(renderkit::kMaterialSlotType);
 
-  /* Removing a pair from an object without a slot attaches none. */
-  checkOk(assign(b, object, BlockHandle(), "brick"), "removing what isn't there");
-  CHECK(!b.lib.hasAttachment(object, type));
-  checkOk(b.history.undo(b.ctx), "undoing nothing");
+  /* Removing a pair from an object without a slot attaches none, and is no undo step. */
+  checkNothingToDo(b, "removing what isn't there", [&] { return assign(b, object, BlockHandle(), "brick"); });
   CHECK(!b.lib.hasAttachment(object, type));
 
   /* Each edit with the slot after it. The names go in out of order: ä is after z in bytes. */
@@ -270,7 +268,6 @@ void testAssign()
       {blue, "glass", "single=- brick=Blue glass=Blue roof=Red \xc3\xa4=Red"}, /* changed */
       {red, "", "single=Red brick=Blue glass=Blue roof=Red \xc3\xa4=Red"},     /* the single one */
       {BlockHandle(), "glass", "single=Red brick=Blue roof=Red \xc3\xa4=Red"}, /* removed from the middle */
-      {BlockHandle(), "zinc", "single=Red brick=Blue roof=Red \xc3\xa4=Red"},  /* never was there */
       {BlockHandle(), "", "single=- brick=Blue roof=Red \xc3\xa4=Red"},
       {BlockHandle(), "\xc3\xa4", "single=- brick=Blue roof=Red"},
       {BlockHandle(), "brick", "single=- roof=Red"},
@@ -289,6 +286,11 @@ void testAssign()
     checkOk(b.history.redo(b.ctx), "redo");
     checkText(slotText(b, object), states.back(), "redone", __LINE__);
     checkOk(b.lib.auditRelations(), "the relations after a redo");
+    /* The same once more, or a name that the slot doesn't have, is no step. */
+    checkNothingToDo(b, "the same again", [&] { return assign(b, object, e.material, e.name); });
+    checkNothingToDo(b, "a name that never was there", [&] { return assign(b, object, BlockHandle(), "zinc"); });
+    checkText(slotText(b, object), states.back(), "after nothing", __LINE__);
+    checkOk(b.lib.auditRelations(), "the relations after nothing");
   }
   for (int round = 0; round < 2; round++) {
     for (size_t i = states.size() - 1; i > 0; i--) {

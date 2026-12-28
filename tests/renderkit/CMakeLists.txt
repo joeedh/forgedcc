@@ -1,12 +1,12 @@
 # The kit `render` (C3 step 2) in a bare coredcc Runtime: no forgedcc host, no UberTopo.
-add_executable(forgedcc_renderkit_tests test_renderkit.cc test_light_units.cc test_light_area.cc ../render/lights_v1.cc
-  "${FORGEDCC_NO_DIALOGS}")
+add_executable(forgedcc_renderkit_tests test_renderkit.cc test_light_units.cc test_light_area.cc test_nothing_to_do.cc
+  ../render/lights_v1.cc "${FORGEDCC_NO_DIALOGS}")
 # coredcc_bind for the catalog, which light_alias reads.
 target_link_libraries(forgedcc_renderkit_tests PRIVATE forgedcc_renderkit coredcc_bind)
 forgedcc_define_path(forgedcc_renderkit_tests FORGEDCC_TEST_DATA "${PROJECT_SOURCE_DIR}/tests/data")
 coredcc_target_flags(forgedcc_renderkit_tests)
 foreach(_case kit material discard save assign object_shadows duplicate light light_v1 light_alias light_v2 light_area camera network nodes
-    newNetwork image)
+    newNetwork image nothing_to_do)
   forgedcc_add_test(NAME renderkit_${_case} COMMAND forgedcc_renderkit_tests ${_case})
   set_tests_properties(renderkit_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
 endforeach()

@@ -150,7 +150,8 @@ bool canHoldMaterial(Context &ctx, BlockHandle h)
 /*
  * `render.material.assign`. With no slot on the target, it attaches one through `core.block.attachData`, whose
  * undo and redo are the whole of it. With a slot, it writes the slot itself, and keeps what the reference or the
- * pair was and became for its undo and redo.
+ * pair was and became for its undo and redo. An assignment that is there already, and one taken away that isn't there,
+ * change nothing, not even a slot is attached: an empty slot means the same as none.
  */
 struct AssignMaterial {
   /* The slot's single reference, or the pair of `name`, which may not be there. */
@@ -190,12 +191,13 @@ struct AssignMaterial {
     after.material = *m ? lib.get(*m)->id() : BlockId();
     after.there = name.empty() || *m;
     const MaterialSlot *slot = materialSlotOf(lib, *t);
-    if (slot == nullptr) {
-      return after.there ? attachUndo(ctx, *t, kSlotType, newSlot()) : Status();
-    }
-    before = stateOf(*slot);
-    if (!before.there && !after.there) {
+    before = slot ? stateOf(*slot) : State{name.empty(), BlockId()};
+    if (before.there == after.there && before.material == after.material) {
+      ctx.setChangedNothing(true);
       return Status();
+    }
+    if (slot == nullptr) {
+      return attachUndo(ctx, *t, kSlotType, newSlot());
     }
     target = lib.get(*t)->id();
     kept[0] = HistoryBlock(lib, lib.find(before.material));
