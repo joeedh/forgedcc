@@ -35,12 +35,12 @@ float4 fullscreenVertex(uint id : SV_VertexID) : SV_Position
     return float4(uv * 2.0 - 1.0, 0.0, 1.0);
 }
 
-// What the prepass drew at one pixel, and its point relative to the camera's origin.
+// What the prepass drew at one pixel.
 struct Surface
 {
     bool hit;
     float depth;
-    float3 position;
+    float3 position; // from the eye, or in an orthographic view from a point that is the same for all pixels
     float3 normal; // the shading normal
     float3 plane;  // the normal of its triangle
     float2 slope;  // how much its plane's nearness() changes from a pixel to the next, along x and along y
@@ -48,17 +48,6 @@ struct Surface
     uint face;
     uint copy;
 };
-
-// The point at linear depth @p depth on the ray through @p pixel, as ao.slang finds it.
-float3 positionAt(float2 pixel, float depth, float2 size)
-{
-    float2 ndc = float2(pixel.x / size.x * 2.0 - 1.0, 1.0 - pixel.y / size.y * 2.0);
-    float4 a = mul(view.invViewProj, float4(ndc, 1.0, 1.0));
-    float4 b = mul(view.invViewProj, float4(ndc, 0.5, 1.0));
-    float3 start = a.xyz / a.w;
-    float3 ray = b.xyz / b.w - start;
-    return start + ray * ((depth - dot(start, view.forward.xyz)) / dot(ray, view.forward.xyz));
-}
 
 bool orthographic()
 {
@@ -72,26 +61,39 @@ float nearness(float depth)
     return orthographic() ? -depth : 1.0 / depth;
 }
 
-// How far the point at depth 1 moves from a pixel to the next, along x and along y. The same all over the picture.
+// The point at depth 1 on the ray through the picture's upper left corner, and how far it moves from a pixel to the next,
+// along x and along y. An orthographic view has the same steps at every depth.
+static float3 cornerRay;
 static float3 stepX;
 static float3 stepY;
 
 // From the matrix's rows, not from two points: those of a far orthographic camera are too large to subtract in float.
+// An accumulated frame's matrix is shifted by less than a pixel, which adds some of the view's direction to the rows.
 void findSteps(float2 size)
 {
     const float3 f = view.forward.xyz;
-    const float3 x = view.viewProj[0].xyz - f * dot(view.viewProj[0].xyz, f);
-    const float3 y = view.viewProj[1].xyz - f * dot(view.viewProj[1].xyz, f);
-    stepX = x * (2.0 / (size.x * dot(x, x)));
-    stepY = y * (-2.0 / (size.y * dot(y, y)));
+    const float2 shift = float2(dot(view.viewProj[0].xyz, f), dot(view.viewProj[1].xyz, f));
+    float3 x = view.viewProj[0].xyz - f * shift.x;
+    float3 y = view.viewProj[1].xyz - f * shift.y;
+    x /= dot(x, x);
+    y /= dot(y, y);
+    stepX = x * (2.0 / size.x);
+    stepY = y * (-2.0 / size.y);
+    cornerRay = f + x * (-1.0 - shift.x) + y * (1.0 - shift.y);
+}
+
+float3 positionAt(float2 pixel, float depth)
+{
+    const float3 across = stepX * pixel.x + stepY * pixel.y;
+    return orthographic() ? view.forward.xyz * depth + across : (cornerRay + across) * depth;
 }
 
 // Surface.slope of the plane with the normal @p plane through @p position.
 float2 slopeOf(float3 plane, float3 position)
 {
-    // The eye is view.eye from the camera's origin. A plane seen exactly edge-on would divide by zero.
-    float facing = orthographic() ? dot(plane, view.forward.xyz) : dot(plane, position - view.eye.xyz);
-    const float least = 1e-7 * (orthographic() ? 1.0 : length(position - view.eye.xyz));
+    // A plane seen exactly edge-on would divide by zero.
+    float facing = dot(plane, orthographic() ? view.forward.xyz : position);
+    const float least = 1e-7 * (orthographic() ? 1.0 : length(position));
     facing = abs(facing) < least ? least : facing;
     return float2(dot(plane, stepX), dot(plane, stepY)) / facing;
 }
@@ -125,7 +127,7 @@ Surface surfaceAt(int2 p, int2 size)
     s.hit = s.depth > 0.0;
     if (!s.hit)
         return s;
-    s.position = positionAt(float2(p) + 0.5, s.depth, float2(size));
+    s.position = positionAt(float2(p) + 0.5, s.depth);
     s.normal = normalize(normalTexture.Load(int3(p, 0)).xyz);
     s.id = idTexture.Load(int3(p, 0));
     s.plane = unpackPlane(planeTexture.Load(int3(p, 0)));
@@ -153,13 +155,16 @@ float tiltBetween(Surface a, Surface b)
     return length(cross(a.plane, b.plane));
 }
 
-// Those of the pixel's 8 neighbours that belong to the same bent surface, and the largest tilt of one.
+// Those of the pixel's 8 neighbours that belong to the same bent surface, and the largest tilt of one. Most pixels never
+// need them, so planesReach() looks for them the first time it does.
+static bool aroundFound;
 static Surface around[8];
 static int aroundCount;
 static float aroundTilt;
 
 void findAround(Surface p, int2 pixel, int2 size)
 {
+    aroundFound = true;
     aroundCount = 0;
     aroundTilt = 0.0;
     for (int i = 0; i < 8; i++)
@@ -184,10 +189,10 @@ float roomAt(Surface p, float pixels)
     return (pixels * pixelAt(p) + 1e-6 * p.depth) / (orthographic() ? 1.0 : p.depth * p.depth);
 }
 
-// Whether nearness changes from the pixel's surface @p p to @p q, @p way pixels from it, by what the planes between them
-// give, those of the two and of the bent surface around p. A triangle narrower than a pixel may have no pixel to give
-// its plane. For it a small offset passes on one object.
-bool planesReach(Surface p, Surface q, int2 way)
+// Whether nearness changes from the pixel's surface @p p to @p q, at the pixel @p at, @p way from it, by what the planes
+// between them give, those of the two and of the bent surface around p. A triangle narrower than a pixel may have no
+// pixel to give its plane. For it a small offset passes on one object.
+bool planesReach(Surface p, Surface q, int2 at, int2 way, int2 size)
 {
     const float2 w = float2(way);
     const float pixels = length(w);
@@ -200,6 +205,8 @@ bool planesReach(Surface p, Surface q, int2 way)
         return true;
     if (!sameObject(p, q))
         return false;
+    if (!aroundFound)
+        findAround(p, at - way, size);
     for (int i = 0; i < aroundCount; i++)
     {
         if (!softly(around[i], q))
@@ -241,7 +248,7 @@ bool behindCrest(Surface p, Surface q, int2 at, int2 way, int2 size)
 // Whether the pixel's surface @p p and @p q, at the pixel @p at, @p way from it, are one surface.
 bool together(Surface p, Surface q, int2 at, int2 way, int2 size)
 {
-    return planesReach(p, q, way) && !behindCrest(p, q, at, way, size);
+    return planesReach(p, q, at, way, size) && !behindCrest(p, q, at, way, size);
 }
 
 float angleBetween(float3 n, float3 m)
@@ -326,7 +333,7 @@ float linesFragment(float4 position : SV_Position) : SV_Target
     const Surface p = surfaceAt(pixel, size);
     if (!p.hit)
         return 1.0;
-    findAround(p, pixel, size);
+    aroundFound = false;
     float factor = 1.0;
     if (lines.outline.w != 0.0)
         factor *= 1.0 - lines.outline.x * outlineAt(p, pixel, size);
