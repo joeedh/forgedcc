@@ -36,7 +36,7 @@ Where the rest is:
 | C5 | [Point light shadows: fewer draws, faster tests](plans/2026-12-22-cube-shadow-speed.md) | §8 | — | done (2026-12-22). [Notes](tasklist/plans/rendering.md#c5-point-light-shadows-fewer-draws-faster-tests) |
 | SG | [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md) | §7, §8, §10, §14 | UberTopo and coredcc masters | done (2026-12-23): stages 0 to 8, merged to the masters of UberTopo and coredcc. [Notes](tasklist/plans/scripting-and-headless.md#sg-ubertopo-geometry-editable-by-script) |
 | C7 | [Several materials in one object](plans/2026-12-24-object-materials.md) | §7, §8 | coredcc's mesh materials (`172d291`) | stages 0 to 3 built (2026-12-25). Open: complexes have no names for their parts ([open](#open)). [Notes](tasklist/plans/rendering.md#c7-several-materials-in-one-object) |
-| K1 | [Generated buildings](plans/2026-12-25-generated-output.md) | §8 | [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21), [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24); C7 | in progress: stages 3 and 4 and the wires of stage 5 built (2026-12-26). Repeated detailed bodies, such as insulators, are drawn as copies (2026-12-27, [outcome](plans/2026-12-27-bodies-as-copies-outcome.md)), also in different sizes, such as the plants of a wood (2026-12-28). Open: bodies with rooms as copies. [Notes](tasklist/plans/rendering.md#k1-generated-buildings) |
+| K1 | [Generated buildings](plans/2026-12-25-generated-output.md) | §8 | [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21), [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24); C7 | in progress: stages 3 and 4 and the wires of stage 5 built (2026-12-26). Repeated detailed bodies, such as insulators, are drawn as copies (2026-12-27, [outcome](plans/2026-12-27-bodies-as-copies-outcome.md)), also in different sizes, such as the plants of a wood (2026-12-28). A fenced site with a gate, camera masts and buildings is tested and drawn (2026-12-28). Open: bodies with rooms as copies. [Notes](tasklist/plans/rendering.md#k1-generated-buildings) |
 | C8 | [Drawing many copies of one mesh](plans/2026-12-25-draw-instances.md) | §7, §8 | coredcc's instances (`172d291`); C7, K1 | stages 1 to 5 built (2026-12-26). Open: `faceAt` on copies that aren't a generated block's bodies ([open](#open)). [Notes](tasklist/plans/rendering.md#c8-drawing-many-copies-of-one-mesh) |
 | C9 | [Normal maps and height maps](plans/2026-12-26-normal-and-height-maps.md) | §8 | C4b | approved (2026-12-26). All three stages are built: the Normal Map node and Principled's Normal input (#123), the Bump node (#127), and roughness at a distance with [the guide](rendering/surfaces.md#relief-from-normal-and-height-maps) (#128) |
 | C10 | [Sun shadows on large objects](plans/2026-12-26-sun-shadows-on-large-objects.md) | §8 | C5 | done (2026-12-26): stages 1 to 3. [Notes](tasklist/plans/rendering.md#c10-sun-shadows-on-large-objects) |
@@ -65,7 +65,10 @@ What the plans leave open. What waits for a pin is in the two sections after thi
   - Item 6: the API for overlays. It waits until the owner asks for it.
 
 ## For the next UberTopo pin
-Nothing is known that a new pin would need. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
+- **A clicked part's row:** a script can't ask which row of a table made a picked lamp or camera. UberTopo knows it (`copy_of`), but its `GeneratedFace` has no
+  member for it. Until then a script compares the hit's point with the places in the list.
+
+[What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
 
 ## For the next coredcc pin
 Nothing is known that a new pin would need. These are left from [the changes so far](tasklist/pins/coredcc-changes.md):
@@ -88,22 +91,23 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `e8ea960` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks that it contains it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances, runs that say they changed nothing |
-| UberTopo | `95522a9` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from the four commands that say they changed nothing |
+| UberTopo | `220ddfe` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
-The newest record is below. It has coredcc's pin too.
+The newest record is below. coredcc's pin is in [the one before it](tasklist/pins/from-2026-12-24.md).
 
-### UberTopo `95522a9`, coredcc `e8ea960` (pinned 2026-12-28, their masters)
-- UberTopo `ba8706a` to `95522a9` (2 commits, [UberTopo#44](https://github.com/joeedh/UberTopo/pull/44)), coredcc `0e08c45` to `e8ea960`
-  (8 commits, one of them code, [coredcc#29](https://github.com/joeedh/coredcc/pull/29)). `UBERTOPO_COREDCC_TAG` is `e8ea960` too. litestl is unchanged.
-  - **A run that changed nothing adds no undo step** and leaves what could be redone, if its command says so. Four of UberTopo's do: `cutBands` and
-    `triangulate` with nothing to divide, `setOccupancy` and `setOccupancyAt` for a space that has the value already.
-  - **forgedcc's code needed no change.** The headless mode and the MCP server look at what a request did to the undo history, and not at which command ran.
-    After such a command that was cancelled, they now say nothing, which is right.
-  - The guides for scripts, the headless mode and plugins say it, and so do the MCP server's instructions.
-- Checked: all `forgedcc_` tests of scripts, the headless mode, MCP and plugins, `host_kits`, `host_scenes`, `host_generated`, `renderkit_`, UberTopo's tests of the four commands
-  and coredcc's `test_command_changed_nothing`. The new script tests fail with the pins before. The other tests, MSVC and Debug are left to CI.
+### UberTopo `220ddfe` (pinned 2026-12-28, its master)
+- UberTopo `95522a9` to `220ddfe` (41 commits, [UberTopo#47](https://github.com/joeedh/UberTopo/pull/47) and
+  [UberTopo#46](https://github.com/joeedh/UberTopo/pull/46)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
+  - **A procedural graph can make a fenced site:** level ground for buildings, a gate whose joints have limits, and lamps and camera masts that a table places. Each mast
+    can have its own pose. Errors name the row of the table.
+  - **A road that digs into the level ground of a building** is an error that names the building.
+  - **An edit that finds its values there already adds no undo step:** `setPositions`, `setColumn`, the values of a complex and `ubertopo.heights.set`, and a drag that
+    ends where it began. The comments and guides of the script library, and what `path.set` says, are changed to match.
+  - forgedcc's C++ needed no change.
+- Checked: `forgedcc_procedural` with the new `site.test.ts`, `forgedcc_script_geometry`, `forgedcc_smoke`, `forgedcc_headless`, `forgedcc_mcp`, the three plugin tests, `host_kits`, `host_scenes`,
+  `host_generated` and the extractor's tests, with clang-cl in RelWithDebInfo. The other tests, MSVC and Debug are left to CI.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
