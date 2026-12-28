@@ -10,7 +10,7 @@ import * as cdcc from 'coredcc-script'
 import {Session, type Context, type Ref} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 import type {Host} from 'coredcc-gen/forgedcc/Host'
-import {box, cutBands, cutHole, ensureColumn, idsOf, prism, readColumn, setColumn, setPositions, topology, triangulate, type BandOptions} from 'forgedcc-script'
+import {box, cutBands, cutHole, ensureColumn, idsOf, makeComplex, prism, readColumn, setColumn, setPositions, topology, triangulate, type BandOptions} from 'forgedcc-script'
 
 import {ok, open} from './support.ts'
 
@@ -129,6 +129,20 @@ test('a plate with a hole is bent in its middle, with the places as distances an
   assert.equal(hash(ctx, 'Points'), hash(ctx, 'Distances'))
   plate('List', {at: Array.from({length: 17}, (_, i) => (i % 2 ? 6 - i / 8 : ([6 - i / 8, i, 0] as Point)))})
   near(volume(ctx, 'List') / 5.8, 1, 0.002)
+})
+
+test('a side that leans by a rounding step can be cut', () => {
+  using session = open()
+  const ctx = session.ctx
+  /* a cut in one direction leaves corners like these beside round holes, and the cut in the other direction meets them */
+  for (const x of [4 - 2 ** -51, 4, 4 + 2 ** -50]) {
+    const name = `Leaning ${x}`
+    const positions = new Float64Array([4, 0, 0, 8, 0, 0, 8, 4, 0, x, 4, 0])
+    makeComplex(ctx, {positions, loops: new Uint32Array([0, 1, 2, 3]), loopSizes: new Uint32Array([4])}, {name})
+    const bands = cutBands(ctx, name, {along: [0, 1, 0], at: [1, 3]})
+    assert.equal(bands.cuts, 2, name)
+    assert.equal(Array.from(topology(ctx, name).faces()).length, 3, name)
+  }
 })
 
 test('a slanted direction takes the corners themselves', () => {

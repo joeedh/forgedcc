@@ -36,7 +36,7 @@ Where the rest is:
 | C5 | [Point light shadows: fewer draws, faster tests](plans/2026-12-22-cube-shadow-speed.md) | §8 | — | done (2026-12-22). [Notes](tasklist/plans/rendering.md#c5-point-light-shadows-fewer-draws-faster-tests) |
 | SG | [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md) | §7, §8, §10, §14 | UberTopo and coredcc masters | done (2026-12-23): stages 0 to 8, merged to the masters of UberTopo and coredcc. [Notes](tasklist/plans/scripting-and-headless.md#sg-ubertopo-geometry-editable-by-script) |
 | C7 | [Several materials in one object](plans/2026-12-24-object-materials.md) | §7, §8 | coredcc's mesh materials (`172d291`) | stages 0 to 3 built (2026-12-25). Open: complexes have no names for their parts ([open](#open)). [Notes](tasklist/plans/rendering.md#c7-several-materials-in-one-object) |
-| K1 | [Generated buildings](plans/2026-12-25-generated-output.md) | §8 | [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21), [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24); C7 | in progress: stages 3 and 4 and the wires of stage 5 built (2026-12-26). Repeated detailed bodies, such as insulators, are drawn as copies (2026-12-27, [outcome](plans/2026-12-27-bodies-as-copies-outcome.md)). Open: bodies with rooms as copies. [Notes](tasklist/plans/rendering.md#k1-generated-buildings) |
+| K1 | [Generated buildings](plans/2026-12-25-generated-output.md) | §8 | [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21), [UberTopo#24](https://github.com/joeedh/UberTopo/pull/24); C7 | in progress: stages 3 and 4 and the wires of stage 5 built (2026-12-26). Repeated detailed bodies, such as insulators, are drawn as copies (2026-12-27, [outcome](plans/2026-12-27-bodies-as-copies-outcome.md)), also in different sizes, such as the plants of a wood (2026-12-28). Open: bodies with rooms as copies. [Notes](tasklist/plans/rendering.md#k1-generated-buildings) |
 | C8 | [Drawing many copies of one mesh](plans/2026-12-25-draw-instances.md) | §7, §8 | coredcc's instances (`172d291`); C7, K1 | stages 1 to 5 built (2026-12-26). Open: `faceAt` on copies that aren't a generated block's bodies ([open](#open)). [Notes](tasklist/plans/rendering.md#c8-drawing-many-copies-of-one-mesh) |
 | C9 | [Normal maps and height maps](plans/2026-12-26-normal-and-height-maps.md) | §8 | C4b | approved (2026-12-26). All three stages are built: the Normal Map node and Principled's Normal input (#123), the Bump node (#127), and roughness at a distance with [the guide](rendering/surfaces.md#relief-from-normal-and-height-maps) (#128) |
 | C10 | [Sun shadows on large objects](plans/2026-12-26-sun-shadows-on-large-objects.md) | §8 | C5 | done (2026-12-26): stages 1 to 3. [Notes](tasklist/plans/rendering.md#c10-sun-shadows-on-large-objects) |
@@ -65,13 +65,9 @@ What the plans leave open. What waits for a pin is in the two sections after thi
   - Item 6: the API for overlays. It waits until the owner asks for it.
 
 ## For the next UberTopo pin
-Two faults in commands of `8f75429` are open. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
-- **For UberTopo (2026-12-27): `cutBands` refuses an edge that leans by a rounding step,** with `NotOnEdge`.
-  - Example: a sheet with the corners (4, 0, 0), (8, 0, 0), (8, 4, 0) and (4 - 4.44e-16, 4, 0), cut along y at 1 and 3. With 4 + 4.44e-16 it works.
-  - Where it happens: a plate with round holes, cut along x and then along y. The first cuts end at hole corners that are a rounding step beside them.
-  - Likely cause: `Editor::split_edges` compares the points in the order x, y, z. A new corner's x is rounded to that of the edge's far end, and then y decides the other way.
-  - Until then the guide says to make the two calls in the other order, or to change `count` by one.
+One fault in commands of `ba8706a` is open. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
 - **For UberTopo (2026-12-27): a call that changes nothing leaves an undo step.** Run `cutBands` or `triangulate` twice: the first undo afterwards does nothing.
+  - A fix is on UberTopo's branch `forgedcc/bands-changed-nothing` (2026-12-28). It moves `UBERTOPO_COREDCC_TAG` to `e8ea960`, so its pin moves coredcc too.
 
 ## For the next coredcc pin
 Nothing is known that a new pin would need. These are left from [the changes so far](tasklist/pins/coredcc-changes.md):
@@ -94,20 +90,22 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `0e08c45` | master | contains UberTopo's `UBERTOPO_COREDCC_TAG`, `9359ccc` (configure checks it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances |
-| UberTopo | `8f75429` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies |
+| UberTopo | `ba8706a` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes |
 | litestl | `818e036` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's gitlink is the same commit |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 coredcc's pin is recorded with [the UberTopo pin that it came with](tasklist/pins/from-2026-12-24.md#ubertopo-379e96a-coredcc-0e08c45-pinned-2026-12-26-masters). The newest record is below.
 
-### UberTopo `8f75429` (pinned 2026-12-27, its master)
-- UberTopo `364e546` to `8f75429` (15 commits, UberTopo [#40](https://github.com/joeedh/UberTopo/pull/40) and
-  [#41](https://github.com/joeedh/UberTopo/pull/41)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
-  - **A finished mesh can be cut into bands:** the command `ubertopo.complex.cutBands`, and `ops::cut_bands` for plugins. So a box or a plate can be bent, twisted or smoothed
-    after it was made. [Bending, twisting and smoothing](scripting-geometry.md#bending-twisting-and-smoothing) says how a script does it.
-  - **Turned meshes are cut and split as fast** as ones that are square to the axes.
-- Checked: `forgedcc_smoke`, `forgedcc_script_geometry`, `forgedcc_procedural`, `forgedcc_headless`, `forgedcc_mcp` and the three plugin tests. The other tests, MSVC and Debug
-  are left to CI.
+### UberTopo `ba8706a` (pinned 2026-12-28, its master)
+- UberTopo `8f75429` to `ba8706a` (49 commits, UberTopo [#42](https://github.com/joeedh/UberTopo/pull/42) and
+  [#43](https://github.com/joeedh/UberTopo/pull/43)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
+  - **A procedural graph can make a wood or a hedge:** thousands of trees and shrubs in different sizes, clear of roads and clearings, with the stand's numbers.
+    They are drawn, picked and cut as copies. [Generated objects](scripting-geometry.md#generated-objects) links to UberTopo's guide.
+  - **`cutBands` accepts sides that lean by a rounding step.** It refused them with `NotOnEdge`, for example on a plate with round holes that was cut in one
+    direction and then in the other. The guide's advice for that is gone.
+- Checked: all `forgedcc_` tests (scripts, headless, MCP and plugins), `host_`, `scene_generated`, `scene_instances`, `scene_materials`, `render_extract`,
+  `render_instances`, `render_placements`, `render_copies`, `render_gather_copies`, and those of the cut view, 251 in all. The other tests, those labelled `long`, MSVC
+  and Debug are left to CI. UberTopo's full CI run passed on the same plan 8 code before it was moved onto #42.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the

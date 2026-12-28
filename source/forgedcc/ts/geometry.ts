@@ -346,8 +346,7 @@ function distanceOf(what: string, place: Place, along: Vec3): number {
  * and isn't centered. The shape doesn't change. Every face that a cut crosses is divided, and its pieces keep its values and
  * materials. Cut holes before the bands. One undo step; drops the cached view. The same call again changes nothing.
  *
- * Refused, saying how far the faces reach: a place outside them. At most 1,000 cuts in one call. `NotOnEdge` in a second call
- * means that an older corner is a rounding step beside a cut: make the calls in the other order, or change `count` by one.
+ * Refused, saying how far the faces reach: a place outside them. At most 1,000 cuts in one call.
  */
 export function cutBands(ctx: Context, name: string, opts: BandOptions): CutBands {
   const {along, count, from, to, at, faces, expectVersion} = opts

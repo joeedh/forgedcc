@@ -65,7 +65,6 @@ describe('script_api', () => {
       assert.match(first(words), /^forgedcc\.(cutBands|setPositions)\(/, words)
       assert.match(api.answer(words), /^forgedcc\.cutBands\(/m, words)
     }
-    assert.match(first('NotOnEdge'), /^forgedcc\.cutBands\(/)
     assert.match(first('triangulate'), /^forgedcc\.triangulate/)
     assert.match(api.answer('cutBands'), /interface BandOptions \{.*from\?: Place.*type Place = number \| Vec3/s)
   })
