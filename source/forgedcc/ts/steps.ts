@@ -20,9 +20,9 @@ const after = (e: unknown, cleanup: () => void, what: string): unknown => {
 
 /**
  * Begins the Interactive command `id` (such as `ubertopo.complex.drag`) with `inputs`, runs `body`, and commits it:
- * one undo step for what `body` wrote through `cdcc.writeInteractive`. A throw in `body` cancels the command, so
- * nothing of it stays, and goes on; so does a body that returns a promise, since the command must not stay open
- * across an `await`. Not from inside a command's exec or a slot, as `cdcc.beginInteractive`.
+ * one undo step for what `body` wrote through `cdcc.writeInteractive`. `ubertopo.complex.drag` is none if it ends where
+ * it began. A throw in `body` cancels the command, so nothing of it stays, and goes on; so does a body that returns a
+ * promise, since the command must not stay open across an `await`. Not from inside a command's exec or a slot, as `cdcc.beginInteractive`.
  */
 export function withInteractive<T>(
   ctx: Context,

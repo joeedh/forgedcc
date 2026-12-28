@@ -52,7 +52,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   - `complexes["Name"].verts["<key>"].co`;
   - `complexes["Name"].verts["<key>"].edgeKeys`.
 
-  `cdcc.get` reads them; `cdcc.set` writes them as one undo step each.
+  `cdcc.get` reads them; `cdcc.set` writes them as one undo step each. Setting `weight` or `co` to the value it has adds no step.
 - **Topology views** for whole meshes. `topology(ctx, name)` gives a `Topology`, a copy of the complex's columns at one
   version, cached per document until the complex changes.
   - Iterators: the view's `faces()`, `verts()` and `edges()`; a face's `loops()` (the outer loop first),
@@ -98,7 +98,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   inputs came from. A refused edit changes nothing, but the version still moves (the rollback writes the columns
   back), so read it again after catching one.
 - Each helper is one undo step, and each throws a ScriptError naming the element when the command refuses. `cutBands` and `triangulate` add no
-  undo step when there is nothing to divide.
+  undo step when there is nothing to divide, and `setPositions` and `setColumn` add none when all the values are there already.
 
 ## Bending, twisting and smoothing
 A mesh bends only where it has corners, and a finished box has them only at its ends. So cut it into bands first, and then move its vertices.
@@ -322,7 +322,7 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph. 
   - Top-level script code only: inside a command's exec, the command is one step already, and coredcc refuses.
 - **Drags:** `withInteractive(ctx, id, inputs, body)` begins an interactive command (such as
   `ubertopo.complex.drag` with `{block}`), runs `body`, which writes through `cdcc.writeInteractive`, and commits: one
-  step. A throw cancels the drag, and nothing of it stays.
+  step, or none if everything ends where it began. A throw cancels the drag, and nothing of it stays.
 - **After a script stopped part way:** `recover(ctx)` cancels an open interactive command, then rewinds and closes
   any open group. What earlier steps did stays. Test suites call it after each case.
 - **Script commands** (`cdcc.defineCommand`) without a `redo` are redone by running `exec` again, so they may run only

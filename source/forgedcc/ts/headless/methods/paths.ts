@@ -91,7 +91,7 @@ export const pathMethods = (style: Style) => [
   }),
   documentMethod(style, {
     name: style.name('path.set'),
-    description: 'Writes the value at a path, as one undo step.',
+    description: 'Writes the value at a path, as one undo step. A mesh\'s `weight` or `co` that has the value already adds no step.',
     params: {path, value: {description: `As ${style.name('path.get')} returns it. A pointer may also be {"path": "..."}.`}},
     required: ['path', 'value'],
     changes: true,

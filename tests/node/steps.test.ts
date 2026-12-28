@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
-import {ViewGone, box, cutBands, groupDepth, makeComplex, recover, setPositions, topology, triangulate, undoGroup, withInteractive} from 'forgedcc-script'
+import {ViewGone, box, cutBands, ensureColumn, groupDepth, makeComplex, recover, setColumn, setPositions, topology, triangulate, undoGroup, withInteractive} from 'forgedcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 
 import {hostOf, open} from './support.ts'
@@ -130,9 +130,9 @@ test('recover: a group and a drag that a script left open are taken back, and th
 test('commands with nothing to do are no step, alone or in an undoGroup, and what could be redone still can be', () => {
   using session = open()
   const ctx = session.ctx
-  const {object} = box(ctx, [1, 1, 4], {name: 'Post'})
+  const {object, complex} = box(ctx, [1, 1, 4], {name: 'Post'})
   const face = () => `complexes["Post"].faces["${[...topology(ctx, 'Post').faces()][0].key()}"]`
-  const calls = [
+  const calls: (() => unknown)[] = [
     () => cutBands(ctx, 'Post', {along: [0, 0, 1], count: 4}),
     () => triangulate(ctx, 'Post'),
     () => cdcc.run(ctx, 'ubertopo.complex.setOccupancyAt', {object, point: [0.5, 0.5, 2.1], value: 'SOLID'}),
@@ -145,7 +145,24 @@ test('commands with nothing to do are no step, alone or in an undoGroup, and wha
     assert.equal(cdcc.historyState(ctx).undoId !== undoId, i < 3, `call ${i}`)
   }
   const weight = `${face()}.weight`
+  ensureColumn(ctx, 'Post', 'faces', 'heat', 'f32', [3])
   cdcc.set(ctx, weight, 0.5)
+
+  /* Writes what is there already. */
+  const verts = () => [...topology(ctx, 'Post').verts()]
+  const same = () => cdcc.get(ctx, weight) as number
+  const faces = () => [...topology(ctx, 'Post').faces()].map((f) => f.key())
+  calls.push(
+    () => setPositions(ctx, 'Post', verts().map((v) => v.key()), verts().flatMap((v) => v.position())),
+    () => setPositions(ctx, 'Post', verts().map((v) => v.key()), verts().flatMap((v) => v.position()), {split: true}),
+    () => setColumn(ctx, 'Post', 'faces', 'heat', faces(), new Float32Array(faces().length).fill(3)),
+    () => cdcc.set(ctx, weight, same()),
+    () => withInteractive(ctx, 'ubertopo.complex.drag', {block: complex}, () => {
+      const start = same()
+      cdcc.writeInteractive(ctx, weight, 0.25)
+      cdcc.writeInteractive(ctx, weight, start)
+    })
+  )
 
   const nothing = () => {
     const before = cdcc.historyState(ctx)

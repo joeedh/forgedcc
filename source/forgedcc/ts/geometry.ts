@@ -387,8 +387,8 @@ export interface SetPositionsOptions {
  * Moves vertices of the complex `complexes["<name>"]` with `ubertopo.complex.setPositions`. Every position is
  * written before any face is checked, so a face's corners move together, which they can't one `co` at a time.
  * `vertices` are keys, or ids 16 bytes a vertex (from a view or a make); `positions` are 3 a vertex, relative to
- * the origin, as `co`. One undo step; drops the cached view. Returns the complex's version after the move, and the triangles
- * that `split` made: none without it.
+ * the origin, as `co`. One undo step, or none if every vertex is there already; drops the cached view. Returns the complex's
+ * version after the move, and the triangles that `split` made: none without it.
  *
  * To bend, twist or smooth a mesh, first give it corners where it should bend, with `cutBands`, and then move the vertices here
  * with `split: true`. Without `split` a move that bends a face throws, naming the face, unless the complex was made
@@ -640,7 +640,8 @@ export interface SetColumnOptions {
  * Writes a column of the complex `complexes["<name>"]` on the elements given (keys, or ids 16 bytes each), with
  * `ubertopo.complex.setColumn`. `values` is the column's typed array (Float32Array for f32 and f32xN, Float64Array
  * for f64 and f64xN, Int32Array, Uint32Array, Uint8Array for bool), N components an element in input order; another
- * typed array throws, as one twice as long would pass the byte count. One undo step. Returns the version after it.
+ * typed array throws, as one twice as long would pass the byte count. One undo step, or none if the column has all these
+ * values already. Returns the version after it.
  */
 export function setColumn(
   ctx: Context,
