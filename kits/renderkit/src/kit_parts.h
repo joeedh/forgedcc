@@ -18,6 +18,7 @@ coredcc::Status registerSlot(coredcc::Runtime &rt);
 /** The slot's pair for @p name; null when it has none. */
 const NamedMaterial *pairOf(const MaterialSlot &slot, std::string_view name);
 coredcc::Status registerObjectShadows(coredcc::Runtime &rt);
+coredcc::Status registerSmoothNormals(coredcc::Runtime &rt);
 coredcc::Status registerLight(coredcc::Runtime &rt);
 coredcc::Status registerLookAt(coredcc::Runtime &rt);
 coredcc::Status registerCamera(coredcc::Runtime &rt);
