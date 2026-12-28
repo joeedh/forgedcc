@@ -30,7 +30,7 @@ export interface ObjectMaterials {
   error?: string
 }
 
-/** The materials of each of @p objects, in their order. It draws nothing and reads no triangles. It runs procedural graphs
+/** The materials of each of `objects`, in their order. It draws nothing and reads no triangles. It runs procedural graphs
  * that have changed first, so that a generated object has the names of what its graph makes now. */
 export function objectMaterials(ctx: Context, objects: readonly Ref[]): ObjectMaterials[] {
   updateGenerated(ctx)

@@ -90,6 +90,10 @@ describe('script_api', () => {
   test("each of forgedcc's own functions has a comment", () => {
     const own = index.values.filter(({name, kind}) => name.startsWith('forgedcc.') && kind === 'function')
     assert.deepEqual(own.filter(({comment}) => !comment).map(({name}) => name), [])
+    // TypeScript ends a comment's text at a tag such as @p, which cuts it in the middle of a sentence
+    assert.deepEqual(own.filter(({comment}) => !/[.!?:)`]$/.test(comment.trim())).map(({name}) => name), [])
+    const materials = own.find(({name}) => name === 'forgedcc.objectMaterials')!
+    assert.match(materials.comment, /^The materials of each of `objects`, in their order/)
   })
 })
 
