@@ -45,6 +45,27 @@ describe('scripts', () => {
     assert.deepEqual(await now(), [4, [0, 0, 7]])
   })
 
+  test('a script cuts a box into bands and twists it, in one undo step', async () => {
+    await fresh()
+    await c.run('ubertopo.complex.box', {name: 'Post', size: [1, 1, 4]})
+    const twisted = await c.script(`
+      const {cuts, pieces, faces} = forgedcc.cutBands(ctx, 'Post', {along: [0, 0, 1], count: 8, from: [0, 0, 0], to: 4})
+      const corners = [...forgedcc.topology(ctx, 'Post').verts()]
+      const to = corners.flatMap((v) => {
+        const [x, y, z] = v.position()
+        const [c, s] = [Math.cos(z / 4), Math.sin(z / 4)]
+        return [x * c - y * s, x * s + y * c, z]
+      })
+      const split = forgedcc.setPositions(ctx, 'Post', corners.map((v) => v.key()), to, {split: true})
+      return {cuts, cut: pieces().size, faces: faces.length, triangles: split.faceIds.length / 16}
+    `)
+    /* four sides of eight bands, and the two ends */
+    assert.deepEqual(twisted, {cuts: 7, cut: 4, faces: 34, triangles: 64})
+    await c.scriptFails("forgedcc.cutBands(ctx, 'Post', {along: [0, 0, 1], count: 4, to: 9})", /`to` is 9, but along this direction the faces reach from 0 to 4/)
+    await c.about('undo')
+    assert.equal(await c.script("return forgedcc.topology(ctx, 'Post').count('face')"), 6)
+  })
+
   test('a script that throws after edits: they are taken back, the undo history stays, and the error says where', async () => {
     await fresh()
     await c.run('ubertopo.complex.box', {name: 'Before'})

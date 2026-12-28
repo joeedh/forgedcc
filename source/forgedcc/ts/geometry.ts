@@ -217,21 +217,181 @@ function elementInputs(inputs: Record<string, cdcc.Writable | undefined>, elemen
   else inputs.keys = [...elements]
 }
 
-/* ---- moving vertices (§3.5) ---- */
+/** elementInputs for a command that takes every face when none are given. */
+function faceInputs(who: string, inputs: Record<string, cdcc.Writable | undefined>, faces?: readonly string[] | Uint8Array) {
+  if (faces === undefined) return
+  if (faces.length === 0) throw new RangeError(`${who}: the list of faces is empty. Leave it out for every face`)
+  elementInputs(inputs, faces)
+}
+
+/* ---- dividing faces, and moving vertices (§3.5; UberTopo's plans 2026-12-27-bent-faces and -mesh-bands) ---- */
+
+/** Faces that were divided. A divided face's key is gone, and its pieces have new ones. */
+export interface DividedFaces {
+  /** The complex's version after it. */
+  version: number
+  /** The new faces, 16 bytes a face. */
+  faceIds: Uint8Array
+  /** The old face that each of them came from. */
+  sourceIds: Uint8Array
+  faceKeys(): string[]
+  /** From the key of each divided face to the keys of its pieces. Faces that weren't divided aren't in it. */
+  pieces(): Map<string, string[]>
+}
+
+function dividedFrom(out: Record<string, cdcc.Value>): DividedFaces {
+  const ids = (k: string) => (out[k] instanceof Uint8Array ? (out[k] as Uint8Array) : new Uint8Array(0))
+  const [faceIds, sourceIds] = [ids('faceIds'), ids('sourceIds')]
+  return {
+    version: Number(out.version),
+    faceIds,
+    sourceIds,
+    faceKeys: () => keysOf(faceIds),
+    pieces: () => {
+      const made = new Map<string, string[]>()
+      const sources = keysOf(sourceIds)
+      keysOf(faceIds).forEach((key, i) => {
+        const pieces = made.get(sources[i])
+        if (pieces) pieces.push(key)
+        else made.set(sources[i], [key])
+      })
+      return made
+    },
+  }
+}
+
+export interface TriangulateOptions {
+  /** Refuse unless the complex is at this version. */
+  expectVersion?: number
+}
+
+/**
+ * Splits faces of the complex `complexes["<name>"]` into triangles with `ubertopo.complex.triangulate`, all of them
+ * without `faces` (keys, or ids 16 bytes a face). A triangle can't be bent, so its corners can then be moved anywhere. To bend or
+ * twist a mesh, `setPositions` with `split` does this in the same call, and only for the faces that need it.
+ *
+ * The shape, the vertices and the old edges stay, and so do materials and other values. Triangles are left alone, and aren't
+ * in the result. One undo step; drops the cached view.
+ */
+export function triangulate(
+  ctx: Context,
+  name: string,
+  faces?: readonly string[] | Uint8Array,
+  opts: TriangulateOptions = {}
+): DividedFaces {
+  const inputs: Record<string, cdcc.Writable | undefined> = {
+    block: complexRef(ctx, 'triangulate', name),
+    expectVersion: opts.expectVersion,
+  }
+  faceInputs('triangulate', inputs, faces)
+  const out = run(ctx, 'ubertopo.complex.triangulate', inputs)
+  dropView(ctx, name)
+  return dividedFrom(out)
+}
+
+/** A place along a direction: a distance from the mesh's origin, or a point, which means its distance along the direction. */
+export type Place = number | Vec3
+
+/** Where cutBands cuts: `along`, and either `count` or `at`. */
+export interface BandOptions {
+  /** The direction in which the bands follow each other, such as [0, 0, 1] to twist about z. The cuts are square to it.
+   * Its length doesn't matter. */
+  along: Vec3
+  /** The number of bands of equal width. */
+  count?: number
+  /** Where the bands begin and end; the two ends of the faces by default. There are cuts at both. Only with `count`. */
+  from?: Place
+  to?: Place
+  /** Instead of `count`: the place of each cut, in any order, such as [0.1, 0.5]. For one cut, a list of one. */
+  at?: readonly Place[]
+  /** The faces to cut, as keys or as ids 16 bytes a face; all by default. */
+  faces?: readonly string[] | Uint8Array
+  /** Refuse unless the complex is at this version. */
+  expectVersion?: number
+}
+
+/** What cutBands made. The pieces of a face are listed from its lowest band to its highest. */
+export interface CutBands extends DividedFaces {
+  /** How many cuts met a face, also where there were corners already. */
+  cuts: number
+  /** The two ends of the faces along the direction. */
+  reach: [number, number]
+  /** The new corners, 16 bytes a vertex. */
+  vertIds: Uint8Array
+  vertKeys(): string[]
+  /** The keys of the faces that were to be cut as they are now: the pieces, and the faces that no cut crossed. Give them as `faces`
+   * to a second call, in another direction. */
+  faces: string[]
+}
+
+/** The distance that the command takes. */
+function distanceOf(what: string, place: Place, along: Vec3): number {
+  if (typeof place === 'number') return place
+  if (!Array.isArray(place) || place.length !== 3 || !place.every(Number.isFinite)) {
+    throw new TypeError(`cutBands: ${what} must be a distance along the direction, or a point [x, y, z]`)
+  }
+  const length = Math.hypot(...along)
+  /* without a length, the command refuses the direction */
+  return length > 0 ? (place[0] * along[0] + place[1] * along[1] + place[2] * along[2]) / length : 0
+}
+
+/**
+ * Cuts the finished mesh `complexes["<name>"]` into bands with `ubertopo.complex.cutBands`, so that it can be bent, twisted, curved
+ * or smoothed: a shape bends only where it has corners, and a box has them only at its ends.
+ * `cutBands(ctx, 'Box', {along: [0, 0, 1], count: 32})` prepares a box to be twisted about z, and
+ * `cutBands(ctx, 'Plate', {along: [1, 0, 0], count: 16, from: 4, to: 6})` a plate to be bent between x = 4 and x = 6.
+ * Then give the corners their new places with one `setPositions` with `split: true`.
+ *
+ * Distances are in the mesh's own coordinates, before the object's transform, as a vertex's `position()`: a `box` begins at 0
+ * and isn't centered. The shape doesn't change. Every face that a cut crosses is divided, and its pieces keep its values and
+ * materials. Cut holes before the bands. One undo step; drops the cached view. The same call again changes nothing.
+ *
+ * Refused, saying how far the faces reach: a place outside them. At most 1,000 cuts in one call.
+ */
+export function cutBands(ctx: Context, name: string, opts: BandOptions): CutBands {
+  const {along, count, from, to, at, faces, expectVersion} = opts
+  const distance = (what: string, place?: Place) => (place === undefined ? undefined : distanceOf(what, place, along))
+  const inputs: Record<string, cdcc.Writable | undefined> = {
+    block: complexRef(ctx, 'cutBands', name),
+    along,
+    count,
+    from: distance('from', from),
+    to: distance('to', to),
+    at: at?.map((place, i) => distanceOf(`at[${i}]`, place, along)),
+    expectVersion,
+  }
+  faceInputs('cutBands', inputs, faces)
+  const out = run(ctx, 'ubertopo.complex.cutBands', inputs)
+  dropView(ctx, name)
+  const divided = dividedFrom(out)
+  const vertIds = out.vertIds instanceof Uint8Array ? out.vertIds : new Uint8Array(0)
+  let now: string[]
+  if (faces === undefined) now = Array.from(topology(ctx, name).faces(), (f) => f.key())
+  else {
+    const pieces = divided.pieces()
+    now = (faces instanceof Uint8Array ? keysOf(faces) : faces).flatMap((key) => pieces.get(key) ?? [key])
+  }
+  const reach = Array.from(out.reach as ArrayLike<number>) as [number, number]
+  return {...divided, cuts: Number(out.cuts), reach, vertIds, vertKeys: () => keysOf(vertIds), faces: now}
+}
 
 export interface SetPositionsOptions {
   /** Refuse unless the complex is at this version, such as the `version` of the view the positions came from. */
   expectVersion?: number
+  /** Split the faces that the move would bend into triangles first, and no others. Without it, such a move is refused. */
+  split?: boolean
 }
 
 /**
  * Moves vertices of the complex `complexes["<name>"]` with `ubertopo.complex.setPositions`. Every position is
  * written before any face is checked, so a face's corners move together, which they can't one `co` at a time.
  * `vertices` are keys, or ids 16 bytes a vertex (from a view or a make); `positions` are 3 a vertex, relative to
- * the origin, as `co`. One undo step; drops the cached view. Returns the complex's version after the move.
+ * the origin, as `co`. One undo step; drops the cached view. Returns the complex's version after the move, and the triangles
+ * that `split` made: none without it.
  *
- * A face the move bends throws, naming the face, unless the complex was made `projectable`. Rounding doesn't count as
- * bending, so a shape can be turned by its corners.
+ * To bend, twist or smooth a mesh, first give it corners where it should bend, with `cutBands`, and then move the vertices here
+ * with `split: true`. Without `split` a move that bends a face throws, naming the face, unless the complex was made
+ * `projectable`. Rounding doesn't count as bending, so a shape can be turned by its corners.
  */
 export function setPositions(
   ctx: Context,
@@ -239,16 +399,17 @@ export function setPositions(
   vertices: readonly string[] | Uint8Array,
   positions: Float64Array | Numbers,
   opts: SetPositionsOptions = {}
-): number {
+): DividedFaces {
   const inputs: Record<string, cdcc.Writable | undefined> = {
     block: complexRef(ctx, 'setPositions', name),
     positions: bytes('setPositions', 'positions', positions, Float64Array),
     expectVersion: opts.expectVersion,
+    split: opts.split,
   }
   elementInputs(inputs, vertices)
   const out = run(ctx, 'ubertopo.complex.setPositions', inputs)
   dropView(ctx, name)
-  return Number(out.version)
+  return dividedFrom(out)
 }
 
 /* ---- operators (§3.7) ---- */
@@ -285,7 +446,8 @@ export interface Extruded {
  * The offset can have any direction. One undo step; drops the cached view.
  *
  * Refused, naming the element: an offset parallel to an edge of the region's outline (a side of no area), a face
- * that the move bends (unless the complex is `projectable`), a seed that collides.
+ * that the move bends (split the faces next to it with `triangulate` first, unless the complex is `projectable`), a seed
+ * that collides.
  */
 export function extrude(
   ctx: Context,

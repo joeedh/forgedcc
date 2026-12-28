@@ -202,11 +202,13 @@ COREDCC_PLUGIN("mytools", setup)
   | `ed.make_face(verts, loop_sizes, id)`, `ed.kill_face(f)` | adds a face over edges that exist, or removes one and leaves its edges |
   | `ed.set_position(v, point)`, `ed.set_positions(verts, points)` | moves vertices |
   | `ed.split_edge(e, point, &v)`, `ed.join_edge(v)` | puts a vertex into an edge, or takes it out |
+  | `ed.split_edges(cuts, &made)` | puts vertices into many edges, at fractions of their length |
   | `ed.split_face(f, a, b)`, `ed.join_faces(e)` | cuts a face from corner to corner, or joins the two at an edge |
   | `ed.flip_face(f)` | turns a face over |
   | `ed.set_attr(group, row, column, bytes)` | writes a value, see [below](#values-on-elements) |
 
 - **`split_edge`** needs a point that is *exactly* on the edge, or it refuses with `NotOnEdge`. Rounding makes that rare on an edge that isn't along an axis.
+  `split_edges` takes fractions instead and works on every straight edge: `const topo::EdgeCut cut[] = {{e, 0.5}};` is the middle.
 - **Both parts get new ids** from `split_edge` and `split_face`. To keep an element's id, remove it and make it again with the id that it had.
 - **`make_face`** refuses flags with projection bits (`ReservedFaceFlags`). To copy the flags of a face, clear them:
   `uint8_t(k.face_flags(f) & ~topo::face_flags::ProjAxisMask)`.
@@ -223,10 +225,8 @@ return coredcc::Status::error(coredcc::StatusCode::InvalidArgument, "mytools.pok
 The text is a `const char *`, so a `std::string` needs `.c_str()`, and `Status::message()` gives a `const char *` too.
 
 ### Flat faces
-- **Every face has to be exactly flat,** or the edit is refused with `NonPlanarFace`. Rounding is enough to bend a face that isn't square to the axes.
-- **Triangles are always flat.** Split a face that would bend into triangles.
-- **Bent faces need a complex that was made with `projectable: true`** (`makeComplex`, `box` and `prism` take it). `k.allows_projectable()` tells. Nothing
-  can change it for a mesh that exists, and a plugin must not write it. Refuse such a mesh and say why, or have the user make it again as `projectable`.
+- **Every face has to be flat,** or the edit is refused with `NonPlanarFace`. Rounding is allowed: a millionth of the face's narrow side, at most 0.000025.
+- **Triangles are always flat.** `ops::set_positions_split` moves vertices and splits the faces that would bend. See [Bending in a plugin](#bending-in-a-plugin).
 
 ### Values on elements
 UVs and other values are columns of the groups `k.verts`, `k.edges`, `k.coedges` (a face's corners, where UVs are) and `k.faces`. An element that a
@@ -281,6 +281,25 @@ struct Values {
   `ubertopo.complex.validate` with the `block`: `openEdgeCount` is the number of edges with only one face, 0 for a closed solid, and `valid` and
   `issues` say whether the whole complex is sound.
 - **Then look at it** with `render`, and run `undo` and `redo` once.
+
+## Bending in a plugin
+Three functions of UberTopo cut and move a mesh as the script functions do. Call them in `s.txn`, with its `ed`. The pieces keep the values of their face. Each function gives an
+`EditCode`, and changes nothing if that isn't `Ok`.
+
+| Call | Does | Header |
+|---|---|---|
+| `ops::cut_bands<double>(ed, faces, cuts, bands)` | cuts faces into bands, so that there are corners where the shape should bend | `ubertopo/ops/bands.h` |
+| `ops::set_positions_split<double>(ed, verts, points, split)` | moves vertices, and splits the faces that would bend, and only those | `ubertopo/ops/triangulate.h` |
+| `ops::triangulate<double>(ed, faces, split)` | splits faces into triangles without moving anything | `ubertopo/ops/triangulate.h` |
+
+- `faces`, `verts` and `points` are vectors of `topo::FaceRef`, `topo::VertRef` and `topo::Editor<double>::Point`.
+- `cuts` is an `ops::BandCuts`: `along`, and `count` with `from` and `to`, or `at`. They mean the same as in
+  [a script](scripting-geometry.md#bending-twisting-and-smoothing), but each place is a distance.
+- `bands` is an `ops::CutBandsResult`. After a refusal its `message` says what is wrong, if it isn't empty.
+- `split` is an `ops::TriangulateResult`: `face_ids` are the new faces, and `source_ids` the face that each came from. `bands.pieces` is one too.
+- **Move all vertices in one call,** after the cuts, and collect them after the cuts too.
+- **`projectable` isn't needed.** In a mesh that was made with it, a bent face folds in ways that you can't choose, and a thin plate can get much too thick. It can't
+  be turned on later, and a plugin must not write it.
 
 ## A command that changes nothing
 It isn't an `EditCommand`, so it has the five functions of every command itself. `measure.length` adds up the lengths of a complex's edges, and gives
