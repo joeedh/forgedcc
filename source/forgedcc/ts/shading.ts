@@ -12,8 +12,8 @@ const setAngle = (ctx: Context, object: Ref | string, degrees: number) => {
 }
 
 /**
- * Shades the faces of @p object as one smooth surface wherever they meet at up to @p degrees: normals are averaged there. The mesh
- * itself doesn't change. @p object is a scene object, or its name. One undo step, and none when the object has this angle already.
+ * Shades the faces of `object` as one smooth surface wherever they meet at up to `degrees`: normals are averaged there. The mesh
+ * itself doesn't change. `object` is a scene object, or its name. One undo step, and none when the object has this angle already.
  *
  * - For bent, twisted and smoothed shapes. Every real edge up to the angle disappears too, and so does its line in the preset
  *   `inspect`. Leave it out for low roofs, for prisms with 15 sides or more, and for coarse shapes in hard light.
@@ -25,7 +25,7 @@ export function shadeSmooth(ctx: Context, object: Ref | string, degrees = 25): v
   setAngle(ctx, object, degrees)
 }
 
-/** Shades each face of @p object flat again, as without `shadeSmooth`. */
+/** Shades each face of `object` flat again, as without `shadeSmooth`. */
 export function shadeFlat(ctx: Context, object: Ref | string): void {
   setAngle(ctx, object, 0)
 }
