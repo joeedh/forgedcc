@@ -199,8 +199,6 @@ return sum / 6
 - **To compare pictures before and after a bend,** cut the bands and call `triangulate` first, and render then. A comparison knows a face by its key, so every pixel of
   a face that was divided in between counts as changed.
 - **A refused move or cut changes nothing.** A place outside the mesh is refused, and the message says how far the mesh reaches.
-- **If a second `cutBands` is refused with `NotOnEdge`,** an older corner is a rounding step beside a cut, which is common with round holes. Make the two calls in the other order, or change
-  `count` by one.
 - **A shape that runs through itself is refused** with `FaceIntersection`. Make the radius larger or the angle smaller.
 
 ## An example
