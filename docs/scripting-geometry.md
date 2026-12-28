@@ -262,6 +262,21 @@ which saves the graph and not the geometry. `tests/node/procedural.test.ts` is a
     list, so `hit.instance` is less than the block's `wires` on a wire.
   - When an edit makes the eighth, or takes it away, the picture can move a little, because the object's box changes. To compare two renders, draw the
     second with `useCameraOf(first)`. The edges of the sun's shadows can still move by a pixel or so.
+- **Many plants or other parts in different sizes:** UberTopo's guide
+  [Woods and hedges in a procedural graph](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-vegetation.md) says how a graph makes a wood
+  with a road, a clearing and a power line.
+  - A placed part can have a size, the same in all directions, from 0.01 to 100. It is the column `scale` in the graph.
+  - Plants of one shape are drawn as copies of one mesh, whatever their sizes. A shape with fewer than 8 plants, or with fewer than 100 triangles, is drawn in the
+    object's mesh. A script sees no difference in the faces.
+  - A face has the `area` and `thickness` that it has in the plant's size. No member of it is the size itself, so read that from the graph.
+  - `placement` is the same for all faces of one plant, and stays the same after an edit that keeps the plant. `result.instanceAt` gives a plant's key while it is a
+    copy, and `""` when it is drawn in the mesh. So use `placement` to tell plants apart.
+  - A cut fills each plant in its own size. `cutAreas()` has one line for the whole object. Where two of its plants overlap, the area counts once.
+  - **Limits:** 1,048,576 copies in a scene, and 20,480 that a cut goes through. The faces of all copies count towards a block's 16,777,216. A plant with
+    81 faces reaches that at about 200,000 plants.
+  - **Times** for a tile of 2 km with a road and 39,744 plants, on a computer with 16 threads: 2.5 s for the first update, 0.4 s after another limit for the
+    glades, 0.3 s after another shape of the oaks and 1.3 s after the road moved. For a tile of 600 m the moved road takes 0.26 s, so try roads there first.
+  - `tests/node/stand.test.ts` checks sizes, faces, cuts and edits with a small wood, and `tests/node/pictures/stand.ts` draws a large one.
 - **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. Renders,
   `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
 - **What doesn't work yet:**
