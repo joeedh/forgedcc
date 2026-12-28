@@ -1,0 +1,20 @@
+# Averaged normals (docs/rendering/smooth-shading.md). First, the averaging on meshes whose shape is known: no GPU.
+add_executable(forgedcc_smooth_normals_tests test_smooth_normals.cc shapes.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_smooth_normals_tests PRIVATE forgedcc_extract)
+coredcc_target_flags(forgedcc_smooth_normals_tests)
+forgedcc_test_targets(forgedcc_smooth_normals_tests)
+foreach(_case shapes flat hard tips borders given limits large)
+  forgedcc_add_test(NAME smooth_normals_${_case} COMMAND forgedcc_smooth_normals_tests ${_case})
+  set_tests_properties(smooth_normals_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()
+
+# Then as objects ask for them, in the extractor: no GPU.
+add_executable(forgedcc_smooth_objects_tests test_smooth_objects.cc shapes.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_smooth_objects_tests PRIVATE forgedcc_host forgedcc_extract)
+forgedcc_define_path(forgedcc_smooth_objects_tests FORGEDCC_TEST_DATA "${PROJECT_SOURCE_DIR}/tests/data")
+coredcc_target_flags(forgedcc_smooth_objects_tests)
+forgedcc_test_targets(forgedcc_smooth_objects_tests)
+foreach(_case asked shared parts copies lists saved)
+  forgedcc_add_test(NAME smooth_objects_${_case} COMMAND forgedcc_smooth_objects_tests ${_case})
+  set_tests_properties(smooth_objects_${_case} PROPERTIES LABELS render TIMEOUT 60)
+endforeach()

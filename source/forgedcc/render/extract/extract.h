@@ -11,6 +11,9 @@
  * - Meshes: one per data block, read through RenderGeometry (read_mesh.h), and made again only when the block's version of
  *   it changes. The mesh's id is the block's handle, so objects that share data share the mesh. A block that can't be read
  *   leaves its objects out, with a warning in each extract until its version changes.
+ * - Averaged normals: an object can ask for them with a limit (the kit `render`'s SmoothNormals), and its block's meshes are
+ *   averaged as they are read (smooth_normals.h). The smallest limit of the drawn objects that share a block counts, 0 for an
+ *   object without one, with a warning when they differ. Another limit makes the meshes again.
  * - Copies: a block that gives a list of them (coredcc's RenderInstances) becomes placements, which its objects draw beside
  *   their mesh or instead of it (instances.h).
  * - UV sets: a mesh has those its objects' materials read, so the materials come first. One asked for that it lacks makes
@@ -141,6 +144,8 @@ private:
     /* The block's active UV set when it was read: the set "" holds its UVs. Its version doesn't move when this
      * changes, so each extract compares. */
     litestl::util::string active;
+    /* The limit for averaged normals that it was read with. The block's version doesn't move with it either. */
+    float smooth = 0.0f;
   };
   /* An object to draw, and what the first pass found of it. */
   struct Drawn {
@@ -159,7 +164,7 @@ private:
     BlockInstances *list = nullptr;
     int copies = -1;
   };
-  /* The UV sets the drawn objects' shaders ask of one mesh, and its version now. */
+  /* What the drawn objects ask of one mesh, UV sets for their shaders and averaged normals, and its version now. */
   struct Asked {
     /* Its material names, or null. */
     std::shared_ptr<const NamedMesh> named;
@@ -170,6 +175,7 @@ private:
      * Handles, not names: there is one of these for each mesh, in every extract. */
     coredcc::BlockHandle object, first;
     double version = 0.0;
+    SharedLimit limit;
   };
   /* What only a mesh with names has, apart from Asked: most meshes have none. */
   struct Naming {
@@ -196,6 +202,9 @@ private:
                            Asked *asked, coredcc::Status *failure) const;
   void warnUvSets(const MeshEntry &entry, const Asked &asked, ExtractCounts *counts) const;
   void warnNamesFailed(const coredcc::Library &lib, const NamesFailed &failed, ExtractCounts *counts) const;
+  /* Says which objects share a block but not a limit for averaged normals. */
+  static void warnLimits(const coredcc::Library &lib, std::span<const Asked> asked, std::span<const Drawn> drawn,
+                         std::span<const coredcc::BlockHandle> handles, ExtractCounts *counts);
   void warnUnreadable(const coredcc::Library &lib, std::span<const coredcc::BlockHandle> objects, const MeshEntry &entry,
                       ExtractCounts *counts) const;
 

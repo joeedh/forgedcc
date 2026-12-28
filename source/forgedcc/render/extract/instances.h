@@ -4,13 +4,14 @@
  * The lists of copies that a document's blocks give (coredcc's RenderInstances, docs/render-instances.md there), as the
  * render world has them (docs/renderer/copies.md):
  * - a list becomes one RenderPlacements, which all objects with the block share;
- * - a prototype becomes a RenderMesh, one for each block type, prototype key and choice of UV sets. Lists of several blocks
- *   share it. Its parts are by material number.
- * An unchanged list is only asked for its version. When a material asks for another UV set, the placements get other meshes
- * and stay as they are otherwise.
+ * - a prototype becomes a RenderMesh, one for each block type, prototype key and choice of UV sets and limit for averaged
+ *   normals. Lists of several blocks share it. Its parts are by material number.
+ * An unchanged list is only asked for its version. When a material asks for another UV set, or its objects for another limit, the
+ * placements get other meshes and stay as they are otherwise.
  */
 
 #include "forgedcc/render/extract/read_mesh.h"
+#include "forgedcc/render/extract/smooth_normals.h"
 #include "forgedcc/render/placements.h"
 #include "forgedcc/render/world.h"
 
@@ -62,10 +63,12 @@ struct BlockInstances {
   /** Whether the rest is up to date with the list, and whether the world has placements of it. */
   bool built = false;
   bool inWorld = false;
-  /** The UV sets that the meshes have, with the active one's name then, and the number of this choice. */
+  /** The UV sets that the meshes have, with the active one's name then, and the number of this choice, `smooth` included. */
   int choice = -1;
   litestl::util::Vector<litestl::util::string> sets;
   litestl::util::string active;
+  /** The limit for averaged normals that they were made with. */
+  float smooth = 0.0f;
   /** By prototype, null for one without copies; and what each group was made of. */
   litestl::util::Vector<std::shared_ptr<const PrototypeMesh>> meshes;
   litestl::util::Vector<GroupSource> groups;
@@ -86,6 +89,7 @@ struct BlockInstances {
   litestl::util::Vector<litestl::util::string> askedSets;
   litestl::util::Vector<coredcc::BlockHandle> objects;
   uint64_t tooMany = 0;
+  SharedLimit limit;
   /** The warnings about UV sets that were given. */
   litestl::util::Vector<litestl::util::string> uvsTold;
 
@@ -108,9 +112,11 @@ public:
 
   /**
    * The list of @p block, up to date, and noted as @p object's. A list that is wrong isn't an error: `buffers` then has none,
-   * and says why. With `tooMany` set the object can't be drawn. No error may be pending in the runtime.
+   * and says why. With `tooMany` set the object can't be drawn. @p smooth is the object's limit for averaged normals. No error
+   * may be pending in the runtime.
    */
-  coredcc::Result<BlockInstances *> ask(coredcc::Context &ctx, coredcc::BlockHandle block, coredcc::BlockHandle object);
+  coredcc::Result<BlockInstances *> ask(coredcc::Context &ctx, coredcc::BlockHandle block, coredcc::BlockHandle object,
+                                        float smooth);
 
   /** Makes the world's placements of @p list and their meshes with the UV sets `askedSets`, where something changed. @p version
    * is the extractor's last version. False if there is nothing to draw because of a fault, for warn() to tell. */
@@ -157,7 +163,7 @@ private:
   };
 
   static void readNames(BlockInstances *list);
-  int choiceOf(const litestl::util::Vector<litestl::util::string> &sets, const litestl::util::string &active);
+  int choiceOf(const litestl::util::Vector<litestl::util::string> &sets, const litestl::util::string &active, float smooth);
   coredcc::Result<std::shared_ptr<const PrototypeMesh>> meshOf(coredcc::Context &ctx, const BlockInstances &list, int prototype,
                                                                RenderWorld *world, uint64_t *version, ExtractCounts *counts);
   void forget(BlockInstances *list);
@@ -167,7 +173,7 @@ private:
   /* By the block's handle. */
   litestl::util::Map<uint64_t, std::shared_ptr<BlockInstances>> lists_;
   litestl::util::Map<MeshKey, std::shared_ptr<PrototypeMesh>> meshes_;
-  /* The choices of UV sets that were asked for, with the active set's name in place of "". */
+  /* The choices of a limit and UV sets that were asked for, with the active set's name in place of "". */
   litestl::util::Map<litestl::util::string, int> choices_;
   uint64_t extract_ = 0;
   /* The copies of this extract's lists. */

@@ -1,5 +1,7 @@
 #include "forgedcc/render/extract/read_mesh.h"
 
+#include "forgedcc/render/extract/smooth_normals.h"
+
 #include "coredcc/lib/library.h"
 #include "coredcc/scene/geometry_buffers.h"
 #include "coredcc/scene/render_geometry.h"
@@ -190,7 +192,7 @@ Status fitsBuffers(uint64_t vertices, uint64_t indices)
 }
 
 Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string> uvSets, const string &active,
-                RenderMesh *mesh, MeshFacts *facts)
+                float smooth, RenderMesh *mesh, MeshFacts *facts)
 {
   *facts = MeshFacts();
   const Wanted wanted(uvSets, active);
@@ -211,6 +213,7 @@ Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string>
     lacks = lacks || !found;
   }
   readSpaces(lib, data, &out);
+  smoothNormals(smooth, &out);
   out.computeBounds();
   facts->skipped = buffers.skipped();
   facts->complex = readFaceFacts(lib, data, std::span<const string>(wanted.layouts.data(), wanted.layouts.size()), &facts->faces);
@@ -222,7 +225,8 @@ Status readMesh(coredcc::Context &ctx, BlockHandle data, std::span<const string>
 }
 
 Status readPrototype(coredcc::Context &ctx, const coredcc::InstanceBuffers &instances, int32_t prototype,
-                     std::span<const string> uvSets, const string &active, RenderMesh *mesh, PrototypeFacts *facts)
+                     std::span<const string> uvSets, const string &active, float smooth, RenderMesh *mesh,
+                     PrototypeFacts *facts)
 {
   *facts = PrototypeFacts();
   const Wanted wanted(uvSets, active);
@@ -251,6 +255,7 @@ Status readPrototype(coredcc::Context &ctx, const coredcc::InstanceBuffers &inst
   for (float &face : out.faces) {
     face = face < 0.0f ? face : kMaxFaceNumber - face;
   }
+  smoothNormals(smooth, &out);
   out.computeBounds();
   facts->skipped = buffers.skipped();
   *mesh = std::move(out);

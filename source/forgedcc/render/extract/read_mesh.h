@@ -82,9 +82,10 @@ struct MeshFacts {
  * no buffer for. No error may be pending in the runtime.
  */
 /** Reads @p data's triangles and the UV sets named. The set "" is its active UV set, @p active, or with none the
- * bare role `uv`, which only a block with one unnamed set answers. Sets that come to one name are read once. */
+ * bare role `uv`, which only a block with one unnamed set answers. Sets that come to one name are read once. @p smooth is the limit
+ * for averaged normals in radians, 0 for the block's own (smooth_normals.h). */
 coredcc::Status readMesh(coredcc::Context &ctx, coredcc::BlockHandle data, std::span<const litestl::util::string> uvSets,
-                         const litestl::util::string &active, RenderMesh *mesh, MeshFacts *facts);
+                         const litestl::util::string &active, float smooth, RenderMesh *mesh, MeshFacts *facts);
 
 /** What one readPrototype() found. */
 struct PrototypeFacts {
@@ -107,7 +108,7 @@ struct PrototypeFacts {
  */
 coredcc::Status readPrototype(coredcc::Context &ctx, const coredcc::InstanceBuffers &instances, int32_t prototype,
                               std::span<const litestl::util::string> uvSets, const litestl::util::string &active,
-                              RenderMesh *mesh, PrototypeFacts *facts);
+                              float smooth, RenderMesh *mesh, PrototypeFacts *facts);
 
 /** WebGPU's own limit on a buffer, which forgedcc's device doesn't raise. */
 inline constexpr uint64_t kMaxBufferBytes = uint64_t(256) << 20;
