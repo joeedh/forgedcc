@@ -53,7 +53,7 @@ const topics: Record<string, Topic> = {
   },
   bending: {
     title: 'Bending, twisting and smoothing',
-    about: 'bending, twisting, curving or smoothing a mesh that exists: the order of the steps, how many bands, two examples, and the same in C++',
+    about: 'bending, twisting, curving or smoothing a mesh that exists: the order of the steps, how many bands, two examples, smooth shading, and the same in C++',
     note: 'The functions are forgedcc\'s: `cutBands` is `forgedcc.cutBands` in a script. The whole script is one undo step.',
     from: 'scripting-geometry.md',
     sections: ['bending-twisting-and-smoothing', 'plugins.md#bending-in-a-plugin'],

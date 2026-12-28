@@ -32,6 +32,7 @@ test('each topic is short, and has no link, no name of the headless mode and not
   /* What is code, and only looks like a method, stays. */
   assert.match(topicText('scripts'), /`cdcc\.run`.*`script_api`|`script_api`.*`cdcc\.run`/s)
   assert.match(topicText('documents'), /`document_summary`/)
+  assert.match(topicText('bending'), /`shadeSmooth\(ctx, object, degrees\)`/)
 })
 
 describe('script_api', () => {
@@ -61,10 +62,12 @@ describe('script_api', () => {
     assert.match(first('close hole'), /^forgedcc\.addFace/)
     assert.match(first('move vertices'), /^forgedcc\.setPositions/)
     assert.match(first('cylinder'), /^forgedcc\.prism/)
-    for (const words of ['bands', 'cut bands', 'bend', 'twist', 'bend plate', 'twist box', 'smooth']) {
+    for (const words of ['bands', 'cut bands', 'bend', 'twist', 'bend plate', 'twist box']) {
       assert.match(first(words), /^forgedcc\.(cutBands|setPositions)\(/, words)
       assert.match(api.answer(words), /^forgedcc\.cutBands\(/m, words)
     }
+    for (const words of ['smooth', 'averaged normals']) assert.match(first(words), /^forgedcc\.shadeSmooth\(/, words)
+    assert.match(api.answer('smooth'), /^forgedcc\.cutBands\(/m)
     assert.match(first('triangulate'), /^forgedcc\.triangulate/)
     assert.match(api.answer('cutBands'), /interface BandOptions \{.*from\?: Place.*type Place = number \| Vec3/s)
   })

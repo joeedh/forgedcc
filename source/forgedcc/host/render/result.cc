@@ -7,6 +7,7 @@
 #include "litestl/util/alloc.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -124,7 +125,10 @@ double3 RenderResult::normalAt(int32_t x, int32_t y) const
     return double3(0.0, 0.0, 0.0);
   }
   const float *n = normalPixels.data() + (size_t(y) * width + x) * 3;
-  return double3(n[0], n[1], n[2]);
+  /* Between the corners of a triangle with smooth normals, the picture's own is shorter than 1. */
+  const double length = std::sqrt(double(n[0]) * n[0] + double(n[1]) * n[1] + double(n[2]) * n[2]);
+  const double scale = length > 0.0 ? 1.0 / length : 0.0;
+  return double3(n[0] * scale, n[1] * scale, n[2] * scale);
 }
 
 string RenderResult::tileAt(int32_t x, int32_t y) const
