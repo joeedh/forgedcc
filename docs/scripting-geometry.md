@@ -245,14 +245,26 @@ It returns 4 new sides, 10 faces and a height of 0.15.
 
 ## Generated objects
 A procedural graph of UberTopo can make a building, or a piece of ground with a road. An object shows it through a block `ubertopo.Generated`,
-which saves the graph and not the geometry. `tests/node/procedural.test.ts` is a worked example of a building. For ground, UberTopo's guide
+which saves the graph and not the geometry. For ground, UberTopo's guide
 [Ground and roads](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-terrain.md) has a complete script. The command
 `ubertopo.heights.new` puts the ground's heights into the document.
+
+Three tests are worked examples: `tests/node/procedural.test.ts` a building, `tests/node/stand.test.ts` a wood, and `tests/node/site.test.ts` a fenced site with a
+gate that opens, camera masts, lamps, buildings, a road and trees in one graph. <!-- not in the guide tool -->
+
 - **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
   `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
 - **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
   `materials`, `wires` and `faces`.
 - **Changing it:** set a value in the graph, such as `graphs["Name"].nodes[#5].inputs.x`. Undo, redo and saving work as for any other value.
+- **Lists:** many graphs read tables, such as the places of buildings and lamps, or the angles of cameras. Each is a list in a node's parameters, for example
+  `graphs["Name"].nodes[#5].params.points`. Where a graph has such a list, more or fewer rows make more or fewer parts.
+  - `cdcc.get` gives it as an array with an object for each row, such as `{key: 'l1', x: 4, y: -8, direction: 90}`. `cdcc.set` writes the whole list, one row
+    (`….points[1]`) or one value (`….points[1].x`).
+  - `cdcc.run(ctx, 'core.list.insert', {path})` adds a row at the end, or at `index`, and returns its `index`. With `from` it copies that row.
+    `core.list.remove` (`path`, `index`) takes one away, and `core.list.move` (`path`, `from`, `to`) moves one.
+  - A part's identity comes from its row's `key` and not from its position. So give a new row a key of its own, and keep the keys of the others.
+  - A graph can have a second list with a value for each key, such as the angles. Then a new row needs an entry there too, or the graph fails.
 - **The graphs run by themselves** before a render, `pickKey` and the headless methods. Only what changed runs.
 - **`updateGenerated(ctx)`** runs them now, and returns the blocks that ran, with their state, error and times, and how many copies each shows: `wires`
   and `bodyCopies`. Call it before coredcc's own `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, and before you read a block's members. Otherwise they give the last output.
@@ -290,11 +302,13 @@ which saves the graph and not the geometry. `tests/node/procedural.test.ts` is a
     81 faces reaches that at about 200,000 plants.
   - **Times** for a tile of 2 km with a road and 39,744 plants, on a computer with 16 threads: 2.5 s for the first update, 0.4 s after another limit for the
     glades, 0.3 s after another shape of the oaks and 1.3 s after the road moved. For a tile of 600 m the moved road takes 0.26 s, so try roads there first.
-  - `tests/node/stand.test.ts` checks sizes, faces, cuts and edits with a small wood, and `tests/node/pictures/stand.ts` draws a large one.
-- **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. Renders,
+  - `tests/node/stand.test.ts` checks sizes, faces, cuts and edits with a small wood, and `tests/node/pictures/stand.ts` draws a large one. <!-- not in the guide tool -->
+- **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. If a row of a table is the cause, it
+  names the row too, such as `for row 1 (key "store")` or `in the copy "north_east"`. If several blocks show the same graph, all of them fail. Renders,
   `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
 - **What doesn't work yet:**
   - Vertices and edges have no keys.
+  - A picked face doesn't say which row of a table made its part, for example which lamp it is. Compare the hit's `pick.point` with the places in the list.
   - A face has no key if another face of the block has the same one. That can happen if the block shows several outputs of the graph. `pickKey` is then undefined, and
     `faceAt` gives `""`.
   - Wires have no keys. On a wire `pickKey` is undefined, also if a face is behind it. `cdcc.pick` gives its object, so a click selects the power line.

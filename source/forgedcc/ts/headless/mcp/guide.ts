@@ -58,6 +58,13 @@ const topics: Record<string, Topic> = {
     from: 'scripting-geometry.md',
     sections: ['bending-twisting-and-smoothing', 'plugins.md#bending-in-a-plugin'],
   },
+  procedural: {
+    title: 'Procedural graphs',
+    about: 'buildings, ground, woods and other objects that a graph makes: changing its values and tables, reading its faces, and its errors',
+    note: `Without a script, \`${name('path.set')}\` writes a value of a graph and \`${name('command.run')}\` runs the \`core.list\` commands. \`${name('document.summary')}\` lists the graphs and what they made.`,
+    from: 'scripting-geometry.md',
+    sections: ['generated-objects'],
+  },
   values: {
     title: 'Paths and values',
     about: 'paths to values in the document, and how objects, bytes, enums and large numbers are written',

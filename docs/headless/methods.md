@@ -57,6 +57,8 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 - **`path.describe`** (`path`) says what is there: its kind, range, unit and default, the members of a struct or of what a pointer
   points to, and the first 100 items of a collection. Use it to find out which paths there are.
 - **`path.set`** (`path`, `value`) writes a value as one undo step. Its result is null.
+- **Lists:** `list[1]` is one item and `list[1].x` a value in it. The commands `core.list.insert` (`path`, `index?`, `from?`), `core.list.remove`
+  (`path`, `index`) and `core.list.move` (`path`, `from`, `to`) change how many items there are and their order.
 
 ### Undo
 - **`undo`** and **`redo`** take or repeat one step and return `canUndo` and `canRedo`. A command, a `path.set` and a script are one
