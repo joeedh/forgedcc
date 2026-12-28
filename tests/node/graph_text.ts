@@ -140,14 +140,23 @@ export interface TextGraphOptions {
   names?: Record<string, string>
 }
 
-/** Makes the graphs. The result gives the path of a value by its place in the values text, such as `d9/102.6`. */
-export function makeGraphFromText(ctx: Context, options: TextGraphOptions): {at(place: string): string} {
+export interface TextGraph {
+  /** The path of a value by its place in the values text, such as `d9/102.6`. */
+  at(place: string): string
+  /** The root, to add nodes to it, and what one of its made outputs gives. */
+  root: GraphMaker
+  output(name: string): Output
+}
+
+/** Makes the graphs. */
+export function makeGraphFromText(ctx: Context, options: TextGraphOptions): TextGraph {
   const all = readGraph(options.graph)
   const values = readValues(options.values)
   const root = [...all.values()].find((d) => d.isRoot) as Definition
   const used = findUsed(all, root, options.outputs)
   const makers = new Map<string, GraphMaker>()
   const paths = new Map<string, string>()
+  const results = new Map<string, Output>()
 
   /* A group's definition always comes before those that use it. */
   for (const def of all.values()) {
@@ -200,7 +209,12 @@ export function makeGraphFromText(ctx: Context, options: TextGraphOptions): {at(
       return outputs
     }
     for (const id of def.nodes.keys()) if (has(id)) outputsOf(id)
-    for (const [id, socket] of def.outs) if (has(`out ${id}`)) g.addOutput(socket.name, typeOf(socket), resolve(def.results.get(id) as Source))
+    for (const [id, socket] of def.outs) {
+      if (!has(`out ${id}`)) continue
+      const result = resolve(def.results.get(id) as Source)
+      g.addOutput(socket.name, typeOf(socket), result)
+      if (def.isRoot) results.set(socket.name, result)
+    }
     const problems = cdcc.graphDiagnostics(ctx, g.path)
     if (problems.length > 0) throw new Error(`${g.path}: ${JSON.stringify(problems)}`)
   }
@@ -209,6 +223,12 @@ export function makeGraphFromText(ctx: Context, options: TextGraphOptions): {at(
       const path = paths.get(place)
       if (!path) throw new Error(`no value at ${place}`)
       return path
+    },
+    root: makers.get(root.label) as GraphMaker,
+    output(name) {
+      const result = results.get(name)
+      if (!result) throw new Error(`no output ${name}`)
+      return result
     },
   }
 }
