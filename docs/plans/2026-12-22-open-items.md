@@ -21,7 +21,7 @@ forgedcc's (Tracks C and D). Item 5 is a pin, and items 6 and 7 cross into cored
      a step in depth, so 39% to 99% of such a face's pixels become lines.
    - It waits until a command can make such a face.
    - **Done (2026-12-28):** the line pass uses the triangles' own planes
-     ([stage 1 of the plan for bent meshes](2026-12-28-shading-bent-meshes.md#outcome-of-stage-1)).
+     ([stage 1 of the plan for bent meshes](2026-12-28-shading-bent-meshes/outcome.md#stage-1-the-line-rule)).
 4. **Check CI for `scene_area_soft`:** a test of soft shadows from area lights in a document
    ([stage 6c's results](../research/renderer-pipeline/results-stages-6b-7.md)). It is to be watched on CI.
    forgedcc-ci-monitor is the natural owner.

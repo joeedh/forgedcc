@@ -41,7 +41,7 @@ Ids 1 to 64 differ by at least 27 in some channel, and ids 1 to 4,096 all differ
 - **The steps between pixels come from the matrix's rows.** Differences of two points far from the camera are rounded too
   much: a box turned black in a far orthographic view (`bent_far`).
 - **What it misses:** steps under a pixel deep at the crests of gentle ground, and some where both surfaces are seen edge-on.
-  How it was measured: [the plan](../plans/2026-12-28-shading-bent-meshes.md#outcome-of-stage-1).
+  How it was measured: [the plan](../plans/2026-12-28-shading-bent-meshes/outcome.md#stage-1-the-line-rule).
 - Another copy of a list counts as another object ([copies.md](copies.md#which-copy-is-at-a-pixel)).
 - Widths are pixels at a height of 512 and scale with the picture. Large widths are slow on WARP.
 

@@ -64,6 +64,7 @@ With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer 
     its rims and its silhouette (`lines_smooth`).
   - A step between two parallel faces is found however small: a step of 0.1 mm on a part of 200 mm is outlined all
     along (`lines_outline`), because the two faces are different faces and don't meet.
+  - With [averaged normals](smooth-shading.md) an edge within the object's angle gets no line, and no light or dark band from the cavity.
   - Bent, twisted and smooth meshes get lines only at real edges and steps, also coarse ones (`bent_shapes`). A twist
     without cuts across keeps its stripes, because its triangles really meet at an angle.
   - Where the ground rolls gently, a crest's line ends where the step behind it gets less than about a pixel deep.
