@@ -151,4 +151,4 @@ Built as part B describes: an object asks for it with an angle, and without one 
   given normals, the limit itself, undo and redo, shared blocks, parts with materials, copies and lists, saving, and a file from before this change.
 - `tests/renderkit/test_smooth_normals.cc` the command, and `tests/node/shading.test.ts` the script functions, `normalAt` and undo in the renderer.
 - **Each of these changes to the code makes tests fail:** averaging the whole tip of a cone, no rule for flat parts, equal weights, joining across edges with three faces, joining to given normals, leaving the angle out of a cached mesh,
-  of a cached list or of the choice of copies' meshes, and an undo step for a call that changes nothing.
+  of a cached list or of the choice of copies' meshes, an undo step for a call that changes nothing, no averaging in the reader, and `normalAt` without the correction.
