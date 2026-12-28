@@ -83,7 +83,7 @@ render, and the cut view keeps closed parts by mesh and version.
 - **Outlines on a coarse curved face.** The line pass takes the tilt of smooth normals for a step in depth. The pressure test
   worked its formula through on a bumpy grid: 39% to 99% of the pixels are lines, against 98% to 100% today. The preset "inspect"
   turns outlines on. No forgedcc command makes such a face yet, so the fix is left for when one does.
-  **Fixed (2026-12-28)** by [the line rule for bent meshes](2026-12-28-shading-bent-meshes.md#outcome-of-stage-1).
+  **Fixed (2026-12-28)** by [the line rule for bent meshes](2026-12-28-shading-bent-meshes/outcome.md#stage-1-the-line-rule).
 - **Memory:** each complex keeps its triangle cache, of at least 84 KiB. 1,000 boxes take about 84 MB more, on about 950 MB.
   10,000 would take 840 MB more. Smaller first pages are UberTopo's to make ("For ubertopo-1").
 

@@ -13,6 +13,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   - `pick.ts`: picks as keys.
   - `generated.ts`: running procedural graphs.
   - `steps.ts`: undo steps.
+  - `shading.ts`: averaged normals (`shadeSmooth`, `shadeFlat`).
 - **`ubertopo-dcc`** (`extern/UberTopo/source/ubertopo/dcc/ts/`): keys, topology views and their iterators.
 - **`coredcc-script`**: commands, paths, undo (`cdcc.run`, `cdcc.get`, `cdcc.set`, `cdcc.undo`, `cdcc.undoGroup`).
   coredcc's [script-hosts.md](https://github.com/joeedh/coredcc/blob/master/docs/script-hosts.md) has its rules.
@@ -106,6 +107,7 @@ A mesh bends only where it has corners, and a finished box has them only at its 
 1. Cut the holes, with `cutHole`. A bent face can't have a new hole.
 2. Cut the bands, with `cutBands`. A cut that meets a hole goes on behind it. The shape doesn't change.
 3. Move all vertices with one `setPositions` and `split: true`. Always use `split` for bending and twisting: without it, a move that bends any face is refused.
+4. Call `shadeSmooth`, so that the bend looks smooth in pictures ("Smooth shading" below).
 
 **Where the cuts go:**
 - **`along`** is the direction in which the bands follow each other: `[0, 0, 1]` to twist about z, `[1, 0, 0]` to bend a plate that is long in x.
@@ -149,6 +151,8 @@ const moved = corners.flatMap((v) => {
   return [0.5 + x * c - y * s, 0.5 + x * s + y * c, z]
 })
 const {version} = forgedcc.setPositions(ctx, 'Post', corners.map((v) => v.key()), moved, {split: true})
+// Shade the small faces as one surface. The post's own edges stay sharp.
+forgedcc.shadeSmooth(ctx, 'Post', 25)
 return {version, valid: cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes["Post"]')}).valid}
 ```
 
@@ -174,8 +178,19 @@ const moved = corners.flatMap((v) => {
   ]
 })
 forgedcc.setPositions(ctx, 'Plate', corners.map((v) => v.key()), moved, {split: true})
+forgedcc.shadeSmooth(ctx, 'Plate', 25)
 return {valid: cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes["Plate"]')}).valid}
 ```
+
+**Smooth shading.** A mesh is drawn with flat faces. `shadeSmooth(ctx, object, degrees)` shades the faces of an object as one surface wherever they meet at up to that angle, by averaging
+their normals. `shadeFlat(ctx, object)` makes it flat again. The mesh itself doesn't change.
+- **When:** after a bend, a twist or a smoothing. Once is enough, also when the mesh is edited later. The object is its name or its Ref.
+- **25 degrees,** the default, suits most bends and keeps 90 degree edges sharp.
+- **A real edge at or below the angle disappears,** and so does its line in `inspect`. So don't use it for low roofs, for prisms with 15 sides or more that should have flat sides, or for
+  objects with shallow grooves. Take a smaller angle there, or stay flat.
+- **Coarse shapes in hard light** look wrong with it: the shading is round, but the edge of the light follows the flat pieces. Cut more bands.
+- **Objects that share their data** need the same angle. Otherwise the smallest counts, and flat if one has none. A render warns of it.
+- More about it, and what it does inside: [Averaged normals](rendering/smooth-shading.md).
 
 **The volume** has no command. This script gives it for a closed mesh, also with holes:
 ```ts
@@ -195,8 +210,8 @@ return sum / 6
 ```
 
 - **To curve a plate in two directions,** or to smooth a cube into a ball, cut it once in each direction, and then move all vertices once.
-- **Bent surfaces are drawn with flat triangles,** which show in close pictures. More bands make a bend smoother, and cuts across make a twist smoother.
-  The preset `inspect` draws lines only at real edges, and its light grid on a bent surface is the edges between the flat pieces.
+- **Without `shadeSmooth`, bent surfaces are drawn with flat triangles,** which show in close pictures and give a faint light grid in the preset `inspect`. The outline of a shape
+  always shows its pieces, and more bands make it rounder.
 - **To compare pictures before and after a bend,** cut the bands and call `triangulate` first, and render then. A comparison knows a face by its key, so every pixel of
   a face that was divided in between counts as changed.
 - **A refused move or cut changes nothing.** A place outside the mesh is refused, and the message says how far the mesh reaches.

@@ -50,4 +50,6 @@ a `forgedcc::RenderDifference`, worked out on the CPU from what the two results 
   only. A material edit is `same`, with `shadedPixels` above 0.
 - **Bounced light** changes the color of a large part of the picture when one object moves. Compare with it off: see
   [the numbers](bounced-light.md#comparing-two-renders).
+- **Averaged normals** ([the guide](smooth-shading.md)) make the changed region a little larger: an edited face also turns the normals of the faces it is averaged
+  with. Nothing further away changes.
 - **AO's automatic radius** follows the scene's bounds, so set `ao.radius` when comparing with AO on.
