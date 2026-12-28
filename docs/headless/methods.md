@@ -56,7 +56,8 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 - **`path.get`** (`path`) reads a value.
 - **`path.describe`** (`path`) says what is there: its kind, range, unit and default, the members of a struct or of what a pointer
   points to, and the first 100 items of a collection. Use it to find out which paths there are.
-- **`path.set`** (`path`, `value`) writes a value as one undo step. Its result is null.
+- **`path.set`** (`path`, `value`) writes a value as one undo step. Its result is null. The `weight` of a mesh's face and the `co` of its vertex add no
+  step if they have the value already.
 - **Lists:** `list[1]` is one item and `list[1].x` a value in it. The commands `core.list.insert` (`path`, `index?`, `from?`), `core.list.remove`
   (`path`, `index`) and `core.list.move` (`path`, `from`, `to`) change how many items there are and their order.
 
