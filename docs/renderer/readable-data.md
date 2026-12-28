@@ -26,8 +26,22 @@ Ids 1 to 64 differ by at least 27 in some channel, and ids 1 to 4,096 all differ
 - All faces seen are named when the result is made, since a number is good only for that geometry version.
 
 ## Lines
-- Two pixels lie on one surface when each is as far from the other's plane as the angle between their normals explains.
-  Else the nearer takes the line. On one surface, a change of face gets a line that fades with the smooth angle.
+- Where two pixels don't lie on one surface, the nearer takes the line. On one surface, a change of face gets a line that
+  fades with the smooth angle.
+- **The planes are the triangles' own.** The prepass with face numbers writes each pixel's triangle normal, packed in 32
+  bits (`packPlane` in `mesh.slang`). Shading normals lean away from it on smooth meshes. So this prepass also runs for
+  the cavity alone.
+- **One surface** (`planesReach`): on a plane, 1 / depth changes evenly across the picture (in an orthographic view, the
+  depth does). The change between two pixels must lie between what their planes give, and those of the first pixel's 8
+  neighbours that join it at less than 20°. There is room for 0.05 pixels, and for a millionth of the depth, for rounding.
+  - A triangle narrower than a pixel may have no pixel to give its plane. So on one object a small offset also passes, in
+    proportion to the neighbours' tilt.
+- **Behind a crest** (`behindCrest`): just before a crest the ground is seen edge-on, and its plane reaches nearly any
+  depth behind it. If the depth grows by over 3 pixels more than the planes on the far side explain, it is a step.
+- **The steps between pixels come from the matrix's rows.** Differences of two points far from the camera are rounded too
+  much: a box turned black in a far orthographic view (`bent_far`).
+- **What it misses:** steps under a pixel deep at the crests of gentle ground, and some where both surfaces are seen edge-on.
+  How it was measured: [the plan](../plans/2026-12-28-shading-bent-meshes.md#outcome-of-stage-1).
 - Another copy of a list counts as another object ([copies.md](copies.md#which-copy-is-at-a-pixel)).
 - Widths are pixels at a height of 512 and scale with the picture. Large widths are slow on WARP.
 

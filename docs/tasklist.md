@@ -41,6 +41,7 @@ Where the rest is:
 | C9 | [Normal maps and height maps](plans/2026-12-26-normal-and-height-maps.md) | §8 | C4b | approved (2026-12-26). All three stages are built: the Normal Map node and Principled's Normal input (#123), the Bump node (#127), and roughness at a distance with [the guide](rendering/surfaces.md#relief-from-normal-and-height-maps) (#128) |
 | C10 | [Sun shadows on large objects](plans/2026-12-26-sun-shadows-on-large-objects.md) | §8 | C5 | done (2026-12-26): stages 1 to 3. [Notes](tasklist/plans/rendering.md#c10-sun-shadows-on-large-objects) |
 | C11 | [A faster cut view](plans/2026-12-26-faster-cut.md) | §8 | C8 | built (2026-12-27, [outcome](plans/2026-12-26-faster-cut/outcome.md)); approved by the owner (2026-12-26) as the first step of UberTopo's plan for repeated bodies as copies. Part A is speed; part B counts areas once and cuts up to 16,384 copies (20,480 since 2026-12-27) |
+| C12 | [Bent, twisted and smoothed meshes](plans/2026-12-28-shading-bent-meshes.md): lines and shading | §8 | C5 | approved (2026-12-28). Stage 1, lines without false dots and black faces, is built (2026-12-28, [outcome](plans/2026-12-28-shading-bent-meshes.md#outcome-of-stage-1)). Next: stage 2, averaged normals for objects that ask for them |
 | H1 | [Headless mode with a remote protocol](plans/2026-12-23-headless-mode.md) | §10 | SG | done (2026-12-23). [Notes](tasklist/plans/scripting-and-headless.md#h1-headless-mode-with-a-remote-protocol) |
 | H3 | [Large scenes: faster headless requests](plans/2026-12-23-large-scene-speed.md) | §10 | H1 | done (2026-12-23). [Notes](tasklist/plans/scripting-and-headless.md#h3-large-scenes-faster-headless-requests) |
 | H4 | [Packing meshes into shared GPU buffers](plans/2026-12-24-mesh-gpu-packing.md) | §8 | H3 | done (2026-12-24). [Notes](tasklist/plans/rendering.md#h4-packing-meshes-into-shared-gpu-buffers) |
@@ -59,8 +60,7 @@ What the plans leave open. What waits for a pin is in the two sections after thi
 - **Several materials in one object (C7):** complexes have no names for their parts yet. That is UberTopo's.
 - **Slang to WGSL (S2):** the optional step 8, the same WGSL on NW.js's own WebGPU, is not done.
 - **The agent harness (H2):** put off by the owner.
-- **[Open items after scattering](plans/2026-12-22-open-items.md):** three of its eight are left. Item 5 is the section on coredcc's pin below.
-  - Item 3: outlines on a coarse curved face. It is parked until a command can make such a face.
+- **[Open items after scattering](plans/2026-12-22-open-items.md):** two of its eight are left. Item 5 is the section on coredcc's pin below.
   - Item 4: watching the test `scene_area_soft` on CI. No document says that it was done.
   - Item 6: the API for overlays. It waits until the owner asks for it.
 

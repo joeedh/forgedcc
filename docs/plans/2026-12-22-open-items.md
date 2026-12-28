@@ -20,6 +20,8 @@ forgedcc's (Tracks C and D). Item 5 is a pin, and items 6 and 7 cross into cored
    - It is in `2026-12-21-render-geometry-source.md`, "Known limits". The line pass takes the tilt of smooth normals for
      a step in depth, so 39% to 99% of such a face's pixels become lines.
    - It waits until a command can make such a face.
+   - **Done (2026-12-28):** the line pass uses the triangles' own planes
+     ([stage 1 of the plan for bent meshes](2026-12-28-shading-bent-meshes.md#outcome-of-stage-1)).
 4. **Check CI for `scene_area_soft`:** a test of soft shadows from area lights in a document
    ([stage 6c's results](../research/renderer-pipeline/results-stages-6b-7.md)). It is to be watched on CI.
    forgedcc-ci-monitor is the natural owner.
@@ -45,7 +47,7 @@ forge-planner's split, approved by the owner on 2026-12-22 and recorded in the s
   - 1 is ready now.
   - 2, the drawing half, needs a plan first. coredcc's half is forge-planner's, since a script can define an object type
     but not a data block type.
-  - 3 is parked until a command can make a coarse curved face.
+  - 3 is done (2026-12-28).
   - 5 waits until forgedcc's coredcc pin next moves.
   - 6 waits until the owner asks for it.
 - **forgedcc-ci-monitor:** 4.
