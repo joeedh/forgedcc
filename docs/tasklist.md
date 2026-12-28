@@ -65,7 +65,13 @@ What the plans leave open. What waits for a pin is in the two sections after thi
   - Item 6: the API for overlays. It waits until the owner asks for it.
 
 ## For the next UberTopo pin
-Nothing is open. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
+Two faults in commands of `8f75429` are open. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
+- **For UberTopo (2026-12-27): `cutBands` refuses an edge that leans by a rounding step,** with `NotOnEdge`.
+  - Example: a sheet with the corners (4, 0, 0), (8, 0, 0), (8, 4, 0) and (4 - 4.44e-16, 4, 0), cut along y at 1 and 3. With 4 + 4.44e-16 it works.
+  - Where it happens: a plate with round holes, cut along x and then along y. The first cuts end at hole corners that are a rounding step beside them.
+  - Likely cause: `Editor::split_edges` compares the points in the order x, y, z. A new corner's x is rounded to that of the edge's far end, and then y decides the other way.
+  - Until then the guide says to make the two calls in the other order, or to change `count` by one.
+- **For UberTopo (2026-12-27): a call that changes nothing leaves an undo step.** Run `cutBands` or `triangulate` twice: the first undo afterwards does nothing.
 
 ## For the next coredcc pin
 Nothing is known that a new pin would need. These are left from [the changes so far](tasklist/pins/coredcc-changes.md):
