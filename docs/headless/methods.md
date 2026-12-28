@@ -48,8 +48,8 @@ All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those 
   description. `command` gives one command in full, with its inputs and outputs, their types and defaults.
   - **To delete an object,** run `core.object.delete` with a list of `objects`. Its mesh stays in the document: `core.block.delete`, with the mesh as
     `block`, deletes that. Do it after the object, or the object is left without one.
-- **`command.run`** (`id`, `inputs?`) runs a command as one undo step and returns its outputs. An input that isn't given has its
-  default, never the value of an earlier run.
+- **`command.run`** (`id`, `inputs?`) runs a command as one undo step and returns its outputs. A command that says it changed
+  nothing adds no step. An input that isn't given has its default, never the value of an earlier run.
 
 ### Paths
 A path names a value in the document: `scene.name`, `scene.objects["Table"].transform.location`, `complexes[0].name`.

@@ -42,7 +42,7 @@ export const commandMethods = (style: Style) => [
   documentMethod(style, {
     name: style.name('command.run'),
     description:
-      'Runs a command as one undo step and returns its outputs. Inputs that are not given have their defaults, never the values of an earlier run.',
+      'Runs a command as one undo step and returns its outputs. A command that says it changed nothing adds no step. Inputs that are not given have their defaults, never the values of an earlier run.',
     params: {
       id: {type: 'string', description: "The command's id, such as ubertopo.complex.box."},
       inputs: {type: 'object', description: `The inputs by name. ${style.name('catalog')} says which a command takes.${howToWrite[style.frontEnd]}`},
