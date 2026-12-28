@@ -157,7 +157,7 @@ struct FrameSettings {
   bool environmentShadows = false;
   /** Their map is this many texels square, as the sun's (B11: at 1024 light leaks under walls on a wide floor). */
   uint32_t environmentShadowSize = 2048;
-  /** Stage 3b: outlines draw face numbers, so `prepass_faces` runs in the prepass's place. */
+  /** Stage 3b: with outlines or cavity, `prepass_faces` runs in the prepass's place. */
   OutlineSettings outline;
   CavitySettings cavity;
   SharpenSettings sharpen;
