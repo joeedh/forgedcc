@@ -4,7 +4,8 @@
  *   forgedcc_renderkit_tests <case>
  *
  * Cases: kit, material, discard, save, assign, object_shadows, duplicate, light, light_v1 and light_alias
- * (test_light_units.cc), light_v2 and light_area (test_light_area.cc), camera, network, nodes, newNetwork, image. Exits 0 on success, 1 on a failure.
+ * (test_light_units.cc), light_v2 and light_area (test_light_area.cc), camera, network, nodes, newNetwork, image,
+ * nothing_to_do (test_nothing_to_do.cc). Exits 0 on success, 1 on a failure.
  *
  *   forgedcc_renderkit_tests write_lights <file>
  *
@@ -467,8 +468,7 @@ void testLight()
   printf("columns: x (%.6f %.6f %.6f) y (%.6f %.6f %.6f) z (%.6f %.6f %.6f)\n", w[0], w[1], w[2], w[4], w[5], w[6],
          w[8], w[9], w[10]);
   CHECK(near(w[0], 1.0) && near(w[6], 1.0) && near(w[9], -1.0) && w[13] == -5.0);
-  checkOk(look("origin"), "looking again: nothing to turn");
-  checkOk(b.history.undo(b.ctx), "undoing the second look");
+  checkNothingToDo(b, "looking again", [&] { return look("origin"); });
   checkOk(b.history.undo(b.ctx), "undoing the turn");
   w = worldOf(b, object2);
   CHECK(near(w[0], 1.0) && near(w[5], 1.0) && near(w[10], 1.0));
@@ -726,9 +726,12 @@ int main(int argc, char **argv)
   else if (strcmp(which, "image") == 0) {
     testImage();
   }
+  else if (strcmp(which, "nothing_to_do") == 0) {
+    testNothingToDo();
+  }
   else {
     printf("usage: forgedcc_renderkit_tests "
-           "kit|material|discard|save|assign|duplicate|light|light_v1|light_alias|light_v2|light_area|camera|network|nodes|newNetwork|image\n");
+           "kit|material|discard|save|assign|duplicate|light|light_v1|light_alias|light_v2|light_area|camera|network|nodes|newNetwork|image|nothing_to_do\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

@@ -135,7 +135,8 @@ struct NewNetwork {
   }
 };
 
-/* `render.shader.setActiveOutput`: `active` on one Output node, cleared on the others, as one graph edit. */
+/* `render.shader.setActiveOutput`: `active` on one Output node, cleared on the others, as one graph edit. It changes
+ * nothing when they are that way already. */
 struct SetActiveOutput {
   GraphEditRecord record;
 
@@ -161,6 +162,7 @@ struct SetActiveOutput {
         outputs.append(n.id());
       }
     });
+    bool changed = false;
     for (NodeId id : outputs) {
       const NodeValue *v = edit->def().node(id)->param("isActive");
       const bool want = id.value == chosen, is = v != nullptr && v->value.asBool();
@@ -170,8 +172,10 @@ struct SetActiveOutput {
           CDCC_TRY(edit->revert());
           return s;
         }
+        changed = true;
       }
     }
+    ctx.setChangedNothing(!changed);
     return Status();
   }
   void undo(Context &ctx)

@@ -72,8 +72,10 @@ void testCommand()
     checkOk(d.history.redo(d.ctx), "redo");
     CHECK(d.angle() == want && d.has() == (want > 0.0f));
   }
+  checkNothingToDo(d, "flat again", [&] { return d.set(d.a, 0.0); });
   checkOk(invoke(d.ctx, bare.c_str()).status(), "without an angle, after 0");
   CHECK(d.angle() == at25);
+  checkNothingToDo(d, "25 degrees again", [&] { return d.set(d.a, 25.0 * kDegree); });
 }
 
 void testRefused()

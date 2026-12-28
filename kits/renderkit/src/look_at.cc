@@ -134,10 +134,13 @@ struct LookAt {
     if (turn.v[3] < 0.0) {
       turn = {{-turn.v[0], -turn.v[1], -turn.v[2], -turn.v[3]}};
     }
-    const double half = std::acos(std::fmin(1.0, turn.v[3]));
-    const double s = std::sin(half);
+    /* From the sine and not the cosine: the arc cosine of a number just below 1 is about 1e-8, so a second call would
+     * turn the object again. */
+    const double s = length(V3{turn.v[0], turn.v[1], turn.v[2]});
+    const double half = std::atan2(s, turn.v[3]);
     if (!(s > 1e-12)) {
-      return Status(); /* already facing it */
+      ctx.setChangedNothing(true); /* already facing it */
+      return Status();
     }
 
     const CommandDef *def = ctx.runtime().ext<CommandRegistry>().find(kApplyObjectDeltaCommand);

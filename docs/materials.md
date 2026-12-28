@@ -61,8 +61,8 @@ run('render.material.assign', {target: house, name: 'roof'})           // takes 
 - **`target`** is an object, or its data. On the data it counts for every object that shares the mesh.
 - **Without `name`** the command sets the single material.
 - **Any name is taken,** also one that the mesh doesn't have now, because a generated mesh can lose a name and get it back. The render warns.
-- **It is one undo step,** and is saved with the document. forgedcc versions from before 2026-12-25 can't read assignments saved by this one, and
-  draw such objects grey.
+- **It is one undo step,** or none when the target has that assignment already, or doesn't have the one to take away.
+- **It is saved with the document.** forgedcc versions from before 2026-12-25 can't read assignments saved by this one, and draw such objects grey.
 
 ## Finding out what is drawn
 - **`forgedcc.objectMaterials(ctx, [house])`** gives a list for each object: every name its mesh states, the `material`, and in `from` the step that

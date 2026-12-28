@@ -235,6 +235,10 @@ struct SetCamera {
     }
     const BlockId id = *h ? lib.get(*h)->id() : BlockId();
     SceneView *view = static_cast<SceneView *>(lib.attachment(ctx.scene(), kViewType));
+    if ((view ? view->camera.target : BlockId()) == id) {
+      ctx.setChangedNothing(true); /* a scene without a view has no camera */
+      return Status();
+    }
     if (view == nullptr) {
       SceneView *made = litestl::alloc::New<SceneView>("renderkit::SceneView");
       made->camera.target = id;

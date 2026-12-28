@@ -107,11 +107,16 @@ struct SetCastShadows {
     ObjectShadows *s = static_cast<ObjectShadows *>(lib.attachment(*t, kShadowsType));
     if (s == nullptr) {
       if (casts) {
-        return Status(); /* an object without the attachment casts */
+        ctx.setChangedNothing(true); /* an object without the attachment casts */
+        return Status();
       }
       ObjectShadows *made = litestl::alloc::New<ObjectShadows>("renderkit::ObjectShadows");
       made->castShadows = false;
       return attachUndo(ctx, *t, kShadowsType, made);
+    }
+    if (s->castShadows == casts) {
+      ctx.setChangedNothing(true);
+      return Status();
     }
     target = b->id();
     before = s->castShadows;
