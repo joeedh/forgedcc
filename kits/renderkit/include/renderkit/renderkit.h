@@ -39,6 +39,9 @@ inline constexpr const char *kAssignMaterialCommand = "render.material.assign";
 inline constexpr const char *kObjectShadowsType = "render.ObjectShadows";
 inline constexpr const char *kObjectShadowsStruct = "render.ObjectShadows";
 inline constexpr const char *kSetCastShadowsCommand = "render.object.setCastShadows";
+inline constexpr const char *kSmoothNormalsType = "render.SmoothNormals";
+inline constexpr const char *kSmoothNormalsStruct = "render.SmoothNormals";
+inline constexpr const char *kSetSmoothNormalsCommand = "render.object.setSmoothNormals";
 inline constexpr const char *kImageType = "render.Image";
 inline constexpr const char *kImageStruct = "render.Image";
 inline constexpr const char *kOpenImageCommand = "render.image.open";
@@ -150,6 +153,17 @@ struct MaterialSlot {
  */
 struct ObjectShadows {
   bool castShadows = true;
+};
+
+/** The angle limit when none is given: 25 degrees, in radians. */
+inline constexpr float kSmoothNormalsAngle = 0.436332313f;
+
+/**
+ * An attachment on an object: its faces that meet at up to `angle` radians are shaded as one smooth surface, with normals
+ * averaged where they meet. An object without one is drawn flat. Set it with `render.object.setSmoothNormals`.
+ */
+struct SmoothNormals {
+  float angle = kSmoothNormalsAngle;
 };
 
 enum class LightKind : int32_t { Sun = 0, Point = 1, Environment = 2, Area = 3, Spot = 4 };
@@ -344,6 +358,9 @@ FoundMaterial materialForName(const coredcc::Library &lib, coredcc::BlockHandle 
 
 /** Whether an object casts shadows: true unless its render.ObjectShadows says otherwise. */
 bool castsShadows(const coredcc::Library &lib, coredcc::BlockHandle object);
+
+/** The angle limit of an object's render.SmoothNormals in radians, at most pi; 0 without one, which is flat. */
+float smoothNormalsAngle(const coredcc::Library &lib, coredcc::BlockHandle object);
 
 } // namespace renderkit
 

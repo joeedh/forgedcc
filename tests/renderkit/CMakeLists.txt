@@ -21,6 +21,15 @@ foreach(_case rule missing assign remembered path v1 save damaged copies)
   set_tests_properties(renderkit_names_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
 endforeach()
 
+# render.SmoothNormals, the limit for averaged normals.
+add_executable(forgedcc_renderkit_smooth_tests test_smooth_normals.cc "${FORGEDCC_NO_DIALOGS}")
+target_link_libraries(forgedcc_renderkit_smooth_tests PRIVATE forgedcc_renderkit)
+coredcc_target_flags(forgedcc_renderkit_smooth_tests)
+foreach(_case command refused save)
+  forgedcc_add_test(NAME renderkit_smooth_${_case} COMMAND forgedcc_renderkit_smooth_tests ${_case})
+  set_tests_properties(renderkit_smooth_${_case} PROPERTIES LABELS renderkit TIMEOUT 60)
+endforeach()
+
 # Its sources include nothing of forgedcc or UberTopo; the planted directory proves the scan can fail.
 forgedcc_add_test(NAME renderkit_scan COMMAND "${CMAKE_COMMAND}" "-DDIR=${PROJECT_SOURCE_DIR}/kits/renderkit"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/scan_includes.cmake")
@@ -30,4 +39,4 @@ set_tests_properties(renderkit_scan renderkit_scan_planted PROPERTIES LABELS ren
 set_tests_properties(renderkit_scan_planted PROPERTIES WILL_FAIL TRUE)
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).
-forgedcc_test_targets(forgedcc_renderkit_tests forgedcc_material_names_tests)
+forgedcc_test_targets(forgedcc_renderkit_tests forgedcc_material_names_tests forgedcc_renderkit_smooth_tests)
