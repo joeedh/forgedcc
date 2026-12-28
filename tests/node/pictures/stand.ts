@@ -1,119 +1,33 @@
 /**
  * Pictures of a generated wood: the graph `stand` of UberTopo's plan 8, made in a document from its text. It isn't a test, and
- * needs an UberTopo that has the ops of plan 8 up to corridor.clearance. To run it by hand, with FORGEDCC_ADAPTER=hardware:
+ * needs an UberTopo that has the ops of plan 8. To run it by hand, with FORGEDCC_ADAPTER=hardware:
  *
  *   node tests/node/run.mjs --addon build/native-clang/source/forgedcc/RelWithDebInfo/forgedcc.node --suites pictures/stand.ts
  *
  * - It writes to the folder FORGEDCC_RENDER_OUT.
- * - FORGEDCC_SHOTS names what is wanted, such as `tile,inside`: tile, above, low, inside, close, foot, along (above the road),
+ * - FORGEDCC_SHOTS names what is wanted, such as `tile,inside`: tile, above, low, inside, close, oak, foot, along (above the road),
  *   driver (on it), line (the power line's course, with posts that only this script makes) and moved (as above, after the
  *   road was moved) are pictures of the tile of 600 m, and large one of 2 km. `times` prints times and counts, and `edge`
- *   how far the trunks reach. The default is everything, which takes 3 to 4 minutes.
- * - FORGEDCC_SMOKE_LIMIT is the number of seconds that run.mjs allows, if they aren't enough.
- *
- * The record of the stand is left out, because its ops (aggregate, stand.measure, stand.layers) aren't built.
+ *   how far the trunks reach. `cut` and `cutnear` show the wood cut across the road by an upright plane, and `areas` compares
+ *   the cut faces with what the prototypes and sizes give. The default is everything.
+ * - FORGEDCC_SMOKE_LIMIT is the number of seconds that run.mjs allows. Its usual 300 aren't enough for everything.
  */
 import assert from 'node:assert/strict'
-import {mkdirSync, readFileSync} from 'node:fs'
+import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 
 import * as cdcc from 'coredcc-script'
 import type {Context, Ref, Writable} from 'coredcc-script'
 import {box, elementPath, updateGenerated, type GeneratedUpdate} from 'forgedcc-script'
 
-import {makeGraphFromText} from '../graph_text.ts'
-import {hostOf, open, renderer, settings, values, type RenderResult, type RenderSettings} from '../support.ts'
+import {groundAt, LARGE, makeStand, paintStand, SMALL, SPECIES, type Species, type Tile, type Vec} from '../stand_maker.ts'
+import {measurePlant, outlines, tipsIn, uprightCut} from '../stand_plants.ts'
+import {hostOf, ok, open, renderer, settings, values, type RenderResult, type RenderSettings} from '../support.ts'
 
-const root = process.env.FORGEDCC_ROOT ?? '.'
 const out = process.env.FORGEDCC_RENDER_OUT ?? process.env.FORGEDCC_OUT ?? '.'
 const wanted = process.env.FORGEDCC_SHOTS?.split(',')
 const wants = (shot: string) => !wanted || wanted.includes(shot)
 const say = (text: string) => console.log(text)
-const readText = (name: string) => readFileSync(join(root, 'extern/UberTopo/source/ubertopo/tests/data/proc', name), 'utf8')
-
-type Vec = [number, number, number]
-const SPECIES = ['oak', 'pine', 'hazel'] as const
-type Species = (typeof SPECIES)[number]
-interface Tile {
-  values: string
-  /** Its side in metres, and its samples with a margin of 10 on each side. */
-  side: number
-  samples: number
-  /** The two ends of the power line. */
-  line: [number, number][]
-}
-const SMALL: Tile = {values: 'stand.values.txt', side: 600, samples: 141, line: [[-250, -295], [-60, 295]]}
-const LARGE: Tile = {values: 'stand.large.values.txt', side: 2000, samples: 421, line: [[-830, -990], [-200, 990]]}
-
-/* ---- The ground: large_height() of UberTopo's tests/support/proc_terrain_proof.h ---- */
-
-function wave(at: number, period: number) {
-  const t = (at % period) / period
-  return 16 * t * t * (1 - t) * (1 - t)
-}
-const sample = (row: number, column: number) =>
-  200 + 26 * wave(column + 60, 210) + 30 * wave(row + 100, 250) + 9 * wave(column + row, 113) + 4 * wave(2 * column + 900 - row, 97)
-
-/** The ground's height between the samples, near enough to stand a camera on it. */
-function groundAt(tile: Tile, x: number, y: number) {
-  const [column, row] = [x, y].map((v) => (v + tile.side / 2) / 5 + 10)
-  const [c, r] = [Math.floor(column), Math.floor(row)]
-  const [u, v] = [column - c, row - r]
-  return (1 - v) * ((1 - u) * sample(r, c) + u * sample(r, c + 1)) + v * ((1 - u) * sample(r + 1, c) + u * sample(r + 1, c + 1))
-}
-
-/* ---- The document ---- */
-
-/** Replaces the only place in `text` that has `from`. */
-function replaced(text: string, from: string, to: string) {
-  assert.equal(text.split(from).length, 2, `'${from}' has to be there once`)
-  return text.replace(from, () => to)
-}
-
-/** The texts with leaves of another name for each species. With `only`, plants of one species. */
-function standTexts(tile: Tile, only?: Species) {
-  let graph = readText('stand.graph.txt')
-  let numbers = readText(tile.values)
-  if (only) graph = replaced(graph, '    items = in 1\n    flags = 113 flags\n', '    items = in 1\n    flags = 122 flags\n')
-  /* The groups `plant` and `species` get an input for the leaves' material. */
-  graph = replaced(graph, '  in 3 connector "connectors"\n', '  in 3 connector "connectors"\n  in 4 string "leaves"\n')
-  graph = replaced(graph, '    yes_text = value\n', '    yes_text = in 4\n')
-  graph = replaced(graph, '  in 8 int "segments"\n', '  in 8 int "segments"\n  in 9 string "leaves"\n')
-  graph = graph.replaceAll('    2 = in 8\n    3 = none\n', '    2 = in 8\n    3 = none\n    4 = in 9\n')
-  SPECIES.forEach((name, i) => {
-    const next = i < 2 ? `  node ${92 + i} group d2\n` : '  node 101 group d3\n    1 = 51 profile\n'
-    graph = replaced(graph, `    8 = value\n${next}`, `    8 = value\n    9 = value\n${next}`)
-    numbers = replaced(numbers, `value d9/${91 + i}.8 16\n`, `value d9/${91 + i}.8 16\nvalue d9/${91 + i}.9 "${name} leaves"\n`)
-  })
-  if (only) {
-    const nodes = ['node 120 attr.get', '  param name "species"', '  items = in 1', 'node 121 column.is', '  a = 120 values', '  text = value']
-    nodes.push('node 122 logic', '  param kind and', '  a = 113 flags', '  b = 121 flags', '')
-    graph = replaced(graph, '  node 103 query.inside\n', nodes.map((n) => n && `  ${n}\n`).join('') + '  node 103 query.inside\n')
-    numbers = replaced(numbers, 'value d4/101.size 60\n', `value d4/101.size 60\nvalue d4/121.text "${only}"\n`)
-  }
-  return {graph, values: numbers}
-}
-
-/** Two objects that show one graph: `Ground` its tile, and `Stand` its plants. */
-function makeStand(ctx: Context, tile: Tile, only?: Species) {
-  const heights = new Float64Array(tile.samples * tile.samples)
-  for (let r = 0; r < tile.samples; r++) for (let c = 0; c < tile.samples; c++) heights[r * tile.samples + c] = sample(r, c)
-  const bytes = new Uint8Array(heights.buffer)
-  const {block} = cdcc.run(ctx, 'ubertopo.heights.new', {name: 'Hills', rows: tile.samples, columns: tile.samples, values: bytes}) as {block: Ref}
-  const stand = cdcc.run(ctx, 'ubertopo.generated.new', {name: 'Stand'}) as {object: Ref; graph: Ref}
-  const ground = cdcc.run(ctx, 'ubertopo.generated.new', {name: 'Ground'}) as {object: Ref}
-  const names = {d1: 'plant', d2: 'species', d3: 'seedlings', d4: 'masks', d5: 'shapes', d6: 'placing'}
-  const start = performance.now()
-  const graph = makeGraphFromText(ctx, {
-    ...standTexts(tile, only), outputs: ['tile', 'plants'], into: 'graphs["Stand"]', grids: {'d9/16.heights': block}, names,
-  })
-  const madeMs = performance.now() - start
-  cdcc.set(ctx, 'generated["Ground"].graph', cdcc.get(ctx, 'graphs["Stand"]') as Ref)
-  cdcc.set(ctx, 'generated["Ground"].output', 'tile')
-  cdcc.set(ctx, 'generated["Stand"].output', 'plants')
-  return {stand: stand.object, ground: ground.object, graph, madeMs}
-}
-
 /** Runs what has changed, and gives the update of the plants. */
 function update(ctx: Context, what: string) {
   const start = performance.now()
@@ -128,18 +42,9 @@ function update(ctx: Context, what: string) {
   return runs.find((r) => r.name === 'Stand')
 }
 
-/** Materials by the names that the graph gives its faces, a sun and a sky. */
+/** Materials, a sun and a sky. */
 function setTheScene(ctx: Context) {
-  const paint = (name: string, baseColor: Vec, roughness: number) => cdcc.run(ctx, 'render.material.new', {name, baseColor, roughness}, {lastUsed: false})
-  paint('grass', [0.13, 0.17, 0.055], 1)
-  paint('earth', [0.16, 0.1, 0.06], 1)
-  paint('asphalt', [0.05, 0.05, 0.055], 0.9)
-  paint('gravel', [0.34, 0.31, 0.26], 1)
-  paint('bank', [0.2, 0.15, 0.08], 1)
-  paint('bark', [0.13, 0.085, 0.055], 0.95)
-  paint('oak leaves', [0.075, 0.16, 0.03], 0.85)
-  paint('pine leaves', [0.025, 0.085, 0.045], 0.85)
-  paint('hazel leaves', [0.2, 0.27, 0.05], 0.85)
+  paintStand(ctx)
   const {object: sun} = cdcc.run(ctx, 'render.light.newObject', {name: 'Sun', kind: 'sun', location: [-60, -80, 85]}, {lastUsed: false}) as {object: Ref}
   cdcc.invoke(ctx, `render.lookAt(object='${sun.text}' target=(0.0, 0.0, 0.0))`)
   cdcc.set(ctx, 'lights["Sun"].angle', 0.0093)
@@ -178,7 +83,7 @@ function rendered(ctx: Context, s: RenderSettings) {
   for (let i = 0; i < r.warningCount(); i++) say(`  warning: ${r.warning(i)}`)
   return r
 }
-function picture(ctx: Context, name: string, look: Look, width = 1800, height = 1200, bounced = false) {
+function picture(ctx: Context, name: string, look: Look, width = 1800, height = 1200, bounced = false, change = (_: RenderSettings) => {}) {
   if (!wants(name)) return
   using s = camera(look, width, height)
   s.accumulate = 64
@@ -186,6 +91,7 @@ function picture(ctx: Context, name: string, look: Look, width = 1800, height = 
   s.sunShadowSplit = 'always'
   s.bouncedLight.on = bounced
   s.displayPath = join(out, `${name}.png`)
+  change(s)
   using r = rendered(ctx, s)
   const at = (p: Vec) => p.map((v) => v.toFixed(1)).join(' ')
   say(`${name}: ${r.totalMs.toFixed(0)} ms for 64 samples, bounced light ${r.gatherMs.toFixed(0)} of them, on ${r.adapter}`)
@@ -275,6 +181,23 @@ function closeLook(tile: Tile, plants: Plant[], far: number): Look {
   return best.look
 }
 
+/** The trunk of an oak from 9 m away, at the height of a person's eyes, where the least stands in between. */
+function oakLook(tile: Tile, plants: Plant[]): Look {
+  let best: {free: number; look: Look} | undefined
+  for (const oak of plants.filter((p) => p.species === 'oak')) {
+    for (let degrees = 190; degrees < 300; degrees += 10) {
+      const [cos, sin] = [Math.cos, Math.sin].map((f) => f((degrees * Math.PI) / 180))
+      const from = [oak.at[0] + 9 * cos, oak.at[1] + 9 * sin]
+      const free = Math.min(...plants.filter((p) => p !== oak).map((p) => fromSegment(p.at, from, oak.at) - p.radius))
+      if (best && best.free >= free) continue
+      const [here, there] = [groundAt(tile, from[0], from[1]), groundAt(tile, oak.at[0], oak.at[1])]
+      best = {free, look: {from: [from[0], from[1], here + 1.7], to: [oak.at[0], oak.at[1], there + 2.6], fovY: 0.8, ev100: 12.6}}
+    }
+  }
+  assert.ok(best, 'no oak')
+  return best.look
+}
+
 /** At the height of a person's eyes, in the open spot with the most plants within 40 m, along the freest view away from the sun. */
 function insideLook(tile: Tile, plants: Plant[], x: number, y: number, size: number): Look {
   let best: {score: number; at: number[]} | undefined
@@ -358,6 +281,84 @@ function moveRoad(ctx: Context, points: string, bends: Record<string, number | s
   cdcc.set(ctx, points, bends.map((b, i) => (i === 2 ? {...b, y: (b.y as number) + by} : b)) as unknown as Writable)
 }
 
+/* ---- The cut ---- */
+
+/** The upright plane across the road that goes through the most plants near it: its x, and the road there. */
+function cutPlace(places: Vec[], plants: Plant[]) {
+  let best: {score: number; x: number; road: Vec} | undefined
+  for (const road of places) {
+    for (let x = road[0] - 2; x < road[0] + 2; x += 0.25) {
+      const near = plants.filter((p) => Math.abs(p.at[1] - road[1]) < 32 && Math.abs(p.at[0] - x) < 0.4 * p.radius)
+      const kinds = new Set(near.map((p) => p.species)).size
+      const score = near.length + 2 * kinds + near.filter((p) => Math.abs(p.at[0] - x) < 0.15).length
+      if (Math.abs(x) < 220 && (!best || score > best.score)) best = {score, x, road}
+    }
+  }
+  assert.ok(best, 'nowhere to cut')
+  return best
+}
+/** What is cut near the road, against what the outlines, the sizes and the ground's samples give. */
+function compareCut(ctx: Context, tile: Tile, ground: Ref, look: Look, change: (s: RenderSettings) => void, x: number, road: Vec) {
+  const [width, height] = [3000, 1500]
+  using top = camera({from: [x, road[1] - 0.001, 900], to: [x, road[1], 200], height: 190}, 1200, 1200)
+  top.hide(ground.text)
+  top.faces = top.depth = true
+  using above = rendered(ctx, top)
+  using s = camera(look, width, height)
+  s.faces = s.depth = true
+  change(s)
+  using r = rendered(ctx, s)
+  const metres = (look.height as number) / height
+  const cut = new Map<string, number>()
+  const inBoth = new Map<string, number>()
+  let farthest = 0, farthestAt = 0, columns = 0
+  for (let px = 0; px < width; px++) {
+    let surface: number[] | undefined
+    for (let py = 0; py < height; py++) {
+      if (!r.isCut(px, py)) continue
+      const copy = r.instanceAt(px, py)
+      if (copy) cut.set(copy, (cut.get(copy) ?? 0) + metres * metres)
+      if (r.objectOf(r.idAt(px, py)) === ground.text) {
+        /* Under a trunk that is cut the ground's edge can't be seen. */
+        if (!surface && r.instanceAt(px, py - 1)) break
+        surface ??= values(r.positionAt(px, py))
+      }
+      if (px === 0 || px === width - 1) inBoth.set(copy, 1)
+    }
+    /* Beside the road and its slopes the ground is as its samples say. */
+    if (!surface || Math.abs(surface[1] - road[1]) < 20) continue
+    columns++
+    const off = Math.abs(surface[2] - groundAt(tile, surface[0], surface[1]))
+    if (off > farthest) [farthest, farthestAt] = [off, surface[1]]
+  }
+  say(`the ground's cut face ends at most ${farthest.toFixed(2)} m from its samples, at y ${farthestAt.toFixed(1)}, in ${columns} columns of pixels`)
+  const kinds = outlines(tile)
+  for (const [copy, tip] of tipsIn(above)) {
+    if (!cut.has(copy) || inBoth.has(copy)) continue
+    try {
+      const plant = measurePlant(ctx, kinds, copy, tip)
+      const should = uprightCut(plant, x)
+      say(`  ${plant.kind}, size ${plant.size.toFixed(3)}, ${(x - plant.at[0]).toFixed(2)} m beside its axis, at y ${plant.at[1].toFixed(1)}: ${(cut.get(copy) as number).toFixed(2)} m² of pixels, ${should.toFixed(2)} by its outline`)
+    } catch (e) {
+      say(`  a plant that another one hides from above: ${(e as Error).message.split('\n')[0]}`)
+    }
+  }
+}
+function drawCut(ctx: Context, tile: Tile, stand: Ref, ground: Ref) {
+  const {x, road} = cutPlace(roadPlaces(ctx, stand, tile), plantsIn(ctx, ground, 0, 0, 500))
+  say(`the cut is at x = ${x.toFixed(2)}, where the road is at y = ${road[1].toFixed(1)} and ${road[2].toFixed(1)} m high`)
+  const cutIn = (colorFrom: string) => (s: RenderSettings) => {
+    ok(s.cutAt('left', x))
+    s.cut.colorFrom = colorFrom
+    s.outline.on = colorFrom === 'object'
+  }
+  const [y, z] = [road[1], road[2]]
+  const near: Look = {from: [x - 300, y, z + 9], to: [x, y, z + 9], height: 36}
+  picture(ctx, 'cut', {from: [x - 95, y - 75, z + 62], to: [x, y + 4, z + 2], fovY: 0.75}, 2000, 1200, false, cutIn('settings'))
+  picture(ctx, 'cutnear', near, 2400, 1200, false, cutIn('object'))
+  if (wants('areas')) compareCut(ctx, tile, ground, {...near, height: 90}, cutIn('settings'), x, road)
+}
+
 /* ---- What it does ---- */
 
 /** Each plant is a closed mesh of 16 sides with five rings of points and the tip: twice its 81 points less four. */
@@ -420,6 +421,9 @@ function times(tile: Tile) {
   const points = graph.at('d9/21.points')
   const bends = cdcc.get(ctx, points) as unknown as Record<string, number | string>[]
   measure(tile, 'the road moved', (run) => (moveRoad(ctx, points, bends, 5 * (run + 1)), ctx))
+  moveRoad(ctx, points, bends, 0)
+  updateGenerated(ctx)
+  measure(tile, 'layers of another thickness in the record', (run) => set('d9/104.3', 1.1 + 0.1 * run))
   sessions.pop()?.[Symbol.dispose]()
 }
 
@@ -463,7 +467,7 @@ function helperPosts(ctx: Context, tile: Tile) {
 }
 
 mkdirSync(out, {recursive: true})
-if (['times', 'tile', 'above', 'low', 'inside', 'close', 'foot', 'edge', 'along', 'driver', 'line', 'moved'].some(wants)) {
+if (['times', 'tile', 'above', 'low', 'inside', 'close', 'oak', 'cut', 'cutnear', 'areas', 'foot', 'edge', 'along', 'driver', 'line', 'moved'].some(wants)) {
   withTile(SMALL, ({ctx, ground, stand, moveRoad}) => {
     const above: Look = {from: [0, -0.001, 900], to: [0, 0, 200], height: 630}
     picture(ctx, 'tile', slanted(SMALL))
@@ -481,10 +485,12 @@ if (['times', 'tile', 'above', 'low', 'inside', 'close', 'foot', 'edge', 'along'
       say(`${plants.length} plants seen from below; their trunks reach ${farthest(0, -1)} m west, ${farthest(0, 1)} east, ${farthest(1, -1)} south, ${farthest(1, 1)} north`)
     }
     if (wants('foot')) picture(ctx, 'foot', footLook(SMALL, plantsIn(ctx, ground, 0, 0, 600)), 1500, 1000, true)
-    if (['inside', 'close'].some(wants)) {
+    if (['cut', 'cutnear', 'areas'].some(wants)) drawCut(ctx, SMALL, stand, ground)
+    if (['inside', 'close', 'oak'].some(wants)) {
       const plants = plantsIn(ctx, ground, 0, 0, 300)
       picture(ctx, 'inside', insideLook(SMALL, plants, 0, 0, 300), 1800, 1200, true)
       picture(ctx, 'close', closeLook(SMALL, plants, 32), 1800, 1200, true)
+      picture(ctx, 'oak', oakLook(SMALL, plants), 1800, 1200, true)
     }
     if (wants('moved')) {
       moveRoad(30)
