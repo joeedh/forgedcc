@@ -43,7 +43,10 @@ function notice(method, params) {
     server = {text: params.message, error: true}
     console.error(server.text)
   }
-  if (window && !window.isDestroyed()) window.webContents.send(method === 'changed' ? 'changed' : 'server', server)
+  if (!window || window.isDestroyed()) return
+  if (method === 'changed') window.webContents.send('changed')
+  else if (method === 'shot') window.webContents.send('shot', params.aspect)
+  else window.webContents.send('server', server)
 }
 
 const headless = new Headless(mcp, notice)
@@ -100,8 +103,8 @@ ipcMain.handle(
 )
 ipcMain.handle(
   'render',
-  answer(({eye, target, size, preset, bouncedLight, hide}) =>
-    headless.call('render', {document, eye, target, size, preset, bouncedLight, hide})
+  answer(({views, eye, target, fov, width, height, preset, bouncedLight, hide}) =>
+    headless.call('render', {document, views, eye, target, fov, width, height, preset, bouncedLight, hide})
   )
 )
 ipcMain.handle(

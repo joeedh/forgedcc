@@ -25,11 +25,13 @@ async function start() {
   child.stderr.resume()
   const waiting = new Map<number, (m: Any) => void>()
   const notices: string[] = []
+  const shots: number[] = []
   let listening = (_url: string) => {}
   const url = new Promise<string>((done) => (listening = done))
   createInterface({input: child.stdout}).on('line', (line) => {
     const m = JSON.parse(line) as Any
     if (m.method === 'listening') listening(m.params.url)
+    else if (m.method === 'shot') shots.push(m.params.aspect)
     else if (m.method) notices.push(m.method)
     else waiting.get(m.id)!(m)
   })
@@ -40,7 +42,7 @@ async function start() {
       child.stdin.write(`${JSON.stringify({id: ids, method, params})}\n`)
     })
   const ended = new Promise<number | null>((done) => child.on('close', done))
-  return {child, parent, notices, ended, url: await url}
+  return {child, parent, notices, shots, ended, url: await url}
 }
 
 /** The status of a request with these headers, which node:http sends as they are. */
@@ -57,7 +59,7 @@ const status = (url: string, headers: Record<string, string>) =>
 describe('MCP over HTTP', () => {
   for (const [era, mode] of [['2025-11-25', 'legacy'], ['2026-07-28', {pin: '2026-07-28'}]] as const) {
     test(`a client of ${era} and the parent share a document`, async () => {
-      const {child, parent, notices, ended, url} = await start()
+      const {child, parent, notices, shots, ended, url} = await start()
       const client = new Client({name: 'test', version: '1'}, {versionNegotiation: {mode}})
       await client.connect(new StreamableHTTPClientTransport(new URL(url), {requestInit: {headers: {authorization: `Bearer ${token}`}}}))
       const raw = async (name: string, args: Any = {}) => (await client.callTool({name, arguments: args}, {timeout: 120_000})) as Any
@@ -86,6 +88,10 @@ describe('MCP over HTTP', () => {
         assert.ok(r.result.png && !r.result.id)
       }
       assert.ok(!(await raw('render', {document, compareWith: id})).isError, 'the client keeps its render')
+
+      await call('command_run', {document, id: 'render.camera.newObject', inputs: {location: [0, -9, 1]}})
+      await raw('render', {document, views: ['camera'], width: 160, height: 90})
+      assert.deepEqual(shots, [160 / 90], "the parent is told the shape of the camera's picture")
 
       /* Over the SDK's own limit of 4 MB. */
       await call('script_run', {document, code: `return 1 /*${'x'.repeat(5 * 1024 * 1024)}*/`})

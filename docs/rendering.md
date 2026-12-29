@@ -57,6 +57,8 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `ev100` | 15 | The exposure for photometric values (the scene's lights, a material's emission) |
 | `lightsFrom` | "auto" | "auto", "scene", "settings" or "inspection" (see "Presets" below) |
 | `cameraFrom` | "auto" | "auto", "scene" or "settings"; the scene camera's EV100 replaces `ev100` |
+| `sceneExposure` | false | Take the scene camera's EV100 also when the camera isn't the scene's |
+| `forceEv100` | false | `ev100` counts also when the camera is the scene's |
 | `toneMap` | "aces" | "aces", "reinhard" or "plain": the exposed color clipped to 1 (`docs/color.md`) |
 | `samples` | 4 | Samples a pixel, 1 or 4. With `accumulate` above 1 the main pass takes one |
 | `accumulate` | 1 | Samples averaged into the picture: 1 to 4096. See [Accumulated frames](rendering/lights.md#accumulated-frames) |

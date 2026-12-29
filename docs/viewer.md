@@ -53,5 +53,9 @@ file on disk, outside forgedcc, is drawn at the next change or move of the camer
 
 ## Limits
 - The picture is square.
-- `studio` draws with a fixed exposure (15 EV100), not the scene camera's, so a room lit only by lamps is nearly black.
+- **The scene's camera.** A document with a camera opens in it, and `studio` takes its exposure. Orbiting, panning, zooming,
+  Frame or a named view leaves it for your own camera, which starts from the same place without its roll. The `camera`
+  button goes back. A model aims the window by moving the scene's camera, and its `camera` renders give the window their
+  shape.
+- Without a camera, `studio` draws at 15 EV100, so a room lit only by lamps is nearly black.
 - It isn't covered by ctest. `render`'s `eye` and `target` are.

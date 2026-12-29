@@ -130,9 +130,17 @@ export async function serve({scriptApi, http, ...options}: McpOptions): Promise<
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, `there is no tool '${name}': there are ${names}`)
       }
       const answer = call(session, name, args, mcpReq.signal)
-      /* Over HTTP the parent shows the document, so it is told after whatever may have changed it. */
-      if (!http || tools.find((t) => t.name === name)!.annotations?.readOnlyHint) return answer
-      return answer.finally(() => tellParent('changed'))
+      if (!http) return answer
+      /* The parent shows the document, so it is told after whatever may have changed it, */
+      const changes = !tools.find((t) => t.name === name)!.annotations?.readOnlyHint
+      return answer
+        .then((result) => {
+          /* and of the shape of a picture through the scene's camera, which the camera doesn't have itself. */
+          const {views, width, height} = (args ?? {}) as {views?: string[]; width?: number; height?: number}
+          if (!result.isError && views?.[0] === 'camera') tellParent('shot', {aspect: width && height ? width / height : 1})
+          return result
+        })
+        .finally(() => changes && tellParent('changed'))
     })
     return server
   }

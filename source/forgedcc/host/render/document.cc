@@ -446,7 +446,8 @@ bool renderFrame(Host &h, const RenderSettings &settings, RenderResult *result, 
       r.warningList.append(w);
     }
   }
-  const double ev100 = sceneCamera ? sc.ev100 : settings.ev100;
+  const bool exposedByScene = sceneCamera || (settings.sceneExposure && sc.found);
+  const double ev100 = exposedByScene && !settings.forceEv100 ? sc.ev100 : settings.ev100;
 
   render::extract::ExtractCounts ec;
   render::extract::ExtractOptions eo;

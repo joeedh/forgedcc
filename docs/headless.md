@@ -251,8 +251,11 @@ run('render.scene.setCamera', {camera})
 Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
 
 - **The sky's color is also the background.** Without a color it is grey. There is no ground until you make one, such as a wide, thin box.
-- **Only the view `camera` uses a camera's exposure.** The other views have 15, for which a sun and a sky with their first values look a little
-  dark. One step less makes the picture twice as bright. `render.scene.setCamera` chooses between several cameras.
+- **The camera's exposure** is that of the view `camera`, and in `studio` of every view. Without a camera it is 15, for which a sun and a sky
+  with their first values look a little dark. `ev100` gives another: one step less makes the picture twice as bright.
+  `render.scene.setCamera` chooses between several cameras.
+- **A picture that isn't square** takes `width` and `height` in place of `size`. A camera has no aspect of its own: its field of view is the
+  vertical one, and the width follows. In [the viewer](viewer.md), a `camera` render gives the window its shape.
 - **Soft shadows** need samples and a light with a size: a sun's `angle` (0.0093 for the real one), a point light's or a spot's `radius`, or an area light.
 - **Angles are in radians,** also a camera's `fieldOfView`.
 - **Light bounces between surfaces,** and the sky lights only what it reaches. A room that no light reaches is really dark: give it a lamp.
