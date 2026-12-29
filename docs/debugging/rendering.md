@@ -219,3 +219,11 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **Cause:** `arrange()` ran out of rounds. A crossing's point is rounded, so the halves bend and can cross a neighbour again.
 - **Fix:** more rounds, and near splits after the fourth ([outcome](../plans/2026-12-26-faster-cut/outcome.md), "Scene 314").
 - **How to spot it next time:** `Arrangement::rounds` is `kMaxRounds`. If crossings double each round, segments nearly lie on each other.
+
+### A GPU case fails only after another one, and passes when run alone
+- **Symptom:** once many cases ran in one process with one renderer (2026-12-29), `network_images`, `relief_bump` and `scene_instances` failed:
+  a case drew another case's image, or another case's number of copies.
+- **Cause:** what one case leaves behind. Each `ImageFiles` numbers its images from 1, so two of them beside one renderer give two images the
+  same number, and the renderer shows the texture it already has. The third case had changed a global and not put it back.
+- **Fix:** one `ImageFiles` for each renderer (`rtest::imageFiles()` in `tests/render/node_gpu.h`), and a case restores the globals it changes.
+- **How to spot it next time:** run the failing case by itself, `<executable> <case> warp`. If it passes, look for what is numbered or global.

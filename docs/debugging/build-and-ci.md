@@ -12,6 +12,15 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **How to spot it next time:** tests that draw very different things but take the same time. Print the adapter's name:
   each GPU test does, in its first line.
 
+### A test crashes or fails only since it shares an executable with other test files
+- **Symptom:** after the test files of a group were put into one executable (2026-12-29), a few crashed or failed that had passed alone,
+  some only under one compiler, and nothing was said when they were linked.
+- **Cause:** two files each defined a type or an inline function of the same name, outside an unnamed namespace, and differently.
+  The linker keeps one of them for both files, without a message.
+- **Fix:** put a test file's own helpers in an unnamed namespace, or rename one.
+- **How to spot it next time:** the group checks (litestl's `build_files/check_test_groups.mjs`, coredcc's `tools/check-test-groups.mjs`) list such
+  names, also those in the tests' headers.
+
 ### MSVC: fatal error C1128 in one of UberTopo's tests or benchmarks
 - **Symptom:** only the `native-msvc-release` job fails, while building, with "number of sections exceeded object
   file format limit: compile with /bigobj" for a file under `extern/UberTopo/source/ubertopo/tests/dcc/`.
