@@ -1,6 +1,10 @@
 # forgedcc's own tests (docs/plans/2026-12-01-s3-one-native-image.md).
 find_program(FORGEDCC_NODE node REQUIRED)
 
+# All test programs in one folder, also those of the subfolders, with one copy of the GPU's DLLs (74 MB).
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+forgedcc_define_test_dll("${CMAKE_CURRENT_BINARY_DIR}")
+
 # forgedcc.node under plain Node, through coredcc's TS layer. Needs `npm ci` in tests/node,
 # or it exits 77 (not run), which tools/s3.mjs counts as a failure.
 forgedcc_add_test(NAME forgedcc_smoke
@@ -84,7 +88,7 @@ endforeach()
 
 # The document host (C3 step 1): its kits, and the collection of its scenes. No GPU.
 add_executable(forgedcc_host_tests host/test_host.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_host_tests PRIVATE forgedcc_host)
+forgedcc_link_host(forgedcc_host_tests)
 coredcc_target_flags(forgedcc_host_tests)
 foreach(_case kits scenes generated)
   forgedcc_add_test(NAME host_${_case} COMMAND forgedcc_host_tests ${_case})
@@ -150,7 +154,7 @@ endforeach()
 
 # The extractor (C2 step 9): a document's scene as a render world. No GPU.
 add_executable(forgedcc_extract_tests render/test_extract.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_extract_tests PRIVATE forgedcc_host forgedcc_extract)
+forgedcc_link_host(forgedcc_extract_tests forgedcc_extract)
 coredcc_target_flags(forgedcc_extract_tests)
 foreach(_case mesh versions objects materials lights reading faces face_paths)
   forgedcc_add_test(NAME render_extract_${_case} COMMAND forgedcc_extract_tests ${_case})
@@ -158,7 +162,7 @@ foreach(_case mesh versions objects materials lights reading faces face_paths)
 endforeach()
 # UV sets (C4b stage 4a), written through UberTopo's test access.
 add_executable(forgedcc_extract_uvs_tests render/test_extract_uvs.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_extract_uvs_tests PRIVATE forgedcc_host forgedcc_extract)
+forgedcc_link_host(forgedcc_extract_uvs_tests forgedcc_extract)
 target_include_directories(forgedcc_extract_uvs_tests SYSTEM PRIVATE
   "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
 coredcc_target_flags(forgedcc_extract_uvs_tests)
@@ -168,7 +172,7 @@ foreach(_case corners shapes missing shared edits refused active)
 endforeach()
 # Meshes read through coredcc's RenderGeometry, on UberTopo's own test shapes.
 add_executable(forgedcc_read_mesh_tests render/test_read_mesh.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_read_mesh_tests PRIVATE forgedcc_host forgedcc_extract)
+forgedcc_link_host(forgedcc_read_mesh_tests forgedcc_extract)
 target_include_directories(forgedcc_read_mesh_tests SYSTEM PRIVATE
   "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
 coredcc_target_flags(forgedcc_read_mesh_tests)
@@ -311,7 +315,7 @@ if(FORGEDCC_GPU)
   # The scene's lights through forgedcc::render (C3 step 4), on WARP and on the hardware adapter.
   add_executable(forgedcc_scene_tests render/test_scene.cc render/test_scene_inspect.cc render/test_scene_compare.cc render/test_scene_shadows.cc
     render/test_scene_lights.cc render/test_scene_area.cc render/test_scene_hdr.cc render/test_scene_sky.cc render/test_scene_bounced.cc render/lights_v1.cc render/materials_v1.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_scene_tests PRIVATE forgedcc_host)
+  forgedcc_link_host(forgedcc_scene_tests)
   forgedcc_define_path(forgedcc_scene_tests FORGEDCC_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
@@ -327,7 +331,7 @@ if(FORGEDCC_GPU)
 
   # Views, hiding and sheets through forgedcc::render (renderer pipeline, stage 2b), on WARP and the hardware adapter.
   add_executable(forgedcc_view_tests render/test_views.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_view_tests PRIVATE forgedcc_host)
+  forgedcc_link_host(forgedcc_view_tests)
   coredcc_target_flags(forgedcc_view_tests)
   forgedcc_gpu_runtime(forgedcc_view_tests)
   foreach(_case views hide sheet unreadable)
@@ -342,7 +346,7 @@ if(FORGEDCC_GPU)
     render/cut_view/pictures.cc render/cut_view/test_cut_rays.cc render/cut_view/test_cut_result.cc
     render/cut_view/test_cut_light.cc render/cut_view/test_cut_rooms.cc render/cut_view/test_cut_uvs.cc
     render/cut_view/test_cut_linked.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_cut_view_tests PRIVATE forgedcc_host)
+  forgedcc_link_host(forgedcc_cut_view_tests)
   target_include_directories(forgedcc_cut_view_tests SYSTEM PRIVATE
     "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
   coredcc_target_flags(forgedcc_cut_view_tests)
@@ -366,7 +370,7 @@ if(FORGEDCC_GPU)
   # The render cache's pages (docs/plans/2026-12-24-mesh-gpu-packing.md, stage 2), on WARP and on the hardware adapter.
   add_executable(forgedcc_page_tests render/test_pages.cc render/harness.cc render/scene.cc render/reference.cc
     "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_page_tests PRIVATE forgedcc_host forgedcc_renderer)
+  forgedcc_link_host(forgedcc_page_tests forgedcc_renderer)
   coredcc_target_flags(forgedcc_page_tests)
   forgedcc_gpu_runtime(forgedcc_page_tests)
   foreach(_case random random_shadows random_cuts second_cut failed_frame)
@@ -379,7 +383,7 @@ if(FORGEDCC_GPU)
   # Objects in several materials (docs/plans/2026-12-24-object-materials.md, stage 1).
   add_executable(forgedcc_parts_tests render/test_parts.cc render/harness.cc render/scene.cc render/reference.cc
     "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_parts_tests PRIVATE forgedcc_host forgedcc_renderer)
+  forgedcc_link_host(forgedcc_parts_tests forgedcc_renderer)
   coredcc_target_flags(forgedcc_parts_tests)
   forgedcc_gpu_runtime(forgedcc_parts_tests)
   foreach(_case pictures rotated rules random cut)
@@ -392,7 +396,7 @@ if(FORGEDCC_GPU)
   # Shading networks drawn (C4 N4): `compile` without a GPU, the rest on WARP and on the hardware adapter.
   add_executable(forgedcc_network_tests render/test_network.cc render/test_nodes.cc render/test_image_nodes.cc render/test_uv_nodes.cc render/node_reference.cc
     render/images/writers.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_network_tests PRIVATE forgedcc_host)
+  forgedcc_link_host(forgedcc_network_tests)
   target_include_directories(forgedcc_network_tests PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
   # UberTopo's test access, which writes UV layouts.
   target_include_directories(forgedcc_network_tests SYSTEM PRIVATE
@@ -413,7 +417,7 @@ if(FORGEDCC_GPU)
 
   # Subsurface scattering, stage 1: the members and the split (docs/plans/2026-12-21-subsurface-scattering.md).
   add_executable(forgedcc_scatter_tests render/test_scatter_split.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_scatter_tests PRIVATE forgedcc_host)
+  forgedcc_link_host(forgedcc_scatter_tests)
   forgedcc_define_path(forgedcc_scatter_tests FORGEDCC_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
   coredcc_target_flags(forgedcc_scatter_tests)
   forgedcc_gpu_runtime(forgedcc_scatter_tests)
@@ -429,7 +433,7 @@ if(FORGEDCC_GPU)
   set_tests_properties(scatter_unchanged_hw scatter_drawn_hw PROPERTIES SKIP_RETURN_CODE 77)
 
   add_executable(forgedcc_render_times render/times.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_render_times PRIVATE forgedcc_host)
+  forgedcc_link_host(forgedcc_render_times)
   coredcc_target_flags(forgedcc_render_times)
   forgedcc_gpu_runtime(forgedcc_render_times)
   # Several materials in one object against separate objects, run by hand.
@@ -470,7 +474,7 @@ if(FORGEDCC_GPU)
   # hand before and after a change; docs/building.md says how.
   add_executable(forgedcc_render_dump render/dump.cc render/lights_v1.cc render/materials_v1.cc render/harness.cc render/scene.cc
     render/reference.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_render_dump PRIVATE forgedcc_host forgedcc_renderer)
+  forgedcc_link_host(forgedcc_render_dump forgedcc_renderer)
   forgedcc_define_path(forgedcc_render_dump FORGEDCC_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
   coredcc_target_flags(forgedcc_render_dump)
   forgedcc_gpu_runtime(forgedcc_render_dump)
@@ -517,3 +521,8 @@ forgedcc_test_targets(forgedcc_host_tests forgedcc_render_world_tests
   forgedcc_pipeline_tests forgedcc_output_tests forgedcc_experiment_b1 forgedcc_experiment_b16 forgedcc_experiment_b8 forgedcc_experiment_scatter forgedcc_view_tests
   forgedcc_cast_groups_tests forgedcc_cube_fit_tests forgedcc_samples_tests forgedcc_mesh_pages_tests forgedcc_fit_ltc
   forgedcc_area_table_tests forgedcc_cut_view_tests forgedcc_page_tests forgedcc_parts_tests forgedcc_parts_times)
+
+# The DLL and its tests must not each have their own copy of a variable (UberTopo's docs/building.md).
+if(FORGEDCC_TESTS_SHARED)
+  ut_scan_test_dll(forgedcc_check_shared_symbols forgedcc_tests_shared)
+endif()

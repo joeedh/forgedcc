@@ -1,6 +1,6 @@
 # Materials by name (docs/materials.md). First, what the extractor makes of a mesh whose triangles have names: no GPU.
 add_executable(forgedcc_named_parts_tests test_named_parts.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_named_parts_tests PRIVATE forgedcc_host forgedcc_extract)
+forgedcc_link_host(forgedcc_named_parts_tests forgedcc_extract)
 coredcc_target_flags(forgedcc_named_parts_tests)
 forgedcc_test_targets(forgedcc_named_parts_tests)
 foreach(_case parts rule plain shared edits unused assigned limits failing uvs lines)
@@ -11,7 +11,7 @@ endforeach()
 # Pictures of such objects through forgedcc::render, on WARP and on the hardware adapter.
 if(FORGEDCC_GPU)
   add_executable(forgedcc_scene_materials_tests test_scene_materials.cc "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_scene_materials_tests PRIVATE forgedcc_host)
+  forgedcc_link_host(forgedcc_scene_materials_tests)
   coredcc_target_flags(forgedcc_scene_materials_tests)
   forgedcc_gpu_runtime(forgedcc_scene_materials_tests)
   forgedcc_test_targets(forgedcc_scene_materials_tests)

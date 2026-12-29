@@ -9,6 +9,8 @@ add_executable(s2_probe s2_probe.cc "${FORGEDCC_NO_DIALOGS}")
 target_link_libraries(s2_probe PRIVATE forgedcc_s2)
 forgedcc_define_path(s2_probe S2_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 coredcc_target_flags(s2_probe)
+# With the tests, which have the GPU's DLLs in their folder.
+set_target_properties(s2_probe PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
 forgedcc_gpu_runtime(s2_probe)
 # Step 1; steps 1 to 4 on WARP (and the GPU, where there is one); step 1 and the times, which
 # fail only on an error.

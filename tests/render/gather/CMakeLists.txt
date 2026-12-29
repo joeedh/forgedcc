@@ -21,7 +21,7 @@ endforeach()
 set_tests_properties(render_gather_long PROPERTIES LABELS "render;long" TIMEOUT 1800)
 # A shading network's average colors, from a document's network to the surface that a ray meets. No GPU.
 add_executable(forgedcc_gather_average_tests test_average.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_gather_average_tests PRIVATE forgedcc_host forgedcc_extract forgedcc_gather)
+forgedcc_link_host(forgedcc_gather_average_tests forgedcc_extract forgedcc_gather)
 coredcc_target_flags(forgedcc_gather_average_tests)
 forgedcc_test_targets(forgedcc_gather_average_tests)
 forgedcc_add_test(NAME render_gather_networks COMMAND forgedcc_gather_average_tests)

@@ -48,6 +48,26 @@ build and test presets. The build folder is `build/<configure preset>`.
   - A `-R` pattern with `|` can't go through `devshell.cmd` (cmd.exe makes it a pipe). Run the `ctest.exe` beside
     the configured CMake directly, as `tools/s3.mjs` does.
 
+## Tests on a DLL
+
+Tests link shared libraries, not the static ones: otherwise each has the libraries' debug info in its own PDB, 100 to 150 MB.
+([Why and how](plans/2026-12-29-smaller-builds.md).)
+
+- `forgedcc_tests_shared` has `forgedcc_host` and all that it links. A test that needs the host calls
+  `forgedcc_link_host(<target> [<library>...])` in place of `target_link_libraries`.
+- UberTopo's `dcc/` tests link `ubertopo_dcc_tests_shared`, its other tests `ubertopo_tests_shared`, and coredcc's
+  `coredcc_shared`.
+- Build folders from before 2026-12-29 still have the old programs, about 10 GB. Delete the `<config>` folders under
+  `tests/render/`, `tests/renderkit/` and `spikes/s2/`, and `*dcc*` in UberTopo's test folder, before the next build.
+- All of forgedcc's test programs are in `build/<preset>/tests/<config>`, with the DLLs.
+- `-DFORGEDCC_TESTS_SHARED=OFF` links forgedcc's tests statically. For UberTopo's and coredcc's, change the root
+  `CMakeLists.txt`, which sets `UT_TESTS_SHARED` and `COREDCC_TEST_SHARED`.
+- **An unresolved symbol in a test, though the library has it:** the DLL doesn't export it. The rules are in UberTopo's
+  `tools/test_dll_exports.mjs`.
+- **`forgedcc_check_shared_symbols` or `check_dcc_shared_symbols` fails:** a header has a static variable, of which the DLL and
+  the test each have a copy. Move it to a `.cc` file. If the copies can't differ, add it to UberTopo's
+  `tools/shared_symbols_allow.txt`.
+
 ## Editor
 For VS Code.
 - **C++:** Microsoft's C/C++ extension (cpptools) and a configured `native-clang`. `.vscode/settings.json` names that preset's

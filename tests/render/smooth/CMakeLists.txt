@@ -10,7 +10,7 @@ endforeach()
 
 # Then as objects ask for them, in the extractor: no GPU.
 add_executable(forgedcc_smooth_objects_tests test_smooth_objects.cc shapes.cc "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_smooth_objects_tests PRIVATE forgedcc_host forgedcc_extract)
+forgedcc_link_host(forgedcc_smooth_objects_tests forgedcc_extract)
 forgedcc_define_path(forgedcc_smooth_objects_tests FORGEDCC_TEST_DATA "${PROJECT_SOURCE_DIR}/tests/data")
 coredcc_target_flags(forgedcc_smooth_objects_tests)
 forgedcc_test_targets(forgedcc_smooth_objects_tests)

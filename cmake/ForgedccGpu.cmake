@@ -71,11 +71,27 @@ set(FORGEDCC_GPU_RUNTIME_FILES
   "${FORGEDCC_SLANG_ROOT}/bin/slang-compiler.dll")
 
 # Dawn looks for the HLSL compiler beside its own module, and forgedcc loads Dawn and Slang from
-# its own directory: everything goes beside the target.
+# its own directory: everything goes beside the target. Targets with one RUNTIME_OUTPUT_DIRECTORY share one copy.
 function(forgedcc_gpu_runtime target)
-  add_dependencies(${target} forgedcc_dawn)
-  add_custom_command(TARGET ${target} POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-      "$<TARGET_FILE:forgedcc_dawn>" ${FORGEDCC_GPU_RUNTIME_FILES} "$<TARGET_FILE_DIR:${target}>"
-    VERBATIM)
+  get_target_property(_dir ${target} RUNTIME_OUTPUT_DIRECTORY)
+  if(NOT _dir)
+    add_dependencies(${target} forgedcc_dawn)
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:forgedcc_dawn>" ${FORGEDCC_GPU_RUNTIME_FILES} "$<TARGET_FILE_DIR:${target}>"
+      VERBATIM)
+    return()
+  endif()
+  string(MD5 _id "${_dir}")
+  string(SUBSTRING "${_id}" 0 8 _id)
+  set(_copy forgedcc_gpu_runtime_${_id})
+  if(NOT TARGET ${_copy})
+    add_custom_target(${_copy}
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${_dir}/$<CONFIG>"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:forgedcc_dawn>" ${FORGEDCC_GPU_RUNTIME_FILES} "${_dir}/$<CONFIG>"
+      VERBATIM)
+    add_dependencies(${_copy} forgedcc_dawn)
+  endif()
+  add_dependencies(${target} ${_copy})
 endfunction()
