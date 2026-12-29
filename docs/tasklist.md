@@ -91,26 +91,31 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `e8ea960` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks that it contains it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances, runs that say they changed nothing |
-| UberTopo | `def0151` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put |
+| UberTopo | `bfe62b0` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put, errors in graphs that empty only the blocks that need the failed value |
 | litestl | `bd4b71d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's own gitlink is still `818e036` until [coredcc#30](https://github.com/joeedh/coredcc/pull/30) (forgedcc leaves it uninitialized) |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 The newest record is below. coredcc's pin is in [an older one](tasklist/pins/from-2026-12-24.md), UberTopo `95522a9` and coredcc `e8ea960`.
 
-### UberTopo `def0151`, litestl `bd4b71d` (pinned 2026-12-28, their masters)
-- UberTopo `220ddfe` to `def0151` (9 commits, [UberTopo#48](https://github.com/joeedh/UberTopo/pull/48),
-  [UberTopo#49](https://github.com/joeedh/UberTopo/pull/49) and [UberTopo#51](https://github.com/joeedh/UberTopo/pull/51)). coredcc and `UBERTOPO_COREDCC_TAG` are unchanged.
+### UberTopo `bfe62b0`, litestl `bd4b71d` (pinned 2026-12-28, their masters)
+- UberTopo `220ddfe` to `bfe62b0` (19 commits, [UberTopo#48](https://github.com/joeedh/UberTopo/pull/48),
+  [UberTopo#49](https://github.com/joeedh/UberTopo/pull/49), [UberTopo#50](https://github.com/joeedh/UberTopo/pull/50) and
+  [UberTopo#51](https://github.com/joeedh/UberTopo/pull/51)). coredcc and `UBERTOPO_COREDCC_TAG` are unchanged.
   - **`setPositions` is faster when listed corners don't move:** it leaves them out, and the check for crossing faces settles easy pairs first
     (UberTopo's `docs/plans/2026-12-28-faster-set-positions.md`; its stage 3, a search tree, is not built yet). Only when listed corners stay put:
     with several crossing faces the message can name another one, an old fault away from the move no longer fails the call, and with `split`
     a bent face elsewhere stays whole.
+  - **An error in a procedural graph empties only the blocks whose output needs the failed value** (UberTopo's `docs/plans/2026-12-28-failed-outputs.md`,
+    stages 1 and 2). With the gate of the fenced site opened too far, the ground, plants, lamps and masts stay. `site.test.ts` now expects that.
+    - **Open:** forgedcc says nothing about an error in an output that no object shows. That warning and the guides are the plan's stage 3.
   - **`test_dcc_proc_joint` no longer crashes under MSVC:** a test helper, `tables_of`, had 4 names for the gate's 8 tables (forgedcc CI run
     52370704734).
   - **litestl `818e036` to `bd4b71d`** ([litestl#57](https://github.com/joeedh/litestl/pull/57)): `string.h` no longer includes `<regex>` and `<format>`, so compiles are faster.
     forgedcc's own code uses neither.
 - Checked: `test_dcc_proc_joint`, `test_proc_assembly` and `test_dcc_proc_poses` with cl in RelWithDebInfo, before and after the fix. At `205663f`, with clang-cl in
   RelWithDebInfo: a full build, `test_dcc_proc_joint`, `forgedcc_smoke` and `forgedcc_script_geometry` passed. `forgedcc_headless` stopped when the disk was full,
-  and `forgedcc_mcp` didn't run. `def0151`, MSVC and Debug are left to CI.
+  and `forgedcc_mcp` didn't run. Nothing was built or run at `bfe62b0`: that, the
+  changed `site.test.ts`, MSVC and Debug are left to CI.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
