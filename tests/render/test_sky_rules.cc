@@ -64,6 +64,8 @@ FrameSettings quick(uint32_t samples, bool on)
   FrameSettings s = settings(samples, on);
   s.environmentShadowSize = s.shadowMapSize = 512;
   s.pointShadowSize = 128;
+  s.environmentSize = 64;
+  s.specularSize = 32;
   return s;
 }
 
