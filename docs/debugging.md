@@ -12,6 +12,16 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 
 ## Entries
 
+### Headless: "What info did is lost. No document is open." after a worker was killed
+- **Symptom:** `forgedcc_headless` fails now and then, in `restarts.ts`, "without a document a restart changes nothing for the client":
+  `restarted` is that text, not `undefined` (CI run 52420907484, about 1 run in 3).
+- **Cause:** the supervisor gives the client its answer before the worker's checkpoint (`kept`) arrives. A worker killed between
+  the two left the request marked as lost, even with no document open and a request that can't make one.
+- **Fix:** `Supervisor.keep` marks a request lost without a document only for `document.new` and `document.open`. `restarts.ts`
+  tests both cases deterministically, by ending the worker after the answer and before the checkpoint (`diesOnceAfter`).
+- **How to spot it next time:** a restart notice that names a request which changes nothing. Look at where the kill lands
+  relative to the `kept` message, not at the request.
+
 ### MSVC: fatal error C1128 in one of UberTopo's tests or benchmarks
 - **Symptom:** only the `native-msvc-release` job fails, while building, with "number of sections exceeded object
   file format limit: compile with /bigobj" for a file under `extern/UberTopo/source/ubertopo/tests/dcc/`.
