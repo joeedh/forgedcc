@@ -5,9 +5,8 @@ The design is [the viewer plan](plans/2026-12-29-forge-viewer.md).
 
 ## Starting it
 ```
-cd apps/viewer
-npm install
-npm start -- path/to/file.forge
+pnpm install
+pnpm viewer path/to/file.forge
 ```
 - **What it needs:** what [the headless mode](headless.md) needs: a RelWithDebInfo build, `npm ci` run once in
   `tests/node`, and Node 22.13 or newer on the `PATH`.

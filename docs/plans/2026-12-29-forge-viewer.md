@@ -17,7 +17,7 @@ An Electron window that opens a `.forge` file and lets a person look around it. 
   - `compareWith` works unchanged, because it copies the earlier result's camera.
   - Refused: only one of the two, together with `views`, or the two at the same point.
   - The MCP server's `render` and `render_to_file` get the parameters too, from the same table.
-- **Files:** `apps/viewer/`: `package.json` (Electron as its only dependency), `main.mjs` (window, menu, file dialog),
+- **Files:** `apps/viewer/`: `package.json` (Electron is a dependency of the root's, whose `pnpm viewer` starts it), `main.mjs` (window, menu, file dialog),
   `headless.mjs` (the client), `preload.cjs`, `index.html`, `viewer.js`, `camera.mjs` (orbit math).
 - **Window:** a square picture, an object list, and a toolbar.
   - Open (button, Ctrl+O, a path on the command line, or a file dropped on the window) and reload (F5).
