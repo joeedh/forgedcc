@@ -315,6 +315,8 @@ test('render: an error is explained with the row of its table, and only what dep
     assert.ok(warnings.length === 1 && warnings[0].endsWith(`: graph ${failed[0].error}.`), warnings.join('\n'))
     for (const name of names) assert.equal(warnings[0].includes(`'${name}'`), gone.includes(name), warnings[0])
     cdcc.undo(ctx)
+    /* Or the next error would find blocks that still show this one, and their versions would change. */
+    updateGenerated(ctx)
   }
   using after = draw(ctx, 160, 120, look)
   assert.equal(differing(before, after), 0)
