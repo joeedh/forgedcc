@@ -42,7 +42,16 @@ export {
   type SetPositionsOptions,
   type TriangulateOptions,
 } from './geometry.ts'
-export {updateGenerated, type GeneratedUpdate} from './generated.ts'
+export {
+  generatedOverlaps,
+  updateGenerated,
+  type GeneratedOverlapOptions,
+  type GeneratedOverlaps,
+  type GeneratedUpdate,
+  type OverlapGroup,
+  type OverlappingPair,
+  type UncomparedTables,
+} from './generated.ts'
 export {objectMaterials, type MaterialStep, type ObjectMaterials, type PartMaterial} from './materials.ts'
 export {complexOf, elementPath, objectPath, pickKey, type PickedKey} from './pick.ts'
 export {rowsOf, type PartRow} from './rows.ts'
