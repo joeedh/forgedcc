@@ -42,6 +42,7 @@ Where the rest is:
 | C10 | [Sun shadows on large objects](plans/2026-12-26-sun-shadows-on-large-objects.md) | §8 | C5 | done (2026-12-26): stages 1 to 3. [Notes](tasklist/plans/rendering.md#c10-sun-shadows-on-large-objects) |
 | C11 | [A faster cut view](plans/2026-12-26-faster-cut.md) | §8 | C8 | built (2026-12-27, [outcome](plans/2026-12-26-faster-cut/outcome.md)); approved by the owner (2026-12-26) as the first step of UberTopo's plan for repeated bodies as copies. Part A is speed; part B counts areas once and cuts up to 16,384 copies (20,480 since 2026-12-27) |
 | C12 | [Bent, twisted and smoothed meshes](plans/2026-12-28-shading-bent-meshes.md): lines and shading | §8 | C5 | built (2026-12-28, [outcome](plans/2026-12-28-shading-bent-meshes/outcome.md)): stage 1, lines without false dots and black faces, and stage 2, averaged normals for objects that ask for them ([the guide](rendering/smooth-shading.md)) |
+| C13 | [Sheets that cross](plans/2026-12-29-crossing-sheets.md), stage 5 of [UberTopo's plan](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-28-crossing-sheets.md) | §7 | UberTopo's stages ([pinned](#ubertopo-b74b058-pinned-2026-12-29-its-master)) | built (2026-12-29, branch `crossing-sheets`): `allowCrossing`, the option `crossing`, and [the guide](scripting-geometry.md#sheets-that-cross). Open: the cut view fills six cards placed as a box ([open](#open)) |
 | H1 | [Headless mode with a remote protocol](plans/2026-12-23-headless-mode.md) | §10 | SG | done (2026-12-23). [Notes](tasklist/plans/scripting-and-headless.md#h1-headless-mode-with-a-remote-protocol) |
 | H3 | [Large scenes: faster headless requests](plans/2026-12-23-large-scene-speed.md) | §10 | H1 | done (2026-12-23). [Notes](tasklist/plans/scripting-and-headless.md#h3-large-scenes-faster-headless-requests) |
 | H4 | [Packing meshes into shared GPU buffers](plans/2026-12-24-mesh-gpu-packing.md) | §8 | H3 | done (2026-12-24). [Notes](tasklist/plans/rendering.md#h4-packing-meshes-into-shared-gpu-buffers) |
@@ -58,6 +59,8 @@ What the plans leave open. What waits for a pin is in the two sections after thi
 - **Generated buildings (K1):** bodies with rooms as copies. coredcc's `RenderInstances` would have to say which spaces of a copy are empty.
 - **Many copies of one mesh (C8):** `faceAt` on copies other than a generated block's bodies needs changes in coredcc and UberTopo
   ([what it needs](plans/2026-12-25-draw-instances.md#what-faceat-on-a-copy-needs)).
+- **Sheets that cross (C13):** the cut view fills cards of one mesh whose edges enclose a space, though they share no corner
+  ([what a fix takes](plans/2026-12-29-crossing-sheets.md#known-limits)).
 - **Several materials in one object (C7):** complexes have no names for their parts yet. That is UberTopo's.
 - **Slang to WGSL (S2):** the optional step 8, the same WGSL on NW.js's own WebGPU, is not done.
 - **The agent harness (H2):** put off by the owner.
@@ -104,7 +107,7 @@ The newest record is below. coredcc's pin is in [an older one](tasklist/pins/fro
     and scripts have `generatedOverlaps` in `source/forgedcc/ts/generated.ts`.
   - **Open sheets can have permission to cross,** such as leaves: `ubertopo.complex.setCrossing`, and the option `crossing` of `make` and `addFace` (UberTopo's
     `docs/plans/2026-12-28-crossing-sheets.md`). Nothing changes for faces without it, except that a refused crossing now names both faces and says what to do.
-    forgedcc has no feature for it. `ubertopo.complex.validate` has six more outputs, which its test in `tests/node/headless/values.ts` now expects.
+    forgedcc's part: [Sheets that cross](plans/2026-12-29-crossing-sheets.md). `ubertopo.complex.validate` has six more outputs, which its test in `tests/node/headless/values.ts` now expects.
   - forgedcc's C++ needed no change.
 - Checked: `forgedcc.node` and `forgedcc_generated_tests` build with clang-cl in RelWithDebInfo. No test ran, as the owner asked, so the first run is CI's.
   Scripts that aren't kept ran the new command in the fenced site, and through both front ends of the headless mode.
