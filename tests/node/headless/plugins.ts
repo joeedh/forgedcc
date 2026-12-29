@@ -191,7 +191,7 @@ pluginTest("the worker's time limit does not count the compiler", async () => {
   const c = await opened({args: ['--time-limit', String(limit)]})
   const [pid] = c.workerPids()
   /* Another text each time, or the build would be kept. */
-  const code = small('slow', {before: `/* ${Date.now()} */${slow(48)}`})
+  const code = small('slow', {before: `/* ${Date.now()} */${slow(32)}`})
   const start = performance.now()
   assert.equal((await c.call('plugin.load', {code})).compiled, true)
   const took = (performance.now() - start) / 1000

@@ -188,21 +188,25 @@ void testLimits(Bench &b)
     s.bouncedLight.on = false; /* checked while it is off, too */
     CHECK(!b.renderer->render(cache, w, s, &f).ok());
   }
-  /* 9 million triangles in one mesh, nearly all without area: one with area, drawn so often, took WARP 4 minutes. */
+  /* 9 million triangles in 100 objects, all without area: one with area, drawn so often, took WARP 4 minutes, and one
+   * mesh of them all takes 20 seconds to upload. */
   const FrameSettings on = frameOf(64, 48, true), off = frameOf(64, 48, false);
   const FrameOutputs before = draw(*b.renderer, cache, w, off);
   RenderMesh many = w.meshes[0];
   many.id = 901;
-  while (many.triangleCount() < 9000000) {
+  many.indices.clear();
+  while (many.triangleCount() < 90000) {
     for (int k = 0; k < 3; k++) {
       many.indices.append(0u);
     }
   }
   w.meshes.append(many);
-  RenderObject o = w.objects[0];
-  o.id = 901;
-  o.mesh = 901;
-  w.objects.append(o); /* a second time, where the first is: the picture stays as it was */
+  for (uint32_t i = 0; i < 100; i++) {
+    RenderObject o = w.objects[0];
+    o.id = 901 + i;
+    o.mesh = 901;
+    w.objects.append(o);
+  }
   CHECK(b.renderer->render(cache, w, on, &f).ok());
   CHECK(f.problems.size() == 1 && strstr(f.problems[0].c_str(), "9000072") != nullptr && f.counts.gatherRays == 0);
   for (const auto &p : f.problems) {

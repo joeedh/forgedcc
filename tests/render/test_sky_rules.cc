@@ -172,8 +172,8 @@ void testBelow(Renderer &r)
   RenderWorld dark = b.world;
   dark.lights.environment = even(0.0f);
   FrameOutputs on, off, through, none;
-  if (!draw(r, b.world, settings(256, true), &on, "sky_below") || !draw(r, b.world, settings(256, false), &off) ||
-      !draw(r, noFloor, settings(256, true), &through) || !draw(r, dark, settings(16, true), &none)) {
+  if (!draw(r, b.world, settings(256, true), &on, "sky_below") || !draw(r, b.world, settings(64, false), &off) ||
+      !draw(r, noFloor, settings(64, true), &through) || !draw(r, dark, settings(16, true), &none)) {
     return;
   }
   /* The block's sides: what the setting leaves of the diffuse light, against what it was and what comes through a

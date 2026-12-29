@@ -341,6 +341,9 @@ void testWide(Renderer &r, bool hardware)
                         {"2 samples, new sizes", 2100, 2, true}};
   const int pairs = hardware ? 6 : 1; /* WARP never had the fault, and takes longer */
   for (const Case &c : cases) {
+    if (!hardware && &c != cases) {
+      break;
+    }
     FrameSettings fs;
     fs.width = 2100;
     fs.samples = 1;

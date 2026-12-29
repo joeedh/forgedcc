@@ -187,15 +187,19 @@ void testCopiesWarned(Bench &b)
   w = copiesRoom();
   RenderMesh many = w.meshes[0];
   many.id = 970;
-  while (many.triangleCount() < 9000000) {
+  while (many.triangleCount() < 90000) {
     for (int k = 0; k < 3; k++) {
       many.indices.append(0u);
     }
   }
-  CopyModel one;
-  one.addMesh(many, {kStone});
-  one.add(0, Mat4d::translation(double3(3.0, 2.0, 1.0)) * Mat4d::scaling(double3(0.3, 0.3, 0.3)));
-  copies::addCopies(&w, one, 971, Mat4d());
+  w.meshes.append(many);
+  for (uint32_t i = 0; i < 100; i++) { /* as a cut gives each copy that it goes through a mesh of its own */
+    RenderObject o = w.objects[0];
+    o.id = 971 + i;
+    o.mesh = 970;
+    o.world = Mat4d::translation(double3(3.0, 2.0, 1.0)) * Mat4d::scaling(double3(0.3, 0.3, 0.3));
+    w.objects.append(o);
+  }
   w.whole = w.bounds();
   w.wholeTriangles = 1000;
   RenderCache cache(b.dev);
