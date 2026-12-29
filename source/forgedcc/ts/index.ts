@@ -4,6 +4,7 @@
  * iterators, picks as keys) and adds forgedcc's helpers over coredcc's TS layer.
  */
 export * from 'ubertopo-dcc'
+export {allowCrossing, forbidCrossing, type CrossingChange, type CrossingOptions} from './crossing.ts'
 export {
   addFace,
   box,
@@ -31,6 +32,7 @@ export {
   type DividedFaces,
   type Extruded,
   type MadeComplex,
+  type MakeComplexOptions,
   type MakeOptions,
   type MeshArrays,
   type OperatorOptions,
