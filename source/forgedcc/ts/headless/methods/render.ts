@@ -217,7 +217,8 @@ interface Files {
   path: string | undefined
 }
 
-function renderNew(name: string, document: OpenDocument, p: Params, files: Files) {
+/** @p keep: whether a later render can be compared with this one. */
+function renderNew(name: string, document: OpenDocument, p: Params, files: Files, keep: boolean) {
   const scene = activeScene(document.ctx)
   const size = (p.size as number | undefined) ?? 768
   const given = viewsOf(name, p, size)
@@ -229,6 +230,7 @@ function renderNew(name: string, document: OpenDocument, p: Params, files: Files
   try {
     const out = {...common(result, spec, namesOf(document)), ...deliver(files.picture, files.path)}
     if (given.length > 1) return {...out, tiles: tilesOf(result, size)}
+    if (!keep) return out
     kept = true
     return {id: document.renders.add({spec, result, scene, digest}), ...out}
   } finally {
@@ -263,7 +265,7 @@ function renderAgain(document: OpenDocument, id: string, files: Files) {
   }
 }
 
-function run(name: string, document: OpenDocument, p: Params, {options}: Server) {
+function run(name: string, document: OpenDocument, p: Params, {options, parent}: Server) {
   const path = p.path as string | undefined
   if (path !== undefined && !/\.png$/i.test(path)) throw new ParamsError(`${name}: 'path' must end in .png`)
   const files: Files = {
@@ -272,7 +274,7 @@ function run(name: string, document: OpenDocument, p: Params, {options}: Server)
     path: path === undefined ? undefined : resolve(path),
   }
   try {
-    if (p.compareWith === undefined) return renderNew(name, document, p, files)
+    if (p.compareWith === undefined) return renderNew(name, document, p, files, !parent)
     const others = Object.keys(p).filter((k) => !['document', 'compareWith', 'path'].includes(k))
     if (others.length > 0) {
       throw new ParamsError(`${name}: '${others[0]}' can't be given with 'compareWith', which draws the same picture again`)

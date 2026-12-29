@@ -46,7 +46,7 @@ export type ToWorker =
    * Run the request in this line, which the front process has checked. If there are `notices`, the first request about
    * the document is refused with them. `plugin` is what the front process compiled for it, if it is a plugin.load.
    */
-  | {type: 'request'; text: string; notices: Notice[]; plugin?: ForWorker}
+  | {type: 'request'; text: string; notices: Notice[]; plugin?: ForWorker; parent?: true}
   /** To a worker that takes the place of one that died: load this plugin, which was loaded before. One at a time. */
   | {type: 'plugin'; plugin: LoadedPlugin}
   /** After that, also with no plugins: open this document, if there was one. The answer is a `checkpoint`. */

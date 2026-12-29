@@ -115,6 +115,12 @@ export class Supervisor {
     this.notices.push(notice)
   }
 
+  /** The parent put another document in the place of the one that a client knows. */
+  replaced(text: string) {
+    const kept = withoutHints(this.notices.filter(({about}) => about === 'session'))
+    this.notices = [...kept, {about: 'session', text}]
+  }
+
   /** Opens the document it was given. Says why if it can't, and then it is over. */
   async begin(): Promise<{cannot: 'start' | 'open'; why: string} | undefined> {
     const failed = await this.openLast()
@@ -140,14 +146,16 @@ export class Supervisor {
       if (!(await this.workerReady())) return this.isOver(false)
       if (cancelled()) return refused({code: ErrorCode.refused, message: 'cancelled before it ran', data: {status: 'Cancelled'}})
       const {worker} = this
-      const {answer, kept} = worker.request(request.text, this.notices, plugin)
+      /* A parent's request gets no notices: they are what a client is owed. */
+      const {answer, kept} = worker.request(request.text, request.parent ? [] : this.notices, plugin, request.parent)
       const a = await answer
       if (a) {
         if (a.ok) this.deaths = 0
         if (a.plugins) this.plugins = a.plugins
         const dropped = cancelled()
         /* A refusal that nobody got may have been the notices themselves. */
-        if (a.ok || !dropped) this.notices = a.notices
+        if (request.parent) this.notices.push(...a.notices)
+        else if (a.ok || !dropped) this.notices = a.notices
         const done = kept.then((k) => {
           this.keep(k, request.method)
           if (dropped) this.noteCancelled({request, answer: a, kept: k})
@@ -249,7 +257,10 @@ export class Supervisor {
     /* Its answer says it all, so an earlier restart is no news any more. */
     if (request.id !== undefined) this.notices = this.notices.filter(({about}) => about !== 'restart')
     /* A request without an id gets no answer, so the next one has to say it. */
-    else if (this.last) this.noteRestart(`forgedcc's process ended during an earlier request without an id, ${request.method} (${why}). ${back}`)
+    else if (this.last) {
+      const whose = request.parent ? "the viewer's" : 'an earlier request without an id'
+      this.noteRestart(`forgedcc's process ended during ${whose}, ${request.method} (${why}). ${back}`)
+    }
     if (!(await this.restart(why))) return this.isOver(true)
     /* Only now: it may have been cancelled during the restart. */
     if (cancelled() && this.last) this.notices.push({about: 'document', text: `forgedcc's process ended during ${earlier} (${why}). ${back}`})

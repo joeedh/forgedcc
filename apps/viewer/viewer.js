@@ -46,7 +46,7 @@ async function redraw() {
       bouncedLight: preset === 'studio' ? !moving : undefined,
       hide: [...hidden].map((ref) => ({ref})),
     })
-    if (file !== drawn) {
+    if (file.id !== drawn.id) {
       wanted = true
     } else if (error) {
       say(error, true)
@@ -54,7 +54,7 @@ async function redraw() {
       picture.src = `data:image/png;base64,${result.png}`
       picture.style.width = picture.style.height = `${side()}px`
       const time = `${Math.round(performance.now() - started)} ms`
-      say([`${file.path}  ·  ${result.width} px  ·  ${time}`, ...loadProblems(), ...result.warnings].join('\n'))
+      say([`${file.path ?? 'a document without a file'}  ·  ${result.width} px  ·  ${time}`, ...loadProblems(), ...result.warnings].join('\n'))
     }
   }
   busy = false
@@ -62,7 +62,7 @@ async function redraw() {
 
 /** What of the file isn't drawn. */
 function loadProblems() {
-  const {missingTypes, missingBlocks, issues, warnings} = file
+  const {missingTypes, missingBlocks, issues, warnings = []} = file
   const count = (list) => list?.total ?? list?.length ?? list ?? 0
   const out = warnings.map(String)
   for (const [name, list] of Object.entries({'missing types': missingTypes, 'missing blocks': missingBlocks, issues})) {
@@ -89,12 +89,11 @@ function listObjects() {
   element('objects').replaceChildren(...labels)
 }
 
-/** @p keep holds the camera and the hidden objects, for a reload of the same file. */
-async function load(request, keep = false) {
-  say('Opening…')
-  const {result, error} = await request
-  if (error) return say(error, true)
-  if (!result) return say(file ? file.path : 'Open a .forge file, or drop one here.')
+/** Whether an MCP server runs, which a model changes the document through. */
+let serving = false
+
+/** Takes on a document as main.mjs gives it. @p keep holds the camera and the hidden objects. */
+function show(result, keep) {
   file = result
   if (keep) {
     /* `render` refuses an object that is no longer there. */
@@ -105,12 +104,50 @@ async function load(request, keep = false) {
     camera.lookAs('iso')
     frameShown()
   }
-  window.document.title = `${file.path} — forgedcc viewer`
+  window.document.title = `${file.path ?? 'unsaved'} — forgedcc viewer`
   listObjects()
   redraw()
 }
 
-const reload = () => file && load(window.forge.open(file.path), true)
+async function load(request, keep = false) {
+  say('Opening…')
+  const {result, error} = await request
+  if (error) return say(error, true)
+  if (result) return show(result, keep)
+  say(file ? (file.path ?? '') : 'Open a .forge file, or drop one here.')
+}
+
+let reading = false
+let changed = false
+/** Reads the document again after a model's calls. The camera stays, unless there was nothing to look at. */
+async function refresh() {
+  changed = true
+  if (reading) return
+  reading = true
+  while (changed) {
+    changed = false
+    const {result, error} = await window.forge.current()
+    if (error) say(error, true)
+    else if (result) show(result, file?.id === result.id && file.objects.some((o) => o.bounds))
+  }
+  reading = false
+}
+
+/* With a server, the document in memory is the newest: reading the file again would lose a model's work. */
+const reload = () => {
+  if (serving) refresh()
+  else if (file) load(window.forge.open(file.path), true)
+}
+
+function showServer(server) {
+  if (!server) return
+  serving = true
+  element('server').textContent = server.text
+  element('server').classList.toggle('error', !!server.error)
+}
+window.forge.onServer(showServer)
+window.forge.server().then(showServer)
+window.forge.onChanged(refresh)
 
 const frameShown = () => camera.frame(file.objects.filter((o) => !o.hidden && !hidden.has(o.ref)))
 

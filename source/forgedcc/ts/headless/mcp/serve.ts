@@ -12,6 +12,7 @@ import {serveStdio, StdioServerTransport} from '@modelcontextprotocol/server/std
 import type {FrontOptions} from '../front.ts'
 import type {Params} from '../methods/method.ts'
 import type {RpcError} from '../rpc.ts'
+import {serveHttp, tellParent} from './http.ts'
 import {instructions} from './instructions.ts'
 import {answerOf, asTool, referenceTools, type Reference} from './reference.ts'
 import {errorContent, resultContent, textContent} from './results.ts'
@@ -25,6 +26,8 @@ const messageLimit = 32 * 1024 * 1024
 export interface McpOptions extends FrontOptions {
   /** The file with the index of the scripts' libraries, for `script_api`. */
   scriptApi: string
+  /** Serve HTTP on this port in place of stdio, with this token (http.ts). */
+  http?: {port: number; token: string}
 }
 
 /** Tells when the connection is over, whichever side ended it. */
@@ -100,7 +103,7 @@ async function call(session: Session, tool: string, args: unknown, signal: Abort
 }
 
 /** Serves one client until it closes stdin. Resolves with the exit code. */
-export async function serve({scriptApi, ...options}: McpOptions): Promise<number> {
+export async function serve({scriptApi, http, ...options}: McpOptions): Promise<number> {
   process.stderr.on('error', () => {})
   const say = (text: string) => void process.stderr.write(`forgedcc mcp: ${text}\n`)
   /* Written before this process ends, but a client that doesn't read stderr must not keep it from ending. */
@@ -126,10 +129,15 @@ export async function serve({scriptApi, ...options}: McpOptions): Promise<number
         const names = all.map((t) => t.name).join(', ')
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, `there is no tool '${name}': there are ${names}`)
       }
-      return call(session, name, args, mcpReq.signal)
+      const answer = call(session, name, args, mcpReq.signal)
+      /* Over HTTP the parent shows the document, so it is told after whatever may have changed it. */
+      if (!http || tools.find((t) => t.name === name)!.annotations?.readOnlyHint) return answer
+      return answer.finally(() => tellParent('changed'))
     })
     return server
   }
+
+  if (http) return serveHttp(session, makeServer, http, say, sayLast)
 
   const transport = new Transport(() => session.stop())
   serveStdio(makeServer, {transport, onerror: (e) => say(e.message)})

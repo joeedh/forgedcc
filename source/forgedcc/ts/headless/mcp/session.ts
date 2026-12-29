@@ -37,6 +37,8 @@ export class Session {
   private open: Open | undefined
   private last: Promise<unknown> = Promise.resolve()
   private ended = false
+  /** Whether a client has called a tool that works on the document. */
+  private used = false
   private readonly recovered = new RecoveredFiles(recoveredFolder())
   /** The checkpoint that was written when the client went, with its file, or with why there is none. */
   private written: {document: Checkpoint; path?: string; why?: string} | undefined
@@ -53,15 +55,22 @@ export class Session {
    * Runs a method once the calls before it are done. Undefined if @p signal was aborted before its turn: then it never
    * runs. One that runs already can't be stopped, unless it is a plugin that is still compiled, and the next waits for it.
    */
-  call(method: string, params: string, signal: AbortSignal): Promise<Answer | undefined> {
+  call(method: string, params: string, signal: AbortSignal, parent?: true): Promise<Answer | undefined> {
     const answer = this.last.then(() => {
       if (signal.aborted || this.ended) return undefined
       const text = `{"method":${JSON.stringify(method)},"params":${params}}`
       /* Any id: it says that somebody gets the answer. */
-      return this.run({kind: 'request', id: 0, method, text}, signal)
+      if (!parent) this.used = true
+      /* A parent's has no id, so that a crash during it is told to the client. */
+      return this.run({kind: 'request', id: parent ? undefined : 0, method, text, parent}, signal)
     })
     this.last = answer.catch(() => {})
     return answer
+  }
+
+  /** Tells the client that the parent opened another document, if the client has worked on one. */
+  replaced(text: string) {
+    if (this.used) this.supervisor.replaced(text)
   }
 
   /**
@@ -117,14 +126,14 @@ export class Session {
       const {ready, text, about} = await this.startAgain()
       if (this.ended) return undefined
       const why = `forgedcc's process was not running. ${text}`
-      if (!ready && cancelled()) this.supervisor.tellLater({about, text: why})
+      if (!ready && (cancelled() || request.parent)) this.supervisor.tellLater({about, text: why})
       if (!ready) return ended(why, false)
     }
     const outcome = await this.supervisor.run(request, cancelled, signal)
     if (!outcome.over) return outcome
     if (this.ended) return undefined
     const {text, about} = await this.startAgain()
-    if (cancelled()) this.supervisor.tellLater({about, text: `${outcome.later}. ${text}`})
+    if (cancelled() || request.parent) this.supervisor.tellLater({about, text: `${outcome.later}. ${text}`})
     return ended(`${outcome.message}. ${text}`, outcome.ran)
   }
 
