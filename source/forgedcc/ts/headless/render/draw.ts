@@ -52,13 +52,37 @@ function comparable(s: RenderSettings, on: boolean) {
   s.faces = on
 }
 
-/** One view, which can be compared later, or several as the tiles of one picture. The caller owns the result. */
-export function draw(document: OpenDocument, spec: PictureSpec, given: readonly string[], file: string): RenderResult {
+/** A perspective camera of the client's own, with z up. */
+export interface Camera {
+  eye: number[]
+  target: number[]
+}
+
+/** The clip planes follow the distance, so that a model of any size is drawn whole. */
+function lookFrom(s: RenderSettings, {eye, target}: Camera) {
+  const distance = Math.hypot(...eye.map((v, i) => v - target[i]))
+  s.lookFrom(eye[0], eye[1], eye[2], target[0], target[1], target[2])
+  s.nearClip = distance / 1000
+  s.farClip = distance * 1000
+}
+
+/**
+ * One view, which can be compared later, or several as the tiles of one picture, or what `camera` sees, which takes the
+ * place of `given`. The caller owns the result.
+ */
+export function draw(
+  document: OpenDocument,
+  spec: PictureSpec,
+  given: readonly string[],
+  file: string,
+  camera?: Camera
+): RenderResult {
   using s = settingsOf(document, spec, false)
   s.displayPath = file
   comparable(s, given.length === 1)
   if (given.length > 1) return renderSheet(document.ctx, s, given)
-  if (given[0] === cameraView) s.cameraFrom = 'scene'
+  if (camera) lookFrom(s, camera)
+  else if (given[0] === cameraView) s.cameraFrom = 'scene'
   else s.view = given[0]
   return render(document.ctx, s)
 }

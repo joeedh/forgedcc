@@ -81,6 +81,7 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 | Parameter | Meaning |
 |---|---|
 | `views?` | A list of `iso` (the default), `front`, `back`, `left`, `right`, `top`, `bottom`. Several make one picture with a tile for each. `camera` is the scene's own camera, and works only alone |
+| `eye?`, `target?` | Together, in place of `views`: a perspective camera of your own at `eye` that looks at `target`, `[x, y, z]` with z up |
 | `size?` | The width and height of each view in pixels: 16 to 2048, 768 by default. Several views together may be 4096 wide |
 | `preset?` | `inspect` (the default) shows shapes in even light, with lines at the edges. `studio` uses the scene's lights, or a plain light if it has none, and light bounces between surfaces. See [Light and materials](../headless.md#light-and-materials) |
 | `samples?` | For `studio`: how many frames are averaged into the picture, 1 to 256, 1 by default. 64 gives soft shadows to lights with a size, and smooth edges |

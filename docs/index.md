@@ -18,6 +18,7 @@
 - [C++ plugins](plugins.md): new commands in C++, compiled and loaded while forgedcc runs: a whole example, the methods of the headless mode and the MCP server, editing a complex, compiler errors and crashes; then building one by script, which builds of forgedcc can, and how the image exports its symbols.
 - [Headless mode](headless.md): forgedcc without a window, driven by another program over stdin and stdout: a whole session, scripts, and checking an edit with pictures. [Methods, values and errors](headless/methods.md) is its reference.
 - [MCP server](mcp.md): the headless mode as tools for language models: adding it to Claude Code, the tools, what a script can do, and allowing or denying single tools.
+- [The viewer](viewer.md): an Electron window that opens a `.forge` file, to orbit it, hide objects and switch presets.
 
 ## How it works
 - [The renderer, inside](renderer/README.md): passes, the target pool, many copies of a mesh, shadows, lights, readable data, and the rules for a change.
@@ -54,6 +55,7 @@ Each is pressure-tested by a fresh agent before it is implemented, and records w
 - [The active UV set](plans/2026-12-22-active-uv-set.md): an empty UV Map, or Flat with nothing linked, reads each model's active UV set. Built.
 - [UberTopo geometry editable by script](plans/2026-12-22-script-geometry.md): reads, topology views and TS iterators, making a complex from arrays, bulk positions, columns, the first operators, and saving script object types, across forgedcc, UberTopo and coredcc. Draft 2, pressure-tested once, approved (2026-12-23); done: stages 0 to 8 built, merged to UberTopo's and coredcc's masters (2026-12-23).
 - [Drawing script objects' own geometry](plans/2026-12-22-script-object-geometry.md): objects of a script's type with `renderGeometry` are drawn, their errors skip only them, and a render or an edit from inside their slots is refused. Built.
+- [A basic viewer for `.forge` files](plans/2026-12-29-forge-viewer.md): Electron over the headless mode. Pressure-tested and built (2026-12-29).
 - [Headless mode with a remote protocol](plans/2026-12-23-headless-mode.md): forgedcc without a window, driven by another program over stdin and stdout; later an MCP server. Pressure-tested, approved and built (2026-12-23).
 - [forgedcc as an MCP server](plans/2026-12-24-mcp-server.md): the headless mode's methods as tools for Claude Code and other MCP clients, with pictures, documentation and unsaved work kept. Stages 1 to 3 are built.
 - [Large scenes: faster headless requests](plans/2026-12-23-large-scene-speed.md): saves to memory that reuse what didn't change, across coredcc, UberTopo and forgedcc; lists and cuts of thousands of objects. Pressure-tested, with times before and after.

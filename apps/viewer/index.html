@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; style-src 'unsafe-inline'" />
+    <title>forgedcc viewer</title>
+    <style>
+      body { margin: 0; height: 100vh; display: grid; grid: auto 1fr auto / 1fr 220px; background: #1e1e1e; color: #ddd;
+             font: 13px system-ui, sans-serif; user-select: none; }
+      header, footer { grid-column: 1 / -1; display: flex; gap: 6px; padding: 6px; align-items: center; }
+      main { min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+      #picture { display: block; cursor: grab; }
+      aside { overflow: auto; padding: 6px; border-left: 1px solid #333; }
+      aside label { display: block; white-space: nowrap; }
+      button, select { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px; padding: 3px 9px; }
+      footer { white-space: pre-wrap; max-height: 25vh; overflow: auto; user-select: text; }
+      .error { color: #f88; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button id="open">Open…</button>
+      <button id="reload" title="F5">Reload</button>
+      <button id="frame" title="F">Frame</button>
+      <span id="views"></span>
+      <select id="preset">
+        <option value="inspect">inspect</option>
+        <option value="studio">studio</option>
+      </select>
+    </header>
+    <main><img id="picture" alt="" draggable="false" /></main>
+    <aside id="objects"></aside>
+    <footer id="status">Open a .forge file, or drop one here.</footer>
+    <script type="module" src="viewer.js"></script>
+  </body>
+</html>
