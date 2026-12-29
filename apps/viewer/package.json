@@ -2,11 +2,5 @@
   "name": "forgedcc-viewer",
   "private": true,
   "description": "A basic viewer for .forge files (docs/viewer.md)",
-  "main": "main.mjs",
-  "scripts": {
-    "start": "electron ."
-  },
-  "devDependencies": {
-    "electron": "^45.8.2"
-  }
+  "main": "main.mjs"
 }

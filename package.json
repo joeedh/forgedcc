@@ -1,0 +1,10 @@
+{
+  "name": "forgedcc",
+  "private": true,
+  "scripts": {
+    "viewer": "electron apps/viewer"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

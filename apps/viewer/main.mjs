@@ -60,7 +60,8 @@ ipcMain.handle(
   'initial',
   answer(async () => {
     const path = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => a.toLowerCase().endsWith('.forge'))
-    return path ? open(path) : null
+    /* pnpm runs the script at the root; INIT_CWD is where it was called from. */
+    return path ? open(resolve(process.env.INIT_CWD ?? '.', path)) : null
   })
 )
 
