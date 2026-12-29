@@ -39,8 +39,8 @@ All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those 
   - `limit` is 200 if you don't give it. <!-- not in the guide tool -->
   - The bounds of a complex don't have the location of its object in them. For where something is in the scene, take the bounds of the object.
   - The graphs that have changed run first, so the bounds and states are those of now.
-  - `warnings` is there if objects aren't drawn because their graph failed or is missing. It comes with the lists `objects` and
-    `generated`.
+  - `warnings` is there if objects aren't drawn because their graph has an error or is missing, or if a graph has an error in an
+    output that no object shows. It comes with the lists `objects` and `generated`.
   - `path` goes by index, so it holds until something is added to or removed from that list. `ref` always holds.
 
 ### Commands

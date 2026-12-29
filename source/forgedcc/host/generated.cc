@@ -96,16 +96,16 @@ Result<const dcc::Generated *> blockAt(Context &ctx, const char *what, const str
   return generated;
 }
 
-/* "Object 'A'", "Objects 'A' and 'B'", "Objects 'A', 'B', 'C' and 4 more". */
-string listed(const Library &lib, const std::vector<BlockHandle> &objects)
+/* "'A'", "'A' and 'B'", "'A', 'B', 'C' and 4 more". */
+string listed(const Vector<string> &names)
 {
-  const size_t shown = objects.size() < kNamesAWarning ? objects.size() : kNamesAWarning;
-  string text = objects.size() == 1 ? "Object " : "Objects ";
+  const size_t shown = names.size() < kNamesAWarning ? names.size() : kNamesAWarning;
+  string text;
   for (size_t i = 0; i < shown; i++) {
-    text = text + (i == 0 ? "'" : i + 1 == objects.size() ? " and '" : ", '") + lib.get(objects[i])->name() + "'";
+    text = text + (i == 0 ? "'" : i + 1 == names.size() ? " and '" : ", '") + names[int(i)] + "'";
   }
-  if (objects.size() > shown) {
-    text = text + " and " + std::to_string(objects.size() - shown).c_str() + " more";
+  if (names.size() > shown) {
+    text = text + " and " + std::to_string(names.size() - shown).c_str() + " more";
   }
   return text;
 }
@@ -143,7 +143,7 @@ Vector<string> generatedWarnings(Context &ctx)
   /* The objects of one reason, in the scene's order. Many houses of one broken graph get one sentence. */
   struct Reason {
     string one, many;
-    std::vector<BlockHandle> objects;
+    Vector<string> objects;
   };
   std::vector<Reason> reasons;
   litestl::util::Map<string, int> places;
@@ -157,7 +157,7 @@ Vector<string> generatedWarnings(Context &ctx)
       places.insert(one, at);
       reasons.push_back({one, many, {}});
     }
-    reasons[size_t(at)].objects.push_back(object);
+    reasons[size_t(at)].objects.append(string(lib.get(object)->name()));
   };
   const std::span<const ObjectEval> results = scene->results();
   const Vector<BlockHandle> &handles = scene->evaluatedObjects();
@@ -170,7 +170,13 @@ Vector<string> generatedWarnings(Context &ctx)
     }
   }
   for (const Reason &r : reasons) {
-    out.append(listed(lib, r.objects) + (r.objects.size() == 1 ? r.one : r.many));
+    const bool one = r.objects.size() == 1;
+    out.append(string(one ? "Object " : "Objects ") + listed(r.objects) + (one ? r.one : r.many));
+  }
+  for (const dcc::UnshownError &e : dcc::generated_unshown_errors(lib)) {
+    const bool one = e.outputs.size() == 1;
+    out.append(string("Graph ") + e.error.describe() + ". No object shows the " + (one ? "output " : "outputs ") +
+               listed(e.outputs) + (one ? ", which has" : ", which have") + " no value because of this.");
   }
   return out;
 }

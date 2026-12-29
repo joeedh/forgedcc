@@ -275,12 +275,12 @@ test('site: a script edits the lists of places and poses, as one undo step', () 
   assert.equal(cdcc.get(ctx, 'generated["Lamps"].faces.length'), faces)
 })
 
-/** How many objects a frame draws, and what it says about those that aren't drawn. */
+/** What the frame says about objects that aren't drawn, and about errors in outputs that no object shows. */
 function troubles(ctx: Context): {drawn: number; warnings: string[]} {
   using s = settings(32, 32)
   using r = renderer()(hostOf(ctx), s)
   const warnings = Array.from({length: r.warningCount()}, (_, i) => r.warning(i))
-  return {drawn: r.objectsDrawn, warnings: warnings.filter((w) => /n't drawn: /.test(w))}
+  return {drawn: r.objectsDrawn, warnings: warnings.filter((w) => /n't drawn: |No object shows/.test(w))}
 }
 
 test('render: an error is explained with the row of its table, and only what depends on it is gone until it is undone', {skip: gpu}, () => {
@@ -318,4 +318,23 @@ test('render: an error is explained with the row of its table, and only what dep
   }
   using after = draw(ctx, 160, 120, look)
   assert.equal(differing(before, after), 0)
+})
+
+test('render: an error in an output that no object shows is told, and nothing is missing', {skip: gpu}, () => {
+  const {ctx, graph} = site()
+  cdcc.set(ctx, 'generated["Masts"].output', PARTS.Lamps)
+  assert.deepEqual(troubles(ctx), {drawn: 6, warnings: []})
+  cdcc.set(ctx, `${graph.at(VALUES.pans)}[2].number`, 200)
+  const told = troubles(ctx)
+  assert.equal(told.drawn, 6)
+  assert.equal(told.warnings.length, 1, told.warnings.join('\n'))
+  assert.match(told.warnings[0], /^Graph .*the joint "pan" has the value 200.* No object shows the output 'masts', which has no value because of this\.$/)
+  assert.deepEqual(troubles(ctx), told, 'each time, and not only once')
+  /* Once an object shows it, that object is named instead. */
+  cdcc.set(ctx, 'generated["Masts"].output', PARTS.Masts)
+  const shown = troubles(ctx)
+  assert.ok(shown.drawn === 5 && shown.warnings.length === 1, shown.warnings.join('\n'))
+  assert.match(shown.warnings[0], /^Object 'Masts' isn't drawn: graph /)
+  for (let i = 0; i < 3; i++) cdcc.undo(ctx)
+  assert.deepEqual(troubles(ctx), {drawn: 6, warnings: []})
 })
