@@ -36,7 +36,8 @@ export const lineLimit = 16 * 1024 * 1024
 
 /** One line of input: a request to run, or one that is already answered because it was no valid request. */
 export type Incoming =
-  | {kind: 'request'; id: Id | undefined; method: string; text: string}
+  /* `parent`: from the program that runs an MCP server over HTTP, not from its client (mcp/http.ts). */
+  | {kind: 'request'; id: Id | undefined; method: string; text: string; parent?: true}
   | {kind: 'answered'; answer: string}
 
 /** The answer's line, from JSON texts, so that a large result isn't parsed and written again. */

@@ -46,10 +46,10 @@ function failed(e: unknown) {
   finish({ok: false, body: JSON.stringify(error)})
 }
 
-function request({text, notices, plugin}: Extract<ToWorker, {type: 'request'}>) {
+function request({text, notices, plugin, parent}: Extract<ToWorker, {type: 'request'}>) {
   send({type: 'started'})
   try {
-    server.begin(notices, plugin)
+    server.begin(notices, plugin, parent)
     const {method, params = {}} = parseJson(text) as {method: string; params?: Params}
     const result = server.call(method, params)
     if (result instanceof Promise) result.then((r) => finish({ok: true, body: JSON.stringify(r ?? null)}), failed)

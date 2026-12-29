@@ -13,7 +13,7 @@
       aside { overflow: auto; padding: 6px; border-left: 1px solid #333; }
       aside label { display: block; white-space: nowrap; }
       button, select { background: #333; color: #ddd; border: 1px solid #555; border-radius: 3px; padding: 3px 9px; }
-      footer { white-space: pre-wrap; max-height: 25vh; overflow: auto; user-select: text; }
+      footer { flex-direction: column; align-items: start; white-space: pre-wrap; word-break: break-all; max-height: 25vh; overflow: auto; user-select: text; }
       .error { color: #f88; }
     </style>
   </head>
@@ -30,7 +30,7 @@
     </header>
     <main><img id="picture" alt="" draggable="false" /></main>
     <aside id="objects"></aside>
-    <footer id="status">Open a .forge file, or drop one here.</footer>
+    <footer><span id="server"></span><span id="status">Open a .forge file, or drop one here.</span></footer>
     <script type="module" src="viewer.js"></script>
   </body>
 </html>

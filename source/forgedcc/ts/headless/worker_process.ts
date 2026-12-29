@@ -73,11 +73,11 @@ export class WorkerProcess {
    * Runs one request; its answer is undefined if the worker ended without giving one, which it is made to do after
    * the time limit. `kept` is the checkpoint that follows. One request at a time, once the worker is ready.
    */
-  request(text: string, notices: Notice[], plugin?: ForWorker): {answer: Promise<Answer | undefined>; kept: Promise<Kept | undefined>} {
+  request(text: string, notices: Notice[], plugin?: ForWorker, parent?: true): {answer: Promise<Answer | undefined>; kept: Promise<Kept | undefined>} {
     this.started = false
     const kept = this.expect('checkpoint')
     const answer = this.within(this.limit, this.expect('answer'))
-    this.send({type: 'request', text, notices, plugin})
+    this.send({type: 'request', text, notices, plugin, parent})
     return {answer, kept: answer.then((a) => (a ? this.within(Math.max(this.limit, ownLimit), kept) : undefined))}
   }
 

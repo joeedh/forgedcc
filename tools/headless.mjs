@@ -6,6 +6,8 @@
 //                           [--bundles <folder>]
 //
 // --mcp         speak the Model Context Protocol
+// --http        with --mcp: serve it over HTTP on this port of 127.0.0.1, 0 for any, to clients that send
+//               the token in FORGEDCC_MCP_TOKEN. stdin and stdout are then the parent's (docs/viewer.md)
 // --prepare     only bundle the TypeScript, so that the next start is quick, and end
 // --addon       the native image; by default this checkout's RelWithDebInfo build
 // --log         where to write what forgedcc prints; by default a new file in the system's temporary folder
@@ -27,7 +29,7 @@ import {parseArgs, promisify} from 'node:util'
 import {bundle, generateBindings, installed, root, scriptApi, sources, testsNode} from './bundle-ts.mjs'
 
 const usage =
-  'usage: node tools/headless.mjs [--mcp] [--prepare] [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>]'
+  'usage: node tools/headless.mjs [--mcp] [--prepare] [--addon <forgedcc.node>] [--log <file>] [--time-limit <seconds>] [--bundles <folder>] [--http <port>]'
 const fail = (message, code = 1) => {
   console.error(`forgedcc headless: ${message}`)
   process.exit(code)
@@ -37,7 +39,7 @@ function options() {
   try {
     const text = {type: 'string'}
     const flag = {type: 'boolean'}
-    const all = {mcp: flag, prepare: flag, addon: text, log: text, 'time-limit': {...text, default: '120'}, bundles: text, help: flag}
+    const all = {mcp: flag, prepare: flag, addon: text, log: text, 'time-limit': {...text, default: '120'}, bundles: text, http: text, help: flag}
     return parseArgs({options: all}).values
   } catch (e) {
     return fail(`${e.message}\n${usage}`, 2)
@@ -188,6 +190,18 @@ if (opts.help) {
   process.exit(0)
 }
 const timeLimit = seconds(opts['time-limit'])
+
+/** Undefined without --http. The token leaves the environment, so that no script inherits it. */
+function httpOptions() {
+  if (opts.http === undefined) return undefined
+  const port = Number(opts.http)
+  const token = process.env.FORGEDCC_MCP_TOKEN
+  delete process.env.FORGEDCC_MCP_TOKEN
+  if (!opts.mcp || !/^\d+$/.test(opts.http) || port > 65535) fail(`--http takes a port, with --mcp\n${usage}`, 2)
+  if (!token || token.length < 32) fail('--http needs a token of 32 characters or more in FORGEDCC_MCP_TOKEN', 2)
+  return {port, token}
+}
+const http = httpOptions()
 if (!nodeModule.stripTypeScriptTypes) fail(`it needs Node 22.13 or newer, not ${process.version}`)
 const addon = findAddon(opts.addon)
 const folder = await bundles(addon, resolve(opts.bundles ?? join(root, 'build/headless')))
@@ -203,4 +217,4 @@ const [{serve}, commits] = await Promise.all([
   versions(),
 ])
 const about = {addon, log, timeLimit, worker: join(folder, 'worker.mjs'), versions: commits}
-process.exit(await serve(opts.mcp ? {...about, scriptApi: join(folder, 'script-api.json')} : about))
+process.exit(await serve(opts.mcp ? {...about, scriptApi: join(folder, 'script-api.json'), http} : about))

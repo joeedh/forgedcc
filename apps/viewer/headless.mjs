@@ -13,14 +13,32 @@ export class Headless {
   #next = 1
   /** The last lines of stderr, which say why a session ended. */
   #said = ''
+  /** With an MCP server: {port, token}. Its death then stays, since the document would be gone. */
+  #mcp
+  #dead = null
+  #closing = false
+  #notice
 
-  #start() {
+  /** @p notice gets the notifications of a session with an MCP server. */
+  constructor(mcp, notice) {
+    this.#mcp = mcp
+    this.#notice = notice
+  }
+
+  start() {
     const args = [join(root, 'tools/headless.mjs')]
     if (process.env.FORGEDCC_ADDON) args.push('--addon', resolve(process.env.FORGEDCC_ADDON))
+    const env = {...process.env, FORGEDCC_ADAPTER: process.env.FORGEDCC_ADAPTER ?? 'hardware'}
+    if (this.#mcp) {
+      args.push('--mcp', '--http', String(this.#mcp.port))
+      env.FORGEDCC_MCP_TOKEN = this.#mcp.token
+      /* A model's relative paths start where the viewer was started. */
+      env.CLAUDE_PROJECT_DIR = process.env.INIT_CWD ?? process.cwd()
+    }
     /* The system's Node: Electron's own isn't the one forgedcc is tested with. */
     const child = spawn('node', args, {
       cwd: root,
-      env: {...process.env, FORGEDCC_ADAPTER: process.env.FORGEDCC_ADAPTER ?? 'hardware'},
+      env,
       windowsHide: true,
     })
     this.#child = child
@@ -38,13 +56,18 @@ export class Headless {
       const error = new Error(`forgedcc's headless mode ended: ${why}\n${this.#said}`.trim())
       for (const {reject} of this.#waiting.values()) reject(error)
       this.#waiting.clear()
+      if (this.#mcp && !this.#closing) {
+        this.#dead = error
+        this.#notice('failed', {message: error.message})
+      }
     }
     child.on('error', (e) => ended(e.message))
     child.on('close', (code) => ended(`exit code ${code}`))
   }
 
   #answer(line) {
-    const {id, result, error} = JSON.parse(line)
+    const {id, method, params, result, error} = JSON.parse(line)
+    if (method) return this.#notice(method, params)
     const waiting = this.#waiting.get(id)
     if (!waiting) return
     this.#waiting.delete(id)
@@ -53,7 +76,8 @@ export class Headless {
   }
 
   call(method, params = {}) {
-    if (!this.#child) this.#start()
+    if (this.#dead) return Promise.reject(this.#dead)
+    if (!this.#child) this.start()
     const id = this.#next++
     return new Promise((resolve, reject) => {
       this.#waiting.set(id, {resolve, reject})
@@ -61,7 +85,18 @@ export class Headless {
     })
   }
 
+  /**
+   * Ends the session, and resolves once its process is gone. On Windows it dies with Electron, so it has to be waited
+   * for while it writes unsaved work.
+   */
   close() {
-    this.#child?.stdin.end()
+    this.#closing = true
+    const child = this.#child
+    if (!child) return Promise.resolve()
+    return new Promise((done) => {
+      const timer = setTimeout(done, 10_000)
+      child.once('close', () => done(clearTimeout(timer)))
+      child.stdin.end()
+    })
   }
 }

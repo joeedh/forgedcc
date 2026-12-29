@@ -20,6 +20,8 @@ export class Server {
   readonly plugins = new PluginSet((plugin, why) =>
     this.notices.push({about: 'session', text: `The plugin ${plugin.id} is not loaded any more: ${why}. It is from ${plugin.path}.`})
   )
+  /** Whether this request is the parent's (mcp/http.ts): it leaves alone what a client relies on. */
+  parent = false
   /** What the front process compiled for this request. */
   compiled: ForWorker | undefined
   private current: OpenDocument | undefined
@@ -35,7 +37,8 @@ export class Server {
   }
 
   /** A request begins. */
-  begin(notices: Notice[], compiled: ForWorker | undefined) {
+  begin(notices: Notice[], compiled: ForWorker | undefined, parent = false) {
+    this.parent = parent
     this.notices = notices
     this.compiled = compiled
     this.serial = this.current?.history.serial ?? 0

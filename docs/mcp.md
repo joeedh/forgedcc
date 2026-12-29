@@ -21,6 +21,10 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 - **For other clients,** the command is `node`, with the path of `headless.mjs` and `--mcp` as its arguments. The server speaks over stdin and
   stdout, in the protocol's revision of 2026-07-28 and in the older ones that start with `initialize`.
 
+## In the viewer
+`pnpm viewer --mcp` serves the same tools over HTTP and shows the document as the model changes it. See
+[the viewer](viewer.md#with-a-model).
+
 ## The tools
 | Tool | What it does | Marked as |
 |---|---|---|

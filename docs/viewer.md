@@ -26,6 +26,27 @@ pnpm viewer path/to/file.forge
 - **Objects:** unchecking one hides it.
 - **The line at the bottom** has the picture's size and time, and whatever of the file isn't drawn.
 
+## With a model
+```
+pnpm viewer --mcp [--port <n>] [file.forge]
+```
+The viewer then serves the [MCP server](mcp.md)'s tools at `http://127.0.0.1:7345/mcp`. It shows the line that adds it to
+Claude Code, `claude mcp add --transport http …`, in the window and the terminal. The window follows what the model does.
+- **One document.** You and the model work on the same one. The model saves it; the viewer never does.
+- **Opening a file** is refused while the model has unsaved changes. After it, the model's next call about the document
+  is refused once, which tells it what you opened.
+- **Reload** reads the model's document again, not the file.
+- **Closing the window** writes unsaved work where [the MCP server keeps it](mcp.md). Ctrl+C in the terminal may not.
+- **Relative paths** of the model start where you ran `pnpm viewer`.
+
+**Who can connect.** The server can run scripts and compile plugins, so a caller can run code as you. It listens only on
+127.0.0.1, asks every request for a token, and refuses web pages. The token is in the line above and in the viewer's user
+data folder, and stays the same from one run to the next. Don't paste the line anywhere others can read it. While the
+viewer is closed, another program on this machine could listen on its port and be sent the token by your client.
+
+**Limits.** A client of the protocol before 2026-07-28 can't cancel a call over HTTP: it runs anyway. An edit of an image
+file on disk, outside forgedcc, is drawn at the next change or move of the camera.
+
 ## How it works
 `main.mjs` runs `tools/headless.mjs` and sends it `document.open`, `document.summary` and `render` with `eye` and
 `target`. The page gets each picture as a PNG, so what you see is forgedcc's own renderer.
