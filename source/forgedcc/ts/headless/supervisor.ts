@@ -196,12 +196,18 @@ export class Supervisor {
 
   private keep(k: Kept | undefined, after: string) {
     if (!k) {
-      this.lostRequest = after
+      /* With no document open, only a request that opens one can have done what a client has to know. */
+      if (this.last || this.opensDocument(after)) this.lostRequest = after
       return
     }
     this.behind = k.failed
     if (k.failed) this.options.log(`no checkpoint after ${after}: ${k.failed}`)
     if (k.document !== undefined) this.last = k.document
+  }
+
+  private opensDocument(method: string): boolean {
+    const {name} = styleOf(this.options.worker.frontEnd)
+    return method === name('document.new') || method === name('document.open')
   }
 
   private noteCancelled(finished: Finished) {

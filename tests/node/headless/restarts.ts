@@ -168,6 +168,41 @@ test('a worker that dies before the checkpoint after an answer: the next request
   await c.close()
 })
 
+/** Ends the first worker that answers @p method, after the answer and before its checkpoint. */
+function diesOnceAfter(method: string): Record<string, string> {
+  const marker = join(out, `dies_after_${method}`).replaceAll('\\', '/')
+  rmSync(marker, {force: true})
+  const dies = `if (text.includes('"method":"${method}"') && !require('node:fs').existsSync('${marker}')) {
+    require('node:fs').writeFileSync('${marker}', '')
+    const answer = process.send
+    process.send = function (m, ...rest) {
+      const sent = answer.call(this, m, ...rest)
+      if (m.type === 'answer') process.abort()
+      return sent
+    }
+  }`
+  return inWorker(`dies_after_${method}`, '', dies)
+}
+
+test('with no document open, a worker that dies before the checkpoint after info: nothing is said', async () => {
+  const c = new DocumentClient({env: diesOnceAfter('info')})
+  await c.call('info')
+  const pid = c.workerPid()
+  await gone(pid)
+  assert.equal((await c.call('info')).restarted, undefined)
+  assert.notEqual(c.workerPid(), pid)
+  await c.close()
+})
+
+test('with no document open, a worker that dies before the checkpoint after document.new: the next request is told', async () => {
+  const c = new DocumentClient({env: diesOnceAfter('document.new')})
+  const made = await c.request('document.new')
+  assert.ok(made.result?.document, JSON.stringify(made))
+  await gone(c.workerPid())
+  assert.match((await c.call('info')).restarted, /What document\.new did is lost\. No document is open\./)
+  await c.close()
+})
+
 test('a checkpoint that cannot be loaded ends the session', async () => {
   const c = new DocumentClient({env: inWorker('spoils', '', "if (m.type === 'restore') m.document.bytes.fill(0)")})
   await c.open()
