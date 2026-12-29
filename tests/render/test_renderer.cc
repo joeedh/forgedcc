@@ -5,6 +5,7 @@
  * Cases: lut, main, prepass, shadow, and those of test_ibl.h, test_post.h, test_rules.h and test_programs.h.
  * Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine that has none. With FORGEDCC_TEST_OUT set to a
  * folder, the cases that make images write them there as PPMs. */
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/gpu/readback.h"
@@ -484,7 +485,7 @@ int main(int argc, char **argv)
     return 1;
   }
   gpu::Device dev;
-  const Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
+  const Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache());
   if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
     printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
     return 77;

@@ -7,6 +7,7 @@
 #include "node_reference.h"
 #include "images/writers.h"
 
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
@@ -134,7 +135,7 @@ struct Bench {
   bool start(bool hardware)
   {
     if (!checkOk(gpu::loadLibraries(), "the GPU DLLs") ||
-        !checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp), "the device"))
+        !checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache()), "the device"))
     {
       return false;
     }

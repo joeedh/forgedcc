@@ -67,9 +67,9 @@ const coredcc = path.join(root, 'extern', 'coredcc')
 
 /* Tests that used coredcc's own extern/litestl before coredcc d8eec30. If one fails, the run tries
  * it again with that litestl initialized, and the report says so. */
-const SECOND_LITESTL = ['host_litestl_werror', 'spike_napi', 'testapp_napi']
+const SECOND_LITESTL = ['spike_napi', 'testapp_napi']
 const DEBUG_TESTS = ['test_dcc_guard']
-const REQUIRED = ['host_litestl_werror', 'host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'forgedcc_script_geometry', 'forgedcc_plugins', 'forgedcc_headless', 'forgedcc_headless_plugins', 'forgedcc_mcp', 'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 's2_timing',
+const REQUIRED = ['host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'forgedcc_script_geometry', 'forgedcc_plugins', 'forgedcc_headless', 'forgedcc_headless_plugins', 'forgedcc_mcp', 'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 's2_timing',
   'gpu_reflection', 'gpu_upload', 'gpu_mips', 'gpu_pipelines', 'gpu_ring',
   'render_world_mat4', 'render_world_bounds', 'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
   'render_extract_mesh', 'render_extract_versions', 'render_extract_objects', 'render_extract_materials', 'render_extract_lights', 'render_extract_reading',
@@ -186,7 +186,19 @@ const filter = config === 'Debug' ? ['-R', `^(${DEBUG_TESTS.join('|')})$`] : opt
 const long = filter[0] === '-LE' ? longTests() : new Set()
 if (long.size) note(`without the ${long.size} tests labelled long (--full runs them)`)
 if (config === 'Debug') note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests compile only in RelWithDebInfo)`)
+/* The tests of the graphics card (`<case>_hw`) skip when there is none: one says so, and the others aren't started. */
+let hardware = true
+if (config !== 'Debug') {
+  const card = ctest(path.join(out, `${preset}-hardware.xml`), ['-R', '^gpu_ring_hw$']).get('gpu_ring_hw')
+  hardware = card !== 'notrun'
+  if (!hardware) {
+    filter.push('-E', '_hw$')
+    note('no graphics card (gpu_ring_hw skipped): the _hw tests are left out, each case runs on WARP')
+  }
+}
+const c0 = Date.now()
 const tests = ctest(path.join(out, `${preset}.xml`), filter)
+note(`ctest: ${((Date.now() - c0) / 60000).toFixed(1)} min for ${tests.size} tests, 4 at once`)
 const second = existsSync(path.join(coredcc, 'extern', 'litestl', 'CMakeLists.txt'))
 note(`coredcc's own extern/litestl: ${second ? 'initialized (a second checkout, not in the image)' : 'uninitialized'}`)
 

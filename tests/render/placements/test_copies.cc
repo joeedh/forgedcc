@@ -15,6 +15,7 @@
 #include "copies.h"
 #include "power_line.h"
 
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/render/cut.h"
 #include "forgedcc/render/images/decode.h"
@@ -744,7 +745,7 @@ int main(int argc, char **argv)
     return 1;
   }
   gpu::Device dev;
-  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
+  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache());
   if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
     printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
     return 77;

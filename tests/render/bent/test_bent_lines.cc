@@ -14,6 +14,7 @@
 
 #include "../harness.h"
 
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/render/view.h"
@@ -242,7 +243,7 @@ int main(int argc, char **argv)
   if (!checkOk(gpu::loadLibraries(), "the GPU libraries")) {
     return 1;
   }
-  const coredcc::Status s = device.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
+  const coredcc::Status s = device.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache());
   if (hardware && (!s.ok() || device.adapter().type == WGPUAdapterType_CPU)) {
     printf("no hardware adapter: %s\n", s.ok() ? device.adapter().toString().c_str() : s.message());
     return 77;

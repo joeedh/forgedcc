@@ -5,6 +5,7 @@
  *
  * Cases: reflection, upload, mips, pipelines, ring. Exits 0 on success, 1 on a failure, and 77
  * when asked for hardware on a machine that has none. */
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/gpu/layouts.h"
@@ -620,7 +621,7 @@ int main(int argc, char **argv)
     return 1;
   }
   Device dev;
-  const Status s = dev.init(hardware ? AdapterChoice::Hardware : AdapterChoice::Warp);
+  const Status s = dev.init(hardware ? AdapterChoice::Hardware : AdapterChoice::Warp, processDiskCache());
   if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
     printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
     return 77;

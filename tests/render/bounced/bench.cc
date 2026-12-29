@@ -1,6 +1,7 @@
 #include "bounced_cases.h"
 
 #include "../gather/reference.h"
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/render/cut/cut.h"
 #include "forgedcc/render/gather/chunks.h"
 #include "forgedcc/render/gather/points.h"
@@ -26,10 +27,14 @@ using gather::wide;
 
 int Bench::start(bool hardware)
 {
-  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
+  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache());
   if (!s.ok()) {
     printf("no device: %s\n", s.message());
     return hardware ? 77 : 1;
+  }
+  if (hardware && dev.adapter().type == WGPUAdapterType_CPU) {
+    printf("no graphics card: the adapter is %s\n", dev.adapter().toString().c_str());
+    return 77;
   }
   renderer = std::make_unique<Renderer>(dev);
   return checkOk(renderer->init(), "the renderer") ? 0 : 1;
