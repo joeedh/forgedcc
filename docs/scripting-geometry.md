@@ -10,6 +10,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
 - **`forgedcc-script`** (`source/forgedcc/ts/`): forgedcc's helpers. It re-exports `ubertopo-dcc`, so a script needs
   only this import and `coredcc-script`.
   - `geometry.ts`: making, editing, columns, views.
+  - `crossing.ts`: sheets that may cross.
   - `pick.ts`: picks as keys.
   - `generated.ts`: running procedural graphs, and finding parts that stand in each other.
   - `rows.ts`: from a clicked part to the table rows that made it.
@@ -42,7 +43,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   A box's faces come bottom, top, y = 0, y = max, x = 0, x = max.
 - **Options** (`MakeOptions`): `name` ("Complex" by default), `seed`, `origin`, `projectable` (accept
   bent faces that project along an axis; a face that is flat except for rounding needs no option), `weld` (merge vertices at exactly equal positions), `object` (make a scene object; true by
-  default), `returnIds`, `parent`, `select`, `location`.
+  default), `returnIds`, `parent`, `select`, `location`. `makeComplex` also has `crossing`, for [sheets that cross](#sheets-that-cross).
 - **The result** (`MadeComplex`): `complex` and `object` as Refs, `vertIds` and `faceIds` with `vertKeys()` and
   `faceKeys()` in input order, and the Builder's `warnings`.
 - One undo step. A refusal throws the command's message, which names the face or the corner.
@@ -87,7 +88,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
 - **`cutHole(ctx, name, face, polygon, {seed, expectVersion})`** cuts a hole in a face. The polygon is 3 numbers a
   corner, in the face's plane except for rounding, inside its outline and clear of its other holes. A bent face can't
   have a new hole, so cut holes before you bend.
-- **`addFace(ctx, name, corners, {loopSizes, seed, expectVersion})`** adds a face over corners that exist, for example to close a hole.
+- **`addFace(ctx, name, corners, {loopSizes, crossing, seed, expectVersion})`** adds a face over corners that exist, for example to close a hole.
   - The `openLoops` of `ubertopo.complex.validate` have the corners of each hole in order, also of the outside of a sheet.
   - The face is turned to fit its neighbours. Corners that don't lie in one plane are refused: use several faces, such as triangles.
 - **Nothing here removes a face.** To do that, make the complex again: read it with `topology`, delete the object and its complex,
@@ -216,7 +217,52 @@ return sum / 6
 - **To compare pictures before and after a bend,** cut the bands and call `triangulate` first, and render then. A comparison knows a face by its key, so every pixel of
   a face that was divided in between counts as changed.
 - **A refused move or cut changes nothing.** A place outside the mesh is refused, and the message says how far the mesh reaches.
-- **A shape that runs through itself is refused** with `FaceIntersection`. Make the radius larger or the angle smaller.
+- **A shape that runs through itself is refused** with `FaceIntersection`. Make the radius larger or the angle smaller. Only
+  [open sheets](#sheets-that-cross) can be allowed to cross.
+
+## Sheets that cross
+Two faces of one complex may cross or touch only where they share edges or corners. Else an edit there is refused with `FaceIntersection`. Leaves, grass and
+cloth are meant to cross, so their faces can get permission:
+- **`makeComplex` and `addFace`** have the option `crossing: true` for new faces.
+- **`allowCrossing(ctx, name, faces?, {expectVersion})`** gives it to faces that exist, or without `faces` to all that bound no solid. **`forbidCrossing`** takes it
+  away, which is refused while they cross. Both return `version` and `changed`, the number of faces.
+- **Both faces need the permission,** and neither may bound a solid. It is saved, and pieces of a divided face and the sides of an extruded one have it too.
+
+**When to use it:**
+- **Yes:** leaves, grass, cloth, and other open sheets that are meant to cross.
+- **A sheet through a solid,** such as a banner in a wall: make it an object of its own. Objects may cross.
+- **Not to get rid of a refusal.** An accident isn't refused any more then. Move the faces apart, or make them share edges.
+
+**What to know:**
+- **Only the front of a face is drawn,** where its corners run counter-clockwise. A leaf seen from both sides needs a second face with corners of its own,
+  turned over. It may lie at the same place, but for `shadeSmooth` leave a gap of about 0.001, or a bent leaf's normals aren't averaged.
+- **Sheets that lie flat on each other and face the same way flicker,** or either one shows. Leave a gap.
+- **Edges at the same place** can count as joined, though they share no corner. Sheets that enclose a space, such as six cards placed as a box, are filled
+  in a [cut](rendering/views.md#cutting), and `shadeSmooth` averages two sheets that meet end to end. A gap prevents both.
+- **`ubertopo.complex.validate`** lists the pairs that cross with permission in `crossings`, and [says more](headless.md#looking-inside-a-model-and-checking-an-edit).
+
+**Example: a clump of grass.**
+```ts
+// 60 blades that lean out of a tuft. Each is a narrow quad with a triangle as its tip.
+const [positions, loops, loopSizes] = [[], [], []]
+for (let i = 0; i < 60; i++) {
+  const [place, lean, height] = [i * 2.4, i * 3.9, 0.25 + 0.15 * ((i * 0.618) % 1)]
+  const [x, y] = [Math.cos(place), Math.sin(place)].map((v) => 0.06 * Math.sqrt(i / 60) * v)
+  const [c, s] = [Math.cos(lean), Math.sin(lean)]
+  const corner = (side, out, z) => [x + out * c - side * s, y + out * s + side * c, z]
+  const blade = [corner(-0.006, 0, 0), corner(0.006, 0, 0), corner(0.004, 0.04, height * 0.6), corner(-0.004, 0.04, height * 0.6), corner(0, 0.12, height)]
+  // The front, and the same turned over for the back.
+  for (const faces of [[0, 1, 2, 3, 3, 2, 4], [3, 2, 1, 0, 4, 2, 3]]) {
+    const first = positions.length / 3
+    positions.push(...blade.flat())
+    loops.push(...faces.map((k) => first + k))
+    loopSizes.push(4, 3)
+  }
+}
+const {object} = forgedcc.makeComplex(ctx, {positions, loops, loopSizes}, {name: 'Grass', crossing: true})
+const {valid, crossingFaces} = cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes["Grass"]')})
+return {object, valid, crossingFaces}
+```
 
 ## An example
 A table top with a raised part, as the headless mode and the MCP server take it. It finds a face by its position, extrudes it, and

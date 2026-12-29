@@ -58,6 +58,13 @@ const topics: Record<string, Topic> = {
     from: 'scripting-geometry.md',
     sections: ['bending-twisting-and-smoothing', 'plugins.md#bending-in-a-plugin'],
   },
+  crossing: {
+    title: 'Sheets that cross',
+    about: 'leaves, grass and cloth, whose faces may cross each other: how to allow it, when not to, leaves seen from both sides, and a clump of grass as an example',
+    note: 'The functions are forgedcc\'s: `allowCrossing` is `forgedcc.allowCrossing` in a script.',
+    from: 'scripting-geometry.md',
+    sections: ['sheets-that-cross'],
+  },
   procedural: {
     title: 'Procedural graphs',
     about: 'buildings, ground, woods and other objects that a graph makes: changing its values and tables, reading its faces, finding parts that stand in each other, and its errors',

@@ -197,7 +197,10 @@ What `changes` says:
   they touch, so run it after building or editing.
   - **It accepts a mesh that isn't closed.** `openEdgeCount` is 0 for a closed one. `openLoops` has the corners of each hole, or of the outside of a
     sheet, and `ubertopo.complex.addFace` closes a hole with them as `keys`.
-  - **Sheets can have permission to cross,** such as leaves (`ubertopo.complex.setCrossing`). Those pairs are in `crossings` and aren't faults.
+  - **Sheets can have [permission to cross](scripting-geometry.md#sheets-that-cross),** such as leaves. Those pairs aren't faults: they are in `crossings`, up to
+    256, and `crossingsMore` is true if there are more. More pairs than you meant are a mistake that no edit refuses.
+  - `crossingFaces` counts the faces with the permission, and `crossingUnused` those of them that bound a solid, where it does nothing.
+  - `crossingsJoined` has the pairs that edges join to each other. If the mesh is meant to enclose something, read `crossingsJoinedNote`.
   - **It looks at one mesh only,** so it doesn't notice two objects that run into each other.
 - `ubertopo.complex.overlaps` finds objects that run into each other: in the whole scene, or `objects` against the scene. Run it after placing or moving
   parts.
