@@ -129,7 +129,7 @@ describe('generated objects', () => {
     assert.deepEqual([await c.get(`${wall}.class`), await c.get(`${wall}.area`)], ['wall', area])
     await c.about('undo')
     const {members} = await c.about('path.describe', {path: wall})
-    assert.deepEqual(members.map((m: Any) => m.name).sort(), ['area', 'class', 'key', 'material', 'normal', 'placement', 'thickness'])
+    assert.deepEqual(members.map((m: Any) => m.name).sort(), ['area', 'class', 'copyRowKey', 'key', 'material', 'normal', 'placement', 'rowKey', 'thickness'])
     await c.refuses('path.get', {path: `${wall.slice(0, -10)}00000000"].class`}, /./, 'NotFound')
   })
 
