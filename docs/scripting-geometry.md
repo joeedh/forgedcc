@@ -11,7 +11,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   only this import and `coredcc-script`.
   - `geometry.ts`: making, editing, columns, views.
   - `pick.ts`: picks as keys.
-  - `generated.ts`: running procedural graphs.
+  - `generated.ts`: running procedural graphs, and finding parts that stand in each other.
   - `rows.ts`: from a clicked part to the table rows that made it.
   - `steps.ts`: undo steps.
   - `shading.ts`: averaged normals (`shadeSmooth`, `shadeFlat`).
@@ -269,6 +269,11 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph. 
 - **The graphs run by themselves** before a render, `pickKey` and the headless methods. Only what changed runs.
 - **`updateGenerated(ctx)`** runs them now, and returns the blocks that ran, with their state, error and times, and how many copies each shows: `wires`
   and `bodyCopies`. Call it before coredcc's own `cdcc.evaluateScene`, `cdcc.sceneResults` and `cdcc.pick`, and before you read a block's members. Otherwise they give the last output.
+- **`generatedOverlaps(ctx, options)`** lists the parts that stand in each other, such as a lamp in a drive. Call it after a change. It runs the changed graphs
+  first, and then the command `ubertopo.generated.overlaps`. With `cdcc.run` that command doesn't run them, and has all changed blocks in `notCompared`.
+  - `objects`, `leaveOut` (names of tables), `tolerance` and `pairsPerGroup` are its options.
+  - **Read `notCompared` first,** then `groups`, which has overlaps that are meant too. How to read them, and what the command can't find:
+    [Looking inside a model](headless.md#looking-inside-a-model-and-checking-an-edit).
 - **Materials:** the graph gives its faces names, such as `brick`, which [Several materials in one object](materials.md) explains. Make a material called
   `brick`, or assign one with `name`. A name without a material is drawn grey, with a warning.
 - **Each face has a key** of two ids, `PLACEMENT/FACE`: the placed part, and the face in it. `pickKey` gives it with its path,

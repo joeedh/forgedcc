@@ -2,7 +2,7 @@
  * A fenced site with a gate, camera masts, lamps, buildings and a wood: the graph `small_site` of UberTopo's plan 9, made
  * from UberTopo's own text (site_maker.ts). It checks what only forgedcc can: a change of a joint moves its parts in the
  * picture and nothing else, clicks and pictures give the same parts, a click finds the rows of the tables that made its part, a
- * cut fills what is solid, and scripts can edit the lists.
+ * cut fills what is solid, scripts can edit the lists, and parts that stand in each other are found.
  *
  * The cases share one document, because making it takes most of the time. Each leaves it as it was. Only the case of a group
  * that is used twice has a small graph of its own.
@@ -12,7 +12,7 @@ import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
 import type {Context, Writable} from 'coredcc-script'
-import {elementPath, pickKey, rowsOf, undoGroup, updateGenerated} from 'forgedcc-script'
+import {elementPath, generatedOverlaps, pickKey, rowsOf, undoGroup, updateGenerated, type GeneratedOverlaps, type OverlapGroup} from 'forgedcc-script'
 
 import {ColumnMaker, GraphMaker, type Output} from './graph_maker.ts'
 import {makeSite, paintSite, PARTS, VALUES, type Part, type Site} from './site_maker.ts'
@@ -453,6 +453,69 @@ test('site: a script edits the lists of places and poses, as one undo step', () 
   assert.equal(listAt('lamps').length, 6)
   assert.deepEqual(pickedAt(30, 5.6), ['Ground', 'grass'])
   assert.equal(cdcc.get(ctx, 'generated["Lamps"].faces.length'), faces)
+})
+
+/** The groups as texts, such as `Site.drive [asphalt] | Lamps.poles 1/6 [steel]`. All parts of a table have no number: where a lamp
+ * went, more shrubs grow. */
+const groupTexts = ({groups}: GeneratedOverlaps) => groups.map((g) => {
+  const side = (s: 'A' | 'B') => {
+    const [name, table, materials, parts, all] = (['name', 'table', 'materials', 'parts', 'allParts'] as const).map((m) => g[`${m}${s}` as keyof OverlapGroup])
+    return `${name}.${table}${parts === all ? '' : ` ${parts}/${all}`} [${materials}]`
+  }
+  return `${side('A')} | ${side('B')}`
+})
+/** What stands in each other in the site as it is, all of it meant: posts and plants in the ground, the fence at its posts, and the
+ * drive in its bed. Three pairs of trees touch with their leaves. */
+const MEANT = [
+  'Trees.trees 2/419 [oak leaves] | Trees.trees 2/419 [pine leaves]',
+  'Trees.trees 4/419 [oak leaves] | Trees.trees 4/419 [oak leaves]',
+  'Ground.tile [grass] | Site.fence posts [steel]',
+  'Ground.tile [grass] | Site.gate posts [steel]',
+  'Ground.tile [grass] | Lamps.poles [steel]',
+  'Ground.tile [grass] | Trees.trees [bark]',
+  'Ground.tile [grass] | Shrubs.shrubs [bark]',
+  'Ground.tile [grass] | Masts.masts [steel]',
+  'Site.fence [fence] | Site.fence posts [steel]',
+  'Ground.tile [bank,grass] | Site.drive [asphalt]',
+]
+
+test('site: a lamp in the drive or on the road is found right after the change, beside the overlaps that are meant', () => {
+  const {ctx, graph, objects} = site()
+  const clean = generatedOverlaps(ctx)
+  assert.deepEqual([clean.notCompared, clean.undecided, clean.skipped, clean.notes], [[], [], [], []])
+  assert.deepEqual(groupTexts(clean), MEANT)
+
+  /* The last lamp moves. Nothing updates the blocks but the function itself. */
+  const lamp = `${graph.at(VALUES.lamps)}[5]`
+  const moved = (x: number, y: number) => cdcc.set(ctx, lamp, {...listAt('lamps')[5], x, y})
+  const added = (found: GeneratedOverlaps) => {
+    assert.deepEqual(found.notCompared, [])
+    return groupTexts(found).flatMap((text, i) => (MEANT.includes(text) ? [] : [{text, group: found.groups[i], place: i}]))
+  }
+  moved(12, -25)
+  const stale = cdcc.run(ctx, 'ubertopo.generated.overlaps') as unknown as GeneratedOverlaps
+  assert.deepEqual([stale.notCompared.length, stale.groups], [6, []], 'the command alone compares nothing old')
+  const [inDrive, ...others] = added(generatedOverlaps(ctx))
+  assert.deepEqual([inDrive.text, inDrive.place, others.length], ['Site.drive [asphalt] | Lamps.poles 1/6 [steel]', 2, 0])
+  const [pair] = inDrive.group.pairs
+  assert.equal(pair.copyRowKeyB, 'l6')
+  assert.ok(Math.hypot(pair.point[0] - 12, pair.point[1] + 25) < 0.1, `${pair.point}`)
+  assert.equal(inDrive.group.objectB.text, objects.Lamps.text)
+  cdcc.undo(ctx)
+
+  /* The road is a part of the ground, so only the material tells this lamp from the others. */
+  moved(30, -49)
+  assert.deepEqual(added(generatedOverlaps(ctx)).map(({text}) => text).sort(),
+    ['Ground.tile [asphalt] | Lamps.poles 1/6 [steel]', 'Ground.tile [grass] | Lamps.poles 5/6 [steel]'])
+  cdcc.undo(ctx)
+
+  /* An error in the graph doesn't stop it. */
+  cdcc.set(ctx, `${graph.at(VALUES.pans)}[2].number`, 200)
+  const {notCompared, groups} = generatedOverlaps(ctx, {leaveOut: ['tile', 'trees']})
+  assert.deepEqual([notCompared.map(({name}) => name), groups.length], [['Masts'], 1])
+  assert.match(notCompared[0].reason, /^Failed: .*in the copy "north_east" the joint "pan" has the value 200/)
+  cdcc.undo(ctx)
+  updateGenerated(ctx)
 })
 
 /** What the frame says about objects that aren't drawn, and about errors in outputs that no object shows. */

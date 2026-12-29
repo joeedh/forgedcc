@@ -60,7 +60,7 @@ const topics: Record<string, Topic> = {
   },
   procedural: {
     title: 'Procedural graphs',
-    about: 'buildings, ground, woods and other objects that a graph makes: changing its values and tables, reading its faces, and its errors',
+    about: 'buildings, ground, woods and other objects that a graph makes: changing its values and tables, reading its faces, finding parts that stand in each other, and its errors',
     note: `Without a script, \`${name('path.set')}\` writes a value of a graph and \`${name('command.run')}\` runs the \`core.list\` commands. \`${name('document.summary')}\` lists the graphs and what they made.`,
     from: 'scripting-geometry.md',
     sections: ['generated-objects'],

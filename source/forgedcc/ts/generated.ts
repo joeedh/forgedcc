@@ -2,6 +2,7 @@
  * Generated objects for scripts (docs/plans/2026-12-25-generated-output.md): the blocks `ubertopo.Generated`, which show
  * what a procedural graph makes. The guide is docs/scripting-geometry.md, "Generated objects".
  */
+import * as cdcc from 'coredcc-script'
 import {Ref, ScriptError, type Context} from 'coredcc-script'
 import * as fd from 'coredcc-gen/forgedcc/functions'
 
@@ -65,6 +66,96 @@ const read = <T>(result: unknown) => JSON.parse(readText(result)) as T
 export function updateGenerated(ctx: Context): GeneratedUpdate[] {
   const ran = read<(Omit<GeneratedUpdate, 'block'> & {block: string})[]>(fd.updateGenerated(ctx))
   return ran.map((run) => ({...run, block: new Ref(run.block)}))
+}
+
+/** The command that lists parts that stand in each other. It doesn't run the graphs, so whoever runs it calls `updateGenerated` first. */
+export const overlapsCommand = 'ubertopo.generated.overlaps'
+
+export interface GeneratedOverlapOptions {
+  /** Only overlaps with a part of one of these objects. All objects of the scene without it. */
+  objects?: readonly Ref[]
+  /** Names of tables to leave out, such as `trees`. This also hides mistakes with them. */
+  leaveOut?: readonly string[]
+  /** Overlaps in which no ball wider than this fits are ignored, in metres. 0.001 by default. */
+  tolerance?: number
+  /** How many pairs each group names. 3 by default. */
+  pairsPerGroup?: number
+}
+
+/** Two parts that stand in each other. A key is missing if the part has none. */
+export interface OverlappingPair {
+  /** The key of the table row that made the part of table A. */
+  rowKeyA?: string
+  /** The key of the row on which the copied assembly with that part stands, such as a lamp. */
+  copyRowKeyA?: string
+  rowKeyB?: string
+  copyRowKeyB?: string
+  /** The widest ball found in both parts, in metres. It isn't how far to move one. */
+  ballDiameter: number
+  /** A point in both parts, in the world. */
+  point: number[]
+}
+
+/** The parts of two tables that stand in each other, for one combination of crossed materials. */
+export interface OverlapGroup {
+  objectA: Ref
+  nameA: string
+  tableA: string
+  /** The materials of A's faces that parts of B go through. Empty if none is crossed. */
+  materialsA: string[]
+  /** How many parts of the table overlap here, and how many it has. */
+  partsA: number
+  allPartsA: number
+  /** How many of them stand wholly inside the other part. Missing if none does. */
+  insideA?: number
+  objectB: Ref
+  nameB: string
+  tableB: string
+  materialsB: string[]
+  partsB: number
+  allPartsB: number
+  insideB?: number
+  pairCount: number
+  ballDiameter: number
+  /** Those with the widest balls. */
+  pairs: OverlappingPair[]
+}
+
+/** Two tables of which some pairs of parts have no answer. */
+export interface UncomparedTables {
+  objectA: Ref
+  nameA: string
+  tableA: string
+  objectB: Ref
+  nameB: string
+  tableB: string
+  pairCount: number
+}
+
+export interface GeneratedOverlaps {
+  /** Objects whose parts weren't compared, and why. If there are any, `groups` isn't complete. */
+  notCompared: {object: Ref; name: string; reason: string}[]
+  groups: OverlapGroup[]
+  /** Pairs that were given up, and pairs that weren't compared because the call reached its limit of work. */
+  undecided: UncomparedTables[]
+  skipped: UncomparedTables[]
+  /** What was left out: wires, parts that enclose nothing, and entries beyond the first 50 of a list. */
+  notes: string[]
+}
+
+/**
+ * Lists the parts of generated objects that stand in each other, such as a lamp in a drive, in all objects of the scene and
+ * within each. It runs graphs that have changed first, unlike `cdcc.run` of the command `ubertopo.generated.overlaps`. Call it
+ * after a change of a graph or a table. It changes nothing.
+ *
+ * - Read `notCompared` first: objects whose graph has an error are there, and not in `groups`.
+ * - Overlaps that are meant are listed too, such as posts in the ground. Groups in which few of a table's parts overlap come
+ *   first, and most mistakes are there.
+ * - It can't find gaps, parts that are missing or stand in the air, wires, or objects that aren't generated.
+ */
+export function generatedOverlaps(ctx: Context, options: GeneratedOverlapOptions = {}): GeneratedOverlaps {
+  updateGenerated(ctx)
+  return cdcc.run(ctx, overlapsCommand, {...options}) as unknown as GeneratedOverlaps
 }
 
 /** For the headless mode: one sentence for each reason why objects of the active scene aren't drawn because of their

@@ -2,6 +2,7 @@
 import * as cdcc from 'coredcc-script'
 import type {Writable} from 'coredcc-script'
 
+import {overlapsCommand, updateGenerated} from '../../generated.ts'
 import {ParamsError} from '../errors.ts'
 import type {Style} from '../style.ts'
 import {fromJson, toJson, type Json, type ValueDef} from '../values.ts'
@@ -53,6 +54,8 @@ export const commandMethods = (style: Style) => [
       const id = params.id as string
       const inputs: Record<string, Writable> = Object.create(null)
       for (const [name, value] of Object.entries(params.inputs ?? {})) inputs[name] = fromJson(ctx, value)
+      /* It compares what the blocks show now. A graph with an error doesn't stop it: its blocks are in notCompared. */
+      if (id === overlapsCommand) updateGenerated(ctx)
       const outputs = cdcc.run(ctx, id, inputs, {lastUsed: false})
       /* Outputs give enums as numbers; the catalog has their keys. */
       const defs: ValueDef[] = cdcc.apiCatalog(ctx).commands.find((c) => c.id === id)?.outputs ?? []

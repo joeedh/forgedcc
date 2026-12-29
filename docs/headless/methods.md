@@ -50,6 +50,7 @@ All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those 
     `block`, deletes that. Do it after the object, or the object is left without one.
 - **`command.run`** (`id`, `inputs?`) runs a command as one undo step and returns its outputs. A command that says it changed
   nothing adds no step. An input that isn't given has its default, never the value of an earlier run.
+  - Before `ubertopo.generated.overlaps` it runs the graphs that have changed, so that the command compares what they make now.
 
 ### Paths
 A path names a value in the document: `scene.name`, `scene.objects["Table"].transform.location`, `complexes[0].name`.

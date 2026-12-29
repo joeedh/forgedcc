@@ -210,5 +210,18 @@ describe('generated objects', () => {
     await c.set(`${poses}[0].times`, 0.5)
     assert.equal((await shown()).warnings, undefined)
     await c.refuses('path.set', {path: `${points}[2].x`, value: 1}, /./, 'OutOfRange')
+
+    /* One lamp's foot in the other's. The command compares what the change made, though nothing else asked for it. */
+    const overlaps = () => c.run('ubertopo.generated.overlaps')
+    const between = ({groups}: Any) => groups.flatMap((g: Any) => g.pairs.filter((p: Any) => p.copyRowKeyA !== p.copyRowKeyB).map(() => `${g.tableA}/${g.tableB}`))
+    assert.deepEqual(between(await overlaps()), [])
+    await c.set(`${points}[1].x`, 0.1)
+    const crossed = await overlaps()
+    assert.deepEqual(crossed.notCompared, [])
+    assert.ok(between(crossed).includes('poles/poles'), JSON.stringify(crossed))
+    await c.set(`${turns}[1].number`, 200)
+    const {notCompared, groups} = await overlaps()
+    assert.deepEqual([notCompared.map((o: Any) => o.name), groups], [['Lamps'], []])
+    assert.match(notCompared[0].reason, /^Failed: .*in the copy "east"/)
   })
 })

@@ -197,6 +197,7 @@ What `changes` says:
   they touch, so run it after building or editing.
   - **It accepts a mesh that isn't closed.** `openEdgeCount` is 0 for a closed one. `openLoops` has the corners of each hole, or of the outside of a
     sheet, and `ubertopo.complex.addFace` closes a hole with them as `keys`.
+  - **Sheets can have permission to cross,** such as leaves (`ubertopo.complex.setCrossing`). Those pairs are in `crossings` and aren't faults.
   - **It looks at one mesh only,** so it doesn't notice two objects that run into each other.
 - `ubertopo.complex.overlaps` finds objects that run into each other: in the whole scene, or `objects` against the scene. Run it after placing or moving
   parts.
@@ -206,6 +207,15 @@ What `changes` says:
   - **Read `notes`,** also when nothing overlaps: they name open meshes, which aren't compared, and closed rooms taken as empty. Pairs in `undecided`
     have no answer.
   - For round parts in round holes raise `tolerance`: their flat facets overlap a little.
+- `ubertopo.generated.overlaps` lists parts of [generated objects](scripting-geometry.md#generated-objects) that stand in each other, such as a lamp in a
+  drive, in all objects of the scene and within each. The command above doesn't look at those. Run it after changing a graph or one of its tables.
+  - `command.run` runs the changed graphs first. In a script call `forgedcc.generatedOverlaps(ctx)`, which does that too.
+  - **Read `notCompared` first.** It has the objects that weren't compared and why, such as an error in their graph. If it isn't empty, the list isn't complete.
+  - **You decide what is a mistake.** `groups` also has overlaps that are meant, such as posts in the ground. Each group is two tables of parts, with
+    the materials that are crossed. Those in which few of a table's parts overlap come first (`partsB` 1 of `allPartsB` 6), and most mistakes are there.
+    To see what an edit did, compare the groups with those from before it.
+  - `pairs` names some of the parts by the keys of their table rows, with a `point` to look at.
+  - **It can't find** gaps, missing parts, parts that stand in the air or only touch, wires, or a generated part in an object that isn't generated.
 - `ubertopo.complex.contentHash` gives a text that changes when anything stored in the complex does. It isn't a test for equal shapes.
 - `ubertopo.complex.thickness`, `thicknessAt` and `clearance` measure walls and gaps. An output that has no value is null: a
   solid block has no wall, so its `min` is null and `wallCount` is 0. In a script the output is missing instead.
