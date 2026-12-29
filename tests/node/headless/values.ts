@@ -162,6 +162,7 @@ describe('values', () => {
     assert.match(before, /^[0-9a-f]{32}$/)
     assert.deepEqual(await c.run('ubertopo.complex.validate', {block: complex}), {
       valid: true, issueCount: 0, issues: [], openEdgeCount: 0, openEdges: [], openLoopCount: 0, openLoops: [],
+      crossingFaces: 0, crossingUnused: 0, crossings: [], crossingsMore: false, crossingsJoined: [], crossingsJoinedNote: '',
     })
     await c.run('ubertopo.complex.extrude', {block: complex, keys: [faceIds.hex.slice(0, 32)], offset: [0, 0, -1]})
     assert.notEqual(await hash(), before)
