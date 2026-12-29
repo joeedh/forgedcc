@@ -1,6 +1,7 @@
 # forgedcc documentation
 
 ## Guides
+- [Profiling the build](build-profiling.md): where compile time goes, how to measure it without being fooled by other builds, what has been found.
 - [Building and testing](building.md): prerequisites, presets, the S3 run, the build cache, CI.
 - [Rendering from a script](rendering.md): calling `forgedcc::render`, every setting, the result, and the presets.
   - [Views, sheets, hiding and cutting](rendering/views.md)
