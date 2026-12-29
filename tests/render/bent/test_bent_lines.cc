@@ -10,6 +10,7 @@
  * - cavity: without outlines it is the same with and without face numbers read back.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "judge.h"
+#include "../cases.h"
 #include "shapes.h"
 
 #include "../harness.h"
@@ -224,40 +225,18 @@ void testCavity(Renderer &r)
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  void (*run)(Renderer &) = nullptr;
   const struct {
     const char *name;
     void (*run)(Renderer &);
   } cases[] = {{"shapes", testShapes}, {"crests", testCrests}, {"far", testFar}, {"cavity", testCavity}};
-  for (const auto &c : cases) {
-    run = strcmp(which, c.name) == 0 ? c.run : run;
-  }
-  if (run == nullptr) {
-    fprintf(stderr, "unknown case '%s'\n", which);
-    return 1;
-  }
-  gpu::Device device;
-  if (!checkOk(gpu::loadLibraries(), "the GPU libraries")) {
-    return 1;
-  }
-  const coredcc::Status s = device.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache());
-  if (hardware && (!s.ok() || device.adapter().type == WGPUAdapterType_CPU)) {
-    printf("no hardware adapter: %s\n", s.ok() ? device.adapter().toString().c_str() : s.message());
-    return 77;
-  }
-  if (!checkOk(s, "the device")) {
-    return 1;
-  }
-  {
-    Renderer renderer(device);
-    if (checkOk(renderer.init(), "the renderer")) {
-      run(renderer);
+  return rtest::runRendererCases<Renderer>(argc, argv, failures, [&](Renderer &renderer, const char *which) {
+    for (const auto &c : cases) {
+      if (strcmp(which, c.name) == 0) {
+        c.run(renderer);
+        return true;
+      }
     }
-  }
-  checkOk(device.takeErrors(), "uncaptured errors");
-  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-  return failures == 0 ? 0 : 1;
+    fprintf(stderr, "unknown case '%s'\n", which);
+    return false;
+  });
 }

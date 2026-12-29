@@ -32,21 +32,37 @@ build and test presets. The build folder is `build/<configure preset>`.
   repositories build on this machine.
 - **Tests compile only in RelWithDebInfo** (every preset; `cmake/ForgedccTestPolicy.cmake`; plan
   `plans/2026-12-16-tests-only-in-relwithdebinfo.md`). `--config Debug` builds the libraries, `forgedcc.node` and
-  the exempt `test_dcc_guard` only. A test is built in Debug by naming it (`--config Debug --target <test>`).
+  the exempt `test_dcc_guard` (target `ut_tests_dcc_guard`) only. A test is built in Debug by naming it (`--config Debug --target <test>`).
   `SceneSettings::auditLookups` is on in Debug builds of the host and is checked only by such a test.
-  - coredcc's and UberTopo's test and benchmark executables are left out of Debug by the root (a test executable
-    has a test of the same name; a `test_*` executable without one fails configure), until their own repositories
-    adopt the policy.
+  - coredcc's and UberTopo's test and benchmark executables are left out of Debug by the root, until their own
+    repositories adopt the policy.
   - The build folder's old Debug test output is not removed by this: delete `build/<preset>/**/Debug` once.
 - Only forgedcc.node: add `--target forgedcc_napi`. It is `build/native-clang/source/forgedcc/<config>/forgedcc.node`.
   - With clang-cl in RelWithDebInfo it can load C++ plugins, and exports its symbols for that ([plugins.md](plugins.md)). The link then ends with
     `plugin_host: forgedcc can load plugins`. Every build of it makes the plugins compiled before unusable; they are compiled again when asked for.
 - Test: `tools\devshell.cmd ctest --preset native-clang-release`. One test: add `-R forgedcc_smoke`. The
   `-debug` test presets run only `test_dcc_guard`.
-  - The `-release` test presets leave out the tests labelled `long`, UberTopo's slowest (20 of 888 on 2026-12-20).
+  - The `-release` test presets leave out the tests labelled `long`, UberTopo's slowest.
     To run one of them, use `native-clang-release-full` or `native-msvc-release-full`.
   - A `-R` pattern with `|` can't go through `devshell.cmd` (cmd.exe makes it a pipe). Run the `ctest.exe` beside
     the configured CMake directly, as `tools/s3.mjs` does.
+
+## Test programs and their time
+
+The whole run (`tools/s3.mjs <preset> --full`) should take at most 10 minutes of ctest on a CI runner (4 cores, no graphics
+card), and the four repositories together have at most 200 test executables.
+- **UberTopo, coredcc and litestl** link the tests of a group or folder into one executable. Each is still a ctest of its own:
+  `<executable> <test> [arguments]`. Without arguments an executable lists its tests. UberTopo's long random tests run a sample
+  (UberTopo's `docs/building.md`, "Test tiers"; `-DUT_WHOLE_SWEEPS=ON` runs them whole).
+- **The GPU tests run their cases in batches,** `forgedcc_gpu_test` in `cmake/ForgedccTestPolicy.cmake`: `<executable>
+  <case>[,<case>...] warp|hardware` runs them one after the other in one process, on one renderer, because making a renderer
+  takes longer than most cases. The output says how each case ended. By hand, name the one case.
+  - A case that counts compiled programs, or what a renderer keeps, needs a renderer of its own (`test_renderer.cc`'s main).
+  - A new case goes in a batch's list. Keep a batch under 2 minutes on WARP: 4 run at once, and the longest decides the end.
+- **`<name>_hw` is the same batch on the graphics card.** `tools/s3.mjs` leaves them out on a machine without one (`gpu_hw`
+  says so). A software adapter that Windows offers as hardware doesn't count as a card.
+- **Compiled shaders are kept between test processes** in the disk cache (`docs/rendering.md`, "Calling it").
+- **By hand only:** `forgedcc_gather_tests long`, the two longest worlds of the gatherer.
 
 ## Tests on a DLL
 

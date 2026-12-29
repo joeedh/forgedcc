@@ -28,6 +28,21 @@ function(forgedcc_add_test)
     ENVIRONMENT_MODIFICATION "FORGEDCC_RENDER_CACHE=set:${CMAKE_BINARY_DIR}/render-cache")
 endfunction()
 
+# forgedcc_gpu_test(<name> <executable> [TIMEOUT <s>] CASES <case>...): the cases run in one process, on one renderer, as
+# test <name> on WARP and <name>_hw on the hardware adapter, which is skipped on a machine without one. Making the renderer
+# takes longer than most cases. One case by hand: `<executable> <case> warp`.
+function(forgedcc_gpu_test name exe)
+  cmake_parse_arguments(PARSE_ARGV 2 a "" "TIMEOUT" "CASES")
+  if(NOT a_TIMEOUT)
+    set(a_TIMEOUT 900)
+  endif()
+  string(REPLACE ";" "," _cases "${a_CASES}")
+  forgedcc_add_test(NAME ${name} COMMAND ${exe} ${_cases} warp)
+  forgedcc_add_test(NAME ${name}_hw COMMAND ${exe} ${_cases} hardware)
+  set_tests_properties(${name} ${name}_hw PROPERTIES LABELS "render;gpu" TIMEOUT ${a_TIMEOUT})
+  set_tests_properties(${name}_hw PROPERTIES SKIP_RETURN_CODE 77)
+endfunction()
+
 # Test executables of forgedcc itself: left out of every config but RelWithDebInfo.
 function(forgedcc_test_targets)
   foreach(_t IN LISTS ARGV)

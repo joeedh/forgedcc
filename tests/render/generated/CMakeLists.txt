@@ -7,9 +7,5 @@ forgedcc_define_path(forgedcc_generated_tests FORGEDCC_KEPT_DOCUMENTS
 coredcc_target_flags(forgedcc_generated_tests)
 forgedcc_gpu_runtime(forgedcc_generated_tests)
 forgedcc_test_targets(forgedcc_generated_tests)
-foreach(_case kept same states undo bounced wires wires_cut two_documents faces faces_line face_versions cut cut_poles cut_mirrored bodies)
-  forgedcc_add_test(NAME scene_generated_${_case} COMMAND forgedcc_generated_tests ${_case} warp)
-  forgedcc_add_test(NAME scene_generated_${_case}_hw COMMAND forgedcc_generated_tests ${_case} hardware)
-  set_tests_properties(scene_generated_${_case} scene_generated_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)
-  set_tests_properties(scene_generated_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-endforeach()
+forgedcc_gpu_test(scene_generated forgedcc_generated_tests CASES kept same states undo bounced wires wires_cut two_documents
+  faces faces_line face_versions cut cut_poles cut_mirrored bodies)

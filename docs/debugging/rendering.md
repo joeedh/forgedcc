@@ -212,7 +212,7 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
   clears new textures in a submit of its own ([renderer/frame.md](../renderer/frame.md), "Full-screen passes don't clear").
 - **What only looks like a fix:** clearing to 0, a submit for the pass, Dawn's `clear_color_with_draw`. Each still failed in some setting.
 - **How to spot it next time:** make the pass's clear color magenta. If the tiles turn magenta, it is this. Compare many pictures:
-  asking for more outputs, such as ids or depth, can hide it. The test is `render_average_wide_hw`.
+  asking for more outputs, such as ids or depth, can hide it. The test is the case `average_wide` (`forgedcc_render_tests average_wide hardware`).
 
 ### A cut face stays open though the mesh is closed
 - **Symptom:** the cut view's warning about an outline that crosses itself, for one scene in hundreds.

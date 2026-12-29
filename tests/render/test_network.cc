@@ -15,6 +15,8 @@
  * - black: an Output with nothing linked draws black.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "test_nodes.h"
+#include "cases.h"
+#include "node_gpu.h"
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -716,57 +718,45 @@ void testVersions()
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  if (strcmp(which, "compile") == 0 || strcmp(which, "kept") == 0) {
-    strcmp(which, "compile") == 0 ? testCompile() : testKept();
-    printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-    return failures == 0 ? 0 : 1;
+  const char *first = argc > 1 ? argv[1] : "";
+  if (strcmp(first, "compile") == 0 || strcmp(first, "kept") == 0) { /* no GPU */
+    return rtest::runCases(argc, argv, failures, [](const char *which) {
+      strcmp(which, "compile") == 0 ? testCompile() : testKept();
+      return true;
+    });
   }
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (hardware) {
-    if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-      return 1;
+  const int result = rtest::runSceneCases(argc, argv, failures, [&](const char *which) {
+    if (strcmp(which, "equal") == 0) {
+      testEqual();
     }
-    gpu::Device probe;
-    const Status s = probe.init(gpu::AdapterChoice::Hardware);
-    if (!s.ok() || probe.adapter().type == WGPUAdapterType_CPU) {
-      printf("no hardware adapter: %s\n", s.ok() ? probe.adapter().toString().c_str() : s.message());
-      return 77;
+    else if (strcmp(which, "soft") == 0) {
+      testSoft();
     }
-  }
-#ifdef _WIN32
-  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
-#endif
-  if (strcmp(which, "equal") == 0) {
-    testEqual();
-  }
-  else if (strcmp(which, "soft") == 0) {
-    testSoft();
-  }
-  else if (strcmp(which, "clamped") == 0) {
-    testClamped();
-  }
-  else if (strcmp(which, "casts") == 0) {
-    testCasts();
-  }
-  else if (strcmp(which, "group") == 0) {
-    testGroup();
-  }
-  else if (strcmp(which, "black") == 0) {
-    testBlack();
-  }
-  else if (strcmp(which, "versions") == 0) {
-    testVersions();
-  }
-  else {
-    const int nodeFailures = runNodeCase(which, hardware);
-    if (nodeFailures < 0) {
-      printf("usage: forgedcc_network_tests compile|kept | equal|soft|clamped|casts|group|black|versions|nodes_* warp|hardware\n");
-      return 1;
+    else if (strcmp(which, "clamped") == 0) {
+      testClamped();
     }
-    failures += nodeFailures;
-  }
-  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-  return failures == 0 ? 0 : 1;
+    else if (strcmp(which, "casts") == 0) {
+      testCasts();
+    }
+    else if (strcmp(which, "group") == 0) {
+      testGroup();
+    }
+    else if (strcmp(which, "black") == 0) {
+      testBlack();
+    }
+    else if (strcmp(which, "versions") == 0) {
+      testVersions();
+    }
+    else {
+      const int nodeFailures = runNodeCase(which, rtest::wantsHardware(argc, argv));
+      if (nodeFailures < 0) {
+        printf("usage: forgedcc_network_tests compile|kept | equal|soft|clamped|casts|group|black|versions|nodes_* warp|hardware\n");
+        return false;
+      }
+      failures += nodeFailures;
+    }
+    return true;
+  });
+  rtest::nodeGpu.reset();
+  return result;
 }

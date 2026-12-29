@@ -5,6 +5,7 @@
  *
  * Cases: reflection, upload, mips, pipelines, ring. Exits 0 on success, 1 on a failure, and 77
  * when asked for hardware on a machine that has none. */
+#include "../render/cases.h"
 #include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/embedded_files.h"
@@ -615,8 +616,7 @@ void testRing(Device &dev)
 int main(int argc, char **argv)
 {
   setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
+  const bool hardware = rtest::wantsHardware(argc, argv);
   if (!checkOk(loadLibraries(), "loading the GPU DLLs")) {
     return 1;
   }
@@ -629,26 +629,27 @@ int main(int argc, char **argv)
   if (!checkOk(s, "the device")) {
     return 1;
   }
-  printf("%s on %s\n", which, dev.adapter().toString().c_str());
+  printf("on %s\n", dev.adapter().toString().c_str());
   ShaderCompiler slang;
   if (!checkOk(slang.init(), "Slang")) {
     return 1;
   }
-  if (strcmp(which, "reflection") == 0) {
-    testReflection(dev, slang);
-  } else if (strcmp(which, "upload") == 0) {
-    testUpload(dev);
-  } else if (strcmp(which, "mips") == 0) {
-    testMips(dev, slang);
-  } else if (strcmp(which, "pipelines") == 0) {
-    testPipelines(dev, slang);
-  } else if (strcmp(which, "ring") == 0) {
-    testRing(dev);
-  } else {
-    printf("usage: forgedcc_gpu_tests reflection|upload|mips|pipelines|ring [warp|hardware]\n");
-    return 1;
-  }
-  checkOk(dev.takeErrors(), "uncaptured errors");
-  printf(failures ? "%d failed\n" : "passed\n", failures);
-  return failures ? 1 : 0;
+  return rtest::runCases(argc, argv, failures, [&](const char *which) {
+    if (strcmp(which, "reflection") == 0) {
+      testReflection(dev, slang);
+    } else if (strcmp(which, "upload") == 0) {
+      testUpload(dev);
+    } else if (strcmp(which, "mips") == 0) {
+      testMips(dev, slang);
+    } else if (strcmp(which, "pipelines") == 0) {
+      testPipelines(dev, slang);
+    } else if (strcmp(which, "ring") == 0) {
+      testRing(dev);
+    } else {
+      printf("usage: forgedcc_gpu_tests CASE[,CASE...] [warp|hardware]: reflection, upload, mips, pipelines, ring\n");
+      return false;
+    }
+    checkOk(dev.takeErrors(), "uncaptured errors");
+    return true;
+  });
 }

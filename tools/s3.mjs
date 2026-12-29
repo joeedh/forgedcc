@@ -69,17 +69,18 @@ const coredcc = path.join(root, 'extern', 'coredcc')
  * it again with that litestl initialized, and the report says so. */
 const SECOND_LITESTL = ['spike_napi', 'testapp_napi']
 const DEBUG_TESTS = ['test_dcc_guard']
-const REQUIRED = ['host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'forgedcc_script_geometry', 'forgedcc_plugins', 'forgedcc_headless', 'forgedcc_headless_plugins', 'forgedcc_mcp', 'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 's2_timing',
-  'gpu_reflection', 'gpu_upload', 'gpu_mips', 'gpu_pipelines', 'gpu_ring',
-  'render_world_mat4', 'render_world_bounds', 'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
-  'render_extract_mesh', 'render_extract_versions', 'render_extract_objects', 'render_extract_materials', 'render_extract_lights', 'render_extract_reading',
-  'renderkit_kit', 'renderkit_material', 'renderkit_discard', 'renderkit_save', 'renderkit_assign', 'renderkit_duplicate', 'renderkit_light', 'renderkit_camera', 'renderkit_network', 'renderkit_nodes', 'renderkit_newNetwork', 'renderkit_scan', 'renderkit_scan_planted',
-  'render_lut', 'render_main', 'render_prepass', 'render_shadow', 'render_ibl_constant', 'render_ibl_image',
-  'render_ibl_bright', 'render_msaa', 'render_aces', 'scene_match', 'scene_mirror', 'scene_dark', 'scene_camera_match', 'scene_camera_fallback', 'network_compile', 'network_kept', 'network_equal', 'network_clamped', 'network_casts', 'network_group', 'network_black', 'network_nodes_geometry', 'network_nodes_math', 'network_nodes_vector', 'network_nodes_mixcolor', 'network_nodes_ramp', 'network_nodes_noise', 'network_nodes_values', 'network_nodes_mix', 'render_rules_unchanged',
-  'render_rules_move', 'render_rules_camera', 'render_rules_mesh', 'render_rules_membership', 'render_rules_grow',
-  'render_rules_program', 'render_rules_destroy', 'render_programs_equal', 'render_programs_share',
-  'render_programs_values', 'render_programs_release', 'render_programs_sessions', 'environment_hdr', 'environment_sh', 'environment_fit', 'environment_prepare', 'test_dcc_build',
-  'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
+const REQUIRED = [
+  'host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke',
+  'forgedcc_script_geometry', 'forgedcc_plugins', 'forgedcc_headless', 'forgedcc_headless_plugins', 'forgedcc_mcp',
+  'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 's2_timing', 'gpu', 'render_world_mat4', 'render_world_bounds',
+  'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
+  'render_extract_mesh', 'render_extract_versions', 'render_extract_objects', 'render_extract_materials',
+  'render_extract_lights', 'render_extract_reading', 'renderkit_kit', 'renderkit_material', 'renderkit_discard',
+  'renderkit_save', 'renderkit_assign', 'renderkit_duplicate', 'renderkit_light', 'renderkit_camera',
+  'renderkit_network', 'renderkit_nodes', 'renderkit_newNetwork', 'renderkit_scan', 'renderkit_scan_planted',
+  'render_basics', 'scene_pictures', 'network_compile', 'network_kept', 'network_pictures', 'network_nodes',
+  'render_rules', 'render_programs', 'environment_hdr', 'environment_sh', 'environment_fit', 'environment_prepare',
+  'test_dcc_build', 'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
 
 const report = []
 const note = (line) => {
@@ -189,11 +190,11 @@ if (config === 'Debug') note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests c
 /* The tests of the graphics card (`<case>_hw`) skip when there is none: one says so, and the others aren't started. */
 let hardware = true
 if (config !== 'Debug') {
-  const card = ctest(path.join(out, `${preset}-hardware.xml`), ['-R', '^gpu_ring_hw$']).get('gpu_ring_hw')
+  const card = ctest(path.join(out, `${preset}-hardware.xml`), ['-R', '^gpu_hw$']).get('gpu_hw')
   hardware = card !== 'notrun'
   if (!hardware) {
     filter.push('-E', '_hw$')
-    note('no graphics card (gpu_ring_hw skipped): the _hw tests are left out, each case runs on WARP')
+    note('no graphics card (gpu_hw skipped): the _hw tests are left out, each case runs on WARP')
   }
 }
 const c0 = Date.now()

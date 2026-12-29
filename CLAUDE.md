@@ -141,12 +141,14 @@ Details: `docs/building.md`. Through `tools\devshell.cmd` (VS 18; from Git Bash 
 - Configure: `tools\devshell.cmd cmake --preset native-clang`
 - **Tests compile only in RelWithDebInfo** (owner, 2026-12-16; every preset; `cmake/ForgedccTestPolicy.cmake`,
   `docs/plans/2026-12-16-tests-only-in-relwithdebinfo.md`). Debug builds libraries and `forgedcc.node` only; the one
-  Debug test is UberTopo's `test_dcc_guard` (the write guard is on in Debug only).
+  Debug test is UberTopo's `test_dcc_guard` (the write guard is on in Debug only; its target is `ut_tests_dcc_guard`).
   - **`SceneSettings::auditLookups` (on in Debug builds of the host) is checked only by a test compiled in Debug.**
     Build one by name: `cmake --build build/native-clang --config Debug --target <test>`, then run it with
     `ctest --test-dir build/native-clang -C Debug -R <test>`. Nothing else exercises it.
   - A new test executable goes through `forgedcc_add_test` and `forgedcc_test_targets` (the policy file), not
     `add_test`/`add_executable` alone.
+  - **At most 200 test executables in the four repositories, and 10 minutes of ctest for `--full` on CI** (owner, 2026-12-29;
+    `docs/building.md`, "Test programs and their time"). A new GPU case goes in a `forgedcc_gpu_test` batch, not a test of its own.
 - Build: `tools\devshell.cmd cmake --build build/native-clang --config RelWithDebInfo -j 4`
 - Test: `tools\devshell.cmd ctest --preset native-clang-release`. One test: `-R forgedcc_smoke`.
   `native-clang-debug` runs only `test_dcc_guard`.

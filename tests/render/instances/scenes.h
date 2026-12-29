@@ -3,6 +3,7 @@
 /* Documents with copies that the tests share: a yard of posts and blocks, and a fence of touching boards, which can also be
  * made of an object for each board or as one mesh. */
 
+#include "../cases.h"
 #include "copies_block.h"
 
 #include "forgedcc/gpu/device.h"
@@ -287,40 +288,20 @@ struct Case {
 };
 inline int runCase(int argc, char **argv, std::initializer_list<Case> cases)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (hardware) {
-    if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-      return 1;
+  return rtest::runSceneCases(argc, argv, failures, [&](const char *which) {
+    for (const Case &c : cases) {
+      if (strcmp(which, c.name) == 0) {
+        c.run();
+        return true;
+      }
     }
-    gpu::Device probe;
-    const Status s = probe.init(gpu::AdapterChoice::Hardware);
-    if (!s.ok() || probe.adapter().type == WGPUAdapterType_CPU) {
-      printf("no hardware adapter: %s\n", s.ok() ? probe.adapter().toString().c_str() : s.message());
-      return 77;
-    }
-  }
-#ifdef _WIN32
-  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
-#endif
-  bool found = false;
-  for (const Case &c : cases) {
-    if (strcmp(which, c.name) == 0) {
-      c.run();
-      found = true;
-    }
-  }
-  if (!found) {
-    printf("usage: <case> warp|hardware [folder]; the cases:");
+    printf("usage: CASE[,CASE...] warp|hardware [folder]; the cases:");
     for (const Case &c : cases) {
       printf(" %s", c.name);
     }
     printf("\n");
-    return 1;
-  }
-  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-  return failures == 0 ? 0 : 1;
+    return false;
+  });
 }
 
 } // namespace instancescenes

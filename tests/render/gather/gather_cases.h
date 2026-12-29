@@ -58,6 +58,7 @@ void testHanging();
 void testSmallPanels();
 void testSizedLamps();
 void testUnits();
+void testHouse();
 void testLongRooms();
 /* test_walls.cc: walls between light and dark. */
 void testWalls();

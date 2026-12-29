@@ -292,6 +292,7 @@ int runUvNodeCase(const char *which, bool hardware)
                         {"nodes_uv_soft", testUvSoft}};
   for (const Case &c : cases) {
     if (strcmp(c.name, which) == 0) {
+      failures = 0;
       const std::unique_ptr<Bench> b = std::make_unique<Bench>(); /* on the heap, as in test_nodes.cc */
       if (b->start(hardware)) {
         c.fn(*b);

@@ -9,6 +9,7 @@
  * - cut: the cut view of such an object, against three objects and against the object in one material.
  * - draw <adapter> <file>: a picture for people, by hand. */
 #include "forgedcc/gpu/disk_cache.h"
+#include "cases.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/render/cut.h"
 #include "forgedcc/render/images/decode.h"
@@ -836,27 +837,7 @@ void drawPicture(Renderer &r, const char *path)
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const std::string which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-    return 1;
-  }
-  gpu::Device dev;
-  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache());
-  if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
-    printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
-    return 77;
-  }
-  if (!checkOk(s, "the device")) {
-    return 1;
-  }
-  printf("%s on %s\n", which.c_str(), dev.adapter().toString().c_str());
-  {
-    Renderer r(dev);
-    if (!checkOk(r.init(), "the renderer")) {
-      return 1;
-    }
+  return rtest::runRendererCases<Renderer>(argc, argv, failures, [&](Renderer &r, const std::string &which) {
     if (which == "pictures") {
       testPictures(r);
     }
@@ -877,10 +858,8 @@ int main(int argc, char **argv)
     }
     else {
       printf("usage: forgedcc_parts_tests pictures|rotated|rules|random|cut|draw [warp|hardware] [seed or file]\n");
-      return 1;
+      return false;
     }
-  }
-  checkOk(dev.takeErrors(), "uncaptured errors");
-  printf(failures ? "%d failed\n" : "passed\n", failures);
-  return failures ? 1 : 0;
+    return true;
+  });
 }

@@ -3,7 +3,7 @@
  *   forgedcc_gather_tests <case>
  *
  * Every case prints the errors it measured beside their limits. The cases are listed in gather_cases.h by file. `long`
- * compares rooms with ten times as many paths, and has the label `long`. Exits 0 on success, 1 on a failure. */
+ * compares rooms with ten times as many paths and is run by hand; ctest runs the others. Exits 0 on success, 1 on a failure. */
 #include "gather_cases.h"
 
 #include <cstring>
@@ -27,6 +27,7 @@ int main(int argc, char **argv)
       {"small_panels", testSmallPanels},
       {"sized", testSizedLamps},
       {"units", testUnits},
+      {"house", testHouse},
       {"walls", testWalls},
       {"gap", testGap},
       {"hidden", testHidden},

@@ -2,6 +2,16 @@
 
 Part of the [debugging guide](../debugging.md), which says how an entry is written.
 
+### Every GPU test runs twice on CI, and each takes half a minute
+- **Symptom:** the `_hw` tests passed on GitHub's runners, which have no graphics card, and took as long as those on WARP.
+  Nearly every GPU test took 20 to 30 s, whatever it drew (2026-12-29).
+- **Cause:** two things. Dawn gave WARP itself for "the hardware adapter", under a type other than CPU, so nothing was skipped.
+  And each test started a process that compiled every shader again: only `forgedcc.node` used the disk cache.
+- **Fix:** `gpu/device.cc` reports Microsoft's software adapter as a CPU, the tests use `gpu::processDiskCache()`, and a test runs many
+  cases on one renderer ([building.md](../building.md), "Test programs and their time").
+- **How to spot it next time:** tests that draw very different things but take the same time. Print the adapter's name:
+  each GPU test does, in its first line.
+
 ### MSVC: fatal error C1128 in one of UberTopo's tests or benchmarks
 - **Symptom:** only the `native-msvc-release` job fails, while building, with "number of sections exceeded object
   file format limit: compile with /bigobj" for a file under `extern/UberTopo/source/ubertopo/tests/dcc/`.

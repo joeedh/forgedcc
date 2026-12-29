@@ -15,6 +15,7 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 The entries are in [`docs/debugging/`](debugging/), one file for each area. Add a new one to the file it belongs to, newest first.
 
 ### [Builds, CI and the test harness](debugging/build-and-ci.md)
+- Every GPU test runs twice on CI, and each takes half a minute
 - MSVC: fatal error C1128 in one of UberTopo's tests or benchmarks
 - A subproject ignores a variable the root set (CMP0126)
 - `ctest -R 'a|b'` runs nothing through devshell.cmd
