@@ -296,8 +296,8 @@ which saves the graph and not the geometry. For ground, UberTopo's guide
 [Ground and roads](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-terrain.md) has a complete script. The command
 `ubertopo.heights.new` puts the ground's heights into the document.
 
-Three tests are worked examples: `tests/node/procedural.test.ts` a building, `tests/node/stand.test.ts` a wood, and `tests/node/site.test.ts` a fenced site with a
-gate that opens, camera masts, lamps, buildings, a road and trees in one graph. <!-- not in the guide tool -->
+Four tests are worked examples: `tests/node/procedural.test.ts` a building, `tests/node/stand.test.ts` a wood, `tests/node/site.test.ts` a fenced site with a
+gate that opens, camera masts, lamps, buildings, a road and trees in one graph, and `tests/node/mast_line.test.ts` a line of masts with wires between them. <!-- not in the guide tool -->
 
 - **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
   `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
@@ -342,6 +342,9 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph. 
 - **Wires,** such as those of a power line, are thin tubes with six sides. They belong to the block's object and are drawn as
   [copies](rendering/surfaces.md#many-copies-in-one-object). A wire has a material by name, like a face. In a cut, what a wire shares with its
   own object isn't an overlap.
+  - **Between copies of a finished mast,** they follow each copy's pose:
+    [Wires between copies](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-assembly-copies.md#wires-between-copies). Set the angle of a
+    clicked mast's arms through `rowsOf`, as above, and only its wires move.
 - **Repeated bodies:** a detailed body that the graph places 8 times or more, such as an insulator, is drawn as copies of one mesh too. That
   saves memory, and edits and first cuts take less time. Nothing has to be done for it.
   - Its faces keep their keys, materials and patterns, and `pickKey` and `faceAt` give them as before. Don't take
