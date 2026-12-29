@@ -66,10 +66,7 @@ What the plans leave open. What waits for a pin is in the two sections after thi
   - Item 6: the API for overlays. It waits until the owner asks for it.
 
 ## For the next UberTopo pin
-- **A clicked part's row:** a script can't ask which row of a table made a picked lamp or camera. UberTopo knows it (`copy_of`), but its `GeneratedFace` has no
-  member for it. Until then a script compares the hit's point with the places in the list.
-
-[What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
+Nothing is open. [What was asked before](tasklist/pins/ubertopo-requests.md) is all done and pinned.
 
 ## For the next coredcc pin
 Nothing is known that a new pin would need. These are left from [the changes so far](tasklist/pins/coredcc-changes.md):
@@ -92,22 +89,20 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `e8ea960` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks that it contains it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances, runs that say they changed nothing |
-| UberTopo | `7720615` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put, errors in graphs that empty only the blocks that need the failed value |
+| UberTopo | `37c08a5` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put, errors in graphs that empty only the blocks that need the failed value, the keys of the rows that made a part (`rowKey`, `copyRowKey`) |
 | litestl | `bd4b71d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's own gitlink is still `818e036` until [coredcc#30](https://github.com/joeedh/coredcc/pull/30) (forgedcc leaves it uninitialized) |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 The newest record is below. coredcc's pin is in [an older one](tasklist/pins/from-2026-12-24.md), UberTopo `95522a9` and coredcc `e8ea960`.
 
-### UberTopo `7720615` (pinned 2026-12-29, its master)
-- UberTopo `bfe62b0` to `7720615` (8 commits, one of them [UberTopo#55](https://github.com/joeedh/UberTopo/pull/55)). coredcc, litestl and
-  `UBERTOPO_COREDCC_TAG` are unchanged.
-  - **The `dcc/` tests link one DLL,** and forgedcc uses the same functions for its own tests ([plan](plans/2026-12-29-smaller-builds.md)).
-  - **The check for crossing faces uses a search tree** when a large part of the corners is listed, from half of the mesh on: stage 3 of UberTopo's
-    `docs/plans/2026-12-28-faster-set-positions.md`.
+### UberTopo `37c08a5` (pinned 2026-12-29, its master)
+- UberTopo `7720615` to `37c08a5` (16 commits, [UberTopo#54](https://github.com/joeedh/UberTopo/pull/54) and
+  [UberTopo#56](https://github.com/joeedh/UberTopo/pull/56)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
+  - **A face of a generated block has the keys of its rows,** `rowKey` and `copyRowKey` (UberTopo's `docs/plans/2026-12-29-clicked-rows.md`, stages 1 and 2).
+    forgedcc's part, stage 3, is `rowsOf` in `source/forgedcc/ts/rows.ts`.
+  - **Regions beside a sheet that touches a fin inside a solid** are built like any others (stage 1 of UberTopo's plan for crossing sheets).
   - forgedcc's C++ needed no change.
-- Checked: `test_crossing_tree`, `test_crossing_check`, ten `dcc/` tests, the three symbol scans, `forgedcc_smoke`, `forgedcc_script_geometry`, `scene_match`, the host's and the
-  extractor's tests, with clang-cl in RelWithDebInfo after a full build. The other tests, MSVC and Debug are left to CI.
-  - `forgedcc_procedural` fails in `site.test.ts`. It failed at `bfe62b0` too, on master's CI.
+- Checked: `forgedcc.node` and `forgedcc_generated_tests` build with clang-cl in RelWithDebInfo. No test ran, as the owner asked, so the first run is CI's.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
