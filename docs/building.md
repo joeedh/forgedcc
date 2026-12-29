@@ -61,7 +61,10 @@ card), and the four repositories together have at most 200 test executables.
   - A new case goes in a batch's list. Keep a batch under 2 minutes on WARP: 4 run at once, and the longest decides the end.
 - **`<name>_hw` is the same batch on the graphics card.** `tools/s3.mjs` leaves them out on a machine without one (`gpu_hw`
   says so). A software adapter that Windows offers as hardware doesn't count as a card.
-- **Compiled shaders are kept between test processes** in the disk cache (`docs/rendering.md`, "Calling it").
+- **Compiled shaders are kept between test processes** in the disk cache (`docs/rendering.md`, "Calling it"), in the build's
+  `render-cache`. CI keeps that folder between runs, too. After a change to the shaders or to the GPU packages, a run
+  compiles again what changed and takes longer. S3's report says how much was kept.
+- **What each test printed** is in S3's logs, `<preset>-all.log`: a GPU batch tells there how long each of its cases took.
 - **By hand only:** `forgedcc_gather_tests long`, the two longest worlds of the gatherer.
 
 ## Tests on a DLL

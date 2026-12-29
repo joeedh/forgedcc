@@ -108,7 +108,7 @@ struct Bench {
   NodeId principled, output;
   bool lit = false;
   /* Image Texture nodes (C4b): the files, their folder, warnings that may come, and the box's matrix if it is placed. */
-  render::images::ImageFiles files;
+  render::images::ImageFiles &files = rtest::imageFiles();
   std::string folder;
   std::vector<const char *> allowed;
   bool placed = false;

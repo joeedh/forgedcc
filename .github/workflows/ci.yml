@@ -61,8 +61,22 @@ jobs:
         run: tools\devshell.cmd powershell -NoProfile -Command "Get-CimInstance Win32_VideoController | Format-Table Name, AdapterCompatibility, DriverVersion"
       - name: Install pnpm
         run: npm install --global pnpm@$env:PNPM_VERSION
+      # The tests' compiled shaders, from the newest run of this branch or master: a run without them takes minutes more.
+      # A file's key holds all that it was made from, so an old one is never taken for a new one.
+      - name: The shaders kept from the last run
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/*/render-cache
+          key: render-cache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: render-cache-${{ matrix.preset }}-
       - name: S3
         run: node tools/s3.mjs ${{ matrix.preset }} --full --jobs 4
+      - name: Keep the shaders for the next run
+        if: always() && matrix.preset != 'native-clang-debug'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/*/render-cache
+          key: render-cache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

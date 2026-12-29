@@ -249,11 +249,13 @@ void testDrawn()
   Listed listed;
   Apart apart;
   compare(listed, apart, "five copies");
+  const Copy before = kCopies[1];
   kCopies[1].rows[3] = 5.0f;
   kCopies[1].rows[7] = 1.5f;
   listed.fill();
   apart.fill();
   compare(listed, apart, "one moved");
+  kCopies[1] = before; /* for the next case; the two documents keep theirs */
   RenderSettings bounced = settings();
   bounced.bouncedLight.on = true;
   compare(listed, apart, "with bounced light", bounced, 200);

@@ -15,7 +15,7 @@
 // - The tests that use coredcc's own extern/litestl run first without it, and then, if they failed,
 //   again with it initialized at coredcc's gitlink. The report says which.
 import {spawnSync} from 'node:child_process'
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {freemem} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -197,9 +197,21 @@ if (config !== 'Debug') {
     note('no graphics card (gpu_hw skipped): the _hw tests are left out, each case runs on WARP')
   }
 }
+/* The compiled shaders that the tests keep (docs/building.md, "Test programs and their time"). */
+const renderCache = () => {
+  const folder = path.join(buildDir, 'render-cache')
+  const files = existsSync(folder) ? readdirSync(folder) : []
+  const bytes = files.reduce((sum, f) => sum + (statSync(path.join(folder, f), {throwIfNoEntry: false})?.size ?? 0), 0)
+  return `${files.length} files, ${(bytes / 1024 ** 2).toFixed(1)} MB`
+}
+const keptBefore = renderCache()
 const c0 = Date.now()
 const tests = ctest(path.join(out, `${preset}.xml`), filter)
 note(`ctest: ${((Date.now() - c0) / 60000).toFixed(1)} min for ${tests.size} tests, 4 at once`)
+note(`kept shaders: ${keptBefore} before the tests, ${renderCache()} after`)
+/* What every test printed: ctest's own output has only the failed ones'. */
+const all = path.join(buildDir, 'Testing', 'Temporary', 'LastTest.log')
+if (existsSync(all)) copyFileSync(all, path.join(out, `${preset}-all.log`))
 const second = existsSync(path.join(coredcc, 'extern', 'litestl', 'CMakeLists.txt'))
 note(`coredcc's own extern/litestl: ${second ? 'initialized (a second checkout, not in the image)' : 'uninitialized'}`)
 
