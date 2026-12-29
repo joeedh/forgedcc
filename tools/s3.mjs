@@ -205,10 +205,34 @@ const renderCache = () => {
   return `${files.length} files, ${(bytes / 1024 ** 2).toFixed(1)} MB`
 }
 const keptBefore = renderCache()
+/* What the tests' processes wait for shaders (source/forgedcc/gpu/compile_times.h), a file each. */
+const timesDir = path.join(buildDir, 'compile-times')
+rmSync(timesDir, {recursive: true, force: true})
+mkdirSync(timesDir, {recursive: true})
+devshellEnv().FORGEDCC_COMPILE_TIMES = timesDir
+function compileTimes() {
+  const parts = new Map(), tests = new Map()
+  const add = (map, key, ms) => map.set(key, (map.get(key) ?? 0) + ms)
+  const files = readdirSync(timesDir)
+  for (const file of files) {
+    const [folder, ...lines] = readFileSync(path.join(timesDir, file), 'utf8').split(/\r?\n/)
+    const test = /[\\/]test-folders[\\/]([^\\/]+)/.exec(folder)?.[1] ?? path.basename(folder)
+    for (const line of lines) {
+      const [part, ms] = line.split(' ')
+      if (!(Number(ms) > 0)) continue
+      add(parts, part, Number(ms))
+      add(tests, test, Number(ms))
+    }
+  }
+  const list = (map) => [...map].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)}`).join(', ')
+  const total = [...parts.values()].reduce((sum, ms) => sum + ms, 0)
+  return [`waiting for shaders, all processes added up (${files.length}): ${(total / 1000).toFixed(1)} s (${list(parts)})`, `  most in: ${list(tests)}`]
+}
 const c0 = Date.now()
 const tests = ctest(path.join(out, `${preset}.xml`), filter)
 note(`ctest: ${((Date.now() - c0) / 60000).toFixed(1)} min for ${tests.size} tests, 4 at once`)
 note(`kept shaders: ${keptBefore} before the tests, ${renderCache()} after`)
+compileTimes().forEach(note)
 /* What every test printed: ctest's own output has only the failed ones'. */
 const all = path.join(buildDir, 'Testing', 'Temporary', 'LastTest.log')
 if (existsSync(all)) copyFileSync(all, path.join(out, `${preset}-all.log`))

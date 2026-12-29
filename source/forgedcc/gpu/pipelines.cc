@@ -1,5 +1,7 @@
 #include "forgedcc/gpu/pipelines.h"
 
+#include "forgedcc/gpu/compile_times.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -14,6 +16,7 @@ using litestl::util::Vector;
 
 Result<WGPUShaderModule> createModule(Device &device, const string &wgsl, string *warnings, const char *label)
 {
+  const CompileTimer timer("module");
   device.pushErrorScopes();
   WGPUShaderSourceWGSL src = WGPU_SHADER_SOURCE_WGSL_INIT;
   src.code = {wgsl.c_str(), WGPU_STRLEN};
@@ -61,6 +64,7 @@ Result<WGPUShaderModule> createModule(Device &device, const string &wgsl, string
 Result<WGPUComputePipeline> createComputePipeline(Device &device, WGPUShaderModule module, WGPUPipelineLayout layout,
                                                   const char *entryPoint)
 {
+  const CompileTimer timer("pipeline");
   device.pushErrorScopes();
   WGPUComputePipelineDescriptor desc = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
   desc.layout = layout;
@@ -79,6 +83,7 @@ Result<WGPURenderPipeline> createRenderPipeline(Device &device, WGPUShaderModule
                                                 const char *vertex, const char *fragment, WGPUTextureFormat colorFormat,
                                                 WGPUTextureFormat depthFormat)
 {
+  const CompileTimer timer("pipeline");
   device.pushErrorScopes();
   WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
   desc.layout = layout;
@@ -230,7 +235,10 @@ Status compileForLayout(Device &device, ShaderCompiler &compiler, const char *mo
                         const Vector<const char *> &entryPoints, const FixedLayout &layout, WGPUShaderModule *out)
 {
   string diagnostics;
-  Result<CompiledProgram> program = compiler.compileModule(module, entryPoints, &diagnostics);
+  Result<CompiledProgram> program = [&]() {
+    const CompileTimer timer("slang");
+    return compiler.compileModule(module, entryPoints, &diagnostics);
+  }();
   if (!program.ok()) {
     return Status::error(program.status().code(),
                          string("compiling ") + module + ": " + program.status().message() + "\n" + diagnostics);
@@ -255,7 +263,10 @@ Status compileSourceForLayout(Device &device, ShaderCompiler &compiler, const ch
                               WGPUShaderModule *out, string *wgsl)
 {
   string diagnostics;
-  Result<CompiledProgram> program = compiler.compileSource(module, source, entryPoints, &diagnostics, kind);
+  Result<CompiledProgram> program = [&]() {
+    const CompileTimer timer("slang");
+    return compiler.compileSource(module, source, entryPoints, &diagnostics, kind);
+  }();
   if (!program.ok()) {
     return Status::error(program.status().code(), string(program.status().message()) + "\n" + diagnostics);
   }
@@ -380,6 +391,10 @@ int PipelineSet::pendingCount() const
 
 Status PipelineSet::waitAll(double seconds)
 {
+  if (pendingCount() == 0) {
+    return Status();
+  }
+  const CompileTimer timer("pipeline");
   for (Slot *s : slots_) {
     if (s->state != PipelineState::Pending) {
       continue;

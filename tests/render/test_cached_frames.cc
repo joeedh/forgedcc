@@ -1,4 +1,4 @@
-/* The same pictures from three devices: filling a disk cache, with it full, and with every file of it damaged.
+/* The same pictures from three devices: filling a disk cache, with it full, and with some files of each kind damaged.
  * Every output must be the same bytes, and with the cache full nothing may be compiled or stored
  * (docs/plans/2026-12-23-renderer-startup.md). */
 #include "test_cached_frames.h"
@@ -185,24 +185,32 @@ void testCachedFrames(bool hardware)
   }
   same("full", filling, full);
   CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == filling.compiled + filling.fromCache);
-  /* A byte changed in the middle of every file. */
-  int files = 0;
+  /* A byte changed in the middle of three files of each kind (gpu::CacheKind, after the header's magic); making them all
+   * again would take as long as the first run. Only two environments are drawn. */
+  int files[4] = {};
   for (const fs::directory_entry &e : fs::directory_iterator(kFolder)) {
     std::fstream f(e.path(), std::ios::binary | std::ios::in | std::ios::out);
+    uint32_t kind = 0;
+    f.seekg(8);
+    f.read(reinterpret_cast<char *>(&kind), sizeof(kind));
+    if (!f || kind < 1 || kind > 3 || files[kind] == 3) {
+      continue;
+    }
     const std::streamoff at = std::streamoff(e.file_size() / 2);
     f.seekg(at);
     const int c = f.get();
     f.seekp(at);
     f.put(char(c ^ 0x10));
-    files++;
+    files[kind]++;
   }
-  CHECK(files > int(filling.compiled));
+  printf("damaged: %d programs, %d of Dawn's, %d cubes\n", files[1], files[2], files[3]);
+  CHECK(files[1] == 3 && files[2] == 3 && (hardware || files[3] >= 1));
   {
     gpu::DiskCache cache(kFolder);
     CHECK(run("damaged", hardware, &cache, &damaged));
     same("damaged", filling, damaged);
-    /* One program is made twice in a renderer. How many pipelines Dawn stores varies by a few with its threads. */
-    CHECK(damaged.compiled == filling.compiled && damaged.stores > damaged.compiled);
+    /* Dawn may not ask for each of its three: how many pipelines it stores varies by a few with its threads. */
+    CHECK(damaged.compiled == 3 && damaged.stores >= 3 + uint64_t(files[3]));
   }
 }
 

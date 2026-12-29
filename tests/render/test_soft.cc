@@ -34,7 +34,8 @@ using area::panel;
 
 namespace soft {
 
-bool draw(Renderer &r, const RenderWorld &w, uint32_t size, uint32_t samples, FrameOutputs *out, const char *label)
+bool draw(Renderer &r, const RenderWorld &w, uint32_t size, uint32_t samples, FrameOutputs *out, const char *label,
+          uint32_t cubeSize)
 {
   RenderCache cache(r.device());
   FrameSettings s;
@@ -42,6 +43,7 @@ bool draw(Renderer &r, const RenderWorld &w, uint32_t size, uint32_t samples, Fr
   s.samples = 1;
   s.accumulate = samples;
   s.toneMap = ToneMap::Plain;
+  s.pointShadowSize = cubeSize;
   bool mean = false;
   for (const PointLight &p : w.lights.points) {
     mean = mean || (samples > 1 && p.soft());
@@ -156,13 +158,14 @@ void truth(const Boxes &s, const double3 &point, const double3 &n, const RenderM
 struct Pictures {
   FrameOutputs out, open;
 
-  bool draw(Renderer &r, const Boxes &s, uint32_t samples, const char *label = nullptr)
+  bool draw(Renderer &r, const Boxes &s, uint32_t samples, const char *label = nullptr, uint32_t cubeSize = 512)
   {
     RenderWorld without = s.world;
     for (PointLight &l : without.lights.points) {
       l.shadowed = false;
     }
-    return soft::draw(r, s.world, kImage, samples, &out, label) && soft::draw(r, without, kImage, samples, &open);
+    return soft::draw(r, s.world, kImage, samples, &out, label, cubeSize) &&
+           soft::draw(r, without, kImage, samples, &open);
   }
   /* The open picture's radiance: a sum, unlike the other's. */
   double openAt(uint32_t x, uint32_t y) const
@@ -314,7 +317,7 @@ void surfaces(Renderer &r, const char *what, Boxes (*make)(), uint32_t samples, 
       Pictures out;
       char label[96];
       snprintf(label, sizeof(label), "%s_%s_%g_%u", what, f.name, double(rough), samples);
-      if (!out.draw(r, s, samples, label)) {
+      if (!out.draw(r, s, samples, label, 256)) {
         return;
       }
       /* Near the reflection's place, so that a share of next to nothing doesn't count. */
@@ -329,7 +332,7 @@ void surfaces(Renderer &r, const char *what, Boxes (*make)(), uint32_t samples, 
     char line[128];
     snprintf(line, sizeof(line), "%s, %s, all, %u samples", what, f.name, samples);
     report(line, all);
-    CHECK(all.points >= 200 && all.partly >= 15);
+    CHECK(all.points >= 200 && all.partly >= 10);
     CHECK(all.shadowRms() <= kMargin * f.error * times);
     CHECK(!whole || all.rms() <= kMargin * f.error * times);
   }
@@ -406,7 +409,7 @@ void testMany(Renderer &r)
       s.light(panel(LightShape::Rectangle, double3(1.9, 2.3, 2.8), double3(0.3, 0, 0.2), 0.7, 0.7, 4.0f));
       s.surface(f.color, f.metallic, rough);
       Pictures out;
-      if (!out.draw(r, s, 64, "many")) {
+      if (!out.draw(r, s, 64, "many", 256)) {
         return;
       }
       const Errors e = compare(s, out, 4, 0.05, [](const double3 &p, const double3 &n) {

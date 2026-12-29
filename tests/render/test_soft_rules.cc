@@ -84,6 +84,9 @@ FrameSettings settings(uint32_t samples)
   fs.width = fs.height = kFrame;
   fs.samples = 1;
   fs.accumulate = samples;
+  /* Every sample draws the maps, and most cases only compare pictures with each other. */
+  fs.shadowMapSize = 512;
+  fs.pointShadowSize = 128;
   return fs;
 }
 
@@ -245,6 +248,7 @@ void testSun(Renderer &r)
       w.objects.append(object(2, 2, Mat4d::translation(double3(-2.0, 0, kHeight + 0.05)), float3(0.5f, 0.5f, 0.5f), 0.0f, 1.0f));
       FrameSettings fs = settings(samples);
       fs.width = fs.height = kWide;
+      fs.shadowMapSize = 2048;
       fs.outputs.radianceSum = true;
       RenderCache cache(r.device());
       FrameOutputs out;

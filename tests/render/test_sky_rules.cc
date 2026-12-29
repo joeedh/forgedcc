@@ -58,6 +58,15 @@ RenderWorld world(const Environment &e)
   return b.world;
 }
 
+/* Settings with small maps, for pictures that are only compared with each other: every sample draws the maps. */
+FrameSettings quick(uint32_t samples, bool on)
+{
+  FrameSettings s = settings(samples, on);
+  s.environmentShadowSize = s.shadowMapSize = 512;
+  s.pointShadowSize = 128;
+  return s;
+}
+
 void testAo(Renderer &r)
 {
   /* [black, grey][setting][AO] */
@@ -69,7 +78,7 @@ void testAo(Renderer &r)
       o.material.baseColor = float3(c, c, c);
       o.material.roughness = 0.4f;
     }
-    FrameSettings s = settings(64, (i & 2) != 0);
+    FrameSettings s = quick(16, (i & 2) != 0);
     s.ao.on = (i & 1) != 0;
     if (!draw(r, w, s, &out[i >> 2][i >> 1 & 1][i & 1])) {
       return;
@@ -112,8 +121,8 @@ void testSoft(Renderer &r)
       lit.lights.points.last().shadowed = false;
     }
     FrameOutputs a, b, c, d;
-    if (!draw(r, plain, settings(64, true), &a) || !draw(r, plain, settings(64, false), &b) ||
-        !draw(r, lit, settings(64, true), &c, sized ? nullptr : "sky_soft") || !draw(r, lit, settings(64, false), &d)) {
+    if (!draw(r, plain, quick(16, true), &a) || !draw(r, plain, quick(16, false), &b) ||
+        !draw(r, lit, quick(16, true), &c, sized ? nullptr : "sky_soft") || !draw(r, lit, quick(16, false), &d)) {
       return;
     }
     double most = 0.0;
@@ -131,8 +140,8 @@ void testSoft(Renderer &r)
     sunny.lights.sun.intensity = 2.0f;
     sunny.lights.sun.angle = angle;
     FrameOutputs a, b, c, d;
-    if (!draw(r, plain, settings(64, true), &a) || !draw(r, plain, settings(64, false), &b) ||
-        !draw(r, sunny, settings(64, true), &c) || !draw(r, sunny, settings(64, false), &d)) {
+    if (!draw(r, plain, quick(16, true), &a) || !draw(r, plain, quick(16, false), &b) ||
+        !draw(r, sunny, quick(16, true), &c) || !draw(r, sunny, quick(16, false), &d)) {
       return;
     }
     const double worst = worstOver([&](uint32_t x, uint32_t y, int k) {
@@ -162,7 +171,7 @@ void testBelow(Renderer &r)
   dark.lights.environment = even(0.0f);
   FrameOutputs on, off, through, none;
   if (!draw(r, b.world, settings(256, true), &on, "sky_below") || !draw(r, b.world, settings(256, false), &off) ||
-      !draw(r, noFloor, settings(256, true), &through) || !draw(r, dark, settings(256, true), &none)) {
+      !draw(r, noFloor, settings(256, true), &through) || !draw(r, dark, settings(16, true), &none)) {
     return;
   }
   /* The block's sides: what the setting leaves of the diffuse light, against what it was and what comes through a
@@ -252,7 +261,7 @@ void testStale(Renderer &r)
 {
   RenderCache cache(r.device());
   RenderWorld w = world(gradient());
-  FrameSettings s = settings(16, true);
+  FrameSettings s = quick(16, true);
   FrameOutputs out;
   auto step = [&](const char *what) {
     FrameOutputs fresh;
@@ -301,7 +310,7 @@ void testStale(Renderer &r)
   step("with a sun");
   w.lights.sun.angle = 0.1f;
   step("with a sun of an angle");
-  s.environmentShadowSize = 512;
+  s.environmentShadowSize = 1024;
   step("another map");
   w.objects[1].world = Mat4d::translation(double3(0.4, 0.1, 0.5));
   step("the block moved");
@@ -345,7 +354,7 @@ void testOdd(Renderer &r)
         w.lights.points.append(ball);
       }
       FrameOutputs out;
-      if (!draw(r, w, settings(7, true), &out)) {
+      if (!draw(r, w, quick(7, true), &out)) {
         return;
       }
       int bad = 0;
@@ -362,13 +371,13 @@ void testOdd(Renderer &r)
   RenderWorld empty = world(gradient());
   empty.objects.clear();
   FrameOutputs out;
-  CHECK(draw(r, empty, settings(4, true), &out));
+  CHECK(draw(r, empty, quick(4, true), &out));
 }
 
 void testOutput(Renderer &r)
 {
   RenderWorld w = world(gradient());
-  FrameSettings s = settings(1, true);
+  FrameSettings s = quick(1, true);
   s.samples = 4;
   s.ao.on = true;
   s.outputs.depth = s.outputs.normal = s.outputs.id = true;
@@ -408,7 +417,7 @@ uint64_t hashOfCall(Renderer &r)
 {
   RenderWorld w = makeScene();
   w.lights.environment = gradient();
-  FrameSettings s = settings(16, true);
+  FrameSettings s = quick(16, true);
   s.ao.on = s.outline.on = true;
   FrameOutputs out;
   if (!draw(r, w, s, &out)) {

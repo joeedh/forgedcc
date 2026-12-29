@@ -1,5 +1,6 @@
 #include "forgedcc/render/renderer.h"
 
+#include "forgedcc/gpu/compile_times.h"
 #include "forgedcc/gpu/embedded_files.h"
 #include "forgedcc/render/formats.h"
 #include "forgedcc/render/gpu_data.h"
@@ -527,6 +528,7 @@ Status Renderer::drawFrame(RenderCache &cache, const RenderWorld &world, const F
                       &environmentMapView_, &environmentMapSize_);
   }
   if (s.ok() && picture) {
+    const gpu::CompileTimer timer("environment");
     s = environment_.update(world.lights.environment, settings.environmentSize, settings.specularSize,
                             &environmentChanged);
   }

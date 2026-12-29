@@ -162,7 +162,7 @@ void testSky(Bench &b)
   l.sun.intensity = 0.0f;
   l.environment.color = render::float3(1.0f, 1.0f, 1.0f);
   render::FrameSettings fs = plainFrame();
-  fs.accumulate = 64;
+  fs.accumulate = 128;
   fs.environmentShadows = true;
   Light straight;
   b.literal(n, "a", PropValue::ofVec3(0.0, 0.0, 1.0));
