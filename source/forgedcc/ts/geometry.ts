@@ -86,6 +86,13 @@ export interface MakeOptions {
   location?: Vec3
 }
 
+/** The options of makeComplex: those of box and prism, and `crossing`. All can be left out. */
+export interface MakeComplexOptions extends MakeOptions {
+  /** Let the faces that bound no solid cross each other, as `allowCrossing` does. For leaves, grass and cloth. The whole mesh is
+   * checked then: it is refused if a face crosses a solid, or if every face bounds one. */
+  crossing?: boolean
+}
+
 /** What makeComplex made. Keys are in input order; after a weld, a corner has the key of the vertex kept. */
 export interface MadeComplex {
   complex: cdcc.Ref
@@ -117,8 +124,11 @@ function bytes(who: string, name: string, values: Numbers, Kind: Float64ArrayCon
  * Makes a complex from flat arrays with `ubertopo.complex.make`, and an object for it unless `object` is false.
  * One undo step. A refusal (sizes that don't add up, a corner naming no vertex, a non-planar face) throws with the
  * command's message, which names the face or the corner.
+ *
+ * Faces that cross aren't looked for, unless `crossing` is set: the next edit near them is refused. Sheets that are meant to
+ * cross, such as leaves, need `crossing: true`.
  */
-export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeOptions = {}): MadeComplex {
+export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeComplexOptions = {}): MadeComplex {
   const inputs: Record<string, cdcc.Writable | undefined> = {
     positions: bytes('makeComplex', 'positions', mesh.positions, Float64Array),
     loops: bytes('makeComplex', 'loops', mesh.loops, Uint32Array),
@@ -126,6 +136,7 @@ export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeOptions = 
     faceLoops: mesh.faceLoops === undefined ? undefined : bytes('makeComplex', 'faceLoops', mesh.faceLoops, Uint32Array),
     vertIds: mesh.vertIds,
     faceIds: mesh.faceIds,
+    crossing: opts.crossing,
     ...makeInputs(opts),
   }
   return madeFrom(run(ctx, 'ubertopo.complex.make', inputs))
@@ -199,8 +210,8 @@ export function prism(ctx: Context, shape: PrismShape, opts: MakeOptions = {}): 
   )
 }
 
-/** The block `complexes["<name>"]`, or a throw naming @p who. */
-function complexRef(ctx: Context, who: string, name: string): cdcc.Ref {
+/** The block `complexes["<name>"]`, or a throw naming @p who. For the library's own files. */
+export function complexRef(ctx: Context, who: string, name: string): cdcc.Ref {
   let block: unknown
   try {
     block = cdcc.get(ctx, `complexes[${JSON.stringify(name)}]`)
@@ -211,8 +222,8 @@ function complexRef(ctx: Context, who: string, name: string): cdcc.Ref {
   return block
 }
 
-/** Keys, or ids 16 bytes an element, as the commands' `keys` or `ids`. */
-function elementInputs(inputs: Record<string, cdcc.Writable | undefined>, elements: readonly string[] | Uint8Array) {
+/** Keys, or ids 16 bytes an element, as the commands' `keys` or `ids`. For the library's own files. */
+export function elementInputs(inputs: Record<string, cdcc.Writable | undefined>, elements: readonly string[] | Uint8Array) {
   if (elements instanceof Uint8Array) inputs.ids = elements
   else inputs.keys = [...elements]
 }
@@ -507,6 +518,8 @@ export function cutHole(
 export interface AddFaceOptions extends OperatorOptions {
   /** The corners of each loop, the outer one first, if the face has holes. One loop by default. */
   loopSizes?: readonly number[]
+  /** Let the new face cross others that may cross too (`allowCrossing`). It does nothing if the face closes a solid. */
+  crossing?: boolean
 }
 
 /**
@@ -517,7 +530,7 @@ export interface AddFaceOptions extends OperatorOptions {
  * One undo step; drops the cached view. Returns the face's key and the complex's version.
  *
  * Refused, naming the element: corners that don't lie in one plane (use several faces, such as triangles), and a face
- * that lies on another or runs through one.
+ * that lies on another or runs through one, unless `crossing` is set and the other may cross too.
  */
 export function addFace(
   ctx: Context,
@@ -528,6 +541,7 @@ export function addFace(
   const inputs: Record<string, cdcc.Writable | undefined> = {
     block: complexRef(ctx, 'addFace', name),
     loopSizes: opts.loopSizes && [...opts.loopSizes],
+    crossing: opts.crossing,
     seed: opts.seed,
     expectVersion: opts.expectVersion,
   }
