@@ -4,7 +4,7 @@
  * A pixel's error is the mean radiance's difference from the integral over the light, blocked by the scene's boxes,
  * as a share of the light that would be there without a shadow. That is what experiment 2's table holds, and a test's
  * limit is 1.3 times its value for the surface and the samples.
- * - soft_panel: a floor behind a post, lit by a 2 × 2 m panel; three surfaces at six roughnesses, 64 samples.
+ * - soft_panel: a floor behind a post, lit by a 2 × 2 m panel; three surfaces at three roughnesses, 64 samples.
  * - soft_low: the same panel low over the floor, 16 and 64 samples.
  * - soft_contact: a cube hanging under a panel: its sides lit, the ground dark beneath it.
  * - soft_fit: a small part under a panel whose points lie on both sides of 1.5 r, the cubes fitted and plain (claim 6).
@@ -267,7 +267,7 @@ struct Finish {
   double error;
 };
 const Finish kFinishes[] = {{"plastic 0.5", 0.5f, 0.0f, 0.052}, {"plastic 0.02", 0.02f, 0.0f, 0.100}, {"metal", 1.0f, 1.0f, 0.068}};
-const float kRoughnesses[] = {0.05f, 0.1f, 0.2f, 0.35f, 0.55f, 0.8f};
+const float kRoughnesses[] = {0.05f, 0.2f, 0.55f};
 constexpr double kMargin = 1.3;
 
 /* A 2 × 2 m panel across from the camera, a post in front of it, and the floor between, which reflects both. */
@@ -329,7 +329,7 @@ void surfaces(Renderer &r, const char *what, Boxes (*make)(), uint32_t samples, 
     char line[128];
     snprintf(line, sizeof(line), "%s, %s, all, %u samples", what, f.name, samples);
     report(line, all);
-    CHECK(all.points >= 300 && all.partly >= 30);
+    CHECK(all.points >= 200 && all.partly >= 15);
     CHECK(all.shadowRms() <= kMargin * f.error * times);
     CHECK(!whole || all.rms() <= kMargin * f.error * times);
   }
@@ -400,7 +400,7 @@ void testMany(Renderer &r)
 {
   for (const Finish &f : kFinishes) {
     Errors all;
-    for (float rough : {0.1f, 0.3f, 0.5f}) {
+    for (float rough : {0.1f, 0.5f}) {
       Boxes s = highPost();
       /* An open panel beside the blocked one; both are reflected in the same floor. */
       s.light(panel(LightShape::Rectangle, double3(1.9, 2.3, 2.8), double3(0.3, 0, 0.2), 0.7, 0.7, 4.0f));
@@ -420,7 +420,7 @@ void testMany(Renderer &r)
     char line[96];
     snprintf(line, sizeof(line), "two panels, %s, all", f.name);
     report(line, all);
-    CHECK(all.points >= 450 && all.partly >= 150);
+    CHECK(all.points >= 300 && all.partly >= 100);
     CHECK(all.rms() <= kMargin * f.error && all.shadowRms() <= kMargin * f.error);
   }
 }

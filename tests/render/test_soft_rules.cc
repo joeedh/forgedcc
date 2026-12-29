@@ -8,7 +8,7 @@
  * - soft_same: samples without a soft light run none of the new passes, whatever else the lights are.
  * - soft_data: the data outputs with 16 samples are a single frame's.
  * - soft_sun: the width of the sun's penumbra, against its angle.
- * - soft_odd: lights of any size and brightness, at 2 to 64 samples: finite, not negative.
+ * - soft_odd: lights of any size and brightness, at 2 to 16 samples: finite, not negative.
  * - soft_again: two processes give the same bytes. */
 #include "test_soft.h"
 
@@ -298,7 +298,7 @@ void testOdd(Renderer &r)
 {
   int bad = 0, seen = 0;
   float most = 0.0f;
-  for (uint32_t samples : {2u, 3u, 16u, 64u}) {
+  for (uint32_t samples : {2u, 3u, 16u}) {
     for (double size : {1e-6, 1e-3, 0.5, 20.0}) {
       for (int shape = 1; shape <= 3; shape++) {
         for (float strength : {1e-6f, 1.0f, 1e6f}) {

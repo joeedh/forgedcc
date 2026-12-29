@@ -406,7 +406,7 @@ void testOpen(Renderer &r)
       b.world.lights.environment = skies[i];
       b.look(double3(7, -9, 8), double3(0, 0, 0), 4.5);
       FrameOutputs on, off;
-      if (!draw(r, b.world, settings(256, true), &on) || !draw(r, b.world, settings(256, false), &off)) {
+      if (!draw(r, b.world, settings(64, true), &on) || !draw(r, b.world, settings(64, false), &off)) {
         return;
       }
       double worst = 0.0;

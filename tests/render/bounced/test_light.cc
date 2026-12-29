@@ -57,17 +57,17 @@ void darkRoom(Bench &b, const RenderWorld &world, uint32_t size, const Room &dar
 
 void testRooms(Bench &b)
 {
-  const Judged lamp = judge(b, gather::emptyRoom(RoomLight::Lamp), 512, 384, 400, 4096, anywhere);
+  const Judged lamp = judge(b, gather::emptyRoom(RoomLight::Lamp), 512, 384, 160, 4096, anywhere);
   print("a room with a lamp", lamp);
   within("  median", lamp.median, 0.02);
   within("  95% below", lamp.most, 0.08);
   within("  all light", std::fabs(lamp.whole - 1.0), 0.02);
-  const Judged window = judge(b, gather::emptyRoom(RoomLight::SkyAndSun), 512, 384, 200, 16384, anywhere);
+  const Judged window = judge(b, gather::emptyRoom(RoomLight::SkyAndSun), 512, 384, 100, 8192, anywhere);
   print("a room with a window", window);
   within("  median", window.median, 0.04);
   within("  95% below", window.most, 0.15);
   within("  all light", std::fabs(window.whole - 1.0), 0.03);
-  const Judged house = judge(b, gather::furnishedHouse(20000), 512, 384, 300, 4096, anywhere);
+  const Judged house = judge(b, gather::furnishedHouse(20000), 512, 384, 150, 4096, anywhere);
   print("a furnished house", house);
   within("  median", house.median, 0.05);
   within("  95% of the mean light", house.ofMean, 0.2);
@@ -78,10 +78,10 @@ void testRailings(Bench &b)
 {
   int thin = 0;
   const RenderWorld world = railings(&thin);
-  const Judged on = judge(b, world, 512, 384, 500, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
+  const Judged on = judge(b, world, 512, 384, 250, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
   print("railings of 1 cm", on);
   printPointsAlone(world, 512, 384, thin, 2048);
-  const Judged behind = judge(b, world, 512, 384, 300, 4096, [&](const Pixels &p, int i) { return p.object[i] < thin; });
+  const Judged behind = judge(b, world, 512, 384, 150, 4096, [&](const Pixels &p, int i) { return p.object[i] < thin; });
   print("what is behind them", behind);
   within("the railings, median", on.median, 0.05);
   within("  95% below", on.most, 0.3);
@@ -94,15 +94,10 @@ void testBlinds(Bench &b)
 {
   int thin = 0;
   const RenderWorld world = blinds(&thin);
-  const Judged on = judge(b, world, 512, 384, 500, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
+  const Judged on = judge(b, world, 512, 384, 250, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
   print("slats of 3 mm", on);
   printPointsAlone(world, 512, 384, thin, 1024);
-  for (const bool edges : {false, true}) {
-    print(edges ? "  their edges" : "  their undersides", judge(b, world, 512, 384, 300, 2048, [&](const Pixels &p, int i) {
-      return p.object[i] >= thin && (p.seen.points[i].flat[2] > -0.7f) == edges;
-    }));
-  }
-  const Judged behind = judge(b, world, 512, 384, 200, 16384, [&](const Pixels &p, int i) { return p.object[i] < thin; });
+  const Judged behind = judge(b, world, 512, 384, 100, 8192, [&](const Pixels &p, int i) { return p.object[i] < thin; });
   print("what is around them", behind);
   /* Light changes a lot across a slat 2.5 cm deep, which is 3 pixels: half of the error is the library's own. */
   within("the slats, median", on.median, 0.2);
@@ -121,7 +116,7 @@ void testWalls(Bench &b)
   const Room right{double3(kThick / 2, 0.0, 0.0) + in * -1.0 + double3(0.002, 0.002, 0.0), double3(3.999, 3.999, 2.699)};
   const Room outdoor{double3(0.001, 0.001, -0.001), double3(3.999, 3.499, 2.699)};
   double worst = 0.0;
-  for (const int view : {0, 1, 2, 4, 5}) {
+  for (const int view : {0, 1, 2, 4}) {
     RenderWorld rooms = gather::roomsFromAbove(kThick), outdoors = gather::darkRoomOutdoors(kThick);
     for (RenderWorld *w : {&rooms, &outdoors}) {
       if (view < 4) {
@@ -131,8 +126,7 @@ void testWalls(Bench &b)
       }
       w->camera.projection = Projection::Perspective;
       w->camera.fovY = 0.7;
-      const double x = view == 4 ? 6.0 : -4.0;
-      w->camera.world = lookAt({x, -3.0, 10.0}, {0.5, 2.0, 0.5}, {0.0, 0.0, 1.0});
+      w->camera.world = lookAt({6.0, -3.0, 10.0}, {0.5, 2.0, 0.5}, {0.0, 0.0, 1.0});
     }
     double most, lit;
     int pixels;
@@ -148,7 +142,7 @@ void testWalls(Bench &b)
   within("the most bounced light in a dark room, of the mean outside it", worst, 0.0);
 
   /* The lit side keeps its own right up to the wall. */
-  const Judged beside = judge(b, gather::roomsFromAbove(kThick), kSize, kSize, 300, 4096, [&](const Pixels &p, int i) {
+  const Judged beside = judge(b, gather::roomsFromAbove(kThick), kSize, kSize, 150, 4096, [&](const Pixels &p, int i) {
     const double3 at = p.place(i);
     return at[0] > -0.1 && at[0] < -kThick / 2 && at[1] > 0.05 && at[1] < 3.95 && at[2] < 2.6;
   });

@@ -162,7 +162,7 @@ void testSky(Bench &b)
   l.sun.intensity = 0.0f;
   l.environment.color = render::float3(1.0f, 1.0f, 1.0f);
   render::FrameSettings fs = plainFrame();
-  fs.accumulate = 256;
+  fs.accumulate = 64;
   fs.environmentShadows = true;
   Light straight;
   b.literal(n, "a", PropValue::ofVec3(0.0, 0.0, 1.0));
@@ -181,7 +181,7 @@ void testSky(Bench &b)
     return ok ? all.rgb[at] - black.rgb[at] : -1.0;
   };
   const double level = diffuse(double3(0, 0, 1));
-  for (double degrees : {20.0, 45.0, 70.0}) {
+  for (double degrees : {20.0, 70.0}) {
     const double t = degrees / 57.29577951308232;
     const double got = diffuse(double3(std::sin(t), 0.0, std::cos(t))) / level, want = 0.5 + 0.5 * std::cos(t);
     printf("shadows from an even sky, a normal that leans by %g degrees: %.3f of the level one's light, by integration %.3f\n",

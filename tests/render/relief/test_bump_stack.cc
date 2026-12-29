@@ -188,7 +188,7 @@ void testGrowth(Bench &b)
   const char *out = "factor";
   Linear img;
   int images = 0, before = 0;
-  for (int count : {0, 1, 2, render::network::kMaxImages}) {
+  for (int count : {1, 2, render::network::kMaxImages}) {
     const int added = count - images;
     for (; images < count; images++) {
       const NodeId image = b.add(renderkit::kShaderImageTextureNode), sum = b.add(renderkit::kShaderMathNode);

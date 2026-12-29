@@ -189,6 +189,8 @@ void testLimits(Bench &b)
     CHECK(!b.renderer->render(cache, w, s, &f).ok());
   }
   /* 9 million triangles in one mesh, nearly all without area: one with area, drawn so often, took WARP 4 minutes. */
+  const FrameSettings on = frameOf(64, 48, true), off = frameOf(64, 48, false);
+  const FrameOutputs before = draw(*b.renderer, cache, w, off);
   RenderMesh many = w.meshes[0];
   many.id = 901;
   while (many.triangleCount() < 9000000) {
@@ -200,14 +202,13 @@ void testLimits(Bench &b)
   RenderObject o = w.objects[0];
   o.id = 901;
   o.mesh = 901;
-  w.objects.append(o);
-  const FrameSettings on = frameOf(64, 48, true), off = frameOf(64, 48, false);
+  w.objects.append(o); /* a second time, where the first is: the picture stays as it was */
   CHECK(b.renderer->render(cache, w, on, &f).ok());
   CHECK(f.problems.size() == 1 && strstr(f.problems[0].c_str(), "9000072") != nullptr && f.counts.gatherRays == 0);
   for (const auto &p : f.problems) {
     printf("the frame says: %s\n", p.c_str());
   }
-  CHECK(sameBytes(f, draw(*b.renderer, cache, w, off)));
+  CHECK(sameBytes(f, before));
 }
 
 } // namespace bounced

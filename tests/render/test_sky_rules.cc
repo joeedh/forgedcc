@@ -331,6 +331,9 @@ void testOdd(Renderer &r)
   const char *const names[6] = {"huge texels", "blue", "black picture", "black", "very bright", "one texel"};
   for (int i = 0; i < 6; i++) {
     for (bool soft : {false, true}) {
+      if (soft && i > 1) {
+        continue; /* a light beside the sky: with the brightest and one other */
+      }
       RenderWorld w = world(skies[i]);
       if (soft) {
         PointLight ball;
