@@ -34,6 +34,21 @@ pressure-tested; "Pressure test" has the result.
 - **`/OPT:REF /OPT:NOICF` in RelWithDebInfo.** `/debug` turns the removal of unused functions off.
   - Measured on `test_dcc_make`: PDB 95.6 to 76.4 MB. `/OPT:SAFEICF` added almost nothing, so it isn't used.
 
+## Result
+
+RelWithDebInfo, all targets, 2026-12-29:
+
+| | Before | After |
+|---|---|---|
+| clang-cl | 22,539 MB | 9,841 MB (44%) |
+| MSVC | not measured; about 29 GB by estimate | 12,152 MB |
+
+- The estimate for MSVC: one static test (`forgedcc_extract_tests`) has a PDB of 121 MB, and 6.3 MB on the DLL. There were
+  about 95 such programs, and objects and libraries were 10,757 MB before `/Zc:inline` and are 6,608 MB now.
+- Tests run on clang-cl: UberTopo's `dcc/` tests that aren't `long`, 194 of forgedcc's on WARP, the three symbol scans, and
+  `test_dcc_guard` in Debug. All passed. On MSVC: 30 chosen tests, with the scans. All passed.
+- `forgedcc_procedural` fails, in `site.test.ts`. It fails in the same way on master (`3dc7330`) in CI.
+
 ## Exports
 
 A DLL can export 65,535 symbols. CMake's `WINDOWS_EXPORT_ALL_SYMBOLS` would export:
