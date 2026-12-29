@@ -6,7 +6,12 @@ import type {RenderResult} from './native.ts'
 
 /** What a picture shows, apart from its camera. Objects are named by their blocks (objects.ts). */
 export interface PictureSpec {
-  size: number
+  width: number
+  height: number
+  /** Of the point lights' shadow maps. Undefined: as many texels as the settings have by default. */
+  pointShadowSize?: number
+  /** Undefined: the scene camera's for studio or its own view, else the settings'. */
+  ev100?: number
   preset: string
   /** How many the renderer averages into the picture; 1 is a single frame. */
   samples: number

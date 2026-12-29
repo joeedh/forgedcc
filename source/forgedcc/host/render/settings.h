@@ -222,6 +222,10 @@ struct RenderSettings {
    * sunny day. They are multiplied by `1 / (1.2 · 2^ev100)` before they reach the GPU.
    */
   double ev100 = 15.0;
+  /** Take the scene camera's EV100 also when the picture's camera isn't the scene's, as with `view` or lookFrom. */
+  bool sceneExposure = false;
+  /** `ev100` counts also when the picture's camera is the scene's. useCameraOf turns both of these off. */
+  bool forceEv100 = false;
   /**
    * Whose lights: "auto" (the scene's when it has a visible light of the kit `render`, else these settings'),
    * "scene", "settings" or "inspection". The scene's are photometric and pre-exposed by `ev100`, and `exposure` isn't

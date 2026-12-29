@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('forge', {
   server: () => ipcRenderer.invoke('server'),
   onServer: (run) => ipcRenderer.on('server', (event, server) => run(server)),
   onChanged: (run) => ipcRenderer.on('changed', () => run()),
+  onShot: (run) => ipcRenderer.on('shot', (event, aspect) => run(aspect)),
   pathOf: (file) => webUtils.getPathForFile(file),
 })

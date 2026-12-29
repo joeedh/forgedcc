@@ -28,3 +28,17 @@ One new branch and PR from the merged `master`. Order: 1, 2 (server), then 3, 4 
 - Tests for each new parameter, the exposure rule and `compareWith`; docs updated.
 - Rebuild the library scene with realistic light values and a 16:9 camera, and compare the window to the render.
 - Needs a native build (about 10 GB; 14 GB was free). I check the disk first.
+
+## Pressure test (2026-12-29)
+A fresh agent read the code (no experiments).
+- **Survived:** `pointShadowSize` is native and bound, named views already frame non-square pictures, only the `camera`
+  view takes the camera's EV100, an opt-in leaves scripts unchanged, a camera edit already notifies the viewer.
+- **Broke, and changed:**
+  - A camera has no aspect. The window takes the aspect of the model's last `camera` render (a `shot` notification).
+  - `cameraTarget` is a poor pivot to orbit about. The viewer takes where the view ray first enters an object's box,
+    kept within the zoom limits, which also keeps the clip planes usable.
+  - Forcing `ev100` needs its own flag, since the camera's always wins: two settings, `sceneExposure` and `forceEv100`.
+  - The camera's EV100 is taken for `studio` only, so `inspect` looks as before.
+  - A sheet's height is limited too, and its tiles are not square.
+- **Settled:** `width` and `height` are given together. `compareWith` keeps the earlier exposure. Cubes of 2048 take up
+  to 1.6 GB of GPU memory, which the docs say. An orthographic camera's orbit starts at the pivot like any other.

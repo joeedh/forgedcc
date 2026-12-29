@@ -181,6 +181,8 @@ Status RenderSettings::useCameraOf(const RenderResult &r)
   nearClip = r.nearClip;
   farClip = r.farClip;
   ev100 = r.ev100;
+  sceneExposure = false;
+  forceEv100 = false;
   cameraFrom = "settings";
   frameAll = false;
   hasExactCamera = true;
@@ -367,6 +369,8 @@ const lbt::Struct<RenderSettings> *RenderSettings::defineBindings()
     BIND_STRUCT_MEMBER(st, environmentIntensity);
     BIND_STRUCT_MEMBER(st, exposure);
     BIND_STRUCT_MEMBER(st, ev100);
+    BIND_STRUCT_MEMBER(st, sceneExposure);
+    BIND_STRUCT_MEMBER(st, forceEv100);
     BIND_STRUCT_MEMBER(st, lightsFrom);
     BIND_STRUCT_MEMBER(st, cameraFrom);
     BIND_STRUCT_MEMBER(st, toneMap);

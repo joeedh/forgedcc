@@ -17,13 +17,20 @@ const cutLimit = 200
 /** The settings of a picture but for its camera. */
 function settingsOf({ctx, file}: OpenDocument, spec: PictureSpec, repeated: boolean): RenderSettings {
   const hidden = toHide(ctx, spec, repeated)
-  const s = newSettings(spec.size)
+  const s = newSettings(spec.width, spec.height)
   try {
     check(s.usePreset(spec.preset))
     s.accumulate = spec.samples
     if (spec.bouncedLight !== undefined) s.bouncedLight.on = spec.bouncedLight
     if (spec.rays !== undefined) s.bouncedLight.rays = spec.rays
     if (spec.sunShadowSplit !== undefined) s.sunShadowSplit = spec.sunShadowSplit
+    if (spec.pointShadowSize !== undefined) s.pointShadowSize = spec.pointShadowSize
+    /* inspect's light is its own, so a camera's exposure would only change what emits light. */
+    s.sceneExposure = spec.preset === 'studio'
+    if (spec.ev100 !== undefined) {
+      s.ev100 = spec.ev100
+      s.forceEv100 = true
+    }
     if (file !== null) s.imageFolder = dirname(file)
     if (spec.cut) cutBy(s, spec.cut)
     for (const object of hidden) s.hide(object)
@@ -56,14 +63,17 @@ function comparable(s: RenderSettings, on: boolean) {
 export interface Camera {
   eye: number[]
   target: number[]
+  /** Vertical, in radians. Undefined: the settings' own. */
+  fov?: number
 }
 
 /** The clip planes follow the distance, so that a model of any size is drawn whole. */
-function lookFrom(s: RenderSettings, {eye, target}: Camera) {
+function lookFrom(s: RenderSettings, {eye, target, fov}: Camera) {
   const distance = Math.hypot(...eye.map((v, i) => v - target[i]))
   s.lookFrom(eye[0], eye[1], eye[2], target[0], target[1], target[2])
   s.nearClip = distance / 1000
   s.farClip = distance * 1000
+  if (fov !== undefined) s.fovY = fov
 }
 
 /**
@@ -123,10 +133,10 @@ export function changesBetween(before: RenderResult, after: RenderResult, file: 
 }
 
 /** Where each view is in a sheet: the pixels of its top left corner. */
-export function tilesOf(result: RenderResult, size: number) {
+export function tilesOf(result: RenderResult, width: number, height: number) {
   const tiles: {view: string; x: number; y: number}[] = []
-  for (let y = 0; y < result.height; y += size) {
-    for (let x = 0; x < result.width; x += size) {
+  for (let y = 0; y < result.height; y += height) {
+    for (let x = 0; x < result.width; x += width) {
       const view = result.tileAt(x, y)
       if (view) tiles.push({view, x, y})
     }

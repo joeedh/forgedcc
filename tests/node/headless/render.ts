@@ -75,6 +75,40 @@ describe('render', () => {
     await c.refuses('render', {views: ['top'], eye: [1, 1, 1], target: [0, 0, 0]}, /'views' can't be given with/)
   })
 
+  test("a picture's size, field of view, exposure and point shadows can be given", async () => {
+    await c.open('document.new', {discard: true})
+    await box('Box', [1, 1, 1])
+    const wide = await render({width: 128, height: 72})
+    assert.deepEqual([wide.width, wide.height, decoded(wide.png).width, decoded(wide.png).height], [128, 72, 128, 72])
+    assert.ok(wide.camera.orthoHeight > 0 && !('fov' in wide.camera), 'iso has no perspective')
+    assert.equal((await again(wide)).changes.same, true)
+    const sheet = await render({views: ['front', 'top'], width: 128, height: 72})
+    assert.deepEqual([sheet.width, sheet.height, sheet.tiles[1].x], [256, 72, 128])
+
+    const mine = {eye: [3, -3, 2], target: [0.5, 0.5, 0.5], size: 64}
+    const narrow = await render({...mine, fov: 0.3})
+    assert.ok(Math.abs(narrow.camera.fov - 0.3) < 1e-6)
+    assert.notEqual(narrow.png, (await render(mine)).png)
+
+    /* A scene with a lamp's light and a camera whose exposure fits it: 6, not 15. */
+    await c.run('render.light.newObject', {name: 'Lamp', kind: 'point', location: [2, -2, 2]})
+    const studio = {views: ['front'], preset: 'studio', bouncedLight: false, size: 64}
+    const light = async (more: Any = {}) => colorAt((await render({...studio, ...more})).png, 32, 32)[0]
+    const day = await light()
+    const {object: camera} = await c.run('render.camera.newObject', {name: 'Cam', location: [0.5, -10, 0.5]})
+    await c.run('render.lookAt', {object: camera, target: [0.5, 0.5, 0.5]})
+    await c.script(`cdcc.set(ctx, 'scene.objects["Cam"].data.exposure', 6)`)
+    assert.ok((await light()) > day + 40, "a view takes the camera's exposure in studio")
+    assert.ok(Math.abs((await light({ev100: 15})) - day) <= 2, 'which ev100 overrides')
+    assert.ok(Math.abs((await light({views: ['camera'], ev100: 15})) - day) <= 2, 'also through the camera')
+
+    await render({...studio, pointShadowSize: 1024})
+    await c.refuses('render', {pointShadowSize: 4096}, /'pointShadowSize' must be at most 2048/)
+    await c.refuses('render', {width: 64}, /'width' and 'height' are given together/)
+    await c.refuses('render', {width: 64, height: 64, size: 64}, /'size' can't be given with/)
+    await c.refuses('render', {fov: 1}, /'fov' is given with 'eye' and 'target'/)
+  })
+
   test('several views make one picture, which has no id', async () => {
     await overlapping()
     const four = await render({views: ['front', 'top', 'left', 'iso'], size: 100})
@@ -83,7 +117,9 @@ describe('render', () => {
       {view: 'front', x: 0, y: 0}, {view: 'top', x: 100, y: 0}, {view: 'left', x: 0, y: 100}, {view: 'iso', x: 100, y: 100},
     ])
     assert.ok(!('id' in four), 'so it can not be compared with')
-    await c.refuses('render', {views: ['iso', 'top', 'front'], size: 2048}, /6144 pixels wide, over the limit of 4096: use a size of at most 1365/)
+    await c.refuses('render', {views: ['iso', 'top', 'front'], size: 2048}, /6144 pixels wide, over the limit of 4096: each can be at most 1365 wide/)
+    const tall = {views: ['front', 'back', 'left', 'right', 'top', 'bottom', 'iso'], width: 16, height: 2048}
+    await c.refuses('render', tall, /6144 pixels high, over the limit of 4096: each can be at most 1365 high/)
   })
 
   test("the scene's camera is a view too", async () => {

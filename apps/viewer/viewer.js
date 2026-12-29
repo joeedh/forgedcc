@@ -11,6 +11,14 @@ const dragging = 512
 
 /** The open file, as main.mjs's open gives it; null when none is. */
 let file = null
+/** Whether the picture is the scene camera's, until the person moves. A scene without one is drawn from `camera`. */
+let following = true
+/** Set by a failed render through the scene camera, until the document changes. */
+let noCamera = false
+/** The camera of the last picture, to move on from. */
+let shown = null
+/** Width over height of the model's last picture through the scene camera; null for the pane's. */
+let shot = null
 const hidden = new Set()
 let drag = null
 let wheeling = 0
@@ -22,7 +30,20 @@ function say(text, error = false) {
   element('status').classList.toggle('error', error)
 }
 
-const side = () => Math.max(16, Math.floor(Math.min(pane.clientWidth, pane.clientHeight)))
+/** The picture's size on the screen: the pane's, or as much of it as the model's picture had the shape of. */
+function frameSize() {
+  const [wide, high] = [pane.clientWidth, pane.clientHeight]
+  const aspect = (following && !noCamera && shot) || wide / Math.max(high, 1)
+  const height = Math.max(16, Math.floor(Math.min(high, wide / aspect)))
+  return [Math.max(16, Math.floor(height * aspect)), height]
+}
+
+/** From here on the person's camera, which starts where the picture was taken. */
+function takeOver() {
+  if (!following) return
+  following = false
+  if (shown && !noCamera) camera.adopt(shown, shownObjects())
+}
 
 /** Asks for a picture of the state as it is when the request before it is answered. */
 async function redraw() {
@@ -32,15 +53,17 @@ async function redraw() {
   while (wanted) {
     wanted = false
     const moving = drag !== null || wheeling !== 0
-    const pixels = Math.round(side() * window.devicePixelRatio)
+    const [wide, high] = frameSize()
+    const scale = Math.min(window.devicePixelRatio, (moving ? dragging : largest) / Math.max(wide, high))
     const preset = element('preset').value
     const drawn = file
+    const throughScene = following && !noCamera
     const started = performance.now()
     const {result, error} = await window.forge.render({
-      /* Never `views`: those are without perspective, so the first drag would jump. */
-      eye: camera.eye(),
-      target: camera.target,
-      size: Math.min(pixels, moving ? dragging : largest),
+      /* Never a named view: those are without perspective, so the first drag would jump. */
+      ...(throughScene ? {views: ['camera']} : {eye: camera.eye(), target: camera.target, fov: camera.fov}),
+      width: Math.max(16, Math.round(wide * scale)),
+      height: Math.max(16, Math.round(high * scale)),
       preset,
       /* Bounced light takes a second or more. */
       bouncedLight: preset === 'studio' ? !moving : undefined,
@@ -48,13 +71,21 @@ async function redraw() {
     })
     if (file.id !== drawn.id) {
       wanted = true
+    } else if (error && throughScene) {
+      /* A scene without a usable camera. The next render says what else is wrong. */
+      noCamera = true
+      wanted = true
     } else if (error) {
       say(error, true)
     } else {
+      /* Not a picture that the person has since moved away from. */
+      if (throughScene === (following && !noCamera)) shown = result.camera
       picture.src = `data:image/png;base64,${result.png}`
-      picture.style.width = picture.style.height = `${side()}px`
+      picture.style.width = `${wide}px`
+      picture.style.height = `${high}px`
       const time = `${Math.round(performance.now() - started)} ms`
-      say([`${file.path ?? 'a document without a file'}  ·  ${result.width} px  ·  ${time}`, ...loadProblems(), ...result.warnings].join('\n'))
+      const from = throughScene ? "  ·  the scene's camera" : ''
+      say([`${file.path ?? 'a document without a file'}  ·  ${result.width} × ${result.height}${from}  ·  ${time}`, ...loadProblems(), ...result.warnings].join('\n'))
     }
   }
   busy = false
@@ -95,12 +126,15 @@ let serving = false
 /** Takes on a document as main.mjs gives it. @p keep holds the camera and the hidden objects. */
 function show(result, keep) {
   file = result
+  noCamera = false
   if (keep) {
     /* `render` refuses an object that is no longer there. */
     const there = new Set(file.objects.map((o) => o.ref))
     for (const ref of hidden) if (!there.has(ref)) hidden.delete(ref)
   } else {
     hidden.clear()
+    following = true
+    shown = shot = null
     camera.lookAs('iso')
     frameShown()
   }
@@ -149,10 +183,12 @@ window.forge.onServer(showServer)
 window.forge.server().then(showServer)
 window.forge.onChanged(refresh)
 
-const frameShown = () => camera.frame(file.objects.filter((o) => !o.hidden && !hidden.has(o.ref)))
+const shownObjects = () => file.objects.filter((o) => !o.hidden && !hidden.has(o.ref))
+const frameShown = () => camera.frame(shownObjects())
 
 function frame() {
   if (!file) return
+  takeOver()
   frameShown()
   redraw()
 }
@@ -161,9 +197,21 @@ element('open').addEventListener('click', () => load(window.forge.choose()))
 element('reload').addEventListener('click', reload)
 element('frame').addEventListener('click', frame)
 element('preset').addEventListener('change', redraw)
+const sceneButton = Object.assign(window.document.createElement('button'), {textContent: 'camera', title: "The scene's camera"})
+sceneButton.addEventListener('click', () => {
+  following = true
+  noCamera = false
+  redraw()
+})
+element('views').append(sceneButton, ' ')
+window.forge.onShot((aspect) => {
+  shot = aspect
+  redraw()
+})
 for (const name of Object.keys(directions)) {
   const button = Object.assign(window.document.createElement('button'), {textContent: name})
   button.addEventListener('click', () => {
+    following = false
     camera.lookAs(name)
     frame()
   })
@@ -187,8 +235,9 @@ pane.addEventListener('pointermove', (e) => {
   const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y]
   if (dx === 0 && dy === 0) return
   Object.assign(drag, {x: e.clientX, y: e.clientY, moved: true})
+  takeOver()
   if (drag.button === 0) camera.turn(dx, dy)
-  else camera.pan(dx, dy, side())
+  else camera.pan(dx, dy, frameSize()[1])
   redraw()
 })
 function release() {
@@ -204,6 +253,7 @@ pane.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault()
+    takeOver()
     camera.zoom(e.deltaY)
     clearTimeout(wheeling)
     wheeling = setTimeout(() => {

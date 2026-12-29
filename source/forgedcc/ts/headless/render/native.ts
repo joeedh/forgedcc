@@ -26,6 +26,11 @@ export interface RenderSettings extends Disposable {
   faces: boolean
   view: string
   cameraFrom: string
+  ev100: number
+  sceneExposure: boolean
+  forceEv100: boolean
+  pointShadowSize: number
+  fovY: number
   accumulate: number
   imageFolder: string
   displayPath: string
@@ -46,6 +51,12 @@ export interface RenderResult extends Disposable {
   status: Status
   width: number
   height: number
+  cameraEye: Double3
+  cameraTarget: Double3
+  cameraUp: Double3
+  orthographic: boolean
+  fovY: number
+  orthoHeight: number
   aoRadius: number
   sunShadowMaps: number
   ids(): ArrayLike<number>
@@ -101,11 +112,11 @@ export function check(status: OwnedStatus) {
   }
 }
 
-export function newSettings(size: number): RenderSettings {
+export function newSettings(width: number, height: number): RenderSettings {
   renderer()
   const s = getBindingBackend().construct('forgedcc::RenderSettings') as RenderSettings
-  s.width = size
-  s.height = size
+  s.width = width
+  s.height = height
   return s
 }
 

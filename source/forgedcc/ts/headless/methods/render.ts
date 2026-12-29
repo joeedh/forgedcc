@@ -44,7 +44,24 @@ const params: Record<string, ParamSchema> = {
       'With target, in place of views: where a perspective camera of your own is, as [x, y, z], with z up. Views frame the scene for you, so give one of those unless you need this angle or distance.',
   },
   target: {...vector, description: 'With eye: the point that the camera looks at.'},
+  fov: {type: 'number', minimum: 0.01, maximum: 3, description: "With eye: the camera's vertical field of view in radians, 0.8 by default."},
   size: {type: 'integer', minimum: 16, maximum: sizeLimit, description: 'The width and height of each view in pixels: 768 by default.'},
+  width: {type: 'integer', minimum: 16, maximum: sizeLimit, description: 'With height, in place of size: a view that is not square.'},
+  height: {type: 'integer', minimum: 16, maximum: sizeLimit, description: 'With width.'},
+  ev100: {
+    type: 'number',
+    minimum: -20,
+    maximum: 30,
+    description:
+      "The exposure for the scene's lights and what emits light. Left out: the scene camera's, for studio and for the view camera; else 15, a sunny day. A lamp-lit room is near 6.",
+  },
+  pointShadowSize: {
+    type: 'integer',
+    minimum: 128,
+    maximum: 2048,
+    description:
+      "The sides of point lights' and spots' shadow maps: 512 by default. A warning about coarse shadows asks for more. 2048 can take over a gigabyte of the GPU's memory.",
+  },
   preset: {
     type: 'string',
     enum: ['inspect', 'studio'],
@@ -111,11 +128,21 @@ function cutOf(name: string, cut: Record<string, unknown> | undefined): Cut | un
   return cut as unknown as Cut
 }
 
+function sizeOf(name: string, p: Params): {width: number; height: number} {
+  const {size, width, height} = p as {size?: number; width?: number; height?: number}
+  if (width === undefined && height === undefined) return {width: size ?? 768, height: size ?? 768}
+  if (width === undefined || height === undefined) throw new ParamsError(`${name}: 'width' and 'height' are given together`)
+  if (size !== undefined) throw new ParamsError(`${name}: 'size' can't be given with 'width' and 'height'`)
+  return {width, height}
+}
+
 function specOf(name: string, {ctx}: OpenDocument, p: Params): PictureSpec {
   const isolate = p.isolate as unknown[] | undefined
   if (isolate?.length === 0) throw new ParamsError(`${name}: 'isolate' is empty. Leave it out to draw every object`)
   return {
-    size: (p.size as number | undefined) ?? 768,
+    ...sizeOf(name, p),
+    ev100: p.ev100 as number | undefined,
+    pointShadowSize: p.pointShadowSize as number | undefined,
     preset: (p.preset as string | undefined) ?? 'inspect',
     samples: (p.samples as number | undefined) ?? 1,
     bouncedLight: p.bouncedLight as boolean | undefined,
@@ -127,28 +154,33 @@ function specOf(name: string, {ctx}: OpenDocument, p: Params): PictureSpec {
   }
 }
 
-function viewsOf(name: string, p: Params, size: number): string[] {
+function viewsOf(name: string, p: Params, {width, height}: {width: number; height: number}): string[] {
   const given = (p.views as string[] | undefined) ?? ['iso']
   if (given.length === 1) return given
   if (given.includes(cameraView)) throw new ParamsError(`${name}: the view '${cameraView}' can't be combined with others`)
   /* As the renderer lays them out. */
   const columns = given.length <= 3 ? given.length : Math.ceil(Math.sqrt(given.length))
-  if (columns * size > sheetLimit) {
-    const most = Math.floor(sheetLimit / columns)
+  const rows = Math.ceil(given.length / columns)
+  for (const [across, side, name_] of [[columns, width, 'wide'], [rows, height, 'high']] as const) {
+    if (across * side <= sheetLimit) continue
+    const most = Math.floor(sheetLimit / across)
     throw new ParamsError(
-      `${name}: ${given.length} views of ${size} pixels make a picture ${columns * size} pixels wide, over the limit of ${sheetLimit}: use a size of at most ${most}`
+      `${name}: ${given.length} views of ${width} by ${height} pixels make a picture ${across * side} pixels ${name_}, over the limit of ${sheetLimit}: each can be at most ${most} ${name_}`
     )
   }
   return given
 }
 
 function cameraOf(name: string, p: Params): Camera | undefined {
-  const {eye, target} = p as {eye?: number[]; target?: number[]}
-  if (!eye && !target) return undefined
+  const {eye, target, fov} = p as {eye?: number[]; target?: number[]; fov?: number}
+  if (!eye && !target) {
+    if (fov !== undefined) throw new ParamsError(`${name}: 'fov' is given with 'eye' and 'target'`)
+    return undefined
+  }
   if (!eye || !target) throw new ParamsError(`${name}: 'eye' and 'target' are given together`)
   if (p.views !== undefined) throw new ParamsError(`${name}: 'views' can't be given with 'eye' and 'target'`)
   if (eye.every((v, i) => v === target[i])) throw new ParamsError(`${name}: 'eye' and 'target' are the same point`)
-  return {eye, target}
+  return {eye, target, fov}
 }
 
 /* ---- the result ---- */
@@ -207,6 +239,14 @@ function common(result: RenderResult, spec: PictureSpec, named: Named) {
   return {width, height, warnings: warningsOf(result), ...(spec.cut && cutFaces(result, named))}
 }
 
+/** The camera that one view was drawn with. */
+const cameraOut = ({cameraEye, cameraTarget, cameraUp, orthographic, fovY, orthoHeight}: RenderResult) => ({
+  eye: Array.from(cameraEye.vec),
+  target: Array.from(cameraTarget.vec),
+  up: Array.from(cameraUp.vec),
+  ...(orthographic ? {orthoHeight} : {fov: fovY}),
+})
+
 /* ---- rendering anew, and an earlier picture again ---- */
 
 interface Files {
@@ -220,7 +260,7 @@ interface Files {
 /** @p keep: whether a later render can be compared with this one. */
 function renderNew(name: string, document: OpenDocument, p: Params, files: Files, keep: boolean) {
   const scene = activeScene(document.ctx)
-  const size = (p.size as number | undefined) ?? 768
+  const size = sizeOf(name, p)
   const given = viewsOf(name, p, size)
   const camera = cameraOf(name, p)
   const spec = specOf(name, document, p)
@@ -229,10 +269,11 @@ function renderNew(name: string, document: OpenDocument, p: Params, files: Files
   let kept = false
   try {
     const out = {...common(result, spec, namesOf(document)), ...deliver(files.picture, files.path)}
-    if (given.length > 1) return {...out, tiles: tilesOf(result, size)}
-    if (!keep) return out
+    if (given.length > 1) return {...out, tiles: tilesOf(result, size.width, size.height)}
+    const one = {...out, camera: cameraOut(result)}
+    if (!keep) return one
     kept = true
-    return {id: document.renders.add({spec, result, scene, digest}), ...out}
+    return {id: document.renders.add({spec, result, scene, digest}), ...one}
   } finally {
     if (!kept) result[Symbol.dispose]()
   }
