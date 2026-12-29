@@ -275,30 +275,45 @@ test('site: a script edits the lists of places and poses, as one undo step', () 
   assert.equal(cdcc.get(ctx, 'generated["Lamps"].faces.length'), faces)
 })
 
-test('render: a mistake is explained with the row of its table, and nothing is drawn until it is undone', {skip: gpu}, () => {
+/** How many objects a frame draws, and what it says about those that aren't drawn. */
+function troubles(ctx: Context): {drawn: number; warnings: string[]} {
+  using s = settings(32, 32)
+  using r = renderer()(hostOf(ctx), s)
+  const warnings = Array.from({length: r.warningCount()}, (_, i) => r.warning(i))
+  return {drawn: r.objectsDrawn, warnings: warnings.filter((w) => /n't drawn: /.test(w))}
+}
+
+test('render: an error is explained with the row of its table, and only what depends on it is gone until it is undone', {skip: gpu}, () => {
   const {ctx, graph} = site()
+  const names = Object.keys(PARTS) as Part[]
+  const versions = () => names.map((name) => cdcc.get(ctx, `generated["${name}"].version`))
   const look = (s: Camera) => s.lookFrom(70, -80, 160, 10, 15, 105)
   using before = draw(ctx, 160, 120, look)
-  const mistakes = [
-    ['gate', '', 120, /its joint "left" has the value 120, but -100 to 100 degrees are allowed/],
-    ['pans', '[2].number', 200, /in the copy "north_east" the joint "pan" has the value 200, but -180 to 180 degrees are allowed/],
-    ['spacings', '[1].number', 0, /^building\/\d+ \(for row 1 \(key "store"\)\): .*spacing is 0, but has to be above 0/],
-    ['poses', '[1].joint', 'tild', /the assembly has no joint "tild"; it has "pan", "tilt"/],
+  const errors: [keyof typeof VALUES, string, Writable, Part[], RegExp][] = [
+    ['gate', '', 120, ['Site'], /its joint "left" has the value 120, but -100 to 100 degrees are allowed/],
+    ['pans', '[2].number', 200, ['Masts'], /in the copy "north_east" the joint "pan" has the value 200, but -180 to 180 degrees are allowed/],
+    ['spacings', '[1].number', 0, ['Site'], /^building\/\d+ \(for row 1 \(key "store"\)\): .*spacing is 0, but has to be above 0/],
+    ['poses', '[1].joint', 'tild', ['Masts'], /the assembly has no joint "tild"; it has "pan", "tilt"/],
     /* The bend's corner goes 49 m to the north, and the road into the level ground of the entrance. */
-    ['road', '[1].y', 5, /the road with its slopes covers a part of the level place "entrance".* it has to move [\d.]+ m to the right there/],
-  ] as const
-  for (const [value, member, to, message] of mistakes) {
+    ['road', '[1].y', 5, ['Ground', 'Trees', 'Shrubs'],
+      /the road with its slopes covers a part of the level place "entrance".* it has to move [\d.]+ m to the right there/],
+  ]
+  for (const [value, member, to, gone, message] of errors) {
+    const old = versions()
     cdcc.set(ctx, graph.at(VALUES[value]) + member, to)
     const runs = updateGenerated(ctx)
-    assert.equal(runs.length, 6)
-    for (const r of runs) {
-      assert.equal(r.state, 'Failed')
-      assert.match(r.error, message)
+    const failed = runs.filter((r) => r.state === 'Failed')
+    assert.deepEqual(failed.map((r) => r.name).sort(), [...gone].sort(), value)
+    for (const r of failed) assert.match(r.error, message)
+    /* The new road moves the ground, which carries the parts that stay. */
+    if (value !== 'road') {
+      const now = versions()
+      names.forEach((name, i) => assert.equal(now[i] === old[i], !gone.includes(name), `${value}: ${name}`))
     }
-    using s = settings(32, 32)
-    using r = renderer()(hostOf(ctx), s)
-    const warnings = Array.from({length: r.warningCount()}, (_, i) => r.warning(i)).filter((w) => w.includes("aren't drawn"))
-    assert.ok(warnings.length === 1 && warnings[0].endsWith(`: graph ${runs[0].error}.`), warnings.join('\n'))
+    const {drawn, warnings} = troubles(ctx)
+    assert.equal(drawn, names.length - gone.length, value)
+    assert.ok(warnings.length === 1 && warnings[0].endsWith(`: graph ${failed[0].error}.`), warnings.join('\n'))
+    for (const name of names) assert.equal(warnings[0].includes(`'${name}'`), gone.includes(name), warnings[0])
     cdcc.undo(ctx)
   }
   using after = draw(ctx, 160, 120, look)
