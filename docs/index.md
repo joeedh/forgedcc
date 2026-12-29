@@ -28,7 +28,7 @@
   - Earlier pins, what each brought and what was checked: [from 2026-12-24](tasklist/pins/from-2026-12-24.md), [from 2026-12-16 to 2026-12-23](tasklist/pins/from-2026-12-16.md), [from 2026-12-02 to 2026-12-15](tasklist/pins/from-2026-12-02.md).
   - [What forgedcc asked UberTopo for](tasklist/pins/ubertopo-requests.md) and [what changed in coredcc](tasklist/pins/coredcc-changes.md).
   - [Known failures elsewhere](tasklist/known-failures.md): tests of other repositories that fail now and then.
-- [Debugging](debugging.md): problems that took effort to find, and techniques worth reusing.
+- [Debugging](debugging.md): problems that took effort to find, and techniques worth reusing. The entries are in `debugging/`, one file for each area.
 
 ## Strategy
 - The shared map is coredcc's
