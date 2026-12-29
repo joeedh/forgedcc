@@ -40,6 +40,9 @@ forgedcc.shadeFlat(ctx, 'Ball')         // flat again
 - **At each corner of a face,** the normals of the faces around that point are averaged, each with the weight of its angle there.
 - **Faces are joined over an edge** when exactly two sides meet there, the corners are at the same positions, and the faces are at most the angle apart.
   Open borders and edges with three faces or more stay sharp.
+  - Two sheets of one mesh that end at the same place are joined there too, though they share no corner. A gap of 0.001 keeps them apart.
+  - A leaf with a second face for its back at the same place has four sides at each edge between its pieces, so it stays flat. Give the back a gap of 0.001.
+  - Sheets that only [cross](../scripting-geometry.md#sheets-that-cross) are averaged each for itself.
 - **A corner only averages faces within the angle of its own face.** So the tip of a cone keeps its shape: opposite sides are not averaged.
 - **Flat parts stay flat.** If one flat part takes up much more of a corner than any other, its normal is used as it is. So the flat end of a
   bent plate has no gradient.

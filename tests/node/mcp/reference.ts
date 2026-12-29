@@ -19,7 +19,7 @@ const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].
 
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
   assert.deepEqual(topicNames, [
-    'scripts', 'geometry', 'bending', 'procedural', 'values', 'documents', 'pictures', 'light', 'errors', 'plugins', 'operators', 'limits',
+    'scripts', 'geometry', 'bending', 'crossing', 'procedural', 'values', 'documents', 'pictures', 'light', 'errors', 'plugins', 'operators', 'limits',
   ])
   for (const topic of topicNames) {
     const text = topicText(topic)
@@ -68,6 +68,7 @@ describe('script_api', () => {
     }
     for (const words of ['smooth', 'averaged normals']) assert.match(first(words), /^forgedcc\.shadeSmooth\(/, words)
     assert.match(api.answer('smooth'), /^forgedcc\.cutBands\(/m)
+    for (const words of ['crossing', 'leaves', 'allow sheets cross']) assert.match(first(words), /^forgedcc\.allowCrossing\(/, words)
     assert.match(first('triangulate'), /^forgedcc\.triangulate/)
     assert.match(api.answer('cutBands'), /interface BandOptions \{.*from\?: Place.*type Place = number \| Vec3/s)
   })
@@ -148,13 +149,15 @@ describe('guide and script_api from the server', () => {
     await t.open({discard: true})
     const results: Any[] = []
     for (const topic of topicNames) for (const script of scriptsOf(topicText(topic))) results.push(await t.script(script))
-    assert.equal(results.length, 7)
-    const [house, open, top, twisted, bent, volume] = results
+    assert.equal(results.length, 8)
+    const [house, open, top, twisted, bent, volume, grass] = results
     assert.deepEqual([twisted.valid, bent.valid], [true, true])
     /* the topic's own script measures the post, and so the plate too */
     const measure = scriptsOf(topicText('bending')).at(-1)!
     const plate = await t.script(measure.replace("'Post'", "'Plate'"))
     assert.ok(Math.abs(volume - 4) < 0.004 && Math.abs(plate - 6) < 0.006, `${volume} ${plate}`)
+    /* 60 blades with two sides of two faces each */
+    assert.deepEqual([grass.valid, grass.crossingFaces], [true, 240])
     assert.deepEqual(Object.keys(house), ['walls', 'roof'])
     assert.deepEqual(Object.keys(open), ['Walls'])
     assert.deepEqual(open.Walls.map((loop: string[]) => loop.length), [4])

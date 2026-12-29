@@ -87,6 +87,9 @@ face where they are cut. The document doesn't change.
 - **Lines:** outlines go round a cut face. Cavity doesn't reach its edges, since it stays within one id.
 - **Touching parts** have one color with `colorFrom` "settings", so without outlines you can't tell them apart on the cut.
   Use outlines, or `colorFrom` "object".
+- **A mesh of open sheets,** such as leaves, isn't filled, also where the sheets [cross](../scripting-geometry.md#sheets-that-cross).
+  - Known limit: edges at the same place count as joined, though the sheets share no corner. So six separate cards of one mesh that are placed as a box
+    are filled like a solid, without a warning. A gap of 0.001, or an object for each card, prevents that.
 - **Sheets** cut every tile by the same plane. Hidden objects aren't cut.
 - **The values are checked with the cut off too.** A bad one is refused with its name, as "cut.normal is (0, 0, 0): give the
   direction to the side to leave out, as (0, -1, 0). It needn't be unit length."
