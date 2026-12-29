@@ -1,6 +1,6 @@
 /**
- * Pictures of wires between copied masts: UberTopo's graph `mast_line` (../mast_line_maker.ts) on ground that goes through the
- * feet of the masts. It isn't a test. To run it by hand, with FORGEDCC_ADAPTER=hardware:
+ * Pictures of wires between copied masts: UberTopo's graph `mast_line_merged` (../mast_line_maker.ts) on ground that goes
+ * through the feet of the masts. It isn't a test. To run it by hand, with FORGEDCC_ADAPTER=hardware:
  *
  *   node tests/node/run.mjs --addon build/native-clang/source/forgedcc/RelWithDebInfo/forgedcc.node --suites pictures/mast_line.ts
  *

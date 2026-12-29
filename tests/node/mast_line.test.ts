@@ -1,7 +1,7 @@
 /**
- * Wires between copied masts: UberTopo's graph `mast_line`, with two kinds of mast in one line (mast_line_maker.ts). It checks in
- * pictures (mast_line_views.ts) that each wire goes from an insulator to the one at the same place on the next mast, and that a
- * script which turns the arms of a clicked mast moves the wires at that mast and no others.
+ * Wires between copied masts: UberTopo's graph `mast_line_merged`, with two kinds of mast in one line (mast_line_maker.ts).
+ * It checks in pictures (mast_line_views.ts) that each wire goes from an insulator to the one at the same place on the next
+ * mast, and that a script which turns the arms of a clicked mast moves the wires at that mast and no others.
  */
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
@@ -21,7 +21,9 @@ const unit = (a: number[]) => a.map((v) => v / Math.hypot(...a))
 test('render: each wire goes from an insulator to the same place on the next mast', {skip: gpu}, () => {
   const {ctx} = line()
   const runs = updateGenerated(ctx)
-  assert.deepEqual(runs.map((r) => [r.name, r.state, r.error, r.wires]).sort(), [['Masts', 'Ready', '', 10], ['Towers', 'Ready', '', 8]])
+  assert.deepEqual(runs.map((r) => [r.name, r.state, r.error, r.wires]).sort(), [
+    ['Masts', 'Ready', '', 0], ['Towers', 'Ready', '', 0], ['Wires', 'Ready', '', 18],
+  ])
   assert.deepEqual(LINE.map((_, i) => clickOn(line(), i).generated), LINE.map(({part}) => part))
 
   const views = viewAll(line())
