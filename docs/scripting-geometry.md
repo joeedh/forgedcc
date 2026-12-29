@@ -12,6 +12,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   - `geometry.ts`: making, editing, columns, views.
   - `pick.ts`: picks as keys.
   - `generated.ts`: running procedural graphs.
+  - `rows.ts`: from a clicked part to the table rows that made it.
   - `steps.ts`: undo steps.
   - `shading.ts`: averaged normals (`shadeSmooth`, `shadeFlat`).
 - **`ubertopo-dcc`** (`extern/UberTopo/source/ubertopo/dcc/ts/`): keys, topology views and their iterators.
@@ -272,10 +273,19 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph. 
   `brick`, or assign one with `name`. A name without a material is drawn grey, with a warning.
 - **Each face has a key** of two ids, `PLACEMENT/FACE`: the placed part, and the face in it. `pickKey` gives it with its path,
   `generated["Name"].faces["PLACEMENT/FACE"]`. The path's members are `class` (such as `wall`, `window`, `door` or `roof`), `material`, `area`, `thickness`,
-  `normal`, `key` and `placement`. They can only be read.
+  `normal`, `key`, `placement`, `rowKey` and `copyRowKey`. They can only be read.
   - The key still names the same face after the graph has changed, for example when a building gets more storeys. If the graph no longer makes
     the face, reading it throws NotFound. After undo the face is found again.
   - A path reads what the block shows now. After a change of the graph, call `updateGenerated` before you read it.
+- **From a clicked part to its row:** `rowsOf(ctx, hit.path)` gives the rows of the graph's lists that have the part's key. To tilt a clicked camera:
+  `const row = rowsOf(ctx, hit.path).find((r) => r.columns.includes('tilt'))`, then `if (row) cdcc.set(ctx, row.path + '.number', 15)`.
+  - `columns` tells the lists apart. It names the columns that the list's values are written to, and is empty if another node changes the values first.
+  - The key is the face's `rowKey`, the row of the part itself, such as a building, or its `copyRowKey`, the row on which a copied assembly stands, such as a
+    lamp. A copy inside a copy has the row of the outer one. Without a row they are `""`.
+  - **An empty result is normal:** no single row makes a tree, a fence or the ground.
+  - Only texts are compared, so a general key such as `top` can also find rows of other parts.
+  - A group that is used twice has each row once. A change of it changes both uses.
+  - The paths go by index. Ask again after rows were added, moved or removed.
 - **A cut leaves the rooms of a building open** and fills solid parts, such as the poles of a power line. Walls without thickness have no cut face, and
   their backs aren't drawn: `backFaces` "marked" shows them.
 - **Wires,** such as those of a power line, are thin tubes with six sides. They belong to the block's object and are drawn as
@@ -312,7 +322,6 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph. 
   - They also warn about an error in an output that no object shows: `Graph site/12: ... No object shows the output 'masts', which has no value because of this.`
 - **What doesn't work yet:**
   - Vertices and edges have no keys.
-  - A picked face doesn't say which row of a table made its part, for example which lamp it is. Compare the hit's `pick.point` with the places in the list.
   - A face has no key if another face of the block has the same one. That can happen if the block shows several outputs of the graph. `pickKey` is then undefined, and
     `faceAt` gives `""`.
   - Wires have no keys. On a wire `pickKey` is undefined, also if a face is behind it. `cdcc.pick` gives its object, so a click selects the power line.
