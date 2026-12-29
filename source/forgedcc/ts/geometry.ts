@@ -103,7 +103,8 @@ export interface MadeComplex {
   faceIds?: Uint8Array
   vertKeys(): string[]
   faceKeys(): string[]
-  /** The Builder's warnings, such as "RadialTie at edge <key>", which don't stop the build. */
+  /** What is wrong with the mesh, though it was made: the first faces that cross, as "FaceIntersection at faces <key> and <key>"
+   * with what to do, or "RadialTie at edge <key>". Also says if faces that cross weren't looked for everywhere. */
   warnings: string[]
 }
 
@@ -125,8 +126,8 @@ function bytes(who: string, name: string, values: Numbers, Kind: Float64ArrayCon
  * One undo step. A refusal (sizes that don't add up, a corner naming no vertex, a non-planar face) throws with the
  * command's message, which names the face or the corner.
  *
- * Faces that cross aren't looked for, unless `crossing` is set: the next edit near them is refused. Sheets that are meant to
- * cross, such as leaves, need `crossing: true`.
+ * Faces that cross don't stop it, but the next edit near them is refused. `warnings` names the first few, in meshes of up to
+ * 100,000 triangles. Sheets that are meant to cross, such as leaves, need `crossing: true`.
  */
 export function makeComplex(ctx: Context, mesh: MeshArrays, opts: MakeComplexOptions = {}): MadeComplex {
   const inputs: Record<string, cdcc.Writable | undefined> = {

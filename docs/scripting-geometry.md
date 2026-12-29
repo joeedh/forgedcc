@@ -45,7 +45,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   bent faces that project along an axis; a face that is flat except for rounding needs no option), `weld` (merge vertices at exactly equal positions), `object` (make a scene object; true by
   default), `returnIds`, `parent`, `select`, `location`. `makeComplex` also has `crossing`, for [sheets that cross](#sheets-that-cross).
 - **The result** (`MadeComplex`): `complex` and `object` as Refs, `vertIds` and `faceIds` with `vertKeys()` and
-  `faceKeys()` in input order, and the Builder's `warnings`.
+  `faceKeys()` in input order, and `warnings`, such as faces that cross. Read them.
 - One undo step. A refusal throws the command's message, which names the face or the corner.
 
 ## Reading
