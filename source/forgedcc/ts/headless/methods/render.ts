@@ -4,7 +4,7 @@ import {join, resolve} from 'node:path'
 
 import {fileError, type OpenDocument} from '../document.ts'
 import {ParamsError} from '../errors.ts'
-import {changesBetween, cameraView, draw, drawAgain, tilesOf, views, type Changes} from '../render/draw.ts'
+import {changesBetween, cameraView, draw, drawAgain, tilesOf, views, type Camera, type Changes} from '../render/draw.ts'
 import type {Cut, PictureSpec} from '../render/kept.ts'
 import {warningsOf, type RenderResult} from '../render/native.ts'
 import {activeScene, blockOf, objectNames, objectsGiven} from '../render/objects.ts'
@@ -38,6 +38,12 @@ const params: Record<string, ParamSchema> = {
     maxItems: views.length - 1,
     description: `What to look from: iso by default. Several make one picture with a tile for each. ${cameraView} is the scene's camera, and only works alone.`,
   },
+  eye: {
+    ...vector,
+    description:
+      'With target, in place of views: where a perspective camera of your own is, as [x, y, z], with z up. Views frame the scene for you, so give one of those unless you need this angle or distance.',
+  },
+  target: {...vector, description: 'With eye: the point that the camera looks at.'},
   size: {type: 'integer', minimum: 16, maximum: sizeLimit, description: 'The width and height of each view in pixels: 768 by default.'},
   preset: {
     type: 'string',
@@ -136,6 +142,15 @@ function viewsOf(name: string, p: Params, size: number): string[] {
   return given
 }
 
+function cameraOf(name: string, p: Params): Camera | undefined {
+  const {eye, target} = p as {eye?: number[]; target?: number[]}
+  if (!eye && !target) return undefined
+  if (!eye || !target) throw new ParamsError(`${name}: 'eye' and 'target' are given together`)
+  if (p.views !== undefined) throw new ParamsError(`${name}: 'views' can't be given with 'eye' and 'target'`)
+  if (eye.every((v, i) => v === target[i])) throw new ParamsError(`${name}: 'eye' and 'target' are the same point`)
+  return {eye, target}
+}
+
 /* ---- the result ---- */
 
 /** Where the pictures go: into the answer, or to a file of the client's. */
@@ -206,9 +221,10 @@ function renderNew(name: string, document: OpenDocument, p: Params, files: Files
   const scene = activeScene(document.ctx)
   const size = (p.size as number | undefined) ?? 768
   const given = viewsOf(name, p, size)
+  const camera = cameraOf(name, p)
   const spec = specOf(name, document, p)
   const digest = document.current()?.digest
-  const result = draw(document, spec, given, files.picture)
+  const result = draw(document, spec, given, files.picture, camera)
   let kept = false
   try {
     const out = {...common(result, spec, namesOf(document)), ...deliver(files.picture, files.path)}

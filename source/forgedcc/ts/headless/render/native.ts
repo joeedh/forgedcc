@@ -37,6 +37,9 @@ export interface RenderSettings extends Disposable {
   cutAt(side: string, at: number): OwnedStatus
   hide(object: string): void
   useCameraOf(r: RenderResult): OwnedStatus
+  lookFrom(ex: number, ey: number, ez: number, tx: number, ty: number, tz: number): void
+  nearClip: number
+  farClip: number
 }
 
 export interface RenderResult extends Disposable {

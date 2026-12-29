@@ -57,6 +57,24 @@ describe('render', () => {
     for (const key of ['cutAreas', 'overlaps', 'changes', 'path', 'tiles']) assert.ok(!(key in front), key)
   })
 
+  test('eye and target are a perspective camera of the client, at any scale', async () => {
+    await c.open('document.new', {discard: true})
+    await box('Box', [1, 1, 1])
+    const seen = await render({eye: [3, -3, 2], target: [0.5, 0.5, 0.5], size: 64})
+    assert.notEqual(seen.png, (await render({size: 64})).png, 'it has perspective')
+    assert.equal((await again(seen)).changes.same, true)
+
+    /* A box of 2 km, far past the default clip planes. */
+    await c.open('document.new', {discard: true})
+    await box('Big', [2000, 2000, 2000])
+    const far = await render({eye: [1000, -5000, 1000], target: [1000, 1000, 1000], size: 64})
+    assert.notDeepEqual(colorAt(far.png, 32, 32), colorAt(far.png, 0, 0), 'the box is drawn')
+
+    await c.refuses('render', {eye: [1, 1, 1]}, /'eye' and 'target' are given together/)
+    await c.refuses('render', {eye: [1, 1, 1], target: [1, 1, 1]}, /are the same point/)
+    await c.refuses('render', {views: ['top'], eye: [1, 1, 1], target: [0, 0, 0]}, /'views' can't be given with/)
+  })
+
   test('several views make one picture, which has no id', async () => {
     await overlapping()
     const four = await render({views: ['front', 'top', 'left', 'iso'], size: 100})

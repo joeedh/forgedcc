@@ -50,6 +50,7 @@ Where the rest is:
 | H6 | [forgedcc as an MCP server](plans/2026-12-24-mcp-server.md) | §10 | H1 | done: stages 1 to 4. [Notes](tasklist/plans/scripting-and-headless.md#h6-forgedcc-as-an-mcp-server) |
 | H7 | [C++ plugins](plugins.md), stages 4 and 5 of [coredcc's plan](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-26-cpp-plugins.md) | §10 | coredcc's and UberTopo's plugins ([pinned](tasklist/pins/from-2026-12-24.md#ubertopo-a54a1fb-coredcc-9359ccc-pinned-2026-12-26-masters)) | done (2026-12-26): stages 4 and 5, and the trial with a model. [Notes](tasklist/plans/scripting-and-headless.md#h7-c-plugins) |
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
+| V1 | [A basic viewer for `.forge` files](plans/2026-12-29-forge-viewer.md) | §10 | H1 | built (2026-12-29, branch `forge-viewer`), pressure-tested ([the guide](viewer.md)) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16). [Notes](tasklist/plans/scripting-and-headless.md#d1-pathux-model-hook-drag-signals-unit-text) |
 | B1 | [Smaller RelWithDebInfo builds](plans/2026-12-29-smaller-builds.md) | §5 | — | built (2026-12-29, branch `build-size`), pressure-tested: clang-cl 22.5 GB to 9.8 GB, MSVC 12.2 GB. UberTopo's part is [UberTopo#55](https://github.com/joeedh/UberTopo/pull/55), merged and pinned |
 
