@@ -7,6 +7,9 @@ Every item here is done and pinned. New requests go in [the task list](../../tas
   "Known failures elsewhere" [here](../known-failures.md), and "Visual design" is in [the task list](../../tasklist.md#visual-design).
 
 ## For the next UberTopo pin
+- **For UberTopo (2026-12-28): a clicked part's row.** A script can't ask which row of a table made a picked lamp or camera. UberTopo knows it (`copy_of`),
+  but its `GeneratedFace` has no member for it.
+  - Done in UberTopo `37c08a5` (2026-12-29, [UberTopo#56](https://github.com/joeedh/UberTopo/pull/56)) and pinned: `rowKey` and `copyRowKey`. `rowsOf` finds the rows with them.
 - **For UberTopo (2026-12-27): a call that changes nothing leaves an undo step.** Run `cutBands` or `triangulate` twice: the first undo afterwards does nothing.
   - It needed a way in coredcc for a command to say so: [coredcc#29](https://github.com/joeedh/coredcc/pull/29).
   - Done in UberTopo `95522a9` (2026-12-28, [UberTopo#44](https://github.com/joeedh/UberTopo/pull/44)), also for `setOccupancy` and `setOccupancyAt`, and pinned: see
