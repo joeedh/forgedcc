@@ -105,8 +105,8 @@ The newest record is below. coredcc's pin is in [an older one](tasklist/pins/fro
   - **The check for crossing faces uses a search tree** when a large part of the corners is listed, from half of the mesh on: stage 3 of UberTopo's
     `docs/plans/2026-12-28-faster-set-positions.md`.
   - forgedcc's C++ needed no change.
-- Checked: `test_crossing_tree`, `test_crossing_check`, three `dcc/` tests, `forgedcc_smoke`, `forgedcc_script_geometry`, `scene_match`, the host's and the
-  extractor's tests, with clang-cl in RelWithDebInfo. The machine had too little memory for a full build at `7720615`: that, the symbol scans there, MSVC and Debug are left to CI.
+- Checked: `test_crossing_tree`, `test_crossing_check`, ten `dcc/` tests, the three symbol scans, `forgedcc_smoke`, `forgedcc_script_geometry`, `scene_match`, the host's and the
+  extractor's tests, with clang-cl in RelWithDebInfo after a full build. The other tests, MSVC and Debug are left to CI.
   - `forgedcc_procedural` fails in `site.test.ts`. It failed at `bfe62b0` too, on master's CI.
 
 ## Visual design
