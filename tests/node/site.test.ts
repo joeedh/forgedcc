@@ -1,17 +1,20 @@
 /**
  * A fenced site with a gate, camera masts, lamps, buildings and a wood: the graph `small_site` of UberTopo's plan 9, made
  * from UberTopo's own text (site_maker.ts). It checks what only forgedcc can: a change of a joint moves its parts in the
- * picture and nothing else, clicks and pictures give the same parts, a cut fills what is solid, and scripts can edit the lists.
+ * picture and nothing else, clicks and pictures give the same parts, a click finds the rows of the tables that made its part, a
+ * cut fills what is solid, and scripts can edit the lists.
  *
- * The cases share one document, because making it takes most of the time. Each leaves it as it was.
+ * The cases share one document, because making it takes most of the time. Each leaves it as it was. Only the case of a group
+ * that is used twice has a small graph of its own.
  */
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
 import type {Context, Writable} from 'coredcc-script'
-import {elementPath, pickKey, undoGroup, updateGenerated} from 'forgedcc-script'
+import {elementPath, pickKey, rowsOf, undoGroup, updateGenerated} from 'forgedcc-script'
 
+import {ColumnMaker, GraphMaker, type Output} from './graph_maker.ts'
 import {makeSite, paintSite, PARTS, VALUES, type Part, type Site} from './site_maker.ts'
 import {viewFromAbove} from './stand_plants.ts'
 import {differing, faceOf, gpu, hostOf, ok, open, rendered, renderer, settings, values, type RenderResult, type RenderSettings} from './support.ts'
@@ -25,13 +28,14 @@ function site(): Site {
 }
 type Row = Record<string, string | number>
 const listAt = (value: keyof typeof VALUES) => cdcc.get(site().ctx, site().graph.at(VALUES[value])) as unknown as Row[]
-/** Sets a number of the graph and updates the blocks. Gives the nodes that ran, and the blocks that show something else. */
-function change(value: keyof typeof VALUES, member: string, to: Writable) {
-  cdcc.set(site().ctx, site().graph.at(VALUES[value]) + member, to)
+/** Sets a value of the graph and updates the blocks. Gives the nodes that ran, and the blocks that show something else. */
+function changeAt(path: string, to: Writable) {
+  cdcc.set(site().ctx, path, to)
   const runs = updateGenerated(site().ctx)
   for (const r of runs) assert.equal(r.state, 'Ready', r.error)
   return {nodes: runs.reduce((sum, r) => sum + r.opRuns, 0), changed: runs.filter((r) => r.changed).map((r) => r.name)}
 }
+const change = (value: keyof typeof VALUES, member: string, to: Writable) => changeAt(site().graph.at(VALUES[value]) + member, to)
 
 type Camera = RenderSettings & {orthographic: boolean; orthoHeight: number; farClip: number}
 /** A square of so many metres from above, without perspective. */
@@ -69,6 +73,40 @@ const leaves = (degrees: number) => [
 ]
 /** How long the camera's part in front of its axis is on average, and how far it is to the left of the mast. */
 const CAMERA = [0.2, 0.23]
+
+/** The face under a point of the site, seen from above. */
+function clickOn([x, y]: [number, number]) {
+  const hit = pickKey(site().ctx, viewFromAbove(x, y, 1, 33), 16.5, 16.5)
+  assert.ok(hit, `nothing at ${x} ${y}`)
+  return hit
+}
+const onLeaf = (i: number, degrees = 60) => beside(leaves(degrees)[i].x, leaves(degrees)[i].y, leaves(degrees)[i].direction, 1.9)
+const onLamp = ({x, y, direction}: Row) => beside(x as number, y as number, direction as number, 0.6)
+const onCamera = (i: number) => {
+  const {x, y} = listAt('masts')[i]
+  return beside(x as number, y as number, listAt('pans')[i].number as number, CAMERA[0], CAMERA[1])
+}
+/** The path of the number that a part's row gives to a column. It comes from the click alone. */
+function numberFor(face: string, column: string): string {
+  const rows = rowsOf(site().ctx, face).filter((row) => row.columns.includes(column))
+  assert.equal(rows.length, 1, `${rows.length} rows for ${column}`)
+  return `${rows[0].path}.number`
+}
+/** The placement, the area and the normal of each face of a block. */
+function facesOf(block: Part) {
+  const {ctx} = site()
+  const count = Number(cdcc.get(ctx, `generated["${block}"].faces.length`))
+  return new Map(Array.from({length: count}, (_, i) => {
+    const at = `generated["${block}"].faces[${i}]`
+    const [key, placement, area, normal] = ['key', 'placement', 'area', 'normal'].map((m) => cdcc.get(ctx, `${at}.${m}`))
+    return [key as string, {placement: placement as string, shape: JSON.stringify([area, normal])}]
+  }))
+}
+/** The placements with a face that is new, gone or of another shape. */
+function placementsChanged(before: ReturnType<typeof facesOf>, after: ReturnType<typeof facesOf>): string[] {
+  const other = [...before, ...after].filter(([key]) => before.get(key)?.shape !== after.get(key)?.shape)
+  return [...new Set(other.map(([, face]) => face.placement))]
+}
 
 test('site: all its parts are there, and only the trees are copies', () => {
   const {ctx} = site()
@@ -153,7 +191,9 @@ test('render: one of the four cameras turns', {skip: gpu}, () => {
   const [pans, tilts] = [listAt('pans'), listAt('tilts')].map((list) => list.map((row) => row.number as number))
   const before = pictures()
   before.forEach((r, i) => check(r, masts[i], pans[i], tilts[i]))
-  assert.deepEqual(change('pans', '[2].number', 60).changed, ['Masts'])
+  const pan = numberFor(clickOn(onCamera(2)).path, 'pan')
+  assert.equal(cdcc.get(ctx, pan), pans[2])
+  assert.deepEqual(changeAt(pan, 60).changed, ['Masts'])
   const after = pictures()
   assert.deepEqual(after.map((r, i) => differing(r, before[i]) > 0), [false, false, true, false])
   check(after[2], masts[2], 60, tilts[2])
@@ -166,35 +206,175 @@ test('render: one of the four cameras turns', {skip: gpu}, () => {
 test('render: a click on a leaf, a lamp and a camera gives that part, as the picture does', {skip: gpu}, () => {
   const {ctx} = site()
   const found = new Set<string>()
-  const click = (block: Part, material: string, [x, y]: [number, number]) => {
-    const hit = pickKey(ctx, viewFromAbove(x, y, 1, 33), 16.5, 16.5)
-    assert.ok(hit, `nothing at ${x} ${y}`)
+  /* Gives the part's key, and the row that the block says it comes from. */
+  const click = (block: Part, material: string, [x, y]: [number, number], rowMember: 'rowKey' | 'copyRowKey') => {
+    const hit = clickOn([x, y])
     using r = draw(ctx, 33, 33, above(x, y, 1))
     const face = faceOf(ctx, block, r.faceAt(16, 16))
     assert.deepEqual([hit.generated, hit.path, face.material], [block, face.path, material])
     found.add(face.placement)
-    return hit
+    return {key: hit.key, row: cdcc.get(ctx, `${hit.path}.${rowMember}`)}
   }
-  const clickLeaves = (degrees: number) => leaves(degrees).map(({x, y, direction}) => click('Site', 'gate', beside(x, y, direction, 1.9)))
+  const clickLeaves = (degrees: number) => [0, 1].map((i) => click('Site', 'gate', onLeaf(i, degrees), 'rowKey'))
   const first = clickLeaves(60)
-  const [lamps, masts] = [listAt('lamps'), listAt('masts')]
-  const nearest = (rows: Row[], [x, y]: number[]) => {
-    const far = ({x: a, y: b}: Row) => Math.hypot((a as number) - x, (b as number) - y)
-    return rows.reduce((a, b) => (far(b) < far(a) ? b : a)).key
-  }
-  for (const {key, x, y, direction} of lamps) {
-    const {pick} = click('Lamps', 'lamp', beside(x as number, y as number, direction as number, 0.6))
-    assert.equal(nearest(lamps, pick.point as number[]), key)
-  }
-  masts.forEach(({key, x, y}, i) => {
-    const {pick} = click('Masts', 'camera', beside(x as number, y as number, listAt('pans')[i].number as number, CAMERA[0], CAMERA[1]))
-    assert.equal(nearest(masts, pick.point as number[]), key)
-  })
+  assert.deepEqual(first.map(({row}) => row), ['left', 'right'])
+  for (const lamp of listAt('lamps')) assert.equal(click('Lamps', 'lamp', onLamp(lamp), 'copyRowKey').row, lamp.key)
+  listAt('masts').forEach(({key}, i) => assert.equal(click('Masts', 'camera', onCamera(i), 'copyRowKey').row, key))
   assert.equal(found.size, 2 + 6 + 4, 'each is a part of its own')
 
   change('gate', '', -35)
-  assert.deepEqual(clickLeaves(-35).map((hit) => hit.key), first.map((hit) => hit.key), 'a leaf keeps its key when it moves')
+  assert.deepEqual(clickLeaves(-35), first, 'a leaf keeps its key when it moves')
   cdcc.undo(ctx)
+  updateGenerated(ctx)
+})
+
+test('site: a click finds the rows that made its part, also after a new row in front of them', () => {
+  const {ctx, graph} = site()
+  const place = ['proc.place.points', 'key', []]
+  const number = (...columns: string[]) => ['proc.column.by_text', 'text', columns]
+  /* The list without a column has the choice of level ground, and that of a leaf its direction: other nodes read both first. */
+  const building = [place, number('width'), number('depth'), number('storeys'), number(), number('spacing')]
+  const parts = [
+    ...listAt('places').slice(0, 3).map(({key, x, y}) => ({key, at: [x, y] as [number, number], member: 'rowKey', lists: building})),
+    ...['left', 'right'].map((key, i) => ({key, at: onLeaf(i), member: 'rowKey', lists: [place, number()]})),
+    ...listAt('lamps').map((lamp) => ({key: lamp.key, at: onLamp(lamp), member: 'copyRowKey', lists: [place]})),
+    ...listAt('masts').map(({key}, i) => ({key, at: onCamera(i), member: 'copyRowKey', lists: [place, number('pan'), number('tilt')]})),
+  ]
+  assert.equal(parts.length, 3 + 2 + 6 + 4)
+  /* What each click finds, with the rows themselves instead of their paths, as the paths go by index. */
+  const found = () => parts.map(({key, at, member, lists}) => {
+    const rows = rowsOf(ctx, clickOn(at).path)
+    assert.deepEqual(rows.map((row) => [row.type, row.field, row.columns]), lists, `${key}`)
+    return rows.map((row) => {
+      const cells = cdcc.get(ctx, row.path) as unknown as Row
+      assert.deepEqual([cells[row.field], row.matches], [key, [member]], row.path)
+      return cells
+    })
+  })
+  const before = found()
+  const firstLamp = () => rowsOf(ctx, clickOn([4, -7.4]).path).map(({path}) => path)
+  const lamps = graph.at(VALUES.lamps)
+  assert.deepEqual(firstLamp(), [`${lamps}[0]`])
+
+  undoGroup(ctx, 'A row in front of each list', () => {
+    const spare = {text: 'spare', number: 5}
+    const rows = [['lamps', {key: 'l7', x: 30, y: 5, direction: 90}], ['tilts', spare], ['widths', spare]] as const
+    for (const [list, row] of rows) {
+      cdcc.run(ctx, 'core.list.insert', {path: graph.at(VALUES[list]), index: 0})
+      cdcc.set(ctx, `${graph.at(VALUES[list])}[0]`, row)
+    }
+  })
+  assert.deepEqual(found(), before)
+  assert.deepEqual(firstLamp(), [`${lamps}[1]`])
+  assert.deepEqual(rowsOf(ctx, clickOn([30, 5.6]).path).map(({path}) => path), [`${lamps}[0]`], 'the new lamp')
+  cdcc.undo(ctx)
+  updateGenerated(ctx)
+  assert.deepEqual(found(), before)
+
+  /* No row makes the ground or a tree. */
+  const ground = clickOn([30, 5.6])
+  assert.equal(ground.generated, 'Ground')
+  for (const face of [ground.path, 'generated["Trees"].faces[0]']) assert.deepEqual(rowsOf(ctx, face), [])
+  /* The path has to be that of a face, which the block shows. */
+  for (const wrong of ['generated["Site"]', `${ground.path}.class`]) assert.throws(() => rowsOf(ctx, wrong), TypeError)
+  assert.throws(() => rowsOf(ctx, 'generated["Site"].faces["no such key"]'))
+})
+
+test('site: a click on a camera tilts it, and one on a building makes it wider, and no other part changes', () => {
+  const {ctx} = site()
+  const camera = clickOn(onCamera(2))
+  const placement = cdcc.get(ctx, `${camera.path}.placement`) as string
+  const masts = facesOf('Masts')
+  assert.deepEqual(changeAt(numberFor(camera.path, 'tilt'), 40).changed, ['Masts'])
+  assert.deepEqual(placementsChanged(masts, facesOf('Masts')), [placement])
+  /* The camera's upper side looks up, and with a tilt of 40 degrees 40 degrees away from that. */
+  const tilted = clickOn(onCamera(2))
+  assert.equal(tilted.key, camera.key)
+  assert.ok(Math.abs((tilted.pick.normal as number[])[2] - Math.cos(radians(40))) < 1e-3, `${tilted.pick.normal}`)
+  cdcc.undo(ctx)
+  updateGenerated(ctx)
+  assert.deepEqual(placementsChanged(masts, facesOf('Masts')), [])
+
+  /* The store is 20 m wide and 12 m deep. */
+  const roof = clickOn([30, 26])
+  const area = () => Number(cdcc.get(ctx, `${roof.path}.area`))
+  assert.ok(Math.abs(area() - 20 * 12) < 1e-6)
+  const store = cdcc.get(ctx, `${roof.path}.placement`)
+  const before = facesOf('Site')
+  assert.ok(changeAt(numberFor(roof.path, 'width'), 24).changed.includes('Site'))
+  assert.ok(Math.abs(area() - 24 * 12) < 1e-6)
+  /* The ground around it is levelled again, and with it the foot of the fence, which no row makes. */
+  const rowOf = new Map<unknown, unknown>()
+  for (const key of facesOf('Site').keys()) {
+    const [part, row] = ['placement', 'rowKey'].map((m) => cdcc.get(ctx, `generated["Site"].faces["${key}"].${m}`))
+    rowOf.set(part, row)
+  }
+  assert.deepEqual(placementsChanged(before, facesOf('Site')).filter((part) => rowOf.get(part) !== ''), [store])
+  cdcc.undo(ctx)
+  updateGenerated(ctx)
+  assert.deepEqual(placementsChanged(before, facesOf('Site')), [])
+})
+
+test('rowsOf: a group that is used twice has its rows once, with the columns of both uses', () => {
+  using session = open()
+  const ctx = session.ctx
+  /* Its name is the group's from below on. It comes before the group in the document. */
+  GraphMaker.make(ctx, 'other')
+  /* The group writes the numbers it gets into a column. Those of its own list go out. */
+  const group = GraphMaker.make(ctx, 'marked')
+  const inside = new ColumnMaker(ctx, group.path)
+  const items = inside.addInput('items', 'proc.coll')
+  const lean = inside.addInput('lean', 'proc.column')
+  const numbers = (...keys: string[]) => ({numbers: keys.map((text, number) => ({text, number}))})
+  const sizes = inside.add('column.by_text', 'values', {keys: inside.get(items, 'key')}, numbers('a', 'b', 'c'))
+  inside.addOutput('items', 'proc.coll', inside.put(items, 'lean', lean))
+  inside.addOutput('size', 'proc.column', sizes)
+
+  cdcc.run(ctx, 'ubertopo.generated.new', {name: 'Row'})
+  const g = new ColumnMaker(ctx, 'graphs["Row"]')
+  let before: Output | undefined
+  for (const [key, x, y] of [['a', 0, 0], ['b', 1, 0], ['c', 1, 1], ['d', 0, 1]] as const) {
+    before = g.add('corner.add', 'items', {key, x, y, ring: 0, ...(before && {before})})
+  }
+  const rows = g.add('series', 'items', {first: 0, count: 1})
+  const heights = g.add('column.math', 'values', {a: g.get(rows, 'number'), number: 3}, {op: 'add'})
+  const profile = g.add('profile.make', 'profile', {before: before as Output})
+  const shape = g.add('extrude', 'shape', {profile, storeys: g.put(rows, 'height', heights), base: 0, parapet: 0})
+  const body = g.add('body.finish', 'body', {shape, inside: 'solid'}, {check: 'quick'})
+  const prototype = g.add('proto.make.body', 'prototype', {content: body})
+  const blocks = (output: string, column: string, y: number, keys: string[]) => {
+    const points = keys.map((key, i) => ({key, x: 5 * i, y, direction: 0}))
+    const places = g.add('place.points', 'items', {}, {points})
+    const leans = g.add('column.by_text', 'values', {keys: g.get(places, 'key')}, numbers(...keys))
+    const run = g.addGroup(inside, {items: places, lean: leans})
+    const frames = g.put(run.output('items'), column, run.output('size'))
+    g.addOutput(output, 'proc.coll', g.add('place.at', 'items', {frames, prototype}))
+    return places
+  }
+  const places = blocks('items', 'size', 0, ['a', 'b'])
+  blocks('more', 'other_size', 5, ['c'])
+  /* None of these rows is one of the part "b": it is the class of a corner, and the text of the other row is empty, as the
+   * part's copyRowKey is. */
+  const lowAndHigh = [{key: 'low', x: 0, y: 0, class: 'b'}, {key: 'high', x: 0, y: 1, class: ''}]
+  g.add('section.make', 'section', {closed: false}, {corners: lowAndHigh})
+  g.add('column.by_text', 'values', {keys: g.get(places, 'key')}, numbers(''))
+  cdcc.set(ctx, 'generated["Row"].output', 'items')
+  assert.deepEqual(updateGenerated(ctx).map((r) => [r.state, r.error]), [['Ready', '']])
+
+  const count = Number(cdcc.get(ctx, 'generated["Row"].faces.length'))
+  const index = Array.from({length: count}, (_, i) => cdcc.get(ctx, `generated["Row"].faces[${i}].rowKey`)).indexOf('b')
+  const face = `generated["Row"].faces["${cdcc.get(ctx, `generated["Row"].faces[${index}].key`)}"]`
+  const found = () => rowsOf(ctx, face).map(({path, columns}) => [path.replace(/#\d+/, '#'), [...columns].sort()])
+  const own = [['graphs["Row"].nodes[#].params.points[1]', []], ['graphs["Row"].nodes[#].params.numbers[1]', ['lean']]]
+  assert.deepEqual(found(), [...own, ['graphs["marked"].nodes[#].params.numbers[1]', ['other_size', 'size']]])
+  /* With two graphs of one name, the path goes by index. */
+  cdcc.set(ctx, 'graphs["other"].name', 'marked')
+  assert.deepEqual(found(), [...own, ['graphs[1].nodes[#].params.numbers[1]', ['other_size', 'size']]])
+
+  /* Once the row is gone, so is the face. */
+  const [{path}] = rowsOf(ctx, face)
+  cdcc.set(ctx, path.slice(0, path.lastIndexOf('[')), [{key: 'a', x: 0, y: 0, direction: 0}])
+  assert.throws(() => rowsOf(ctx, face), /NotFound/)
 })
 
 test('render: a cut fills the ground and the poles, and leaves the rooms open', {skip: gpu}, (t) => {
