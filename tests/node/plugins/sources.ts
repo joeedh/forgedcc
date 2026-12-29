@@ -67,6 +67,74 @@ Status setup(PluginSetup &p)
 COREDCC_PLUGIN("${id}", setup)
 `
 
+/** A plugin with the command `leaves.add`, which adds two cards that cross to a complex, allowed to with `crossing`. */
+export const leaves = `#include "coredcc/plugin/plugin.h"
+#include "ubertopo/dcc/complex_ops.h"
+
+namespace COREDCC_PLUGIN_NAMESPACE {
+
+using namespace ubertopo;
+using topo::EditCode;
+
+struct Leaves : dcc::EditCommand<double, Leaves> {
+  static constexpr const char *kLabel = "leaves.add";
+
+  coredcc::Result<coredcc::BlockHandle> target(coredcc::Context &ctx) const { return block_input(ctx); }
+
+  coredcc::Status edit(dcc::EditSession<double> &s, coredcc::Context &ctx)
+  {
+    const bool crossing = ctx.inputs()->get("crossing")->asBool();
+    s.on_commit();
+    const coredcc::Status done = s.txn("leaves", [&](topo::Editor<double> &ed) {
+      const ident::PersistentId from = ed.complex().face_id(topo::FaceRef(0));
+      topo::FaceRef faces[2];
+      for (int i = 0; i < 2; i++) {
+        topo::VertRef v[4];
+        for (int j = 0; j < 4; j++) {
+          const double side = j == 0 || j == 3 ? -1 : 1;
+          const topo::Editor<double>::Point at{5 + (i == 0 ? side : 0), i == 0 ? 0 : side, j < 2 ? 0.0 : 2.0};
+          if (EditCode e = ed.make_vertex(at, ident::derive_generator(from, "leaves.corner", uint64_t(4 * i + j)), &v[j]); e != EditCode::Ok) {
+            return e;
+          }
+        }
+        for (int j = 0; j < 4; j++) {
+          if (EditCode e = ed.make_edge(v[j], v[(j + 1) % 4]); e != EditCode::Ok) {
+            return e;
+          }
+        }
+        const uint32_t four = 4;
+        const ident::PersistentId id = ident::derive_generator(from, "leaves.face", uint64_t(i));
+        if (EditCode e = ed.make_face(v, {&four, 1}, id, 0, ident::kNoId, ident::kNoId, &faces[i]); e != EditCode::Ok) {
+          return e;
+        }
+      }
+      return crossing ? ed.set_may_cross(faces, true) : EditCode::Ok;
+    });
+    return done.ok() && s.complex().regions_dirty ? s.rebuild_regions() : done;
+  }
+
+  static coredcc::lbt::Struct<Leaves> *defineBindings()
+  {
+    auto *st = new coredcc::lbt::Struct<Leaves>("Leaves", sizeof(Leaves));
+    UBERTOPO_BIND_EDIT_COMMAND(st);
+    return st;
+  }
+};
+
+coredcc::Status setup(coredcc::PluginSetup &p)
+{
+  using coredcc::PropertyDef;
+  return p.command<Leaves>(coredcc::CommandDef("leaves.add")
+                               .uiName("Leaves")
+                               .input(PropertyDef::pointerProp("block", coredcc::StructId()).access(coredcc::PropAccess::NotRemembered))
+                               .input(PropertyDef::boolProp("crossing")));
+}
+
+} // namespace COREDCC_PLUGIN_NAMESPACE
+
+COREDCC_PLUGIN("leaves", setup)
+`
+
 /**
  * What takes the compiler a while: @p parts times about 0.25 s on a fast machine. The compiler works it out itself, so
  * nothing else has to be waited for, and it ends even if a test forgets it.

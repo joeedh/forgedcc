@@ -191,7 +191,7 @@ COREDCC_PLUGIN("mytools", setup)
   | `k.for_each_edge_at(v, fn)`, `k.edge_verts(e)` | a vertex's edges, and an edge's two vertices |
   | `k.for_each_radial(e, fn)` | an edge's coedges, one for each face there |
   | `k.faces.for_each_live(fn)`, also `verts` and `edges` | the row of each element: `topo::FaceRef(row)` |
-  | `k.vert_id(v)`, `k.edge_id(e)`, `k.face_id(f)` | the id, which stays the same for as long as the element lives |
+  | `k.vert_id(v)`, `k.edge_id(e)`, `k.face_id(f)` | the id, which stays the same while the element lives |
 
 - **Changing,** each call giving an `EditCode`:
 
@@ -205,9 +205,10 @@ COREDCC_PLUGIN("mytools", setup)
   | `ed.split_edges(cuts, &made)` | puts vertices into many edges, at fractions of their length |
   | `ed.split_face(f, a, b)`, `ed.join_faces(e)` | cuts a face from corner to corner, or joins the two at an edge |
   | `ed.flip_face(f)` | turns a face over |
+  | `ed.set_may_cross(faces, true)` | lets [open sheets cross](scripting-geometry.md#sheets-that-cross), in the `txn` that makes them |
   | `ed.set_attr(group, row, column, bytes)` | writes a value, see [below](#values-on-elements) |
 
-- **`split_edge`** needs a point that is *exactly* on the edge, or it refuses with `NotOnEdge`. Rounding makes that rare on an edge that isn't along an axis.
+- **`split_edge`** needs a point that is *exactly* on the edge, or it refuses with `NotOnEdge`. Rounding makes that rare on a slanted edge.
   `split_edges` takes fractions instead and works on every straight edge: `const topo::EdgeCut cut[] = {{e, 0.5}};` is the middle.
 - **Both parts get new ids** from `split_edge` and `split_face`. To keep an element's id, remove it and make it again with the id that it had.
 - **`make_face`** refuses flags with projection bits (`ReservedFaceFlags`). To copy the flags of a face, clear them:
@@ -270,17 +271,16 @@ struct Values {
 - **Every new vertex and face needs an id.** Derive it from what the element was made of:
   `ident::derive_generator(k.face_id(f), "mytools.poke.side", uint64_t(i))`. The text names the place in your code, and the number tells several
   elements apart. Read the id before you remove the element.
-- **Don't use random numbers or a counter.** Running the command again after an undo then gives other keys.
+- **Don't use random numbers or a counter.** Running it again after an undo then gives other keys.
 - **`DuplicateId`** means that a live element has the id already: two calls derived it from the same things.
 
 ### Checking the result
 - **Each `txn` is checked,** around what it touched. What isn't valid is refused and taken back, and the error names an element.
   After `s.on_commit()` that happens once at the end, so the steps on the way needn't be valid.
-- **Rebuild the regions at the end** if `regions_dirty` is set, as the example does. They say what is inside and what is outside.
-- **An open mesh is valid,** so a face that you forgot isn't refused. After the first tries of an operator, run the command
-  `ubertopo.complex.validate` with the `block`: `openEdgeCount` is the number of edges with only one face, 0 for a closed solid, and `valid` and
-  `issues` say whether the whole complex is sound.
-- **Then look at it** with `render`, and run `undo` and `redo` once.
+- **Rebuild the regions at the end** if `regions_dirty` is set, as the example does. They say what is inside.
+- **An open mesh is valid,** so a face that you forgot isn't refused. After the first tries, run `ubertopo.complex.validate`:
+  `openEdgeCount` counts the edges with only one face, 0 for a closed solid, and `valid` and `issues` say whether the rest is sound.
+- **Look at it** with `render`, and run `undo` and `redo` once.
 
 ## Bending in a plugin
 Three functions of UberTopo cut and move a mesh as the script functions do. Call them in `s.txn`, with its `ed`. The pieces keep the values of their face. Each function gives an

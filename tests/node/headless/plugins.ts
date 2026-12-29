@@ -6,7 +6,7 @@ import {test} from 'node:test'
 
 import {pluginBuilds, pluginDescription} from 'forgedcc-script/plugin_build.ts'
 
-import {crash, quoted, slow, small} from '../plugins/sources.ts'
+import {crash, leaves, quoted, slow, small} from '../plugins/sources.ts'
 import {compilerOf, expected, noCompiler, pluginTest, pokeText, sourceFile} from '../plugins/support.ts'
 import {addon, Client, DocumentClient, gone, out, type Any, type ClientOptions} from './client.ts'
 import {during, holding} from './hold.ts'
@@ -77,6 +77,21 @@ pluginTest('the example of the guide, by its text: it edits a complex, and its c
   const [, measure] = code.filter((text) => text.includes('COREDCC_PLUGIN('))
   await c.call('plugin.load', {code: measure})
   assert.deepEqual(await c.run('measure.length', {block: {path: 'complexes["Box"]'}}), {length: 24})
+  await c.close()
+})
+
+pluginTest('sheets that a plugin makes may cross if it calls set_may_cross in the same txn', async () => {
+  const c = await opened()
+  await c.call('plugin.load', {code: leaves})
+  await c.run('ubertopo.complex.box', {name: 'Box'})
+  const block = {path: 'complexes["Box"]'}
+  await c.refused('command.run', {document: c.document, id: 'leaves.add', inputs: {block, crossing: false}}, /FaceIntersection.*If these sheets are meant to cross/s)
+  await c.run('leaves.add', {block, crossing: true})
+  const {valid, crossingFaces, crossings} = await c.run('ubertopo.complex.validate', {block})
+  assert.deepEqual([valid, crossingFaces, crossings.length], [true, 2, 1])
+  await c.about('undo')
+  await c.about('redo')
+  assert.equal(await c.script('return forgedcc.topology(ctx, "Box").count("face")'), 8)
   await c.close()
 })
 
