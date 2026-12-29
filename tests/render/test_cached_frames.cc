@@ -77,6 +77,8 @@ void draw(gpu::Device &dev, Renderer &r, std::vector<Output> *out)
   };
   RenderWorld w = makeScene();
   FrameSettings s;
+  s.environmentSize = 128;
+  s.specularSize = 32;
   s.width = s.height = 256;
   w.lights.sun.shadowed = true;
   for (int i = 0; i < int(w.lights.points.size()); i++) {
@@ -113,6 +115,8 @@ void draw(gpu::Device &dev, Renderer &r, std::vector<Output> *out)
   }
   w.objects[0].material.subsurface = 0.5f;
   FrameSettings a;
+  a.environmentSize = 128;
+  a.specularSize = 32;
   a.width = a.height = 256;
   a.accumulate = 4;
   a.environmentShadows = true;
@@ -185,15 +189,15 @@ void testCachedFrames(bool hardware)
   }
   same("full", filling, full);
   CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == filling.compiled + filling.fromCache);
-  /* A byte changed in the middle of three files of each kind (gpu::CacheKind, after the header's magic); making them all
-   * again would take as long as the first run. Only two environments are drawn. */
+  /* A byte changed in the middle of three programs, three files of Dawn's and one cube (gpu::CacheKind, after the
+   * header's magic); making them all again would take as long as the first run. */
   int files[4] = {};
   for (const fs::directory_entry &e : fs::directory_iterator(kFolder)) {
     std::fstream f(e.path(), std::ios::binary | std::ios::in | std::ios::out);
     uint32_t kind = 0;
     f.seekg(8);
     f.read(reinterpret_cast<char *>(&kind), sizeof(kind));
-    if (!f || kind < 1 || kind > 3 || files[kind] == 3) {
+    if (!f || kind < 1 || kind > 3 || files[kind] == (kind == 3 ? 1 : 3)) {
       continue;
     }
     const std::streamoff at = std::streamoff(e.file_size() / 2);
@@ -204,7 +208,7 @@ void testCachedFrames(bool hardware)
     files[kind]++;
   }
   printf("damaged: %d programs, %d of Dawn's, %d cubes\n", files[1], files[2], files[3]);
-  CHECK(files[1] == 3 && files[2] == 3 && (hardware || files[3] >= 1));
+  CHECK(files[1] == 3 && files[2] == 3 && (hardware || files[3] == 1));
   {
     gpu::DiskCache cache(kFolder);
     CHECK(run("damaged", hardware, &cache, &damaged));

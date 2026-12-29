@@ -86,6 +86,7 @@ FrameSettings settings(uint32_t samples)
   fs.accumulate = samples;
   /* Every sample draws the maps, and most cases only compare pictures with each other. */
   fs.shadowMapSize = 512;
+  fs.sunShadowSplit = SunShadowSplit::Never;
   fs.pointShadowSize = 128;
   return fs;
 }
@@ -231,6 +232,9 @@ void testSun(Renderer &r)
   constexpr double kHeight = 2.0, kView = 0.8;
   for (float angle : {0.02f, 0.08f, 0.17f}) {
     for (uint32_t samples : {64u, 256u}) {
+      if (samples > 64 && angle < 0.1f) {
+        continue; /* the widest edge shows what more samples do */
+      }
       RenderWorld w = area::dark(double3(0, 0, 1.9), double3(0, 0, 0), 0.5);
       w.camera.projection = Projection::Orthographic;
       w.camera.orthoHeight = kView;

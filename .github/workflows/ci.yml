@@ -70,7 +70,7 @@ jobs:
           key: render-cache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: render-cache-${{ matrix.preset }}-
       - name: S3
-        run: node tools/s3.mjs ${{ matrix.preset }} --full --jobs 4
+        run: node tools/s3.mjs ${{ matrix.preset }} --full --jobs 4 --test-jobs 6
       - name: Keep the shaders for the next run
         if: always() && matrix.preset != 'native-clang-debug'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

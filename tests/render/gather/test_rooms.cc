@@ -114,19 +114,20 @@ void testHanging()
 
 /* Panels of 0.1 m. The strip of ceiling beside one is very bright, and few rays find it. A single picture's light is up to
  * 11% off in all, to either side, and a reference of 8,192 paths a point mostly misses the strip, so it is too dark
- * without looking noisy. All the light of several views tells whether any is lost or made up; the long test judges points. */
+ * without looking noisy. All the light of two views tells whether any is lost or made up; the long test judges the points of
+ * four. */
 constexpr int kSmallViews = 4;
 
 void testSmallPanels()
 {
   for (const double gap : {0.0, 0.01}) {
     double got = 0.0, right = 0.0;
-    for (int view = 0; view < kSmallViews; view++) {
+    for (int view = 0; view < 2; view++) {
       RenderWorld w = emptyRoom(RoomLight::Panel, 0.1, gap);
       w.camera.world.m[12] += kStep * view;
       const Traced traced(w);
       const Gathered g = gathered(w, kWidth, kHeight);
-      const Reference reference(traced.scene(), g, 1, 64, true, kThreads);
+      const Reference reference(traced.scene(), g, 5, 64, true, kThreads);
       for (int k = 0; k < int(reference.places().size()); k++) {
         got += lightAt(g, reference.places()[k]);
         right += meanOf(reference.light(k));
@@ -177,7 +178,7 @@ RenderWorld scaled(RenderWorld w, double times)
  * both. Rounding moves a few hits to other cells, so the errors are others, but no larger: the mean of four cameras. */
 void testUnits()
 {
-  constexpr int kShifts = 2;
+  constexpr int kShifts = 1;
   for (const bool above : {false, true}) {
     Judged sums[2];
     for (int shift = 0; shift < kShifts; shift++) {

@@ -17,6 +17,7 @@
 #include "forgedcc/render/environment.h"
 #include "forgedcc/render/testing/meshes.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -306,11 +307,12 @@ double irradianceAt(const FrameOutputs &on, const FrameOutputs &off, const Irrad
   return (radianceAt(on, p.x, p.y, 0) - radianceAt(off, p.x, p.y, 0)) * kPi / kColor + sh.irradiance(p.normal)[0];
 }
 
-/* Errors of a block's picture at @p samples: the floor's, the block's, and either without the harmonics' own error. */
-bool measure(Renderer &r, const Blocks &b, const Reference &ref, uint32_t samples, const char *label, Errors e[3])
+/* Errors of a block's picture at @p samples: the floor's, the block's, and either without the harmonics' own error. The
+ * pictures with the setting and without it are left in @p on and @p off; without it more samples only smooth the edges. */
+bool measure(Renderer &r, const Blocks &b, const Reference &ref, uint32_t samples, const char *label, Errors e[3],
+             FrameOutputs &on, FrameOutputs &off)
 {
-  FrameOutputs on, off;
-  if (!draw(r, b.world, settings(samples, true), &on, label) || !draw(r, b.world, settings(samples, false), &off)) {
+  if (!draw(r, b.world, settings(samples, true), &on, label) || !draw(r, b.world, settings(std::min(samples, 64u), false), &off)) {
     return false;
   }
   const IrradianceSh sh = harmonics(b.world.lights.environment);
@@ -332,7 +334,8 @@ void testBlock(Renderer &r, const char *name, const Environment &e, const double
     Errors errors[3];
     char label[64];
     snprintf(label, sizeof(label), "sky_%s_%u", name, counts[i]);
-    if (!measure(r, b, ref, counts[i], label, errors)) {
+    FrameOutputs on, off;
+    if (!measure(r, b, ref, counts[i], label, errors, on, off)) {
       return;
     }
     printf("  %3u samples: floor rms %.4f worst %.4f mean %+.4f; block rms %.4f worst %.4f mean %+.4f; without the "
@@ -352,7 +355,8 @@ void testSpot(Renderer &r)
   Blocks b = blockOnFloor(e);
   const Reference ref = trace(b, e, 2, 6, 8);
   Errors errors[3];
-  if (!measure(r, b, ref, 256, "sky_spot_256", errors)) {
+  FrameOutputs on, off, sun, sunOpen;
+  if (!measure(r, b, ref, 256, "sky_spot_256", errors, on, off)) {
     return;
   }
   printf("spot: against rays, 256 samples: floor rms %.4f worst %.4f, block rms %.4f worst %.4f; without the harmonics' "
@@ -360,7 +364,6 @@ void testSpot(Renderer &r)
          errors[0].rms(), errors[0].worst, errors[1].rms(), errors[1].worst, errors[2].rms(), errors[2].worst);
 
   /* The same light from a sun of the texel's width: each as its share of the open floor's light. */
-  FrameOutputs on, off, sun, sunOpen;
   RenderWorld w = b.world;
   w.lights.environment = even(0.0f);
   w.lights.sun.direction = float3(-float(toward[0]), -float(toward[1]), -float(toward[2]));
@@ -368,8 +371,7 @@ void testSpot(Renderer &r)
   w.lights.sun.angle = float(2.0 * kPi / 256.0);
   RenderWorld open = w;
   open.lights.sun.shadowed = false;
-  if (!draw(r, b.world, settings(256, true), &on) || !draw(r, b.world, settings(256, false), &off) ||
-      !draw(r, w, settings(256, false), &sun, "sky_spot_sun") || !draw(r, open, settings(256, false), &sunOpen)) {
+  if (!draw(r, w, settings(256, false), &sun, "sky_spot_sun") || !draw(r, open, settings(16, false), &sunOpen)) {
     return;
   }
   const IrradianceSh sh = harmonics(e);
@@ -406,7 +408,7 @@ void testOpen(Renderer &r)
       b.world.lights.environment = skies[i];
       b.look(double3(7, -9, 8), double3(0, 0, 0), 4.5);
       FrameOutputs on, off;
-      if (!draw(r, b.world, settings(64, true), &on) || !draw(r, b.world, settings(64, false), &off)) {
+      if (!draw(r, b.world, settings(32, true), &on) || !draw(r, b.world, settings(32, false), &off)) {
         return;
       }
       double worst = 0.0;

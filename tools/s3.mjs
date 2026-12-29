@@ -2,7 +2,7 @@
 // Spike S3 (docs/plans/2026-12-01-s3-one-native-image.md): configures, builds and tests one preset of
 // the one native image, and writes build/s3/<preset>.txt.
 //
-//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--full] [--jobs N] [--skip-build] [--skip-deps]
+//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]
 //
 // - Leaves out the tests labelled `long` (UberTopo's slow ones) unless --full is given. CI gives it.
 // - Installs the script tests' dependencies: tests/node (npm ci), and in the coredcc submodule
@@ -28,13 +28,14 @@ const {values: opts, positionals} = parseArgs({
   options: {
     full: {type: 'boolean', default: false},
     jobs: {type: 'string', default: '4'},
+    'test-jobs': {type: 'string', default: '4'},
     'skip-build': {type: 'boolean', default: false},
     'skip-deps': {type: 'boolean', default: false},
   },
 })
 const preset = positionals[0]
 if (!/^native-(clang|msvc)-(debug|release)$/.test(preset ?? '')) {
-  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--full] [--jobs N] [--skip-build] [--skip-deps]')
+  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]')
   process.exit(2)
 }
 const configure = preset.replace(/-(debug|release)$/, '')
@@ -150,7 +151,7 @@ const devshellEnv = () => {
 
 function ctest(junit, extra) {
   rmSync(junit, {force: true})
-  const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', '4', '--output-junit', junit, ...extra],
+  const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', opts['test-jobs'], '--output-junit', junit, ...extra],
     {cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, env: devshellEnv()})
   writeFileSync(log, `\n> ctest ${extra.join(' ')}\n${(r.stdout ?? '') + (r.stderr ?? '')}`, {flag: 'a'})
   if (!existsSync(junit)) throw new Error(`ctest wrote no results (log: ${path.relative(root, log)})`)
