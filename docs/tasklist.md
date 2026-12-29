@@ -93,23 +93,21 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `e8ea960` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks that it contains it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances, runs that say they changed nothing |
-| UberTopo | `2fa341d` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put, errors in graphs that empty only the blocks that need the failed value, the keys of the rows that made a part (`rowKey`, `copyRowKey`), `ubertopo.generated.overlaps`, sheets that may cross (`setCrossing`), wires between copied masts (`assembly.table`, `attr.join_equal`) |
+| UberTopo | `9ffd9ac` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put, errors in graphs that empty only the blocks that need the failed value, the keys of the rows that made a part (`rowKey`, `copyRowKey`), `ubertopo.generated.overlaps`, sheets that may cross (`setCrossing`), a warning of `make` about faces that cross, wires between copied masts (`assembly.table`, `attr.join_equal`) |
 | litestl | `bd4b71d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's own gitlink is still `818e036` until [coredcc#30](https://github.com/joeedh/coredcc/pull/30) (forgedcc leaves it uninitialized) |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 The newest record is below. coredcc's pin is in [an older one](tasklist/pins/from-2026-12-24.md), UberTopo `95522a9` and coredcc `e8ea960`.
 
-### UberTopo `2fa341d` (pinned 2026-12-29, its master)
-- UberTopo `b74b058` to `2fa341d` (14 commits, [UberTopo#61](https://github.com/joeedh/UberTopo/pull/61),
-  [UberTopo#62](https://github.com/joeedh/UberTopo/pull/62) and [UberTopo#63](https://github.com/joeedh/UberTopo/pull/63)). coredcc, litestl and
+### UberTopo `9ffd9ac` (pinned 2026-12-29, its master)
+- UberTopo `2fa341d` to `9ffd9ac` (5 commits, [UberTopo#65](https://github.com/joeedh/UberTopo/pull/65), and the outcome of a plan). coredcc, litestl and
   `UBERTOPO_COREDCC_TAG` are unchanged.
-  - **Graphs can put wires between masts that are copies,** each with its own pose, with the nodes `assembly.table` and `attr.join_equal` (UberTopo's
-    `docs/plans/2026-12-29-wires-between-copies.md`). forgedcc's part, stage 2: `tests/node/mast_line.test.ts`, its pictures, and a part of
-    [the guide](scripting-geometry.md#generated-objects).
-  - **Dense meshes of sheets that may cross are checked faster** (stage 4 of UberTopo's plan for crossing sheets). The reports are the same.
+  - **`make` warns about faces that cross** in a new mesh, with the first four pairs and what to do (UberTopo's
+    `docs/plans/2026-12-28-crossing-sheets/make-warning.md`). `makeComplex` gives it in `warnings`.
+    - The mesh is the same as before. Making one of about 100,000 triangles takes 10 to 35% longer. Larger ones aren't searched, and a warning says so.
+    - `box`, `prism` and generated objects aren't searched.
   - forgedcc's C++ needed no change.
-- Checked: `forgedcc.node` builds with clang-cl in RelWithDebInfo. No test ran, as the owner asked, so the first run is CI's. A script that isn't kept
-  measured the wires in pictures: all 18 end at the right insulators, and turning a mast's arms moves only its own.
+- Checked: nothing was built or run here, so the first run is CI's.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the

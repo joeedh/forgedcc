@@ -63,7 +63,7 @@ Crossing cards in one mesh, against the same cards as separate objects, on WARP:
 - **An empty list of faces is refused** by both. Without a list they mean every face, so a filter that found nothing would otherwise be easy to mistake.
 - **All tests are script suites.** Nothing needed a C++ test.
 
-## For the next UberTopo pin
-- **A warning of `make` about faces that cross** changes the doc comment of `makeComplex` ("Faces that cross aren't looked for") and the first test of
-  `crossing.test.ts`, which makes crossing cards without the option.
-- **The faster check** ([UberTopo#62](https://github.com/joeedh/UberTopo/pull/62)) changes nothing here.
+## With later UberTopo pins
+- **`9ffd9ac`: `make` warns about faces that cross** ([UberTopo#65](https://github.com/joeedh/UberTopo/pull/65)). `makeComplex` gives that in `warnings`, and
+  the first test of `crossing.test.ts` checks it.
+- **`2fa341d`: the faster check** ([UberTopo#62](https://github.com/joeedh/UberTopo/pull/62)) changed nothing here.

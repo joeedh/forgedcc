@@ -46,13 +46,18 @@ function refused(ctx: Context, name: string, body: () => unknown, message: RegEx
   assert.deepEqual([hash(ctx, name), steps(ctx)], before)
 }
 
-test('makeComplex with crossing makes sheets that may cross, and without it the next edit there is refused', () => {
+test('makeComplex with crossing makes sheets that may cross, and without it warns, and the next edit there is refused', () => {
   using session = open()
   const {ctx} = session
-  const [x, y, leaning] = make(ctx, CARDS, {name: 'Leaves', crossing: true}).faceKeys()
+  const leaves = make(ctx, CARDS, {name: 'Leaves', crossing: true})
+  assert.deepEqual(leaves.warnings, [])
+  const [x, y, leaning] = leaves.faceKeys()
   const pairs = [[x, y], [x, leaning], [y, leaning]].map((p) => p.sort().join()).sort()
   assert.deepEqual(check(ctx, 'Leaves'), {valid: true, marked: 3, pairs, issues: []})
-  const {vertKeys} = make(ctx, CARDS, {name: 'Plain'})
+  const {vertKeys, faceKeys, warnings} = make(ctx, CARDS, {name: 'Plain'})
+  assert.equal(warnings.length, 1, warnings.join('\n'))
+  assert.match(warnings[0], /^FaceIntersection at faces .*If these sheets are meant to cross, such as leaves or cloth, allow it/s)
+  for (const key of faceKeys()) assert.ok(warnings[0].includes(key), key)
   const plain = check(ctx, 'Plain')
   assert.deepEqual([plain.valid, plain.marked, plain.pairs, plain.issues[0].code], [false, 0, [], 'FaceIntersection'])
   refused(ctx, 'Plain', () => nudge(ctx, 'Plain', vertKeys()[0]), /FaceIntersection.*If these sheets are meant to cross, such as leaves or cloth, allow it for both with ubertopo\.complex\.setCrossing/s)
