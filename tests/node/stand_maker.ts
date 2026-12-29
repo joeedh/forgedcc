@@ -69,7 +69,7 @@ export function groundAt(tile: Tile, x: number, y: number) {
 /* ---- The document ---- */
 
 /** Replaces the only place in `text` that has `from`. */
-function replaced(text: string, from: string, to: string) {
+export function replaced(text: string, from: string, to: string) {
   assert.equal(text.split(from).length, 2, `'${from}' has to be there once`)
   return text.replace(from, () => to)
 }

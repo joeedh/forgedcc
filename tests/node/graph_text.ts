@@ -76,19 +76,29 @@ function readGraph(text: string): Map<string, Definition> {
   return all
 }
 
+/** The members of a list's rows that are three numbers, by the type of the row. */
+const VECTORS: Record<string, string[]> = {connector: ['at', 'x', 'z']}
+
 /** By place, such as `d4/101.size`. A list is an array with an object for each row. A grid isn't in it. */
 function readValues(text: string) {
   const values = new Map<string, Writable>()
   let rows: Record<string, Writable>[] = []
   let fields: string[] = []
+  let vectors: string[] = []
   for (const line of text.split(/\r?\n/)) {
     const w = words(line)
     if (w[0] === 'value') values.set(w[1], valueOf(w.slice(2)))
     else if (w[0] === 'list') {
       rows = []
       fields = w.slice(4)
+      vectors = VECTORS[w[2]] ?? []
       if (w[3] !== '0') values.set(w[1], rows as unknown as Writable)
-    } else if (w[0] === 'row') rows.push(Object.fromEntries(fields.map((f, i) => [f, valueOf([w[i + 1]])])))
+    } else if (w[0] === 'row') {
+      let next = 1
+      const take = (count: number) => valueOf(w.slice(next, (next += count)))
+      rows.push(Object.fromEntries(fields.map((f) => [f, take(vectors.includes(f) ? 3 : 1)])))
+      if (next !== w.length) throw new Error(`a row of another length than its list: ${line}`)
+    }
   }
   return values
 }
