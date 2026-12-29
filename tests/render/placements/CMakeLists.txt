@@ -1,7 +1,7 @@
 # Many copies of a mesh in one object (docs/renderer/copies.md). First, how a list becomes clumps: no GPU.
 add_executable(forgedcc_placements_tests test_placements.cc copies.cc ../harness.cc ../scene.cc ../reference.cc
   "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_placements_tests PRIVATE forgedcc_host forgedcc_renderer)
+forgedcc_link_host(forgedcc_placements_tests forgedcc_renderer)
 coredcc_target_flags(forgedcc_placements_tests)
 forgedcc_gpu_runtime(forgedcc_placements_tests)
 forgedcc_test_targets(forgedcc_placements_tests)
@@ -13,7 +13,7 @@ endforeach()
 # Drawn, against an object for each copy, on WARP and on the hardware adapter.
 add_executable(forgedcc_copies_tests test_copies.cc copies.cc power_line.cc ../harness.cc ../scene.cc ../reference.cc
   "${FORGEDCC_NO_DIALOGS}")
-target_link_libraries(forgedcc_copies_tests PRIVATE forgedcc_host forgedcc_renderer)
+forgedcc_link_host(forgedcc_copies_tests forgedcc_renderer)
 coredcc_target_flags(forgedcc_copies_tests)
 forgedcc_gpu_runtime(forgedcc_copies_tests)
 forgedcc_test_targets(forgedcc_copies_tests)
@@ -28,7 +28,7 @@ endforeach()
 foreach(_exe copies_times cut_copies_times)
   add_executable(forgedcc_${_exe} ${_exe}.cc copies.cc power_line.cc ../harness.cc ../scene.cc ../reference.cc
     "${FORGEDCC_NO_DIALOGS}")
-  target_link_libraries(forgedcc_${_exe} PRIVATE forgedcc_host forgedcc_renderer)
+  forgedcc_link_host(forgedcc_${_exe} forgedcc_renderer)
   coredcc_target_flags(forgedcc_${_exe})
   forgedcc_gpu_runtime(forgedcc_${_exe})
   forgedcc_test_targets(forgedcc_${_exe})

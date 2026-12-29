@@ -34,6 +34,20 @@ if(MSVC)
   endforeach()
 endif()
 
+# cl writes every inline function that a file includes to its object, also unused ones; clang-cl doesn't. Without them
+# objects and libraries are a third smaller.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/Zc:inline>)
+endif()
+
+# /debug turns off the linker's removal of unused functions. With it back on, a test's program and PDB are about a
+# fifth smaller, a small test's a third. No ICF: functions keep different addresses.
+if(MSVC)
+  foreach(_kind EXE SHARED MODULE)
+    string(APPEND CMAKE_${_kind}_LINKER_FLAGS_RELWITHDEBINFO " /OPT:REF /OPT:NOICF")
+  endforeach()
+endif()
+
 # Here, not in a subproject: ctest reads the root's CTestTestfile.
 enable_testing()
 include(ForgedccTestPolicy)
@@ -133,6 +147,7 @@ endforeach()
 
 include(ForgedccGpu)
 include(ForgedccPlugins)
+include(ForgedccTestShared)
 
 add_subdirectory(kits/renderkit)
 add_subdirectory(source/forgedcc)
