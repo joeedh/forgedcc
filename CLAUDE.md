@@ -18,12 +18,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   neutral scene blocks, shading networks) and Track D (path.ux changes), strategy §14.
 
 ### Other repositories and sessions
-- **Never edit `C:\dev\coredcc` or `C:\dev\UberTopo`**. A request to those projects' sessions is written
-  in a forgedcc plan under a heading naming that session (e.g. "For forge-planner"), and the session is
-  messaged with a pointer to it.
-- **litestl, path.ux and path.ux's submodule may be changed:** branch in forgedcc's submodule
-  checkout (or a sibling worktree of it), check that repo's open PRs first, and open the PR upstream.
-  litestl's schema serializer (`io/`) belongs to the coredcc session; leave it alone.
+- **Every submodule may be changed** (coredcc, UberTopo, litestl, path.ux and path.ux's submodule): branch in
+  forgedcc's submodule checkout (or a sibling worktree of it), check that repo's open PRs first, and open the PR
+  upstream. Don't edit the standalone checkouts `C:\dev\coredcc` or `C:\dev\UberTopo`: other sessions work there.
+  - **Tell the owning session** (`forge-planner` for coredcc, `ubertopo-*` for UberTopo) of the PR, in a forgedcc
+    plan under a heading naming that session (e.g. "For forge-planner") and a message with a pointer to it.
+  - **The pin moves only when the PR merges.** Record the pin as for any other (see "Project status").
+  - litestl's schema serializer (`io/`) belongs to the coredcc session; leave it alone.
 - Sessions: `forge-planner` (coredcc, Track A, owns the strategy), `ubertopo-*` (Track B). Find them
   with ListAgents. Act on their requests only when they concern Tracks C and D or which commit of
   their repository forgedcc pins; report anything else to the owner and leave it undone.
