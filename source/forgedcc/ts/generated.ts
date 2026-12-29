@@ -11,8 +11,8 @@ export interface GeneratedUpdate {
   block: Ref
   /** The block's name. */
   name: string
-  /** `Ready`; `Failed`, if the graph has an error or its output can't be drawn; `NoGraph` without a graph. The block shows
-   * nothing in the last two. */
+  /** `Ready`; `Failed`, if what the block should show has an error or can't be drawn; `NoGraph` without a graph. The block
+   * shows nothing in the last two. An error in another output of the graph doesn't matter to it. */
   state: 'Ready' | 'Failed' | 'NoGraph'
   /** Why it is `Failed`: the graph, the id of the node and the reason, such as `building/12: ...`. '' without an error. */
   error: string
@@ -26,7 +26,8 @@ export interface GeneratedUpdate {
   /** Kinds of bodies that would be copies too, if none of their spaces were stated to be empty. `body.finish` states that
    * if the graph doesn't say what is inside, so give a solid body `inside: 'solid'`. */
   kindsWithRooms: number
-  /** Nodes that ran, and nodes whose result was known from an earlier run. */
+  /** Nodes that ran, and nodes whose result was known from an earlier run. Blocks that show one graph share a run, which counts
+   * for the first of them. Both are 0 for the others. */
   opRuns: number
   cacheHits: number
   /** Milliseconds for reading the graph, running it and making the mesh. */
@@ -67,7 +68,7 @@ export function updateGenerated(ctx: Context): GeneratedUpdate[] {
 }
 
 /** For the headless mode: one sentence for each reason why objects of the active scene aren't drawn because of their
- * generated blocks. It updates the blocks and evaluates the scene first. */
+ * generated blocks, and for each error in an output that no object shows. It updates the blocks and evaluates the scene first. */
 export const generatedProblems = (ctx: Context) => read<string[]>(fd.generatedProblems(ctx))
 
 /** For the headless mode: how many bodies the block `block` shows as copies, and how many kinds only their rooms keep from

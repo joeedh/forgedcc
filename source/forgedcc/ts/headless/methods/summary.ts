@@ -12,7 +12,7 @@ export const summaryMethods = (style: Style) => {
     documentMethod(style, {
       name,
       description:
-        `Lists the scenes, the objects of the active scene, and the document's complexes, procedural graphs, generated blocks (which show what a graph makes), materials, lights and cameras, with a ref and a path for each. Each list gives its count and at most ${items} items, or as many as limit says. 'warnings' is there if objects aren't drawn because of their graph.`,
+        `Lists the scenes, the objects of the active scene, and the document's complexes, procedural graphs, generated blocks (which show what a graph makes), materials, lights and cameras, with a ref and a path for each. Each list gives its count and at most ${items} items, or as many as limit says. 'warnings' is there if objects aren't drawn because of their graph, or if a graph has an error that no object shows.`,
       params: {
         list: {type: 'string', enum: listNames, description: 'Only this list.'},
         from: {type: 'integer', minimum: 0, description: `With list: the first item to give, such as ${items} for the next ones.`},

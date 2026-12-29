@@ -303,9 +303,13 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph. 
   - **Times** for a tile of 2 km with a road and 39,744 plants, on a computer with 16 threads: 2.5 s for the first update, 0.4 s after another limit for the
     glades, 0.3 s after another shape of the oaks and 1.3 s after the road moved. For a tile of 600 m the moved road takes 0.26 s, so try roads there first.
   - `tests/node/stand.test.ts` checks sizes, faces, cuts and edits with a small wood, and `tests/node/pictures/stand.ts` draws a large one. <!-- not in the guide tool -->
-- **If a graph fails, its objects aren't drawn.** The block's `state` is then `Failed`, and `error` names the graph, the node and the reason. If a row of a table is the cause, it
-  names the row too, such as `for row 1 (key "store")` or `in the copy "north_east"`. If several blocks show the same graph, all of them fail. Renders,
-  `drawnObjects` and the document's summary warn about it. They also warn about a block without a graph.
+- **If a graph has an error, only the objects that need the failed node aren't drawn.** Such a block's `state` is `Failed`, and `error` names the graph, the node and the
+  reason. If a row of a table is the cause, it names the row too, such as `for row 1 (key "store")` or `in the copy "north_east"`.
+  - **Give each part of a site an object and an `output` of its own.** Then the others stay when one fails. A block with an empty `output` shows all outputs, so an error in any
+    of them empties it.
+  - An error that is found before the graph runs, such as two rows with the same key, fails all blocks of the graph.
+  - Renders, `drawnObjects` and the document's summary warn about objects that aren't drawn, also about a block without a graph. Hidden objects aren't named.
+  - They also warn about an error in an output that no object shows: `Graph site/12: ... No object shows the output 'masts', which has no value because of this.`
 - **What doesn't work yet:**
   - Vertices and edges have no keys.
   - A picked face doesn't say which row of a table made its part, for example which lamp it is. Compare the hit's `pick.point` with the places in the list.

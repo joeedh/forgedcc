@@ -107,7 +107,8 @@ The newest record is below. coredcc's pin is in [an older one](tasklist/pins/fro
     a bent face elsewhere stays whole.
   - **An error in a procedural graph empties only the blocks whose output needs the failed value** (UberTopo's `docs/plans/2026-12-28-failed-outputs.md`,
     stages 1 and 2). With the gate of the fenced site opened too far, the ground, plants, lamps and masts stay. `site.test.ts` now expects that.
-    - **Open:** forgedcc says nothing about an error in an output that no object shows. That warning and the guides are the plan's stage 3.
+    - **The plan's stage 3 is built too** (2026-12-28): forgedcc warns about an error in an output that no object shows, and the guides say which objects an error
+      hides. It builds at `bfe62b0` with clang-cl. No test ran, as the owner asked, so the first run of `site.test.ts` is CI's.
   - **`test_dcc_proc_joint` no longer crashes under MSVC:** a test helper, `tables_of`, had 4 names for the gate's 8 tables (forgedcc CI run
     52370704734).
   - **litestl `818e036` to `bd4b71d`** ([litestl#57](https://github.com/joeedh/litestl/pull/57)): `string.h` no longer includes `<regex>` and `<format>`, so compiles are faster.
