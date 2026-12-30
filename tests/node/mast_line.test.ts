@@ -1,6 +1,6 @@
 /**
- * Wires between copied masts: UberTopo's graph `mast_line_merged`, with two kinds of mast in one line (mast_line_maker.ts).
- * It checks in pictures (mast_line_views.ts) that each wire goes from an insulator to the one at the same place on the next
+ * Wires between copied masts: UberTopo's graph `mast_line_one`, with two kinds of mast in one line and one object for all of it
+ * (mast_line_maker.ts). It checks that a click on a mast, a tower or a wire selects the line, and in pictures (mast_line_views.ts) that each wire goes from an insulator to the one at the same place on the next
  * mast, and that a script which turns the arms of a clicked mast moves the wires at that mast and no others.
  */
 import assert from 'node:assert/strict'
@@ -9,8 +9,8 @@ import {test} from 'node:test'
 import * as cdcc from 'coredcc-script'
 import {rowsOf, updateGenerated} from 'forgedcc-script'
 
-import {LINE, makeMastLine, VALUES, type MastLine} from './mast_line_maker.ts'
-import {clickOn, endsIn, facesOfAll, viewAll, wiresIn, wiresMoved} from './mast_line_views.ts'
+import {LINE, makeMastLine, NAME, VALUES, type MastLine} from './mast_line_maker.ts'
+import {clickOn, clickWires, endsIn, facesOfAll, viewAll, wiresIn, wiresMoved} from './mast_line_views.ts'
 import type {Vec} from './stand_maker.ts'
 import {gpu, open} from './support.ts'
 
@@ -18,13 +18,23 @@ let made: MastLine | undefined
 const line = () => (made ??= makeMastLine(open().ctx, 0.03))
 const unit = (a: number[]) => a.map((v) => v / Math.hypot(...a))
 
+test('a click on any part of the line selects all of it', {skip: gpu}, () => {
+  const {ctx, object} = line()
+  updateGenerated(ctx)
+  LINE.forEach((mast, i) => {
+    const hit = clickOn(line(), i)
+    assert.deepEqual([hit.generated, hit.pick.object], [NAME, object], `the ${mast.kind} ${i}`)
+    if (!mast.wires) return
+    const wires = clickWires(line(), i)
+    assert.ok(wires.length > 0, `no wire after the mast ${i}`)
+    for (const wire of wires) assert.deepEqual(wire, object, `a wire after the mast ${i}`)
+  })
+})
+
 test('render: each wire goes from an insulator to the same place on the next mast', {skip: gpu}, () => {
   const {ctx} = line()
   const runs = updateGenerated(ctx)
-  assert.deepEqual(runs.map((r) => [r.name, r.state, r.error, r.wires]).sort(), [
-    ['Masts', 'Ready', '', 0], ['Towers', 'Ready', '', 0], ['Wires', 'Ready', '', 18],
-  ])
-  assert.deepEqual(LINE.map((_, i) => clickOn(line(), i).generated), LINE.map(({part}) => part))
+  assert.deepEqual(runs.map((r) => [r.name, r.state, r.error, r.wires]), [[NAME, 'Ready', '', 18]])
 
   const views = viewAll(line())
   const wires = views.map(wiresIn)
@@ -46,7 +56,7 @@ test('render: each wire goes from an insulator to the same place on the next mas
       const [a, b] = [ends[i].get(wire) as Vec, ends[i + 1].get(wire) as Vec]
       assert.ok(Math.abs(left(a, mast) - left(b, next)) < 0.12, `the wire ${wire} from ${a} to ${b}`)
       /* Towers stand at 1 m and 3 m, and have an arm above the other. */
-      if (mast.part === 'Towers' && next.part === 'Towers') assert.ok(Math.abs(b[2] - a[2] - 2) < 0.12, `the wire ${wire} from ${a} to ${b}`)
+      if (mast.kind === 'tower' && next.kind === 'tower') assert.ok(Math.abs(b[2] - a[2] - 2) < 0.12, `the wire ${wire} from ${a} to ${b}`)
     }
     /* No two wires start or end at one insulator. */
     for (const at of [ends[i], ends[i + 1]]) assert.equal(new Set(shared.map((wire) => String(at.get(wire)))).size, shared.length)
