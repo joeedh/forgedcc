@@ -171,6 +171,29 @@ test('render: the gate closes, and only its leaves move', {skip: gpu}, (t) => {
   assert.equal(differing(open, back), 0, 'undone, it is the first picture')
 })
 
+test('site: the drive\'s width moves the gate\'s posts and leaves, and a number of its own only the gate', () => {
+  const {ctx} = site()
+  /* Closed, each leaf goes from 14 cm beside the middle of its post to 2 cm before the middle of the gate. */
+  const [left, right] = [0, 1].map((i) => clickOn(onLeaf(i)).key)
+  change('gate', '', 0)
+  const check = (opening: number) => {
+    const length = opening / 2 - 0.16
+    for (const [key, x] of [[left, 12 - 0.02 - length / 2], [right, 12 + 0.02 + length / 2]] as const) {
+      assert.equal(clickOn([x, -10]).key, key, `a leaf of a gate of ${opening} m`)
+    }
+    const material = ([x, y]: [number, number]) => cdcc.get(ctx, `${clickOn([x, y]).path}.material`)
+    assert.deepEqual([-1, 1].map((side) => material([12 + (side * opening) / 2, -10])), ['steel', 'steel'])
+  }
+  check(8)
+  change('driveWidth', '', 7)
+  check(10)
+  change('gateRoom', '', 2)
+  check(11)
+  for (let i = 0; i < 3; i++) cdcc.undo(ctx)
+  updateGenerated(ctx)
+  assert.deepEqual([0, 1].map((i) => clickOn(onLeaf(i)).key), [left, right])
+})
+
 test('render: one of the four cameras turns', {skip: gpu}, () => {
   const {ctx} = site()
   const masts = listAt('masts')
