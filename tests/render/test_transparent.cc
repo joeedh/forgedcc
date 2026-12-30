@@ -194,6 +194,8 @@ FrameSettings pathSettings(const Path &p)
   s.exposure = 0.2f;
   s.samples = p.samples;
   s.accumulate = p.accumulate;
+  s.shadowMapSize = 512; /* the pictures are only compared with each other */
+  s.pointShadowSize = 128;
   return s;
 }
 

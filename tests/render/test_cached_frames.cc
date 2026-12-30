@@ -173,7 +173,7 @@ void testCachedFrames(bool hardware)
   std::error_code ec;
   fs::remove_all(kFolder, ec);
   /* The first run compiles everything itself, so its pictures are those without a cache. */
-  Run filling, full, damaged;
+  Run filling, damaged;
   {
     gpu::DiskCache cache(kFolder);
     if (!run("filling", hardware, &cache, &filling)) {
@@ -183,14 +183,9 @@ void testCachedFrames(bool hardware)
   }
   CHECK(filling.outputs.size() == 13);
   CHECK(filling.compiled > 10 && filling.stores > filling.compiled);
-  {
-    gpu::DiskCache cache(kFolder);
-    CHECK(run("full", hardware, &cache, &full));
-  }
-  same("full", filling, full);
-  CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == filling.compiled + filling.fromCache);
   /* A byte changed in the middle of the smallest program, file of Dawn's and cube (gpu::CacheKind, after the header's
-   * magic), which take the least time to make again; making them all would take as long as the first run. */
+   * magic), which take the least time to make again. All else has to come from the cache: one run tests both, as each new
+   * renderer costs WARP several seconds. */
   int files[4] = {};
   std::string smallest[4];
   uintmax_t sizes[4] = {};
@@ -223,33 +218,8 @@ void testCachedFrames(bool hardware)
     CHECK(run("damaged", hardware, &cache, &damaged));
     same("damaged", filling, damaged);
     /* Dawn may not ask for its own: how many pipelines it stores varies by a few with its threads. */
-    CHECK(damaged.compiled == 1 && damaged.stores >= 1 + uint64_t(files[3]));
-  }
-}
-
-/* CLAUDENOTE: an experiment: where a warm process's time goes (first draws against later ones). */
-void frameTimes(bool hardware)
-{
-  using Clock = std::chrono::steady_clock;
-  const auto since = [](Clock::time_point t) { return std::chrono::duration<double>(Clock::now() - t).count(); };
-  for (int round = 0; round < 3; round++) {
-    gpu::DiskCache cache("frame_times");
-    auto t = Clock::now();
-    gpu::Device dev;
-    CHECK(checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, &cache), "device"));
-    printf("round %d: device %.2f s", round, since(t));
-    t = Clock::now();
-    Renderer r(dev);
-    CHECK(checkOk(r.init(), "renderer"));
-    printf(", renderer %.2f s", since(t));
-    for (int k = 0; k < 3; k++) {
-      std::vector<Output> out;
-      t = Clock::now();
-      draw(dev, r, &out);
-      printf(", both frames %.2f s", since(t));
-    }
-    printf("\n");
-    fflush(stdout);
+    CHECK(damaged.compiled == 1 && damaged.fromCache == filling.compiled + filling.fromCache - 1);
+    CHECK(damaged.stores >= 1 + uint64_t(files[3]) && damaged.stores <= 8);
   }
 }
 
@@ -257,10 +227,6 @@ void frameTimes(bool hardware)
 
 bool runCachedCase(const char *which, bool hardware)
 {
-  if (strcmp(which, "frame_times") == 0) {
-    frameTimes(hardware);
-    return true;
-  }
   if (strcmp(which, "cached_frames") != 0) {
     return false;
   }

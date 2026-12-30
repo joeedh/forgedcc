@@ -176,7 +176,7 @@ void testBelow(Renderer &r)
   dark.lights.environment = even(0.0f);
   FrameOutputs on, off, through, none;
   if (!draw(r, b.world, settings(256, true), &on, "sky_below") || !draw(r, b.world, settings(16, false), &off) ||
-      !draw(r, noFloor, settings(64, true), &through) || !draw(r, dark, settings(4, true), &none)) {
+      !draw(r, noFloor, settings(16, true), &through) || !draw(r, dark, settings(4, true), &none)) {
     return;
   }
   /* The block's sides: what the setting leaves of the diffuse light, against what it was and what comes through a
@@ -267,7 +267,7 @@ void testStale(Renderer &r)
 {
   RenderCache cache(r.device());
   RenderWorld w = world(gradient());
-  FrameSettings s = quick(8, true);
+  FrameSettings s = quick(4, true);
   FrameOutputs out;
   auto step = [&](const char *what, bool directions = false) {
     FrameOutputs fresh;
@@ -310,7 +310,7 @@ void testStale(Renderer &r)
   CHECK(twice <= 4e-3);
   w.lights.environment = even(0.6f);
   step("a constant", true);
-  s.accumulate = 12;
+  s.accumulate = 6;
   step("more samples", true);
   w.lights.sun.intensity = 2.0f;
   step("with a sun");

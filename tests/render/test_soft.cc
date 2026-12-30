@@ -5,7 +5,7 @@
  * as a share of the light that would be there without a shadow. That is what experiment 2's table holds, and a test's
  * limit is 1.3 times its value for the surface and the samples.
  * - soft_panel: a floor behind a post, lit by a 2 × 2 m panel; matt and metal at two roughnesses (three with the low post), 64 samples.
- * - soft_low: the same panel low over the floor, 16 samples, and 64 for the metal, whose errors are largest.
+ * - soft_low: the same panel low over the floor, 16 samples for the plastic and 64 for the metal, whose errors are largest.
  * - soft_contact: a cube hanging under a panel: its sides lit, the ground dark beneath it.
  * - soft_fit: a small part under a panel whose points lie on both sides of 1.5 r, the cubes fitted and plain (claim 6).
  * - soft_many: a blocked and an open panel over a dull metal floor and a glossy plastic one (claim 7).
@@ -338,10 +338,10 @@ const std::vector<float> kRoughnesses = {0.05f, 0.2f, 0.55f};
 
 /* @p whole also judges the error with the formula's own in it, not just the shadow's. */
 void surfaces(Renderer &r, const char *what, Boxes (*make)(), uint32_t samples, double times, bool whole = true,
-              bool plastic = true, const std::vector<float> &roughnesses = kRoughnesses)
+              bool plastic = true, const std::vector<float> &roughnesses = kRoughnesses, bool metal = true)
 {
   for (const Finish &f : kFinishes) {
-    if (!plastic && f.metallic < 0.5f) {
+    if (f.metallic < 0.5f ? !plastic : !metal) {
       continue;
     }
     Errors all;
@@ -435,9 +435,10 @@ void testFit(Renderer &r)
 
 void testMany(Renderer &r)
 {
-  for (const Finish &f : kFinishes) {
+  /* The metal, which reflects both. How a plastic adds up is soft_panel's. */
+  for (const Finish &f : {kFinishes[1]}) {
     Errors all;
-    for (float rough : {f.metallic > 0.5f ? 0.5f : 0.1f}) {
+    for (float rough : {0.5f}) {
       Boxes s = highPost();
       /* An open panel beside the blocked one; both are reflected in the same floor. */
       s.light(panel(LightShape::Rectangle, double3(1.9, 2.3, 2.8), double3(0.3, 0, 0.2), 0.7, 0.7, 4.0f));
@@ -571,7 +572,7 @@ void testLeak(Renderer &r)
   const uint32_t counts[4] = {1, 4, 16, 64};
   for (int i = 0; i < 4; i++) {
     Pictures out;
-    if (!out.draw(r, s, counts[i], i == 0 ? "leak_1" : i == 3 ? "leak_64" : nullptr)) {
+    if (!out.draw(r, s, counts[i], i == 0 ? "leak_1" : i == 3 ? "leak_64" : nullptr, 256)) {
       return;
     }
     const Errors e = compare(s, out, 3, 0.02, [](const double3 &p, const double3 &n) { return n[2] > 0.9 && p[2] > 0.99; });
@@ -597,7 +598,7 @@ bool runSoftCase(const char *which, Renderer &r, bool hardware)
   }
   else if (strcmp(which, "soft_low") == 0) {
     surfaces(r, "panel low over the floor", low, 64, 0.082 / 0.052, false, false);
-    surfaces(r, "panel low over the floor", low, 16, 0.142 / 0.052, false);
+    surfaces(r, "panel low over the floor", low, 16, 0.142 / 0.052, false, true, kRoughnesses, false);
   }
   else if (strcmp(which, "soft_contact") == 0) {
     testContact(r);

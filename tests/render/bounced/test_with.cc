@@ -253,6 +253,7 @@ void testSoft(Bench &b)
   panel.shadowed = true;
   w.lights.points.append(panel);
   FrameSettings s = frameOf(kWidth, kHeight, true);
+  s.pointShadowSize = 128; /* the shadows cancel out below */
   const FrameOutputs one = draw(b, w, s);
   s.accumulate = 4;
   const FrameOutputs soft = draw(b, w, s);

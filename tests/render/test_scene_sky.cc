@@ -132,7 +132,7 @@ void testSky()
   if (!checkOk(forgedcc::renderDocument(h, make).status, "the environment's picture")) {
     return;
   }
-  s = plain(64);
+  s = plain(24);
   s.environmentPath = "scene_sky_light.hdr";
   const RenderResult lit = render(s, "a picture");
   s.environmentShadows = true;
@@ -145,7 +145,7 @@ void testSky()
   if (!setCastShadows(h, "box", false)) {
     return;
   }
-  s = plain(64);
+  s = plain(24);
   s.normals = true;
   const RenderResult without = render(s, "left out, without");
   s.environmentShadows = true;

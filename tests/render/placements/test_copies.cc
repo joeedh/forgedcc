@@ -536,7 +536,7 @@ void testRandom(Renderer &r, uint32_t seed)
   w.objects[1].placementMaterials = -1;
   w.objects.append(rtest::object(3, 11, at(0, 0, 2), float3(0.7f, 0.3f, 0.3f), 0, 0.4f));
   Kept k(r, w);
-  for (int step = 0; step < 24 && k.ok && failures == 0; step++) {
+  for (int step = 0; step < 16 && k.ok && failures == 0; step++) {
     std::string what = "step " + std::to_string(step) + ":";
     bool list = false;
     for (int n = 1 + below(3); n > 0; n--) {

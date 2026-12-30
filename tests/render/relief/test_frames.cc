@@ -164,6 +164,7 @@ void testSky(Bench &b)
   render::FrameSettings fs = plainFrame();
   fs.accumulate = 128;
   fs.environmentShadows = true;
+  fs.environmentShadowSize = 512; /* nothing stands in the way */
   Light straight;
   b.literal(n, "a", PropValue::ofVec3(0.0, 0.0, 1.0));
   if (!draws(b, l, fs, &straight)) {

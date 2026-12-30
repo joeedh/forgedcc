@@ -231,7 +231,6 @@ Judged judge(Bench &b, const RenderWorld &world, uint32_t width, uint32_t height
   /* The picture, less one of the lamps and the sun alone. Under a sky of one color its highlight and that of the other
    * light add up to the table's share of all light that arrives. */
   FrameSettings with = frameOf(width, height, true);
-  with.pointShadowSize = 2048;
   FrameSettings without = with;
   without.bouncedLight.on = false;
   const FrameOutputs on = draw(b, world, with), direct = draw(b, withoutSky(world), without);
