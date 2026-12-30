@@ -20,7 +20,7 @@ struct Segment {
 };
 
 /* The area that closed segments enclose. A segment's inside is on the side where a line away from it meets the others an odd
- * number of times: the normals don't tell, as the lowest floor of an extruded solid looks into it. */
+ * number of times, so that the test doesn't rely on normals. */
 double enclosed(const std::vector<Segment> &segments)
 {
   double area = 0.0;

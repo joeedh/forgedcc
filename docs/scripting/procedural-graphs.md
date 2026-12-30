@@ -95,7 +95,7 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
   - Wires have no keys. On a wire `pickKey` is undefined, also if a face is behind it. `cdcc.pick` gives its object, so a click selects the power line.
 
 ## Twisting and bending a shape
-Two nodes change a finished shape: `proc.shape.twist` turns it more and more along its length, for a twisted tower, a baluster or a corkscrew.
+Two nodes change a finished shape, and two more move [placed parts](#generated-objects) along with it: `proc.shape.twist` turns it more and more along its length, for a twisted tower, a baluster or a corkscrew.
 `proc.shape.bend` bends it along an arc, for a curved terrace, a leaning tower or the arm of a lamp. UberTopo's guide explains
 [twisting](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-buildings.md#twisting-a-shape) and
 [bending](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-buildings.md#bending-a-shape) with all their errors.
@@ -118,9 +118,21 @@ For a mesh that no graph makes, use [cutBands and setPositions](../scripting-geo
   chosen the angle and the bands.
 - **Materials come after the twist or bend.** The column `band` of `proc.shape.faces` then has the number of each face's band, so that every house of a terrace can have a
   color of its own.
-- **Placed parts don't follow.** Place a lamp's head with the frame `end`. It is at the end of `extent`, so a bar that is longer goes on beyond it.
-- **The bottom of a block from `proc.extrude` isn't drawn,** also when the body is solid: its front is up. It shows on parts that hang or that are bent over. Turn such
-  a part upside down, or hide its bottom in another part.
+- **For a part at the end,** such as a lamp's head, take the frame `end`. It is at the end of `extent`, so a bar that is longer goes on beyond it.
+- **Finish parts that are seen from below with `inside` = `solid`,** such as a balcony or a lamp. The bottom of a building with rooms (`empty`) isn't drawn from below.
+
+**Parts that follow the shape,** such as balconies, lamps, downpipes and posts: place them on the straight shape, for example with `proc.place.at`, and give their table to
+`proc.place.twist` or `proc.place.bend`. The outputs are the moved `items`, and the same `end`.
+- **Give both nodes the same `axis`, `angle`, `extent` and `bands`,** by linking them to the same values, as the example does with inputs of the graph. The nodes can't
+  notice other values: the parts then stand beside the walls, without an error.
+- **`extent` has to be given.** 0 is an error here, because a table doesn't know where the shape ends.
+- **On a twisted tower put balconies at the floors,** with a band for each storey. There they stand on the wall. Between two floors a part can be up to about width × angle of a
+  band (in radians) / 4 beside it. Near an upright edge of the tower it is much less.
+- **On a bent wall along the axis** parts stand on the wall everywhere, and between two cuts they lie flat on it. At a cut the wall has a corner, and a part turns by
+  the middle of both sides.
+- **Parts keep their form.** A wide balcony stays straight on a curved wall. What has to curve, such as a handrail, is a shape to bend.
+- **Attached parts are refused.** Move their parents first, and attach them afterwards with `proc.place.mate`.
+- **All parts keep their keys** when the angle changes.
 
 **Smooth shading:** the picture shows every band until the object gets [averaged normals](../rendering/smooth-shading.md).
 - **After a bend** `shadeSmooth(ctx, object)` is enough, with its 25 degrees. Neighbouring bands are only as far apart as the angle of one band.
@@ -128,7 +140,7 @@ For a mesh that no graph makes, use [cutBands and setPositions](../scripting-geo
   bar of 5 cm that turns once in 70 cm it is 26 degrees, so the default leaves it faceted. If the result is more than 40, give a limit a little above it.
 - **Corners of 90 degrees stay sharp** at 45, and so do windows and doors. Shallower edges don't: the ridge of a roof with a slope below 22 degrees, or a chamfer.
 
-**Example: a twisted tower with windows.**
+**Example: a twisted tower with windows and balconies.**
 ```ts
 const {object} = cdcc.run(ctx, 'ubertopo.generated.new', {name: 'Tower'})
 const graph = 'graphs["Tower"]'
@@ -142,6 +154,19 @@ const add = (type, inputs, params = {}) => {
   }
   return node
 }
+// The column `number` of some rows, times one number and plus another.
+const column = (rows, by, plus) => {
+  const number = add('attr.get', {items: [rows, 'items']}, {name: 'number'})
+  const product = add('column.math', {a: [number, 'values'], number: by}, {op: 'mul'})
+  return [add('column.math', {a: [product, 'values'], number: plus}, {op: 'add'}), 'values']
+}
+// The tower and its balconies get the same values, which are inputs of the graph.
+const input = cdcc.addGraphNode(ctx, graph, 'graph.input')
+const change = {}
+for (const [name, type, value] of [['angle', 'float', 60], ['extent', 'float', 24], ['bands', 'int', 8]]) {
+  change[name] = [input, `#${cdcc.addGraphInterface(ctx, graph, 'input', name, type)}`]
+  cdcc.set(ctx, `${graph}.inputs["${name}"].default`, value)
+}
 // An outline of 12 by 9 m around the origin, counter-clockwise, and 8 storeys of 3 m.
 let corner
 for (const [key, x, y] of [['a', -6, -4.5], ['b', 6, -4.5], ['c', 6, 4.5], ['d', -6, 4.5]]) {
@@ -149,10 +174,7 @@ for (const [key, x, y] of [['a', -6, -4.5], ['b', 6, -4.5], ['c', 6, 4.5], ['d',
 }
 const profile = add('profile.make', {before: [corner, 'items']})
 const rows = add('series', {first: 0, count: 8})
-const number = add('attr.get', {items: [rows, 'items']}, {name: 'number'})
-const zero = add('column.math', {a: [number, 'values'], number: 0}, {op: 'mul'})
-const height = add('column.math', {a: [zero, 'values'], number: 3}, {op: 'add'})
-const storeys = add('attr.set', {items: [rows, 'items'], values: [height, 'values']}, {name: 'height'})
+const storeys = add('attr.set', {items: [rows, 'items'], values: column(rows, 0, 3)}, {name: 'height'})
 const block = add('extrude', {profile: [profile, 'profile'], storeys: [storeys, 'items'], base: 0, parapet: 0})
 // Windows in all walls, before the twist.
 const faces = add('shape.faces', {shape: [block, 'shape']})
@@ -162,17 +184,32 @@ const walls = add('filter', {items: [faces, 'faces'], flags: [isWall, 'flags']})
 const grid = add('layout.grid', {walls: [walls, 'match'], spacing: 2, margin: 0.4, width: 1.2, height: 1.7, sill: 0.75})
 const windows = add('face.openings', {shape: [block, 'shape'], openings: [grid, 'openings'], depth: 0.2})
 // A band for each storey.
-const twist = add('shape.twist', {shape: [windows, 'shape'], angle: 60, bands: 8})
+const twist = add('shape.twist', {shape: [windows, 'shape'], ...change})
 const body = add('body.finish', {shape: [twist, 'shape'], inside: 'empty'}, {check: 'full'})
 const part = add('proto.make.body', {content: [body, 'body']})
 const placed = add('place.set', {prototype: [part, 'prototype'], frame: [add('frame.make', {}), 'frame']})
+// A balcony at each floor, solid and 15 cm thick, placed at the straight wall and twisted with it.
+const one = add('series', {first: 0, count: 1})
+const thick = add('attr.set', {items: [one, 'items'], values: column(one, 0, 0.15)}, {name: 'height'})
+const outline = add('profile.rect', {width: 3, depth: 1.3})
+const slab = add('extrude', {profile: [outline, 'profile'], storeys: [thick, 'items'], base: 0, parapet: 0})
+const balcony = add('proto.make.body', {content: [add('body.finish', {shape: [slab, 'shape'], inside: 'solid'}), 'body']})
+const floors = add('series', {first: 1, count: 7})
+const at = add('column.vec3', {x: column(floors, 0, 0), y: column(floors, 0, -5.15), z: column(floors, 3, 0)})
+const frames = add('attr.set', {items: [floors, 'items'], values: [add('column.frame', {at: [at, 'values']}), 'values']}, {name: 'frame'})
+const straight = add('place.at', {frames: [frames, 'items'], prototype: [balcony, 'prototype']})
+const balconies = add('place.twist', {items: [straight, 'items'], ...change})
+// The object shows all outputs.
 const output = cdcc.addGraphNode(ctx, graph, 'graph.output')
-const socket = cdcc.addGraphInterface(ctx, graph, 'output', 'items', 'proc.coll')
-cdcc.addGraphLink(ctx, graph, placed, 'items', output, `#${socket}`)
+for (const [name, node] of [['tower', placed], ['balconies', balconies]]) {
+  const socket = cdcc.addGraphInterface(ctx, graph, 'output', name, 'proc.coll')
+  cdcc.addGraphLink(ctx, graph, node, 'items', output, `#${socket}`)
+}
 forgedcc.shadeSmooth(ctx, object, 45)
 const [{state, error}] = forgedcc.updateGenerated(ctx)
-return {object, state, error, angle: `${graph}.nodes[#${twist}].inputs.angle`}
+return {object, state, error, angle: `${graph}.inputs["angle"].default`}
 ```
-It returns the state `Ready`, and the path of the angle, which `cdcc.set` can change.
+It returns the state `Ready`, and the path of the angle. `cdcc.set` changes it for the tower and its balconies together.
 
-`tests/node/bent_shapes.test.ts` and `tests/node/pictures/bent_shapes.ts` have a terrace, bars, a coil, a lamp and a railing as well. <!-- not in the guide tool -->
+`tests/node/bent_shapes.test.ts` and `tests/node/pictures/bent_shapes.ts` have a terrace, bars, a coil, a lamp and a railing as well.
+`tests/node/placed_maker.ts` has balconies with rails, lamps, downpipes, bollards and the posts of a garden wall. <!-- not in the guide tool -->
