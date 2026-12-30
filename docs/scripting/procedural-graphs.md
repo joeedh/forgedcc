@@ -309,7 +309,7 @@ building, such as windows, doors and materials, and all errors.
 
 **A floor that is set back** is a second body on the first one. `proc.profile.inset` moves all sides of an outline inwards by `distance` metres, or outwards if it is negative.
 Give the `proc.extrude` of the upper floor the height of the lower one as its `base`.
-- A wing vanishes without an error when the distance is more than half its width. If the outline would fall apart or nothing would be left, the error names the distance.
+- A wing vanishes without an error when the distance reaches half its width. If the outline would fall apart or nothing would be left, the error names the distance.
 
 **Many houses in a table:** make one house in a group with a `row` as its input, as UberTopo's guide shows under "Buildings in a table".
 - In the group, `proc.row.text` with the parameter `name` = `key` gives the row's key. Link it to the `name` of `proc.profile.pick`, which has the outlines of all houses.
