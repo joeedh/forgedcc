@@ -14,13 +14,18 @@ import {clickOn, clickWires, endsIn, facesOfAll, viewAll, wiresIn, wiresMoved} f
 import type {Vec} from './stand_maker.ts'
 import {gpu, open} from './support.ts'
 
-let made: MastLine | undefined
-const line = () => (made ??= makeMastLine(open().ctx, 0.03))
+/* The cases share one line. Only its first update runs the graph, whichever case asks for the line first, so that is kept here. */
+let made: {line: MastLine; runs: ReturnType<typeof updateGenerated>} | undefined
+const makeLine = () => {
+  const line = makeMastLine(open().ctx, 0.03)
+  return {line, runs: updateGenerated(line.ctx)}
+}
+const first = () => (made ??= makeLine())
+const line = () => first().line
 const unit = (a: number[]) => a.map((v) => v / Math.hypot(...a))
 
 test('a click on any part of the line selects all of it', {skip: gpu}, () => {
-  const {ctx, object} = line()
-  updateGenerated(ctx)
+  const {object} = line()
   LINE.forEach((mast, i) => {
     const hit = clickOn(line(), i)
     assert.deepEqual([hit.generated, hit.pick.object], [NAME, object], `the ${mast.kind} ${i}`)
@@ -32,8 +37,7 @@ test('a click on any part of the line selects all of it', {skip: gpu}, () => {
 })
 
 test('render: each wire goes from an insulator to the same place on the next mast', {skip: gpu}, () => {
-  const {ctx} = line()
-  const runs = updateGenerated(ctx)
+  const {runs} = first()
   assert.deepEqual(runs.map((r) => [r.name, r.state, r.error, r.wires]), [[NAME, 'Ready', '', 18]])
 
   const views = viewAll(line())
@@ -66,7 +70,6 @@ test('render: each wire goes from an insulator to the same place on the next mas
 
 test('render: the arms of a clicked mast turn, and only its wires move', {skip: gpu}, () => {
   const {ctx, graph} = line()
-  updateGenerated(ctx)
   const [views, faces] = [viewAll(line()), facesOfAll(line())]
   const wires = views.map(wiresIn)
 
