@@ -14,8 +14,9 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
 
 - **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
   `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
-- **Twisted and bent shapes,** such as a twisted tower, and a whole graph as an example: [Twisting and bending a shape](#twisting-and-bending-a-shape).
+- **Twisted and bent shapes,** such as a twisted tower: [Twisting and bending a shape](#twisting-and-bending-a-shape).
 - **Barriers and pipes along a bend:** [A barrier that follows a bend](#a-barrier-that-follows-a-bend).
+- **Houses in the shape of an L, pitched roofs, set-back floors:** [an example](#houses-with-their-own-outline-and-a-pitched-roof).
 - **A drive that joins a road:** the nodes `road.mouth`, `terrain.level_mouth` and `corridor.apron`. UberTopo's guide
   [A drive that joins the road](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-drive-joins-road.md) says how to link them.
 - **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
@@ -63,7 +64,7 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
     [Wires between copies](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-assembly-copies.md#wires-between-copies). Set the angle of a
     clicked mast's arms through `rowsOf`, as above, and only its wires move.
 - **Repeated bodies:** a detailed body that the graph places 8 times or more, such as an insulator, is drawn as copies of one mesh too. That
-  saves memory, and edits and first cuts take less time. Nothing has to be done for it.
+  saves memory, and edits and first cuts take less time.
   - Its faces keep their keys, materials and patterns, and `pickKey` and `faceAt` give them as before. Don't take
     `hit.instance >= 0` or a key from `result.instanceAt` for a sign of a wire: a body that is a copy has them too. The wires come first in the
     list, so `hit.instance` is less than the block's `wires` on a wire.
@@ -81,8 +82,8 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
   - A cut fills each plant in its own size. `cutAreas()` has one line for the whole object. Where two of its plants overlap, the area counts once.
   - **Limits:** 1,048,576 copies in a scene, and 20,480 that a cut goes through. The faces of all copies count towards a block's 16,777,216. A plant with
     81 faces reaches that at about 200,000 plants.
-  - **Times** for a tile of 2 km with a road and 39,744 plants, on a computer with 16 threads: 2.5 s for the first update, 0.4 s after another limit for the
-    glades, 0.3 s after another shape of the oaks and 1.3 s after the road moved. For a tile of 600 m the moved road takes 0.26 s, so try roads there first.
+  - **Times** for a tile of 2 km with a road and 39,744 plants, on a computer with 16 threads: 2.5 s for the first update, 0.3 s after another
+    shape of the oaks and 1.3 s after the road moved. For a tile of 600 m the moved road takes 0.26 s, so try roads there first.
   - `tests/node/stand.test.ts` checks sizes, faces, cuts and edits with a small wood, and `tests/node/pictures/stand.ts` draws a large one. <!-- not in the guide tool -->
 - **If a graph has an error, only the objects that need the failed node aren't drawn.** Such a block's `state` is `Failed`, and `error` names the graph, the node and the
   reason. If a row of a table is the cause, it names the row too, such as `for row 1 (key "store")` or `in the copy "north_east"`.
@@ -289,3 +290,70 @@ return {object, state, error, radius: `${graph}.nodes[#${line}].params.points[1]
 It returns the state `Ready`, and the path of the radius. `cdcc.set` changes it for the beam and the posts together.
 
 `tests/node/barrier_maker.ts` has a barrier along a road on hills, and `tests/node/pictures/barrier.ts` draws it. <!-- not in the guide tool -->
+
+## Houses with their own outline and a pitched roof
+UberTopo's guide [Buildings from a procedural graph](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-buildings.md) has all steps of a
+building, such as windows, doors and materials, and all errors.
+
+**The outline** comes from `proc.profile.pick`. Its parameter `corners` is a list with a row for each corner, and its input `name` says which outline of the list is used.
+- **A row** is `{key, outline, corner, x, y, ring}`. `outline` is the name of the outline, and `corner` that of the corner in it. `key` has to be different in the whole list.
+- **Give the outer corners in order, counter-clockwise,** with the `ring` 0. The corners of a courtyard have the `ring` 1, those of a second one 2.
+- **The name of a corner is also that of the wall from it to the next corner.** Faces keep their keys as long as these names stay.
+- `proc.outline_corner.add` adds a corner whose `x` and `y` come from other nodes. Link its output `items` to the input `before` of the next one or of `proc.profile.pick`.
+
+**The roof** is `proc.roof.pitched`. It takes the shape from `proc.extrude`, whose `parapet` has to be 0. `pitch` is how far the roof rises in 1 m.
+- `kind` = `hip` makes a slope on every side. `gable` turns the ends of wings into upright walls: two on an L, three on a T. The node chooses them.
+- `shed`, a single slope, works only on a rectangle along x and y.
+- **A square that is turned gets no gables.** Neither does an end with a cut-off corner. A round tower should have 32 to 48 sides.
+- Slopes have the class `roof`, as flat roofs do, and gables have the class `gable`.
+
+**A floor that is set back** is a second body on the first one. `proc.profile.inset` moves all sides of an outline inwards by `distance` metres, or outwards if it is negative.
+Give the `proc.extrude` of the upper floor the height of the lower one as its `base`.
+- A wing vanishes without an error when the distance is more than half its width. If the outline would fall apart or nothing would be left, the error names the distance.
+
+**Many houses in a table:** make one house in a group with a `row` as its input, as UberTopo's guide shows under "Buildings in a table".
+- In the group, `proc.row.text` with the parameter `name` = `key` gives the row's key. Link it to the `name` of `proc.profile.pick`, which has the outlines of all houses.
+- Link a rectangle from `proc.profile.rect` to its input `otherwise`. Every row without an outline of its own gets it. So does a row whose name is misspelled, without an error.
+- `rowsOf` doesn't find the corners of a clicked house, because their `key` isn't that of the house. Look for the house's name in their `outline`.
+- **In UberTopo's example site** a new building needs a row in each of seven lists. The guide
+  [A site with buildings](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-sites.md#recipes) names them, and says how to give a building an outline and a roof.
+
+**Example: an L-shaped house whose upper floor is set back by 1 m, with a gable roof.**
+```ts
+const {object} = cdcc.run(ctx, 'ubertopo.generated.new', {name: 'House'})
+const graph = 'graphs["House"]'
+// Adds a node. An input is a value, or [node, output] for a link.
+const add = (type, inputs, params = {}) => {
+  const node = cdcc.addGraphNode(ctx, graph, 'proc.' + type)
+  for (const [name, value] of Object.entries(params)) cdcc.set(ctx, `${graph}.nodes[#${node}].params.${name}`, value)
+  for (const [name, value] of Object.entries(inputs)) {
+    if (Array.isArray(value)) cdcc.addGraphLink(ctx, graph, value[0], value[1], node, name)
+    else cdcc.set(ctx, `${graph}.nodes[#${node}].inputs.${name}`, value)
+  }
+  return node
+}
+const corners = [['a', 0, 0], ['b', 12, 0], ['c', 12, 5], ['d', 6, 5], ['e', 6, 11], ['f', 0, 11]]
+  .map(([corner, x, y]) => ({key: 'house ' + corner, outline: 'house', corner, x, y, ring: 0}))
+const lower = add('profile.pick', {name: 'house'}, {corners})
+const upper = add('profile.inset', {profile: [lower, 'profile'], distance: 1})
+// One storey of 3 m, for both floors.
+const one = add('series', {first: 0, count: 1})
+const number = add('attr.get', {items: [one, 'items']}, {name: 'number'})
+const three = add('column.math', {a: [number, 'values'], number: 3}, {op: 'add'})
+const storey = add('attr.set', {items: [one, 'items'], values: [three, 'values']}, {name: 'height'})
+const floor = (profile, base) => add('extrude', {profile: [profile, 'profile'], storeys: [storey, 'items'], base, parapet: 0})
+const roof = add('roof.pitched', {shape: [floor(upper, 3), 'shape'], kind: 'gable', pitch: 0.75})
+const output = cdcc.addGraphNode(ctx, graph, 'graph.output')
+for (const [name, shape] of [['ground floor', floor(lower, 0)], ['upper floor', roof]]) {
+  const body = add('body.finish', {shape: [shape, 'shape'], inside: 'empty'})
+  const part = add('proto.make.body', {content: [body, 'body']})
+  const placed = add('place.set', {prototype: [part, 'prototype'], frame: [add('frame.make', {}), 'frame']})
+  const socket = cdcc.addGraphInterface(ctx, graph, 'output', name, 'proc.coll')
+  cdcc.addGraphLink(ctx, graph, placed, 'items', output, `#${socket}`)
+}
+const [{state, error}] = forgedcc.updateGenerated(ctx)
+return {object, state, error, setback: `${graph}.nodes[#${upper}].inputs.distance`}
+```
+It returns the state `Ready`, and the path of the distance between the walls of both floors.
+
+`tests/node/outlined_house_maker.ts` makes the same house with materials, and `tests/node/site_maker.ts` the site. <!-- not in the guide tool -->

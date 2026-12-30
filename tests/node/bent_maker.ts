@@ -64,11 +64,14 @@ export const follow = (g: ColumnMaker, items: Output, {op, axis, ...values}: Tur
 export function block(g: ColumnMaker, outline: [number, number][], storeys: number, height: number, parapet = 0): Output {
   let before: Output | undefined
   outline.forEach(([x, y], i) => (before = g.add('corner.add', 'items', {key: 'abcdefgh'[i], x, y, ring: 0, ...(before && {before})})))
-  const profile = g.add('profile.make', 'profile', {before: before as Output})
+  return raise(g, g.add('profile.make', 'profile', {before: before as Output}), storeys, height, {parapet})
+}
+/** An upright block on a finished outline, a `profile`. Its lowest floor is at the height `base`. */
+export function raise(g: ColumnMaker, profile: Output, storeys: number, height: number, {base = 0, parapet = 0} = {}): Output {
   const rows = g.add('series', 'items', {first: 0, count: storeys})
   const same = g.add('column.math', 'values', {a: g.get(rows, 'number'), number: 0}, {op: 'mul'})
   const heights = g.add('column.math', 'values', {a: same, number: height}, {op: 'add'})
-  return g.add('extrude', 'shape', {profile, storeys: g.put(rows, 'height', heights), base: 0, parapet})
+  return g.add('extrude', 'shape', {profile, storeys: g.put(rows, 'height', heights), base, parapet})
 }
 /** A rectangle with its middle at (x, y). */
 export const rectangle = (width: number, depth: number, x = 0, y = 0): [number, number][] =>

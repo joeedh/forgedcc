@@ -89,6 +89,12 @@ const topics: Record<string, Topic> = {
     from: 'scripting/procedural-graphs.md',
     sections: ['a-barrier-that-follows-a-bend'],
   },
+  graph_houses: {
+    title: 'Houses with their own outline and a pitched roof',
+    about: 'the nodes profile.pick, profile.inset and roof.pitched: houses in the shape of an L, a T or with a courtyard, gable and hip roofs, a floor that is set back, houses with different outlines in one table, and a whole graph as an example',
+    from: 'scripting/procedural-graphs.md',
+    sections: ['houses-with-their-own-outline-and-a-pitched-roof'],
+  },
   values: {
     title: 'Paths and values',
     about: 'paths to values in the document, and how objects, bytes, enums and large numbers are written',

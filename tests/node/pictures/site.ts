@@ -6,7 +6,8 @@
  *
  * - It writes to the folder FORGEDCC_RENDER_OUT.
  * - FORGEDCC_SHOTS names what is wanted, such as `site,gate`: site (all of it, at an angle), gate, wide_gate (the same place
- *   with a drive of 9 m), masts (a picture for each of the four, in the order of the map) and times. The default is everything.
+ *   with a drive of 9 m), office (the L-shaped building with a pitched roof),
+ *   office_behind, office_above, masts (a picture for each of the four, in the order of the map) and times. The default is everything.
  */
 import {mkdirSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
@@ -111,7 +112,7 @@ function times() {
 
 mkdirSync(out, {recursive: true})
 if (wants('times')) times()
-if (['site', 'gate', 'wide_gate', 'masts'].some(wants)) {
+if (['site', 'gate', 'wide_gate', 'office', 'office_behind', 'office_above', 'masts'].some(wants)) {
   using session = open()
   const site = build(session.ctx)
   updateGenerated(session.ctx)
@@ -119,6 +120,9 @@ if (['site', 'gate', 'wide_gate', 'masts'].some(wants)) {
   picture(session.ctx, 'site', whole)
   const gate: Look = {from: at(13.8, -21.5, 2.3), to: at(12.3, -8, 1.3), fovY: 0.75, ev100: 13.2}
   picture(session.ctx, 'gate', gate)
+  picture(session.ctx, 'office', {from: [-1, 5, 122], to: [-10, 25, 113.5], fovY: 0.75})
+  picture(session.ctx, 'office_behind', {from: [11, 45, 127], to: [-10, 25, 113], fovY: 0.62})
+  picture(session.ctx, 'office_above', {from: [-10, 25, 400], to: [-10, 25.01, 100], height: 24})
   mastPictures(site)
   /* The last one, as it changes the site. */
   for (const [value, metres] of [['driveWidth', 9], ['treesFromDrive', 5], ['shrubsFromDrive', 5]] as const) {
