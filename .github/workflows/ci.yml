@@ -9,6 +9,11 @@ on:
   pull_request:
     paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
+    inputs:
+      cold:
+        description: Compile every shader again, as after a change to all of them (to time the tests)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,6 +69,7 @@ jobs:
       # The tests' compiled shaders, from the newest run of this branch or master: a run without them takes minutes more.
       # A file's key holds all that it was made from, so an old one is never taken for a new one.
       - name: The shaders kept from the last run
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/*/render-cache

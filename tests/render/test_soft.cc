@@ -474,7 +474,7 @@ void testNear(Renderer &r)
     if (!out.draw(r, s, samples, samples == 64 ? "near" : nullptr)) {
       return;
     }
-    const Errors e = compare(s, out, 3, 0.02, [](const double3 &, const double3 &n) { return n[2] > 0.9; });
+    const Errors e = compare(s, out, 2, 0.02, [](const double3 &, const double3 &n) { return n[2] > 0.9; });
     /* Any lit pixel of the floor that is black, or under half its light. */
     int black = 0, bad = 0, dim = 0, lit = 0;
     const Scene scene = traceable(s.world);

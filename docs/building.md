@@ -63,7 +63,8 @@ card), and the four repositories together have at most 200 test executables.
   says so). A software adapter that Windows offers as hardware doesn't count as a card.
 - **Compiled shaders are kept between test processes** in the disk cache (`docs/rendering.md`, "Calling it"), in the build's
   `render-cache`. CI keeps that folder between runs, too. After a change to the shaders or to the GPU packages, a run
-  compiles again what changed and takes longer. S3's report says how much was kept.
+  compiles again what changed and takes longer. S3's report says how much was kept. `gh workflow run ci -f cold=true`
+  times a run that starts with none.
 - **How long the tests wait for shaders** is in S3's report: Slang, Dawn's modules and pipelines, and the environment's cube,
   added up over all processes (`gpu/compile_times.h`), and the tests with the most. WARP compiles more at the first
   draw, which isn't counted.
