@@ -93,25 +93,20 @@ What forgedcc builds against. Updated whenever a submodule's gitlink moves.
 | Repository | Commit | Branch | Why |
 |---|---|---|---|
 | coredcc | `e8ea960` | master | is UberTopo's `UBERTOPO_COREDCC_TAG` (configure checks that it contains it); kits (A1), datapath undo, render geometry (A3), active attributes (A3b), the loader's `tryAlloc` probe, list/struct/bytes values, Optional properties enforced (O3), sets of blocks as lists of pointers (P2), pointers a block keeps (P1b), schemas and custom properties (step 5), objects as schema fields, step 6 G1 to G5 (graph kinds, `color` and conversions, `flattenGraph`, the structure key and values), the evaluator's S0 counters, S2 (lookups patched, `auditLookups`), S3 (stable places) and S5 (a walk of the changed objects, child lists, depths), `formatValueAs`, snapshot undo (S2 to S4), attachments on the datapath, unit families for light, `graphCycles`, the render-geometry role `face`, script commands that fold, the guard on calls into scripts, material numbers and names of a mesh, instances, runs that say they changed nothing |
-| UberTopo | `d1aa058` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put, errors in graphs that empty only the blocks that need the failed value, the keys of the rows that made a part (`rowKey`, `copyRowKey`), `ubertopo.generated.overlaps`, sheets that may cross (`setCrossing`), a warning of `make` about faces that cross, wires between copied masts (`assembly.table`, `attr.join_equal`), two tables put together (`merge`), two assemblies put together (`assembly.merge`) |
+| UberTopo | `d439a2f` | master | the dcc adapter, `Spatial`, `newObject` (O3 inputs), `ubertopo_kit()`, datapath undo, `TessStatus`, `TessCache` (with `refresh`), `EditTess`, complexes save and load, `setOccupancy`, `setOccupancyAt`, `unwrap`, the UV layout commands, the complex's render geometry, `make`, `setPositions` (with `split`), `triangulate`, `cutBands`, columns and the operators, `clearance`, `thickness`, `overlaps`, `validate` (with open edges), `addFace`, `contentHash`, the kit `ubertopo.procedural` with `ubertopo.Generated`, its wires as copies and kept between edits, its repeated bodies as copies, in different sizes, no undo step from commands that say they changed nothing, level ground, joints, copied assemblies and the check of roads beside level ground in graphs, a faster `setPositions` when listed corners stay put, errors in graphs that empty only the blocks that need the failed value, the keys of the rows that made a part (`rowKey`, `copyRowKey`), `ubertopo.generated.overlaps`, sheets that may cross (`setCrossing`), a warning of `make` about faces that cross, wires between copied masts (`assembly.table`, `attr.join_equal`), two tables put together (`merge`), two assemblies put together (`assembly.merge`), shapes twisted and bent in graphs (`shape.twist`, `shape.bend`) |
 | litestl | `bd4b71d` | master | UberTopo's gitlink (`extern/UberTopo/source/litestl`), the image's one litestl; coredcc's own gitlink is still `818e036` until [coredcc#30](https://github.com/joeedh/coredcc/pull/30) (forgedcc leaves it uninitialized) |
 | node-api-headers | 1.5.0 | — | litestl's pin (`tools/node-api.json`) |
 
 The newest record is below. coredcc's pin is in [an older one](tasklist/pins/from-2026-12-24.md), UberTopo `95522a9` and coredcc `e8ea960`.
 
-### UberTopo `d1aa058` (pinned 2026-12-30, its master)
-- UberTopo `eb8c7ba` to `d1aa058` (12 commits, [UberTopo#68](https://github.com/joeedh/UberTopo/pull/68),
-  [UberTopo#69](https://github.com/joeedh/UberTopo/pull/69), [UberTopo#70](https://github.com/joeedh/UberTopo/pull/70) and
-  [UberTopo#71](https://github.com/joeedh/UberTopo/pull/71)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
-  - **The node `assembly.merge` puts two assemblies together,** so that one object can show a whole power line and a click selects all of it (UberTopo's
-    `docs/plans/2026-12-29-one-line-object.md`). forgedcc's part, stage 2: `tests/node/mast_line.test.ts` and its pictures use UberTopo's graph
-    `mast_line_one`, with one object instead of three.
-  - **Shapes can be cut into bands and moved by a formula,** the first stage of bending and twisting in graphs. No node uses it yet.
-  - A test of UberTopo that failed in its CI is fixed.
+### UberTopo `d439a2f` (pinned 2026-12-29, its master)
+- UberTopo `d1aa058` to `d439a2f` (8 commits, [UberTopo#72](https://github.com/joeedh/UberTopo/pull/72) and
+  [UberTopo#74](https://github.com/joeedh/UberTopo/pull/74)). coredcc, litestl and `UBERTOPO_COREDCC_TAG` are unchanged.
+  - **The nodes `shape.twist` and `shape.bend`** twist and bend a shape in a graph: a twisted tower, a baluster, a curved terrace
+    ([UberTopo's plan](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-29-graph-bending.md)). forgedcc's part, stage 4, has
+    [an outcome of its own](plans/2026-12-29-graph-bending-in-forgedcc.md).
   - forgedcc's C++ needed no change.
-- Checked: `forgedcc.node` builds with clang-cl in RelWithDebInfo. No permanent test ran, as the owner asked, so the first run is CI's. The changed test was
-  type-checked. A script that isn't kept clicked on every mast and on wires in every span, and each click gave the line. The 18 wires still end at the right
-  insulators, and turning a mast's arms moves only its own. The two pictures differ from the older ones by at most 3 of 255.
+- Checked: `forgedcc.node` builds with clang-cl in RelWithDebInfo, and the tests named in that outcome pass. The other tests didn't run here.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the
