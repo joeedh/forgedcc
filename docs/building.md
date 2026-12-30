@@ -214,3 +214,7 @@ Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with
 `.github/workflows/ci.yml` runs `tools/s3.mjs --full` on GitHub's Windows runners, one job per preset
 (`native-clang-debug`, `native-clang-release`, `native-msvc-release`), and two more for MSVC's tests. It runs for each push to master and each pull request,
 unless only documentation changed, and by hand with `gh workflow run ci`.
+- **MSVC's tests are shared by three machines** (`tools/s3/parts.mjs`), as one took up to 10.5 minutes. `native-msvc-release` builds and runs the tests that need
+  the compiler, Node or the build tree. Then `native-msvc-release tests 1 of 2` and `2 of 2` run the others side by side, on its programs, an artifact kept for a day.
+  - A test's name decides its machine, so a new test needs no entry anywhere. Its command must be a program of the build, or it runs on the first machine.
+  - The programs come without `.obj`, `.pdb`, `.lib` and the like. A test that reads such a file has to start through Node or CMake.
