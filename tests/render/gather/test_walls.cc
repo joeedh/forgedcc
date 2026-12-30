@@ -46,7 +46,7 @@ Leak rightRoom(const Gathered &g, double thick)
  * wall falls between two points as well as on one. */
 void testWalls()
 {
-  constexpr int kStep = 4, kSize = 512;
+  constexpr int kStep = 2, kSize = 512;
   constexpr double kPixel = 9.0 / kSize;
   for (const double thick : {0.05, 0.1, 0.2}) {
     double most = 0.0;

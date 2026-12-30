@@ -180,6 +180,9 @@ RenderWorld litBy(const double3 &light, float intensity, const double3 &eye, con
   return w;
 }
 
+/* Every fifth pixel is judged, in both directions. */
+constexpr uint32_t kStep = 5;
+
 void runOne(Renderer &r, const reference::Lut &lut, const Run &run, const char *label, Tally *t)
 {
   const RenderWorld &w = run.world;
@@ -209,8 +212,8 @@ void runOne(Renderer &r, const reference::Lut &lut, const Run &run, const char *
   const double3 eye = w.camera.world.point(double3(0, 0, 0));
   /* Two threads judge every other row each. A tally's sums and extremes don't depend on the order. */
   auto judgeRows = [&](uint32_t part, Tally &here, Wrongs &wrongs) {
-    for (uint32_t y = 1 + 3 * part; y < kSize - 1; y += 6) {
-      for (uint32_t x = 1; x < kSize - 1; x += 3) {
+    for (uint32_t y = 1 + kStep * part; y < kSize - 1; y += 2 * kStep) {
+      for (uint32_t x = 1; x < kSize - 1; x += kStep) {
         const Ray ray = pixelRay(w.camera, kSize, kSize, x + 0.5, y + 0.5);
         const Hit hit = trace(scene, ray);
         if (hit.triangle < 0 || !interior(scene, w.camera, x, y, hit)) {

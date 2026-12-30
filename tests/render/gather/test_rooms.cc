@@ -175,7 +175,7 @@ RenderWorld scaled(RenderWorld w, double times)
 } // namespace
 
 /* The same room in metres and in millimetres, in perspective and from above without it. The metres' reference judges
- * both. Rounding moves a few hits to other cells, so the errors are others, but no larger: the mean of four cameras. */
+ * both. Rounding moves a few hits to other cells, so the errors are others, but no larger. */
 void testUnits()
 {
   constexpr int kShifts = 1;

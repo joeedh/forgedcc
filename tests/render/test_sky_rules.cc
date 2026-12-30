@@ -322,10 +322,12 @@ void testStale(Renderer &r)
   step("the block moved");
   s.ao.on = true;
   step("with AO");
+  const FrameOutputs before = out;
   s.environmentShadows = false;
   step("off");
   s.environmentShadows = true;
-  step("on again", true);
+  step("on again");
+  CHECK(same(before.hdr, out.hdr) && same(before.display, out.display));
 }
 
 void testOdd(Renderer &r)

@@ -49,11 +49,11 @@ bool set(Host &h, const char *path, const PropValue &v)
   return checkOk(coredcc::setValueUndo(h.context(), path, v), path);
 }
 
-RenderResult draw(Host &h, const char *what, int accumulate = 1)
+RenderResult draw(Host &h, const char *what, int accumulate = 1, int width = 160)
 {
   RenderSettings s;
-  s.width = 160;
-  s.height = 120;
+  s.width = width;
+  s.height = width * 3 / 4;
   s.ev100 = 5.0;
   s.accumulate = accumulate;
   s.ids = true;
@@ -235,7 +235,7 @@ void testAreaSoft()
     check(changed(hard, soft) > 50 && changed(without, soft) > (sun ? 20 : 50), "the shadow is soft");
     check(ids == 0, "the ids are a single frame's");
     if (!sun) {
-      const RenderResult slow = draw(h, "300 samples", 300);
+      const RenderResult slow = draw(h, "300 samples", 300, 32);
       /* Only the warning about the size: the one about a slow call depends on the machine. */
       auto warned = [](const RenderResult &r, const char *what, const char *text) {
         bool found = false;

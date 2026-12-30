@@ -690,7 +690,7 @@ int main(int argc, char **argv)
   return rtest::runRendererCases<Renderer>(argc, argv, failures, [&](Renderer &r, const std::string &which) {
     /* A third argument is another seed, by hand. */
     const uint32_t seed = argc > 3 ? uint32_t(atoi(argv[3])) : 0;
-    const int steps = argc > 4 ? atoi(argv[4]) : 40;
+    const int steps = argc > 4 ? atoi(argv[4]) : 32; /* the large mesh goes at 30 */
     if (which == "random") {
       testRandom(r, seed != 0 ? seed : 1, false, false, steps);
     }

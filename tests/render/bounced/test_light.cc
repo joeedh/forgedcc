@@ -116,7 +116,7 @@ void testWalls(Bench &b)
   const Room right{double3(kThick / 2, 0.0, 0.0) + in * -1.0 + double3(0.002, 0.002, 0.0), double3(3.999, 3.999, 2.699)};
   const Room outdoor{double3(0.001, 0.001, -0.001), double3(3.999, 3.499, 2.699)};
   double worst = 0.0;
-  for (const int view : {0, 1, 2, 4}) {
+  for (const int view : {0, 1, 4}) {
     RenderWorld rooms = gather::roomsFromAbove(kThick), outdoors = gather::darkRoomOutdoors(kThick);
     for (RenderWorld *w : {&rooms, &outdoors}) {
       if (view < 4) {

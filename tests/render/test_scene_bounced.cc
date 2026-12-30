@@ -187,13 +187,12 @@ void testBouncedLarge()
   s.view = "iso";
   CHECK(s.usePreset("studio").ok());
   const RenderResult one = forgedcc::renderDocument(h, s);
-  const RenderResult sheet = forgedcc::renderSheet(h, s, "front, iso");
   RenderSettings asked = s;
   asked.environmentShadowsFromPreset = false;
-  const RenderResult noted = forgedcc::renderDocument(h, asked);
+  const RenderResult sheet = forgedcc::renderSheet(h, asked, "front, iso");
   s.accumulate = 2;
   const RenderResult two = forgedcc::renderDocument(h, s);
-  if (!checkOk(one.status, "one view") || !checkOk(sheet.status, "a sheet") || !checkOk(noted.status, "a note") ||
+  if (!checkOk(one.status, "one view") || !checkOk(sheet.status, "a sheet") ||
       !checkOk(two.status, "two samples"))
   {
     return;
@@ -204,7 +203,8 @@ void testBouncedLarge()
   const char *refusal = "Hide or isolate objects to draw fewer, or set bouncedLight.on to false.";
   CHECK(says(one, "has no bounced light: its objects have 8000082 triangles") == 1 && says(one, refusal) == 1);
   CHECK(says(sheet, refusal) == 1 && sheet.gatherRays == 0.0 && one.gatherRays == 0.0 && one.gatherMs == 0.0);
-  CHECK(says(one, "environmentShadows") == 0 && says(noted, "environmentShadows does nothing in a single frame") == 1);
+  CHECK(says(one, "environmentShadows") == 0 &&
+        says(sheet, "environmentShadows does nothing in a single frame") == 1);
   CHECK(!ran(one, "environment_shadow") && ran(two, "environment_shadow"));
 
   s.accumulate = 1;

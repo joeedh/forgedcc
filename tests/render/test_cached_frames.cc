@@ -189,18 +189,27 @@ void testCachedFrames(bool hardware)
   }
   same("full", filling, full);
   CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == filling.compiled + filling.fromCache);
-  /* A byte changed in the middle of one program, one file of Dawn's and one cube (gpu::CacheKind, after the header's
-   * magic); making them all again would take as long as the first run. */
+  /* A byte changed in the middle of the smallest program, file of Dawn's and cube (gpu::CacheKind, after the header's
+   * magic), which take the least time to make again; making them all would take as long as the first run. */
   int files[4] = {};
+  std::string smallest[4];
+  uintmax_t sizes[4] = {};
   for (const fs::directory_entry &e : fs::directory_iterator(kFolder)) {
-    std::fstream f(e.path(), std::ios::binary | std::ios::in | std::ios::out);
+    std::ifstream f(e.path(), std::ios::binary);
     uint32_t kind = 0;
     f.seekg(8);
     f.read(reinterpret_cast<char *>(&kind), sizeof(kind));
-    if (!f || kind < 1 || kind > 3 || files[kind] == 1) {
+    if (f && kind >= 1 && kind <= 3 && (smallest[kind].empty() || e.file_size() < sizes[kind])) {
+      smallest[kind] = e.path().string();
+      sizes[kind] = e.file_size();
+    }
+  }
+  for (int kind = 1; kind <= 3; kind++) {
+    if (smallest[kind].empty()) {
       continue;
     }
-    const std::streamoff at = std::streamoff(e.file_size() / 2);
+    std::fstream f(smallest[kind], std::ios::binary | std::ios::in | std::ios::out);
+    const std::streamoff at = std::streamoff(sizes[kind] / 2);
     f.seekg(at);
     const int c = f.get();
     f.seekp(at);

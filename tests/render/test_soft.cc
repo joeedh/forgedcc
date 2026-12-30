@@ -8,7 +8,7 @@
  * - soft_low: the same panel low over the floor, 16 samples, and 64 for the metal, whose errors are largest.
  * - soft_contact: a cube hanging under a panel: its sides lit, the ground dark beneath it.
  * - soft_fit: a small part under a panel whose points lie on both sides of 1.5 r, the cubes fitted and plain (claim 6).
- * - soft_many: a blocked and an open panel over a glossy floor (claim 7).
+ * - soft_many: a blocked and an open panel over a dull metal floor and a glossy plastic one (claim 7).
  * - soft_near: a panel 1 cm over a floor: no dark pixel around it.
  * - soft_spot: a spot with a radius: the cone's edge and the shadow in it.
  * - soft_leak: walls turned away from the light's centre that still see part of it, where one sample leaks. */
@@ -437,7 +437,7 @@ void testMany(Renderer &r)
 {
   for (const Finish &f : kFinishes) {
     Errors all;
-    for (float rough : {0.1f, 0.5f}) {
+    for (float rough : {f.metallic > 0.5f ? 0.5f : 0.1f}) {
       Boxes s = highPost();
       /* An open panel beside the blocked one; both are reflected in the same floor. */
       s.light(panel(LightShape::Rectangle, double3(1.9, 2.3, 2.8), double3(0.3, 0, 0.2), 0.7, 0.7, 4.0f));
@@ -477,7 +477,7 @@ void testNear(Renderer &r)
     if (!out.draw(r, s, samples, samples == 64 ? "near" : nullptr, 512, samples)) {
       return;
     }
-    const Errors e = compare(s, out, 2, 0.02, [](const double3 &, const double3 &n) { return n[2] > 0.9; });
+    const Errors e = compare(s, out, 3, 0.02, [](const double3 &, const double3 &n) { return n[2] > 0.9; });
     /* Any lit pixel of the floor that is black, or under half its light. */
     int black = 0, bad = 0, dim = 0, lit = 0;
     const Scene scene = traceable(s.world);

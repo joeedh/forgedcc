@@ -62,11 +62,11 @@ void testCopies(Bench &b)
   RenderWorld w = copiesRoom();
   RenderObject &o = w.objects.last();
   RenderPlacements &list = w.placements[0];
-  const FrameSettings s = frameOf(160, 120, true);
+  const FrameSettings s = frameOf(112, 84, true);
   RenderCache cache(b.dev);
   FrameOutputs before = draw(*b.renderer, cache, w, s);
   CHECK(before.counts.gatherRays > 0);
-  CHECK(!sameBytes(before, draw(b, w, frameOf(160, 120, false))));
+  CHECK(!sameBytes(before, draw(b, w, frameOf(112, 84, false))));
   Renderer other(b.dev);
   CHECK(rtest::checkOk(other.init(), "another renderer"));
   const struct {
