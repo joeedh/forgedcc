@@ -251,6 +251,39 @@ void testLightPoints()
 
 /* Stage 7's directions into the environment: each carries the whole environment's brightness, and the mean of any
  * surface's light over the samples is its light from the picture, also with one very bright texel. */
+/* A pixel on the corner between two walls: some samples fall on one wall, some on the other, by their shift. Each part of
+ * a pixel must see the light from all round, or the corner's pixels are too bright or too dark
+ * (docs/debugging/rendering.md, "A thin bright line"). */
+void testDirectionsAcrossPixel()
+{
+  Environment constant;
+  constant.color = float3(1.0f, 1.0f, 1.0f);
+  EnvironmentPoints points;
+  points.build(constant);
+  const uint32_t counts[3] = {16, 64, 256};
+  const double limits[3] = {0.35, 0.15, 0.06};
+  for (int n = 0; n < 3; n++) {
+    double worst = 0.0;
+    for (int wall = 0; wall < 16; wall++) {
+      const double turn = 3.14159265358979323846 / 8.0 * wall;
+      const double3 normal(std::cos(turn), std::sin(turn), 0.0);
+      for (const double border : {-0.25, 0.0, 0.25}) {
+        double left = 0.0, above = 0.0;
+        for (uint32_t i = 0; i < counts[n]; i++) {
+          /* 4 times the cosine: its mean over the sphere is 1 */
+          const double light = 4.0 * std::max(0.0, points.place(i).toward.dot(normal)) / counts[n];
+          const PixelShift s = pixelShift(i);
+          left += s.x < border ? light : 0.0;
+          above += s.y < border ? light : 0.0;
+        }
+        worst = std::max(worst, std::max(std::fabs(left - (border + 0.5)), std::fabs(above - (border + 0.5))));
+      }
+    }
+    printf("samples: a part of a pixel gets its share of a wall's light within %.3f with %u samples\n", worst, counts[n]);
+    CHECK(worst < limits[n]);
+  }
+}
+
 void testEnvironmentPoints()
 {
   constexpr double kPi = 3.14159265358979323846;
@@ -390,6 +423,7 @@ int main(int argc, char **argv)
   testShiftedView();
   testLightPoints();
   testEnvironmentPoints();
+  testDirectionsAcrossPixel();
   testClock();
   printf(failures ? "%d failed\n" : "passed\n", failures);
   return failures ? 1 : 0;
