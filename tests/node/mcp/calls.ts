@@ -86,7 +86,7 @@ test('the changed faces of a generated building are named, and each says what it
 describe('calls', () => {
   let t: Tools
   before(async () => {
-    t = await Tools.start({env: {CLAUDE_PROJECT_DIR: project}, args: ['--time-limit', '3']})
+    t = await Tools.start({env: {CLAUDE_PROJECT_DIR: project}})
   })
   after(() => t.close())
 
@@ -147,10 +147,15 @@ describe('calls', () => {
   })
 
   test('a call that takes too long ends the process, and the document comes back', async () => {
-    const before = await t.get('scene.objects.length')
-    await t.fails('script_run', {code: "forgedcc.box(ctx, [1, 1, 1], {name: 'Lost'}); for (;;) {}"}, /ended during this request.*is back at its state.*undo history is gone/)
-    assert.equal(await t.get('scene.objects.length'), before)
-    assert.equal(t.workerPids().length, 2)
+    /* A server of its own: no other call is held to so short a limit, which a first render can take on a busy machine. */
+    const short = await Tools.start({args: ['--time-limit', '3']})
+    await short.open()
+    await short.call('command_run', {id: 'ubertopo.complex.box'})
+    const before = await short.get('scene.objects.length')
+    await short.fails('script_run', {code: "forgedcc.box(ctx, [1, 1, 1], {name: 'Lost'}); for (;;) {}"}, /ended during this request.*is back at its state.*undo history is gone/)
+    assert.equal(await short.get('scene.objects.length'), before)
+    assert.equal(short.workerPids().length, 2)
+    await short.close()
   })
 
   test('a project folder that is not there is reported, and the working folder used', async () => {
