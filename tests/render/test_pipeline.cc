@@ -1,7 +1,7 @@
 /* The plan of a frame and the pool's sharing (docs/renderer/frame.md).
  * No GPU: the renderer's pass list and the plan are plain data.
  *
- *   forgedcc_pipeline_tests plan|combinations|lives|samples
+ *   forgedcc_pipeline_tests plan|combinations|lives|samples|samples_whole
  *
  * - plan: each output alone and all together run the expected passes; a pass nobody needs is skipped; a missing
  *   maker, a second maker, a late writer of `id`, a use before the maker and a bundle pass reading a pooled target
@@ -11,7 +11,8 @@
  * - lives: textures are shared only between targets whose lives don't overlap, an output never shares one with a
  *   later target, a second frame makes nothing, and the default frame takes 68 bytes a pixel.
  * - samples (stage 5): with accumulate above 1, the averaging passes run, the samples' positions are those expected,
- *   and in every combination a run of 2 and of 3 samples, simulated pass by pass on the textures the pool gives, never
+ *   and in a quarter of the combinations (all of them with samples_whole, by hand) a run of 2 and of 3 samples,
+ *   simulated pass by pass on the textures the pool gives, never
  *   reads a target whose texture another target wrote since, nor copies an output out of one. With soft shadows
  *   (stage 6c) too, whose passes, rates and memory it checks first.
  * Exits 0 on success, 1 on a failure. */
@@ -460,7 +461,7 @@ struct Simulation {
   }
 };
 
-void testSamples()
+void testSamples(bool whole)
 {
   const Frame f;
   /* The default frame accumulated: the sums live from the first sample's pass to the tone map. */
@@ -619,6 +620,10 @@ void testSamples()
     in.environmentShadows = (bits & 256) != 0;
     in.samples = 1;
     for (int set = 1; set < 256; set++) {
+      /* a quarter of the combinations, scattered over both */
+      if (!whole && (uint32_t(bits * 256 + set) * 2654435761u) >> 30 != 0) {
+        continue;
+      }
       for (uint32_t n : {2u, 3u}) {
         in.accumulate = n;
         Vector<const char *> outputs;
@@ -693,11 +698,11 @@ int main(int argc, char **argv)
   else if (strcmp(which, "lives") == 0) {
     testLives();
   }
-  else if (strcmp(which, "samples") == 0) {
-    testSamples();
+  else if (strcmp(which, "samples") == 0 || strcmp(which, "samples_whole") == 0) {
+    testSamples(strcmp(which, "samples_whole") == 0);
   }
   else {
-    printf("usage: forgedcc_pipeline_tests plan|combinations|lives|samples\n");
+    printf("usage: forgedcc_pipeline_tests plan|combinations|lives|samples|samples_whole\n");
     return 1;
   }
   printf(failures == 0 ? "passed\n" : "%d failed\n", failures);

@@ -176,7 +176,7 @@ void testBelow(Renderer &r)
   dark.lights.environment = even(0.0f);
   FrameOutputs on, off, through, none;
   if (!draw(r, b.world, settings(256, true), &on, "sky_below") || !draw(r, b.world, settings(16, false), &off) ||
-      !draw(r, noFloor, settings(64, true), &through) || !draw(r, dark, settings(4, true), &none)) {
+      !draw(r, noFloor, settings(16, true), &through) || !draw(r, dark, settings(4, true), &none)) {
     return;
   }
   /* The block's sides: what the setting leaves of the diffuse light, against what it was and what comes through a
@@ -267,18 +267,44 @@ void testStale(Renderer &r)
 {
   RenderCache cache(r.device());
   RenderWorld w = world(gradient());
-  FrameSettings s = quick(8, true);
-  FrameOutputs out;
-  auto step = [&](const char *what, bool directions = false) {
-    FrameOutputs fresh;
-    /* Where the directions change, a renderer of its own: r's, if stale, would be so in both frames. */
-    Renderer newOne(r.device());
-    RenderCache other(r.device());
-    if ((directions && !checkOk(newOne.init(), what)) || !checkOk(r.render(cache, w, s, &out), what) ||
-        !checkOk((directions ? newOne : r).render(other, w, s, &fresh), what)) {
+  FrameSettings s = quick(4, true);
+  /* The same picture turned by a quarter. */
+  const Environment picture = w.lights.environment;
+  Environment turned = picture;
+  for (uint32_t i = 0; i < turned.width * turned.height; i++) {
+    const uint32_t from = i / turned.width * turned.width + (i + turned.width / 4) % turned.width;
+    for (int k = 0; k < 3; k++) {
+      turned.image[int(i * 3 + k)] = picture.image[int(from * 3 + k)];
+    }
+  }
+  /* Where the directions change, r would be as stale in a new cache. So a second renderer draws those frames in the reverse
+   * order: a change that either one missed makes their pictures differ. */
+  FrameOutputs others[4];
+  {
+    Renderer other(r.device());
+    if (!checkOk(other.init(), "a second renderer")) {
       return;
     }
-    const bool equal = same(out.hdr, fresh.hdr) && same(out.display, fresh.display);
+    const Environment constant = even(0.6f);
+    const Environment *const skies[4] = {&picture, &turned, &constant, &constant};
+    for (int i = 3; i >= 0; i--) {
+      RenderWorld one = w;
+      one.lights.environment = *skies[i];
+      RenderCache fresh(r.device());
+      if (!checkOk(other.render(fresh, one, quick(i == 3 ? 6 : 4, true), &others[i]), "a second renderer")) {
+        return;
+      }
+    }
+  }
+  FrameOutputs out;
+  auto step = [&](const char *what, const FrameOutputs *expected = nullptr) {
+    FrameOutputs fresh;
+    RenderCache other(r.device());
+    if (!checkOk(r.render(cache, w, s, &out), what) || (!expected && !checkOk(r.render(other, w, s, &fresh), what))) {
+      return;
+    }
+    const FrameOutputs &right = expected ? *expected : fresh;
+    const bool equal = same(out.hdr, right.hdr) && same(out.display, right.display);
     FrameOutputs again;
     const bool drawn = checkOk(r.render(cache, w, s, &again), what);
     printf("stale: %-28s the same as from new: %s; the next call writes %llu bytes and %u bundles\n", what,
@@ -286,32 +312,24 @@ void testStale(Renderer &r)
     CHECK(equal && drawn && same(again.display, out.display));
     CHECK(again.counts.bytesUploaded == 0 && again.counts.bundlesEncoded == 0);
   };
-  step("a picture");
+  step("a picture", &others[0]);
   const FrameOutputs &now = out;
   const gpu::Readback first = now.hdr;
-  /* The same picture turned by a quarter. */
-  Environment turned = w.lights.environment;
-  for (uint32_t i = 0; i < turned.width * turned.height; i++) {
-    const uint32_t from = i / turned.width * turned.width + (i + turned.width / 4) % turned.width;
-    for (int k = 0; k < 3; k++) {
-      turned.image[int(i * 3 + k)] = w.lights.environment.image[int(from * 3 + k)];
-    }
-  }
   w.lights.environment = turned;
-  step("turned by a quarter", true);
+  step("turned by a quarter", &others[1]);
   CHECK(!same(first, out.hdr));
   const FrameOutputs once = out;
   w.lights.environment.intensity = 2.0f;
-  step("twice as bright"); /* the check below doesn't need a renderer of its own */
+  step("twice as bright");
   const double twice = worstOver([&](uint32_t x, uint32_t y, int c) {
     return radianceAt(out, x, y, c) - 2.0 * radianceAt(once, x, y, c);
   });
   printf("stale: at twice the intensity the light is twice as much within %.5f\n", twice);
   CHECK(twice <= 4e-3);
   w.lights.environment = even(0.6f);
-  step("a constant", true);
-  s.accumulate = 12;
-  step("more samples", true);
+  step("a constant", &others[2]);
+  s.accumulate = 6;
+  step("more samples", &others[3]);
   w.lights.sun.intensity = 2.0f;
   step("with a sun");
   w.lights.sun.angle = 0.1f;

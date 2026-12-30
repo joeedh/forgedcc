@@ -231,7 +231,6 @@ Judged judge(Bench &b, const RenderWorld &world, uint32_t width, uint32_t height
   /* The picture, less one of the lamps and the sun alone. Under a sky of one color its highlight and that of the other
    * light add up to the table's share of all light that arrives. */
   FrameSettings with = frameOf(width, height, true);
-  with.pointShadowSize = 2048;
   FrameSettings without = with;
   without.bouncedLight.on = false;
   const FrameOutputs on = draw(b, world, with), direct = draw(b, withoutSky(world), without);
@@ -291,9 +290,11 @@ void printPointsAlone(const RenderWorld &world, uint32_t width, uint32_t height,
   gather::LightGatherer gatherer;
   gather::Gathered g;
   checkOk(gatherer.gather(world, GatherSettings(), width, height, &g), "gathering");
+  /* Every fifth: this is told, not checked. */
   Vector<int> places;
+  int found = 0;
   for (int i = 0; i < int(g.points.size()); i++) {
-    if (g.points[i].triangle >= 0 && int(traced.scene().object(g.points[i])) >= first) {
+    if (g.points[i].triangle >= 0 && int(traced.scene().object(g.points[i])) >= first && found++ % 5 == 0) {
       places.append(i);
     }
   }
@@ -309,7 +310,7 @@ void printPointsAlone(const RenderWorld &world, uint32_t width, uint32_t height,
     errors.add(e);
   }
   errors.sort();
-  printf("  the library's own %d points there: median %.3g%%, 95%% below %.3g%%\n", int(places.size()),
+  printf("  the library's own points there, %d of them: median %.3g%%, 95%% below %.3g%%\n", int(places.size()),
          100.0 * errors.at(0.5), 100.0 * errors.at(0.95));
 }
 

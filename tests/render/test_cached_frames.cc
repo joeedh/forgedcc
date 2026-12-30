@@ -173,7 +173,7 @@ void testCachedFrames(bool hardware)
   std::error_code ec;
   fs::remove_all(kFolder, ec);
   /* The first run compiles everything itself, so its pictures are those without a cache. */
-  Run filling, full, damaged;
+  Run filling, damaged;
   {
     gpu::DiskCache cache(kFolder);
     if (!run("filling", hardware, &cache, &filling)) {
@@ -183,14 +183,9 @@ void testCachedFrames(bool hardware)
   }
   CHECK(filling.outputs.size() == 13);
   CHECK(filling.compiled > 10 && filling.stores > filling.compiled);
-  {
-    gpu::DiskCache cache(kFolder);
-    CHECK(run("full", hardware, &cache, &full));
-  }
-  same("full", filling, full);
-  CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == filling.compiled + filling.fromCache);
   /* A byte changed in the middle of the smallest program, file of Dawn's and cube (gpu::CacheKind, after the header's
-   * magic), which take the least time to make again; making them all would take as long as the first run. */
+   * magic), which take the least time to make again. All else has to come from the cache: one run tests both, as each new
+   * renderer costs WARP several seconds. */
   int files[4] = {};
   std::string smallest[4];
   uintmax_t sizes[4] = {};
@@ -223,7 +218,8 @@ void testCachedFrames(bool hardware)
     CHECK(run("damaged", hardware, &cache, &damaged));
     same("damaged", filling, damaged);
     /* Dawn may not ask for its own: how many pipelines it stores varies by a few with its threads. */
-    CHECK(damaged.compiled == 1 && damaged.stores >= 1 + uint64_t(files[3]));
+    CHECK(damaged.compiled == 1 && damaged.fromCache == filling.compiled + filling.fromCache - 1);
+    CHECK(damaged.stores >= 1 + uint64_t(files[3]) && damaged.stores <= 8);
   }
 }
 

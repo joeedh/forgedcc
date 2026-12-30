@@ -186,6 +186,7 @@ void testBouncedLarge()
   s.width = s.height = 64;
   s.view = "iso";
   CHECK(s.usePreset("studio").ok());
+  s.ao.on = s.sharpen.on = s.scatter.on = false; /* or the 8 million are drawn once more, before the picture */
   const RenderResult one = forgedcc::renderDocument(h, s);
   RenderSettings asked = s;
   asked.environmentShadowsFromPreset = false;

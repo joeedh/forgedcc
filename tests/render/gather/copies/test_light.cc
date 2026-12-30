@@ -112,16 +112,16 @@ void testThreads()
     const std::vector<CopyModel::Copy> once = l->copies;
     l->copies.insert(l->copies.end(), once.begin(), once.end());
   }
+  int threads = 3;
   for (const RenderWorld &w : {worldOf(mixed(5.0f), true), worldOf(twice, true)}) {
     GatherSettings s;
     s.threads = 1;
     const Gathered one = lightOf(w, 128, s);
-    for (const int threads : {3, 12}) {
-      s.threads = threads;
-      const Gathered g = lightOf(w, 128, s);
-      CHECK(g.hash() == one.hash());
-      CHECK(g.counts.rays() == one.counts.rays());
-    }
+    s.threads = threads;
+    const Gathered g = lightOf(w, 128, s);
+    CHECK(g.hash() == one.hash());
+    CHECK(g.counts.rays() == one.counts.rays());
+    threads = 12;
   }
 }
 

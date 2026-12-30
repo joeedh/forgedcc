@@ -287,7 +287,7 @@ struct Changing {
     return m.id;
   }
 
-  void start(uint32_t seed, bool shadows)
+  void start(uint32_t seed, int lights)
   {
     random.seed(seed);
     RenderShader map, detail;
@@ -306,16 +306,15 @@ struct Changing {
     w.camera.world = lookAt(double3(0.5, -6.0, 5.0), double3(0, 0, 0.2), double3(0, 0, 1));
     w.camera.fovY = 0.8;
     w.lights.sun.direction = float3(0.35f, 0.5f, -1.0f);
-    w.lights.sun.shadowed = shadows;
+    w.lights.sun.shadowed = lights > 0;
     w.lights.environment.color = float3(0.25f, 0.3f, 0.4f);
-    if (shadows) {
-      for (const double3 &at : {double3(-1.5, -2.0, 2.5), double3(2.0, 1.0, 1.8)}) {
-        PointLight p;
-        p.position = at;
-        p.intensity = 4.0f;
-        p.shadowed = true;
-        w.lights.points.append(p);
-      }
+    const double3 places[2] = {double3(-1.5, -2.0, 2.5), double3(2.0, 1.0, 1.8)};
+    for (int i = 0; i < lights; i++) {
+      PointLight p;
+      p.position = places[i];
+      p.intensity = 4.0f;
+      p.shadowed = true;
+      w.lights.points.append(p);
     }
   }
 
@@ -526,10 +525,11 @@ std::string largeMesh(Changing &c, int step, uint32_t *object)
   return "";
 }
 
-void testRandom(Renderer &r, uint32_t seed, bool shadows, bool cuts, int steps)
+/* With @p lights point lights, up to 2, that cast shadows, as the sun then does. */
+void testRandom(Renderer &r, uint32_t seed, int lights, bool cuts, int steps)
 {
   Changing c;
-  c.start(seed, shadows);
+  c.start(seed, lights);
   RenderCache cache(r.device());
   cache.pages().testing.fillFreed = true;
   SceneCut cut;
@@ -699,13 +699,13 @@ int main(int argc, char **argv)
     const uint32_t seed = argc > 3 ? uint32_t(atoi(argv[3])) : 0;
     const int steps = argc > 4 ? atoi(argv[4]) : 32; /* the large mesh goes at 30 */
     if (which == "random") {
-      testRandom(r, seed != 0 ? seed : 1, false, false, steps);
+      testRandom(r, seed != 0 ? seed : 1, 0, false, steps);
     }
     else if (which == "random_shadows") {
-      testRandom(r, seed != 0 ? seed : 2, true, false, steps);
+      testRandom(r, seed != 0 ? seed : 2, 2, false, steps);
     }
     else if (which == "random_cuts") {
-      testRandom(r, seed != 0 ? seed : 3, true, true, steps);
+      testRandom(r, seed != 0 ? seed : 3, 1, true, steps);
     }
     else if (which == "second_cut") {
       testSecondCut(r);

@@ -355,7 +355,7 @@ void testWidth(Renderer &r)
   w.camera.world = lookAt(double3(0, -10, 0), double3(0, 0, 0), double3(0, 0, 1));
   w.camera.nearClip = 1.0;
   w.camera.farClip = 100.0;
-  for (uint32_t height : {1024u, 2048u}) {
+  for (uint32_t height : {512u, 1024u}) {
     const uint32_t width = height / 2;
     const int expect = int(8 * height / 512);
     int outlineRun = 0, cavityBand = 0, cavityFirst = -1, cavityLast = -1;

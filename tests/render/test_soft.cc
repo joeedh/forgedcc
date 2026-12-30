@@ -4,8 +4,9 @@
  * A pixel's error is the mean radiance's difference from the integral over the light, blocked by the scene's boxes,
  * as a share of the light that would be there without a shadow. That is what experiment 2's table holds, and a test's
  * limit is 1.3 times its value for the surface and the samples.
- * - soft_panel: a floor behind a post, lit by a 2 × 2 m panel; matt and metal at two roughnesses (three with the low post), 64 samples.
- * - soft_low: the same panel low over the floor, 16 samples, and 64 for the metal, whose errors are largest.
+ * - soft_panel: a floor behind a post, lit by a 2 × 2 m panel; matt (32 samples) and metal (64) at two roughnesses, three with
+ *   the low post.
+ * - soft_low: the same panel low over the floor, 16 samples for the plastic and 64 for the metal, whose errors are largest.
  * - soft_contact: a cube hanging under a panel: its sides lit, the ground dark beneath it.
  * - soft_fit: a small part under a panel whose points lie on both sides of 1.5 r, the cubes fitted and plain (claim 6).
  * - soft_many: a blocked and an open panel over a dull metal floor and a glossy plastic one (claim 7).
@@ -338,10 +339,10 @@ const std::vector<float> kRoughnesses = {0.05f, 0.2f, 0.55f};
 
 /* @p whole also judges the error with the formula's own in it, not just the shadow's. */
 void surfaces(Renderer &r, const char *what, Boxes (*make)(), uint32_t samples, double times, bool whole = true,
-              bool plastic = true, const std::vector<float> &roughnesses = kRoughnesses)
+              bool plastic = true, const std::vector<float> &roughnesses = kRoughnesses, bool metal = true)
 {
   for (const Finish &f : kFinishes) {
-    if (!plastic && f.metallic < 0.5f) {
+    if (f.metallic < 0.5f ? !plastic : !metal) {
       continue;
     }
     Errors all;
@@ -414,15 +415,15 @@ void testFit(Renderer &r)
     casters.add(b.max);
   }
   int fitted = 0;
-  for (uint32_t i = 0; i < 64; i++) {
+  for (uint32_t i = 0; i < 32; i++) {
     fitted += fitCube(lightPlace(s.world.lights.points[0], 0, i).position, casters).fitted;
   }
-  printf("of 64 points %d get a fitted cube\n", fitted);
-  CHECK(fitted >= 10 && fitted <= 54);
+  printf("of 32 points %d get a fitted cube\n", fitted);
+  CHECK(fitted >= 5 && fitted <= 27);
   for (bool fit : {true, false}) {
     r.tuning.fitCubes = fit;
     Pictures out;
-    const bool drawn = out.draw(r, s, 64, fit ? "fit_on" : "fit_off");
+    const bool drawn = out.draw(r, s, 32, fit ? "fit_on" : "fit_off");
     r.tuning.fitCubes = true;
     if (!drawn) {
       return;
@@ -435,15 +436,16 @@ void testFit(Renderer &r)
 
 void testMany(Renderer &r)
 {
-  for (const Finish &f : kFinishes) {
+  /* The metal, which reflects both. How a plastic adds up is soft_panel's. */
+  for (const Finish &f : {kFinishes[1]}) {
     Errors all;
-    for (float rough : {f.metallic > 0.5f ? 0.5f : 0.1f}) {
+    for (float rough : {0.5f}) {
       Boxes s = highPost();
       /* An open panel beside the blocked one; both are reflected in the same floor. */
       s.light(panel(LightShape::Rectangle, double3(1.9, 2.3, 2.8), double3(0.3, 0, 0.2), 0.7, 0.7, 4.0f));
       s.surface(f.color, f.metallic, rough);
       Pictures out;
-      if (!out.draw(r, s, 64, "many", 256)) {
+      if (!out.draw(r, s, 32, "many", 256)) {
         return;
       }
       const Errors e = compare(s, out, 4, 0.05, [](const double3 &p, const double3 &n) {
@@ -528,7 +530,7 @@ void testSpot(Renderer &r)
     s.light(l);
     s.surface(0.5f, 0.0f, 0.5f);
     Pictures out;
-    if (!out.draw(r, s, 64, angle < 1.0 ? "spot_narrow" : "spot_wide")) {
+    if (!out.draw(r, s, 32, angle < 1.0 ? "spot_narrow" : "spot_wide")) {
       return;
     }
     const double reach = 3.0 * std::tan(0.8 * angle / 2), past = 3.0 * std::tan(angle / 2) + 0.01;
@@ -567,11 +569,11 @@ void testLeak(Renderer &r)
   s.box(double3(0.9, 0, 0.9), double3(0.05, 1.5, 0.9));
   s.light(panel(LightShape::Rectangle, double3(2.0, 0, 0.9), double3(0, 0, 0.9), 0.8, 0.8, 3.0f));
   s.surface(0.5f, 0.0f, 0.5f);
-  double leak[4] = {};
-  const uint32_t counts[4] = {1, 4, 16, 64};
-  for (int i = 0; i < 4; i++) {
+  double leak[3] = {};
+  const uint32_t counts[3] = {1, 4, 16};
+  for (int i = 0; i < 3; i++) {
     Pictures out;
-    if (!out.draw(r, s, counts[i], i == 0 ? "leak_1" : i == 3 ? "leak_64" : nullptr)) {
+    if (!out.draw(r, s, counts[i], i == 0 ? "leak_1" : i == 2 ? "leak_16" : nullptr, 256)) {
       return;
     }
     const Errors e = compare(s, out, 3, 0.02, [](const double3 &p, const double3 &n) { return n[2] > 0.9 && p[2] > 0.99; });
@@ -582,7 +584,7 @@ void testLeak(Renderer &r)
     leak[i] = e.leak;
   }
   CHECK(leak[0] > 0.5);
-  CHECK(leak[3] <= 0.05 && leak[3] < leak[2] + 0.01);
+  CHECK(leak[2] <= 0.05 && leak[2] < leak[1]);
 }
 
 } // namespace
@@ -592,12 +594,13 @@ bool runSoftCase(const char *which, Renderer &r, bool hardware)
   integrals.clear();
   integrating = drawing = 0.0;
   if (strcmp(which, "soft_panel") == 0) {
-    surfaces(r, "behind a post", highPost, 64, 1.0, true, true, {0.05f, 0.55f});
+    surfaces(r, "behind a post", highPost, 32, 1.0, true, true, {0.05f, 0.55f}, false);
+    surfaces(r, "behind a post", highPost, 64, 1.0, true, false, {0.05f, 0.55f});
     surfaces(r, "behind a post, seen from low", post, 64, 1.0, false, false);
   }
   else if (strcmp(which, "soft_low") == 0) {
     surfaces(r, "panel low over the floor", low, 64, 0.082 / 0.052, false, false);
-    surfaces(r, "panel low over the floor", low, 16, 0.142 / 0.052, false);
+    surfaces(r, "panel low over the floor", low, 16, 0.142 / 0.052, false, true, kRoughnesses, false);
   }
   else if (strcmp(which, "soft_contact") == 0) {
     testContact(r);

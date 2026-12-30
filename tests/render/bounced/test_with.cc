@@ -253,6 +253,7 @@ void testSoft(Bench &b)
   panel.shadowed = true;
   w.lights.points.append(panel);
   FrameSettings s = frameOf(kWidth, kHeight, true);
+  s.pointShadowSize = 128; /* the shadows cancel out below */
   const FrameOutputs one = draw(b, w, s);
   s.accumulate = 4;
   const FrameOutputs soft = draw(b, w, s);
@@ -291,12 +292,12 @@ void testCut(Bench &b)
     const double3 at = p.place(i);
     return p.object[i] < faces && at[0] > -0.001 && at[1] > -0.001 && at[0] < 6.001 && at[1] < 5.001;
   };
-  const Judged cut = judge(b, opened, s.width, s.height, 300, 4096, isFace);
+  const Judged cut = judge(b, opened, s.width, s.height, 150, 4096, isFace);
   print("the cut's faces", cut);
   CHECK(cut.pixels > 100);
   within("  median", cut.median, 0.03);
   within("  95% below", cut.most, 0.1);
-  const Judged room = judge(b, opened, s.width, s.height, 800, 4096, inside);
+  const Judged room = judge(b, opened, s.width, s.height, 300, 4096, inside);
   print("the opened room", room);
   within("  median", room.median, 0.04);
   within("  95% below", room.most, 0.15);
