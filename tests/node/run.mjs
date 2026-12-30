@@ -2,18 +2,21 @@
 // are those of coredcc's tests/wasm/run.mjs. tools/bundle-ts.mjs has those that tools/headless.mjs needs too.
 //
 //   node run.mjs --addon <forgedcc.node> [--out <scratch dir>] [--suites a.test.ts,b.test.ts]
+//                [--prepare | --prepared <scratch dir of a run with --prepare>]
 //
 // 1. generates the bindings' TS with coredcc's generator, run against the addon;
 // 2. generates the document's typed paths (gen-paths: gen_paths.ts writes <out>/gen/forgedcc/paths.ts);
 // 3. type-checks them with coredcc's TS layer, forgedcc's and UberTopo's TS libraries and the suites;
 // 4. bundles the suites with esbuild, and runs them under node:test.
+// ctest has several runs of suites, and steps 1 to 3 are the same for all of them. So the ctest forgedcc_ts does them once
+// with --prepare, for every suite in this folder, and the others are given its folder with --prepared.
 // --suites picks some suites (forgedcc_script_geometry runs the geometry ones); the default is the smoke set.
 // Exits 77 (a ctest skip) when the dev dependencies aren't installed (`npm ci` here). A skip or a
 // todo inside the suite fails the run.
 // A step that hangs is stopped here, before ctest's own limit (300 s) would end it without a word. For the
 // suite, hang.mjs first prints the case it is in and writes a minidump of each process to <out>/hang.
 import {spawn} from 'node:child_process'
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -25,8 +28,12 @@ import {reportHang} from './hang.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const smokeSuites = ['smoke.test.ts', 'network.test.ts', 'image.test.ts', 'uv.test.ts', 'scatter.test.ts', 'script_geometry.test.ts']
 
-const {values: opts} = parseArgs({options: {addon: {type: 'string'}, out: {type: 'string'}, suites: {type: 'string'}}})
-const suites = opts.suites ? opts.suites.split(',').filter((s) => s) : smokeSuites
+const {values: opts} = parseArgs({
+  options: {addon: {type: 'string'}, out: {type: 'string'}, suites: {type: 'string'}, prepare: {type: 'boolean'}, prepared: {type: 'string'}},
+})
+const suites = opts.prepare
+  ? readdirSync(here).filter((f) => f.endsWith('.test.ts'))
+  : opts.suites ? opts.suites.split(',').filter((s) => s) : smokeSuites
 for (const s of suites) {
   if (!existsSync(join(here, s))) {
     console.error(`no suite ${s} in ${here}`)
@@ -39,9 +46,11 @@ if (!opts.addon) {
 }
 const addonPath = resolve(opts.addon)
 const out = resolve(opts.out ?? join(tmpdir(), 'forgedcc-smoke'))
-const gen = join(out, 'gen')
-rmSync(gen, {recursive: true, force: true})
-mkdirSync(gen, {recursive: true})
+const gen = join(opts.prepared ? resolve(opts.prepared) : out, 'gen')
+if (!opts.prepared) {
+  rmSync(gen, {recursive: true, force: true})
+}
+mkdirSync(opts.prepared ? out : gen, {recursive: true})
 
 /* Seconds. The suite gets what is left of ctest's 300 once the steps before it are done, less 30 for the hang report.
  * On a busy CI runner, with --full, the steps took 50 s and the smoke suite more than 150 s (run 51447683535). */
@@ -55,35 +64,50 @@ if (!installed()) {
 const withRequire = "--banner:js=import {createRequire as makeRequire} from 'node:module'; const require = makeRequire(import.meta.url);"
 const bundle = (entry, outfile) => bundleTs(entry, outfile, gen, 'inherit', [withRequire])
 
-console.log('== generating the bindings TS')
-if (generateBindings(addonPath, gen, out) !== 0) {
-  process.exit(1)
-}
+/* Steps 1 to 3. */
+function prepare() {
+  console.log('== generating the bindings TS')
+  if (generateBindings(addonPath, gen, out) !== 0) {
+    process.exit(1)
+  }
 
-console.log('== gen-paths')
-const pathsBundle = join(out, 'gen_paths.mjs')
-if (bundle(join(here, 'gen_paths.ts'), pathsBundle) !== 0 || run([pathsBundle, addonPath, join(gen, 'forgedcc', 'paths.ts')]) !== 0) {
-  process.exit(1)
-}
+  console.log('== gen-paths')
+  const pathsBundle = join(out, 'gen_paths.mjs')
+  if (bundle(join(here, 'gen_paths.ts'), pathsBundle) !== 0 || run([pathsBundle, addonPath, join(gen, 'forgedcc', 'paths.ts')]) !== 0) {
+    process.exit(1)
+  }
 
-console.log('== tsc: generated TS + coredcc TS layer + forgedcc and UberTopo TS + suites')
-const headless = ['front.ts', 'mcp/serve.ts', 'worker.ts'].map((f) => join(root, 'source/forgedcc/ts/headless', f))
-const pluginBuild = join(root, 'source/forgedcc/ts/plugin_build.ts')
-const tsconfig = join(out, 'tsconfig.json')
-writeFileSync(
-  tsconfig,
-  JSON.stringify(
-    {
-      compilerOptions: compilerOptions(gen),
-      files: [forgedccTs, pluginBuild, ...headless, ...suites.map((s) => join(here, s))],
-      include: [join(gen, '**', '*.ts')],
-    },
-    null,
-    2
+  console.log('== tsc: generated TS + coredcc TS layer + forgedcc and UberTopo TS + suites')
+  const headless = ['front.ts', 'mcp/serve.ts', 'worker.ts'].map((f) => join(root, 'source/forgedcc/ts/headless', f))
+  const pluginBuild = join(root, 'source/forgedcc/ts/plugin_build.ts')
+  const tsconfig = join(out, 'tsconfig.json')
+  writeFileSync(
+    tsconfig,
+    JSON.stringify(
+      {
+        compilerOptions: compilerOptions(gen),
+        files: [forgedccTs, pluginBuild, ...headless, ...suites.map((s) => join(here, s))],
+        include: [join(gen, '**', '*.ts')],
+      },
+      null,
+      2
+    )
   )
-)
-if (run([tsc, '-p', tsconfig]) !== 0) {
-  process.exit(1)
+  if (run([tsc, '-p', tsconfig]) !== 0) {
+    process.exit(1)
+  }
+}
+
+if (opts.prepared) {
+  if (!existsSync(join(gen, 'forgedcc', 'paths.ts'))) {
+    console.error(`${opts.prepared} has no generated TypeScript; run this with --prepare --out ${opts.prepared} first`)
+    process.exit(1)
+  }
+} else {
+  prepare()
+}
+if (opts.prepare) {
+  process.exit(0)
 }
 
 console.log('== suite')

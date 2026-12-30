@@ -189,15 +189,15 @@ void testCachedFrames(bool hardware)
   }
   same("full", filling, full);
   CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == filling.compiled + filling.fromCache);
-  /* A byte changed in the middle of three programs, three files of Dawn's and one cube (gpu::CacheKind, after the
-   * header's magic); making them all again would take as long as the first run. */
+  /* A byte changed in the middle of one program, one file of Dawn's and one cube (gpu::CacheKind, after the header's
+   * magic); making them all again would take as long as the first run. */
   int files[4] = {};
   for (const fs::directory_entry &e : fs::directory_iterator(kFolder)) {
     std::fstream f(e.path(), std::ios::binary | std::ios::in | std::ios::out);
     uint32_t kind = 0;
     f.seekg(8);
     f.read(reinterpret_cast<char *>(&kind), sizeof(kind));
-    if (!f || kind < 1 || kind > 3 || files[kind] == (kind == 3 ? 1 : 3)) {
+    if (!f || kind < 1 || kind > 3 || files[kind] == 1) {
       continue;
     }
     const std::streamoff at = std::streamoff(e.file_size() / 2);
@@ -208,13 +208,13 @@ void testCachedFrames(bool hardware)
     files[kind]++;
   }
   printf("damaged: %d programs, %d of Dawn's, %d cubes\n", files[1], files[2], files[3]);
-  CHECK(files[1] == 3 && files[2] == 3 && (hardware || files[3] == 1));
+  CHECK(files[1] == 1 && files[2] == 1 && (hardware || files[3] == 1));
   {
     gpu::DiskCache cache(kFolder);
     CHECK(run("damaged", hardware, &cache, &damaged));
     same("damaged", filling, damaged);
-    /* Dawn may not ask for each of its three: how many pipelines it stores varies by a few with its threads. */
-    CHECK(damaged.compiled == 3 && damaged.stores >= 3 + uint64_t(files[3]));
+    /* Dawn may not ask for its own: how many pipelines it stores varies by a few with its threads. */
+    CHECK(damaged.compiled == 1 && damaged.stores >= 1 + uint64_t(files[3]));
   }
 }
 

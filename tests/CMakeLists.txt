@@ -5,17 +5,24 @@ find_program(FORGEDCC_NODE node REQUIRED)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 forgedcc_define_test_dll("${CMAKE_CURRENT_BINARY_DIR}")
 
+# What every run of tests/node/run.mjs needs, made once: the bindings' TypeScript, and all suites type-checked.
+set(FORGEDCC_TS_DIR "${CMAKE_CURRENT_BINARY_DIR}/ts/$<CONFIG>")
+forgedcc_add_test(NAME forgedcc_ts
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi> --out "${FORGEDCC_TS_DIR}" --prepare)
+set_tests_properties(forgedcc_ts PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 FIXTURES_SETUP forgedcc_ts)
+
 # forgedcc.node under plain Node, through coredcc's TS layer. Needs `npm ci` in tests/node,
 # or it exits 77 (not run), which tools/s3.mjs counts as a failure.
 forgedcc_add_test(NAME forgedcc_smoke
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>")
 if(FORGEDCC_GPU)
   # The smoke test runs forgedcc::gpuProbe on these shaders.
   set_tests_properties(forgedcc_smoke PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # The script geometry suites (docs/plans/2026-12-22-script-geometry.md): views, making and editing
 # complexes from TS. A run of their own, so forgedcc_smoke stays within its limit.
@@ -24,26 +31,26 @@ set(FORGEDCC_GEOMETRY_SUITES topology.test.ts geometry.test.ts bending.test.ts h
 list(JOIN FORGEDCC_GEOMETRY_SUITES "," _suites)
 forgedcc_add_test(NAME forgedcc_script_geometry
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/script_geometry/$<CONFIG>"
     --suites "${_suites}")
 if(FORGEDCC_GPU)
   # house.test.ts renders the house it builds (stage 6)
   set_tests_properties(forgedcc_script_geometry PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # A building that a script makes with a procedural graph, and forgedcc draws (docs/plans/2026-12-25-generated-output.md),
 # repeated bodies that are drawn as copies, a small wood with plants of many sizes, and a fenced site whose gate opens.
 forgedcc_add_test(NAME forgedcc_procedural
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/procedural/$<CONFIG>"
     --suites procedural.test.ts,bodies.test.ts,stand.test.ts,site.test.ts)
 if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_procedural PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_procedural PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_procedural PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Wires between masts that are copies: each at its insulators, and an edit of one mast moves only its wires.
 forgedcc_add_test(NAME forgedcc_procedural_wires
@@ -75,36 +82,36 @@ if(FORGEDCC_GPU)
 endif()
 forgedcc_add_test(NAME forgedcc_plugins
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/plugins/$<CONFIG>"
     --suites plugin.test.ts)
-set_tests_properties(forgedcc_plugins PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${_env}")
+set_tests_properties(forgedcc_plugins PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${_env}")
 
 # The headless mode (docs/plans/2026-12-23-headless-mode.md): a client starts tools/headless.mjs and
 # drives it through its pipes. The sessions load the addon, not the suite's own process.
 forgedcc_add_test(NAME forgedcc_headless
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/headless/$<CONFIG>"
     --suites headless.test.ts)
-set_tests_properties(forgedcc_headless PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
+set_tests_properties(forgedcc_headless PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
 
 # The MCP server (docs/mcp.md), driven the same way by the SDK's client.
 forgedcc_add_test(NAME forgedcc_mcp
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/mcp/$<CONFIG>"
     --suites mcp.test.ts)
-set_tests_properties(forgedcc_mcp PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
+set_tests_properties(forgedcc_mcp PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
 
 # C++ plugins through both front ends (docs/plugins.md). They compile, so each has a run of its own.
 foreach(_front headless mcp)
   forgedcc_add_test(NAME forgedcc_${_front}_plugins
     COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-      --addon $<TARGET_FILE:forgedcc_napi>
+      --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
       --out "${CMAKE_CURRENT_BINARY_DIR}/${_front}_plugins/$<CONFIG>"
       --suites ${_front}_plugins.test.ts)
-  set_tests_properties(forgedcc_${_front}_plugins PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300
+  set_tests_properties(forgedcc_${_front}_plugins PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300
     ENVIRONMENT "${_env};FORGEDCC_ADAPTER=warp")
 endforeach()
 

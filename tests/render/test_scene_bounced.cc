@@ -174,6 +174,13 @@ void testBouncedLarge()
       return;
     }
   }
+  /* or WARP draws the 8 million into every shadow map */
+  for (const std::string &name : names) {
+    if (!setCastShadows(h, name.c_str(), false)) {
+      check(false, "no shadows");
+      return;
+    }
+  }
 
   RenderSettings s;
   s.width = s.height = 64;

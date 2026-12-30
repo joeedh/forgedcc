@@ -205,6 +205,7 @@ void testLimits(Bench &b)
     RenderObject o = w.objects[0];
     o.id = 901 + i;
     o.mesh = 901;
+    o.castsShadows = false; /* or WARP draws them six more times, for the lamp */
     w.objects.append(o);
   }
   CHECK(b.renderer->render(cache, w, on, &f).ok());

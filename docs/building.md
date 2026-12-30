@@ -68,6 +68,9 @@ card), and the four repositories together have at most 200 test executables.
 - **How long the tests wait for shaders** is in S3's report: Slang, Dawn's modules and pipelines, and the environment's cube,
   added up over all processes (`gpu/compile_times.h`), and the tests with the most. WARP compiles more at the first
   draw, which isn't counted.
+- **The Node tests share their preparation:** the ctest `forgedcc_ts` writes the bindings and checks all suites' types once
+  (`tests/node/run.mjs --prepare`), and the suites use what it wrote (`--prepared <folder>`). `ctest -R` runs it with them. By
+  hand, `run.mjs` without either does everything itself.
 - **What each test printed** is in S3's logs, `<preset>-all.log`: a GPU batch tells there how long each of its cases took.
 - **By hand only:** `forgedcc_gather_tests long`, the two longest worlds of the gatherer; `forgedcc_page_tests random_shadows warp`
   (`random_cuts`, which ctest runs, has shadows too); `s2_probe timing`, which prints times and judges none.

@@ -286,7 +286,7 @@ void testStale(Renderer &r)
     CHECK(equal && drawn && same(again.display, out.display));
     CHECK(again.counts.bytesUploaded == 0 && again.counts.bundlesEncoded == 0);
   };
-  step("a picture", true);
+  step("a picture");
   const FrameOutputs &now = out;
   const gpu::Readback first = now.hdr;
   /* The same picture turned by a quarter. */
@@ -302,7 +302,7 @@ void testStale(Renderer &r)
   CHECK(!same(first, out.hdr));
   const FrameOutputs once = out;
   w.lights.environment.intensity = 2.0f;
-  step("twice as bright", true);
+  step("twice as bright"); /* the check below doesn't need a renderer of its own */
   const double twice = worstOver([&](uint32_t x, uint32_t y, int c) {
     return radianceAt(out, x, y, c) - 2.0 * radianceAt(once, x, y, c);
   });

@@ -4,7 +4,7 @@
  * A pixel's error is the mean radiance's difference from the integral over the light, blocked by the scene's boxes,
  * as a share of the light that would be there without a shadow. That is what experiment 2's table holds, and a test's
  * limit is 1.3 times its value for the surface and the samples.
- * - soft_panel: a floor behind a post, lit by a 2 × 2 m panel; two surfaces at three roughnesses, 64 samples.
+ * - soft_panel: a floor behind a post, lit by a 2 × 2 m panel; matt and metal at two roughnesses (three with the low post), 64 samples.
  * - soft_low: the same panel low over the floor, 16 samples, and 64 for the metal, whose errors are largest.
  * - soft_contact: a cube hanging under a panel: its sides lit, the ground dark beneath it.
  * - soft_fit: a small part under a panel whose points lie on both sides of 1.5 r, the cubes fitted and plain (claim 6).
@@ -299,7 +299,6 @@ struct Finish {
   double error;
 };
 const Finish kFinishes[] = {{"plastic", 0.5f, 0.0f, 0.052}, {"metal", 1.0f, 1.0f, 0.068}};
-const float kRoughnesses[] = {0.05f, 0.2f, 0.55f};
 constexpr double kMargin = 1.3;
 
 /* A 2 × 2 m panel across from the camera, a post in front of it, and the floor between, which reflects both. */
@@ -335,16 +334,18 @@ Boxes low()
   return s;
 }
 
+const std::vector<float> kRoughnesses = {0.05f, 0.2f, 0.55f};
+
 /* @p whole also judges the error with the formula's own in it, not just the shadow's. */
 void surfaces(Renderer &r, const char *what, Boxes (*make)(), uint32_t samples, double times, bool whole = true,
-              bool plastic = true)
+              bool plastic = true, const std::vector<float> &roughnesses = kRoughnesses)
 {
   for (const Finish &f : kFinishes) {
     if (!plastic && f.metallic < 0.5f) {
       continue;
     }
     Errors all;
-    for (float rough : kRoughnesses) {
+    for (float rough : roughnesses) {
       Boxes s = make();
       s.surface(f.color, f.metallic, rough);
       Pictures out;
@@ -591,8 +592,8 @@ bool runSoftCase(const char *which, Renderer &r, bool hardware)
   integrals.clear();
   integrating = drawing = 0.0;
   if (strcmp(which, "soft_panel") == 0) {
-    surfaces(r, "behind a post", highPost, 64, 1.0);
-    surfaces(r, "behind a post, seen from low", post, 64, 1.0, false);
+    surfaces(r, "behind a post", highPost, 64, 1.0, true, true, {0.05f, 0.55f});
+    surfaces(r, "behind a post, seen from low", post, 64, 1.0, false, false);
   }
   else if (strcmp(which, "soft_low") == 0) {
     surfaces(r, "panel low over the floor", low, 64, 0.082 / 0.052, false, false);

@@ -197,17 +197,19 @@ void testCopiesWarned(Bench &b)
     RenderObject o = w.objects[0];
     o.id = 971 + i;
     o.mesh = 970;
+    o.castsShadows = false; /* or WARP draws them once more for each side of each lamp */
     o.world = Mat4d::translation(double3(3.0, 2.0, 1.0)) * Mat4d::scaling(double3(0.3, 0.3, 0.3));
     w.objects.append(o);
   }
   w.whole = w.bounds();
   w.wholeTriangles = 1000;
   RenderCache cache(b.dev);
+  const FrameOutputs without = drawWarned(b, cache, w, off, __LINE__);
   for (int i = 0; i < 2; i++) {
     const FrameOutputs f = drawWarned(b, cache, w, s, __LINE__);
     says(f, "because of the cut", __LINE__);
     CHECK(f.counts.gatherRays == 0);
-    CHECK(sameBytes(f, drawWarned(b, cache, w, off, __LINE__)));
+    CHECK(sameBytes(f, without));
   }
 }
 
