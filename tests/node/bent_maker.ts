@@ -13,13 +13,15 @@ import {paint, type Vec} from './stand_maker.ts'
 export interface Turn {
   op: 'twist' | 'bend'
   /** Degrees over the whole `extent`. */
-  angle: number
-  extent?: number
+  angle: Input
+  extent?: Input
   /** 0 lets the op choose, which makes the keys of the faces depend on the angle. */
-  bands?: number
+  bands?: Input
   /** The frame along the shape. Without it, the origin with z up. */
-  axis?: {at?: Vec; x?: Vec; z?: Vec}
+  axis?: Output | {at?: Vec; x?: Vec; z?: Vec}
 }
+/** Makes the parts that follow a shape. @p change is what the shape got, for `follow`. */
+export type Followers = (g: ColumnMaker, change: Turn) => Output[]
 export interface Shaped {
   shape: Output
   /** The frame at the end of the axis. */
@@ -35,12 +37,28 @@ export interface Made {
   at(input: string): string
 }
 
+const frameOf = (g: ColumnMaker, axis: Turn['axis']) => (!axis || axis instanceof Output ? axis : g.add('frame.make', 'frame', {at: [0, 0, 0], ...axis}))
+
 /** Adds the op to a graph. */
 export function turn(g: ColumnMaker, shape: Output, {op, axis, ...values}: Turn): Shaped {
-  const frame = axis && g.add('frame.make', 'frame', {at: [0, 0, 0], ...axis})
+  const frame = frameOf(g, axis)
   const turned = g.add(`shape.${op}`, 'shape', {shape, ...values, ...(frame && {axis: frame})})
   return {shape: turned, end: new Output(turned.node, 'end'), at: (input) => `${g.path}.nodes[#${turned.node}].inputs.${input}`}
 }
+/** Makes the values of a twist or a bend inputs of the graph, so that the shape and its parts can be linked to the same ones. */
+export function shared(g: ColumnMaker, {op, axis, ...values}: Turn): Turn {
+  const inputs = Object.entries(values).map(([name, value]) => {
+    const input = g.addInput(name, name === 'bands' ? 'int' : 'float')
+    cdcc.set(g.ctx, sharedAt(g, name), value as number)
+    return [name, input]
+  })
+  return {op, axis: frameOf(g, axis), ...Object.fromEntries(inputs)}
+}
+/** The path of a value that `shared` made. */
+export const sharedAt = (g: ColumnMaker, input: string) => `${g.path}.inputs["${input}"].default`
+/** Moves placed parts as `turn` moves a shape. The output `end` of the result's node is the same as that of the shape. */
+export const follow = (g: ColumnMaker, items: Output, {op, axis, ...values}: Turn) =>
+  g.add(`place.${op}`, 'items', {items, ...values, ...(axis && {axis: frameOf(g, axis) as Output})})
 
 /** An upright block on an outline, given by its corners counter-clockwise, with storeys of one height. */
 export function block(g: ColumnMaker, outline: [number, number][], storeys: number, height: number, parapet = 0): Output {
@@ -107,20 +125,39 @@ function withWindows(g: ColumnMaker, shape: Output, sizes: Record<string, number
 
 /** A tower of 12 by 9 m about z, with storeys of 3 m and a band for each, so that no floor and no window is cut. */
 export const TOWER = {storeys: 8, height: 3}
-export function makeTower(ctx: Context, {name = 'Tower', angle = 60, at = [0, 0, 0] as Vec, lean = 0} = {}): Made {
+interface TowerOptions {
+  name?: string
+  angle?: number
+  at?: Vec
+  lean?: number
+  /** Only for a tower at the origin that doesn't lean. */
+  followers?: Followers
+}
+export function makeTower(ctx: Context, {name = 'Tower', angle = 60, at = [0, 0, 0] as Vec, lean = 0, followers}: TowerOptions = {}): Made {
   return makeObject(ctx, name, (g) => {
     const {storeys, height} = TOWER
     const windows = withWindows(g, block(g, rectangle(12, 9), storeys, height), {spacing: 2, margin: 0.4, width: 1.2, height: 1.7, sill: 0.75}, 0.2)
-    const twist = turn(g, windows, {op: 'twist', angle, extent: storeys * height, bands: storeys})
+    let change: Turn = {op: 'twist', angle, extent: storeys * height, bands: storeys}
+    if (followers) change = shared(g, change)
+    const twist = turn(g, windows, change)
     const bent = lean ? turn(g, twist.shape, {op: 'bend', angle: lean, extent: storeys * height, bands: storeys}) : twist
     const shape = painted(g, bent.shape, 'concrete', {wall: 'plaster', pane: 'glass', reveal: 'frame', roof: 'bitumen'})
-    return {items: [place(g, finish(g, shape, 'empty'), g.add('frame.make', 'frame', {at}))], at: twist.at}
+    const tower = place(g, finish(g, shape, 'empty'), g.add('frame.make', 'frame', {at}))
+    if (followers) return {items: [tower, ...followers(g, change)], at: (input) => sharedAt(g, input)}
+    return {items: [tower], at: twist.at}
   })
 }
 
 /** Six houses of 6 by 9 m along x, with the street at y = 0, and a band for each window. The axis lies along the street side. */
 export const TERRACE = {length: 36, depth: 9, storeys: 3, bands: 12}
-export function makeTerrace(ctx: Context, {angle = 60, at = [0, 0, 0] as Vec, roof = false} = {}): Made {
+interface TerraceOptions {
+  angle?: number
+  at?: Vec
+  roof?: boolean
+  /** Only for a terrace at the origin. */
+  followers?: Followers
+}
+export function makeTerrace(ctx: Context, {angle = 60, at = [0, 0, 0] as Vec, roof = false, followers}: TerraceOptions = {}): Made {
   return makeObject(ctx, 'Terrace', (g) => {
     const {length, depth, storeys, bands} = TERRACE
     let shape = block(g, [[0, 0], [length, 0], [length, depth], [0, depth]], storeys, 3, roof ? 0 : 0.6)
@@ -136,7 +173,9 @@ export function makeTerrace(ctx: Context, {angle = 60, at = [0, 0, 0] as Vec, ro
       doors = g.put(doors, 'y', g.choose(door, {no: g.get(rows, 'y')}, {yes_number: 0.05}))
       return g.put(doors, 'height', g.choose(door, {no: g.get(rows, 'height')}, {yes_number: 2.35}))
     })
-    const bend = turn(g, shape, {op: 'bend', angle, extent: length, bands, axis: {x: [0, 1, 0], z: [1, 0, 0]}})
+    let change: Turn = {op: 'bend', angle, extent: length, bands, axis: {x: [0, 1, 0], z: [1, 0, 0]}}
+    if (followers) change = shared(g, change)
+    const bend = turn(g, shape, change)
     /* The houses are brick and plaster in turns. Four bands are a pair of them. */
     const pairs = g.add('column.math', 'values', {a: g.get(g.add('shape.faces', 'faces', {shape: bend.shape}), 'band'), number: 0.25}, {op: 'mul'})
     const rest = g.add('column.math', 'values', {a: pairs, b: g.add('column.floor', 'values', {a: pairs})}, {op: 'sub'})
@@ -144,7 +183,9 @@ export function makeTerrace(ctx: Context, {angle = 60, at = [0, 0, 0] as Vec, ro
     const done = painted(g, bend.shape, 'concrete', {
       wall, parapet: wall, gable: wall, window: 'glass', door: 'wood', reveal: 'frame', roof: roof ? 'tiles' : 'bitumen',
     })
-    return {items: [place(g, finish(g, done, 'empty'), g.add('frame.make', 'frame', {at}))], at: bend.at}
+    const terrace = place(g, finish(g, done, 'empty'), g.add('frame.make', 'frame', {at}))
+    if (followers) return {items: [terrace, ...followers(g, change)], at: (input) => sharedAt(g, input)}
+    return {items: [terrace], at: bend.at}
   })
 }
 
