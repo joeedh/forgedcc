@@ -126,6 +126,21 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **How to spot it next time:** more samples don't shrink the error. Draw the same view with a map twice as large and see
   whether it does.
 
+### A thin bright line in the corner between two walls, with shadows from the environment
+- **Symptom:** a line one pixel wide where two walls meet, or beside a window, as bright as if nothing stood in the way. It is there with 64
+  samples and nearly gone with 512. A larger shadow map doesn't change it, and some views don't show it.
+- **Cause:** two sequences in step. After 4 samples the pixel's shift (R2) is back at nearly the same x, 0.02 away. The turn of the
+  sample's direction came from Halton's base 2, which also repeats its quarter every 4 samples. So each quarter of the sky was seen by one
+  strip of the pixel only. In a corner's pixel, the directions that one wall blocks fell on the other wall, which faces away from them, so
+  nothing was taken off. Each sequence alone is good, and tests of either one pass.
+- **Fix:** the turn uses base 3 and the height base 2 (`environment_points.cc`). Edge pixels that are clearly wrong at 64 samples, in five views of
+  an L-shaped house: 185, 55, 425, 475 and 122 before, and 24, 16, 123, 15 and 109 after. The error over the
+  whole picture (RMS, of 765) is about the same in four of the views, but larger in one at 64 samples: 9.9 instead of 6.2. At 256 samples
+  it is 0.6 to 2.5 in all five, before and after.
+- **Not changed:** the soft shadows of lamps and of a wide sun use the same points, some with x in base 2. They could show the same line.
+- **How to spot it next time:** the fault is only in pixels that show two surfaces, and more samples remove it. Test two sequences
+  together: half of the pixel against half of the directions (`testDirectionsAcrossPixel` in `test_samples.cc`).
+
 ### An object with a negative scale is drawn inside out, almost black
 - **Symptom:** a mirrored object shows its far sides instead of its near ones, and `backFaces` "marked" marks a closed solid.
 - **Cause:** a matrix with a negative determinant turns every triangle round, and the pipelines cull by which way they go.

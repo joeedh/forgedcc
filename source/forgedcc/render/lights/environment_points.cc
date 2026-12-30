@@ -73,9 +73,11 @@ EnvironmentPlace EnvironmentPoints::place(uint32_t sample) const
   if (!(whole > 0.0)) {
     return p;
   }
-  /* The lights' sequence, not the pixel's shift's (B11): R2 in step with that shift never settles. */
+  /* The lights' sequence, not the pixel's shift's (B11): R2 in step with that shift never settles. Its axes are swapped
+   * (place 4): 4 steps of the shift's x come back to within 0.02, and so would the turn in base 2. Each quarter of the
+   * sky would then have its own strip of the pixel, and pixels on an upright edge would miss their shadows. */
   double x, y;
-  lightSquare(sample, 0, &x, &y);
+  lightSquare(sample, 4, &x, &y);
   const double down = (0.5 * y + 0.5) * whole;
   const uint32_t r = partOf(rows_.data(), height_, down);
   const double *sums = columns_.data() + size_t(r) * (width_ + 1);

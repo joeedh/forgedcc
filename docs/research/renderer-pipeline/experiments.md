@@ -227,7 +227,8 @@ floor's irradiance.
   - **Instead, directions come from the picture itself,** halved only until it is at most 1,024 columns wide. Every
     direction then carries the same light, so a bright texel makes no noise. There is nothing to limit and no note to give.
 - **The sequence is Halton (2, 3),** the light points'. Halton (5, 7) and Sobol are no better, each with or without a shift
-  of its own.
+  of its own. *Since 2026-12-30 the axes are swapped, (3, 2)*, because of the pixel's shift
+  ([why](../../debugging/rendering.md#a-thin-bright-line-in-the-corner-between-two-walls-with-shadows-from-the-environment)).
   - R2 in step with the pixel's shift stalls: 0.0104 against 0.0041 at 1,024 samples under the even sky.
   - Sharing the light points' sequence can't bias the picture: the mean of the lights and the mean of the environment
     are added, never multiplied.
