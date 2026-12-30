@@ -15,6 +15,7 @@
  *   within 3 a byte of the fixed material with the same values, and both differ from scattering off.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
+#include "cases.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
@@ -393,33 +394,19 @@ void testDrawn()
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  if (strcmp(which, "members") == 0 || strcmp(which, "compile") == 0) {
-    strcmp(which, "members") == 0 ? testMembers() : testCompile();
-    printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-    return failures == 0 ? 0 : 1;
+  const char *first = argc > 1 ? argv[1] : "";
+  if (strcmp(first, "members") == 0 || strcmp(first, "compile") == 0) { /* no GPU */
+    return rtest::runCases(argc, argv, failures, [](const char *which) {
+      strcmp(which, "members") == 0 ? testMembers() : testCompile();
+      return true;
+    });
   }
-  if (strcmp(which, "unchanged") != 0 && strcmp(which, "drawn") != 0) {
-    printf("usage: forgedcc_scatter_tests members|compile | unchanged|drawn warp|hardware\n");
-    return 1;
-  }
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (hardware) {
-    if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-      return 1;
+  return rtest::runSceneCases(argc, argv, failures, [](const char *which) {
+    if (strcmp(which, "unchanged") != 0 && strcmp(which, "drawn") != 0) {
+      printf("usage: forgedcc_scatter_tests members|compile | unchanged|drawn warp|hardware\n");
+      return false;
     }
-    gpu::Device probe;
-    const Status s = probe.init(gpu::AdapterChoice::Hardware);
-    if (!s.ok() || probe.adapter().type == WGPUAdapterType_CPU) {
-      printf("no hardware adapter: %s\n", s.ok() ? probe.adapter().toString().c_str() : s.message());
-      return 77;
-    }
-  }
-#ifdef _WIN32
-  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
-#endif
-  strcmp(which, "drawn") == 0 ? testDrawn() : testUnchanged();
-  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-  return failures == 0 ? 0 : 1;
+    strcmp(which, "drawn") == 0 ? testDrawn() : testUnchanged();
+    return true;
+  });
 }

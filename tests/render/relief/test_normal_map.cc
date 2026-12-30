@@ -284,6 +284,7 @@ int runNormalMapCase(const char *which, bool hardware)
   const Case cases[] = {{"box", testBox}, {"blend", testBlend}, {"flat", testFlat}, {"through", testThrough}, {"notes", testNotes}};
   for (const Case &c : cases) {
     if (strcmp(c.name, which) == 0) {
+      failures = 0;
       const std::unique_ptr<Bench> b = std::make_unique<Bench>();
       if (b->start(hardware)) {
         c.fn(*b);

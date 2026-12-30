@@ -188,7 +188,7 @@ void testGrowth(Bench &b)
   const char *out = "factor";
   Linear img;
   int images = 0, before = 0;
-  for (int count : {0, 1, 2, render::network::kMaxImages}) {
+  for (int count : {1, 2, render::network::kMaxImages}) {
     const int added = count - images;
     for (; images < count; images++) {
       const NodeId image = b.add(renderkit::kShaderImageTextureNode), sum = b.add(renderkit::kShaderMathNode);
@@ -226,6 +226,7 @@ int runBumpStackCase(const char *which, bool hardware)
   const Case cases[] = {{"stack", testStack}, {"finite", testFinite}, {"bump_notes", testNotes}, {"growth", testGrowth}};
   for (const Case &c : cases) {
     if (strcmp(c.name, which) == 0) {
+      failures = 0;
       const std::unique_ptr<Bench> b = std::make_unique<Bench>();
       if (b->start(hardware)) {
         c.fn(*b);

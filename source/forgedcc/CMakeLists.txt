@@ -56,7 +56,8 @@ coredcc_target_flags(forgedcc_extract)
 # forgedcc_dawn.dll and Slang, both delay-loaded and loaded by full path (gpu/loader.h).
 if(FORGEDCC_GPU)
   add_library(forgedcc_gpu STATIC gpu/loader.cc gpu/device.cc gpu/shader_compiler.cc gpu/layouts.cc
-    gpu/embedded_files.cc gpu/pipelines.cc gpu/textures.cc gpu/readback.cc gpu/disk_cache.cc)
+    gpu/embedded_files.cc gpu/pipelines.cc gpu/textures.cc gpu/readback.cc gpu/disk_cache.cc
+    gpu/compile_times.cc)
   # gpu/'s own shaders, compiled into the binary (gpu/embedded_files.h).
   include(ForgedccEmbed)
   forgedcc_embed_files(forgedcc_gpu SYMBOL gpu_shaders FILES gpu/shaders/mips.slang)

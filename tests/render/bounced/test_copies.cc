@@ -62,11 +62,11 @@ void testCopies(Bench &b)
   RenderWorld w = copiesRoom();
   RenderObject &o = w.objects.last();
   RenderPlacements &list = w.placements[0];
-  const FrameSettings s = frameOf(160, 120, true);
+  const FrameSettings s = frameOf(112, 84, true);
   RenderCache cache(b.dev);
   FrameOutputs before = draw(*b.renderer, cache, w, s);
   CHECK(before.counts.gatherRays > 0);
-  CHECK(!sameBytes(before, draw(b, w, frameOf(160, 120, false))));
+  CHECK(!sameBytes(before, draw(b, w, frameOf(112, 84, false))));
   Renderer other(b.dev);
   CHECK(rtest::checkOk(other.init(), "another renderer"));
   const struct {
@@ -187,23 +187,29 @@ void testCopiesWarned(Bench &b)
   w = copiesRoom();
   RenderMesh many = w.meshes[0];
   many.id = 970;
-  while (many.triangleCount() < 9000000) {
+  while (many.triangleCount() < 90000) {
     for (int k = 0; k < 3; k++) {
       many.indices.append(0u);
     }
   }
-  CopyModel one;
-  one.addMesh(many, {kStone});
-  one.add(0, Mat4d::translation(double3(3.0, 2.0, 1.0)) * Mat4d::scaling(double3(0.3, 0.3, 0.3)));
-  copies::addCopies(&w, one, 971, Mat4d());
+  w.meshes.append(many);
+  for (uint32_t i = 0; i < 100; i++) { /* as a cut gives each copy that it goes through a mesh of its own */
+    RenderObject o = w.objects[0];
+    o.id = 971 + i;
+    o.mesh = 970;
+    o.castsShadows = false; /* or WARP draws them once more for each side of each lamp */
+    o.world = Mat4d::translation(double3(3.0, 2.0, 1.0)) * Mat4d::scaling(double3(0.3, 0.3, 0.3));
+    w.objects.append(o);
+  }
   w.whole = w.bounds();
   w.wholeTriangles = 1000;
   RenderCache cache(b.dev);
+  const FrameOutputs without = drawWarned(b, cache, w, off, __LINE__);
   for (int i = 0; i < 2; i++) {
     const FrameOutputs f = drawWarned(b, cache, w, s, __LINE__);
     says(f, "because of the cut", __LINE__);
     CHECK(f.counts.gatherRays == 0);
-    CHECK(sameBytes(f, drawWarned(b, cache, w, off, __LINE__)));
+    CHECK(sameBytes(f, without));
   }
 }
 

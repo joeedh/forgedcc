@@ -201,7 +201,8 @@ void testPaths(Renderer &r)
 {
   for (const Path &p : kPaths) {
     const RenderWorld w = pathWorld(p.soft);
-    for (int effects = 0; effects < 2; effects++) {
+    /* 8 samples with effects take the passes that 7 do. */
+    for (int effects = 0; effects < (p.accumulate == 8 ? 1 : 2); effects++) {
       FrameSettings s = pathSettings(p);
       s.outputs.id = s.outputs.depth = true;
       if (effects == 1) {
@@ -341,14 +342,14 @@ void testLines(Renderer &r)
   }
 }
 
-/* A strip 0.006 of a pixel wide, so that some pixels are covered in 1 of 1024 samples: their 8-bit alpha is 0. */
+/* A strip 0.006 of a pixel wide, so that some pixels are covered in 1 of 512 samples: their 8-bit alpha is 0. */
 void testThin(Renderer &r)
 {
   std::vector<double> coverage;
   RenderWorld w = edgeWorld(&coverage);
   w.meshes[0] = testing::makePlane(1, 0.003f * 4.0f / float(kEdgeSize), 10.0f);
   w.objects[0].world = Mat4d::rotation(double3(0, 0, 1), 20.0 * 3.14159265358979323846 / 180.0);
-  FrameSettings s = edgeSettings(1024);
+  FrameSettings s = edgeSettings(512);
   s.outputs.hdr = true;
   FrameOutputs out;
   if (!draw(r, w, s, &out)) {

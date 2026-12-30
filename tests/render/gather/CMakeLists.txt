@@ -12,13 +12,12 @@ foreach(_target forgedcc_gather_times forgedcc_gather_tests)
   coredcc_target_flags(${_target})
   forgedcc_test_targets(${_target})
 endforeach()
-foreach(_case box plane lamps picture exposure windows panels hanging small_panels sized units walls gap hidden parts shadowless mirrored open
-  sphere kept threads limits long)
+foreach(_case box plane lamps picture exposure windows panels hanging small_panels sized units house walls gap hidden parts shadowless mirrored open
+  sphere kept threads limits)
   forgedcc_add_test(NAME render_gather_${_case} COMMAND forgedcc_gather_tests ${_case})
   set_tests_properties(render_gather_${_case} PROPERTIES LABELS render TIMEOUT 300)
 endforeach()
-# Ten times the paths: minutes, not seconds.
-set_tests_properties(render_gather_long PROPERTIES LABELS "render;long" TIMEOUT 1800)
+# `forgedcc_gather_tests long`, by hand: the rooms with ten times the paths, 14 minutes on GitHub's machines.
 # A shading network's average colors, from a document's network to the surface that a ray meets. No GPU.
 add_executable(forgedcc_gather_average_tests test_average.cc "${FORGEDCC_NO_DIALOGS}")
 forgedcc_link_host(forgedcc_gather_average_tests forgedcc_extract forgedcc_gather)

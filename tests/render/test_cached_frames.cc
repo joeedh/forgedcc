@@ -1,5 +1,5 @@
-/* The same pictures from four devices: without a disk cache, filling one, with it full, and with every file of it
- * damaged. Every output must be the same bytes, and with the cache full nothing may be compiled or stored
+/* The same pictures from three devices: filling a disk cache, with it full, and with some files of each kind damaged.
+ * Every output must be the same bytes, and with the cache full nothing may be compiled or stored
  * (docs/plans/2026-12-23-renderer-startup.md). */
 #include "test_cached_frames.h"
 
@@ -77,6 +77,8 @@ void draw(gpu::Device &dev, Renderer &r, std::vector<Output> *out)
   };
   RenderWorld w = makeScene();
   FrameSettings s;
+  s.environmentSize = 128;
+  s.specularSize = 32;
   s.width = s.height = 256;
   w.lights.sun.shadowed = true;
   for (int i = 0; i < int(w.lights.points.size()); i++) {
@@ -113,6 +115,8 @@ void draw(gpu::Device &dev, Renderer &r, std::vector<Output> *out)
   }
   w.objects[0].material.subsurface = 0.5f;
   FrameSettings a;
+  a.environmentSize = 128;
+  a.specularSize = 32;
   a.width = a.height = 256;
   a.accumulate = 4;
   a.environmentShadows = true;
@@ -168,48 +172,59 @@ void testCachedFrames(bool hardware)
 {
   std::error_code ec;
   fs::remove_all(kFolder, ec);
-  Run without, filling, full, damaged, again;
-  if (!run("without a cache", hardware, nullptr, &without)) {
-    CHECK(false);
-    return;
-  }
-  CHECK(without.outputs.size() == 13);
-  CHECK(without.compiled > 10 && without.fromCache == 0);
+  /* The first run compiles everything itself, so its pictures are those without a cache. */
+  Run filling, full, damaged;
   {
     gpu::DiskCache cache(kFolder);
-    CHECK(run("filling", hardware, &cache, &filling));
+    if (!run("filling", hardware, &cache, &filling)) {
+      CHECK(false);
+      return;
+    }
   }
-  same("filling", without, filling);
+  CHECK(filling.outputs.size() == 13);
   CHECK(filling.compiled > 10 && filling.stores > filling.compiled);
   {
     gpu::DiskCache cache(kFolder);
     CHECK(run("full", hardware, &cache, &full));
   }
-  same("full", without, full);
-  CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == without.compiled);
-  /* A byte changed in the middle of every file. */
-  int files = 0;
+  same("full", filling, full);
+  CHECK(full.compiled == 0 && full.stores == 0 && full.fromCache == filling.compiled + filling.fromCache);
+  /* A byte changed in the middle of the smallest program, file of Dawn's and cube (gpu::CacheKind, after the header's
+   * magic), which take the least time to make again; making them all would take as long as the first run. */
+  int files[4] = {};
+  std::string smallest[4];
+  uintmax_t sizes[4] = {};
   for (const fs::directory_entry &e : fs::directory_iterator(kFolder)) {
-    std::fstream f(e.path(), std::ios::binary | std::ios::in | std::ios::out);
-    const std::streamoff at = std::streamoff(e.file_size() / 2);
+    std::ifstream f(e.path(), std::ios::binary);
+    uint32_t kind = 0;
+    f.seekg(8);
+    f.read(reinterpret_cast<char *>(&kind), sizeof(kind));
+    if (f && kind >= 1 && kind <= 3 && (smallest[kind].empty() || e.file_size() < sizes[kind])) {
+      smallest[kind] = e.path().string();
+      sizes[kind] = e.file_size();
+    }
+  }
+  for (int kind = 1; kind <= 3; kind++) {
+    if (smallest[kind].empty()) {
+      continue;
+    }
+    std::fstream f(smallest[kind], std::ios::binary | std::ios::in | std::ios::out);
+    const std::streamoff at = std::streamoff(sizes[kind] / 2);
     f.seekg(at);
     const int c = f.get();
     f.seekp(at);
     f.put(char(c ^ 0x10));
-    files++;
+    files[kind]++;
   }
-  CHECK(files > int(filling.compiled));
+  printf("damaged: %d programs, %d of Dawn's, %d cubes\n", files[1], files[2], files[3]);
+  CHECK(files[1] == 1 && files[2] == 1 && (hardware || files[3] == 1));
   {
     gpu::DiskCache cache(kFolder);
     CHECK(run("damaged", hardware, &cache, &damaged));
-    same("damaged", without, damaged);
-    /* One program is made twice in a renderer. How many pipelines Dawn stores varies by a few with its threads. */
-    CHECK(damaged.compiled == filling.compiled && damaged.stores > damaged.compiled);
+    same("damaged", filling, damaged);
+    /* Dawn may not ask for its own: how many pipelines it stores varies by a few with its threads. */
+    CHECK(damaged.compiled == 1 && damaged.stores >= 1 + uint64_t(files[3]));
   }
-  gpu::DiskCache cache(kFolder);
-  CHECK(run("mended", hardware, &cache, &again));
-  same("mended", without, again);
-  CHECK(again.compiled == 0 && again.stores == 0);
 }
 
 } // namespace

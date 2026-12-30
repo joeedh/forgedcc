@@ -19,6 +19,7 @@
  * document.h has what the files share.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "document.h"
+#include "../cases.h"
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -249,23 +250,6 @@ void testTwoDocuments()
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (hardware) {
-    if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-      return 1;
-    }
-    gpu::Device probe;
-    const Status s = probe.init(gpu::AdapterChoice::Hardware);
-    if (!s.ok() || probe.adapter().type == WGPUAdapterType_CPU) {
-      printf("no hardware adapter: %s\n", s.ok() ? probe.adapter().toString().c_str() : s.message());
-      return 77;
-    }
-  }
-#ifdef _WIN32
-  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
-#endif
   const std::pair<const char *, void (*)()> cases[] = {
       {"kept", testKept},   {"same", testSame}, {"states", testStates},
       {"undo", testUndo},   {"two_documents", testTwoDocuments},
@@ -274,17 +258,18 @@ int main(int argc, char **argv)
       {"cut", testCutBuilding}, {"cut_poles", testCutPoles}, {"cut_mirrored", testCutMirrored},
       {"bodies", testBodies},
   };
-  for (const auto &[name, run] : cases) {
-    if (strcmp(which, name) == 0) {
-      run();
-      printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-      return failures == 0 ? 0 : 1;
+  return rtest::runSceneCases(argc, argv, failures, [&](const char *which) {
+    for (const auto &[name, run] : cases) {
+      if (strcmp(which, name) == 0) {
+        run();
+        return true;
+      }
     }
-  }
-  printf("usage: forgedcc_generated_tests CASE warp|hardware, with one of these cases:\n ");
-  for (const auto &[name, run] : cases) {
-    printf(" %s", name);
-  }
-  printf("\n");
-  return 1;
+    printf("usage: forgedcc_generated_tests CASE[,CASE...] warp|hardware, with these cases:\n ");
+    for (const auto &[name, run] : cases) {
+      printf(" %s", name);
+    }
+    printf("\n");
+    return false;
+  });
 }

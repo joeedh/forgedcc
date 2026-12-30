@@ -13,8 +13,10 @@
  * - guards: bounced light, the cut view and lines with copies, and objects past the limits.
  * - draw <adapter> <file.png>: a picture of a power line, by hand. */
 #include "copies.h"
+#include "../cases.h"
 #include "power_line.h"
 
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/render/cut.h"
 #include "forgedcc/render/images/decode.h"
@@ -737,27 +739,7 @@ void drawPicture(Renderer &r, const char *path)
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const std::string which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (!rtest::checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-    return 1;
-  }
-  gpu::Device dev;
-  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
-  if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
-    printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
-    return 77;
-  }
-  if (!rtest::checkOk(s, "the device")) {
-    return 1;
-  }
-  printf("%s on %s\n", which.c_str(), dev.adapter().toString().c_str());
-  {
-    Renderer r(dev);
-    if (!rtest::checkOk(r.init(), "the renderer")) {
-      return 1;
-    }
+  return rtest::runRendererCases<Renderer>(argc, argv, failures, [&](Renderer &r, const std::string &which) {
     if (which == "match") {
       testMatch(r);
     }
@@ -791,10 +773,8 @@ int main(int argc, char **argv)
     else {
       printf("usage: forgedcc_copies_tests match|counts|box|flat|shadows|rules|random|power_line|guards|draw "
              "[warp|hardware] [seed or file]\n");
-      return 1;
+      return false;
     }
-  }
-  rtest::checkOk(dev.takeErrors(), "uncaptured errors");
-  printf(failures ? "%d failed\n" : "passed\n", failures);
-  return failures ? 1 : 0;
+    return true;
+  });
 }

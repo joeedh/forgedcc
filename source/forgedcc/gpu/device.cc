@@ -25,6 +25,7 @@ struct RequestAdapterOptionsLuid {
 static_assert(sizeof(RequestAdapterOptionsLuid) == sizeof(void *) + 8 + sizeof(LUID));
 
 constexpr uint32_t kMicrosoftVendor = 0x1414;
+constexpr uint32_t kWarpDevice = 0x8c; /* "Microsoft Basic Render Driver" */
 
 const char *adapterTypeName(WGPUAdapterType t)
 {
@@ -211,6 +212,10 @@ Status Device::init(AdapterChoice choice, DiskCache *cache)
   identity_.type = info.adapterType;
   identity_.backend = info.backendType;
   wgpuAdapterInfoFreeMembers(info);
+  /* Without a graphics card D3D12's default adapter is WARP too, but Dawn calls it an integrated GPU then. */
+  if (identity_.vendorId == kMicrosoftVendor && identity_.deviceId == kWarpDevice) {
+    identity_.type = WGPUAdapterType_CPU;
+  }
   if (choice == AdapterChoice::Warp &&
       (identity_.type != WGPUAdapterType_CPU || identity_.vendorId != kMicrosoftVendor)) {
     return Status::error(StatusCode::Internal, string("asked for WARP, got ") + identity_.toString().c_str());

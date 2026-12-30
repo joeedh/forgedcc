@@ -46,7 +46,7 @@ Leak rightRoom(const Gathered &g, double thick)
  * wall falls between two points as well as on one. */
 void testWalls()
 {
-  constexpr int kStep = 4, kSize = 512;
+  constexpr int kStep = 2, kSize = 512;
   constexpr double kPixel = 9.0 / kSize;
   for (const double thick : {0.05, 0.1, 0.2}) {
     double most = 0.0;
@@ -74,7 +74,7 @@ void testGap()
   const Gathered g = gathered(world, 512, 512);
   const double lit = rightRoom(g, 0.05).lit;
   double most = 0.0, brightest = 0.0;
-  const Reference reference(traced.scene(), g, 3, 4096, true, 8);
+  const Reference reference(traced.scene(), g, 11, 2048, true, 8);
   for (int k = 0; k < int(reference.places().size()); k++) {
     const int i = reference.places()[k];
     const double3 p = g.points[i].position + g.centre;

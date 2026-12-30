@@ -4,9 +4,11 @@
  * the comparison against node_reference.cc. Each file that includes it has its own failure count. */
 
 
+#include "node_gpu.h"
 #include "node_reference.h"
 #include "images/writers.h"
 
+#include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
@@ -97,8 +99,7 @@ struct Linear {
 
 /* One document with a box and its network, the GPU, the renderer and the document's cache. */
 struct Bench {
-  gpu::Device dev;
-  std::unique_ptr<render::Renderer> renderer;
+  render::Renderer *renderer = nullptr; /* the process's, rtest::nodeGpu */
   std::unique_ptr<render::RenderCache> cache;
   Host host;
   render::extract::Extractor extractor;
@@ -107,7 +108,7 @@ struct Bench {
   NodeId principled, output;
   bool lit = false;
   /* Image Texture nodes (C4b): the files, their folder, warnings that may come, and the box's matrix if it is placed. */
-  render::images::ImageFiles files;
+  render::images::ImageFiles &files = rtest::imageFiles();
   std::string folder;
   std::vector<const char *> allowed;
   bool placed = false;
@@ -124,7 +125,6 @@ struct Bench {
   ~Bench()
   {
     cache.reset();
-    renderer.reset();
     if (!folder.empty()) {
       std::error_code ec;
       std::filesystem::remove_all(folder, ec);
@@ -133,16 +133,21 @@ struct Bench {
 
   bool start(bool hardware)
   {
-    if (!checkOk(gpu::loadLibraries(), "the GPU DLLs") ||
-        !checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp), "the device"))
-    {
-      return false;
+    if (!rtest::nodeGpu) {
+      auto made = std::make_unique<rtest::NodeGpu>();
+      if (!checkOk(gpu::loadLibraries(), "the GPU DLLs") ||
+          !checkOk(made->dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, gpu::processDiskCache()), "the device"))
+      {
+        return false;
+      }
+      made->renderer = std::make_unique<render::Renderer>(made->dev);
+      if (!checkOk(made->renderer->init(), "the renderer")) {
+        return false;
+      }
+      rtest::nodeGpu = std::move(made);
     }
-    renderer = std::make_unique<render::Renderer>(dev);
-    if (!checkOk(renderer->init(), "the renderer")) {
-      return false;
-    }
-    cache = std::make_unique<render::RenderCache>(dev);
+    renderer = rtest::nodeGpu->renderer.get();
+    cache = std::make_unique<render::RenderCache>(renderer->device());
     coredcc::Context &ctx = host.context();
     if (!checkOk(addBoxAt(host, "box", 2.0, -1.0, -1.0, -1.0), "the box") ||
         !checkOk(coredcc::invoke(ctx, "render.material.new(name='M')").status(), "the material"))

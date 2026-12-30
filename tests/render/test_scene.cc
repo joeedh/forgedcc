@@ -25,6 +25,7 @@
  * - sky: test_scene_sky.cc (stage 7).
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "forgedcc/gpu/device.h"
+#include "cases.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/host.h"
 #include "forgedcc/host/render_api.h"
@@ -521,124 +522,108 @@ bool sceneTests::check(bool ok, const char *what)
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (hardware) {
-    if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-      return 1;
+  return rtest::runSceneCases(argc, argv, failures, [](const char *which) {
+    if (strcmp(which, "match") == 0) {
+      testMatch();
     }
-    gpu::Device probe;
-    const Status s = probe.init(gpu::AdapterChoice::Hardware);
-    if (!s.ok() || probe.adapter().type == WGPUAdapterType_CPU) {
-      printf("no hardware adapter: %s\n", s.ok() ? probe.adapter().toString().c_str() : s.message());
-      return 77;
+    else if (strcmp(which, "mirror") == 0) {
+      testMirror();
     }
-  }
-#ifdef _WIN32
-  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
-#endif
-  if (strcmp(which, "match") == 0) {
-    testMatch();
-  }
-  else if (strcmp(which, "mirror") == 0) {
-    testMirror();
-  }
-  else if (strcmp(which, "camera_match") == 0) {
-    testCameraMatch();
-  }
-  else if (strcmp(which, "camera_fallback") == 0) {
-    testCameraFallback();
-  }
-  else if (strcmp(which, "dark") == 0) {
-    testDark();
-  }
-  else if (strcmp(which, "picture_off") == 0) {
-    testPictureOff();
-  }
-  else if (strcmp(which, "position") == 0) {
-    testPosition();
-  }
-  else if (strcmp(which, "camera_again") == 0) {
-    testCameraAgain();
-  }
-  else if (strcmp(which, "faces") == 0) {
-    sceneTests::testFaces();
-  }
-  else if (strcmp(which, "compare_moved") == 0) {
-    sceneTests::testCompareMoved();
-  }
-  else if (strcmp(which, "compare_same") == 0) {
-    sceneTests::testCompareSame();
-  }
-  else if (strcmp(which, "compare_triangulation") == 0) {
-    sceneTests::testCompareTriangulation();
-  }
-  else if (strcmp(which, "compare_tolerance") == 0) {
-    sceneTests::testCompareTolerance();
-  }
-  else if (strcmp(which, "compare_small_move") == 0) {
-    sceneTests::testCompareSmallMove();
-  }
-  else if (strcmp(which, "compare_grazing") == 0) {
-    sceneTests::testCompareGrazing();
-  }
-  else if (strcmp(which, "compare_edges") == 0) {
-    sceneTests::testCompareEdges();
-  }
-  else if (strcmp(which, "compare_refused") == 0) {
-    sceneTests::testCompareRefused();
-  }
-  else if (strcmp(which, "shadows_off") == 0) {
-    sceneTests::testShadowsOff();
-  }
-  else if (strcmp(which, "sun_split") == 0) {
-    sceneTests::testSunSplit();
-  }
-  else if (strcmp(which, "lights_v1") == 0) {
-    sceneTests::testLightsV1();
-  }
-  else if (strcmp(which, "lights_v2") == 0) {
-    sceneTests::testLightsV2();
-  }
-  else if (strcmp(which, "materials_v1") == 0) {
-    sceneTests::testMaterialsV1();
-  }
-  else if (strcmp(which, "area_units") == 0) {
-    sceneTests::testAreaUnits();
-  }
-  else if (strcmp(which, "area_scale") == 0) {
-    sceneTests::testAreaScale();
-  }
-  else if (strcmp(which, "area_left_out") == 0) {
-    sceneTests::testAreaLeftOut();
-  }
-  else if (strcmp(which, "area_soft") == 0) {
-    sceneTests::testAreaSoft();
-  }
-  else if (strcmp(which, "hdr") == 0) {
-    sceneTests::testHdr();
-  }
-  else if (strcmp(which, "sky") == 0) {
-    sceneTests::testSky();
-  }
-  else if (strcmp(which, "transparent") == 0) {
-    sceneTests::testTransparent();
-  }
-  else if (strcmp(which, "bounced") == 0) {
-    sceneTests::testBounced();
-  }
-  else if (strcmp(which, "bounced_large") == 0) {
-    sceneTests::testBouncedLarge();
-  }
-  else if (strcmp(which, "preset") == 0) {
-    sceneTests::testPreset();
-  }
-  else {
-    printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset|shadows_off|"
-           "lights_v1|lights_v2|materials_v1|area_units|area_scale|area_left_out|area_soft|hdr|transparent|sky|bounced|bounced_large warp|hardware\n");
-    return 1;
-  }
-  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-  return failures == 0 ? 0 : 1;
+    else if (strcmp(which, "camera_match") == 0) {
+      testCameraMatch();
+    }
+    else if (strcmp(which, "camera_fallback") == 0) {
+      testCameraFallback();
+    }
+    else if (strcmp(which, "dark") == 0) {
+      testDark();
+    }
+    else if (strcmp(which, "picture_off") == 0) {
+      testPictureOff();
+    }
+    else if (strcmp(which, "position") == 0) {
+      testPosition();
+    }
+    else if (strcmp(which, "camera_again") == 0) {
+      testCameraAgain();
+    }
+    else if (strcmp(which, "faces") == 0) {
+      sceneTests::testFaces();
+    }
+    else if (strcmp(which, "compare_moved") == 0) {
+      sceneTests::testCompareMoved();
+    }
+    else if (strcmp(which, "compare_same") == 0) {
+      sceneTests::testCompareSame();
+    }
+    else if (strcmp(which, "compare_triangulation") == 0) {
+      sceneTests::testCompareTriangulation();
+    }
+    else if (strcmp(which, "compare_tolerance") == 0) {
+      sceneTests::testCompareTolerance();
+    }
+    else if (strcmp(which, "compare_small_move") == 0) {
+      sceneTests::testCompareSmallMove();
+    }
+    else if (strcmp(which, "compare_grazing") == 0) {
+      sceneTests::testCompareGrazing();
+    }
+    else if (strcmp(which, "compare_edges") == 0) {
+      sceneTests::testCompareEdges();
+    }
+    else if (strcmp(which, "compare_refused") == 0) {
+      sceneTests::testCompareRefused();
+    }
+    else if (strcmp(which, "shadows_off") == 0) {
+      sceneTests::testShadowsOff();
+    }
+    else if (strcmp(which, "sun_split") == 0) {
+      sceneTests::testSunSplit();
+    }
+    else if (strcmp(which, "lights_v1") == 0) {
+      sceneTests::testLightsV1();
+    }
+    else if (strcmp(which, "lights_v2") == 0) {
+      sceneTests::testLightsV2();
+    }
+    else if (strcmp(which, "materials_v1") == 0) {
+      sceneTests::testMaterialsV1();
+    }
+    else if (strcmp(which, "area_units") == 0) {
+      sceneTests::testAreaUnits();
+    }
+    else if (strcmp(which, "area_scale") == 0) {
+      sceneTests::testAreaScale();
+    }
+    else if (strcmp(which, "area_left_out") == 0) {
+      sceneTests::testAreaLeftOut();
+    }
+    else if (strcmp(which, "area_soft") == 0) {
+      sceneTests::testAreaSoft();
+    }
+    else if (strcmp(which, "hdr") == 0) {
+      sceneTests::testHdr();
+    }
+    else if (strcmp(which, "sky") == 0) {
+      sceneTests::testSky();
+    }
+    else if (strcmp(which, "transparent") == 0) {
+      sceneTests::testTransparent();
+    }
+    else if (strcmp(which, "bounced") == 0) {
+      sceneTests::testBounced();
+    }
+    else if (strcmp(which, "bounced_large") == 0) {
+      sceneTests::testBouncedLarge();
+    }
+    else if (strcmp(which, "preset") == 0) {
+      sceneTests::testPreset();
+    }
+    else {
+      printf("usage: forgedcc_scene_tests match|mirror|dark|camera_match|camera_fallback|picture_off|position|camera_again|faces|preset|shadows_off|"
+             "lights_v1|lights_v2|materials_v1|area_units|area_scale|area_left_out|area_soft|hdr|transparent|sky|bounced|bounced_large warp|hardware\n");
+      return false;
+    }
+    return true;
+  });
 }

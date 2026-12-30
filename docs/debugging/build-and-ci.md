@@ -2,6 +2,25 @@
 
 Part of the [debugging guide](../debugging.md), which says how an entry is written.
 
+### Every GPU test runs twice on CI, and each takes half a minute
+- **Symptom:** the `_hw` tests passed on GitHub's runners, which have no graphics card, and took as long as those on WARP.
+  Nearly every GPU test took 20 to 30 s, whatever it drew (2026-12-29).
+- **Cause:** two things. Dawn gave WARP itself for "the hardware adapter", under a type other than CPU, so nothing was skipped.
+  And each test started a process that compiled every shader again: only `forgedcc.node` used the disk cache.
+- **Fix:** `gpu/device.cc` reports Microsoft's software adapter as a CPU, the tests use `gpu::processDiskCache()`, and a test runs many
+  cases on one renderer ([building.md](../building.md), "Test programs and their time").
+- **How to spot it next time:** tests that draw very different things but take the same time. Print the adapter's name:
+  each GPU test does, in its first line.
+
+### A test crashes or fails only since it shares an executable with other test files
+- **Symptom:** after the test files of a group were put into one executable (2026-12-29), a few crashed or failed that had passed alone,
+  some only under one compiler, and nothing was said when they were linked.
+- **Cause:** two files each defined a type or an inline function of the same name, outside an unnamed namespace, and differently.
+  The linker keeps one of them for both files, without a message.
+- **Fix:** put a test file's own helpers in an unnamed namespace, or rename one.
+- **How to spot it next time:** the group checks (litestl's `build_files/check_test_groups.mjs`, coredcc's `tools/check-test-groups.mjs`) list such
+  names, also those in the tests' headers.
+
 ### MSVC: fatal error C1128 in one of UberTopo's tests or benchmarks
 - **Symptom:** only the `native-msvc-release` job fails, while building, with "number of sections exceeded object
   file format limit: compile with /bigobj" for a file under `extern/UberTopo/source/ubertopo/tests/dcc/`.
@@ -158,3 +177,12 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
     forgedcc, coredcc, UberTopo and litestl `__FILE__` is only printed. Don't open files relative to it.
 - **How to spot it next time:** `grep -aoE 'C:/(\./)?dev/forgedcc[^/]*/(tests|extern|source|build)/' <program> | sort | uniq -c`
   names a worktree that isn't yours. Programs are right after the next build with the fix.
+
+### Tests overflow the stack (0xC00000FD) only since a compiler flag changed
+- **Symptom:** with clang-cl, `render_extract_faces` and `render_extract_face_paths` crash with "stack: 1020 KB used of 1024 KB" and
+  no output, always, after `/Ob2` replaced `/Ob1` in RelWithDebInfo. MSVC's pass with the same flag.
+- **Cause:** more inlining puts the locals of several functions into one frame, and the tests' functions hold whole
+  documents and worlds as locals. The program's stack is 1 MB. No recursion is involved.
+- **Fix:** the root's `CMakeLists.txt` sets `/Ob2` for cl only. It made cl's tests about a quarter faster, and clang-cl's no faster.
+- **How to spot it next time:** a crash before the first line of output, in a test that didn't change. Put large locals in
+  functions of their own or on the heap, or go back to the old flag.

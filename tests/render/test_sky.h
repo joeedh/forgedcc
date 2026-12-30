@@ -39,6 +39,19 @@ Environment gradient();
 /** One bright texel of 1.4° in the dark, the direction to it and the irradiance on a surface facing it. */
 Environment spot(double3 *toward, double *irradiance);
 
+/** An environment as rays towards its texels that aren't black, each texel in parts² pieces, worked out once for all points. */
+struct SkyRays {
+  struct Ray {
+    double3 direction;
+    double light; /* the texel's radiance times its solid angle, red */
+  };
+  std::vector<Ray> rays;
+  double intensity;
+  int pieces;
+
+  SkyRays(const Environment &e, int parts);
+};
+
 /** A floor and boxes along the axes, in a render world and as rays see them. */
 struct Blocks {
   RenderWorld world;
@@ -50,9 +63,9 @@ struct Blocks {
   /** An orthographic camera. */
   void look(const double3 &eye, const double3 &target, double height);
   int hit(const double3 &from, const double3 &d, double *t, double3 *normal) const;
-  /** The irradiance at @p p facing @p n, red: the sum over @p e's texels, each in @p parts² pieces, of those that the
-   * blocks leave open; of all when @p open. */
-  double light(const Environment &e, const double3 &p, const double3 &n, bool open, int parts) const;
+  /** The irradiance at @p p facing @p n, red: the sum over @p sky's rays, of those that the blocks leave open;
+   * of all when @p open. */
+  double light(const SkyRays &sky, const double3 &p, const double3 &n, bool open) const;
 };
 
 /** A frame of @p samples with the radiance read back, shadows from the environment on or off. */

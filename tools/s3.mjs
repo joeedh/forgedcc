@@ -2,7 +2,7 @@
 // Spike S3 (docs/plans/2026-12-01-s3-one-native-image.md): configures, builds and tests one preset of
 // the one native image, and writes build/s3/<preset>.txt.
 //
-//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--full] [--jobs N] [--skip-build] [--skip-deps]
+//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]
 //
 // - Leaves out the tests labelled `long` (UberTopo's slow ones) unless --full is given. CI gives it.
 // - Installs the script tests' dependencies: tests/node (npm ci), and in the coredcc submodule
@@ -15,7 +15,7 @@
 // - The tests that use coredcc's own extern/litestl run first without it, and then, if they failed,
 //   again with it initialized at coredcc's gitlink. The report says which.
 import {spawnSync} from 'node:child_process'
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {freemem} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -28,13 +28,14 @@ const {values: opts, positionals} = parseArgs({
   options: {
     full: {type: 'boolean', default: false},
     jobs: {type: 'string', default: '4'},
+    'test-jobs': {type: 'string', default: '4'},
     'skip-build': {type: 'boolean', default: false},
     'skip-deps': {type: 'boolean', default: false},
   },
 })
 const preset = positionals[0]
 if (!/^native-(clang|msvc)-(debug|release)$/.test(preset ?? '')) {
-  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--full] [--jobs N] [--skip-build] [--skip-deps]')
+  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]')
   process.exit(2)
 }
 const configure = preset.replace(/-(debug|release)$/, '')
@@ -67,19 +68,20 @@ const coredcc = path.join(root, 'extern', 'coredcc')
 
 /* Tests that used coredcc's own extern/litestl before coredcc d8eec30. If one fails, the run tries
  * it again with that litestl initialized, and the report says so. */
-const SECOND_LITESTL = ['host_litestl_werror', 'spike_napi', 'testapp_napi']
+const SECOND_LITESTL = ['spike_napi', 'testapp_napi']
 const DEBUG_TESTS = ['test_dcc_guard']
-const REQUIRED = ['host_litestl_werror', 'host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke', 'forgedcc_script_geometry', 'forgedcc_plugins', 'forgedcc_headless', 'forgedcc_headless_plugins', 'forgedcc_mcp', 'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 's2_timing',
-  'gpu_reflection', 'gpu_upload', 'gpu_mips', 'gpu_pipelines', 'gpu_ring',
-  'render_world_mat4', 'render_world_bounds', 'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
-  'render_extract_mesh', 'render_extract_versions', 'render_extract_objects', 'render_extract_materials', 'render_extract_lights', 'render_extract_reading',
-  'renderkit_kit', 'renderkit_material', 'renderkit_discard', 'renderkit_save', 'renderkit_assign', 'renderkit_duplicate', 'renderkit_light', 'renderkit_camera', 'renderkit_network', 'renderkit_nodes', 'renderkit_newNetwork', 'renderkit_scan', 'renderkit_scan_planted',
-  'render_lut', 'render_main', 'render_prepass', 'render_shadow', 'render_ibl_constant', 'render_ibl_image',
-  'render_ibl_bright', 'render_msaa', 'render_aces', 'scene_match', 'scene_mirror', 'scene_dark', 'scene_camera_match', 'scene_camera_fallback', 'network_compile', 'network_kept', 'network_equal', 'network_clamped', 'network_casts', 'network_group', 'network_black', 'network_nodes_geometry', 'network_nodes_math', 'network_nodes_vector', 'network_nodes_mixcolor', 'network_nodes_ramp', 'network_nodes_noise', 'network_nodes_values', 'network_nodes_mix', 'render_rules_unchanged',
-  'render_rules_move', 'render_rules_camera', 'render_rules_mesh', 'render_rules_membership', 'render_rules_grow',
-  'render_rules_program', 'render_rules_destroy', 'render_programs_equal', 'render_programs_share',
-  'render_programs_values', 'render_programs_release', 'render_programs_sessions', 'environment_hdr', 'environment_sh', 'environment_fit', 'environment_prepare', 'test_dcc_build',
-  'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
+const REQUIRED = [
+  'host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke',
+  'forgedcc_script_geometry', 'forgedcc_plugins', 'forgedcc_headless', 'forgedcc_headless_plugins', 'forgedcc_mcp',
+  'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 'gpu', 'render_world_mat4', 'render_world_bounds',
+  'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
+  'render_extract_mesh', 'render_extract_versions', 'render_extract_objects', 'render_extract_materials',
+  'render_extract_lights', 'render_extract_reading', 'renderkit_kit', 'renderkit_material', 'renderkit_discard',
+  'renderkit_save', 'renderkit_assign', 'renderkit_duplicate', 'renderkit_light', 'renderkit_camera',
+  'renderkit_network', 'renderkit_nodes', 'renderkit_newNetwork', 'renderkit_scan', 'renderkit_scan_planted',
+  'render_basics', 'scene_pictures', 'network_compile', 'network_kept', 'network_pictures', 'network_nodes',
+  'render_rules', 'render_programs', 'environment_hdr', 'environment_sh', 'environment_fit', 'environment_prepare',
+  'test_dcc_build', 'test_dcc_commands', 'test_dcc_random', 'test_dcc_guard', 'test_dcc_datapath']
 
 const report = []
 const note = (line) => {
@@ -149,7 +151,7 @@ const devshellEnv = () => {
 
 function ctest(junit, extra) {
   rmSync(junit, {force: true})
-  const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', '4', '--output-junit', junit, ...extra],
+  const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '--output-on-failure', '-j', opts['test-jobs'], '--output-junit', junit, ...extra],
     {cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, env: devshellEnv()})
   writeFileSync(log, `\n> ctest ${extra.join(' ')}\n${(r.stdout ?? '') + (r.stderr ?? '')}`, {flag: 'a'})
   if (!existsSync(junit)) throw new Error(`ctest wrote no results (log: ${path.relative(root, log)})`)
@@ -186,7 +188,55 @@ const filter = config === 'Debug' ? ['-R', `^(${DEBUG_TESTS.join('|')})$`] : opt
 const long = filter[0] === '-LE' ? longTests() : new Set()
 if (long.size) note(`without the ${long.size} tests labelled long (--full runs them)`)
 if (config === 'Debug') note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests compile only in RelWithDebInfo)`)
+/* The tests of the graphics card (`<case>_hw`) skip when there is none: one says so, and the others aren't started. */
+let hardware = true
+if (config !== 'Debug') {
+  const card = ctest(path.join(out, `${preset}-hardware.xml`), ['-R', '^gpu_hw$']).get('gpu_hw')
+  hardware = card !== 'notrun'
+  if (!hardware) {
+    filter.push('-E', '_hw$')
+    note('no graphics card (gpu_hw skipped): the _hw tests are left out, each case runs on WARP')
+  }
+}
+/* The compiled shaders that the tests keep (docs/building.md, "Test programs and their time"). */
+const renderCache = () => {
+  const folder = path.join(buildDir, 'render-cache')
+  const files = existsSync(folder) ? readdirSync(folder) : []
+  const bytes = files.reduce((sum, f) => sum + (statSync(path.join(folder, f), {throwIfNoEntry: false})?.size ?? 0), 0)
+  return `${files.length} files, ${(bytes / 1024 ** 2).toFixed(1)} MB`
+}
+const keptBefore = renderCache()
+/* What the tests' processes wait for shaders (source/forgedcc/gpu/compile_times.h), a file each. */
+const timesDir = path.join(buildDir, 'compile-times')
+rmSync(timesDir, {recursive: true, force: true})
+mkdirSync(timesDir, {recursive: true})
+devshellEnv().FORGEDCC_COMPILE_TIMES = timesDir
+function compileTimes() {
+  const parts = new Map(), tests = new Map()
+  const add = (map, key, ms) => map.set(key, (map.get(key) ?? 0) + ms)
+  const files = readdirSync(timesDir)
+  for (const file of files) {
+    const [folder, ...lines] = readFileSync(path.join(timesDir, file), 'utf8').split(/\r?\n/)
+    const test = /[\\/]test-folders[\\/]([^\\/]+)/.exec(folder)?.[1] ?? path.basename(folder)
+    for (const line of lines) {
+      const [part, ms] = line.split(' ')
+      if (!(Number(ms) > 0)) continue
+      add(parts, part, Number(ms))
+      add(tests, test, Number(ms))
+    }
+  }
+  const list = (map) => [...map].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)}`).join(', ')
+  const total = [...parts.values()].reduce((sum, ms) => sum + ms, 0)
+  return [`waiting for shaders, all processes added up (${files.length}): ${(total / 1000).toFixed(1)} s (${list(parts)})`, `  most in: ${list(tests)}`]
+}
+const c0 = Date.now()
 const tests = ctest(path.join(out, `${preset}.xml`), filter)
+note(`ctest: ${((Date.now() - c0) / 60000).toFixed(1)} min for ${tests.size} tests, ${opts['test-jobs']} at once`)
+note(`kept shaders: ${keptBefore} before the tests, ${renderCache()} after`)
+compileTimes().forEach(note)
+/* What every test printed: ctest's own output has only the failed ones'. */
+const all = path.join(buildDir, 'Testing', 'Temporary', 'LastTest.log')
+if (existsSync(all)) copyFileSync(all, path.join(out, `${preset}-all.log`))
 const second = existsSync(path.join(coredcc, 'extern', 'litestl', 'CMakeLists.txt'))
 note(`coredcc's own extern/litestl: ${second ? 'initialized (a second checkout, not in the image)' : 'uninitialized'}`)
 

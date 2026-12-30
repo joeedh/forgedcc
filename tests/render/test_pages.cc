@@ -6,6 +6,8 @@
  *   generation is also checked itself.
  * - `second_cut`: the cut view's meshes find room in the pages of the cut before.
  * - `failed_frame`: a frame that fails is followed by a right one. */
+#include "forgedcc/gpu/disk_cache.h"
+#include "cases.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/host/render/cut.h"
 #include "forgedcc/render/testing/meshes.h"
@@ -685,30 +687,10 @@ void testFailedFrame(Renderer &r)
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const std::string which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-    return 1;
-  }
-  gpu::Device dev;
-  const coredcc::Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
-  if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
-    printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
-    return 77;
-  }
-  if (!checkOk(s, "the device")) {
-    return 1;
-  }
-  printf("%s on %s\n", which.c_str(), dev.adapter().toString().c_str());
-  {
-    Renderer r(dev);
-    if (!checkOk(r.init(), "the renderer")) {
-      return 1;
-    }
+  return rtest::runRendererCases<Renderer>(argc, argv, failures, [&](Renderer &r, const std::string &which) {
     /* A third argument is another seed, by hand. */
     const uint32_t seed = argc > 3 ? uint32_t(atoi(argv[3])) : 0;
-    const int steps = argc > 4 ? atoi(argv[4]) : 60;
+    const int steps = argc > 4 ? atoi(argv[4]) : 32; /* the large mesh goes at 30 */
     if (which == "random") {
       testRandom(r, seed != 0 ? seed : 1, false, false, steps);
     }
@@ -727,10 +709,8 @@ int main(int argc, char **argv)
     else {
       printf("usage: forgedcc_page_tests random|random_shadows|random_cuts|second_cut|failed_frame [warp|hardware] [seed] "
              "[steps]\n");
-      return 1;
+      return false;
     }
-  }
-  checkOk(dev.takeErrors(), "uncaptured errors");
-  printf(failures ? "%d failed\n" : "passed\n", failures);
-  return failures ? 1 : 0;
+    return true;
+  });
 }

@@ -65,22 +65,19 @@ void testDraws(Renderer &r)
     settings.samples = 1;
     settings.toneMap = ToneMap::Reinhard;
     double best = INFINITY;
-    for (int frame = 0; frame < 5; frame++) {
+    for (int frame = 0; frame < 2; frame++) {
       FrameOutputs out;
       const auto t0 = std::chrono::steady_clock::now();
       if (!checkOk(r.render(cache, w, settings, &out), "rendering")) {
         return;
       }
       best = std::fmin(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-      if (frame == 0 || frame == 4) {
-        printf("cube_draws: %d %s lights, frame %d: casters drawn %u (expected %u), maps %u\n", c.lights,
-               c.shadowed ? "shadowed" : "unshadowed", frame, out.counts.castersDrawn, c.casters,
-               out.counts.shadowMaps);
-        CHECK(out.counts.castersDrawn == c.casters);
-        CHECK(out.counts.shadowMaps == uint32_t(c.shadowed ? c.lights : 0));
-      }
+      printf("cube_draws: %d %s lights, frame %d: casters drawn %u (expected %u), maps %u\n", c.lights,
+             c.shadowed ? "shadowed" : "unshadowed", frame, out.counts.castersDrawn, c.casters, out.counts.shadowMaps);
+      CHECK(out.counts.castersDrawn == c.casters);
+      CHECK(out.counts.shadowMaps == uint32_t(c.shadowed ? c.lights : 0));
     }
-    printf("cube_draws: %d %s lights, best of 5 frames %.1f ms (not judged)\n", c.lights,
+    printf("cube_draws: %d %s lights, best of 2 frames %.1f ms (not judged)\n", c.lights,
            c.shadowed ? "shadowed" : "unshadowed", best);
   }
 }

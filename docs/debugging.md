@@ -15,6 +15,9 @@ took real effort to find, or when you learn a diagnostic technique worth reusing
 The entries are in [`docs/debugging/`](debugging/), one file for each area. Add a new one to the file it belongs to, newest first.
 
 ### [Builds, CI and the test harness](debugging/build-and-ci.md)
+- Tests overflow the stack (0xC00000FD) only since a compiler flag changed
+- Every GPU test runs twice on CI, and each takes half a minute
+- A test crashes or fails only since it shares an executable with other test files
 - MSVC: fatal error C1128 in one of UberTopo's tests or benchmarks
 - A subproject ignores a variable the root set (CMP0126)
 - `ctest -R 'a|b'` runs nothing through devshell.cmd
@@ -55,3 +58,4 @@ The entries are in [`docs/debugging/`](debugging/), one file for each area. Add 
 - A test that reads values from a picture's colors is slightly off, and more so on one adapter
 - Black tiles past pixel 2048, in other places each run
 - A cut face stays open though the mesh is closed
+- A GPU case fails only after another one, and passes when run alone

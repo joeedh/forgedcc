@@ -22,9 +22,9 @@ using forgedcc::render::Renderer;
 using forgedcc::render::RenderWorld;
 
 /** Draws @p w with @p samples accumulated and the mean radiance read back: through radianceMean with soft shadows, or
- * null bytes without. With FORGEDCC_TEST_OUT and a @p label, writes the picture too. */
+ * null bytes without. @p cubeSize is pointShadowSize: every sample draws a cube for every soft light. With FORGEDCC_TEST_OUT and a @p label, writes the picture too. */
 bool draw(Renderer &r, const RenderWorld &w, uint32_t size, uint32_t samples, FrameOutputs *out,
-          const char *label = nullptr);
+          const char *label = nullptr, uint32_t cubeSize = 512);
 
 /* test_soft_rules.cc's cases. */
 bool runRules(const char *which, Renderer &r, bool hardware);

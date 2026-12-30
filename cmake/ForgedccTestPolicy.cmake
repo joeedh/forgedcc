@@ -7,9 +7,7 @@ if(NOT CMAKE_GENERATOR STREQUAL "Ninja Multi-Config")
   message(FATAL_ERROR "The test policy (per-config EXCLUDE_FROM_ALL) needs Ninja Multi-Config, not ${CMAKE_GENERATOR}")
 endif()
 
-set(FORGEDCC_DEBUG_TESTS test_dcc_guard)
-# Programs that a test of another name runs: coredcc's plugin_build.
-set(FORGEDCC_TEST_PROGRAMS test_plugin_host)
+set(FORGEDCC_DEBUG_TESTS ut_tests_dcc_guard)
 set(_forgedcc_not_rwdi "$<NOT:$<CONFIG:RelWithDebInfo>>")
 
 # add_test(NAME <name> <rest>...) registered for RelWithDebInfo only. Each test runs in a folder of its own,
@@ -30,6 +28,21 @@ function(forgedcc_add_test)
     ENVIRONMENT_MODIFICATION "FORGEDCC_RENDER_CACHE=set:${CMAKE_BINARY_DIR}/render-cache")
 endfunction()
 
+# forgedcc_gpu_test(<name> <executable> [TIMEOUT <s>] CASES <case>...): the cases run in one process, on one renderer, as
+# test <name> on WARP and <name>_hw on the hardware adapter, which is skipped on a machine without one. Making the renderer
+# takes longer than most cases. One case by hand: `<executable> <case> warp`.
+function(forgedcc_gpu_test name exe)
+  cmake_parse_arguments(PARSE_ARGV 2 a "" "TIMEOUT" "CASES")
+  if(NOT a_TIMEOUT)
+    set(a_TIMEOUT 900)
+  endif()
+  string(REPLACE ";" "," _cases "${a_CASES}")
+  forgedcc_add_test(NAME ${name} COMMAND ${exe} ${_cases} warp)
+  forgedcc_add_test(NAME ${name}_hw COMMAND ${exe} ${_cases} hardware)
+  set_tests_properties(${name} ${name}_hw PROPERTIES LABELS "render;gpu" TIMEOUT ${a_TIMEOUT})
+  set_tests_properties(${name}_hw PROPERTIES SKIP_RETURN_CODE 77)
+endfunction()
+
 # Test executables of forgedcc itself: left out of every config but RelWithDebInfo.
 function(forgedcc_test_targets)
   foreach(_t IN LISTS ARGV)
@@ -39,41 +52,35 @@ function(forgedcc_test_targets)
   endforeach()
 endfunction()
 
-function(_forgedcc_collect dir targets_var tests_var)
+function(_forgedcc_collect dir targets_var)
   get_property(_targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
-  get_property(_tests DIRECTORY "${dir}" PROPERTY TESTS)
   get_property(_subs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
   foreach(_s IN LISTS _subs)
-    _forgedcc_collect("${_s}" _t2 _x2)
+    _forgedcc_collect("${_s}" _t2)
     list(APPEND _targets ${_t2})
-    list(APPEND _tests ${_x2})
   endforeach()
   set(${targets_var} ${_targets} PARENT_SCOPE)
-  set(${tests_var} ${_tests} PARENT_SCOPE)
 endfunction()
 
-# For coredcc and UberTopo, which are not ours to edit: every executable with a test of the same name
-# (`ut_test` and `coredcc_test` give them one), and the benchmarks, are left out of every config but
-# RelWithDebInfo, except FORGEDCC_DEBUG_TESTS. Call after add_subdirectory of both.
+# For coredcc and UberTopo: their test executables (`ut_tests_<group>`, `test_<group>`) and benchmarks are left out of
+# every config but RelWithDebInfo, except FORGEDCC_DEBUG_TESTS. Call after add_subdirectory of both.
 function(forgedcc_apply_test_policy_to_tree dir)
   get_filename_component(_dir "${dir}" ABSOLUTE)
-  _forgedcc_collect("${_dir}" _targets _tests)
+  _forgedcc_collect("${_dir}" _targets)
   set(_count 0)
   foreach(_t IN LISTS _targets)
     get_target_property(_type ${_t} TYPE)
-    if(NOT _type STREQUAL "EXECUTABLE")
+    if(NOT _type STREQUAL "EXECUTABLE" OR _t IN_LIST FORGEDCC_DEBUG_TESTS)
       continue()
     endif()
-    if(_t IN_LIST FORGEDCC_DEBUG_TESTS)
-      continue()
-    endif()
-    if(_t IN_LIST _tests OR _t IN_LIST FORGEDCC_TEST_PROGRAMS OR _t MATCHES "^bench_" OR _t STREQUAL "ut_uvlab")
+    if(_t MATCHES "^(ut_tests|test|bench)_|^ut_bench|^ut_uvlab$")
       set_target_properties(${_t} PROPERTIES EXCLUDE_FROM_ALL "${_forgedcc_not_rwdi}")
       math(EXPR _count "${_count} + 1")
-    elseif(_t MATCHES "^test_")
-      message(FATAL_ERROR "${_t} (under ${_dir}) looks like a test but has no test of that name: "
-        "extend cmake/ForgedccTestPolicy.cmake, or it will build in Debug")
     endif()
   endforeach()
+  if(_count LESS 10)
+    message(FATAL_ERROR "Only ${_count} test executables under ${_dir}: do their names still begin as "
+      "cmake/ForgedccTestPolicy.cmake expects? The others would build in Debug")
+  endif()
   message(STATUS "forgedcc: ${_count} test and benchmark executables under ${dir} are RelWithDebInfo only")
 endfunction()

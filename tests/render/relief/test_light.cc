@@ -192,6 +192,7 @@ int runReliefLightCase(const char *which, bool hardware)
   const Case cases[] = {{"lit", testLit}, {"odd", testOdd}, {"mixed", testMixed}};
   for (const Case &c : cases) {
     if (strcmp(c.name, which) == 0) {
+      failures = 0;
       const std::unique_ptr<Bench> b = std::make_unique<Bench>();
       if (b->start(hardware)) {
         c.fn(*b);

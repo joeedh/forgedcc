@@ -5,6 +5,7 @@
  * Every case prints the errors it measured beside their limits. The cases are listed in bounced_cases.h by file. Exits 0 on
  * success, 1 on a failure and 77 without a hardware adapter. */
 #include "bounced_cases.h"
+#include "../cases.h"
 
 #include "forgedcc/gpu/loader.h"
 
@@ -28,26 +29,25 @@ int main(int argc, char **argv)
       {"copies", testCopies},       {"copies_centre", testCopiesCentre},
       {"copies_warned", testCopiesWarned},
   };
-  const bool hardware = argc == 3 && strcmp(argv[2], "hardware") == 0;
-  for (const auto &c : cases) {
-    if (argc != 3 || strcmp(argv[1], c.name) != 0) {
-      continue;
-    }
-    if (!rtest::checkOk(gpu::loadLibraries(), "the GPU's libraries")) {
-      return 1;
-    }
-    Bench b;
-    if (const int failed = b.start(hardware); failed != 0) {
-      return failed;
-    }
-    c.run(b);
-    printf("%s: %s\n", c.name, rtest::failures == 0 ? "passed" : "FAILED");
-    return rtest::failures == 0 ? 0 : 1;
+  if (!rtest::checkOk(gpu::loadLibraries(), "the GPU's libraries")) {
+    return 1;
   }
-  fprintf(stderr, "a case and warp or hardware; the cases are");
-  for (const auto &c : cases) {
-    fprintf(stderr, " %s", c.name);
+  Bench b;
+  if (const int unable = b.start(rtest::wantsHardware(argc, argv)); unable != 0) {
+    return unable;
   }
-  fprintf(stderr, "\n");
-  return 2;
+  return rtest::runCases(argc, argv, rtest::failures, [&](const char *which) {
+    for (const auto &c : cases) {
+      if (strcmp(which, c.name) == 0) {
+        c.run(b);
+        return true;
+      }
+    }
+    fprintf(stderr, "CASE[,CASE...] and warp or hardware; the cases are");
+    for (const auto &c : cases) {
+      fprintf(stderr, " %s", c.name);
+    }
+    fprintf(stderr, "\n");
+    return false;
+  });
 }

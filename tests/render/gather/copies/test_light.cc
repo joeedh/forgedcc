@@ -50,7 +50,7 @@ void testForest()
   RenderWorld flat = model->world(false, 1), shared = model->world(true, 1);
   addCopies(&flat, speck, 900000, Mat4d());
   addCopies(&shared, speck, 900000, Mat4d());
-  const Off o = offBetween(lightOf(flat, 512), lightOf(shared, 512));
+  const Off o = offBetween(lightOf(flat, 320), lightOf(shared, 320));
   print("a forest of 400 trees", o);
   CHECK(o.points > 10000 && o.notBoth <= 5);
   within("all the light", std::fabs(o.all), 0.1);

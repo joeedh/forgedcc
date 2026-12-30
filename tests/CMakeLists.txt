@@ -5,17 +5,24 @@ find_program(FORGEDCC_NODE node REQUIRED)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 forgedcc_define_test_dll("${CMAKE_CURRENT_BINARY_DIR}")
 
+# What every run of tests/node/run.mjs needs, made once: the bindings' TypeScript, and all suites type-checked.
+set(FORGEDCC_TS_DIR "${CMAKE_CURRENT_BINARY_DIR}/ts/$<CONFIG>")
+forgedcc_add_test(NAME forgedcc_ts
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi> --out "${FORGEDCC_TS_DIR}" --prepare)
+set_tests_properties(forgedcc_ts PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 FIXTURES_SETUP forgedcc_ts)
+
 # forgedcc.node under plain Node, through coredcc's TS layer. Needs `npm ci` in tests/node,
 # or it exits 77 (not run), which tools/s3.mjs counts as a failure.
 forgedcc_add_test(NAME forgedcc_smoke
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/smoke/$<CONFIG>")
 if(FORGEDCC_GPU)
   # The smoke test runs forgedcc::gpuProbe on these shaders.
   set_tests_properties(forgedcc_smoke PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_smoke PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # The script geometry suites (docs/plans/2026-12-22-script-geometry.md): views, making and editing
 # complexes from TS. A run of their own, so forgedcc_smoke stays within its limit.
@@ -24,48 +31,48 @@ set(FORGEDCC_GEOMETRY_SUITES topology.test.ts geometry.test.ts bending.test.ts h
 list(JOIN FORGEDCC_GEOMETRY_SUITES "," _suites)
 forgedcc_add_test(NAME forgedcc_script_geometry
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/script_geometry/$<CONFIG>"
     --suites "${_suites}")
 if(FORGEDCC_GPU)
   # house.test.ts renders the house it builds (stage 6)
   set_tests_properties(forgedcc_script_geometry PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_script_geometry PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # A building that a script makes with a procedural graph, and forgedcc draws (docs/plans/2026-12-25-generated-output.md),
 # repeated bodies that are drawn as copies, a small wood with plants of many sizes, and a fenced site whose gate opens.
 forgedcc_add_test(NAME forgedcc_procedural
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/procedural/$<CONFIG>"
     --suites procedural.test.ts,bodies.test.ts,stand.test.ts,site.test.ts)
 if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_procedural PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_procedural PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_procedural PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Wires between masts that are copies: each at its insulators, and an edit of one mast moves only its wires.
 forgedcc_add_test(NAME forgedcc_procedural_wires
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/procedural_wires/$<CONFIG>"
     --suites mast_line.test.ts)
 if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_procedural_wires PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_procedural_wires PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_procedural_wires PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Shapes that a graph twists and bends: a tower and a terrace, their picked faces, their averaged normals, and placed parts that follow them.
 forgedcc_add_test(NAME forgedcc_procedural_bent
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/procedural_bent/$<CONFIG>"
     --suites bent_shapes.test.ts,placed_parts.test.ts)
 if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_procedural_bent PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
-set_tests_properties(forgedcc_procedural_bent PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(forgedcc_procedural_bent PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # C++ plugins (docs/plugins.md), compiled for the image and loaded by script; or why this build has none.
 get_target_property(_plugins forgedcc_napi COREDCC_PLUGIN_HOST_DESCRIPTION)
@@ -75,36 +82,36 @@ if(FORGEDCC_GPU)
 endif()
 forgedcc_add_test(NAME forgedcc_plugins
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/plugins/$<CONFIG>"
     --suites plugin.test.ts)
-set_tests_properties(forgedcc_plugins PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${_env}")
+set_tests_properties(forgedcc_plugins PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "${_env}")
 
 # The headless mode (docs/plans/2026-12-23-headless-mode.md): a client starts tools/headless.mjs and
 # drives it through its pipes. The sessions load the addon, not the suite's own process.
 forgedcc_add_test(NAME forgedcc_headless
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/headless/$<CONFIG>"
     --suites headless.test.ts)
-set_tests_properties(forgedcc_headless PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
+set_tests_properties(forgedcc_headless PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
 
 # The MCP server (docs/mcp.md), driven the same way by the SDK's client.
 forgedcc_add_test(NAME forgedcc_mcp
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-    --addon $<TARGET_FILE:forgedcc_napi>
+    --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/mcp/$<CONFIG>"
     --suites mcp.test.ts)
-set_tests_properties(forgedcc_mcp PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
+set_tests_properties(forgedcc_mcp PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300 ENVIRONMENT "FORGEDCC_ADAPTER=warp")
 
 # C++ plugins through both front ends (docs/plugins.md). They compile, so each has a run of its own.
 foreach(_front headless mcp)
   forgedcc_add_test(NAME forgedcc_${_front}_plugins
     COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
-      --addon $<TARGET_FILE:forgedcc_napi>
+      --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
       --out "${CMAKE_CURRENT_BINARY_DIR}/${_front}_plugins/$<CONFIG>"
       --suites ${_front}_plugins.test.ts)
-  set_tests_properties(forgedcc_${_front}_plugins PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300
+  set_tests_properties(forgedcc_${_front}_plugins PROPERTIES LABELS forgedcc FIXTURES_REQUIRED forgedcc_ts SKIP_RETURN_CODE 77 TIMEOUT 300
     ENVIRONMENT "${_env};FORGEDCC_ADAPTER=warp")
 endforeach()
 
@@ -300,12 +307,7 @@ if(FORGEDCC_GPU)
     gpu/shaders/chain_base.slang gpu/shaders/chain_mid.slang gpu/shaders/reflect.slang gpu/shaders/subsets.slang)
   coredcc_target_flags(forgedcc_gpu_tests)
   forgedcc_gpu_runtime(forgedcc_gpu_tests)
-  foreach(_case reflection upload mips pipelines ring)
-    forgedcc_add_test(NAME gpu_${_case} COMMAND forgedcc_gpu_tests ${_case} warp)
-    forgedcc_add_test(NAME gpu_${_case}_hw COMMAND forgedcc_gpu_tests ${_case} hardware)
-    set_tests_properties(gpu_${_case} gpu_${_case}_hw PROPERTIES LABELS gpu TIMEOUT 120)
-    set_tests_properties(gpu_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
+  forgedcc_gpu_test(gpu forgedcc_gpu_tests TIMEOUT 300 CASES reflection upload mips pipelines ring)
 
   # Results kept on disk (gpu/disk_cache.h): no GPU.
   add_executable(forgedcc_disk_cache_tests gpu/test_disk_cache.cc "${FORGEDCC_NO_DIALOGS}")
@@ -341,27 +343,20 @@ if(FORGEDCC_GPU)
   forgedcc_define_path(forgedcc_scene_tests FORGEDCC_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
   coredcc_target_flags(forgedcc_scene_tests)
   forgedcc_gpu_runtime(forgedcc_scene_tests)
-  foreach(_case match mirror dark camera_match camera_fallback picture_off position camera_again faces preset
-      compare_moved compare_same compare_triangulation compare_tolerance compare_small_move compare_grazing
-      compare_edges compare_refused shadows_off sun_split lights_v1 lights_v2 materials_v1 area_units area_scale area_left_out area_soft
-      hdr transparent sky bounced bounced_large)
-    forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_scene_tests ${_case} warp)
-    forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_scene_tests ${_case} hardware)
-    set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
-    set_tests_properties(scene_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
+  forgedcc_gpu_test(scene_pictures forgedcc_scene_tests CASES match mirror dark camera_match camera_fallback picture_off
+    position camera_again faces preset shadows_off sun_split hdr transparent)
+  forgedcc_gpu_test(scene_compare forgedcc_scene_tests CASES compare_moved compare_same compare_triangulation
+    compare_tolerance compare_small_move compare_grazing compare_edges compare_refused)
+  forgedcc_gpu_test(scene_lights forgedcc_scene_tests CASES lights_v1 lights_v2 materials_v1 area_units area_scale
+    area_left_out area_soft sky)
+  forgedcc_gpu_test(scene_bounced forgedcc_scene_tests CASES bounced bounced_large)
 
   # Views, hiding and sheets through forgedcc::render (renderer pipeline, stage 2b), on WARP and the hardware adapter.
   add_executable(forgedcc_view_tests render/test_views.cc "${FORGEDCC_NO_DIALOGS}")
   forgedcc_link_host(forgedcc_view_tests)
   coredcc_target_flags(forgedcc_view_tests)
   forgedcc_gpu_runtime(forgedcc_view_tests)
-  foreach(_case views hide sheet unreadable)
-    forgedcc_add_test(NAME scene_${_case} COMMAND forgedcc_view_tests ${_case} warp)
-    forgedcc_add_test(NAME scene_${_case}_hw COMMAND forgedcc_view_tests ${_case} hardware)
-    set_tests_properties(scene_${_case} scene_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
-    set_tests_properties(scene_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
+  forgedcc_gpu_test(scene_views forgedcc_view_tests CASES views hide sheet unreadable)
 
   # The cut view through forgedcc::render (docs/plans/2026-12-19-cut-view.md, stage 2), on WARP and the hardware adapter.
   add_executable(forgedcc_cut_view_tests render/cut_view/test_cut_view.cc render/cut_view/parts.cc
@@ -373,13 +368,8 @@ if(FORGEDCC_GPU)
     "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/ubertopo/tests" "${PROJECT_SOURCE_DIR}/extern/UberTopo/source/litestl/tests")
   coredcc_target_flags(forgedcc_cut_view_tests)
   forgedcc_gpu_runtime(forgedcc_cut_view_tests)
-  foreach(_case settings result most warnings again sheet compare whole rays gaps far mirrored shadow look soft sky rooms
-                rooms_by_point uvs hidden_edit linked linked_places linked_overlap)
-    forgedcc_add_test(NAME cut_view_${_case} COMMAND forgedcc_cut_view_tests ${_case} warp)
-    forgedcc_add_test(NAME cut_view_${_case}_hw COMMAND forgedcc_cut_view_tests ${_case} hardware)
-    set_tests_properties(cut_view_${_case} cut_view_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 180)
-    set_tests_properties(cut_view_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
+  forgedcc_gpu_test(cut_view forgedcc_cut_view_tests CASES settings result most warnings again sheet compare whole rays gaps
+    far mirrored shadow look soft sky rooms rooms_by_point uvs hidden_edit linked linked_places linked_overlap)
 
   # Generated objects, which procedural graphs make.
   add_subdirectory(render/generated)
@@ -395,12 +385,7 @@ if(FORGEDCC_GPU)
   forgedcc_link_host(forgedcc_page_tests forgedcc_renderer)
   coredcc_target_flags(forgedcc_page_tests)
   forgedcc_gpu_runtime(forgedcc_page_tests)
-  foreach(_case random random_shadows random_cuts second_cut failed_frame)
-    forgedcc_add_test(NAME render_pages_${_case} COMMAND forgedcc_page_tests ${_case} warp)
-    forgedcc_add_test(NAME render_pages_${_case}_hw COMMAND forgedcc_page_tests ${_case} hardware)
-    set_tests_properties(render_pages_${_case} render_pages_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 300)
-    set_tests_properties(render_pages_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
+  forgedcc_gpu_test(render_pages forgedcc_page_tests CASES random random_cuts second_cut failed_frame)
 
   # Objects in several materials (docs/plans/2026-12-24-object-materials.md, stage 1).
   add_executable(forgedcc_parts_tests render/test_parts.cc render/harness.cc render/scene.cc render/reference.cc
@@ -408,12 +393,7 @@ if(FORGEDCC_GPU)
   forgedcc_link_host(forgedcc_parts_tests forgedcc_renderer)
   coredcc_target_flags(forgedcc_parts_tests)
   forgedcc_gpu_runtime(forgedcc_parts_tests)
-  foreach(_case pictures rotated rules random cut)
-    forgedcc_add_test(NAME render_parts_${_case} COMMAND forgedcc_parts_tests ${_case} warp)
-    forgedcc_add_test(NAME render_parts_${_case}_hw COMMAND forgedcc_parts_tests ${_case} hardware)
-    set_tests_properties(render_parts_${_case} render_parts_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 300)
-    set_tests_properties(render_parts_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
+  forgedcc_gpu_test(render_parts forgedcc_parts_tests CASES pictures rotated rules random cut)
 
   # Shading networks drawn (C4 N4): `compile` without a GPU, the rest on WARP and on the hardware adapter.
   add_executable(forgedcc_network_tests render/test_network.cc render/test_nodes.cc render/test_image_nodes.cc render/test_uv_nodes.cc render/node_reference.cc
@@ -428,14 +408,11 @@ if(FORGEDCC_GPU)
   forgedcc_add_test(NAME network_compile COMMAND forgedcc_network_tests compile)
   forgedcc_add_test(NAME network_kept COMMAND forgedcc_network_tests kept)
   set_tests_properties(network_compile network_kept PROPERTIES LABELS render TIMEOUT 60)
-  foreach(_case equal soft clamped casts group black versions nodes_geometry nodes_math nodes_vector nodes_mixcolor nodes_ramp
-    nodes_noise nodes_values nodes_mix nodes_image nodes_image_sides nodes_image_blend nodes_image_missing
-    nodes_image_transparent nodes_image_kept nodes_image_range nodes_image_clip_edge nodes_uv nodes_uv_image nodes_uv_shared nodes_uv_soft)
-    forgedcc_add_test(NAME network_${_case} COMMAND forgedcc_network_tests ${_case} warp)
-    forgedcc_add_test(NAME network_${_case}_hw COMMAND forgedcc_network_tests ${_case} hardware)
-    set_tests_properties(network_${_case} network_${_case}_hw PROPERTIES LABELS "render;gpu" TIMEOUT 120)
-    set_tests_properties(network_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
+  forgedcc_gpu_test(network_pictures forgedcc_network_tests CASES equal soft clamped casts group black versions)
+  forgedcc_gpu_test(network_nodes forgedcc_network_tests CASES nodes_geometry nodes_math nodes_vector nodes_mixcolor
+    nodes_ramp nodes_noise nodes_values nodes_mix nodes_uv nodes_uv_image nodes_uv_shared nodes_uv_soft)
+  forgedcc_gpu_test(network_images forgedcc_network_tests CASES nodes_image nodes_image_sides nodes_image_blend
+    nodes_image_missing nodes_image_transparent nodes_image_kept nodes_image_range nodes_image_clip_edge)
 
   # Subsurface scattering, stage 1: the members and the split (docs/plans/2026-12-21-subsurface-scattering.md).
   add_executable(forgedcc_scatter_tests render/test_scatter_split.cc "${FORGEDCC_NO_DIALOGS}")
@@ -446,13 +423,7 @@ if(FORGEDCC_GPU)
   forgedcc_add_test(NAME scatter_members COMMAND forgedcc_scatter_tests members)
   forgedcc_add_test(NAME scatter_compile COMMAND forgedcc_scatter_tests compile)
   set_tests_properties(scatter_members scatter_compile PROPERTIES LABELS render TIMEOUT 60)
-  forgedcc_add_test(NAME scatter_unchanged COMMAND forgedcc_scatter_tests unchanged warp)
-  forgedcc_add_test(NAME scatter_unchanged_hw COMMAND forgedcc_scatter_tests unchanged hardware)
-  forgedcc_add_test(NAME scatter_drawn COMMAND forgedcc_scatter_tests drawn warp)
-  forgedcc_add_test(NAME scatter_drawn_hw COMMAND forgedcc_scatter_tests drawn hardware)
-  set_tests_properties(scatter_unchanged scatter_unchanged_hw scatter_drawn scatter_drawn_hw
-    PROPERTIES LABELS "render;gpu" TIMEOUT 120)
-  set_tests_properties(scatter_unchanged_hw scatter_drawn_hw PROPERTIES SKIP_RETURN_CODE 77)
+  forgedcc_gpu_test(scatter_pictures forgedcc_scatter_tests CASES unchanged drawn)
 
   add_executable(forgedcc_render_times render/times.cc "${FORGEDCC_NO_DIALOGS}")
   forgedcc_link_host(forgedcc_render_times)
@@ -501,39 +472,35 @@ if(FORGEDCC_GPU)
   coredcc_target_flags(forgedcc_render_dump)
   forgedcc_gpu_runtime(forgedcc_render_dump)
 
-  foreach(_case lut main prepass shadow ibl_constant ibl_image ibl_bright msaa aces
-    rules_unchanged rules_move rules_camera rules_mesh rules_membership rules_grow rules_program rules_destroy
-    rules_cast rules_lights rules_quarters programs_equal programs_share programs_values programs_release programs_sessions
-    programs_own_constant
-    outputs_kept picture_off pool back_faces mirrored ao_plane ao_corner ao_direct ao_rod ao_settings
-    faces_prepass lines_outline lines_smooth lines_cavity lines_sharpen lines_width post_plain
-    cube_faces cube_small cube_far cube_graze cube_above cube_room cube_draws
-    average_exact average_one average_rules average_data average_edge average_wide average_again
-    area_light area_small area_sides area_switch area_odd area_version spot_edge
-    soft_panel soft_low soft_contact soft_fit soft_many soft_near soft_spot soft_leak
-    soft_rules soft_switch soft_same soft_data soft_sun soft_odd soft_again
-    transparent_edge transparent_paths transparent_lines transparent_none hdr_mean hdr_file
-    sky_even sky_gradient sky_spot sky_open sky_ao sky_soft sky_below sky_surfaces sky_stale sky_odd sky_output
-    sky_again scatter_off scatter_even scatter_edge scatter_thin scatter_touching scatter_folded scatter_rim scatter_data
-    scatter_again scatter_small scatter_parts scatter_parts_failed cached_frames)
-    forgedcc_add_test(NAME render_${_case} COMMAND forgedcc_render_tests ${_case} warp)
-    forgedcc_add_test(NAME render_${_case}_hw COMMAND forgedcc_render_tests ${_case} hardware)
-    set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES LABELS "gpu;render" TIMEOUT 180)
-    set_tests_properties(render_${_case}_hw PROPERTIES SKIP_RETURN_CODE 77)
-  endforeach()
-  # The cube cases check pixels against rays in C++, on two threads, skipping objects a ray can't reach: 8-22 s
-  # here with clang, four at once (2026-12-22). Before that, over 180 s on CI's MSVC runner, where both adapters
-  # are WARP; 600 s until CI has times for the new code (docs/plans/2026-12-22-cube-shadow-speed.md).
-  foreach(_case cube_faces cube_small cube_far cube_graze cube_above cube_room)
-    set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES TIMEOUT 600)
-  endforeach()
-  # So do the soft shadow and sky cases, over many samples: at most 28 s here, up to 180 s there.
-  foreach(_case soft_panel soft_low soft_many soft_odd soft_near soft_switch soft_sun sky_stale sky_open sky_soft
-    sky_spot sky_odd sky_even sky_gradient)
-    set_tests_properties(render_${_case} render_${_case}_hw PROPERTIES TIMEOUT 600)
-  endforeach()
-  # Five renderers one after the other, three of them compiling everything: 70 s here.
-  set_tests_properties(render_cached_frames render_cached_frames_hw PROPERTIES TIMEOUT 600)
+  forgedcc_gpu_test(render_basics forgedcc_render_tests CASES lut main prepass shadow ibl_constant ibl_image ibl_bright msaa
+    aces post_plain back_faces mirrored)
+  forgedcc_gpu_test(render_rules forgedcc_render_tests CASES rules_unchanged rules_move rules_camera rules_mesh
+    rules_membership rules_grow rules_program rules_destroy)
+  forgedcc_gpu_test(render_rules_shadows forgedcc_render_tests CASES rules_cast rules_lights rules_quarters)
+  forgedcc_gpu_test(render_programs forgedcc_render_tests CASES programs_equal programs_share programs_values
+    programs_release programs_sessions programs_own_constant outputs_kept picture_off pool)
+  forgedcc_gpu_test(render_ao forgedcc_render_tests CASES ao_plane ao_corner ao_direct ao_rod ao_settings)
+  forgedcc_gpu_test(render_lines forgedcc_render_tests CASES faces_prepass lines_outline lines_smooth lines_cavity
+    lines_sharpen lines_width)
+  forgedcc_gpu_test(render_cubes forgedcc_render_tests CASES cube_faces cube_small cube_far cube_graze cube_above cube_room
+    cube_draws)
+  forgedcc_gpu_test(render_average forgedcc_render_tests CASES average_exact average_one average_rules average_data
+    average_edge average_wide average_again)
+  forgedcc_gpu_test(render_area forgedcc_render_tests CASES area_light area_small area_sides area_switch area_odd
+    area_version spot_edge)
+  forgedcc_gpu_test(render_soft forgedcc_render_tests CASES soft_panel soft_low soft_contact soft_fit soft_many soft_near
+    soft_spot soft_leak)
+  forgedcc_gpu_test(render_soft_rules forgedcc_render_tests CASES soft_rules soft_switch soft_same soft_data soft_sun
+    soft_odd soft_again)
+  forgedcc_gpu_test(render_transparent forgedcc_render_tests CASES transparent_edge transparent_paths transparent_lines
+    transparent_none hdr_mean hdr_file)
+  forgedcc_gpu_test(render_sky forgedcc_render_tests CASES sky_even sky_gradient sky_spot sky_open)
+  forgedcc_gpu_test(render_sky_rules forgedcc_render_tests CASES sky_ao sky_soft sky_below sky_surfaces sky_stale sky_odd
+    sky_output sky_again)
+  forgedcc_gpu_test(render_scatter forgedcc_render_tests CASES scatter_off scatter_even scatter_edge scatter_thin
+    scatter_touching scatter_folded scatter_rim scatter_data scatter_again scatter_small scatter_parts scatter_parts_failed)
+  # several renderers one after the other, some of them compiling everything
+  forgedcc_gpu_test(render_cached_frames forgedcc_render_tests CASES cached_frames)
 endif()
 
 # Test executables build only in RelWithDebInfo (cmake/ForgedccTestPolicy.cmake).

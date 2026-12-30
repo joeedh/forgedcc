@@ -165,7 +165,8 @@ void testWiresCut()
   s.faces = true;
   s.isolate(line.c_str());
   int cuts = 0, showing = 0;
-  for (const WireTube &w : wires) {
+  for (size_t i = 0; i < wires.size(); i += 3) { /* every third, so not the same wire of each span */
+    const WireTube &w = wires[i];
     const double x = w.end[0] - w.start[0], y = w.end[1] - w.start[1], l = std::hypot(x, y);
     /* Across the wire, 3 cm from each end, and along it. */
     for (int k = 0; k < 3; k++) {

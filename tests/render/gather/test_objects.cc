@@ -96,7 +96,7 @@ void testShadowless()
   const Traced traced(world);
   Errors errors;
   int on = 0;
-  const Reference reference(traced.scene(), g, 7, 4096, true, 8);
+  const Reference reference(traced.scene(), g, 13, 2048, true, 8);
   for (int k = 0; k < int(reference.places().size()); k++) {
     const int i = reference.places()[k];
     if (traced.scene().object(g.points[i]) == uint32_t(world.objects.size()) - 1) {

@@ -13,6 +13,7 @@
  * that nothing is left, also when an object with copies has a mesh of its own without triangles.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "copies_block.h"
+#include "../cases.h"
 
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
@@ -248,11 +249,13 @@ void testDrawn()
   Listed listed;
   Apart apart;
   compare(listed, apart, "five copies");
+  const Copy before = kCopies[1];
   kCopies[1].rows[3] = 5.0f;
   kCopies[1].rows[7] = 1.5f;
   listed.fill();
   apart.fill();
   compare(listed, apart, "one moved");
+  kCopies[1] = before; /* for the next case; the two documents keep theirs */
   RenderSettings bounced = settings();
   bounced.bouncedLight.on = true;
   compare(listed, apart, "with bounced light", bounced, 200);
@@ -495,39 +498,23 @@ void testLeftOut()
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (hardware) {
-    if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-      return 1;
+  return rtest::runSceneCases(argc, argv, failures, [](const char *which) {
+    if (strcmp(which, "drawn") == 0) {
+      testDrawn();
     }
-    gpu::Device probe;
-    const Status s = probe.init(gpu::AdapterChoice::Hardware);
-    if (!s.ok() || probe.adapter().type == WGPUAdapterType_CPU) {
-      printf("no hardware adapter: %s\n", s.ok() ? probe.adapter().toString().c_str() : s.message());
-      return 77;
+    else if (strcmp(which, "cut") == 0) {
+      testCut();
     }
-  }
-#ifdef _WIN32
-  _putenv_s("FORGEDCC_ADAPTER", hardware ? "hardware" : "warp");
-#endif
-  if (strcmp(which, "drawn") == 0) {
-    testDrawn();
-  }
-  else if (strcmp(which, "cut") == 0) {
-    testCut();
-  }
-  else if (strcmp(which, "empty") == 0) {
-    testEmpty();
-  }
-  else if (strcmp(which, "left_out") == 0) {
-    testLeftOut();
-  }
-  else {
-    printf("usage: forgedcc_scene_instances_tests drawn|cut|empty|left_out warp|hardware\n");
-    return 1;
-  }
-  printf(failures == 0 ? "passed\n" : "%d failed\n", failures);
-  return failures == 0 ? 0 : 1;
+    else if (strcmp(which, "empty") == 0) {
+      testEmpty();
+    }
+    else if (strcmp(which, "left_out") == 0) {
+      testLeftOut();
+    }
+    else {
+      printf("usage: forgedcc_scene_instances_tests drawn|cut|empty|left_out warp|hardware\n");
+      return false;
+    }
+    return true;
+  });
 }

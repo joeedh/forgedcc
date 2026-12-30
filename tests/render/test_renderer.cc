@@ -5,6 +5,8 @@
  * Cases: lut, main, prepass, shadow, and those of test_ibl.h, test_post.h, test_rules.h and test_programs.h.
  * Exits 0 on success, 1 on a failure, and 77 when asked for hardware on a machine that has none. With FORGEDCC_TEST_OUT set to a
  * folder, the cases that make images write them there as PPMs. */
+#include "forgedcc/gpu/disk_cache.h"
+#include "cases.h"
 #include "forgedcc/gpu/device.h"
 #include "forgedcc/gpu/loader.h"
 #include "forgedcc/gpu/readback.h"
@@ -477,27 +479,17 @@ void testShadow(Renderer &r)
 
 int main(int argc, char **argv)
 {
-  setvbuf(stdout, nullptr, _IONBF, 0);
-  const char *which = argc > 1 ? argv[1] : "";
-  const bool hardware = argc > 2 && strcmp(argv[2], "hardware") == 0;
-  if (!checkOk(gpu::loadLibraries(), "loading the GPU DLLs")) {
-    return 1;
-  }
-  gpu::Device dev;
-  const Status s = dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp);
-  if (hardware && (!s.ok() || dev.adapter().type == WGPUAdapterType_CPU)) {
-    printf("no hardware adapter: %s\n", s.ok() ? dev.adapter().toString().c_str() : s.message());
-    return 77;
-  }
-  if (!checkOk(s, "the device")) {
-    return 1;
-  }
-  printf("%s on %s\n", which, dev.adapter().toString().c_str());
-  {
-    Renderer r(dev);
-    if (!checkOk(r.init(), "the renderer")) {
-      return 1;
+  const bool hardware = wantsHardware(argc, argv);
+  return runRendererCases<Renderer>(argc, argv, failures, [&](Renderer &shared, const char *which) {
+    /* These count what a renderer has compiled and kept. */
+    std::unique_ptr<Renderer> own;
+    if (strncmp(which, "programs_", 9) == 0 || strcmp(which, "rules_program") == 0 || strstr(kFrameCases, which) != nullptr) {
+      own = std::make_unique<Renderer>(shared.device());
+      if (!checkOk(own->init(), "a renderer of its own")) {
+        return true;
+      }
     }
+    Renderer &r = own ? *own : shared;
     if (strcmp(which, "lut") == 0) {
       testLut(r);
     }
@@ -521,10 +513,8 @@ int main(int argc, char **argv)
              kIblCases, kPostCases, kRulesCases, kCastRulesCases, kProgramCases, kFrameCases, kAoCases, kFaceCases,
              kLinesCases, kCubeCases, kCubeDrawsCases, kAverageCases, kAreaCases, kSoftCases, kTransparentCases,
              kSkyCases, kScatterCases, kCachedCases);
-      return 1;
+      return false;
     }
-  }
-  checkOk(dev.takeErrors(), "uncaptured errors");
-  printf(failures ? "%d failed\n" : "passed\n", failures);
-  return failures ? 1 : 0;
+    return true;
+  });
 }
