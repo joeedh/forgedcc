@@ -11,7 +11,8 @@
  * - lives: textures are shared only between targets whose lives don't overlap, an output never shares one with a
  *   later target, a second frame makes nothing, and the default frame takes 68 bytes a pixel.
  * - samples (stage 5): with accumulate above 1, the averaging passes run, the samples' positions are those expected,
- *   and in a quarter of the combinations (all of them with samples_whole, by hand) a run of 2 and of 3 samples, simulated pass by pass on the textures the pool gives, never
+ *   and in a quarter of the combinations (all of them with samples_whole, by hand) a run of 2 and of 3 samples,
+ *   simulated pass by pass on the textures the pool gives, never
  *   reads a target whose texture another target wrote since, nor copies an output out of one. With soft shadows
  *   (stage 6c) too, whose passes, rates and memory it checks first.
  * Exits 0 on success, 1 on a failure. */
