@@ -183,6 +183,7 @@ void testBelow(Renderer &r)
    * floor that casts no shadow. The highlight has no shadow, so it is taken off by the harmonics. */
   double before = 0.0, left = 0.0, worst = 0.0, passed = 0.0, mean = 0.0;
   int sides = 0;
+  const SkyRays sky(under, 1);
   for (uint32_t y = 0; y < kImage; y++) {
     for (uint32_t x = 0; x < kImage; x++) {
       const Ray ray = pixelRay(b.world.camera, kImage, kImage, x + 0.5, y + 0.5);
@@ -198,7 +199,7 @@ void testBelow(Renderer &r)
       const double scale = 3.14159265358979323846 / kColor;
       const double rest = irradiance - (radianceAt(off, x, y, 0) - radianceAt(on, x, y, 0)) * scale;
       const double open = irradiance - (radianceAt(off, x, y, 0) - radianceAt(through, x, y, 0)) * scale;
-      const double truth = b.light(under, p + n * 1e-6, n, false, 1);
+      const double truth = b.light(sky, p + n * 1e-6, n, false);
       before += irradiance;
       left += rest;
       passed += open;

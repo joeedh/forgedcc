@@ -148,11 +148,10 @@ int Blocks::hit(const double3 &from, const double3 &d, double *t, double3 *norma
   return what;
 }
 
-double Blocks::light(const Environment &e, const double3 &p, const double3 &n, bool open, int parts) const
+SkyRays::SkyRays(const Environment &e, int parts) : intensity(e.intensity), pieces(parts * parts)
 {
   const bool image = e.kind == EnvironmentKind::Image;
   const uint32_t width = image ? e.width : 128, height = image ? e.height : 64;
-  double sum = 0.0;
   for (uint32_t r = 0; r < height; r++) {
     const double angle = 2.0 * kPi / width * (std::cos(kPi * r / height) - std::cos(kPi * (r + 1) / height));
     for (uint32_t c = 0; c < width; c++) {
@@ -160,18 +159,26 @@ double Blocks::light(const Environment &e, const double3 &p, const double3 &n, b
       if (L <= 0.0) {
         continue;
       }
-      for (int k = 0; k < parts * parts; k++) {
-        const double3 d = texelDirection((c + (k % parts + 0.5) / parts) / width, (r + (k / parts + 0.5) / parts) / height);
-        const double cosine = d.dot(n);
-        double t;
-        double3 ignored;
-        if (cosine > 0.0 && (open || hit(p, d, &t, &ignored) < 0)) {
-          sum += L * angle * cosine / (parts * parts);
-        }
+      for (int k = 0; k < pieces; k++) {
+        rays.push_back({texelDirection((c + (k % parts + 0.5) / parts) / width, (r + (k / parts + 0.5) / parts) / height),
+                        L * angle});
       }
     }
   }
-  return sum * e.intensity;
+}
+
+double Blocks::light(const SkyRays &sky, const double3 &p, const double3 &n, bool open) const
+{
+  double sum = 0.0;
+  for (const SkyRays::Ray &ray : sky.rays) {
+    const double cosine = ray.direction.dot(n);
+    double t;
+    double3 ignored;
+    if (cosine > 0.0 && (open || hit(p, ray.direction, &t, &ignored) < 0)) {
+      sum += ray.light * cosine / sky.pieces;
+    }
+  }
+  return sum * sky.intensity;
 }
 
 FrameSettings settings(uint32_t samples, bool on)
@@ -263,7 +270,8 @@ struct Reference {
 Reference trace(const Blocks &b, const Environment &e, uint32_t step, int parts, int places)
 {
   Reference out;
-  out.up = b.light(e, double3(0, 0, 0), double3(0, 0, 1), true, parts);
+  const SkyRays sky(e, parts);
+  out.up = b.light(sky, double3(0, 0, 0), double3(0, 0, 1), true);
   auto at = [&](double x, double y, double3 *p, double3 *n) {
     const Ray ray = pixelRay(b.world.camera, kImage, kImage, x, y);
     double t;
@@ -285,9 +293,9 @@ Reference trace(const Blocks &b, const Environment &e, uint32_t step, int parts,
       double light = 0.0;
       for (int k = 0; k < places * places; k++) {
         at(x + (k % places + 0.5) / places, y + (k / places + 0.5) / places, &q, &m);
-        light += b.light(e, q + n * 1e-6, n, false, parts) / (places * places);
+        light += b.light(sky, q + n * 1e-6, n, false) / (places * places);
       }
-      out.points.push_back({x, y, what, n, light, b.light(e, p, n, true, parts)});
+      out.points.push_back({x, y, what, n, light, b.light(sky, p, n, true)});
     }
   }
   return out;

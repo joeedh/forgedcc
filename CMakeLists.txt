@@ -40,6 +40,13 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/Zc:inline>)
 endif()
 
+# CMake's RelWithDebInfo has /Ob1, which inlines only what is marked inline. /Ob2 is Release's.
+if(MSVC)
+  foreach(_lang C CXX)
+    string(REPLACE "/Ob1" "/Ob2" CMAKE_${_lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${_lang}_FLAGS_RELWITHDEBINFO}")
+  endforeach()
+endif()
+
 # /debug turns off the linker's removal of unused functions. With it back on, a test's program and PDB are about a
 # fifth smaller, a small test's a third. No ICF: functions keep different addresses.
 if(MSVC)

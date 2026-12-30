@@ -177,12 +177,13 @@ void truth(const Boxes &s, const double3 &point, const double3 &n, const RenderM
   }
 }
 
-/* A picture of @p s, and one in which its lights cast no shadow: there more samples only smooth the edges, which nothing
- * here looks at. */
+/* A picture of @p s, and one in which its lights cast no shadow, at no more than @p openSamples. With fewer than the first,
+ * the two look at other places in a pixel, and "the shadow's alone" also holds what the light differs between them. */
 struct Pictures {
   FrameOutputs out, open;
 
-  bool draw(Renderer &r, const Boxes &s, uint32_t samples, const char *label = nullptr, uint32_t cubeSize = 512)
+  bool draw(Renderer &r, const Boxes &s, uint32_t samples, const char *label = nullptr, uint32_t cubeSize = 512,
+            uint32_t openSamples = 8)
   {
     RenderWorld without = s.world;
     for (PointLight &l : without.lights.points) {
@@ -190,7 +191,7 @@ struct Pictures {
     }
     const double start = now();
     const bool ok = soft::draw(r, s.world, kImage, samples, &out, label, cubeSize) &&
-                    soft::draw(r, without, kImage, std::min(samples, 8u), &open);
+                    soft::draw(r, without, kImage, std::min(samples, openSamples), &open);
     drawing += now() - start;
     return ok;
   }
@@ -471,7 +472,8 @@ void testNear(Renderer &r)
     s.light(panel(LightShape::Rectangle, double3(0, 0, 0.01), double3(0, 0, 0), 0.2, 0.2, 3.0f));
     s.surface(0.5f, 0.0f, 0.5f);
     Pictures out;
-    if (!out.draw(r, s, samples, samples == 64 ? "near" : nullptr)) {
+    /* So near the panel the light changes much within a pixel: both pictures need the same samples. */
+    if (!out.draw(r, s, samples, samples == 64 ? "near" : nullptr, 512, samples)) {
       return;
     }
     const Errors e = compare(s, out, 2, 0.02, [](const double3 &, const double3 &n) { return n[2] > 0.9; });
