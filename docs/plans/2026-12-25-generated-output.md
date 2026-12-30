@@ -3,7 +3,7 @@
 forgedcc draws what UberTopo's procedural graphs make. This has stages 3 and 4, and the wires of stage 5, of UberTopo's plan `docs/plans/2026-12-24-generated-output.md`
 ([in its repository](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-24-generated-output.md)),
 whose decisions are PD-031 to PD-034 in UberTopo's `docs/procedural-decisions.md`. That plan was pressure-tested there. For users:
-[Geometry from scripts, "Generated objects"](../scripting-geometry.md#generated-objects).
+[Geometry from scripts, "Generated objects"](../scripting/procedural-graphs.md#generated-objects).
 
 **State (2026-12-25):**
 - **Stage 3 is merged** (forgedcc#101). UberTopo's half is [UberTopo#21](https://github.com/joeedh/UberTopo/pull/21).

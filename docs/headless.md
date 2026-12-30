@@ -210,7 +210,7 @@ What `changes` says:
   - **Read `notes`,** also when nothing overlaps: they name open meshes, which aren't compared, and closed rooms taken as empty. Pairs in `undecided`
     have no answer.
   - For round parts in round holes raise `tolerance`: their flat facets overlap a little.
-- `ubertopo.generated.overlaps` lists parts of [generated objects](scripting-geometry.md#generated-objects) that stand in each other, such as a lamp in a
+- `ubertopo.generated.overlaps` lists parts of [generated objects](scripting/procedural-graphs.md#generated-objects) that stand in each other, such as a lamp in a
   drive, in all objects of the scene and within each. The command above doesn't look at those. Run it after changing a graph or one of its tables.
   - `command.run` runs the changed graphs first. In a script call `forgedcc.generatedOverlaps(ctx)`, which does that too.
   - **Read `notCompared` first.** It has the objects that weren't compared and why, such as an error in their graph. If it isn't empty, the list isn't complete.

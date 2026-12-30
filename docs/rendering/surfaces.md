@@ -294,7 +294,7 @@ A data block can give a list of copies: a few meshes, each at many places, such 
 them, and with the block's own mesh if it has one.
 - **Only blocks written in C++ can give such lists,** through coredcc's
   [`RenderInstances`](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md). A script can't make one itself, but a
-  [procedural graph](../scripting-geometry.md#generated-objects) does it by itself: UberTopo lists its wires as copies of
+  [procedural graph](../scripting/procedural-graphs.md#generated-objects) does it by itself: UberTopo lists its wires as copies of
   thin tubes, and detailed bodies that it places 8 times or more, such as the insulators of a power line.
 - **It is one object:** it has one id, and is moved, hidden, isolated and framed as a whole.
 - **Comparing two renders** goes by the copies' keys: another copy at a pixel is a change, and another order of the list isn't. The

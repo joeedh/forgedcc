@@ -1,6 +1,6 @@
 /**
  * Generated objects for scripts (docs/plans/2026-12-25-generated-output.md): the blocks `ubertopo.Generated`, which show
- * what a procedural graph makes. The guide is docs/scripting-geometry.md, "Generated objects".
+ * what a procedural graph makes. The guide is docs/scripting/procedural-graphs.md.
  */
 import * as cdcc from 'coredcc-script'
 import {Ref, ScriptError, type Context} from 'coredcc-script'
