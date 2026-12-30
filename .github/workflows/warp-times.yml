@@ -1,0 +1,60 @@
+# CLAUDENOTE: an experiment on a feature branch, to be deleted: what WARP takes for a process's first draws.
+name: warp-times
+on:
+  push:
+    branches: [claude/determined-keller-t8yh0n]
+    paths: ['.github/workflows/warp-times.yml']
+permissions:
+  contents: read
+jobs:
+  times:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          git submodule update --init extern/UberTopo extern/coredcc
+          git -C extern/UberTopo submodule update --init source/litestl
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node tools/install-node-api.mjs
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/gpu-downloads
+          key: gpu-deps-${{ hashFiles('tools/gpu-deps.json') }}
+      - run: node tools/install-gpu-deps.mjs --download-dir build/gpu-downloads
+      - run: tools\devshell.cmd cmake --preset native-clang
+      - run: tools\devshell.cmd cmake --build build/native-clang --config RelWithDebInfo -j 4 --target forgedcc_render_tests forgedcc_page_tests forgedcc_bounced_tests forgedcc_copies_tests
+      - name: Times
+        shell: bash
+        run: |
+          set +e
+          curl -sSfo warp.zip https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.23/microsoft.direct3d.warp.1.0.23.nupkg
+          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
+          unzip -qo warp.zip -d warp
+          bin=$PWD/build/native-clang/tests/RelWithDebInfo
+          ls "$bin"/*.exe
+          mkdir -p run && cd run
+          export FORGEDCC_RENDER_CACHE=$PWD/cache; mkdir -p cache
+          one() { local t=$(date +%s%N); "$bin/$1.exe" "$2" warp > "$3-$2.log" 2>&1; echo "$3 $1 $2: exit $? $(( ($(date +%s%N) - t) / 1000000 )) ms"; }
+          all() {
+            one forgedcc_render_tests frame_times $1; cat $1-frame_times.log
+            for c in cached_frames sky_stale soft_panel soft_many sky_open cube_faces rules_lights ibl_constant; do one forgedcc_render_tests $c $1; done
+            for c in random_cuts; do one forgedcc_page_tests $c $1; done
+          }
+          powershell -NoProfile -Command "(Get-Item C:/Windows/System32/d3d10warp.dll).VersionInfo.FileVersion"
+          all fill > /dev/null
+          all windows
+          cp warp/build/native/bin/x64/d3d10warp.dll "$bin/"
+          all package
+          grep -h FAILED package-*.log | sort | uniq -c | head -40 || true
+          echo "four at once"
+          for c in 1 2 3 4; do mkdir -p p$c; (cd p$c; one forgedcc_render_tests frame_times package4; cat package4-frame_times.log) & done; wait
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: warp-times
+          path: run/**/*.log

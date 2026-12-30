@@ -227,10 +227,40 @@ void testCachedFrames(bool hardware)
   }
 }
 
+/* CLAUDENOTE: an experiment: where a warm process's time goes (first draws against later ones). */
+void frameTimes(bool hardware)
+{
+  using Clock = std::chrono::steady_clock;
+  const auto since = [](Clock::time_point t) { return std::chrono::duration<double>(Clock::now() - t).count(); };
+  for (int round = 0; round < 3; round++) {
+    gpu::DiskCache cache("frame_times");
+    auto t = Clock::now();
+    gpu::Device dev;
+    CHECK(checkOk(dev.init(hardware ? gpu::AdapterChoice::Hardware : gpu::AdapterChoice::Warp, &cache), "device"));
+    printf("round %d: device %.2f s", round, since(t));
+    t = Clock::now();
+    Renderer r(dev);
+    CHECK(checkOk(r.init(), "renderer"));
+    printf(", renderer %.2f s", since(t));
+    for (int k = 0; k < 3; k++) {
+      std::vector<Output> out;
+      t = Clock::now();
+      draw(dev, r, &out);
+      printf(", both frames %.2f s", since(t));
+    }
+    printf("\n");
+    fflush(stdout);
+  }
+}
+
 } // namespace
 
 bool runCachedCase(const char *which, bool hardware)
 {
+  if (strcmp(which, "frame_times") == 0) {
+    frameTimes(hardware);
+    return true;
+  }
   if (strcmp(which, "cached_frames") != 0) {
     return false;
   }
