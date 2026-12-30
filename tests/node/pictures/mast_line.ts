@@ -1,5 +1,5 @@
 /**
- * Pictures of wires between copied masts: UberTopo's graph `mast_line_merged` (../mast_line_maker.ts) on ground that goes
+ * Pictures of wires between copied masts: UberTopo's graph `mast_line_one` (../mast_line_maker.ts) on ground that goes
  * through the feet of the masts. It isn't a test. To run it by hand, with FORGEDCC_ADAPTER=hardware:
  *
  *   node tests/node/run.mjs --addon build/native-clang/source/forgedcc/RelWithDebInfo/forgedcc.node --suites pictures/mast_line.ts
@@ -61,14 +61,10 @@ function draw(ctx: Context, look: Look, width: number, height: number, path = ''
   return rendered(ctx, s)
 }
 
-const {ctx, graph, objects} = makeMastLine(open().ctx, 0.02)
+const {ctx, graph} = makeMastLine(open().ctx, 0.02)
 const ground = makeGround(ctx)
 paint(ctx, 'grass', [0.13, 0.17, 0.055], 1)
-paint(ctx, 'steel', [0.42, 0.44, 0.46], 0.5)
-paint(ctx, 'tower steel', [0.5, 0.2, 0.05], 0.6)
-for (const [object, name] of [[ground, 'grass'], [objects.Masts, 'steel'], [objects.Towers, 'tower steel']] as const) {
-  cdcc.run(ctx, 'render.material.assign', {target: object, material: cdcc.get(ctx, `materials["${name}"]`) as Ref})
-}
+cdcc.run(ctx, 'render.material.assign', {target: ground, material: cdcc.get(ctx, 'materials["grass"]') as Ref})
 sunAndSky(ctx)
 updateGenerated(ctx)
 {

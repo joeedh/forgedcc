@@ -7,9 +7,9 @@ import assert from 'node:assert/strict'
 
 import * as cdcc from 'coredcc-script'
 import type {Context} from 'coredcc-script'
-import {elementPath, pickKey} from 'forgedcc-script'
+import {pickKey} from 'forgedcc-script'
 
-import {LINE, PARTS, type MastLine, type Part} from './mast_line_maker.ts'
+import {LINE, NAME, type MastLine} from './mast_line_maker.ts'
 import {viewFromAbove} from './stand_plants.ts'
 import type {Vec} from './stand_maker.ts'
 import {hostOf, rendered, renderer, settings, values, type RenderSettings} from './support.ts'
@@ -26,6 +26,15 @@ export function clickOn({ctx}: MastLine, index: number) {
   return hit
 }
 
+/** The objects of the wires between two masts, clicked from above in the middle of the span. Along the arms the clicks are 2 cm apart. */
+export function clickWires({ctx}: MastLine, index: number) {
+  const [a, b] = [LINE[index], LINE[index + 1]]
+  const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2]
+  const [ahead, across] = unit([b.x - a.x, b.y - a.y])
+  const view = (i: number) => viewFromAbove(x - across * (i * 0.02 - 2), y + ahead * (i * 0.02 - 2), 1, 33)
+  return Array.from({length: 201}, (_, i) => cdcc.pick(ctx, view(i), 16.5, 16.5)[0]?.object).filter((hit) => hit)
+}
+
 /** A pixel: which wire or which other part is there, where it is, and how far away. */
 interface Seen {
   wire: string
@@ -35,12 +44,12 @@ interface Seen {
 }
 /** The placements that are insulators, by whether their smallest face has 0.01 m². */
 const insulators = new Map<string, boolean>()
-function isInsulator(ctx: Context, block: string, placement: string): boolean {
+function isInsulator(ctx: Context, placement: string): boolean {
   const known = insulators.get(placement)
   if (known !== undefined) return known
-  const count = Number(cdcc.get(ctx, `generated["${block}"].faces.length`))
+  const count = Number(cdcc.get(ctx, `generated["${NAME}"].faces.length`))
   for (let i = 0; i < count; i++) {
-    const [of, area] = ['placement', 'area'].map((m) => cdcc.get(ctx, `generated["${block}"].faces[${i}].${m}`))
+    const [of, area] = ['placement', 'area'].map((m) => cdcc.get(ctx, `generated["${NAME}"].faces[${i}].${m}`))
     insulators.set(of as string, insulators.get(of as string) || (area as number) < 0.011)
   }
   return insulators.get(placement) as boolean
@@ -72,8 +81,7 @@ function viewMast(line: MastLine, index: number): View {
     const face = r.faceAt(px, py)
     const at = values(r.positionAt(px, py)) as Vec
     const part = face && (/faces\["([^/]+)\//.exec(face) as RegExpExecArray)[1]
-    const block = face && (/^generated\["([^"]+)"\]/.exec(elementPath(ctx, face) as string) as RegExpExecArray)[1]
-    return {wire: face ? '' : r.instanceAt(px, py), part: part && isInsulator(ctx, block, part) ? part : '', at, far: dot(minus(at, eye), look)}
+    return {wire: face ? '' : r.instanceAt(px, py), part: part && isInsulator(ctx, part) ? part : '', at, far: dot(minus(at, eye), look)}
   })
 }
 export const viewAll = (line: MastLine) => LINE.map((_, i) => viewMast(line, i))
@@ -106,12 +114,10 @@ export function wiresMoved(before: View[], after: View[]): string[] {
   return [...moved].sort()
 }
 
-/** The area, the normal and the mast's key of each face, by block and key. */
+/** The area, the normal and the mast's key of each face, by its key. */
 export function facesOfAll({ctx}: MastLine) {
-  return new Map((Object.keys(PARTS) as Part[]).flatMap((block) =>
-    Array.from({length: Number(cdcc.get(ctx, `generated["${block}"].faces.length`))}, (_, i) => {
-      const [key, mast, area, normal] = ['key', 'copyRowKey', 'area', 'normal'].map((m) => cdcc.get(ctx, `generated["${block}"].faces[${i}].${m}`))
-      return [`${block} ${key}`, {mast: mast as string, shape: JSON.stringify([area, normal])}] as const
-    })
-  ))
+  return new Map(Array.from({length: Number(cdcc.get(ctx, `generated["${NAME}"].faces.length`))}, (_, i) => {
+    const [key, mast, area, normal] = ['key', 'copyRowKey', 'area', 'normal'].map((m) => cdcc.get(ctx, `generated["${NAME}"].faces[${i}].${m}`))
+    return [key as string, {mast: mast as string, shape: JSON.stringify([area, normal])}] as const
+  }))
 }

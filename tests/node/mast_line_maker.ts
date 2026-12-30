@@ -1,7 +1,8 @@
 /**
- * A power line whose masts are copies of two finished masts, with wires from copy to copy: UberTopo's graph `mast_line_merged`
- * (its docs/design/procedural-assembly-copies.md, "Wires between copies"), made in a document from its text. The test
- * (mast_line.test.ts) and the pictures (pictures/mast_line.ts) share it.
+ * A power line whose masts are copies of two finished masts, with wires from copy to copy: UberTopo's graph `mast_line_one`
+ * (its docs/design/procedural-assembly-copies.md, "The whole line as one object"), made in a document from its text. One object
+ * shows all of it, so a click anywhere on the line selects it. The test (mast_line.test.ts) and the pictures
+ * (pictures/mast_line.ts) share it.
  */
 import * as cdcc from 'coredcc-script'
 import type {Context, Ref} from 'coredcc-script'
@@ -9,9 +10,10 @@ import type {Context, Ref} from 'coredcc-script'
 import {makeGraphFromText, type TextGraph} from './graph_text.ts'
 import {paint, readText, replaced} from './stand_maker.ts'
 
-/** The name of each object with the output of the graph that it shows. The wires are one table, made after `merge`. */
-export const PARTS = {Masts: 'masts', Towers: 'towers', Wires: 'wires'} as const
-export type Part = keyof typeof PARTS
+/** The name of the object. It shows the output `line`. */
+export const NAME = 'Line'
+/** The materials that the graph names, for the plain masts, the towers and the wires. */
+export const MATERIALS = {mast: 'steel', tower: 'red steel', wire: 'wire'} as const
 
 /** Where a user would change something: the places of the graph's values, for `TextGraph.at`. */
 export const VALUES = {
@@ -22,15 +24,15 @@ export const VALUES = {
 } as const
 
 /** The masts in the order of the line, with the wires from each to the next. A mast without a key stands between two corners. */
-export const LINE: {key: string; part: Exclude<Part, 'Wires'>; x: number; y: number; wires: number}[] = [
-  {key: 'a', part: 'Masts', x: 0, y: 0, wires: 2},
-  {key: '', part: 'Masts', x: 40, y: 0, wires: 2},
-  {key: 'b', part: 'Towers', x: 80, y: 0, wires: 6},
-  {key: 'c', part: 'Towers', x: 105, y: 20, wires: 2},
-  {key: '', part: 'Masts', x: 137.5, y: 30, wires: 2},
-  {key: 'd', part: 'Masts', x: 170, y: 40, wires: 2},
-  {key: '', part: 'Masts', x: 172.5, y: 65, wires: 2},
-  {key: 'e', part: 'Masts', x: 175, y: 90, wires: 0},
+export const LINE: {key: string; kind: 'mast' | 'tower'; x: number; y: number; wires: number}[] = [
+  {key: 'a', kind: 'mast', x: 0, y: 0, wires: 2},
+  {key: '', kind: 'mast', x: 40, y: 0, wires: 2},
+  {key: 'b', kind: 'tower', x: 80, y: 0, wires: 6},
+  {key: 'c', kind: 'tower', x: 105, y: 20, wires: 2},
+  {key: '', kind: 'mast', x: 137.5, y: 30, wires: 2},
+  {key: 'd', kind: 'mast', x: 170, y: 40, wires: 2},
+  {key: '', kind: 'mast', x: 172.5, y: 65, wires: 2},
+  {key: 'e', kind: 'mast', x: 175, y: 90, wires: 0},
 ]
 /** The node that makes the wires. */
 const SPAN = 20
@@ -38,16 +40,15 @@ const SPAN = 20
 export interface MastLine {
   ctx: Context
   graph: TextGraph
-  /** All objects show the graph `Masts`. */
-  objects: Record<Part, Ref>
+  object: Ref
 }
 
-/** Makes the graph and the three objects. @p radius is that of the wires. */
+/** Makes the graph, its materials and the object. @p radius is that of the wires. */
 export function makeMastLine(ctx: Context, radius: number): MastLine {
   /* UberTopo's graph turns each arm by the number of its mast. Here a list has the angles. */
   const graphText = replaced(
     replaced(
-      readText('mast_line_merged.graph.txt'),
+      readText('mast_line_one.graph.txt'),
       '  node 6 column.math\n    param op mul\n    a = 5 values\n    b = none\n    number = value\n',
       '  node 6 column.by_text\n    keys = 8 values\n    before = none\n'
     ),
@@ -56,22 +57,19 @@ export function makeMastLine(ctx: Context, radius: number): MastLine {
   )
   const angles = ['', 'a', 'b', 'c', 'd', 'e'].map((key) => `  row "${key}" 90\n`).join('')
   const values = replaced(
-    replaced(readText('mast_line_merged.values.txt'), 'value d4/6.number 23\n', `list d4/6.numbers text_number 6 text number\n${angles}`),
+    replaced(readText('mast_line_one.values.txt'), 'value d4/6.number 23\n', `list d4/6.numbers text_number 6 text number\n${angles}`),
     '  row "pan" "pan" -1 10\n',
     '  row "pan" "pan" 1 0\n'
   )
-  const names = Object.keys(PARTS) as Part[]
-  const objects = names.map((name) => [name, (cdcc.run(ctx, 'ubertopo.generated.new', {name}) as {object: Ref}).object])
+  const {object} = cdcc.run(ctx, 'ubertopo.generated.new', {name: NAME}) as {object: Ref}
   const graph = makeGraphFromText(ctx, {
-    graph: graphText, values, outputs: Object.values(PARTS), into: 'graphs["Masts"]',
+    graph: graphText, values, outputs: ['line'], into: `graphs["${NAME}"]`,
     names: {d1: 'mast', d2: 'tower', d3: 'wire ends'},
   })
   cdcc.set(ctx, graph.at(`d4/${SPAN}.radius`), radius)
-  cdcc.set(ctx, graph.at(`d4/${SPAN}.material`), 'wire')
-  for (const name of names) {
-    if (name !== 'Masts') cdcc.set(ctx, `generated["${name}"].graph`, cdcc.get(ctx, 'graphs["Masts"]') as Ref)
-    cdcc.set(ctx, `generated["${name}"].output`, PARTS[name])
-  }
-  paint(ctx, 'wire', [0.03, 0.03, 0.035], 0.6)
-  return {ctx, graph, objects: Object.fromEntries(objects) as Record<Part, Ref>}
+  cdcc.set(ctx, `generated["${NAME}"].output`, 'line')
+  paint(ctx, MATERIALS.mast, [0.42, 0.44, 0.46], 0.5)
+  paint(ctx, MATERIALS.tower, [0.5, 0.2, 0.05], 0.6)
+  paint(ctx, MATERIALS.wire, [0.03, 0.03, 0.035], 0.6)
+  return {ctx, graph, object}
 }
