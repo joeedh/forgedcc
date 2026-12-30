@@ -19,8 +19,8 @@ const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].
 
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
   assert.deepEqual(topicNames, [
-    'scripts', 'geometry', 'bending', 'crossing', 'procedural', 'graph_bending', 'graph_barriers', 'values', 'documents', 'pictures', 'light', 'errors',
-    'plugins', 'operators', 'limits',
+    'scripts', 'geometry', 'bending', 'crossing', 'procedural', 'graph_bending', 'graph_barriers', 'graph_houses', 'values', 'documents', 'pictures', 'light',
+    'errors', 'plugins', 'operators', 'limits',
   ])
   for (const topic of topicNames) {
     const text = topicText(topic)
@@ -151,8 +151,8 @@ describe('guide and script_api from the server', () => {
     await t.open({discard: true})
     const results: Any[] = []
     for (const topic of topicNames) for (const script of scriptsOf(topicText(topic))) results.push(await t.script(script))
-    assert.equal(results.length, 10)
-    const [house, open, top, twisted, bent, volume, grass, tower, barrier] = results
+    assert.equal(results.length, 11)
+    const [house, open, top, twisted, bent, volume, grass, tower, barrier, outlined] = results
     assert.deepEqual([twisted.valid, bent.valid], [true, true])
     /* the topic's own script measures the post, and so the plate too */
     const measure = scriptsOf(topicText('bending')).at(-1)!
@@ -162,6 +162,8 @@ describe('guide and script_api from the server', () => {
     assert.deepEqual([grass.valid, grass.crossingFaces], [true, 240])
     assert.deepEqual([tower.state, tower.error], ['Ready', ''])
     assert.deepEqual([barrier.state, barrier.error], ['Ready', ''])
+    assert.deepEqual([outlined.state, outlined.error], ['Ready', ''])
+    assert.equal(await t.script(`return cdcc.get(ctx, ${JSON.stringify(outlined.setback)})`), 1)
     assert.equal(await t.script(`return cdcc.get(ctx, ${JSON.stringify(barrier.radius)})`), 40)
     assert.equal(await t.script(`return cdcc.get(ctx, ${JSON.stringify(tower.angle)})`), 60)
     assert.deepEqual(Object.keys(house), ['walls', 'roof'])
