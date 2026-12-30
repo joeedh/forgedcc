@@ -56,12 +56,12 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_procedural_wires PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
-# Shapes that a graph twists and bends: a tower and a terrace, their picked faces, and their averaged normals.
+# Shapes that a graph twists and bends: a tower and a terrace, their picked faces, their averaged normals, and placed parts that follow them.
 forgedcc_add_test(NAME forgedcc_procedural_bent
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
     --addon $<TARGET_FILE:forgedcc_napi>
     --out "${CMAKE_CURRENT_BINARY_DIR}/procedural_bent/$<CONFIG>"
-    --suites bent_shapes.test.ts)
+    --suites bent_shapes.test.ts,placed_parts.test.ts)
 if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_procedural_bent PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()
