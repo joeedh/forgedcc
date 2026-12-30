@@ -56,6 +56,17 @@ if(FORGEDCC_GPU)
 endif()
 set_tests_properties(forgedcc_procedural_wires PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# Shapes that a graph twists and bends: a tower and a terrace, their picked faces, and their averaged normals.
+forgedcc_add_test(NAME forgedcc_procedural_bent
+  COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
+    --addon $<TARGET_FILE:forgedcc_napi>
+    --out "${CMAKE_CURRENT_BINARY_DIR}/procedural_bent/$<CONFIG>"
+    --suites bent_shapes.test.ts)
+if(FORGEDCC_GPU)
+  set_tests_properties(forgedcc_procedural_bent PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
+endif()
+set_tests_properties(forgedcc_procedural_bent PROPERTIES LABELS forgedcc SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # C++ plugins (docs/plugins.md), compiled for the image and loaded by script; or why this build has none.
 get_target_property(_plugins forgedcc_napi COREDCC_PLUGIN_HOST_DESCRIPTION)
 set(_env "FORGEDCC_PLUGINS=$<AND:$<BOOL:${_plugins}>,$<CONFIG:RelWithDebInfo>>")
