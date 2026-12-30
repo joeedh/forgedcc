@@ -1,5 +1,5 @@
 /**
- * Pictures of shapes that a graph twists and bends (../bent_maker.ts). It isn't a test. To run it by hand, with
+ * Pictures of shapes that a graph twists and bends (../bent_maker.ts), and of parts that follow them (../placed_maker.ts). It isn't a test. To run it by hand, with
  * FORGEDCC_ADAPTER=hardware:
  *
  *   node tests/node/run.mjs --addon build/native-clang/source/forgedcc/RelWithDebInfo/forgedcc.node --suites pictures/bent_shapes.ts
@@ -15,6 +15,7 @@ import {box, shadeFlat, shadeSmooth, updateGenerated} from 'forgedcc-script'
 
 import {block, finish, makeBar, makeObject, makeTerrace, makeTower, paintBent, painted, place, rectangle, turn} from '../bent_maker.ts'
 import type {Output} from '../graph_maker.ts'
+import {makeGarden, makePlacedTerrace, makePlacedTower, paintLamps} from '../placed_maker.ts'
 import {png} from '../png.ts'
 import {paint} from '../stand_maker.ts'
 import {open, type RenderResult} from '../support.ts'
@@ -96,6 +97,29 @@ const all: Record<string, () => void> = {
     save('curved-terrace-garden', [draw(ctx, {from: [16, 36, 14], to: [16, 8, 3], fovY: 0.75}, 1800, 1100)])
     save('curved-terrace-inspect', [draw(ctx, {from: [6, -12, 1.7], to: [17, 0, 3.5], fovY: 0.75}, 1600, 1200, {inspect: true})])
   },
+  balconies() {
+    const ctx = scene('grass', 400)
+    paintLamps(ctx)
+    makePlacedTower(ctx, -60)
+    run(ctx)
+    save('tower-with-balconies', [draw(ctx, {from: [-26, -34, 14], to: [0, 0, 12], fovY: 0.75}, 1200, 1500)])
+    save('tower-with-balconies-near', [draw(ctx, {from: [-15, -13, 13], to: [-2, -2, 13.5], fovY: 0.65}, 1600, 1200)])
+  },
+  street() {
+    const ctx = scene('grass', 400)
+    paintLamps(ctx)
+    makePlacedTerrace(ctx, {roof: true})
+    run(ctx)
+    save('terrace-with-lamps', [draw(ctx, {from: [-4, -26, 11], to: [16, 7, 3], fovY: 0.65}, 1800, 1100)])
+    save('terrace-with-lamps-near', [draw(ctx, {from: [2, -9, 2], to: [10, 0, 3], fovY: 0.75}, 1600, 1200)])
+  },
+  garden() {
+    const ctx = scene('grass', 400)
+    paintLamps(ctx)
+    makeGarden(ctx)
+    run(ctx)
+    save('garden-wall-with-posts', [draw(ctx, {from: [-3, -7, 4.5], to: [12, -4, 0.2], fovY: 0.75}, 1800, 1100)])
+  },
   leaning() {
     const ctx = scene('grass', 400)
     makeTower(ctx, {angle: 0, lean: 25, at: [-14, 0, 0]})
@@ -116,8 +140,8 @@ const all: Record<string, () => void> = {
       const head = finish(g, painted(g, block(g, rectangle(0.12, 0.09), 1, 0.06), 'frame', {}), 'solid')
       const foot = g.add('frame.make', 'frame', {at: [0.7, 0, 0]})
       const iron = finish(g, painted(g, pole.shape, 'iron', {}), 'solid')
-      /* The head hangs from the frame `end`, which the pole's own frame moves. It is upside down, because the bottom of a block isn't drawn. */
-      const over = place(g, head, g.add('frame.make', 'frame', {at: [0, 0, 0.06], x: [1, 0, 0], z: [0, 0, -1]}))
+      /* The head goes on from the pole at the frame `end`, which the pole's own frame moves. Its bottom, round the pole, is seen from above. */
+      const over = place(g, head, g.add('frame.make', 'frame', {at: [0, 0, 0]}))
       const heads = g.add('place.move', 'items', {items: g.add('place.move', 'items', {items: over, by: pole.end}), by: foot})
       return {items: [place(g, iron, foot), heads], at: pole.at}
     })
