@@ -82,6 +82,13 @@ const topics: Record<string, Topic> = {
     from: 'scripting/procedural-graphs.md',
     sections: ['twisting-and-bending-a-shape'],
   },
+  graph_barriers: {
+    title: 'Barriers that follow a bend',
+    about: 'the node curve.chords, with which sweep follows the line of a road: crash barriers, curbs, handrails and pipes along bends and hills, their posts, how fine the pieces are, and a whole graph as an example',
+    note: "The functions without a prefix are forgedcc's: `shadeSmooth` is `forgedcc.shadeSmooth` in a script.",
+    from: 'scripting/procedural-graphs.md',
+    sections: ['a-barrier-that-follows-a-bend'],
+  },
   values: {
     title: 'Paths and values',
     about: 'paths to values in the document, and how objects, bytes, enums and large numbers are written',
