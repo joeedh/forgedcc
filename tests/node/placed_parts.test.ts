@@ -8,16 +8,14 @@ import {test} from 'node:test'
 
 import * as cdcc from 'coredcc-script'
 import type {Context} from 'coredcc-script'
-import {pickKey, updateGenerated} from 'forgedcc-script'
+import {updateGenerated} from 'forgedcc-script'
 
 import {block, finish, makeObject, painted, paintBent, place, rectangle, TERRACE, TOWER, type Made} from './bent_maker.ts'
+import {click, cross, plus} from './clicks.ts'
 import {makePlacedTerrace, makePlacedTower, TERRACE_ROWS, TOWER_ROWS, type Row} from './placed_maker.ts'
 import type {Vec} from './stand_maker.ts'
 import {gpu, hostOf, open, rendered, renderer, settings, values} from './support.ts'
 
-/** @p a, and @p amount times @p b. */
-const plus = (a: Vec, b: Vec, amount: number) => a.map((v, i) => v + amount * b[i]) as Vec
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 /** Turned about z by an angle in radians. */
 const turned = ([x, y, z]: Vec, angle: number): Vec => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle), z]
 
@@ -44,22 +42,6 @@ const bent: Moved = ([x, y, z], radians) => {
   return {at: between(cut(k), cut(k + 1), band - k), angle: (radians * (k + 0.5)) / bands}
 }
 
-/** What a click shows that looks at @p target from 30 cm away, against the direction @p normal. */
-function click(ctx: Context, target: Vec, normal: Vec) {
-  const right: Vec = Math.abs(normal[2]) > 0.5 ? [1, 0, 0] : cross([0, 0, 1], normal)
-  const up = cross(normal, right)
-  const eye = plus(target, normal, 0.3)
-  const to = (axis: Vec) => -axis.reduce((sum, v, i) => sum + v * eye[i], 0)
-  const hit = pickKey(ctx, {
-    viewport: [0, 0, 33, 33],
-    view: [0, 1, 2].flatMap((i) => [right[i], up[i], normal[i], 0]).concat(to(right), to(up), to(normal), 1),
-    proj: [20, 0, 0, 0, 0, 20, 0, 0, 0, 0, -0.1, 0, 0, 0, 0, 1],
-    ortho: true,
-  }, 16.5, 16.5)
-  assert.ok(hit, `nothing at ${target}`)
-  const member = (name: string) => cdcc.get(ctx, `${hit.path}.${name}`)
-  return {point: hit.pick.point as Vec, normal: hit.pick.normal as Vec, material: member('material'), class: member('class'), placement: member('placement')}
-}
 const near = (is: Vec, wanted: Vec, tolerance: number, what: string) =>
   assert.ok(Math.hypot(...plus(is, wanted, -1)) < tolerance, `${what}: ${is.map((v) => v.toFixed(4))}, and not ${wanted.map((v) => v.toFixed(4))}`)
 

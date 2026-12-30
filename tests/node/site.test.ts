@@ -559,11 +559,11 @@ test('render: an error is explained with the row of its table, and only what dep
     const {drawn, warnings} = troubles(ctx)
     assert.equal(drawn, names.length - gone.length, value)
     assert.ok(warnings.length === 1 && warnings[0].endsWith(`: graph ${failed[0].error}.`), warnings.join('\n'))
-    /* A warning names three objects at most, and counts the others. */
+    /* It names three objects at most, and counts the others. */
     const named = names.filter((name) => warnings[0].includes(`'${name}'`))
-    assert.equal(named.length, Math.min(gone.length, 3), warnings[0])
     assert.ok(named.every((name) => gone.includes(name)), warnings[0])
-    assert.equal(/ and (\d+) more /.exec(warnings[0])?.[1], gone.length > 3 ? `${gone.length - 3}` : undefined, warnings[0])
+    assert.equal(named.length, Math.min(gone.length, 3), warnings[0])
+    assert.equal(warnings[0].includes(` and ${gone.length - 3} more `), gone.length > 3, warnings[0])
     cdcc.undo(ctx)
     /* Or the next error would find blocks that still show this one, and their versions would change. */
     updateGenerated(ctx)

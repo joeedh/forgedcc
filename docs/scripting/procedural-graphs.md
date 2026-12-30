@@ -15,6 +15,7 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
 - **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
   `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
 - **Twisted and bent shapes,** such as a twisted tower, and a whole graph as an example: [Twisting and bending a shape](#twisting-and-bending-a-shape).
+- **Barriers and pipes along a bend:** [A barrier that follows a bend](#a-barrier-that-follows-a-bend).
 - **A drive that joins a road:** the nodes `road.mouth`, `terrain.level_mouth` and `corridor.apron`. UberTopo's guide
   [A drive that joins the road](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-drive-joins-road.md) says how to link them.
 - **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
@@ -215,3 +216,76 @@ It returns the state `Ready`, and the path of the angle. `cdcc.set` changes it f
 
 `tests/node/bent_shapes.test.ts` and `tests/node/pictures/bent_shapes.ts` have a terrace, bars, a coil, a lamp and a railing as well.
 `tests/node/placed_maker.ts` has balconies with rails, lamps, downpipes, bollards and the posts of a garden wall. <!-- not in the guide tool -->
+
+## A barrier that follows a bend
+A crash barrier, a curb, a handrail or a pipe is a section that `proc.sweep` moves along a path. `proc.sweep` takes only straight runs without heights, and the line of a road
+has bends and heights. `proc.curve.chords` makes a path of short straight pieces out of such a line. UberTopo's guide
+[A crash barrier](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-barriers.md#a-crash-barrier) has all errors and limits.
+
+- **Inputs of `proc.curve.chords`:** `curve`, `deviation`, `angle`, `from` and `to`. **Output:** the new `curve`.
+  - `deviation` is the largest distance between the line and the pieces, 0.02 m if you don't set it. `angle` is the largest turn between two pieces, 5 degrees. The
+    stricter one decides: `angle` in bends with a radius below 21 m, `deviation` in wider ones. Smaller numbers give more pieces.
+  - `from` and `to` are metres along the line. `to` = 0 is its end.
+- **Take the road's own line,** the one that `proc.corridor.fit` gets, for example from `proc.ground.follow`. The barrier then climbs with the road. `proc.corridor.fit` itself
+  refuses the path of pieces.
+- **The section** has x to the left of the line and y above it. So a barrier on the right of the road has negative x.
+- **Posts need the path of pieces too:** link `proc.curve.stations` to the output of `proc.curve.chords`, with `spread` = `exact`. On the road's own line they would stand up to
+  `deviation` beside the beam.
+  - Let them end 5 cm below the top of the beam. Close to a corner between two pieces a post isn't exactly at the beam.
+  - The pieces are a few centimetres shorter than the bend, so the last post can be missing. Make the beam 1 m longer than a multiple of the `spacing`, and set `anchor` to 0.5.
+- **When the bend changes,** the beam and the posts move with it. Set a material by the class of the section's sides, not on single pieces: these are counted from the start of the bend,
+  and another `deviation` moves them.
+- **`shadeSmooth(ctx, object)` hides the pieces.** The outline keeps its small corners. A smaller `deviation` makes them finer.
+
+**Example: a barrier with posts on the outside of a bend.**
+```ts
+cdcc.run(ctx, 'render.material.new', {name: 'steel', baseColor: [0.6, 0.62, 0.64], roughness: 0.4, metallic: 0.7})
+const {object} = cdcc.run(ctx, 'ubertopo.generated.new', {name: 'Barrier'})
+const graph = 'graphs["Barrier"]'
+// Adds a node. An input is a value, or [node, output] for a link.
+const add = (type, inputs, params = {}) => {
+  const node = cdcc.addGraphNode(ctx, graph, 'proc.' + type)
+  for (const [name, value] of Object.entries(params)) cdcc.set(ctx, `${graph}.nodes[#${node}].params.${name}`, value)
+  for (const [name, value] of Object.entries(inputs)) {
+    if (Array.isArray(value) && typeof value[1] === 'string') cdcc.addGraphLink(ctx, graph, value[0], value[1], node, name)
+    else cdcc.set(ctx, `${graph}.nodes[#${node}].inputs.${name}`, value)
+  }
+  return node
+}
+// The line of a road that turns to the left with a radius of 40 m. The first and the last point have no bend.
+const line = add('curve.alignment', {}, {points: [
+  {key: 'a', x: -60, y: 0, radius: 0, transition: 0},
+  {key: 'b', x: 0, y: 0, radius: 40, transition: 10},
+  {key: 'c', x: 30, y: 52, radius: 0, transition: 0},
+]})
+// From 20 to 91 m along the line, as straight pieces.
+const pieces = add('curve.chords', {curve: [line, 'curve'], from: 20, to: 91})
+// The beam, 4.6 m to the right of the line.
+const corners = [['a', -4.68, 0.44], ['b', -4.6, 0.5], ['c', -4.6, 0.69], ['d', -4.68, 0.75]]
+const section = add('section.make', {closed: true}, {corners: corners.map(([key, x, y]) => ({key, x, y, class: 'beam'}))})
+const beam = add('sweep', {section: [section, 'section'], curve: [pieces, 'curve'], material: 'steel'})
+const solid = (shape) => add('proto.make.body', {content: [add('body.finish', {shape: [shape, 'shape'], inside: 'solid'}), 'body']})
+const rail = add('place.set', {prototype: [solid(beam), 'prototype'], frame: [add('frame.make', {}), 'frame']})
+// A post every 2 m behind the beam, from 0.5 m below the road to 0.7 m above it.
+const stations = add('curve.stations', {curve: [pieces, 'curve'], spacing: 2, anchor: 0.5}, {spread: 'exact'})
+const behind = add('frame.make', {at: [0, -4.75, -0.5]})
+const stands = add('place.turn', {items: [stations, 'items'], by: [behind, 'frame']})
+const one = add('series', {first: 0, count: 1})
+const number = add('attr.get', {items: [one, 'items']}, {name: 'number'})
+const tall = add('column.math', {a: [number, 'values'], number: 1.2}, {op: 'add'})
+const height = add('attr.set', {items: [one, 'items'], values: [tall, 'values']}, {name: 'height'})
+const outline = add('profile.rect', {width: 0.1, depth: 0.14})
+const post = add('extrude', {profile: [outline, 'profile'], storeys: [height, 'items'], base: 0, parapet: 0})
+const posts = add('place.at', {frames: [stands, 'items'], prototype: [solid(post), 'prototype']})
+const output = cdcc.addGraphNode(ctx, graph, 'graph.output')
+for (const [name, node] of [['beam', rail], ['posts', posts]]) {
+  const socket = cdcc.addGraphInterface(ctx, graph, 'output', name, 'proc.coll')
+  cdcc.addGraphLink(ctx, graph, node, 'items', output, `#${socket}`)
+}
+forgedcc.shadeSmooth(ctx, object)
+const [{state, error}] = forgedcc.updateGenerated(ctx)
+return {object, state, error, radius: `${graph}.nodes[#${line}].params.points[1].radius`}
+```
+It returns the state `Ready`, and the path of the radius. `cdcc.set` changes it for the beam and the posts together.
+
+`tests/node/barrier_maker.ts` has a barrier along a road on hills, and `tests/node/pictures/barrier.ts` draws it. <!-- not in the guide tool -->
