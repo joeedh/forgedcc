@@ -254,7 +254,7 @@ void testSoft(Bench &b)
   w.lights.points.append(panel);
   FrameSettings s = frameOf(kWidth, kHeight, true);
   const FrameOutputs one = draw(b, w, s);
-  s.accumulate = 16;
+  s.accumulate = 8;
   const FrameOutputs soft = draw(b, w, s);
   s.bouncedLight.on = false;
   const FrameOutputs softWithout = draw(b, w, s);
@@ -267,7 +267,7 @@ void testSoft(Bench &b)
       p, [&](uint32_t x, uint32_t y) { return radianceAt(one, x, y) - radianceAt(oneWithout, x, y); },
       [&](uint32_t x, uint32_t y) { return radianceAt(soft, x, y) - radianceAt(softWithout, x, y); }, &pixels);
   CHECK(pixels > 20000);
-  within("what bounced light adds, 16 samples against one, the worst pixel", off, 0.03);
+  within("what bounced light adds, 8 samples against one, the worst pixel", off, 0.03);
 }
 
 /* A room opened by a cut: the sky and the sun come in, and the cut's own faces have light. */

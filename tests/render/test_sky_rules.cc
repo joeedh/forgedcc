@@ -118,13 +118,17 @@ void testSoft(Renderer &r)
   ball.intensity = 6.0f;
   ball.shadowed = true;
   lit.lights.points.append(ball);
+  constexpr uint32_t kSamples = 8;
+  FrameOutputs a, b;
+  if (!draw(r, plain, quick(kSamples, true), &a) || !draw(r, plain, quick(kSamples, false), &b)) {
+    return;
+  }
   for (bool sized : {false, true}) {
     if (sized) { /* a light with a size but no shadow: the sized version, one target */
       lit.lights.points.last().shadowed = false;
     }
-    FrameOutputs a, b, c, d;
-    if (!draw(r, plain, quick(16, true), &a) || !draw(r, plain, quick(16, false), &b) ||
-        !draw(r, lit, quick(16, true), &c, sized ? nullptr : "sky_soft") || !draw(r, lit, quick(16, false), &d)) {
+    FrameOutputs c, d;
+    if (!draw(r, lit, quick(kSamples, true), &c, sized ? nullptr : "sky_soft") || !draw(r, lit, quick(kSamples, false), &d)) {
       return;
     }
     double most = 0.0;
@@ -141,9 +145,8 @@ void testSoft(Renderer &r)
     RenderWorld sunny = plain;
     sunny.lights.sun.intensity = 2.0f;
     sunny.lights.sun.angle = angle;
-    FrameOutputs a, b, c, d;
-    if (!draw(r, plain, quick(16, true), &a) || !draw(r, plain, quick(16, false), &b) ||
-        !draw(r, sunny, quick(16, true), &c) || !draw(r, sunny, quick(16, false), &d)) {
+    FrameOutputs c, d;
+    if (!draw(r, sunny, quick(kSamples, true), &c) || !draw(r, sunny, quick(kSamples, false), &d)) {
       return;
     }
     const double worst = worstOver([&](uint32_t x, uint32_t y, int k) {
@@ -172,8 +175,8 @@ void testBelow(Renderer &r)
   RenderWorld dark = b.world;
   dark.lights.environment = even(0.0f);
   FrameOutputs on, off, through, none;
-  if (!draw(r, b.world, settings(256, true), &on, "sky_below") || !draw(r, b.world, settings(64, false), &off) ||
-      !draw(r, noFloor, settings(64, true), &through) || !draw(r, dark, settings(16, true), &none)) {
+  if (!draw(r, b.world, settings(256, true), &on, "sky_below") || !draw(r, b.world, settings(16, false), &off) ||
+      !draw(r, noFloor, settings(64, true), &through) || !draw(r, dark, settings(4, true), &none)) {
     return;
   }
   /* The block's sides: what the setting leaves of the diffuse light, against what it was and what comes through a
@@ -231,7 +234,7 @@ void testSurfaces(Renderer &r)
   w.camera.orthoHeight = 1.0;
   w.camera.world = lookAt(double3(0, -2, 5), double3(0, 0, 0), double3(0, 0, 1));
   FrameOutputs on, off;
-  if (!draw(r, w, settings(256, true), &on) || !draw(r, w, settings(256, false), &off)) {
+  if (!draw(r, w, settings(128, true), &on) || !draw(r, w, settings(16, false), &off)) {
     return;
   }
   const double taken = (radianceAt(off, 64, 64, 0) - radianceAt(on, 64, 64, 0)) / kColor; /* over π */
@@ -263,15 +266,15 @@ void testStale(Renderer &r)
 {
   RenderCache cache(r.device());
   RenderWorld w = world(gradient());
-  FrameSettings s = quick(16, true);
+  FrameSettings s = quick(8, true);
   FrameOutputs out;
-  auto step = [&](const char *what) {
+  auto step = [&](const char *what, bool directions = false) {
     FrameOutputs fresh;
-    /* A renderer of its own: r's directions, if stale, would be so in both frames. */
+    /* Where the directions change, a renderer of its own: r's, if stale, would be so in both frames. */
     Renderer newOne(r.device());
     RenderCache other(r.device());
-    if (!checkOk(newOne.init(), what) || !checkOk(r.render(cache, w, s, &out), what) ||
-        !checkOk(newOne.render(other, w, s, &fresh), what)) {
+    if ((directions && !checkOk(newOne.init(), what)) || !checkOk(r.render(cache, w, s, &out), what) ||
+        !checkOk((directions ? newOne : r).render(other, w, s, &fresh), what)) {
       return;
     }
     const bool equal = same(out.hdr, fresh.hdr) && same(out.display, fresh.display);
@@ -282,7 +285,7 @@ void testStale(Renderer &r)
     CHECK(equal && drawn && same(again.display, out.display));
     CHECK(again.counts.bytesUploaded == 0 && again.counts.bundlesEncoded == 0);
   };
-  step("a picture");
+  step("a picture", true);
   const FrameOutputs &now = out;
   const gpu::Readback first = now.hdr;
   /* The same picture turned by a quarter. */
@@ -294,20 +297,20 @@ void testStale(Renderer &r)
     }
   }
   w.lights.environment = turned;
-  step("turned by a quarter");
+  step("turned by a quarter", true);
   CHECK(!same(first, out.hdr));
   const FrameOutputs once = out;
   w.lights.environment.intensity = 2.0f;
-  step("twice as bright");
+  step("twice as bright", true);
   const double twice = worstOver([&](uint32_t x, uint32_t y, int c) {
     return radianceAt(out, x, y, c) - 2.0 * radianceAt(once, x, y, c);
   });
   printf("stale: at twice the intensity the light is twice as much within %.5f\n", twice);
   CHECK(twice <= 4e-3);
   w.lights.environment = even(0.6f);
-  step("a constant");
-  s.accumulate = 24;
-  step("more samples");
+  step("a constant", true);
+  s.accumulate = 12;
+  step("more samples", true);
   w.lights.sun.intensity = 2.0f;
   step("with a sun");
   w.lights.sun.angle = 0.1f;
@@ -321,7 +324,7 @@ void testStale(Renderer &r)
   s.environmentShadows = false;
   step("off");
   s.environmentShadows = true;
-  step("on again");
+  step("on again", true);
 }
 
 void testOdd(Renderer &r)

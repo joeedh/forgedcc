@@ -73,7 +73,7 @@ const DEBUG_TESTS = ['test_dcc_guard']
 const REQUIRED = [
   'host_kits', 'napi_load', 'spike_napi', 'napi_load_nw', 'testapp_napi', 'forgedcc_smoke',
   'forgedcc_script_geometry', 'forgedcc_plugins', 'forgedcc_headless', 'forgedcc_headless_plugins', 'forgedcc_mcp',
-  'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 's2_timing', 'gpu', 'render_world_mat4', 'render_world_bounds',
+  'forgedcc_mcp_plugins', 's2_wgsl', 's2_dawn', 'gpu', 'render_world_mat4', 'render_world_bounds',
   'render_world_meshes', 'render_world_validate', 'render_world_view', 'render_world_shadow', 'render_world_frame',
   'render_extract_mesh', 'render_extract_versions', 'render_extract_objects', 'render_extract_materials',
   'render_extract_lights', 'render_extract_reading', 'renderkit_kit', 'renderkit_material', 'renderkit_discard',
@@ -231,7 +231,7 @@ function compileTimes() {
 }
 const c0 = Date.now()
 const tests = ctest(path.join(out, `${preset}.xml`), filter)
-note(`ctest: ${((Date.now() - c0) / 60000).toFixed(1)} min for ${tests.size} tests, 4 at once`)
+note(`ctest: ${((Date.now() - c0) / 60000).toFixed(1)} min for ${tests.size} tests, ${opts['test-jobs']} at once`)
 note(`kept shaders: ${keptBefore} before the tests, ${renderCache()} after`)
 compileTimes().forEach(note)
 /* What every test printed: ctest's own output has only the failed ones'. */

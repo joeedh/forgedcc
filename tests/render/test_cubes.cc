@@ -484,7 +484,7 @@ void testRoom(Renderer &r, const reference::Lut &lut)
   Tally t;
   for (double unit : {1.0, 0.001}) {
     for (double lightZ : {1.5, 2.98}) {
-      for (int view = 0; view < 2; view++) {
+      for (int view = 0; view < (unit == 1.0 ? 2 : 1); view++) {
         const double u = 1.0 / unit;
         const double3 eye = view == 0 ? double3(-2.7, -2.7, 2.6) : double3(2.7, 2.6, 1.2);
         const double3 target = view == 0 ? double3(0.5, 0.5, 0.5) : double3(-0.5, -1.0, 1.0);

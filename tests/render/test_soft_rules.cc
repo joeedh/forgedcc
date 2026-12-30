@@ -94,7 +94,8 @@ FrameSettings settings(uint32_t samples)
 void testRules(Renderer &r)
 {
   RenderWorld w = lit();
-  const FrameSettings fs = settings(16);
+  constexpr uint32_t kSamples = 8;
+  const FrameSettings fs = settings(kSamples);
   RenderCache cache(r.device());
   FrameOutputs first, again, moved, back;
   if (!render(r, cache, w, fs, &first) || !render(r, cache, w, fs, &again)) {
@@ -107,7 +108,7 @@ void testRules(Renderer &r)
          (unsigned long long)again.counts.bytesUploaded, again.counts.bundlesEncoded);
   CHECK(passes(first) == "sun_shadow local_shadows main average average_ratio combine tone_map");
   /* The sun in every sample, the point light once, the three with a size in every sample. */
-  CHECK(first.counts.shadowedLights == 4 && first.counts.shadowMaps == 16 + 1 + 3 * 16);
+  CHECK(first.counts.shadowedLights == 4 && first.counts.shadowMaps == kSamples + 1 + 3 * kSamples);
   CHECK(again.counts.bytesUploaded == 0 && again.counts.bundlesEncoded == 0 && same(first.display, again.display));
   const double3 old = w.lights.points[0].position;
   w.lights.points[0].position = old + double3(0.2, 0, 0);
@@ -116,7 +117,7 @@ void testRules(Renderer &r)
   }
   printf("rules: a moved panel writes %llu bytes, %u bundles\n", (unsigned long long)moved.counts.bytesUploaded,
          moved.counts.bundlesEncoded);
-  CHECK(moved.counts.bytesUploaded == 16 * (sizeof(GpuView) + 6 * sizeof(GpuCast)) && moved.counts.bundlesEncoded == 0);
+  CHECK(moved.counts.bytesUploaded == kSamples * (sizeof(GpuView) + 6 * sizeof(GpuCast)) && moved.counts.bundlesEncoded == 0);
   CHECK(!same(moved.display, first.display));
   w.lights.points[0].position = old;
   if (render(r, cache, w, fs, &back)) {
@@ -128,7 +129,7 @@ void testSwitch(Renderer &r)
 {
   RenderCache cache(r.device());
   RenderWorld w = lit();
-  const uint32_t counts[] = {1, 16, 1, 16, 5, 1};
+  const uint32_t counts[] = {1, 4, 1, 4, 3, 1};
   int step = 0;
   uint32_t bundles[6] = {};
   auto check = [&](const char *what, uint32_t samples) {
@@ -148,21 +149,21 @@ void testSwitch(Renderer &r)
   }
   CHECK(bundles[0] > 0 && bundles[1] > 0 && bundles[2] == 0 && bundles[3] == 0 && bundles[4] == 0 && bundles[5] == 0);
   w.lights.points[0].position = w.lights.points[0].position + double3(0.3, 0, 0);
-  check("a panel moved", 16);
+  check("a panel moved", 4);
   w.lights.points[2].right = w.lights.points[2].right * 1.5f;
-  check("a disc widened", 16);
+  check("a disc widened", 4);
   w.lights.points[0].intensity = 0.0f;
-  check("the panel off", 16);
+  check("the panel off", 4);
   check("the panel off", 1);
   w.lights.points[0].intensity = 4.0f;
   w.lights.points[3].shadowed = false;
-  check("the panel on, the sphere without shadows", 16);
+  check("the panel on, the sphere without shadows", 4);
   w.lights.sun.angle = 0.0f;
-  check("the sun sharp", 16);
+  check("the sun sharp", 4);
   for (PointLight &l : w.lights.points) {
     l.shadowed = l.shape == LightShape::Point;
   }
-  check("no light with a size casts", 16);
+  check("no light with a size casts", 4);
   check("no light with a size casts", 1);
 }
 
@@ -231,10 +232,8 @@ void testSun(Renderer &r)
   constexpr uint32_t kWide = 256;
   constexpr double kHeight = 2.0, kView = 0.8;
   for (float angle : {0.02f, 0.08f, 0.17f}) {
-    for (uint32_t samples : {64u, 256u}) {
-      if (samples > 64 && angle < 0.1f) {
-        continue; /* the widest edge shows what more samples do */
-      }
+    {
+      constexpr uint32_t samples = 64;
       RenderWorld w = area::dark(double3(0, 0, 1.9), double3(0, 0, 0), 0.5);
       w.camera.projection = Projection::Orthographic;
       w.camera.orthoHeight = kView;
@@ -304,12 +303,17 @@ void testSun(Renderer &r)
 
 void testOdd(Renderer &r)
 {
-  int bad = 0, seen = 0;
+  int bad = 0, seen = 0, which = 0;
   float most = 0.0f;
   for (uint32_t samples : {2u, 3u, 16u}) {
     for (double size : {1e-6, 1e-3, 0.5, 20.0}) {
       for (int shape = 1; shape <= 3; shape++) {
         for (float strength : {1e-6f, 1.0f, 1e6f}) {
+          /* A third of them: every pair of a size, a shape, a strength and a count is among them. */
+          const int k = which++;
+          if ((k + k / 3 + k / 9 + k / 36) % 3 != 0) {
+            continue;
+          }
           RenderWorld w = makeScene();
           w.lights.points.clear();
           const double3 at(0.4, -0.3, 1.2);

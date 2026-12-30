@@ -201,7 +201,8 @@ void testPaths(Renderer &r)
 {
   for (const Path &p : kPaths) {
     const RenderWorld w = pathWorld(p.soft);
-    for (int effects = 0; effects < 2; effects++) {
+    /* 8 samples with effects take the passes that 7 do. */
+    for (int effects = 0; effects < (p.accumulate == 8 ? 1 : 2); effects++) {
       FrameSettings s = pathSettings(p);
       s.outputs.id = s.outputs.depth = true;
       if (effects == 1) {

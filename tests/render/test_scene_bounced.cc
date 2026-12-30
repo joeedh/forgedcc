@@ -162,11 +162,18 @@ void testBouncedLarge()
   if (!CHECK(m != nullptr)) {
     return;
   }
-  /* One triangle with an area, and 8 million without one, which cost little to draw. */
+  /* One triangle with an area, and with ten objects 8 million without one, which cost little to draw. */
   m->positions = {1.0f, 1.0f, 1.2f, 2.0f, 1.0f, 1.2f, 1.0f, 1.0f, 2.0f};
-  m->indices.assign(3 * size_t(8000001), 0);
+  m->indices.assign(3 * size_t(800001), 0);
   m->indices[1] = 1;
   m->indices[2] = 2;
+  std::vector<std::string> names = {"Heavy"};
+  for (int i = 1; i < 10; i++) {
+    names.push_back("Heavy" + std::to_string(i));
+    if (!checkOk(meshblock::addObject(h, names.back().c_str(), data), "another object")) {
+      return;
+    }
+  }
 
   RenderSettings s;
   s.width = s.height = 64;
@@ -188,19 +195,22 @@ void testBouncedLarge()
     printf("%s\n", w.c_str());
   }
   const char *refusal = "Hide or isolate objects to draw fewer, or set bouncedLight.on to false.";
-  CHECK(says(one, "has no bounced light: its objects have 8000073 triangles") == 1 && says(one, refusal) == 1);
+  CHECK(says(one, "has no bounced light: its objects have 8000082 triangles") == 1 && says(one, refusal) == 1);
   CHECK(says(sheet, refusal) == 1 && sheet.gatherRays == 0.0 && one.gatherRays == 0.0 && one.gatherMs == 0.0);
   CHECK(says(one, "environmentShadows") == 0 && says(noted, "environmentShadows does nothing in a single frame") == 1);
   CHECK(!ran(one, "environment_shadow") && ran(two, "environment_shadow"));
 
   s.accumulate = 1;
-  const coredcc::Result<coredcc::PropValue> heavy = coredcc::getValue(h.context(), "scene.objects[\"Heavy\"]");
-  if (!checkOk(heavy.status(), "the heavy one")) {
-    return;
+  for (const std::string &name : names) {
+    const std::string path = "scene.objects[\"" + name + "\"]";
+    const coredcc::Result<coredcc::PropValue> heavy = coredcc::getValue(h.context(), path.c_str());
+    if (!checkOk(heavy.status(), "a heavy one")) {
+      return;
+    }
+    s.hide(coredcc::formatRef(h.context().runtime(), *heavy->tryPointer()));
   }
-  s.hide(coredcc::formatRef(h.context().runtime(), *heavy->tryPointer()));
   const RenderResult hidden = forgedcc::renderDocument(h, s);
-  if (checkOk(hidden.status, "without the heavy one")) {
+  if (checkOk(hidden.status, "without the heavy ones")) {
     CHECK(says(hidden, "bounced light") == 0 && hidden.gatherRays > 0.0);
   }
 }

@@ -312,7 +312,7 @@ double irradianceAt(const FrameOutputs &on, const FrameOutputs &off, const Irrad
 bool measure(Renderer &r, const Blocks &b, const Reference &ref, uint32_t samples, const char *label, Errors e[3],
              FrameOutputs &on, FrameOutputs &off)
 {
-  if (!draw(r, b.world, settings(samples, true), &on, label) || !draw(r, b.world, settings(std::min(samples, 64u), false), &off)) {
+  if (!draw(r, b.world, settings(samples, true), &on, label) || !draw(r, b.world, settings(std::min(samples, 16u), false), &off)) {
     return false;
   }
   const IrradianceSh sh = harmonics(b.world.lights.environment);
@@ -324,13 +324,13 @@ bool measure(Renderer &r, const Blocks &b, const Reference &ref, uint32_t sample
   return true;
 }
 
-void testBlock(Renderer &r, const char *name, const Environment &e, const double limits[3])
+void testBlock(Renderer &r, const char *name, const Environment &e, const double limits[3], int rounds)
 {
   const Blocks b = blockOnFloor(e);
   const Reference ref = trace(b, e, 3, 1, 2);
   printf("%s: %d points, %.4f on the open floor\n", name, int(ref.points.size()), ref.up);
   const uint32_t counts[3] = {16, 64, 256};
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < rounds; i++) {
     Errors errors[3];
     char label[64];
     snprintf(label, sizeof(label), "sky_%s_%u", name, counts[i]);
@@ -371,7 +371,9 @@ void testSpot(Renderer &r)
   w.lights.sun.angle = float(2.0 * kPi / 256.0);
   RenderWorld open = w;
   open.lights.sun.shadowed = false;
-  if (!draw(r, w, settings(256, false), &sun, "sky_spot_sun") || !draw(r, open, settings(16, false), &sunOpen)) {
+  FrameSettings fromSun = settings(128, false);
+  fromSun.sunShadowSplit = SunShadowSplit::Never; /* one map, as the environment's */
+  if (!draw(r, w, fromSun, &sun, "sky_spot_sun") || !draw(r, open, settings(16, false), &sunOpen)) {
     return;
   }
   const IrradianceSh sh = harmonics(e);
@@ -430,11 +432,11 @@ bool runBlocks(const char *which, Renderer &r)
 {
   if (strcmp(which, "sky_even") == 0) {
     const double limits[3] = {0.35, 0.15, 0.05};
-    testBlock(r, "even", even(1.0f), limits);
+    testBlock(r, "even", even(1.0f), limits, 3);
   }
   else if (strcmp(which, "sky_gradient") == 0) {
     const double limits[3] = {0.35, 0.15, 0.05};
-    testBlock(r, "gradient", gradient(), limits);
+    testBlock(r, "gradient", gradient(), limits, 2); /* what 256 samples do is sky_even's */
   }
   else if (strcmp(which, "sky_spot") == 0) {
     testSpot(r);

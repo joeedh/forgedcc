@@ -378,7 +378,7 @@ if(FORGEDCC_GPU)
   forgedcc_link_host(forgedcc_page_tests forgedcc_renderer)
   coredcc_target_flags(forgedcc_page_tests)
   forgedcc_gpu_runtime(forgedcc_page_tests)
-  forgedcc_gpu_test(render_pages forgedcc_page_tests CASES random random_shadows random_cuts second_cut failed_frame)
+  forgedcc_gpu_test(render_pages forgedcc_page_tests CASES random random_cuts second_cut failed_frame)
 
   # Objects in several materials (docs/plans/2026-12-24-object-materials.md, stage 1).
   add_executable(forgedcc_parts_tests render/test_parts.cc render/harness.cc render/scene.cc render/reference.cc

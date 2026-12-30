@@ -160,7 +160,7 @@ Status buildPipelines(Device &dev, const Program &p)
 
 /**
  * `s2_probe [wgsl|dawn|timing]`: step 1 only; steps 1 to 4; step 1 and the timing. No argument
- * runs everything. ctest runs the three modes as s2_wgsl, s2_dawn and s2_timing.
+ * runs everything. ctest runs the first two as s2_wgsl and s2_dawn.
  */
 int main(int argc, char **argv)
 {

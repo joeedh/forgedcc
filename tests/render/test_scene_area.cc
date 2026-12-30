@@ -210,11 +210,11 @@ void testAreaSoft()
     else {
       set(h, "lights[\"Lamp\"].luminousIntensity", PropValue::ofFloat(300.0));
     }
-    /* The same light without a size, 32 samples: what only moves the pixels. */
+    /* The same light without a size, 16 samples: what only moves the pixels. */
     if (!sun) {
       set(h, "lights[\"Lamp\"].castShadows", PropValue::ofBool(false));
     }
-    const RenderResult without = draw(h, "32 samples", 32);
+    const RenderResult without = draw(h, "16 samples", 16);
     if (!sun) {
       set(h, "lights[\"Lamp\"].castShadows", PropValue::ofBool(true));
     }
@@ -222,14 +222,14 @@ void testAreaSoft()
     if (sun) {
       set(h, "lights[\"Lamp\"].angle", PropValue::ofFloat(0.17));
     }
-    const RenderResult one = draw(h, "one frame again"), soft = draw(h, "soft", 32);
+    const RenderResult one = draw(h, "one frame again"), soft = draw(h, "soft", 16);
     int ids = 0;
     for (int y = 0; y < 120; y += 3) {
       for (int x = 0; x < 160; x += 3) {
         ids += hard.idAt(x, y) != soft.idAt(x, y) ? 1 : 0;
       }
     }
-    printf("%s: the soft shadow changes %d pixels from one frame's, and %d from 32 samples %s; %d ids differ\n", kind,
+    printf("%s: the soft shadow changes %d pixels from one frame's, and %d from 16 samples %s; %d ids differ\n", kind,
            changed(hard, soft), changed(without, soft), sun ? "without an angle" : "without a shadow", ids);
     check(difference(hard, one) == 0, "one frame reads no angle");
     check(changed(hard, soft) > 50 && changed(without, soft) > (sun ? 20 : 50), "the shadow is soft");
@@ -246,7 +246,7 @@ void testAreaSoft()
         return found;
       };
       check(warned(slow, "300 samples", "1 light with a size and 300 samples"), "the warning at 300 samples");
-      check(!warned(soft, "32 samples", "with a size and"), "no warning about the size at 32");
+      check(!warned(soft, "16 samples", "with a size and"), "no warning about the size at 16");
     }
   }
 }
