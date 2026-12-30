@@ -177,3 +177,12 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
     forgedcc, coredcc, UberTopo and litestl `__FILE__` is only printed. Don't open files relative to it.
 - **How to spot it next time:** `grep -aoE 'C:/(\./)?dev/forgedcc[^/]*/(tests|extern|source|build)/' <program> | sort | uniq -c`
   names a worktree that isn't yours. Programs are right after the next build with the fix.
+
+### Tests overflow the stack (0xC00000FD) only since a compiler flag changed
+- **Symptom:** with clang-cl, `render_extract_faces` and `render_extract_face_paths` crash with "stack: 1020 KB used of 1024 KB" and
+  no output, always, after `/Ob2` replaced `/Ob1` in RelWithDebInfo. MSVC's pass with the same flag.
+- **Cause:** more inlining puts the locals of several functions into one frame, and the tests' functions hold whole
+  documents and worlds as locals. The program's stack is 1 MB. No recursion is involved.
+- **Fix:** the root's `CMakeLists.txt` sets `/Ob2` for cl only. It made cl's tests about a quarter faster, and clang-cl's no faster.
+- **How to spot it next time:** a crash before the first line of output, in a test that didn't change. Put large locals in
+  functions of their own or on the heap, or go back to the old flag.

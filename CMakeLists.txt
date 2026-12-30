@@ -40,8 +40,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/Zc:inline>)
 endif()
 
-# CMake's RelWithDebInfo has /Ob1, which inlines only what is marked inline. /Ob2 is Release's.
-if(MSVC)
+# CMake's RelWithDebInfo has /Ob1, which inlines only what is marked inline; Release's /Ob2 makes cl's tests much faster.
+# Not clang-cl: it gains nothing, and test frames merged into one overflow the 1 MB stack (render_extract_faces).
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   foreach(_lang C CXX)
     string(REPLACE "/Ob1" "/Ob2" CMAKE_${_lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${_lang}_FLAGS_RELWITHDEBINFO}")
   endforeach()
