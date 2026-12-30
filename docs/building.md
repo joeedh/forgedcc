@@ -106,9 +106,11 @@ For VS Code.
   again when the bindings change.
 
 ## S3: the whole run
-`node tools/s3.mjs <preset> [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
+`node tools/s3.mjs <preset> [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps] [--part build|K/N]` configures, builds, installs the script
 tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.
 - `--jobs` is for the build and `--test-jobs` for the tests: 4 if not given, 6 on CI (which has 4 processors).
+- `--part` runs a part of the tests, for CI ("CI" below): `build` builds and runs those that need the compiler, Node or the build
+  tree, and `1/2` runs the first half of the others on a finished build, without building.
 - It leaves out the tests labelled `long` and says how many. `--full` runs them too. Use it when the UberTopo,
   coredcc or litestl pin moves.
 - A test that didn't run is a failure, and the required tests must exist (as coredcc's gate judges).
@@ -210,5 +212,5 @@ Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with
 
 ## CI
 `.github/workflows/ci.yml` runs `tools/s3.mjs --full` on GitHub's Windows runners, one job per preset
-(`native-clang-debug`, `native-clang-release`, `native-msvc-release`). It runs for each push to master and each pull request,
+(`native-clang-debug`, `native-clang-release`, `native-msvc-release`), and two more for MSVC's tests. It runs for each push to master and each pull request,
 unless only documentation changed, and by hand with `gh workflow run ci`.

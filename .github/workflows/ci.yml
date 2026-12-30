@@ -27,6 +27,7 @@ env:
   PNPM_VERSION: 12.15.0
 
 jobs:
+  # One machine a preset. MSVC's tests are spread over three: see msvc-build.
   s3:
     name: ${{ matrix.preset }}
     runs-on: windows-2025-vs2026
@@ -36,8 +37,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [native-clang-debug, native-clang-release, native-msvc-release]
-    steps:
+        preset: [native-clang-debug, native-clang-release]
+    steps: &s3-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -73,16 +74,19 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/*/render-cache
-          key: render-cache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: render-cache-${{ matrix.preset }}-
+          key: render-cache-${{ matrix.preset }}${{ matrix.part && format('-{0}', matrix.part) }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            render-cache-${{ matrix.preset }}${{ matrix.part && format('-{0}', matrix.part) }}-
+            render-cache-${{ matrix.preset }}-
       - name: S3
-        run: node tools/s3.mjs ${{ matrix.preset }} --full --jobs 4 --test-jobs 6
+        id: s3
+        run: node tools/s3.mjs ${{ matrix.preset }} --full --jobs 4 --test-jobs 6 ${{ matrix.part && format('--part {0}', matrix.part) }}
       - name: Keep the shaders for the next run
         if: always() && matrix.preset != 'native-clang-debug'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/*/render-cache
-          key: render-cache-${{ matrix.preset }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: render-cache-${{ matrix.preset }}${{ matrix.part && format('-{0}', matrix.part) }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -92,3 +96,88 @@ jobs:
           path: |
             build/s3
             build/*/tests/smoke/*/hang
+      # What msvc-tests needs of the build. Without what only the compiler and the linker read.
+      - name: The programs for the other machines
+        if: ${{ !cancelled() && matrix.part == 'build' && steps.s3.outputs.built }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs-${{ matrix.preset }}
+          compression-level: 1
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            build/native-msvc
+            !build/native-msvc/render-cache/**
+            !build/native-msvc/**/*.obj
+            !build/native-msvc/**/*.pdb
+            !build/native-msvc/**/*.ilk
+            !build/native-msvc/**/*.lib
+            !build/native-msvc/**/*.exp
+            !build/native-msvc/**/*.pch
+            !build/native-msvc/**/node_modules/**
+
+  # MSVC's tests took up to 10.5 minutes on one machine (run 52820119194), so three share them (tools/s3/parts.mjs). This
+  # one builds, and runs the tests that need the compiler, Node or the build tree.
+  msvc-build:
+    name: ${{ matrix.preset }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 330
+    strategy:
+      matrix:
+        include: [{preset: native-msvc-release, part: build}]
+    outputs:
+      built: ${{ steps.s3.outputs.built }}
+    steps: *s3-steps
+
+  # The others, on that build. Also when a test of msvc-build failed, but not when its build did.
+  msvc-tests:
+    name: ${{ matrix.preset }} tests ${{ matrix.part }} of 2
+    needs: msvc-build
+    if: ${{ !cancelled() && needs.msvc-build.outputs.built }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [native-msvc-release]
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Not recursive, as in s3. Some tests read files of the submodules.
+      - name: Submodules
+        run: |
+          git submodule update --init extern/UberTopo extern/coredcc
+          git -C extern/UberTopo submodule update --init source/litestl
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: The programs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: programs-${{ matrix.preset }}
+          path: build/native-msvc
+      - name: The shaders kept from the last run
+        if: ${{ !inputs.cold }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/*/render-cache
+          key: render-cache-${{ matrix.preset }}-part${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            render-cache-${{ matrix.preset }}-part${{ matrix.part }}-
+            render-cache-${{ matrix.preset }}-
+      - name: S3
+        run: node tools/s3.mjs ${{ matrix.preset }} --full --test-jobs 6 --part ${{ matrix.part }}/2
+      - name: Keep the shaders for the next run
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/*/render-cache
+          key: render-cache-${{ matrix.preset }}-part${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.preset }}-part${{ matrix.part }}
+          path: build/s3
