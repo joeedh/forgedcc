@@ -171,3 +171,6 @@ forgedcc_check_defined_paths()
 # (TEST ... DIRECTORY needs CMake 3.28; the presets use 4.x.)
 set_property(TEST test_lib_library_hostile DIRECTORY "${PROJECT_SOURCE_DIR}/extern/coredcc/tests"
   PROPERTY RUN_SERIAL TRUE)
+# coredcc's testapp_napi takes three places at once, so ctest comes to it when all others are done, and it runs 40 s with
+# nothing beside it. A high cost starts it first.
+set_property(TEST testapp_napi DIRECTORY "${PROJECT_SOURCE_DIR}/extern/coredcc/tests/napi" PROPERTY COST 200)

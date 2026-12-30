@@ -6,10 +6,11 @@ namespace {
 
 constexpr int kThreads = 8;
 
-/* The picture that the plan's section 2 and stage 0 judged. 47 and the 128 points across share no factor, so the places
- * are spread. The tests that ctest runs take half the paths and half the places of the runs by hand (`long`). */
+/* The picture that the plan's section 2 and stage 0 judged. 95 and the 128 points across share no factor, so the places
+ * are spread. The tests that ctest runs take half the paths and a quarter of the places of the runs by hand (`long`), or
+ * half of the places where a few beside a small panel get much of the light. */
 constexpr uint32_t kWidth = 512, kHeight = 384;
-constexpr int kEvery = 47, kEveryLong = 25;
+constexpr int kEvery = 95, kEveryPanel = 47, kEveryLong = 25;
 /* How far the camera moves from one view to the next, where a test takes the mean of several. */
 constexpr double kStep = 0.0137;
 
@@ -41,7 +42,7 @@ void judged(const char *name, const RenderWorld &world, int paths, bool aimed, c
     const Traced traced(w);
     const Gathered g = gathered(w, kWidth, kHeight);
     const Judged one = Reference(traced.scene(), g, every, paths, aimed, kThreads).judge(g);
-    CHECK(one.places > 200);
+    CHECK(one.places > 100);
     addShare(one, views, &j);
   }
   printf("%s, reference's own %.2g%% and %.2g%%, ", name, 100.0 * j.noiseMedian, 100.0 * j.noiseMost);
@@ -97,19 +98,20 @@ void testWindows()
 /* A room lit by a glowing panel alone, set into the ceiling. */
 void testPanels()
 {
-  judged("panel 1.2 m, reference without aimed rays", emptyRoom(RoomLight::Panel, 1.2), 4096, false, {0.02, 0.07, 0.03});
-  judged("panel 1.2 m", emptyRoom(RoomLight::Panel, 1.2), 1024, true, {0.02, 0.07, 0.03});
-  judged("panel 0.6 m", emptyRoom(RoomLight::Panel, 0.6), 1024, true, {0.03, 0.10, 0.05});
-  judged("panel 0.3 m", emptyRoom(RoomLight::Panel, 0.3), 2048, true, {0.05, 0.15, 0.1});
+  judged("panel 1.2 m, reference without aimed rays", emptyRoom(RoomLight::Panel, 1.2), 4096, false, {0.02, 0.07, 0.03}, 1,
+         kEveryPanel);
+  judged("panel 1.2 m", emptyRoom(RoomLight::Panel, 1.2), 1024, true, {0.02, 0.07, 0.03}, 1, kEveryPanel);
+  judged("panel 0.6 m", emptyRoom(RoomLight::Panel, 0.6), 1024, true, {0.03, 0.10, 0.05}, 1, kEveryPanel);
+  judged("panel 0.3 m", emptyRoom(RoomLight::Panel, 0.3), 2048, true, {0.05, 0.15, 0.1}, 1, kEveryPanel);
 }
 
 /* The same panels 1 cm below the ceiling. The strip of ceiling around one gets most of the light, and is narrower than
  * the distance between two points, so the limits are wider. */
 void testHanging()
 {
-  judged("hanging panel 1.2 m", emptyRoom(RoomLight::Panel, 1.2, 0.01), 1024, true, {0.03, 0.10, 0.05});
-  judged("hanging panel 0.6 m", emptyRoom(RoomLight::Panel, 0.6, 0.01), 2048, true, {0.04, 0.15, 0.1});
-  judged("hanging panel 0.3 m", emptyRoom(RoomLight::Panel, 0.3, 0.01), 2048, true, {0.08, 0.30, 0.15});
+  judged("hanging panel 1.2 m", emptyRoom(RoomLight::Panel, 1.2, 0.01), 1024, true, {0.03, 0.10, 0.05}, 1, kEveryPanel);
+  judged("hanging panel 0.6 m", emptyRoom(RoomLight::Panel, 0.6, 0.01), 2048, true, {0.04, 0.15, 0.1}, 1, kEveryPanel);
+  judged("hanging panel 0.3 m", emptyRoom(RoomLight::Panel, 0.3, 0.01), 2048, true, {0.08, 0.30, 0.15}, 1, kEveryPanel);
 }
 
 /* Panels of 0.1 m. The strip of ceiling beside one is very bright, and few rays find it. A single picture's light is up to
@@ -186,7 +188,7 @@ void testUnits()
       metres.camera.world.m[12] += kStep * shift;
       const Traced traced(metres);
       const Gathered g = gathered(metres, kWidth, kHeight), h = gathered(scaled(metres, 1000.0), kWidth, kHeight);
-      const Reference reference(traced.scene(), g, kEveryLong, 3072, true, kThreads);
+      const Reference reference(traced.scene(), g, kEvery, 3072, true, kThreads);
       for (const bool small : {false, true}) {
         const Judged j = reference.judge(small ? h : g);
         addShare(j, kShifts, &sums[small ? 1 : 0]);

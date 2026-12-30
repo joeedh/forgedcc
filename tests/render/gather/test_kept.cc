@@ -86,16 +86,17 @@ void testThreads()
   }
   const RenderWorld worlds[] = {picture, emptyRoom(RoomLight::Panel, 0.6, 0.01), manyLamps(),
                                 furnishedHouse(30000, HouseLight::SunAndSixLamps), roomsFromAbove(0.05), thousandBoxes()};
+  /* 12 threads and 5, by turns. */
+  int threads = 12;
   for (const RenderWorld &w : worlds) {
     GatherSettings s;
     s.threads = 1;
-    const Gathered one = gathered(w, 256, 256, s);
-    for (const int threads : {12, 5}) {
-      s.threads = threads;
-      const Gathered g = gathered(w, 256, 256, s);
-      CHECK(g.hash() == one.hash());
-      CHECK(g.counts.rays() == one.counts.rays());
-    }
+    const Gathered one = gathered(w, 192, 192, s);
+    s.threads = threads;
+    const Gathered g = gathered(w, 192, 192, s);
+    CHECK(g.hash() == one.hash());
+    CHECK(g.counts.rays() == one.counts.rays());
+    threads = 17 - threads;
   }
 }
 

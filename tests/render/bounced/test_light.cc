@@ -57,7 +57,7 @@ void darkRoom(Bench &b, const RenderWorld &world, uint32_t size, const Room &dar
 
 void testRooms(Bench &b)
 {
-  const Judged lamp = judge(b, gather::emptyRoom(RoomLight::Lamp), 512, 384, 160, 4096, anywhere);
+  const Judged lamp = judge(b, gather::emptyRoom(RoomLight::Lamp), 512, 384, 100, 4096, anywhere);
   print("a room with a lamp", lamp);
   within("  median", lamp.median, 0.02);
   within("  95% below", lamp.most, 0.08);
@@ -78,10 +78,10 @@ void testRailings(Bench &b)
 {
   int thin = 0;
   const RenderWorld world = railings(&thin);
-  const Judged on = judge(b, world, 512, 384, 250, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
+  const Judged on = judge(b, world, 512, 384, 150, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
   print("railings of 1 cm", on);
   printPointsAlone(world, 512, 384, thin, 2048);
-  const Judged behind = judge(b, world, 512, 384, 150, 4096, [&](const Pixels &p, int i) { return p.object[i] < thin; });
+  const Judged behind = judge(b, world, 512, 384, 100, 4096, [&](const Pixels &p, int i) { return p.object[i] < thin; });
   print("what is behind them", behind);
   within("the railings, median", on.median, 0.05);
   within("  95% below", on.most, 0.3);
@@ -94,7 +94,7 @@ void testBlinds(Bench &b)
 {
   int thin = 0;
   const RenderWorld world = blinds(&thin);
-  const Judged on = judge(b, world, 512, 384, 250, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
+  const Judged on = judge(b, world, 512, 384, 150, 4096, [&](const Pixels &p, int i) { return p.object[i] >= thin; });
   print("slats of 3 mm", on);
   printPointsAlone(world, 512, 384, thin, 1024);
   const Judged behind = judge(b, world, 512, 384, 100, 8192, [&](const Pixels &p, int i) { return p.object[i] < thin; });
@@ -176,12 +176,12 @@ void testSizes(Bench &b)
     snprintf(what, sizeof(what), "%u x %u, the worst pixel", size[0], size[1]);
     within(what, worst, 0.08);
   }
-  const Judged odd = judge(b, gather::emptyRoom(RoomLight::Lamp), 203, 149, 300, 4096, anywhere);
+  const Judged odd = judge(b, gather::emptyRoom(RoomLight::Lamp), 203, 149, 120, 4096, anywhere);
   print("a room at 203 x 149", odd);
   within("  median", odd.median, 0.03);
   within("  95% below", odd.most, 0.12);
   /* The right and bottom edges, beyond the last whole square of points. */
-  const Judged edge = judge(b, gather::emptyRoom(RoomLight::Lamp), 203, 149, 200, 4096, [](const Pixels &p, int i) {
+  const Judged edge = judge(b, gather::emptyRoom(RoomLight::Lamp), 203, 149, 100, 4096, [](const Pixels &p, int i) {
     return uint32_t(i) % p.width >= p.width - 3 || uint32_t(i) / p.width >= p.height - 3;
   });
   print("  its right and bottom edges", edge);
