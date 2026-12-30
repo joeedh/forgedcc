@@ -26,6 +26,8 @@ forgedcc.shadeFlat(ctx, 'Ball')         // flat again
 ## Which angle
 - **25 degrees** suits most bends: neighbouring pieces of a bend with 4 bands or more for each 90 degrees are closer than that, and an edge of 90 degrees
   stays sharp.
+- **45 degrees after a twist in a graph.** The triangles of a twisted face meet at an angle that more bands don't make smaller:
+  [how to find it](../scripting/procedural-graphs.md#twisting-and-bending-a-shape).
 - **A real edge at or below the angle disappears,** and so does its outline in `inspect`. A groove or a chamfer of 20 degrees is no longer seen.
   Give a smaller angle, or leave the object flat.
 

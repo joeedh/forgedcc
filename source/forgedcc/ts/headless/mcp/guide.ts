@@ -56,7 +56,7 @@ const topics: Record<string, Topic> = {
   },
   bending: {
     title: 'Bending, twisting and smoothing',
-    about: 'bending, twisting, curving or smoothing a mesh that exists: the order of the steps, how many bands, two examples, smooth shading, and the same in C++',
+    about: 'bending, twisting, curving or smoothing a mesh that exists (for a shape in a graph: graph_bending): the order of the steps, how many bands, two examples, smooth shading, and the same in C++',
     note: 'The functions are forgedcc\'s: `cutBands` is `forgedcc.cutBands` in a script. The whole script is one undo step.',
     from: 'scripting-geometry.md',
     sections: ['bending-twisting-and-smoothing', 'plugins.md#bending-in-a-plugin'],
@@ -74,6 +74,13 @@ const topics: Record<string, Topic> = {
     note: `Without a script, \`${name('path.set')}\` writes a value of a graph and \`${name('command.run')}\` runs the \`core.list\` commands. \`${name('document.summary')}\` lists the graphs and what they made.`,
     from: 'scripting/procedural-graphs.md',
     sections: ['generated-objects'],
+  },
+  graph_bending: {
+    title: 'Twisting and bending in a graph',
+    about: 'the nodes shape.twist and shape.bend: twisted towers and bars, curved terraces, leaning towers, lamp arms, how many bands, smooth shading, and a whole graph as an example',
+    note: "The functions without a prefix are forgedcc's: `shadeSmooth` is `forgedcc.shadeSmooth` in a script.",
+    from: 'scripting/procedural-graphs.md',
+    sections: ['twisting-and-bending-a-shape'],
   },
   values: {
     title: 'Paths and values',
