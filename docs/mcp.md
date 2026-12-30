@@ -60,12 +60,12 @@ A model that has never seen forgedcc guesses, for example that a box takes two c
 instructions and the description of `script_run` point to them.
 - **`guide`** gives the topics with a line each, or one `topic` as Markdown: `scripts`, `geometry`, `bending`, `crossing`, `procedural`, `values`, `documents`, `pictures`,
   `light`, `errors`, `plugins`, `operators` and `limits`. The texts are sections of the [headless mode's guide](headless.md), of
-  [Geometry from scripts](scripting-geometry.md) and of [C++ plugins](plugins.md), with the tools' names in place of the methods'.
+  [Geometry from scripts](scripting-geometry.md), of [Procedural graphs from scripts](scripting/procedural-graphs.md) and of [C++ plugins](plugins.md), with the tools' names in place of the methods'.
 - **`script_api`** finds functions of `cdcc` and `forgedcc` by `match`: a name such as `box`, several names, or words for what a function does, such
   as `cut hole`. It answers with the signature, the comment and the types of the parameters, for the best matches in full and for others in a
   line each. Without `match` it lists all names. Commands aren't in it: `catalog` finds those.
 - **Both answer at once,** also before there is a document and while another call runs. They don't start forgedcc's process.
-- **For whoever changes the three documents:**
+- **For whoever changes these documents:**
   - Their texts are part of the bundle, so a change to them makes the next start bundle again, as a change to the code does.
   - `<!-- not in the guide tool -->` leaves the paragraph, list item or table row it stands in out of `guide`.
   - `forgedcc_mcp` runs every `ts` example of the topics.
@@ -103,7 +103,8 @@ instructions and the description of `script_run` point to them.
 ## What a script can do
 - **Everything the user can do.** `script_run` runs with the rights of the user who started the client, so it can read and write any file and
   use the network. There is no sandbox.
-- **What it is given,** and examples, are in [headless.md](headless.md#scripts) and [Geometry from scripts](scripting-geometry.md).
+- **What it is given,** and examples, are in [headless.md](headless.md#scripts), [Geometry from scripts](scripting-geometry.md) and
+  [Procedural graphs from scripts](scripting/procedural-graphs.md).
 - **A C++ plugin can do as much** as a script, and a mistake in it can end forgedcc's process.
 - **`document_save` and `render_to_file` write files** wherever they are told to, and replace what is there.
 - **A document can hold texts written by a stranger,** such as names. They reach the model as values in a result. The server's instructions

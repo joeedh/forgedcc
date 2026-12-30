@@ -1,6 +1,7 @@
 /**
  * From a clicked part of a generated object to the rows of the tables that made it (UberTopo's
- * docs/plans/2026-12-29-clicked-rows.md, section 4). The guide is docs/scripting-geometry.md, "From a clicked part to its row".
+ * docs/plans/2026-12-29-clicked-rows.md, section 4). The guide is docs/scripting/procedural-graphs.md, "From a clicked
+ * part to its row".
  */
 import * as cdcc from 'coredcc-script'
 import type {CatalogMember, Context, PropMeta} from 'coredcc-script'

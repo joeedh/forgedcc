@@ -1,6 +1,7 @@
 /**
  * The tool `guide`: how to work with forgedcc, for a model that has never seen it. Its texts are sections of
- * docs/headless.md, docs/headless/methods.md, docs/scripting-geometry.md and docs/plugins.md, which are bundled with the server.
+ * docs/headless.md, docs/headless/methods.md, docs/scripting-geometry.md, docs/scripting/procedural-graphs.md and docs/plugins.md, which
+ * are bundled with the server.
  */
 /// <reference path="../markdown.d.ts" />
 import {posix} from 'node:path'
@@ -9,6 +10,7 @@ import geometryGuide from '../../../../../docs/scripting-geometry.md'
 import headlessGuide from '../../../../../docs/headless.md'
 import methodsGuide from '../../../../../docs/headless/methods.md'
 import pluginGuide from '../../../../../docs/plugins.md'
+import graphGuide from '../../../../../docs/scripting/procedural-graphs.md'
 
 import {methodTable} from '../methods/index.ts'
 import {renderToFile} from '../methods/render.ts'
@@ -21,6 +23,7 @@ const documents = {
   'headless.md': sectionsOf(headlessGuide),
   'headless/methods.md': sectionsOf(methodsGuide),
   'scripting-geometry.md': sectionsOf(geometryGuide),
+  'scripting/procedural-graphs.md': sectionsOf(graphGuide),
   'plugins.md': sectionsOf(pluginGuide),
 }
 type DocumentName = keyof typeof documents
@@ -69,7 +72,7 @@ const topics: Record<string, Topic> = {
     title: 'Procedural graphs',
     about: 'buildings, ground, woods and other objects that a graph makes: changing its values and tables, reading its faces, finding parts that stand in each other, and its errors',
     note: `Without a script, \`${name('path.set')}\` writes a value of a graph and \`${name('command.run')}\` runs the \`core.list\` commands. \`${name('document.summary')}\` lists the graphs and what they made.`,
-    from: 'scripting-geometry.md',
+    from: 'scripting/procedural-graphs.md',
     sections: ['generated-objects'],
   },
   values: {
