@@ -15,6 +15,8 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
 - **Making one:** `cdcc.run(ctx, 'ubertopo.generated.new', {name})` returns `object`, `block` and an empty `graph`. Add nodes and links with
   `cdcc.addGraphNode` and `cdcc.addGraphLink`. `cdcc.graphDiagnostics(ctx, 'graphs["Name"]')` says what is wrong with a graph.
 - **Twisted and bent shapes,** such as a twisted tower, and a whole graph as an example: [Twisting and bending a shape](#twisting-and-bending-a-shape).
+- **A drive that joins a road:** the nodes `road.mouth`, `terrain.level_mouth` and `corridor.apron`. UberTopo's guide
+  [A drive that joins the road](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-drive-joins-road.md) says how to link them.
 - **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
   `materials`, `wires` and `faces`.
 - **Changing it:** set a value in the graph, such as `graphs["Name"].nodes[#5].inputs.x`. Undo, redo and saving work as for any other value.

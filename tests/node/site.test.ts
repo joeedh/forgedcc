@@ -125,7 +125,7 @@ test('site: all its parts are there, and only the trees are copies', () => {
     return Object.fromEntries([...found].map(([material, placements]) => [material, placements.size]))
   }
   const buildings = {brick: 3, bitumen: 3, concrete: 3, glass: 3, wood: 3}
-  assert.deepEqual(parts('Site'), {...buildings, fence: 1, steel: 97, gate: 2, asphalt: 1}, '95 posts of the fence and 2 of the gate')
+  assert.deepEqual(parts('Site'), {...buildings, fence: 1, steel: 97, gate: 2, asphalt: 2}, '95 posts of the fence, 2 of the gate, the drive and its end at the road')
   assert.deepEqual(parts('Lamps'), {steel: 6, lamp: 6})
   assert.deepEqual(parts('Masts'), {steel: 8, camera: 4}, 'poles, pan units and cameras')
   const plants = ['Trees', 'Shrubs'].map((block) => Number(cdcc.get(ctx, `generated["${block}"].faces.length`)) / 61)
@@ -465,7 +465,7 @@ const groupTexts = ({groups}: GeneratedOverlaps) => groups.map((g) => {
   return `${side('A')} | ${side('B')}`
 })
 /** What stands in each other in the site as it is, all of it meant: posts and plants in the ground, the fence at its posts, and the
- * drive in its bed. Three pairs of trees touch with their leaves. */
+ * drive in its bed, and the drive's end also a little below the lane of the road. Three pairs of trees touch with their leaves. */
 const MEANT = [
   'Trees.trees 2/419 [oak leaves] | Trees.trees 2/419 [pine leaves]',
   'Trees.trees 4/419 [oak leaves] | Trees.trees 4/419 [oak leaves]',
@@ -476,7 +476,8 @@ const MEANT = [
   'Ground.tile [grass] | Shrubs.shrubs [bark]',
   'Ground.tile [grass] | Masts.masts [steel]',
   'Site.fence [fence] | Site.fence posts [steel]',
-  'Ground.tile [bank,grass] | Site.drive [asphalt]',
+  'Ground.tile [grass] | Site.drive [asphalt]',
+  'Ground.tile [asphalt,bank,grass,gravel] | Site.drive end [asphalt]',
 ]
 
 test('site: a lamp in the drive or on the road is found right after the change, beside the overlaps that are meant', () => {
@@ -537,9 +538,11 @@ test('render: an error is explained with the row of its table, and only what dep
     ['pans', '[2].number', 200, ['Masts'], /in the copy "north_east" the joint "pan" has the value 200, but -180 to 180 degrees are allowed/],
     ['spacings', '[1].number', 0, ['Site'], /^building\/\d+ \(for row 1 \(key "store"\)\): .*spacing is 0, but has to be above 0/],
     ['poses', '[1].joint', 'tild', ['Masts'], /the assembly has no joint "tild"; it has "pan", "tilt"/],
-    /* The bend's corner goes 49 m to the north, and the road into the level ground of the entrance. */
-    ['road', '[1].y', 5, ['Ground', 'Trees', 'Shrubs'],
+    /* The bend's corner goes 34 m to the north, and the road into the level ground of the entrance. */
+    ['road', '[1].y', -10, ['Ground', 'Trees', 'Shrubs'],
       /the road with its slopes covers a part of the level place "entrance".* it has to move [\d.]+ m to the right there/],
+    /* With 49 m the drive has no room before the road. The ground follows the drive, and everything stands on the ground. */
+    ['road', '[1].y', 5, names, /the last straight piece of the drive, from "gate" to "road", is too short/],
   ]
   for (const [value, member, to, gone, message] of errors) {
     const old = versions()
