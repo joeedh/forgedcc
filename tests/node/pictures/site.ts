@@ -5,8 +5,8 @@
  *   node tests/node/run.mjs --addon build/native-clang/source/forgedcc/RelWithDebInfo/forgedcc.node --suites pictures/site.ts
  *
  * - It writes to the folder FORGEDCC_RENDER_OUT.
- * - FORGEDCC_SHOTS names what is wanted, such as `site,gate`: site (all of it, at an angle), gate, masts (a picture for each
- *   of the four, in the order of the map) and times. The default is everything.
+ * - FORGEDCC_SHOTS names what is wanted, such as `site,gate`: site (all of it, at an angle), gate, wide_gate (the same place
+ *   with a drive of 9 m), masts (a picture for each of the four, in the order of the map) and times. The default is everything.
  */
 import {mkdirSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
@@ -111,12 +111,18 @@ function times() {
 
 mkdirSync(out, {recursive: true})
 if (wants('times')) times()
-if (['site', 'gate', 'masts'].some(wants)) {
+if (['site', 'gate', 'wide_gate', 'masts'].some(wants)) {
   using session = open()
   const site = build(session.ctx)
   updateGenerated(session.ctx)
   const at = (x: number, y: number, above: number): Vec => [x, y, hillsAt(x, y) + above]
   picture(session.ctx, 'site', whole)
-  picture(session.ctx, 'gate', {from: at(13.8, -21.5, 2.3), to: at(12.3, -8, 1.3), fovY: 0.75, ev100: 13.2})
+  const gate: Look = {from: at(13.8, -21.5, 2.3), to: at(12.3, -8, 1.3), fovY: 0.75, ev100: 13.2}
+  picture(session.ctx, 'gate', gate)
   mastPictures(site)
+  /* The last one, as it changes the site. */
+  for (const [value, metres] of [['driveWidth', 9], ['treesFromDrive', 5], ['shrubsFromDrive', 5]] as const) {
+    cdcc.set(session.ctx, site.graph.at(VALUES[value]), metres)
+  }
+  picture(session.ctx, 'wide_gate', gate)
 }

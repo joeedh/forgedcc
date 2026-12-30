@@ -17,6 +17,10 @@ export type Part = keyof typeof PARTS
 export const VALUES = {
   /** Degrees by which both leaves are open. */
   gate: 'd13/18.3',
+  /** Metres. The gate's opening is the drive's width and this much more on each side. */
+  driveWidth: 'd13/18.6', gateRoom: 'd13/18.7',
+  /** Metres between the middle of the drive and the crowns of trees and shrubs. They don't follow the drive's width. */
+  treesFromDrive: 'd13/103.3', shrubsFromDrive: 'd13/113.3',
   /** A list of `bend_point`: the corners of the road's line, each with a radius. */
   road: 'd13/21.points',
   /** Lists of `place_point`: a key, x, y and a direction in degrees. */
