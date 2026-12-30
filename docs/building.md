@@ -73,7 +73,8 @@ card), and the four repositories together have at most 200 test executables.
   hand, `run.mjs` without either does everything itself.
 - **What each test printed** is in S3's logs, `<preset>-all.log`: a GPU batch tells there how long each of its cases took.
 - **By hand only:** `forgedcc_gather_tests long`, the two longest worlds of the gatherer; `forgedcc_page_tests random_shadows warp`
-  (`random_cuts`, which ctest runs, has shadows too); `s2_probe timing`, which prints times and judges none.
+  (`random_cuts`, which ctest runs, has shadows too); `s2_probe timing`, which prints times and judges none;
+  `forgedcc_pipeline_tests samples_whole`, every combination of settings and outputs (ctest simulates a scattered quarter).
 
 ## Tests on a DLL
 
