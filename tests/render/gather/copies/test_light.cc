@@ -73,7 +73,7 @@ void testPaths()
   }
   printf("the points are at most %.3g m apart\n", apart);
   CHECK(apart <= 20.0 * traced.scene().offset());
-  const Reference reference(traced.scene(), objects, 23, 4096, true, 8);
+  const Reference reference(traced.scene(), objects, 11, 4096, true, 8);
   const Judged own = reference.judge(objects), j = reference.judge(copied);
   printf("%d points. Objects: %.2f%% at the median, %.1f%% at 95%%, all light %.4f. Copies: %.2f%%, %.1f%%, %.4f\n", j.places,
          100.0 * own.median, 100.0 * own.most, own.whole, 100.0 * j.median, 100.0 * j.most, j.whole);
