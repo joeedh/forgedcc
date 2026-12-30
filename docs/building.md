@@ -58,7 +58,7 @@ card), and the four repositories together have at most 200 test executables.
   <case>[,<case>...] warp|hardware` runs them one after the other in one process, on one renderer, because making a renderer
   takes longer than most cases. The output says how each case ended. By hand, name the one case.
   - A case that counts compiled programs, or what a renderer keeps, needs a renderer of its own (`test_renderer.cc`'s main).
-  - A new case goes in a batch's list. Keep a batch under 2 minutes on WARP: 4 run at once, and the longest decides the end.
+  - A new case goes in a batch's list. Keep a batch under 2 minutes on WARP: several run at once, and the longest decides the end.
 - **`<name>_hw` is the same batch on the graphics card.** `tools/s3.mjs` leaves them out on a machine without one (`gpu_hw`
   says so). A software adapter that Windows offers as hardware doesn't count as a card.
 - **Compiled shaders are kept between test processes** in the disk cache (`docs/rendering.md`, "Calling it"), in the build's
@@ -68,7 +68,8 @@ card), and the four repositories together have at most 200 test executables.
   added up over all processes (`gpu/compile_times.h`), and the tests with the most. WARP compiles more at the first
   draw, which isn't counted.
 - **What each test printed** is in S3's logs, `<preset>-all.log`: a GPU batch tells there how long each of its cases took.
-- **By hand only:** `forgedcc_gather_tests long`, the two longest worlds of the gatherer.
+- **By hand only:** `forgedcc_gather_tests long`, the two longest worlds of the gatherer; `forgedcc_page_tests random_shadows warp`
+  (`random_cuts`, which ctest runs, has shadows too); `s2_probe timing`, which prints times and judges none.
 
 ## Tests on a DLL
 
@@ -100,8 +101,9 @@ For VS Code.
   again when the bindings change.
 
 ## S3: the whole run
-`node tools/s3.mjs <preset> [--full] [--jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
+`node tools/s3.mjs <preset> [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
 tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.
+- `--jobs` is for the build and `--test-jobs` for the tests: 4 if not given, 6 on CI (which has 4 processors).
 - It leaves out the tests labelled `long` and says how many. `--full` runs them too. Use it when the UberTopo,
   coredcc or litestl pin moves.
 - A test that didn't run is a failure, and the required tests must exist (as coredcc's gate judges).
