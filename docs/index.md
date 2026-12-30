@@ -15,7 +15,7 @@
 - [Several materials in one object](materials.md): which material the name of a part means, assigning one to a name, asking what is drawn, and the warnings.
 - [Color spaces](color.md): what stored colors mean (linear Rec. 709), the renderer's working space and output.
 - [Geometry from scripts](scripting-geometry.md): making, reading and editing UberTopo complexes from TS: keys, views, the operators, bending and twisting, columns, picks, undo groups and drags, saving script object types, and what to do when no command fits.
-- [Procedural graphs from scripts](scripting/procedural-graphs.md): objects that a graph makes, such as buildings: values and lists, materials, face keys, the table rows of a clicked part, wires, repeated bodies, errors, twisting and bending a shape, and parts that follow it.
+- [Procedural graphs from scripts](scripting/procedural-graphs.md): objects that a graph makes, such as buildings: values and lists, materials, face keys, the table rows of a clicked part, wires, repeated bodies, errors, twisting and bending a shape, parts that follow it, and barriers along a bend.
 - [C++ plugins](plugins.md): new commands in C++, compiled and loaded while forgedcc runs: a whole example, the methods of the headless mode and the MCP server, editing a complex, compiler errors and crashes; then building one by script, which builds of forgedcc can, and how the image exports its symbols.
 - [Headless mode](headless.md): forgedcc without a window, driven by another program over stdin and stdout: a whole session, scripts, and checking an edit with pictures. [Methods, values and errors](headless/methods.md) is its reference.
 - [MCP server](mcp.md): the headless mode as tools for language models: adding it to Claude Code, the tools, what a script can do, and allowing or denying single tools.
@@ -27,7 +27,7 @@
 ## State
 - [Task list](tasklist.md): the plans, their state, what is open, and the pins forgedcc builds against.
   - Notes on the plans, stage by stage: [rendering](tasklist/plans/rendering.md), [scripting, the headless mode and tools](tasklist/plans/scripting-and-headless.md).
-  - Earlier pins, what each brought and what was checked: [from 2026-12-24](tasklist/pins/from-2026-12-24.md), [from 2026-12-16 to 2026-12-23](tasklist/pins/from-2026-12-16.md), [from 2026-12-02 to 2026-12-15](tasklist/pins/from-2026-12-02.md).
+  - Earlier pins, what each brought and what was checked: [from 2026-12-30](tasklist/pins/from-2026-12-30.md), [from 2026-12-24 to 2026-12-30](tasklist/pins/from-2026-12-24.md), [from 2026-12-16 to 2026-12-23](tasklist/pins/from-2026-12-16.md), [from 2026-12-02 to 2026-12-15](tasklist/pins/from-2026-12-02.md).
   - [What forgedcc asked UberTopo for](tasklist/pins/ubertopo-requests.md) and [what changed in coredcc](tasklist/pins/coredcc-changes.md).
   - [Known failures elsewhere](tasklist/known-failures.md): tests of other repositories that fail now and then.
 - [Debugging](debugging.md): problems that took effort to find, and techniques worth reusing. The entries are in `debugging/`, one file for each area.
