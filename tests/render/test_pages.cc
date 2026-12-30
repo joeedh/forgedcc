@@ -552,10 +552,17 @@ void testRandom(Renderer &r, uint32_t seed, bool shadows, bool cuts, int steps)
         what += (what.size() > 0 ? ", " : "") + name;
       }
     }
+    /* The rarest change: at the last step it is made if it hasn't happened, to a set that earlier frames uploaded if one is left. */
+    bool uvsLate = false;
+    for (int k = 0; step == steps - 1 && k < 400 && c.done["a UV set less"] == 0; k++) {
+      uvsLate = c.changeUvs(k >= 200 && k % 2 == 0) == "a UV set less";
+      c.done["a UV set less"] += uvsLate;
+    }
+    what += uvsLate ? ", a UV set less" : "";
     /* Every fifth frame is without the picture, and so without UVs; every third has face numbers. */
     s = allOutputs();
     s.outputs.face = c.below(3) == 0;
-    s.picture = s.outputs.display = s.outputs.toneMapped = c.below(5) > 0;
+    s.picture = s.outputs.display = s.outputs.toneMapped = c.below(5) > 0 || uvsLate;
     s.samples = c.below(4) == 0 ? 1 : 4;
     faces += s.outputs.face, dataOnly += !s.picture;
     const bool cutNow = cuts && c.below(3) > 0;

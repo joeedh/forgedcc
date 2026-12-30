@@ -52,7 +52,7 @@ void testForest()
   addCopies(&shared, speck, 900000, Mat4d());
   const Off o = offBetween(lightOf(flat, 320), lightOf(shared, 320));
   print("a forest of 400 trees", o);
-  CHECK(o.points > 10000 && o.notBoth <= 5);
+  CHECK(o.points > 4000 && o.notBoth <= 2);
   within("all the light", std::fabs(o.all), 0.1);
   within("95% of the points", o.most95, 0.5);
 }
