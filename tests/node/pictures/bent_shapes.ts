@@ -145,7 +145,7 @@ const all: Record<string, () => void> = {
     const ctx = scene('stone', 6)
     const bar = makeBar(ctx, 'Bar', rectangle(0.3, 0.3), 1.5, {op: 'twist', angle: 180, bands: 18})
     run(ctx)
-    const angles = (process.env.FORGEDCC_ANGLES ?? '0,25').split(',').map(Number)
+    const angles = (process.env.FORGEDCC_ANGLES ?? '0,25,45').split(',').map(Number)
     const each = (object: Ref, look: Look, width: number, height: number, inspect = false) =>
       angles.map((angle) => {
         if (angle) shadeSmooth(ctx, object, angle)
@@ -172,7 +172,7 @@ const all: Record<string, () => void> = {
     run(ctx)
     const look: Look = {from: [-4, -20, 8], to: [10, 0, 4.2], fovY: 0.7}
     for (const inspect of [false, true]) {
-      save(`smooth-terrace${inspect ? '-inspect' : ''}`, (process.env.FORGEDCC_ANGLES ?? '0,25').split(',').map(Number).map((angle) => {
+      save(`smooth-terrace${inspect ? '-inspect' : ''}`, (process.env.FORGEDCC_ANGLES ?? '0,25,45').split(',').map(Number).map((angle) => {
         if (angle) shadeSmooth(ctx, object, angle)
         else shadeFlat(ctx, object)
         return draw(ctx, look, 1000, 900, {inspect})
