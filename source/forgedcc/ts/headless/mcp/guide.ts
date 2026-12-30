@@ -77,7 +77,7 @@ const topics: Record<string, Topic> = {
   },
   graph_bending: {
     title: 'Twisting and bending in a graph',
-    about: 'the nodes shape.twist and shape.bend: twisted towers and bars, curved terraces, leaning towers, lamp arms, how many bands, smooth shading, and a whole graph as an example',
+    about: 'the nodes shape.twist and shape.bend, and place.twist and place.bend for the parts on them: twisted towers and bars, curved terraces, leaning towers, lamp arms, balconies, how many bands, smooth shading, and a whole graph as an example',
     note: "The functions without a prefix are forgedcc's: `shadeSmooth` is `forgedcc.shadeSmooth` in a script.",
     from: 'scripting/procedural-graphs.md',
     sections: ['twisting-and-bending-a-shape'],

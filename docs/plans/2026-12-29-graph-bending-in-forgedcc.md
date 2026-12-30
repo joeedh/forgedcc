@@ -3,6 +3,7 @@
 What was built in forgedcc for stage 4 of UberTopo's plan
 [Bending and twisting shapes in a procedural graph](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-29-graph-bending.md), on 2026-12-29.
 How to use it: [the guide](../scripting/procedural-graphs.md#twisting-and-bending-a-shape). UberTopo's part is pinned with `d439a2f`.
+[Placed parts that follow](#placed-parts-that-follow), stage 5, came on 2026-12-30 with `5b03991`.
 
 ## What was built
 - **A test by script,** `tests/node/bent_shapes.test.ts` (ctest `forgedcc_procedural_bent`), about 12 s on each adapter. Its shapes are in `tests/node/bent_maker.ts`:
@@ -35,12 +36,12 @@ How to use it: [the guide](../scripting/procedural-graphs.md#twisting-and-bendin
   short false lines on sides that are seen at a very flat angle.
 
 ## Faults found
-Neither was fixed here.
+Neither was fixed here. The first is fixed since.
 
-- **UberTopo: the bottom of a solid block isn't drawn.** `proc.extrude` makes its lowest floor with the front up (`shape/faces/extrude.cc` says so), and
-  `proc.body.finish` with `inside` = `solid` leaves it that way.
-  - *To see it:* finish a block of 0.3 × 0.3 × 0.4 m as solid, place it 1 m up and draw it from below. With `backFaces` = `marked` its bottom is magenta.
-  - It shows on parts that hang or are bent over, such as a lamp's head or the end of a coil. Turning the part upside down hides it.
+- **UberTopo: the bottom of a solid block wasn't drawn.** Fixed in [UberTopo#76](https://github.com/joeedh/UberTopo/pull/76), pinned with `5b03991`. `proc.extrude` makes its lowest floor with the front up (`shape/faces/extrude.cc` says so), and
+  `proc.body.finish` with `inside` = `solid` leaves it that way. Such faces are now turned round when they are drawn.
+  - *To see it before the fix:* finish a block of 0.3 × 0.3 × 0.4 m as solid, place it 1 m up and draw it from below. With `backFaces` = `marked` its bottom was magenta.
+  - It showed on parts that hang or are bent over, such as a lamp's head or the end of a coil. `placed_parts.test.ts` draws such a block now.
 - **forgedcc's renderer: a faint dark line on a sunlit wall where a floor meets it from inside,** when the sun is at a flat angle to the wall.
   - *To see it:* a straight generated block of 20 × 9 m with two storeys of 3 m and `inside` = `empty`, a sun at (-98, -12, 85) that looks at the origin,
     a camera at (2, -8, 4) that looks at (6, -4.5, 3), and no ambient occlusion. The line is at a height of 3 m. With the sun at (-60, -80, 85) there is none.
@@ -59,3 +60,39 @@ Neither was fixed here.
 ## What differs from the plan
 - **`end` is the frame at the end of `extent`,** not of the shape. It lies inside a bar that is longer than that, which is easy to get wrong with a lamp's arm.
 - **The default limit of `shadeSmooth` is too low for twisted bars.** It stays at 25 degrees, which suits bends, and the guide names 45 for a twist.
+
+## Placed parts that follow
+Stage 5 of UberTopo's plan, on 2026-12-30: the nodes `proc.place.twist` and `proc.place.bend`
+([UberTopo's outcome](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-29-graph-bending/stage-5-places.md)). No C++ of forgedcc was changed.
+
+**What was built**
+- **A test by script,** `tests/node/placed_parts.test.ts`, in the ctest `forgedcc_procedural_bent`. It takes about 1 s for the parts, and 2 s more for the first picture.
+  - *Twisted tower:* 14 balconies at the floors and 7 lamps between them. *Curved terrace:* 6 lamps, 7 downpipes, and 35 bollards from before the bend to beyond it.
+  - *How:* a click on the front, a side and the bottom of each part gives its place and its turn. The test computes both from the angle, and they agree to 1 mm. Clicks on the
+    wall beside balconies and lamps show that the wall went to the same place.
+  - *Another angle:* the shape and its parts are linked to the same inputs of the graph. One `cdcc.set` moves all of them, and undo brings them back. The parts keep their ids.
+  - *Bottom of a solid block:* drawn from below, `backFacePixels` is 0, and the bottom is there.
+- **Pictures,** in `tests/node/pictures/bent_shapes.ts`: `balconies`, `street` and `garden`. The head of the lamp in `bars` is the right way up now.
+- **The guide** says how parts follow, and its example has a balcony at each floor. The topic `graph_bending` of the MCP server has the same text.
+
+**What the pictures show**
+- Balconies at the floors stand on the wall, and their floors are seen from below. Lamps near an upright edge between the floors look right too.
+- Lamps, downpipes and bollards follow the terrace, and posts the garden wall. The lamp at the frame `end` stands where the curve ends.
+- Under a balcony, the twisted wall leans away from it a little. That is the wall's form and not a wrong place.
+
+**Good to know**
+- **Between two cuts a part moves on a straight line,** as the corners of the shape do, and not on a circle. Only its turn goes with the height. The first version of the test had this wrong, by 9 mm.
+- **To share values, give the graph inputs of its own** (`graph.input`), with the value in `inputs["angle"].default`. No node of a procedural graph only holds a number.
+
+**Mistakes put in, one at a time.** Each was found:
+- the parts with an angle of their own, another number of bands, another extent, or no axis (which only the terrace needs)
+- the parts not moved at all
+- the tower or the terrace with 57 degrees, and their parts with 60
+- the block with `inside` = `empty`
+- no undo after the change of angle
+
+**What ran,** with clang-cl in RelWithDebInfo:
+- `forgedcc_procedural_bent` and the 30 tests `scene_generated_*` pass. `placed_parts.test.ts` ran on WARP and on an RTX 5050.
+- `mcp.test.ts` passed twice and failed once. In that run the case "relative paths start at the project" took 3.4 s, and its server ends calls after 3 s. It draws its first picture
+  in that time, which took 2.2 s in all in a run that passed. The case after a time limit failed too, as it counts the processes. Other work on the machine is the likely cause.
+- The other tests didn't run here.
