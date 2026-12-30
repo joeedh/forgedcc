@@ -101,7 +101,9 @@ The newest record is below. The ones before are in [older records](tasklist/pins
 
 ### UberTopo `09bf8e3`, coredcc `692f31d`, litestl `ec68902` (pinned 2026-12-30, on branches)
 - All three are on their branch `claude/determined-keller-t8yh0n`, not yet on master, and were rebased on 2026-12-30: UberTopo on `f639770` (11 commits),
-  coredcc on `3bf98ba` (6), litestl on `bd4b71d` (4). `UBERTOPO_COREDCC_TAG` is coredcc `41c5f2f`. Pin the merge commits once the branches are merged.
+  coredcc on `3bf98ba` (6), litestl on `bd4b71d` (5). `UBERTOPO_COREDCC_TAG` is coredcc `41c5f2f`. Pin the merge commits once the branches are merged.
+  - **For forge-planner:** [coredcc#31](https://github.com/joeedh/coredcc/pull/31) and [litestl#58](https://github.com/joeedh/litestl/pull/58).
+    **For ubertopo-\*:** [UberTopo#79](https://github.com/joeedh/UberTopo/pull/79). New test files go in a group: `ut_test(<file> <group> ...)`, or coredcc's folder.
   - **From UberTopo's master since `5b03991`** (15 commits): the nodes `road.mouth`, `terrain.level_mouth` and `corridor.apron`, which join a drive to
     a road, and the example `small_site` with them. coredcc's master changed only its strategy and its litestl pin.
   - **Test files share executables:** one for each group of files (UberTopo's `ut_tests_<group>`) or folder (coredcc's `test_<folder>`).
