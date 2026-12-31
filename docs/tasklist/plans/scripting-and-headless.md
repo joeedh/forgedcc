@@ -53,9 +53,9 @@ Plan: [C++ plugins](../../plugins.md), stages 4 and 5 of [coredcc's plan](https:
 Plan: [Nodes of procedural graphs from C++ plugins](../../plans/2026-12-31-plugin-graph-nodes.md). Strategy: §10. Depends on: H7.
 
 - asked for by the owner, who also decided that a saved document may need a plugin (2026-12-31); draft 2, pressure-tested;
-- stages 1 and 2, coredcc: [coredcc#35](https://github.com/joeedh/coredcc/pull/35), merged. Stages 3 and 4, UberTopo: [UberTopo#101](https://github.com/joeedh/UberTopo/pull/101), open;
+- stages 1 and 2, coredcc: [coredcc#35](https://github.com/joeedh/coredcc/pull/35), merged. Stages 3 and 4, UberTopo: [UberTopo#101](https://github.com/joeedh/UberTopo/pull/101), merged;
 - stage 5, forgedcc, built (2026-12-31, branch `plugin-graph-nodes`): nodes in the answers of `plugin.load`, `list` and `remove`, `missingNodeTypes`, `warnings` of generated blocks, what a client is told after a crash, [the guide](../../plugins/graph-nodes.md) with new topics of the MCP server's `guide`, and a viewer that waits after a crash;
-- open: UberTopo#101 is merged and pinned, forgedcc's PR, and stage 6, a trial in which a fresh session writes a node from the guide alone.
+- open: forgedcc's PR, and stage 6, a trial in which a fresh session writes a node from the guide alone.
 
 ## D1: path.ux: model hook, drag signals, unit text
 Plan: [path.ux: model hook, drag signals, unit text](../../plans/2026-12-15-d1-pathux-model-hook.md). Strategy: §12. Depends on: —.

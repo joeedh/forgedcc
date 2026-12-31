@@ -1,6 +1,6 @@
 # Nodes of procedural graphs from C++ plugins
 
-- **Status:** draft 2, 2026-12-31: changed after [a pressure test](#pressure-test). Stages 1 to 5 are built, not all merged yet; stage 6 is open ([the stages](#stages)).
+- **Status:** draft 2, 2026-12-31: changed after [a pressure test](#pressure-test). Stages 1 to 4 are merged, stage 5 is built, and stage 6 is open ([the stages](#stages)).
   How to use it: [the guide](../plugins/graph-nodes.md).
 - **Goal:** a C++ plugin can add nodes to UberTopo's procedural graphs while forgedcc runs, replace them with a corrected
   version, and take them away again. Today a plugin can only have commands.
@@ -210,8 +210,8 @@ The message for a type that isn't registered gets a second sentence: if a plugin
 - New tests go into existing test programs, since there is a limit of 200.
 - **State, 2026-12-31:**
   - Stages 1 and 2 are merged, [coredcc#35](https://github.com/joeedh/coredcc/pull/35).
-  - Stages 3 and 4 are built and not merged, [UberTopo#101](https://github.com/joeedh/UberTopo/pull/101).
-  - Stage 5 is built on forgedcc's branch `plugin-graph-nodes`. Its PR and the pins wait for UberTopo#101.
+  - Stages 3 and 4 are merged, [UberTopo#101](https://github.com/joeedh/UberTopo/pull/101).
+  - Stage 5 is built on forgedcc's branch `plugin-graph-nodes`. It pins UberTopo `ddbbc9a5` and coredcc `c7ca7f4`, which have the other stages.
   - Stage 6 is open.
 - **Outcome of stage 5 so far:**
   - The guide is a page of its own, [`docs/plugins/graph-nodes.md`](../plugins/graph-nodes.md), since `docs/plugins.md` was already 28 KB. The MCP server's `guide`
