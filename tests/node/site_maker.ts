@@ -27,6 +27,8 @@ export const VALUES = {
   places: 'd5/10.points', lamps: 'd5/111.points', masts: 'd5/80.points',
   /** Lists of `text_number`: a number for each key of a place or a mast. */
   widths: 'd5/12.numbers', spacings: 'd5/37.numbers', pans: 'd5/145.numbers', tilts: 'd5/147.numbers',
+  /** How far each building's roof rises in 1 m, or 0 for a flat one. And a list of `outline_corner` for buildings that are no rectangle. */
+  pitches: 'd5/190.numbers', outlines: 'd2/116.corners',
   /** A list of `pose`: which joint of a mast reads which column. */
   poses: 'd5/149.poses',
 } as const

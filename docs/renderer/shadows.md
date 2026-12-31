@@ -146,6 +146,9 @@ A light with a size, or a sun with an `angle`, casts each sample from another po
 ## Shadows from the environment (accumulated frames)
 - Each sample picks a direction in proportion to the environment's brightness (`lights/environment_points.h`) and
   draws a map of 2,048 texels a side along it. 1,024 leaks under walls on a 40 m floor.
+- The directions are Halton (3, 2): the lights' points with their axes swapped. With (2, 3), each quarter of the sky had
+  its own strip of the pixel, and upright corners got a bright line
+  ([why](../debugging/rendering.md#a-thin-bright-line-in-the-corner-between-two-walls-with-shadows-from-the-environment)).
 - Diffuse light is the irradiance minus the blocked light, so AO doesn't multiply it. Highlights keep the split sum and
   AO.
 - Directions come from the picture itself, halved to at most 1,024 columns. A 64 × 32 copy with a limit on one

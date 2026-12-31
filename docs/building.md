@@ -148,6 +148,7 @@ Three programs in `build/native-clang/tests/RelWithDebInfo`, run by hand around 
   - `sha256_before_scattering.txt` there: the hashes of all 104 files on 2026-12-21 (`9dafba8`), before subsurface
     scattering. Since 2026-12-24 `materials_studio_display.png` differs from them: the preset "studio" has a light
     of its own for scenes without lights, and since 2026-12-25 bounced light.
+    Since 2026-12-30 the display of the world with shadows from the environment differs too: its samples look in other directions.
 - **`forgedcc_render_times <boxes> [warp|hardware] [size] [--cores N] [--repeat N] [--cut]`** times forgedcc::render on a grid
   of boxes. `--repeat` draws the unchanged frame N more times and prints the best and the median; `--cores` keeps the
   process on the first N cores. The rule: `100 warp 512 --cores 3 --repeat 15`, the old and new programs in turns,
@@ -217,4 +218,6 @@ unless only documentation changed, and by hand with `gh workflow run ci`.
 - **MSVC's tests are shared by three machines** (`tools/s3/parts.mjs`), as one took up to 10.5 minutes. `native-msvc-release` builds and runs the tests that need
   the compiler, Node or the build tree. Then `native-msvc-release tests 1 of 2` and `2 of 2` run the others side by side, on its programs, an artifact kept for a day.
   - A test's name decides its machine, so a new test needs no entry anywhere. Its command must be a program of the build, or it runs on the first machine.
+  - Measured on 2026-12-30, with kept shaders: 125 s on the first machine, then 242 s and 190 s, so 6.1 minutes of ctest after one another, not 10.5. The copy is 183 MB,
+    and the two machines have it and are ready about a minute after the first one's tests. The build still takes about 110 minutes.
   - The programs come without `.obj`, `.pdb`, `.lib` and the like. A test that reads such a file has to start through Node or CMake.

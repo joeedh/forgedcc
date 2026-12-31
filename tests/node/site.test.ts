@@ -256,7 +256,7 @@ test('site: a click finds the rows that made its part, also after a new row in f
   const place = ['proc.place.points', 'key', []]
   const number = (...columns: string[]) => ['proc.column.by_text', 'text', columns]
   /* The list without a column has the choice of level ground, and that of a leaf its direction: other nodes read both first. */
-  const building = [place, number('width'), number('depth'), number('storeys'), number(), number('spacing')]
+  const building = [place, number('width'), number('depth'), number('storeys'), number(), number('spacing'), number('pitch')]
   const parts = [
     ...listAt('places').slice(0, 3).map(({key, x, y}) => ({key, at: [x, y] as [number, number], member: 'rowKey', lists: building})),
     ...['left', 'right'].map((key, i) => ({key, at: onLeaf(i), member: 'rowKey', lists: [place, number()]})),
@@ -406,7 +406,7 @@ test('render: a cut fills the ground and the poles, and leaves the rooms open', 
     const all = new Map(Array.from(r.cutAreas(), (line) => [line.slice(line.indexOf(' ') + 1), Number(line.split(' ')[0])]))
     return (part: Part) => all.get(objects[part].text) ?? 0
   }
-  /* An upright plane through the office, which has its middle at (-10, 25) and is 10 m deep. */
+  /* An upright plane through the office, an L of 16 x 10 m at (-10, 25). */
   using all = draw(ctx, 880, 160, (s) => {
     s.lookFrom(-300, 0, 100, -10, 0, 100)
     s.orthographic = true
@@ -423,7 +423,7 @@ test('render: a cut fills the ground and the poles, and leaves the rooms open', 
     s.lookFrom(-300, 25, 113, -10, 25, 113)
     s.orthographic = true
     s.orthoHeight = 14
-    ok(s.cutAt('left', -10))
+    ok(s.cutAt('left', -15))
   })
   /* From the south, which is on the right, to the north. The floor is where the ground's cut face ends. */
   const tops = Array.from({length: 88}, (_, i) => {
