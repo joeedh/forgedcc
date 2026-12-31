@@ -50,11 +50,15 @@ The type names here are only examples; the real ones are those of the op table.
   | An input or parameter stays as it was | It keeps its value and its link |
   | An input is gone | Its link is ignored, with a warning, as coredcc does today |
   | An input's type changed, or it became a parameter, or the reverse | Its stored value isn't used. **New:** a warning says so. Today nothing does |
+  | An input changed between a text and an enum, or between two enums | The stored text is taken as the new input's value |
+  | A parameter became one that points to a block | **New:** a warning. Today only grids give an error |
   | A link's types no longer convert | An error at the node, as today |
   | An output that something reads is gone | A warning, and an error if the input behind it is required |
   | A parameter's type changed and the value doesn't fit | An error that names the parameter |
   | An enum parameter gets another enum | The value goes by the item's name, and an unknown name is an error |
 
+- **Redo of some steps needs the plugin.** Commands without a redo of their own, such as `core.list.insert`, run again. Without the node's type that is refused,
+  and the step stays until the plugin is back.
 - **Undo works across loading, replacing and removing,** also of values that the present version has no place for: undo puts them back into the node, where they
   wait. Loading, replacing and removing are not undo steps themselves, as for commands.
 - **All or nothing,** as for commands: if a node or a command of the plugin is wrong, nothing changes.
@@ -91,8 +95,13 @@ Each node type has three structs (`addNodeStructs`), and `ApiRegistry` can only 
   the answer is NotFound, which counts as HistoryLost: undo then drops the step **and everything older**.
 - **So writes to `params` and `inputs` of a node get an undo handler** (`ApiMember::undoHandler`), whose record restores by the node's id and the member's name, as
   `GraphEditRecord` does for the graph commands. That needs no type. Drags still fold into one step.
-- Enum values in such records are kept by name.
+- Enum values are kept by name in all undo records, also in those of deleted nodes (`GraphDef::stateOf`, and `named()` in `graph/ops.cc`).
+- **The check before an undo or redo doesn't ask whether the node, its type or the member is there.** A step of the same group may bring the node back.
+  By reading, this goes wrong today without any plugin: a script that sets a parameter by path and then removes the node loses the history at undo. Stage 1 tests it.
+- The functions that restore (`restoreNode`, `insertLink`, `restoreValues`, `restoreRef`) get no checks of types: `GraphEditRecord::undo` stops at the first error and
+  doesn't put back what it had already taken back.
 - If that turns out not to work, a path into an untyped node gives FailedPrecondition instead of NotFound: undo is then refused until the plugin is there, and nothing is lost.
+  A typed node that has a stored value of that name but no such member needs the same answer.
 
 ### Parts of a plugin
 coredcc can't know UberTopo, so `PluginSetup` gets a general way to carry something else:
@@ -147,7 +156,7 @@ public:
   and belong to the kit `ubertopo.procedural`, not to the plugin. Registering them can't be undone, so `check` has to find everything that could fail.
 - **Migrations:** `Migrations` keeps the first table that has an op and never changes it. It gets the plugins' ops of today and forgets removed ones.
 - The kind stays registered with the same upgrade function. It leaves nodes alone whose op it doesn't know.
-- **A limit:** items of enums that UberTopo renamed are only brought up to date when a graph is read. So a node that was read without its plugin keeps the
+- **A limit:** items of enums and fields of lists that UberTopo renamed are only brought up to date when a graph is read. So a node that was read without its plugin keeps the
   old names, and gives an error that names the item.
 
 ### Missing nodes
@@ -164,6 +173,8 @@ The message for a type that isn't registered gets a second sentence: if a plugin
 - **Compiling:** a precompiled header for op headers, if measuring shows that it is worth it.
 - **Guide:** `docs/plugins.md` gets a section with a whole example that a test compiles, and loses "nothing registered but commands". The MCP server's
   topic `plugins` and `docs/scripting/procedural-graphs.md` point to it.
+
+- **`document.open` lists missing node types** as it lists missing block types (`missingTypes`). That runs no graph.
 
 ### Crashes
 - A command that crashes runs once. A node that crashes runs again each time the document is shown, and the plugin is loaded again after a restart.
@@ -185,7 +196,7 @@ The message for a type that isn't registered gets a second sentence: if a plugin
 ## Stages
 | Stage | Repository | Done when |
 |---|---|---|
-| 1 | coredcc | `replace` and `remove` of node types and API structs, and undo of values set by path. Tests: changed sockets and parameters, enums, references, undo and redo across a replacement and a removal, save and open without the type and then register it again, a layout and a tool in use |
+| 1 | coredcc | `replace` and `remove` of node types and API structs, and undo of values set by path. Tests: changed sockets and parameters, enums, references, undo and redo across a replacement and a removal, save (the same bytes) and open without the type and then register it again, undo groups with a node that comes or goes, a layout and a tool in use |
 | 2 | coredcc | Parts of a plugin, with a part that only the tests have |
 | 3 | UberTopo | `build`, `revision`, the new table. Tests without a plugin file: an op is replaced and the block shows the new shape; the ids of faces stay |
 | 4 | UberTopo | `plugin_nodes.h`, its messages, the migrations |
@@ -217,6 +228,8 @@ scenarios came from forge-planner.
 - *A name with the plugin's id can't collide:* a plugin `terrain` could have taken a name that UberTopo uses later. Now there is the reserved `plugin.`.
 - *The table can't change during a run:* nothing prevented it. Now it is Busy.
 - *Only coredcc keeps metadata:* `rowsOf` caches it too, and the headless mode's copy of the document would have been stale after `plugin.load`.
+- *Enum values are kept by name in undo records:* draft 2 said so only for writes by path. Deleted nodes kept numbers.
+- *The new undo record can check first, as `core.property.set` does:* not in a group that also adds or removes the node.
 - *The way out after a crash runs no graph:* true, but the viewer runs one by itself.
 
 **What held**
@@ -225,7 +238,8 @@ scenarios came from forge-planner.
 - A function's address identifies a build: code is never unloaded, and plugins are linked without incremental thunks.
 - Ids of faces don't depend on an op's name, version or build. The product's hashes don't change.
 - Only `Generators` makes bridges in the product, so dropping them is enough.
-- UberTopo's upgrade function leaves unknown nodes alone, and counts version 1 as present.
+- Saving with the plugin, opening and saving without it, and loading it afterwards loses nothing.
+- UberTopo's upgrade function leaves unknown nodes alone, also when it migrates their neighbours, and counts version 1 as present.
 - `forgedcc.lib` exports what a node's function calls.
 - After a crash the plugins are loaded before the checkpoint is opened.
 
