@@ -50,7 +50,7 @@ Where the rest is:
 | C6 | [Bounced light](plans/2026-12-24-bounced-light.md) | §8 | C5 | stages 0 to 3 built (2026-12-25), with [the guide](rendering/bounced-light.md). [Notes](tasklist/plans/rendering.md#c6-bounced-light) |
 | H6 | [forgedcc as an MCP server](plans/2026-12-24-mcp-server.md) | §10 | H1 | done: stages 1 to 4. [Notes](tasklist/plans/scripting-and-headless.md#h6-forgedcc-as-an-mcp-server) |
 | H7 | [C++ plugins](plugins.md), stages 4 and 5 of [coredcc's plan](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-26-cpp-plugins.md) | §10 | coredcc's and UberTopo's plugins ([pinned](tasklist/pins/from-2026-12-24.md#ubertopo-a54a1fb-coredcc-9359ccc-pinned-2026-12-26-masters)) | done (2026-12-26): stages 4 and 5, and the trial with a model. [Notes](tasklist/plans/scripting-and-headless.md#h7-c-plugins) |
-| H8 | [Nodes of procedural graphs from C++ plugins](plans/2026-12-31-plugin-graph-nodes.md) | §10 | H7 | built (2026-12-31, branch `plugin-graph-nodes`), with [the guide](plugins/graph-nodes.md); coredcc's and UberTopo's parts are merged and pinned. Open: stage 6, a trial with a model. [Notes](tasklist/plans/scripting-and-headless.md#h8-nodes-of-procedural-graphs-from-c-plugins) |
+| H8 | [Nodes of procedural graphs from C++ plugins](plans/2026-12-31-plugin-graph-nodes.md) | §10 | H7 | built (2026-12-31, branch `plugin-graph-nodes`), with [the guide](plugins/graph-nodes.md); coredcc's and UberTopo's parts are merged and pinned. The trial with a model worked, and the guide was corrected by it. [Notes](tasklist/plans/scripting-and-headless.md#h8-nodes-of-procedural-graphs-from-c-plugins) |
 | H2 | [The agent harness](plans/2026-12-23-agent-harness.md) | §7, §10, §14 | H1 | put off by the owner (2026-12-23) |
 | V1 | [A basic viewer for `.forge` files](plans/2026-12-29-forge-viewer.md) | §10 | H1 | built (2026-12-29, branch `forge-viewer`), pressure-tested ([the guide](viewer.md)), [its MCP server](plans/2026-12-29-viewer-mcp.md) and [the scene's camera in its window](plans/2026-12-29-viewer-camera.md) |
 | D1 | [path.ux: model hook, drag signals, unit text](plans/2026-12-15-d1-pathux-model-hook.md) | §12 | — | done (2026-12-16). [Notes](tasklist/plans/scripting-and-headless.md#d1-pathux-model-hook-drag-signals-unit-text) |
@@ -109,9 +109,9 @@ The newest record is below. The ones before are in [older records](tasklist/pins
   - The rest of UberTopo's commits are its own work on chamfers, the implicit mesher and parts on twisted walls.
 - **In forgedcc:** the host, the headless mode, the MCP server and the viewer know plugins' nodes, and there is [a guide](plugins/graph-nodes.md).
   `forgedcc_mcp` failed on master too, because the camera of its last picture was under the lake example's ground. The test hides the lake now.
-- Checked: `forgedcc.node` builds with clang-cl in RelWithDebInfo, and `forgedcc_mcp` passes on an RTX 5050. `forgedcc_plugins`, `forgedcc_headless`, `forgedcc_headless_plugins`,
+- Checked: `forgedcc.node` builds with clang-cl in RelWithDebInfo, and `forgedcc_mcp` and `forgedcc_headless_plugins` pass, on WARP as always. `forgedcc_plugins`, `forgedcc_headless`,
   `forgedcc_mcp_plugins`, `forgedcc_script_geometry`, `forgedcc_procedural`, `_wires` and `_bent` passed with UberTopo's branch before its merge, or a commit earlier.
-  The other tests, among them the C++ tests of the host and the renderer, didn't run here, and nothing ran on WARP, in Debug or with MSVC.
+  The other tests, among them the C++ tests of the host and the renderer, didn't run here, and nothing ran in Debug or with MSVC.
 
 ## Visual design
 The strategy's §12, "Visual design" (coredcc `9f7f2bb`; owner, 2026-12-02), says when forgedcc's work uses the

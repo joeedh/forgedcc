@@ -1,5 +1,5 @@
 /**
- * The types of nodes in graphs, for forgedcc's own files. C++ plugins can bring, change and take away node types while a
+ * The types of nodes in graphs. Scripts get only `nodeTypeInfo`; the rest is for forgedcc's own files. C++ plugins can bring, change and take away node types while a
  * document is open (docs/plans/2026-12-31-plugin-graph-nodes.md). Nothing here runs a graph.
  */
 import type {CatalogMember, Context} from 'coredcc-script'
@@ -35,7 +35,8 @@ export interface MissingNodeType {
   graphs: string[]
 }
 
-/** Throws NotFound for a type that isn't registered. */
+/** The inputs, outputs and parameters of a node type, with their types, defaults and the items of enums. No graph needs to
+ * have such a node. `cdcc.nodeTypes` lists the types, and one that isn't registered throws NotFound. */
 export const nodeTypeInfo = (ctx: Context, type: string) => JSON.parse(readText(fd.nodeTypeInfo(ctx, type))) as NodeTypeInfo
 
 export const missingNodeTypes = (ctx: Context) => JSON.parse(readText(fd.missingNodeTypes(ctx))) as MissingNodeType[]

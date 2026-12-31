@@ -73,6 +73,12 @@ pluginTest("the guide's plugins compile without a warning, and its script shows 
   for (const code of [example, yard]) assert.equal((await c.call('plugin.load', {code})).warnings, undefined)
   const {node, state, error} = await c.script(script)
   assert.deepEqual([state, error, await size(c), (await block(c)).materials], ['Ready', '', [5, 0.3, 2.5], ['brick']])
+  /* The script says that the fin is solid. The triangle is 5 by 2.5 m. */
+  const {cutAreas} = await c.about('render', {views: ['front'], size: 64, cut: {side: 'front', at: 0.15}})
+  assert.deepEqual(cutAreas.map((a: Any) => [a.name, a.filled, Number(a.area.toFixed(2))]), [['Fin', true, 6.25]])
+  const finish = await c.script(`return forgedcc.nodeTypeInfo(ctx, 'proc.body.finish')`)
+  const inside = finish.inputs.find((i: Any) => i.name === 'inside')
+  assert.deepEqual([inside.type, inside.default, inside.items.map((i: Any) => i.key)], ['proc.occupancy', 'empty', ['empty', 'solid', 'unknown']])
 
   /* The fence round a square whose corners are 1 m from its middle is as long as the fin is wide. */
   const {polygon, fence}: Any = await c.script(`const graph = 'graphs["Fin"]'

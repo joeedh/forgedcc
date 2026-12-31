@@ -56,6 +56,7 @@ export {
 } from './generated.ts'
 export {objectMaterials, type MaterialStep, type ObjectMaterials, type PartMaterial} from './materials.ts'
 export {complexOf, elementPath, objectPath, pickKey, type PickedKey} from './pick.ts'
+export {nodeTypeInfo, type NodeInput, type NodeTypeInfo} from './node_types.ts'
 export {rowsOf, type PartRow} from './rows.ts'
 export {shadeFlat, shadeSmooth} from './shading.ts'
 export {closeGroups, groupDepth, recover, undoGroup, withInteractive, type Recovered} from './steps.ts'

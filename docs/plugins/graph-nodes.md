@@ -4,7 +4,8 @@ A C++ plugin can have nodes for [procedural graphs](../scripting/procedural-grap
 forgedcc has. Read [C++ plugins](../plugins.md) first: how to load a plugin, read the compiler's errors, and what no plugin may do.
 
 ## When to write a node
-- **Look at the nodes that exist first.** `cdcc.nodeTypes(ctx, 'ubertopo.procedural')` lists them in a script. Often a few of them together make the shape.
+- **Look at the nodes that exist first.** `cdcc.nodeTypes(ctx, 'ubertopo.procedural')` lists them in a script, and
+  `forgedcc.nodeTypeInfo(ctx, 'proc.extrude')` gives the inputs, outputs and parameters of one. Often a few of them together make the shape.
 - **Write a node** for a shape or a calculation that they don't offer, if it should be made again when a value of the graph changes. Other nodes can use what it
   makes, and its faces have keys like all others.
 - **Write a [command](../plugins.md#a-whole-plugin) instead** to change a mesh once. A command works on a mesh, and what it did stays in the document without
@@ -87,7 +88,8 @@ COREDCC_PLUGIN("mytools", setup)
   - `call.number(kSpan)` is the first input. If you move a line in `setup`, move the name in the `enum` too.
 - **A link or a value gives an input.** A parameter has only a value. Prefer an input for whatever a graph could work out.
 - **Inputs and parameters share their names,** so a node can't have both an input and a parameter `width`. The names `length` and `active` are taken.
-- **`body.finish`** makes a closed body of the shape. If the faces leave a gap, its error names one of them.
+- **A face's `name`** is what graphs and clicks call its `class`, such as `wall` or `roof`. The material is the name of one in the document.
+- **The node `body.finish`** makes a closed body of the shape. If the faces leave a gap, its error names one of them.
 
 ## Using the node in a graph
 Load the plugin with `plugin.load`. The result's `nodes` has each node's `type`, `inputs`, `outputs` and `params`. This script then makes an object that shows
@@ -102,6 +104,7 @@ const output = cdcc.addGraphNode(ctx, graph, 'graph.output')
 const socket = cdcc.addGraphInterface(ctx, graph, 'output', 'fin', 'proc.body')
 cdcc.addGraphLink(ctx, graph, fin, 'shape', body, 'shape')
 cdcc.addGraphLink(ctx, graph, body, 'body', output, '#' + socket)
+cdcc.set(ctx, graph + '.nodes[#' + body + '].inputs.inside', 'solid') // or its spaces are rooms
 cdcc.set(ctx, 'generated["Fin"].output', 'fin') // which output the object shows
 
 const node = graph + '.nodes[#' + fin + ']'
@@ -112,11 +115,14 @@ return {node, state: cdcc.get(ctx, 'generated["Fin"].state'), error: cdcc.get(ct
 ```
 
 - **`state` is `Ready`** and `error` is empty if all went well. Then look at the object with `render`.
+- **Set `inside` of `body.finish` to `solid`** for a thing that is filled with its material, such as a fin, a stair or a beam. The value it starts with, `empty`,
+  makes every space a room: the cut view then shows the thing hollow, without a warning, and its underside isn't drawn. The plugin can't choose this.
 - **The fin is grey, with a warning,** until the document has a material called `brick`. The node only gives the name.
 - **The error of a failed node** is in `error`, with the node's name and the text that the function gave to `fail`.
 
 ## What the function may do
 - **Give every output, or call `fail` and return.** `fail` doesn't return by itself. `call.fail("the text", kSpan)` also says which input is to blame.
+  - The error then ends with the place that the value is from. `input span isn't linked to a node` means that the value was typed in, and is no second error.
 - **Check the inputs first.** A graph can send any number, and an endless loop or a bad pointer ends forgedcc's process.
 - **Equal inputs have to give equal outputs.** forgedcc keeps results and doesn't call the function again for the same values. So don't read files, the clock or
   global variables, and don't write global variables either. For random numbers, add an input `seed`.
@@ -126,6 +132,9 @@ return {node, state: cdcc.get(ctx, 'generated["Fin"].state'), error: cdcc.get(ct
 - **Points of a shape are whole steps** of 1/8192 m, about 0.12 mm. `shape::to_steps` turns metres into steps. A coordinate can be up to 8,192 m.
 - **A face's corners run counter-clockwise** when seen from its front. `side[0]` is the space in front of it and `side[1]` the one behind it. Leave a
   side unset if the outside is there.
+- **Faces that meet along an edge need the same points on it.** If another face ends in the middle of the edge, both list that point too.
+- **`maker.point` returns the point that is there already** if you call it twice for one place. So faces can ask for their corners by place.
+- **A face with holes** gets a list of loops in place of `one_loop`: the outer one first, then the holes, which run clockwise.
 - **A result that isn't finite,** such as NaN, is an error.
 
 ## Values that a node reads
