@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace forgedcc::render {
 
@@ -77,7 +78,15 @@ EnvironmentPlace EnvironmentPoints::place(uint32_t sample) const
    * (place 4): 4 steps of the shift's x come back to within 0.02, and so would the turn in base 2. Each quarter of the
    * sky would then have its own strip of the pixel, and pixels on an upright edge would miss their shadows. */
   double x, y;
-  lightSquare(sample, 4, &x, &y);
+  /* CLAUDENOTE: temporary experiment. */
+  const char *expPlace = getenv("EXP_PLACE"), *expX = getenv("EXP_X"), *expY = getenv("EXP_Y");
+  lightSquare(sample, expPlace ? atoi(expPlace) : 4, &x, &y);
+  auto moved = [](double v, const char *by) {
+    v = by ? v + atof(by) : v;
+    return v >= 1.0 ? v - 2.0 : v;
+  };
+  x = moved(x, expX);
+  y = moved(y, expY);
   const double down = (0.5 * y + 0.5) * whole;
   const uint32_t r = partOf(rows_.data(), height_, down);
   const double *sums = columns_.data() + size_t(r) * (width_ + 1);

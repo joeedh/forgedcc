@@ -259,6 +259,50 @@ void testSky()
   if (!makeWhole(whole) || !makeCut(cut)) {
     return;
   }
+  /* CLAUDENOTE: temporary experiment: which samples, pixels and objects differ. */
+  for (int n = 2; n <= 32; n++) {
+    RenderSettings s = lookSettings();
+    s.environmentShadows = true;
+    s.accumulate = n;
+    s.environmentIntensity = 1.5;
+    s.sunIntensity = 0.5;
+    const RenderResult b = draw(cut, s, "exp");
+    checkOk(s.cutAt("front", 0.0), "cutAt");
+    const RenderResult a = draw(whole, s, "exp");
+    int over2 = 0, seen = 0;
+    const int worst = difference(a, b, &over2);
+    printf("exp n %d: worst %d, over2 %d;", n, worst, over2);
+    const int w = a.width, h = a.height;
+    std::vector<int> cells(size_t((w / 3) * (h / 3)));
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        int d = 0;
+        for (int c = 0; c < 3; c++) {
+          const int e = channel(a, x, y, c) - channel(b, x, y, c);
+          d = std::abs(e) > std::abs(d) ? e : d;
+        }
+        if (std::abs(d) > 2) {
+          cells[size_t(y / 3 * (w / 3) + x / 3)]++;
+          if (seen++ % 40 == 0) {
+            const size_t i = size_t(y * w + x);
+            printf(" (%d %d id %u cut %d%d: %d vs %d)", x, y, a.idPixels[int(i)] & 0xffff, int(a.cutPixels[int(i)]), 0,
+                   channel(a, x, y, 0), channel(b, x, y, 0));
+          }
+        }
+      }
+    }
+    printf("\n");
+    if (n == 2 || n == 8 || n == 32) {
+      for (int y = 0; y < h / 3; y++) {
+        for (int x = 0; x < w / 3; x++) {
+          const int i = (y * 3 + 1) * w + x * 3 + 1;
+          const int k = cells[size_t(y * (w / 3) + x)];
+          printf("%c", k ? '0' + k : a.cutPixels[i] ? '#' : a.idPixels[i] ? 'a' + int(a.idPixels[i] % 26) : ' ');
+        }
+        printf("\n");
+      }
+    }
+  }
   compareLooks(whole, cut, {{"shadows from the environment", [](RenderSettings *s) {
                                s->environmentShadows = true;
                                s->accumulate = 32;
