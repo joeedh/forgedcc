@@ -1,6 +1,7 @@
 # Nodes of procedural graphs from C++ plugins
 
-- **Status:** draft 2, 2026-12-31: changed after [a pressure test](#pressure-test). Nothing built yet.
+- **Status:** draft 2, 2026-12-31: changed after [a pressure test](#pressure-test). Stages 1 to 5 are built, not all merged yet; stage 6 is open ([the stages](#stages)).
+  How to use it: [the guide](../plugins/graph-nodes.md).
 - **Goal:** a C++ plugin can add nodes to UberTopo's procedural graphs while forgedcc runs, replace them with a corrected
   version, and take them away again. Today a plugin can only have commands.
 - **All repositories may be changed for it** (the owner, 2026-12-31), so coredcc gets real replacement and removal of node types.
@@ -207,7 +208,21 @@ The message for a type that isn't registered gets a second sentence: if a plugin
 
 - Stages 1 and 2 are one PR, 3 and 4 another. UberTopo's `UBERTOPO_COREDCC_TAG` has to move to coredcc's merge first.
 - New tests go into existing test programs, since there is a limit of 200.
-- **State, 2026-12-31:** stages 1 and 2 are in [coredcc#35](https://github.com/joeedh/coredcc/pull/35), reviewed by forge-planner and not merged yet. Stage 3 is being built.
+- **State, 2026-12-31:**
+  - Stages 1 and 2 are merged, [coredcc#35](https://github.com/joeedh/coredcc/pull/35).
+  - Stages 3 and 4 are built and not merged, [UberTopo#101](https://github.com/joeedh/UberTopo/pull/101).
+  - Stage 5 is built on forgedcc's branch `plugin-graph-nodes`. Its PR and the pins wait for UberTopo#101.
+  - Stage 6 is open.
+- **Outcome of stage 5 so far:**
+  - The guide is a page of its own, [`docs/plugins/graph-nodes.md`](../plugins/graph-nodes.md), since `docs/plugins.md` was already 28 KB. The MCP server's `guide`
+    has it as the topics `cpp_nodes`, `cpp_node_values` and `cpp_node_changes`. The topic `plugins` had become too long, so `cpp_errors` was split from it.
+  - A test compiles the guide's two plugins, runs its script, and checks that the first plugin is the example of `plugin_nodes.h` word for word.
+  - No precompiled header: the first plugin after a build takes 3.9 s, and a changed one 0.4 to 0.8 s, on the machine that `docs/plugins.md` names.
+  - The viewer waits after any crash while plugins with nodes are loaded, since it can't tell whether a node was the cause. Only Reload or opening a file count
+    as asking: moving the camera draws a picture many times a second.
+  - The viewer hears of a crash only after it, so the edit that makes a node crash still costs one crash, in the viewer's own request. A picture that it had
+    already asked for by then can cost a second one.
+  - A script can list the types of nodes, but not the inputs of one that no graph has yet. A plugin's nodes are described in the result of `plugin.load`.
 - **Stage 5 is the first test of a compiled plugin that has a part.** It loads one, then a corrected build of it (another DLL), and a second plugin that has nodes too. All
   must reach the same class of part: `typeKey<T>` only matches if that class stays in a `.cc` file of the host.
 
