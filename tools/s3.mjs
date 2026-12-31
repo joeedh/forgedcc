@@ -206,6 +206,12 @@ const filter = config === 'Debug' ? ['-R', `^(${DEBUG_TESTS.join('|')})$`] : opt
 const long = filter[0] === '-LE' ? longTests() : new Set()
 if (long.size) note(`without the ${long.size} tests labelled long (--full runs them)`)
 if (config === 'Debug') note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests compile only in RelWithDebInfo)`)
+/* An uploaded build has lost its empty folders. A test without its folder can't start, and gpu_hw below would pass for skipped. */
+const every = part ? allTests() : null
+for (const t of borrowed ? every : []) {
+  const dir = t.properties?.find((p) => p.name === 'WORKING_DIRECTORY')?.value
+  if (dir) mkdirSync(dir, {recursive: true})
+}
 /* The tests of the graphics card (`<case>_hw`) skip when there is none: one says so, and the others aren't started. */
 let hardware = true
 if (config !== 'Debug') {
@@ -217,16 +223,10 @@ if (config !== 'Debug') {
   }
 }
 /* A part: ctest gets the names in a file. */
-let every = null, mine = null
+let mine = null
 if (part) {
-  every = allTests()
   mine = testsOf(part, every, buildDir).filter((t) => (hardware || !/_hw$/.test(t.name)) && !long.has(t.name))
   if (!mine.length) throw new Error(`part ${opts.part} has no tests`)
-  /* An uploaded build has lost its empty folders. */
-  for (const t of borrowed ? every : []) {
-    const dir = t.properties?.find((p) => p.name === 'WORKING_DIRECTORY')?.value
-    if (dir) mkdirSync(dir, {recursive: true})
-  }
   const names = path.join(out, `${label}-tests.txt`)
   writeFileSync(names, mine.map((t) => t.name).join('\n') + '\n')
   filter.push('--tests-from-file', names)
