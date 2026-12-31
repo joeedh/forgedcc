@@ -176,8 +176,13 @@ describe('guide and script_api from the server', () => {
     assert.match((await t.script(`const open = ${JSON.stringify(open)}; return ${close}`)).faceKey, /^[0-9a-f]{32}$/)
     assert.deepEqual([top.sides, top.faces], [4, 10])
     assert.ok(Math.abs(top.height - 0.15) < 1e-6, String(top.height))
-    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64})))
+    /* The scene's camera stands beside the house, 3 m up. The lake's ground is about 20 m up there and would cover it, so
+     * the lake has a picture of its own, which also says whether its materials are there. */
+    const lake = [water.ground, water.water]
+    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64, hide: lake})))
     assert.match(picture.id, /^render-/)
     assert.deepEqual(picture.warnings, [])
+    const lakeOnly = JSON.parse(textOf(await t.about('render', {views: ['iso'], size: 64, isolate: lake})))
+    assert.deepEqual(lakeOnly.warnings, [])
   })
 })
