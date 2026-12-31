@@ -235,7 +235,8 @@ void testSurfaces(Renderer &r)
   w.camera.orthoHeight = 1.0;
   w.camera.world = lookAt(double3(0, -2, 5), double3(0, 0, 0), double3(0, 0, 1));
   FrameOutputs on, off;
-  if (!draw(r, w, settings(128, true), &on) || !draw(r, w, settings(16, false), &off)) {
+  /* The samples' own error, worked out without a renderer: 0.016 with 128, 0.004 with 256. */
+  if (!draw(r, w, settings(256, true), &on) || !draw(r, w, settings(16, false), &off)) {
     return;
   }
   const double taken = (radianceAt(off, 64, 64, 0) - radianceAt(on, 64, 64, 0)) / kColor; /* over π */
