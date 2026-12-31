@@ -254,3 +254,6 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
   pixels were darker on WARP. It has the same fix since 2026-12-31; its test is `render_sun`'s case `square`.
 - **How to spot it next time:** draw with 2 samples, where one sample is half the light. Turn the light by 1°: if the specks go, it is this.
   The test is `sky_above` (`forgedcc_render_tests sky_above warp`).
+- **After the fix `scene_materials` failed** (2026-12-31): one pixel of 2,903 differed by one step of 255 between two scenes whose cut face is filled in
+  other triangles. No shadow was wrong: with the shift scaled from 0 to 8 times, the step came and went at other pixels. A caster made of other
+  triangles has another last bit in the map, which can turn a comparison at a shadow's edge. So cut pictures there may differ by one step in a few pixels.
