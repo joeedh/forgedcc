@@ -7,6 +7,7 @@ import * as cdcc from 'coredcc-script'
 import type {CatalogMember, Context, PropMeta} from 'coredcc-script'
 
 import {updateGenerated} from './generated.ts'
+import {nodeTypesStamp} from './node_types.ts'
 
 const FACE = 'ubertopo.GeneratedFace'
 /** The node that writes a column: the values linked to its input `values` go to the column that its parameter `name` names. */
@@ -38,13 +39,14 @@ export interface PartRow {
 
 /** The lists among the parameters of each node type, and the member of their rows that can have a key. */
 type Lists = Map<string, {list: string; field: string}[]>
-const listsOfTypes = new WeakMap<Context, Lists>()
+const listsOfTypes = new WeakMap<Context, {stamp: string; lists: Lists}>()
 
-/** Procedural node types are registered before a document is opened, so the catalog is read once for each document. */
+/** The catalog is read once for each document, and again after a C++ plugin changed the node types. */
 function listsOf(ctx: Context): Lists {
-  let lists = listsOfTypes.get(ctx)
-  if (lists) return lists
-  lists = new Map()
+  const stamp = nodeTypesStamp(ctx)
+  const known = listsOfTypes.get(ctx)
+  if (known?.stamp === stamp) return known.lists
+  const lists: Lists = new Map()
   const prefix = 'coredcc.GraphParams:'
   for (const {name, members} of cdcc.apiCatalog(ctx).structs) {
     if (!name.startsWith(prefix)) continue
@@ -56,7 +58,7 @@ function listsOf(ctx: Context): Lists {
     })
     if (found.length > 0) lists.set(name.slice(prefix.length), found)
   }
-  listsOfTypes.set(ctx, lists)
+  listsOfTypes.set(ctx, {stamp, lists})
   return lists
 }
 

@@ -2,6 +2,7 @@
 
 #include "forgedcc/host/generated.h"
 #include "forgedcc/host/materials.h"
+#include "forgedcc/host/node_types.h"
 
 #include "coredcc/bind/foreign_command.h"
 #include "coredcc/api/struct.h"
@@ -339,6 +340,7 @@ litestl::binding::BindingManager *manager()
                   MARGS("h", "name", "xyz", "loops", "sizes", "x", "y", "z"));
     addMaterialBindings(mgr);
     addGeneratedBindings(mgr);
+    addNodeTypeBindings(mgr);
 #ifdef FORGEDCC_GPU
     addGpuBindings(mgr);
     addRenderBindings(mgr);
