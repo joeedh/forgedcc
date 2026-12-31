@@ -1,6 +1,6 @@
 /** Nodes of procedural graphs from C++ plugins, through the pipes: docs/plans/2026-12-31-plugin-graph-nodes.md, Part 3. */
 import assert from 'node:assert/strict'
-import {rmSync} from 'node:fs'
+import {readFileSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {failsLate, fin, highFin, levels, MAKE_FIN, otherFin} from '../plugins/nodes.ts'
@@ -59,6 +59,35 @@ pluginTest('the example of plugin_nodes.h: its node is described, and a graph wi
   assert.deepEqual(await size(c), [4, 0.3, 6])
   await c.set(`${node1}.inputs.span`, 0)
   assert.match((await block(c)).error, /the sizes of a fin have to be from 0\.01 to 1000 m/)
+  await c.close()
+})
+
+pluginTest("the guide's plugins compile without a warning, and its script shows the fin", async () => {
+  const guide = readFileSync(join(process.env.FORGEDCC_ROOT as string, 'docs/plugins/graph-nodes.md'), 'utf8').replaceAll('\r', '')
+  const blocks = (language: string) => [...guide.matchAll(new RegExp(`^\`\`\`${language}\\n(.*?)^\`\`\`$`, 'gms'))].map(([, text]) => text)
+  const [[example, yard, ...others], [script, ...otherScripts]] = [blocks('cpp'), blocks('ts')]
+  assert.deepEqual([others, otherScripts], [[], []], 'this test knows every example')
+  assert.equal(example, fin, "the guide has the plugin of plugin_nodes.h's first comment, word for word")
+
+  const c = await opened()
+  for (const code of [example, yard]) assert.equal((await c.call('plugin.load', {code})).warnings, undefined)
+  const {node, state, error} = await c.script(script)
+  assert.deepEqual([state, error, await size(c), (await block(c)).materials], ['Ready', '', [5, 0.3, 2.5], ['brick']])
+
+  /* The fence round a square whose corners are 1 m from its middle is as long as the fin is wide. */
+  const {polygon, fence}: Any = await c.script(`const graph = 'graphs["Fin"]'
+    const [polygon, fence] = ['polygon', 'fence'].map((name) => cdcc.addGraphNode(ctx, graph, 'proc.plugin.yard.' + name))
+    cdcc.set(ctx, graph + '.nodes[#' + polygon + '].inputs.count', 4)
+    cdcc.set(ctx, graph + '.nodes[#' + polygon + '].inputs.radius', 1)
+    cdcc.addGraphLink(ctx, graph, polygon, 'outline', fence, 'outline')
+    cdcc.addGraphLink(ctx, graph, fence, 'metres', Number(/#(\\d+)/.exec(${JSON.stringify(node)})[1]), 'span')
+    return {polygon, fence}`)
+  assert.equal((await size(c))![0], 5.657)
+  /* With the posts as gates: they have no column "width", and the values of x add up to 0. */
+  await c.script(`cdcc.addGraphLink(ctx, 'graphs["Fin"]', ${polygon}, 'posts', ${fence}, 'gates')`)
+  assert.match((await block(c)).error, /width/)
+  await c.set(`graphs["Fin"].nodes[#${fence}].params.column`, 'x')
+  assert.equal((await size(c))![0], 5.657)
   await c.close()
 })
 

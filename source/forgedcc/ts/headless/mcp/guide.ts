@@ -1,7 +1,7 @@
 /**
  * The tool `guide`: how to work with forgedcc, for a model that has never seen it. Its texts are sections of
  * docs/headless.md, docs/headless/methods.md, docs/scripting-geometry.md, docs/scripting/procedural-graphs.md,
- * docs/scripting/procedural-water.md and docs/plugins.md, which are bundled with the server.
+ * docs/scripting/procedural-water.md, docs/plugins.md and docs/plugins/graph-nodes.md, which are bundled with the server.
  */
 /// <reference path="../markdown.d.ts" />
 import {posix} from 'node:path'
@@ -10,6 +10,7 @@ import geometryGuide from '../../../../../docs/scripting-geometry.md'
 import headlessGuide from '../../../../../docs/headless.md'
 import methodsGuide from '../../../../../docs/headless/methods.md'
 import pluginGuide from '../../../../../docs/plugins.md'
+import pluginNodeGuide from '../../../../../docs/plugins/graph-nodes.md'
 import graphGuide from '../../../../../docs/scripting/procedural-graphs.md'
 import waterGuide from '../../../../../docs/scripting/procedural-water.md'
 
@@ -27,6 +28,7 @@ const documents = {
   'scripting/procedural-graphs.md': sectionsOf(graphGuide),
   'scripting/procedural-water.md': sectionsOf(waterGuide),
   'plugins.md': sectionsOf(pluginGuide),
+  'plugins/graph-nodes.md': sectionsOf(pluginNodeGuide),
 }
 type DocumentName = keyof typeof documents
 
@@ -136,16 +138,41 @@ const topics: Record<string, Topic> = {
   },
   plugins: {
     title: 'C++ plugins',
-    about: `adding a command in C++ when no command and no script function does what you need: a whole example, ${name('plugin.load')}, errors and crashes`,
-    note: 'Read the topic "operators" as well before you write one that edits a mesh.',
+    about: `adding a command or a graph node in C++ when none of forgedcc's and no script function does what you need: a whole command as an example, ${name('plugin.load')}, and what a plugin must not do`,
+    note: 'Read the topic "operators" as well before you write a command that edits a mesh, and "cpp_nodes" before you write a node for graphs. "cpp_errors" helps with what the compiler says, and after a crash.',
     from: 'plugins.md',
-    sections: ['when-to-write-one', 'a-whole-plugin', 'loading-running-and-replacing', 'reading-the-compilers-errors', 'what-a-plugin-must-not-do', 'when-a-plugin-crashes'],
+    sections: ['when-to-write-one', 'a-whole-plugin', 'loading-running-and-replacing', 'what-a-plugin-must-not-do'],
+  },
+  cpp_errors: {
+    title: 'When a C++ plugin does not compile, or crashes',
+    about: "how to read the compiler's errors, common ones and their causes, and what is lost and what stays after a crash",
+    from: 'plugins.md',
+    sections: ['reading-the-compilers-errors', 'when-a-plugin-crashes'],
   },
   operators: {
     title: 'Operators in C++',
     about: 'reading and changing a mesh in a plugin, ids and undo, checking the result, and an example that only measures',
     from: 'plugins.md',
     sections: ['editing-a-complex', 'a-command-that-changes-nothing'],
+  },
+  cpp_nodes: {
+    title: 'Nodes for graphs in C++',
+    about: 'a node of your own for procedural graphs: when to write one, a whole plugin as an example, a script that shows what it makes, and what its function has to keep to',
+    note: 'The topic "plugins" says how plugins are loaded and what no plugin may do. "cpp_node_values" is about reading inputs and making outlines and tables.',
+    from: 'plugins/graph-nodes.md',
+    sections: ['when-to-write-a-node', 'a-plugin-with-a-node', 'using-the-node-in-a-graph', 'what-the-function-may-do'],
+  },
+  cpp_node_values: {
+    title: 'What a node in C++ reads and makes',
+    about: 'the types of inputs, parameters and outputs of a node in C++: how to read numbers, texts, enums, lists, outlines and tables, how to make them, and an example with two nodes',
+    from: 'plugins/graph-nodes.md',
+    sections: ['values-that-a-node-reads', 'what-a-node-can-make'],
+  },
+  cpp_node_changes: {
+    title: 'Changing nodes in C++, their documents and crashes',
+    about: 'what happens to graphs when a node in C++ is changed or its plugin is missing, warnings about values, what to do when a node crashes, and what plugins cannot have',
+    from: 'plugins/graph-nodes.md',
+    sections: ['changing-a-node', 'documents-and-plugins', 'when-a-node-crashes', 'what-a-plugin-cant-have'],
   },
   limits: {
     title: 'Limits',

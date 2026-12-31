@@ -51,15 +51,15 @@ const load = (style: Style) =>
       `Compiles a C++ plugin and loads it, or puts it in the place of the version that is loaded. Its commands are then run with ${style.name('command.run')}, listed by ${style.name('catalog')} and undone like any other. ` +
       'Its nodes can be added to procedural graphs by the type that the result gives, such as proc.plugin.mytools.fin. ' +
       'It is for an operation or a shape that no command, no node and no script function offers, or that a script is too slow for: look for those first. ' +
-      (style.frontEnd === 'mcp' ? 'Read the topic "plugins" of guide before you write one. ' : '') +
+      (style.frontEnd === 'mcp' ? 'Before you write one, read the topic "plugins" of guide, and for a node "cpp_nodes" as well. ' : '') +
       "Returns its commands with their inputs, and its nodes with their inputs, outputs and parameters. A plugin that doesn't compile is refused with the compiler's errors, their files and lines. " +
       'Graphs that use its nodes are run the next time that something shows the document, not by this. A document has only the names of node types, never the plugin, so keep the source with it. ' +
-      'Compiling takes 2 to 15 seconds; a plugin that did not change is not compiled again.',
+      'Compiling takes a few seconds, and longest the first time after forgedcc was built. A plugin that did not change is not compiled again.',
     params: {
       path: {type: 'string', description: `The plugin's .cc file, or a folder whose .cc files are one plugin. ${style.relativePath}`},
       code: {type: 'string', description: 'The source text, in place of a path. It is kept in a file, which the result and errors name, and which is deleted once nobody used it for 30 days. So give a path for a plugin whose nodes a saved document uses.'},
       id: {type: 'string', description: "The id that the plugin must have in its COREDCC_PLUGIN. Any will do if it isn't given."},
-      optimize: {type: 'boolean', description: 'Compile with optimization, for work on large data. This takes the compiler about three times as long.'},
+      optimize: {type: 'boolean', description: 'Compile with optimization, for work on large data. This takes the compiler longer.'},
     },
     run(server, {path, code}) {
       if ((path === undefined) === (code === undefined)) throw new ParamsError(`${style.name('plugin.load')} takes either path or code`)
@@ -116,7 +116,7 @@ const info = (style: Style) =>
       return {
         supported: true,
         headers: headerFolders(description),
-        example: style.frontEnd === 'mcp' ? 'The topic "plugins" of guide has one.' : example(),
+        example: style.frontEnd === 'mcp' ? 'The topic "plugins" of guide has one with a command, and "cpp_nodes" one with a node for graphs.' : example(),
       }
     },
   })

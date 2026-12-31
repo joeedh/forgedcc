@@ -1,7 +1,8 @@
 # C++ plugins
 
-A plugin is a few C++ functions that are compiled and loaded as commands while forgedcc runs, for an operation that no command offers.
+A plugin is C++ code that is compiled and loaded while forgedcc runs. It adds commands, nodes for procedural graphs, or both.
 
+- **This page** has everything about commands, and what holds for every plugin. [Nodes for graphs](plugins/graph-nodes.md) have a page of their own.
 - **The first part** is for a client of the [headless mode](headless.md) or the [MCP server](mcp.md). It assumes no knowledge of this repository.
 - **[Plugins from a script of your own](#plugins-from-a-script-of-your-own)** and what follows it are for forgedcc's developers.
 - **More about C++ plugins** is in [coredcc's guide](https://github.com/joeedh/coredcc/blob/master/docs/plugins.md) and
@@ -9,8 +10,9 @@ A plugin is a few C++ functions that are compiled and loaded as commands while f
 
 ## When to write one
 - **Look for a command first,** with `catalog`, and then for a function that a script can call. A script can also make a whole mesh from numbers.
-- **Write a plugin** for an operation on a mesh that neither offers, such as a new way to split faces, or for work on so many elements that a
+- **Write a command** for an operation on a mesh that neither offers, such as a new way to split faces, or for work on so many elements that a
   script is too slow.
+- **Write a node** for a shape that a procedural graph makes again whenever one of its values changes.
 - **It needs no permission step,** and it can do anything that forgedcc's process can. There is no sandbox.
 - **Not every build of forgedcc can load plugins.** `plugin.info` says whether this one can, and in which folders the headers are.
 
@@ -130,18 +132,20 @@ COREDCC_PLUGIN("mytools", setup)
 
 ## Loading, running and replacing
 - **`plugin.load`** (`path` or `code`, `id?`, `optimize?`) compiles a plugin and loads it.
-  - `path` is a `.cc` file, or a folder whose `.cc` files are one plugin. `code` is the text itself, which is kept in a file.
-  - The result has the `id`, the source's `path`, the `commands` with their inputs, and the compiler's `warnings`. `loads` counts the versions in this
-    session, and `compiled` is false if a kept build was used.
-  - `optimize` is for heavy work: without it the code isn't optimized, and with it compiling takes 6 to 12 seconds.
+  - `path` is a `.cc` file, or a folder whose `.cc` files are one plugin. `code` is the text itself, which is kept in a file until nobody
+    has used it for 30 days.
+  - The result has the `id`, the source's `path`, the `commands` with their inputs, the `nodes` with their inputs, outputs and parameters, and the
+    compiler's `warnings`. `loads` counts the versions in this session, and `compiled` is false if a kept build was used.
+  - `optimize` is for heavy work. The code is then faster, and compiling takes longer.
 - **Its commands are ordinary ones.** `catalog` lists them, and `command.run` and scripts run them:
   `{"id": "mytools.poke", "inputs": {"block": {"path": "complexes[\"Box\"]"}, "keys": ["<a face's key>"], "height": 0.2}}`.
 - **Load a corrected version the same way.** The document and its undo history stay, and each old step is undone and redone by the code that made it.
-- **`plugin.remove`** (`id`) removes the commands. What they did stays, and can still be undone.
-- **`plugin.list`** lists the plugins that are loaded.
-- **Plugins belong to the session, not to the document.** They stay when another document is opened. A saved document never needs one.
-- **Compiling takes about 2 seconds,** and 10 to 15 the first time after forgedcc was built. An unchanged plugin isn't compiled again. The time limit
-  for a request doesn't count the compiler, which has 5 minutes of its own.
+- **`plugin.remove`** (`id`) removes the commands and the nodes. What the commands did stays, and can still be undone.
+- **`plugin.list`** lists the plugins that are loaded, with the names of their commands and nodes.
+- **Plugins belong to the session, not to the document.** They stay when another document is opened. A saved document never contains a
+  plugin. If its graphs have nodes of a plugin, it needs that plugin: see [Documents and plugins](plugins/graph-nodes.md#documents-and-plugins).
+- **Compiling takes a few seconds the first time** after forgedcc was built, and mostly less than a second after that. That depends on the machine and its
+  load. An unchanged plugin isn't compiled again. The time limit for a request doesn't count the compiler, which has 5 minutes of its own.
 
 ## Reading the compiler's errors
 - **A plugin that doesn't compile is refused** with the status `CompileFailed`. What was loaded before stays loaded.
@@ -155,7 +159,7 @@ COREDCC_PLUGIN("mytools", setup)
 - **An error at a helper of your own** can be a clash with a private member of `EditCommand`: `refuse`, `refused`, `check`, `data`, `held`, `lost`, `measure`
   or `notify`. Give it another name.
 - **`ComplexBlock::ed` is private.** A command edits through the `EditSession` that `edit` gets.
-- **"This header changed after forgedcc was built":** the user has to build forgedcc again. The plugin can't correct that.
+- **"This header changed after forgedcc was built":** the user has to build forgedcc again.
 
 ## What a plugin must not do
 - **No exceptions, `dynamic_cast` or `typeid`.** `throw` and `try` don't compile. The other two only give a warning, and don't work. Errors are a
@@ -163,7 +167,7 @@ COREDCC_PLUGIN("mytools", setup)
 - **No command id that is taken,** or that starts with `core.`.
 - **No pointers, `FaceRef`s or the like kept between runs.** The rows of a complex change. Keys and ids don't.
 - **No threads or timers that go on after the command,** and no data in global variables for the next version.
-- **Nothing registered but commands:** no block types, node types or interfaces.
+- **Nothing registered but commands and nodes for procedural graphs,** and only in `setup`. A plugin can't add block types, interfaces or nodes of other graphs.
 - **No writing to a complex past its `Editor`.** It wouldn't be checked, and it clears the complex's undo history. The command itself can't be undone
   either: undo stops there and says why. If the command then fails, that write stays all the same.
 
@@ -174,6 +178,8 @@ COREDCC_PLUGIN("mytools", setup)
   out, and the error or the next request's notice names it.
 - **A plugin that crashes while it is loaded** isn't loaded. If there was a version before it, that one is back.
 - **If forgedcc was built again meanwhile,** its plugins have to be loaded again with `plugin.load`, and a notice says so.
+- **A node that crashes** does so in every request that shows the document: see
+  [When a node crashes](plugins/graph-nodes.md#when-a-node-crashes).
 - **Don't run the same command again unchanged.** Correct the plugin first. Save the document before you try a new operator on something that matters.
 
 ## Editing a complex
@@ -426,8 +432,17 @@ In `build/native-clang/source/forgedcc/RelWithDebInfo/`:
 | `forgedcc.plugin-builds/` | the kept builds. coredcc deletes old ones there, so put nothing else in it. Deleting the folder is safe while no plugin is loaded |
 
 ## Times
-Measured on 2026-12-26 with an Intel Core Ultra 9 386H, 16 to 60% of it busy with other work. The plugin is `tests/node/plugins/poke.cc`, one file
-that edits a complex.
+All times here are from one machine, with an Intel Core Ultra 9 386H. They depend on the machine and on what else it does, so take them as a rough guide.
+
+The plugin with the node [`mytools.fin`](plugins/graph-nodes.md#a-plugin-with-a-node), through the headless mode on 2026-12-31:
+
+| | Time |
+|---|---|
+| The first plugin after a build of forgedcc | 3.9 s |
+| A changed plugin | 0.4 to 0.8 s |
+| A changed plugin with `optimize` | 0.6 s |
+
+`tests/node/plugins/poke.cc`, one file with a command that edits a complex, on 2026-12-26 with 16 to 60% of the machine busy:
 
 | | Time |
 |---|---|
@@ -446,7 +461,7 @@ Through the headless mode, on the same day with 30 to 100% of the machine busy, 
 | A request that ends the worker, with the restart and two plugins (14 times) | 0.55 to 0.65 s | |
 | The same without plugins | 0.49 to 0.55 s | |
 
-- **The exports** (25,358) don't make forgedcc start slower: 139.5 ms for a process that makes a document, and 139.3 ms without them (medians of 40 runs
+- **The exports** (25,358 then, and 28,126 on 2026-12-31) don't make forgedcc start slower: 139.5 ms for a process that makes a document, and 139.3 ms without them (medians of 40 runs
   each, taking turns). `forgedcc.node` grew from 21.4 to 27.5 MB.
 - **Each link of `forgedcc.node` takes about 1 s longer:** 0.7 s for the exports, and 0.5 s for coredcc's script that writes the build description.
   After CMake has written the build files again, the first link's script takes about 3 s.

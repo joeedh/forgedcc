@@ -18,6 +18,7 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
 - **Barriers and pipes along a bend:** [A barrier that follows a bend](#a-barrier-that-follows-a-bend).
 - **Houses in the shape of an L, pitched roofs, set-back floors:** [an example](#houses-with-their-own-outline-and-a-pitched-roof).
 - **Lakes and rivers:** [an example](procedural-water.md).
+- **Nodes of your own in C++:** [a guide](../plugins/graph-nodes.md). <!-- not in the guide tool -->
 - **A drive that joins a road:** the nodes `road.mouth`, `terrain.level_mouth` and `corridor.apron`. UberTopo's guide
   [A drive that joins the road](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-drive-joins-road.md) says how to link them.
 - **Paths:** `graphs["Name"]` is a procedural graph, and `generated["Name"]` a block with the members `graph`, `output`, `state`, `error`, `outputs`,
