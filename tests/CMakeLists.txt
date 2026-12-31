@@ -46,7 +46,7 @@ forgedcc_add_test(NAME forgedcc_procedural
   COMMAND "${FORGEDCC_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/node/run.mjs"
     --addon $<TARGET_FILE:forgedcc_napi> --prepared "${FORGEDCC_TS_DIR}"
     --out "${CMAKE_CURRENT_BINARY_DIR}/procedural/$<CONFIG>"
-    --suites procedural.test.ts,bodies.test.ts,stand.test.ts,site.test.ts)
+    --suites procedural.test.ts,bodies.test.ts,stand.test.ts,site.test.ts,lake.test.ts)
 if(FORGEDCC_GPU)
   set_tests_properties(forgedcc_procedural PROPERTIES ENVIRONMENT "FORGEDCC_S2_SHADERS=${PROJECT_SOURCE_DIR}/spikes/s2/shaders")
 endif()

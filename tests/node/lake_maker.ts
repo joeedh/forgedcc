@@ -1,6 +1,6 @@
 /**
  * The graph `lake_and_river` of UberTopo's plan 11, made in a document from its text: a tile of 400 m with a lake, an island,
- * a river, a road that crosses the river on a dam, and trees. The pictures (pictures/lake.ts) use it.
+ * a river, a road that crosses the river on a dam, and trees. The test (lake.test.ts) and the pictures (pictures/lake.ts) use it.
  */
 import * as cdcc from 'coredcc-script'
 import type {Context, Ref} from 'coredcc-script'
@@ -14,6 +14,8 @@ export type Part = keyof typeof PARTS
 
 /** Where a user would change something: the places of the graph's values, for `TextGraph.at`. */
 export const VALUES = {
+  /** The height of the lake's surface in metres. The river's line ends at it. */
+  level: 'd6/23.4',
   /** A list of `bend_point`: the corners of the river's line, each with a radius. */
   river: 'd6/20.points',
   /** How many places for trees there are before those near water, the road and other trees go. */

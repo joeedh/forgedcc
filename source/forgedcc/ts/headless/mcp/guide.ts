@@ -1,7 +1,7 @@
 /**
  * The tool `guide`: how to work with forgedcc, for a model that has never seen it. Its texts are sections of
- * docs/headless.md, docs/headless/methods.md, docs/scripting-geometry.md, docs/scripting/procedural-graphs.md and docs/plugins.md, which
- * are bundled with the server.
+ * docs/headless.md, docs/headless/methods.md, docs/scripting-geometry.md, docs/scripting/procedural-graphs.md,
+ * docs/scripting/procedural-water.md and docs/plugins.md, which are bundled with the server.
  */
 /// <reference path="../markdown.d.ts" />
 import {posix} from 'node:path'
@@ -11,6 +11,7 @@ import headlessGuide from '../../../../../docs/headless.md'
 import methodsGuide from '../../../../../docs/headless/methods.md'
 import pluginGuide from '../../../../../docs/plugins.md'
 import graphGuide from '../../../../../docs/scripting/procedural-graphs.md'
+import waterGuide from '../../../../../docs/scripting/procedural-water.md'
 
 import {methodTable} from '../methods/index.ts'
 import {renderToFile} from '../methods/render.ts'
@@ -24,6 +25,7 @@ const documents = {
   'headless/methods.md': sectionsOf(methodsGuide),
   'scripting-geometry.md': sectionsOf(geometryGuide),
   'scripting/procedural-graphs.md': sectionsOf(graphGuide),
+  'scripting/procedural-water.md': sectionsOf(waterGuide),
   'plugins.md': sectionsOf(pluginGuide),
 }
 type DocumentName = keyof typeof documents
@@ -94,6 +96,12 @@ const topics: Record<string, Topic> = {
     about: 'the nodes profile.pick, profile.inset and roof.pitched: houses in the shape of an L, a T or with a courtyard, gable and hip roofs, a floor that is set back, houses with different outlines in one table, and a whole graph as an example',
     from: 'scripting/procedural-graphs.md',
     sections: ['houses-with-their-own-outline-and-a-pitched-roof'],
+  },
+  graph_water: {
+    title: 'Lakes and rivers in a graph',
+    about: 'the nodes water.lake, water.river and water.body, and terrain.basin, ground.descend and terrain.channel for the ground below them: the order of the steps, roads and trees near water, and a whole graph as an example',
+    from: 'scripting/procedural-water.md',
+    sections: ['lakes-and-rivers'],
   },
   values: {
     title: 'Paths and values',
