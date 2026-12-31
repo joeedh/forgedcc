@@ -106,9 +106,11 @@ For VS Code.
   again when the bindings change.
 
 ## S3: the whole run
-`node tools/s3.mjs <preset> [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]` configures, builds, installs the script
+`node tools/s3.mjs <preset> [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps] [--part build|K/N]` configures, builds, installs the script
 tests' dependencies, runs ctest, and writes `build/s3/<preset>.txt` and `.log`.
 - `--jobs` is for the build and `--test-jobs` for the tests: 4 if not given, 6 on CI (which has 4 processors).
+- `--part` runs a part of the tests, for CI ("CI" below): `build` builds and runs those that need the compiler, Node or the build
+  tree, and `1/2` runs the first half of the others on a finished build, without building.
 - It leaves out the tests labelled `long` and says how many. `--full` runs them too. Use it when the UberTopo,
   coredcc or litestl pin moves.
 - A test that didn't run is a failure, and the required tests must exist (as coredcc's gate judges).
@@ -211,5 +213,11 @@ Native builds share an sccache, through the owner's fork (`C:\dev\sccache`) with
 
 ## CI
 `.github/workflows/ci.yml` runs `tools/s3.mjs --full` on GitHub's Windows runners, one job per preset
-(`native-clang-debug`, `native-clang-release`, `native-msvc-release`). It runs for each push to master and each pull request,
+(`native-clang-debug`, `native-clang-release`, `native-msvc-release`), and two more for MSVC's tests. It runs for each push to master and each pull request,
 unless only documentation changed, and by hand with `gh workflow run ci`.
+- **MSVC's tests are shared by three machines** (`tools/s3/parts.mjs`), as one took up to 10.5 minutes. `native-msvc-release` builds and runs the tests that need
+  the compiler, Node or the build tree. Then `native-msvc-release tests 1 of 2` and `2 of 2` run the others side by side, on its programs, an artifact kept for a day.
+  - A test's name decides its machine, so a new test needs no entry anywhere. Its command must be a program of the build, or it runs on the first machine.
+  - Measured on 2026-12-30, with kept shaders: 125 s on the first machine, then 242 s and 190 s, so 6.1 minutes of ctest after one another, not 10.5. The copy is 183 MB,
+    and the two machines have it and are ready about a minute after the first one's tests. The build still takes about 110 minutes.
+  - The programs come without `.obj`, `.pdb`, `.lib` and the like. A test that reads such a file has to start through Node or CMake.

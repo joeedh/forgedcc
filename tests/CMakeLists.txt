@@ -496,8 +496,8 @@ if(FORGEDCC_GPU)
   forgedcc_gpu_test(render_transparent forgedcc_render_tests CASES transparent_edge transparent_paths transparent_lines
     transparent_none hdr_mean hdr_file)
   forgedcc_gpu_test(render_sky forgedcc_render_tests CASES sky_even sky_gradient sky_spot sky_open)
-  forgedcc_gpu_test(render_sky_rules forgedcc_render_tests CASES sky_ao sky_soft sky_below sky_surfaces sky_stale sky_odd
-    sky_output sky_again)
+  forgedcc_gpu_test(render_sky_rules forgedcc_render_tests CASES sky_ao sky_soft sky_below sky_above sky_surfaces sky_stale
+    sky_odd sky_output sky_again)
   forgedcc_gpu_test(render_scatter forgedcc_render_tests CASES scatter_off scatter_even scatter_edge scatter_thin
     scatter_touching scatter_folded scatter_rim scatter_data scatter_again scatter_small scatter_parts scatter_parts_failed)
   # several renderers one after the other, some of them compiling everything

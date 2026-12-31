@@ -123,6 +123,11 @@ ShadowView fitShadowAlong(const FitBoxes &boxes, uint32_t mapSize, const float3 
   m.at(3, 3) = 1.0;
   s.texelWorld = side / double(mapSize);
   s.depthSpan = span;
+  double farther[3];
+  for (int i = 0; i < 3; i++) {
+    farther[i] = std::fmax(std::fabs(seen.min[i]), std::fabs(seen.max[i]));
+  }
+  s.rounding = kPositionRounding * std::hypot(farther[0], farther[1], farther[2]);
   s.valid = true;
   return s;
 }

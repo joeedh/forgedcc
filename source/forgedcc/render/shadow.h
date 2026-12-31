@@ -48,6 +48,8 @@ struct ShadowView {
   double texelWorld = 0.0;
   /** The world's units from depth 1 to depth 0, along the sun. */
   double depthSpan = 0.0;
+  /** The world's units by which a receiver's position can be off along the light, as the GPU interpolates it in floats. */
+  double rounding = 0.0;
   /** The world bounds of the receivers. */
   Bounds3d receivers;
   /** The least distance of the receivers' boxes along the view direction; below 0 for one that reaches behind the camera. */
@@ -59,6 +61,9 @@ struct ShadowView {
 
 /** The texels of margin around the receivers: the 3×3 filter with bilinear taps reaches 2. */
 constexpr double kShadowMarginTexels = 4.0;
+
+/** ShadowView::rounding for each unit between the camera's origin and the farthest receiver: 16 steps of a float. */
+constexpr double kPositionRounding = 1.0 / (1 << 19);
 
 /** Moves the two ends of a map's depth apart a little, so that what lies on them is inside. */
 void padDepths(double *nearest, double *farthest);

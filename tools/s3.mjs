@@ -2,9 +2,11 @@
 // Spike S3 (docs/plans/2026-12-01-s3-one-native-image.md): configures, builds and tests one preset of
 // the one native image, and writes build/s3/<preset>.txt.
 //
-//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]
+//   node tools/s3.mjs native-clang-debug|native-clang-release|... [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps] [--part build|K/N]
 //
 // - Leaves out the tests labelled `long` (UberTopo's slow ones) unless --full is given. CI gives it.
+// - With --part build, runs only the tests that need the compiler, Node or the build tree. With --part 1/2, builds nothing
+//   and runs the first half of the others, on the programs of a build from another machine (tools/s3/parts.mjs).
 // - Installs the script tests' dependencies: tests/node (npm ci), and in the coredcc submodule
 //   tests/wasm (npm ci) and apps/testapp (pnpm install). Those write only ignored files there; the
 //   run checks that the submodule's `git status` stays clean.
@@ -15,12 +17,13 @@
 // - The tests that use coredcc's own extern/litestl run first without it, and then, if they failed,
 //   again with it initialized at coredcc's gitlink. The report says which.
 import {spawnSync} from 'node:child_process'
-import {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
+import {appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {freemem} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
 import {fpReport} from './fp-report.mjs'
+import {parsePart, testsOf} from './s3/parts.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const {values: opts, positionals} = parseArgs({
@@ -31,15 +34,20 @@ const {values: opts, positionals} = parseArgs({
     'test-jobs': {type: 'string', default: '4'},
     'skip-build': {type: 'boolean', default: false},
     'skip-deps': {type: 'boolean', default: false},
+    part: {type: 'string'},
   },
 })
 const preset = positionals[0]
-if (!/^native-(clang|msvc)-(debug|release)$/.test(preset ?? '')) {
-  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps]')
+const part = opts.part === undefined ? null : parsePart(opts.part)
+if (!/^native-(clang|msvc)-(debug|release)$/.test(preset ?? '') || (opts.part !== undefined && (!part || preset.endsWith('-debug')))) {
+  console.error('usage: node tools/s3.mjs native-(clang|msvc)-(debug|release) [--full] [--jobs N] [--test-jobs N] [--skip-build] [--skip-deps] [--part build|K/N]')
   process.exit(2)
 }
 const configure = preset.replace(/-(debug|release)$/, '')
 const config = preset.endsWith('-debug') ? 'Debug' : 'RelWithDebInfo'
+/* Another machine built the programs: no compiler, dependencies or build tree here, and no report on them. */
+const borrowed = part !== null && !part.build
+const label = preset + (part ? `-part-${opts.part.replace('/', 'of')}` : '')
 const buildDir = path.join(root, 'build', configure)
 const out = path.join(root, 'build', 's3')
 mkdirSync(out, {recursive: true})
@@ -62,7 +70,7 @@ try {
   writeFileSync(lock, `${process.pid} ${preset}\n`)
 }
 process.on('exit', () => rmSync(lock, {force: true}))
-const log = path.join(out, `${preset}.log`)
+const log = path.join(out, `${label}.log`)
 writeFileSync(log, '')
 const coredcc = path.join(root, 'extern', 'coredcc')
 
@@ -165,20 +173,30 @@ function longTests() {
   return new Set([...r.stdout.matchAll(/^\s*Test\s+#\d+: (\S+)/gm)].map((m) => m[1]))
 }
 
+/** Every test, as ctest lists it: its name, command and properties. */
+function allTests() {
+  const r = spawnSync(ctestExe(), ['--test-dir', buildDir, '-C', config, '--show-only=json-v1'],
+    {cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, env: devshellEnv()})
+  if (r.status !== 0) throw new Error(`ctest couldn't list the tests: ${r.stderr}`)
+  return JSON.parse(r.stdout).tests
+}
+
 const t0 = Date.now()
-if (!opts['skip-deps']) {
+if (!opts['skip-deps'] && !borrowed) {
   run('npm', ['ci', '--no-audit', '--no-fund'], {cwd: path.join(root, 'tests', 'node')})
   run('npm', ['ci', '--no-audit', '--no-fund'], {cwd: path.join(coredcc, 'tests', 'wasm')})
   run('pnpm', ['install', '--frozen-lockfile'], {cwd: path.join(coredcc, 'apps', 'testapp')})
 }
 
-if (!opts['skip-build']) {
+if (!opts['skip-build'] && !borrowed) {
   run('cmake', ['--preset', configure], {devshell: true})
   waitForMemory()
   const b0 = Date.now()
   run('cmake', ['--build', buildDir, '--config', config, '-j', opts.jobs], {devshell: true})
   note(`build: ${((Date.now() - b0) / 60000).toFixed(1)} min with ${opts.jobs} jobs`)
 }
+/* For the workflow's jobs that run the other parts. */
+if (part?.build && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'built=true\n')
 
 const addon = path.join(buildDir, 'source', 'forgedcc', config, 'forgedcc.node')
 note(`forgedcc.node: ${existsSync(addon) ? `${(readFileSync(addon).length / 1024 ** 2).toFixed(1)} MB` : 'MISSING'}`)
@@ -191,12 +209,28 @@ if (config === 'Debug') note(`Debug: only ${DEBUG_TESTS.join(', ')} run (tests c
 /* The tests of the graphics card (`<case>_hw`) skip when there is none: one says so, and the others aren't started. */
 let hardware = true
 if (config !== 'Debug') {
-  const card = ctest(path.join(out, `${preset}-hardware.xml`), ['-R', '^gpu_hw$']).get('gpu_hw')
+  const card = ctest(path.join(out, `${label}-hardware.xml`), ['-R', '^gpu_hw$']).get('gpu_hw')
   hardware = card !== 'notrun'
   if (!hardware) {
     filter.push('-E', '_hw$')
     note('no graphics card (gpu_hw skipped): the _hw tests are left out, each case runs on WARP')
   }
+}
+/* A part: ctest gets the names in a file. */
+let every = null, mine = null
+if (part) {
+  every = allTests()
+  mine = testsOf(part, every, buildDir).filter((t) => (hardware || !/_hw$/.test(t.name)) && !long.has(t.name))
+  if (!mine.length) throw new Error(`part ${opts.part} has no tests`)
+  /* An uploaded build has lost its empty folders. */
+  for (const t of borrowed ? every : []) {
+    const dir = t.properties?.find((p) => p.name === 'WORKING_DIRECTORY')?.value
+    if (dir) mkdirSync(dir, {recursive: true})
+  }
+  const names = path.join(out, `${label}-tests.txt`)
+  writeFileSync(names, mine.map((t) => t.name).join('\n') + '\n')
+  filter.push('--tests-from-file', names)
+  note(`part ${opts.part}: ${mine.length} of ${every.length} tests`)
 }
 /* The compiled shaders that the tests keep (docs/building.md, "Test programs and their time"). */
 const renderCache = () => {
@@ -230,13 +264,13 @@ function compileTimes() {
   return [`waiting for shaders, all processes added up (${files.length}): ${(total / 1000).toFixed(1)} s (${list(parts)})`, `  most in: ${list(tests)}`]
 }
 const c0 = Date.now()
-const tests = ctest(path.join(out, `${preset}.xml`), filter)
+const tests = ctest(path.join(out, `${label}.xml`), filter)
 note(`ctest: ${((Date.now() - c0) / 60000).toFixed(1)} min for ${tests.size} tests, ${opts['test-jobs']} at once`)
 note(`kept shaders: ${keptBefore} before the tests, ${renderCache()} after`)
 compileTimes().forEach(note)
 /* What every test printed: ctest's own output has only the failed ones'. */
 const all = path.join(buildDir, 'Testing', 'Temporary', 'LastTest.log')
-if (existsSync(all)) copyFileSync(all, path.join(out, `${preset}-all.log`))
+if (existsSync(all)) copyFileSync(all, path.join(out, `${label}-all.log`))
 const second = existsSync(path.join(coredcc, 'extern', 'litestl', 'CMakeLists.txt'))
 note(`coredcc's own extern/litestl: ${second ? 'initialized (a second checkout, not in the image)' : 'uninitialized'}`)
 
@@ -245,7 +279,7 @@ const needed = SECOND_LITESTL.filter((n) => tests.has(n) && tests.get(n) !== 'ru
 if (needed.length && !second) {
   note(`without coredcc's own litestl: ${needed.map((n) => `${n} ${tests.get(n)}`).join(', ')}`)
   run('git', ['-C', coredcc, 'submodule', 'update', '--init', 'extern/litestl'])
-  const again = ctest(path.join(out, `${preset}-second-litestl.xml`), ['-R', `^(${needed.join('|')})$`])
+  const again = ctest(path.join(out, `${label}-second-litestl.xml`), ['-R', `^(${needed.join('|')})$`])
   for (const n of needed) tests.set(n, again.get(n) ?? 'missing')
   note(`with it (coredcc's gitlink, a second litestl checkout used by these tests only): ${needed.map((n) => `${n} ${tests.get(n)}`).join(', ')}`)
 }
@@ -265,7 +299,9 @@ for (const [name, status] of tests) {
 /* coredcc registers these only with COREDCC_WERROR. */
 if (/^COREDCC_WERROR:BOOL=ON$/m.test(readFileSync(path.join(buildDir, 'CMakeCache.txt'), 'utf8'))) REQUIRED.push('compile_fail_warning_probe', 'compile_ok_warning_probe', 'compile_fail_status_nodiscard', 'compile_ok_status_nodiscard')
 else note('COREDCC_WERROR is off: warning_probe and status_nodiscard are not registered')
-for (const name of config === 'Debug' ? DEBUG_TESTS : REQUIRED) if (!tests.has(name) && !long.has(name)) problems.push(`${name}: there is no such test`)
+const known = every ? new Set(every.map((t) => t.name)) : tests
+for (const name of config === 'Debug' ? DEBUG_TESTS : REQUIRED) if (!known.has(name) && !long.has(name)) problems.push(`${name}: there is no such test`)
+for (const t of mine ?? []) if (!tests.has(t.name) && !(t.name in LOCAL_DATA)) problems.push(`${t.name}: ctest didn't start it`)
 note(`tests: ${[...tests.values()].filter((s) => s === 'run').length} of ${tests.size} passed`)
 for (const [g, re] of Object.entries(groups)) {
   const names = [...tests.keys()].filter((n) => re.test(n))
@@ -273,19 +309,23 @@ for (const [g, re] of Object.entries(groups)) {
 }
 for (const p of problems) note(`  FAILED ${p}`)
 
-/* test_dcc_guard's death cases compile only with the write guard (litestl AUTO: Debug). */
-const guardTu = JSON.parse(readFileSync(path.join(buildDir, 'compile_commands.json'), 'utf8')).find(
-  (e) => /test_dcc_guard\.cc$/.test(e.file) && e.output.includes(`/${config}/`))
-const guard = /LITESTL_WRITE_GUARD=(\d)/.exec(guardTu?.command ?? '')?.[1]
-note(`write guard in ${config}: ${guard === '1' ? 'on (test_dcc_guard ran its death cases)' : guard === '0' ? 'off (test_dcc_guard has no death cases here)' : 'unknown'}`)
+/* test_dcc_guard's death cases compile only with the write guard (litestl AUTO: Debug). The machine that built says this
+ * and the floating-point report. */
+let fp = {failures: []}
+if (!borrowed) {
+  const guardTu = JSON.parse(readFileSync(path.join(buildDir, 'compile_commands.json'), 'utf8')).find(
+    (e) => /test_dcc_guard\.cc$/.test(e.file) && e.output.includes(`/${config}/`))
+  const guard = /LITESTL_WRITE_GUARD=(\d)/.exec(guardTu?.command ?? '')?.[1]
+  note(`write guard in ${config}: ${guard === '1' ? 'on (test_dcc_guard ran its death cases)' : guard === '0' ? 'off (test_dcc_guard has no death cases here)' : 'unknown'}`)
 
-const fp = fpReport(buildDir, config)
-for (const line of fp.lines) note(line)
+  fp = fpReport(buildDir, config)
+  for (const line of fp.lines) note(line)
+}
 
 const dirty = run('git', ['-C', coredcc, 'status', '--porcelain', '--ignore-submodules=none']).text.trim()
 note(dirty ? `coredcc submodule: NOT clean after the run:\n${dirty}` : 'coredcc submodule: clean after the run')
 
 const failed = problems.length > 0 || fp.failures.length > 0 || dirty !== ''
-note(`took ${((Date.now() - t0) / 60000).toFixed(1)} min; S3 ${preset}: ${failed ? 'FAILED' : 'passed'}`)
-writeFileSync(path.join(out, `${preset}.txt`), report.join('\n') + '\n')
+note(`took ${((Date.now() - t0) / 60000).toFixed(1)} min; S3 ${label}: ${failed ? 'FAILED' : 'passed'}`)
+writeFileSync(path.join(out, `${label}.txt`), report.join('\n') + '\n')
 process.exit(failed ? 1 : 0)

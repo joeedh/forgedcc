@@ -242,3 +242,14 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
   same number, and the renderer shows the texture it already has. The third case had changed a global and not put it back.
 - **Fix:** one `ImageFiles` for each renderer (`rtest::imageFiles()` in `tests/render/node_gpu.h`), and a case restores the globals it changes.
 - **How to spot it next time:** run the failing case by itself, `<executable> <case> warp`. If it passes, look for what is numbered or global.
+
+### Specks of shadow on a floor with nothing over it, lit from straight above
+- **Symptom:** with shadows from the environment, the same surface has other shades when its triangles differ. `cut_view`'s case `sky` failed
+  (2026-12-30): a model that was cut and one made cut differed in 153 pixels, by one whole sample's light.
+- **Cause:** the new order of directions has a sample from exactly straight above. A surface square to the light has no slope, so the slope bias is 0
+  and only the constant bias is left: 16 steps of a float near the surface's depth in the map. The point that is compared comes from
+  the main pass, interpolated relative to the camera, and its rounding is larger than that.
+- **Fix:** the environment's lookup is moved towards the light by a share of the receivers' distance (`ShadowView::rounding`).
+- **Not changed:** the sun's own map has the same fault with the sun straight above: 41 of about 2,600 pixels of a floor were dark on WARP.
+- **How to spot it next time:** draw with 2 samples, where one sample is half the light. Turn the light by 1°: if the specks go, it is this.
+  The test is `sky_above` (`forgedcc_render_tests sky_above warp`).

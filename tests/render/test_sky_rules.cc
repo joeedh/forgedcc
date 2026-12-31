@@ -3,6 +3,7 @@
  * - sky_soft: a frame with a soft light, or a sun whose own maps are drawn, takes the same light away as one without.
  * - sky_below: light from under a floor reaches nothing that stands on it; an object that casts no shadow darkens
  *   nothing; the same object casting does.
+ * - sky_above: an open floor keeps all its light in a sample from straight above, square to it.
  * - sky_surfaces: shading normals turned away from the geometry's, an open sheet from behind, a mirror.
  * - sky_stale: a repeated call writes nothing, and after any change of the environment or the settings a frame is the
  *   one that a new renderer draws.
@@ -216,6 +217,34 @@ void testBelow(Renderer &r)
   CHECK(sides > 1000 && worst < 0.05 && std::fabs(mean / sides) < 0.01 && passed / before > 0.97 && black == 0.0);
 }
 
+void testAbove(Renderer &r)
+{
+  /* The second sample is from straight above: the casters' slope bias is 0 there, so what is left of the bias has to
+   * cover the rounding of the floor's points, which depends on where the camera is. */
+  Blocks b;
+  b.floor(3.0f);
+  b.world.lights.sun.intensity = 0.0f;
+  b.world.lights.environment = even(1.0f);
+  b.world.camera.projection = Projection::Perspective;
+  b.world.camera.fovY = 0.8;
+  int specks = 0;
+  double lost = 0.0;
+  for (const double3 &eye : {double3(1.6, -4.2, 2.4), double3(-3.3, 2.7, 1.3), double3(0.4, -5.1, 6.7), double3(9.1, 7.3, 11.9)}) {
+    b.world.camera.world = lookAt(eye, double3(0.1, 0.3, 0.0), double3(0, 0, 1));
+    FrameOutputs on, off;
+    if (!draw(r, b.world, settings(2, true), &on) || !draw(r, b.world, settings(2, false), &off)) {
+      return;
+    }
+    for (uint32_t i = 0; i < kImage * kImage; i++) {
+      const double less = radianceAt(off, i % kImage, i / kImage, 0) - radianceAt(on, i % kImage, i / kImage, 0);
+      specks += std::fabs(less) > 0.002;
+      lost = std::fmax(lost, std::fabs(less));
+    }
+  }
+  printf("above: %d pixels of an open floor lose light to itself, %.4f at most\n", specks, lost);
+  CHECK(specks == 0);
+}
+
 void testSurfaces(Renderer &r)
 {
   /* A slab whose top's vertex normals lean 60° from its own, over nothing: rays say that the light from under the
@@ -235,7 +264,8 @@ void testSurfaces(Renderer &r)
   w.camera.orthoHeight = 1.0;
   w.camera.world = lookAt(double3(0, -2, 5), double3(0, 0, 0), double3(0, 0, 1));
   FrameOutputs on, off;
-  if (!draw(r, w, settings(128, true), &on) || !draw(r, w, settings(16, false), &off)) {
+  /* The samples' own error, worked out without a renderer: 0.016 with 128, 0.004 with 256. */
+  if (!draw(r, w, settings(256, true), &on) || !draw(r, w, settings(16, false), &off)) {
     return;
   }
   const double taken = (radianceAt(off, 64, 64, 0) - radianceAt(on, 64, 64, 0)) / kColor; /* over π */
@@ -491,6 +521,9 @@ bool runRules(const char *which, Renderer &r, bool hardware)
   }
   else if (strcmp(which, "sky_below") == 0) {
     testBelow(r);
+  }
+  else if (strcmp(which, "sky_above") == 0) {
+    testAbove(r);
   }
   else if (strcmp(which, "sky_surfaces") == 0) {
     testSurfaces(r);
