@@ -84,6 +84,9 @@ One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, rever
 - **Texels are steady.** Their size comes from a list, each a fourth root of two larger than the one before, and their edges lie at whole
   texels from the world's origin. Otherwise shadows' edges would crawl while the camera moves.
 - **Depth** runs to the nearest caster over the map, so casters outside the view keep their shadows.
+- **The point that is looked up is moved towards the sun** by `ShadowView::rounding`, with one map too, as for
+  [the environment](../debugging/rendering.md#specks-of-shadow-on-a-floor-with-nothing-over-it-lit-from-straight-above). Without it, a floor
+  under a sun straight above has dark specks.
 - **The lookup** (`quartersVisibility` in `lighting.slang`) takes the first map that holds the point, **across and in depth**. Without the check
   in depth, everything below a near map's depths would count as shaded, such as the ground seen from a tower's roof. A point that no map holds is lit.
 - **The boxes of everything drawn are collected once a frame** (`lights/fit_boxes.h`). The one map, the four maps and every sample of a wide sun or of

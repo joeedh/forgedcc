@@ -5,6 +5,8 @@
  * - scenes: a roof 100 m over the ground, from above it, so that both need their shadows; plates near the camera and ground
  *   from 300 m on, so that a quarter is empty; and trees as copies in one object.
  * - wide: a sun 5 degrees wide in an accumulated frame.
+ * - square: a floor with nothing over it and the sun straight above, level and tilted, from several places: it doesn't shadow
+ *   itself, with one map or four.
  * - again: maps of other sizes, odd ones too. Frames after the camera, the sun, or the mesh changed are those that a new
  *   cache draws, and a small scene's picture is the same with the split off and at its default.
  * - kept: nothing of a frame's fit is left in the next one, whatever changed in between, also when the next needs maps only for
@@ -17,6 +19,7 @@
 
 #include "forgedcc/gpu/disk_cache.h"
 #include "forgedcc/gpu/loader.h"
+#include "forgedcc/render/testing/meshes.h"
 #include "forgedcc/render/view.h"
 
 #include <cmath>
@@ -139,6 +142,46 @@ void testWide(Bench &b)
     printf("%u maps for %u samples\n", out.counts.shadowMaps, kSamples);
     CHECK(out.counts.shadowMaps == kSamples * uint32_t(maps(out)));
     CHECK(split == SunShadowSplit::Never ? e.mean > 6.0 : e.mean < 2.0);
+  }
+}
+
+void testSquare(Bench &b)
+{
+  /* The casters' slope bias is 0 there, so what is left of the bias has to cover the rounding of the floor's points, which
+   * depends on where the camera is. */
+  uint32_t id = 1;
+  for (const double half : {3.0, 60.0}) {
+    for (const double tilt : {0.0, 0.6}) {
+      Scene s;
+      const Mat4d turn = Mat4d::rotation(double3(1, 0, 0), tilt);
+      addObject(&s.world, testing::makePlane(id++, float(half), float(half)), turn, float3(0.4f, 0.4f, 0.4f));
+      const double3 down = turn.direction(double3(0, 0, -1));
+      s.world.lights.sun.direction = float3(float(down[0]), float(down[1]), float(down[2]));
+      s.world.lights.sun.intensity = 1.0f;
+      s.world.lights.environment.color = float3(0.0f, 0.0f, 0.0f);
+      s.world.camera.nearClip = 0.1;
+      s.world.camera.farClip = 1000.0;
+      for (const SunShadowSplit split : {SunShadowSplit::Never, SunShadowSplit::Always}) {
+        int floor = 0, specks = 0;
+        for (const double3 &eye : {double3(1.6, -4.2, 2.4), double3(-3.3, 2.7, 1.3), double3(0.4, -5.1, 6.7), double3(9.1, 7.3, 11.9)}) {
+          look(&s.world, turn.direction(eye), turn.direction(double3(0.1, 0.3, 0.0)));
+          s.world.lights.sun.shadowed = false;
+          const Image open = b.radiance(s.world, b.settings(split));
+          s.world.lights.sun.shadowed = true;
+          FrameOutputs out;
+          const Image shaded = b.radiance(s.world, b.settings(split), &out);
+          CHECK(out.shadow.valid && out.shadow.split == (split == SunShadowSplit::Always));
+          for (size_t i = 0; i < open.size(); i += 3) {
+            floor += open[i] > 0.01f ? 1 : 0;
+            specks += std::fabs(open[i] - shaded[i]) > 0.01f * open[i] ? 1 : 0;
+          }
+        }
+        printf("a floor of %.0f m tilted by %.1f, %s: %d of %d pixels shadow themselves\n", 2.0 * half, tilt,
+               split == SunShadowSplit::Always ? "split" : "one map", specks, floor);
+        CHECK(floor > 100000 && specks == 0);
+      }
+      b.forget();
+    }
   }
 }
 
@@ -346,6 +389,9 @@ int main(int argc, char **argv)
       b.size = 256;
       testWide(b);
     }
+    else if (which == "square") {
+      testSquare(b);
+    }
     else if (which == "again") {
       testSizes(b);
       testAgain(r);
@@ -354,7 +400,7 @@ int main(int argc, char **argv)
       testKept(r);
     }
     else {
-      printf("usage: forgedcc_sun_tests tile|scenes|wide|again|kept [warp|hardware]\n");
+      printf("usage: forgedcc_sun_tests tile|scenes|wide|square|again|kept [warp|hardware]\n");
       return false;
     }
     return true;
