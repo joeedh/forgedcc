@@ -5,7 +5,7 @@ import type {Notice} from '../notices.ts'
 import {RecoveredFiles, recoveredFolder} from '../recovered.ts'
 import {ErrorCode, type RpcError} from '../rpc.ts'
 import {SessionFiles} from '../session_files.ts'
-import {Supervisor, type Request, type Start} from '../supervisor.ts'
+import {Supervisor, type Request, type Start, type Watcher} from '../supervisor.ts'
 import {labelOf, whatItDid} from './cancelled.ts'
 
 /**
@@ -48,7 +48,8 @@ export class Session {
     /** Where relative paths start. */
     private readonly folder: string,
     /** Tells the person who watches stderr. */
-    private readonly say: (text: string) => void
+    private readonly say: (text: string) => void,
+    private readonly watcher?: Watcher
   ) {}
 
   /**
@@ -187,10 +188,10 @@ export class Session {
 
   private newSupervisor(start: Start | undefined, files = this.opened.files): Supervisor {
     const {worker: script, ...rest} = this.options
-    const {folder, say, recovered} = this
+    const {folder, say, recovered, watcher} = this
     const worker: WorkerOptions = {...rest, scratch: files.scratch, frontEnd: 'mcp', folder, recovered: recovered.folder}
     const cancelled = {label: ({method, text}: Request) => labelOf(method, text), did: whatItDid}
-    return new Supervisor({script, worker, logFile: files.logFile, log: files.log, say, cancelled}, start)
+    return new Supervisor({script, worker, logFile: files.logFile, log: files.log, say, cancelled, watcher}, start)
   }
 }
 

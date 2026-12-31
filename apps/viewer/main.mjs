@@ -7,6 +7,7 @@ import {join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 import {Headless} from './headless.mjs'
+import {Shown} from './shown.mjs'
 
 const here = (file) => fileURLToPath(new URL(file, import.meta.url))
 
@@ -35,6 +36,7 @@ const mcp = serves ? {port, token: token()} : null
 let server = null
 
 function notice(method, params) {
+  shown.notice(method, params)
   if (method === 'listening') {
     const header = `"Authorization: Bearer ${mcp.token}"`
     server = {text: `claude mcp add --transport http forgedcc-viewer ${params.url} --header ${header}`}
@@ -45,77 +47,34 @@ function notice(method, params) {
   }
   if (!window || window.isDestroyed()) return
   if (method === 'changed') window.webContents.send('changed')
+  /* The page then asks for the document, and is told why it doesn't get it. */
+  else if (method === 'crashed') shown.waits && window.webContents.send('changed')
   else if (method === 'shot') window.webContents.send('shot', params.aspect)
-  else window.webContents.send('server', server)
+  else if (method !== 'plugins') window.webContents.send('server', server)
 }
 
 const headless = new Headless(mcp, notice)
-/** The open document's id. */
-let document = null
+/* A model's unsaved work is not the viewer's to drop. */
+const shown = new Shown(headless, {discard: !mcp})
 let window = null
 
-/** Every object of the active scene, a page at a time. */
-async function objects() {
-  const all = []
-  for (;;) {
-    const params = {document, list: 'objects', from: all.length, limit: 200}
-    const {objects: page, warnings = []} = await headless.call('document.summary', params)
-    all.push(...page.items)
-    if (all.length >= page.count || page.items.length === 0) return {objects: all, warnings}
-  }
-}
-
-async function open(path) {
-  /* A model's unsaved work is not the viewer's to drop. */
-  const opened = await headless.call('document.open', {path: resolve(path), discard: !mcp})
-  document = opened.document
-  const {path: file, issues, missingTypes, missingBlocks} = opened
-  return {id: document, path: file, issues, missingTypes, missingBlocks, ...(await objects())}
-}
-
-/** What is open now, after a model's calls; null for nothing. */
-async function current() {
-  const {document: open} = await headless.call('info')
-  if (!open) return null
-  document = open.document
-  return {id: document, path: open.path, ...(await objects())}
-}
-
-/** An error's message, without what Electron would put around it. */
-const answer = (run) => async (event, ...args) => {
-  try {
-    return {result: await run(...args)}
-  } catch (e) {
-    return {error: e.message}
-  }
-}
-
-ipcMain.handle('open', answer(open))
-ipcMain.handle(
-  'choose',
-  answer(async () => {
-    const {filePaths} = await dialog.showOpenDialog(window, {
-      properties: ['openFile'],
-      filters: [{name: 'forgedcc documents', extensions: ['forge']}],
-    })
-    return filePaths[0] ? open(filePaths[0]) : null
+ipcMain.handle('open', (event, path) => shown.open(resolve(path)))
+ipcMain.handle('choose', async () => {
+  const {filePaths} = await dialog.showOpenDialog(window, {
+    properties: ['openFile'],
+    filters: [{name: 'forgedcc documents', extensions: ['forge']}],
   })
+  return filePaths[0] ? shown.open(filePaths[0]) : {result: null}
+})
+ipcMain.handle('render', (event, {views, eye, target, fov, width, height, preset, bouncedLight, hide}) =>
+  shown.render({views, eye, target, fov, width, height, preset, bouncedLight, hide})
 )
-ipcMain.handle(
-  'render',
-  answer(({views, eye, target, fov, width, height, preset, bouncedLight, hide}) =>
-    headless.call('render', {document, views, eye, target, fov, width, height, preset, bouncedLight, hide})
-  )
-)
-ipcMain.handle(
-  'initial',
-  answer(async () => {
-    const path = given.find((a) => a.toLowerCase().endsWith('.forge'))
-    /* pnpm runs the script at the root; INIT_CWD is where it was called from. */
-    return path ? open(resolve(process.env.INIT_CWD ?? '.', path)) : null
-  })
-)
-ipcMain.handle('current', answer(current))
+ipcMain.handle('initial', () => {
+  const path = given.find((a) => a.toLowerCase().endsWith('.forge'))
+  /* pnpm runs the script at the root; INIT_CWD is where it was called from. */
+  return path ? shown.open(resolve(process.env.INIT_CWD ?? '.', path)) : {result: null}
+})
+ipcMain.handle('current', (event, byPerson) => shown.current(byPerson === true))
 ipcMain.handle('server', () => server)
 
 async function start() {

@@ -18,15 +18,17 @@ export class Headless {
   #dead = null
   #closing = false
   #notice
+  #more
 
-  /** @p notice gets the notifications of a session with an MCP server. */
-  constructor(mcp, notice) {
+  /** @p notice gets the notifications of a session with an MCP server. @p more has more arguments for tools/headless.mjs. */
+  constructor(mcp, notice, more = []) {
     this.#mcp = mcp
     this.#notice = notice
+    this.#more = more
   }
 
   start() {
-    const args = [join(root, 'tools/headless.mjs')]
+    const args = [join(root, 'tools/headless.mjs'), ...this.#more]
     if (process.env.FORGEDCC_ADDON) args.push('--addon', resolve(process.env.FORGEDCC_ADDON))
     const env = {...process.env, FORGEDCC_ADAPTER: process.env.FORGEDCC_ADAPTER ?? 'hardware'}
     if (this.#mcp) {

@@ -59,7 +59,7 @@ async function redraw() {
     const drawn = file
     const throughScene = following && !noCamera
     const started = performance.now()
-    const {result, error} = await window.forge.render({
+    const {result, error, waits} = await window.forge.render({
       /* Never a named view: those are without perspective, so the first drag would jump. */
       ...(throughScene ? {views: ['camera']} : {eye: camera.eye(), target: camera.target, fov: camera.fov}),
       width: Math.max(16, Math.round(wide * scale)),
@@ -69,7 +69,10 @@ async function redraw() {
       bouncedLight: preset === 'studio' ? !moving : undefined,
       hide: [...hidden].map((ref) => ({ref})),
     })
-    if (file.id !== drawn.id) {
+    if (waits) {
+      /* The picture stays as it was. Another request would get the same answer. */
+      say(waits, true)
+    } else if (file.id !== drawn.id) {
       wanted = true
     } else if (error && throughScene) {
       /* A scene without a usable camera. The next render says what else is wrong. */
@@ -93,10 +96,11 @@ async function redraw() {
 
 /** What of the file isn't drawn. */
 function loadProblems() {
-  const {missingTypes, missingBlocks, issues, warnings = []} = file
+  const {missingTypes, missingBlocks, missingNodeTypes, issues, warnings = []} = file
   const count = (list) => list?.total ?? list?.length ?? list ?? 0
   const out = warnings.map(String)
-  for (const [name, list] of Object.entries({'missing types': missingTypes, 'missing blocks': missingBlocks, issues})) {
+  const lists = {'missing types': missingTypes, 'missing blocks': missingBlocks, 'missing types of nodes': missingNodeTypes, issues}
+  for (const [name, list] of Object.entries(lists)) {
     if (count(list)) out.push(`${name}: ${JSON.stringify(list)}`)
   }
   return out
@@ -145,23 +149,30 @@ function show(result, keep) {
 
 async function load(request, keep = false) {
   say('Opening…')
-  const {result, error} = await request
-  if (error) return say(error, true)
+  const {result, error, waits} = await request
+  if (error || waits) return say(waits ?? error, true)
   if (result) return show(result, keep)
   say(file ? (file.path ?? '') : 'Open a .forge file, or drop one here.')
 }
 
 let reading = false
 let changed = false
-/** Reads the document again after a model's calls. The camera stays, unless there was nothing to look at. */
-async function refresh() {
+let reloaded = false
+/**
+ * Reads the document again after a model's calls, or because a person asked with Reload. The camera stays, unless there was
+ * nothing to look at.
+ */
+async function refresh(byPerson) {
   changed = true
+  reloaded ||= byPerson
   if (reading) return
   reading = true
   while (changed) {
     changed = false
-    const {result, error} = await window.forge.current()
-    if (error) say(error, true)
+    const asked = reloaded
+    reloaded = false
+    const {result, error, waits} = await window.forge.current(asked)
+    if (error || waits) say(waits ?? error, true)
     else if (result) show(result, file?.id === result.id && file.objects.some((o) => o.bounds))
   }
   reading = false
@@ -169,7 +180,7 @@ async function refresh() {
 
 /* With a server, the document in memory is the newest: reading the file again would lose a model's work. */
 const reload = () => {
-  if (serving) refresh()
+  if (serving) refresh(true)
   else if (file) load(window.forge.open(file.path), true)
 }
 
@@ -181,7 +192,7 @@ function showServer(server) {
 }
 window.forge.onServer(showServer)
 window.forge.server().then(showServer)
-window.forge.onChanged(refresh)
+window.forge.onChanged(() => refresh(false))
 
 const shownObjects = () => file.objects.filter((o) => !o.hidden && !hidden.has(o.ref))
 const frameShown = () => camera.frame(shownObjects())

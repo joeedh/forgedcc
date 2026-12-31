@@ -47,6 +47,14 @@ export interface Start {
   plugins: readonly LoadedPlugin[]
 }
 
+/** Told, before the answer to the request, what matters to someone who asks for the document again and again by themselves. */
+export interface Watcher {
+  /** forgedcc's process ended and was started again, and these nodes for graphs come from the plugins that it has now. */
+  crashed(nodes: string[]): void
+  /** A plugin was loaded, replaced or removed. */
+  plugins(): void
+}
+
 export interface SupervisorOptions {
   /** The worker's script. */
   script: string
@@ -58,6 +66,7 @@ export interface SupervisorOptions {
   say(text: string): void
   /** What a cancelled request did that the next one has to be told, for a front end whose clients can cancel. */
   cancelled?: {label(request: Request): string; did(finished: Finished): Notice | undefined}
+  watcher?: Watcher
 }
 
 const notCancelled = () => false
@@ -154,7 +163,10 @@ export class Supervisor {
       const a = await answer
       if (a) {
         if (a.ok) this.deaths = 0
-        if (a.plugins) this.plugins = a.plugins
+        if (a.plugins) {
+          this.plugins = a.plugins
+          this.options.watcher?.plugins()
+        }
         const dropped = cancelled()
         /* A refusal that nobody got may have been the notices themselves. */
         if (request.parent) this.notices.push(...a.notices)
@@ -305,9 +317,13 @@ export class Supervisor {
     return texts.map((text) => ` ${text}`).join('')
   }
 
+  private get nodes(): string[] {
+    return this.plugins.flatMap((plugin) => plugin.nodes)
+  }
+
   /** What to do if a node of a plugin ended the process; empty if no plugin has nodes. */
   nodesOfPlugins(): string {
-    const nodes = this.plugins.flatMap((plugin) => plugin.nodes)
+    const {nodes} = this
     if (nodes.length === 0) return ''
     const {name} = styleOf(this.options.worker.frontEnd)
     const has = nodes.length > 1 ? `These nodes for graphs are from plugins: ${nodes.join(', ')}. If one of them` : `A node for graphs is from a plugin: ${nodes[0]}. If it`
@@ -336,6 +352,7 @@ export class Supervisor {
     this.keep(kept, 'the restart')
     this.lostRequest = undefined
     this.notices = [...withoutHints(this.notices), ...this.leftOut]
+    this.options.watcher?.crashed(this.nodes)
     return undefined
   }
 

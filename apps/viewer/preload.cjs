@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('forge', {
   choose: () => ipcRenderer.invoke('choose'),
   open: (path) => ipcRenderer.invoke('open', path),
   render: (request) => ipcRenderer.invoke('render', request),
-  current: () => ipcRenderer.invoke('current'),
+  current: (byPerson) => ipcRenderer.invoke('current', byPerson),
   server: () => ipcRenderer.invoke('server'),
   onServer: (run) => ipcRenderer.on('server', (event, server) => run(server)),
   onChanged: (run) => ipcRenderer.on('changed', () => run()),

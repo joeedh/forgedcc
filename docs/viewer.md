@@ -39,6 +39,16 @@ Claude Code, `claude mcp add --transport http …`, in the window and the termin
 - **Closing the window** writes unsaved work where [the MCP server keeps it](mcp.md). Ctrl+C in the terminal may not.
 - **Relative paths** of the model start where you ran `pnpm viewer`.
 
+**After a crash.** forgedcc's process can end while the model works, and is then started again
+([what the model is told](mcp.md)). The window shows the document again by itself, except when C++ plugins with
+[nodes for graphs](plugins/graph-nodes.md) are loaded:
+- **Then it waits,** and keeps the last picture. Every request for the objects or a picture runs the graphs. A node that crashes would
+  end the process again each time.
+- **The line at the bottom says so,** and names the nodes. The viewer can't tell whether one of them was the cause, so it also waits after
+  other crashes.
+- **It goes on by itself** after the model loads, replaces or removes a plugin.
+- **Reload tries at once,** and so does opening a file. Moving the camera or hiding an object doesn't.
+
 **Who can connect.** The server can run scripts and compile plugins, so a caller can run code as you. It listens only on
 127.0.0.1, asks every request for a token, and refuses web pages. The token is in the line above and in the viewer's user
 data folder, and stays the same from one run to the next. Don't paste the line anywhere others can read it. While the
@@ -50,6 +60,9 @@ file on disk, outside forgedcc, is drawn at the next change or move of the camer
 ## How it works
 `main.mjs` runs `tools/headless.mjs` and sends it `document.open`, `document.summary` and `render` with `eye` and
 `target`. The page gets each picture as a PNG, so what you see is forgedcc's own renderer.
+- `shown.mjs` asks for the document, and decides when to wait after a crash. It needs no Electron.
+- With `--mcp`, the headless mode tells the viewer when the model may have changed something, when its process ended and which nodes come from
+  plugins (`crashed`), and when a plugin was loaded or removed (`plugins`). `source/forgedcc/ts/headless/mcp/http.ts` lists these messages.
 
 ## Limits
 - The picture is square.
@@ -58,4 +71,4 @@ file on disk, outside forgedcc, is drawn at the next change or move of the camer
   button goes back. A model aims the window by moving the scene's camera, and its `camera` renders give the window their
   shape.
 - Without a camera, `studio` draws at 15 EV100, so a room lit only by lamps is nearly black.
-- It isn't covered by ctest. `render`'s `eye` and `target` are.
+- Its window isn't covered by ctest. `render`'s `eye` and `target` are, and so is what it asks for after a crash (`forgedcc_mcp_plugins`).
