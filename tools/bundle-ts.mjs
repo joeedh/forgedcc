@@ -33,7 +33,7 @@ export const scriptApi = join(root, 'tools/script-api.mjs')
 /** The folders and files that a bundle is made from. The MCP server's tool `guide` has the texts of the documents. */
 export const sources = [
   dirname(runtime), coredccTs, dirname(ubertopoTs), dirname(forgedccTs), join(testsNode, 'package-lock.json'),
-  ...['headless.md', 'headless/methods.md', 'plugins.md', 'scripting-geometry.md', 'scripting/procedural-graphs.md'].map((f) => join(root, 'docs', f)),
+  ...['headless.md', 'headless/methods.md', 'plugins.md', 'scripting-geometry.md', 'scripting/procedural-graphs.md', 'scripting/procedural-water.md'].map((f) => join(root, 'docs', f)),
   scriptApi, fileURLToPath(import.meta.url),
 ]
 
