@@ -27,6 +27,9 @@ water costs. [Procedural graphs from scripts](procedural-graphs.md) says how a s
 
 **Example: a lake 2 m deep, and a river 8 m wide that flows into it.**
 ```ts
+// The names that the bodies give their faces.
+const looks = {grass: [[0.2, 0.32, 0.1], 0.9], earth: [[0.3, 0.2, 0.12], 0.95], water: [[0.02, 0.06, 0.08], 0.05]}
+for (const [name, [baseColor, roughness]] of Object.entries(looks)) cdcc.run(ctx, 'render.material.new', {name, baseColor, roughness})
 // Heights every 2 m: a valley that falls to the east. The tile is 200 m wide, and the samples go 20 m beyond it on each side.
 const count = 121
 const heights = Float64Array.from({length: count * count}, (_, i) => {
