@@ -177,7 +177,9 @@ describe('guide and script_api from the server', () => {
     assert.match((await t.script(`const open = ${JSON.stringify(open)}; return ${close}`)).faceKey, /^[0-9a-f]{32}$/)
     assert.deepEqual([top.sides, top.faces], [4, 10])
     assert.ok(Math.abs(top.height - 0.15) < 1e-6, String(top.height))
-    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64})))
+    /* The camera of 'light' is at a height of 3 m, and the ground beside the lake at 20 m. */
+    const hide = ['Ground', 'Water'].map((name) => ({path: `scene.objects["${name}"]`}))
+    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64, hide})))
     assert.match(picture.id, /^render-/)
     assert.deepEqual(picture.warnings, [])
   })
