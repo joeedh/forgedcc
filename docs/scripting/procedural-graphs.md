@@ -117,8 +117,8 @@ For a mesh that no graph makes, use [cutBands and setPositions](../scripting-geo
   angle can mean other faces.
   - Take one band for each storey of a tower and for each window or house of a terrace. Then no cut goes through a window.
   - A band can turn by 45 degrees at most.
-- **Wide thin plates need more bands when they are twisted:** at least `angle` × width / thickness / 34. A wall 10 m wide and 30 cm thick needs 59 for 60 degrees. The rule
-  is for plates with windows or bumps on one side only. Solid bars and towers don't need it.
+- **Wide thin plates need more bands when they are twisted:** at least `angle` × width / thickness / 34. That is for plates with
+  windows or bumps on one side only. Solid bars and towers don't need it.
 - **A shape that stands in itself** is found only by `proc.body.finish` with `check` = `full`. The default `quick` lets it pass. Use `full` at least once after you have
   chosen the angle and the bands.
 - **Materials come after the twist or bend.** The column `band` of `proc.shape.faces` then has the number of each face's band, so that every house of a terrace can have a
@@ -128,13 +128,18 @@ For a mesh that no graph makes, use [cutBands and setPositions](../scripting-geo
 
 **Parts that follow the shape,** such as balconies, lamps, downpipes and posts: place them on the straight shape, for example with `proc.place.at`, and give their table to
 `proc.place.twist` or `proc.place.bend`. The outputs are the moved `items`, and the same `end`.
-- **Give both nodes the same `axis`, `angle`, `extent` and `bands`,** by linking them to the same values, as the example does with inputs of the graph. The nodes can't
-  notice other values: the parts then stand beside the walls, without an error.
+- **Give both nodes the same `axis`, `angle`, `extent` and `bands`,** as the example does with inputs of the graph. With other values the parts stand beside the
+  walls, without an error.
 - **`extent` has to be given.** 0 is an error here, because a table doesn't know where the shape ends.
-- **On a twisted tower put balconies at the floors,** with a band for each storey. There they stand on the wall. Between two floors a part can be up to about width × angle of a
-  band (in radians) / 4 beside it. Near an upright edge of the tower it is much less.
-- **On a bent wall along the axis** parts stand on the wall everywhere, and between two cuts they lie flat on it. At a cut the wall has a corner, and a part turns by
-  the middle of both sides.
+- **On a twisted wall** parts can be up to width × angle of a band (in radians) / 4 beside it: 0.39 m for 12 m and 7.5 degrees. So cut windows
+  and doors instead of placing them, and:
+  - Put balconies at the floors, where parts are exactly on the wall, with a band and a row in `storeys` of `proc.extrude` for each storey.
+  - Divide a large blank wall into flush panels before the twist. For storeys of 3 m: `proc.layout.grid` with `spacing` 3, `margin` 0, `width` 1.5, `height` 2.9 and
+    `sill` 0.05, `wall` as the `class` of its rows, and `proc.face.openings` with `depth` 0. That leaves 0.05 m.
+  - Make a tall part, such as a door in front of the wall, as a shape of its own, and twist that with the same values. A placed one doesn't lean with the wall.
+  - [UberTopo's guide](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-buildings.md#parts-on-twisted-walls) has each step and the gaps.
+- **On a bent wall along the axis** parts stand on the wall everywhere, and lie flat on it between two cuts. At a cut, a corner of the wall, they turn by the middle
+  of both sides.
 - **Parts keep their form.** A wide balcony stays straight on a curved wall. What has to curve, such as a handrail, is a shape to bend.
 - **Attached parts are refused.** Move their parents first, and attach them afterwards with `proc.place.mate`.
 - **All parts keep their keys** when the angle changes.
