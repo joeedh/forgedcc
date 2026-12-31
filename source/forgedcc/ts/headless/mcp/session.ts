@@ -145,7 +145,7 @@ export class Session {
     const old = this.supervisor
     const {document} = old
     const failed = await this.replace(old.rest)
-    if (!failed) return {ready: true, text: `It was started again. ${old.isBack()}`, about: 'document'}
+    if (!failed) return {ready: true, text: `It was started again. ${old.isBack()}${this.supervisor.nodesOfPlugins()}`, about: 'document'}
     const again = 'The next call tries once more.'
     if (!document || failed.cannot === 'start' || this.ended) {
       const kept = document ? ` The document ${document.id} is kept as it was ${old.since}.` : ''

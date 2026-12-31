@@ -154,9 +154,13 @@ function listOf(document: OpenDocument, name: ListName): List {
       return blocks(document, name, [], (path) => ({nodes: Number(cdcc.get(ctx, `${path}.nodes.length`))}))
     case 'generated':
       updateGenerated(ctx)
-      return blocks(document, name, ['graph', 'output', 'state', 'error', 'materials', 'wires'], (path) => ({
-        ...generatedCopies(ctx, cdcc.get(ctx, path) as Ref),
-      }))
+      return blocks(document, name, ['graph', 'output', 'state', 'error', 'materials', 'wires'], (path) => {
+        const warnings = cdcc.get(ctx, `${path}.warnings`) as string[]
+        return {
+          ...(warnings.length > 0 && {warnings}),
+          ...generatedCopies(ctx, cdcc.get(ctx, path) as Ref),
+        }
+      })
     case 'materials':
       return blocks(document, name, ['baseColor', 'metallic', 'roughness', 'network'])
     case 'lights':

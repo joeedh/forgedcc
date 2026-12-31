@@ -31,8 +31,8 @@ export class ParamsError extends Error {}
 export class UnknownMethod extends Error {}
 
 /** coredcc's message with its suggestions, and its code apart from it. */
-export function refusalOf(e: ScriptError): {message: string; status: string} {
-  const status = StatusCode[e.code]
+export function refusalOf(e: ScriptError): {message: string; status: keyof typeof StatusCode} {
+  const status = StatusCode[e.code] as keyof typeof StatusCode
   return {status, message: e.message.startsWith(`${status}: `) ? e.message.slice(status.length + 2) : e.message}
 }
 

@@ -138,8 +138,7 @@ export class OpenDocument {
     this.file = file
     /* The copy's bytes differ from the file's (`saveCopy`), so what was saved is known by the copy. If that can't be
      * made, the file is written all the same, and the document counts as changed. */
-    this.keep()
-    this.saved = this.failure === undefined ? this.copy?.digest : undefined
+    this.countAsSaved()
     /* The file, or that nothing is unsaved, may be new even if the bytes aren't. */
     this.unsent = true
     return {path: file, bytes: bytes.length, report}
@@ -155,6 +154,23 @@ export class OpenDocument {
   /** Something ran that may have changed the document. */
   touched() {
     this.stale = true
+  }
+
+  /**
+   * Runs @p change, which loads, replaces or removes a C++ plugin and says whether node types changed. The document's bytes
+   * then differ, because they have the sockets of every node. That isn't an unsaved change: nobody edited anything.
+   */
+  whilePluginsChange(change: () => {nodesChanged: boolean}) {
+    const wasSaved = !this.unsaved
+    let nodesChanged = true /* If it throws. */
+    try {
+      nodesChanged = change().nodesChanged
+    } finally {
+      if (nodesChanged) {
+        this.stale = true
+        if (wasSaved) this.countAsSaved()
+      }
+    }
   }
 
   /** A script is about to run: makes sure that `backToCopy` goes back to the document as it is now. */
@@ -221,6 +237,12 @@ export class OpenDocument {
   close() {
     this.renders.clear()
     this.session[Symbol.dispose]()
+  }
+
+  /** Makes the copy current, and takes it as what was saved. */
+  private countAsSaved() {
+    this.keep()
+    this.saved = this.failure === undefined ? this.copy?.digest : undefined
   }
 
   /** Makes the copy current. */

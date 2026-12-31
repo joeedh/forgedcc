@@ -24,6 +24,15 @@ export interface LoadedPlugin {
   loads: number
   /** The ids of its commands. */
   commands: string[]
+  /** The types of its nodes for procedural graphs, such as `proc.plugin.mytools.fin`. */
+  nodes: string[]
+}
+
+/** What it means for graphs that a plugin is gone, as a sentence after others; empty if it had no nodes. */
+export function withoutNodes({nodes}: Pick<LoadedPlugin, 'nodes'>): string {
+  if (nodes.length === 0) return ''
+  const [has, them] = nodes.length > 1 ? ['nodes', 'these nodes'] : ['a node', 'this node']
+  return ` It had ${has} for graphs: ${nodes.join(', ')}. A graph that uses ${them} keeps everything, but gives an error until the plugin is loaded again.`
 }
 
 /** One of the compiler's messages. */
