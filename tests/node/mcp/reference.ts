@@ -176,13 +176,13 @@ describe('guide and script_api from the server', () => {
     assert.match((await t.script(`const open = ${JSON.stringify(open)}; return ${close}`)).faceKey, /^[0-9a-f]{32}$/)
     assert.deepEqual([top.sides, top.faces], [4, 10])
     assert.ok(Math.abs(top.height - 0.15) < 1e-6, String(top.height))
-    /* The scene's camera stands beside the house, 3 m up. The lake's ground is about 20 m up there and would cover it, so
-     * the lake has a picture of its own, which also says whether its materials are there. */
-    const lake = [water.ground, water.water]
-    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64, hide: lake})))
+    /* The camera of 'light' is at a height of 3 m, and the ground beside the lake at 20 m. */
+    const hide = ['Ground', 'Water'].map((name) => ({path: `scene.objects["${name}"]`}))
+    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64, hide})))
     assert.match(picture.id, /^render-/)
     assert.deepEqual(picture.warnings, [])
-    const lakeOnly = JSON.parse(textOf(await t.about('render', {views: ['iso'], size: 64, isolate: lake})))
-    assert.deepEqual(lakeOnly.warnings, [])
+    /* The lake by itself: its materials are there. */
+    const lake = JSON.parse(textOf(await t.about('render', {views: ['iso'], size: 64, isolate: hide})))
+    assert.deepEqual(lake.warnings, [])
   })
 })
