@@ -235,6 +235,21 @@ RenderWorld makeGap()
   return w;
 }
 
+RenderWorld makeStoreys(bool ground, bool ledge)
+{
+  RenderWorld w = emptyWorld();
+  addBox(&w, double3(0, 0, 3), double3(10, 4.5, 3), float3(0.6f, 0.55f, 0.5f));
+  addObject(&w, testing::makePlane(w.meshes.size() + 1, 10.0f, 4.5f), Mat4d::translation(double3(0, 0, 3)), float3(0.4f, 0.4f, 0.4f));
+  if (ground) {
+    addObject(&w, testing::makePlane(w.meshes.size() + 1, 30.0f, 30.0f), Mat4d(), float3(0.4f, 0.42f, 0.35f));
+  }
+  if (ledge) {
+    addBox(&w, double3(5, -4.6, 4), double3(1.5, 0.1, 0.05), float3(0.5f, 0.3f, 0.2f));
+  }
+  look(&w, double3(2, -8, 4), double3(6, -4.5, 3));
+  return w;
+}
+
 RenderWorld makePlaneAndBox(double size)
 {
   RenderWorld w = emptyWorld();

@@ -154,27 +154,53 @@ public float3 blockedEnvironment(ViewData view, Surface s, float visible)
            (1.0 / kPi);
 }
 
-// How much of the sun reaches a point, from 0 to 1: 3×3 taps a texel apart, each a bilinear
-// comparison, so the filter reaches 2 texels. A tap passes where the point is at least as near the
-// sun as what the map holds there (reversed depth); the pipeline's bias keeps surfaces off themselves.
-public float sunVisibility(ViewData view, DepthTexture2D shadowMap, SamplerComparisonState shadowSampler,
-                           float3 position)
+// How much of the sun reaches a point, from 0 to 1: the mean of 3×3 bilinear taps a texel apart, taken from their 4×4
+// texels (planeTaps). @p alongX and @p alongY are how the position changes over the picture's pixels.
+public float sunVisibility(ViewData view, DepthTexture2D shadowMap, float3 position, float3 alongX, float3 alongY)
 {
     if (view.shadow.x == 0.0)
         return 1.0;
     if (view.shadow.w != 0.0)
-        return quartersVisibility(view, shadowMap, shadowSampler, position);
+        return quartersVisibility(view, shadowMap, position, alongX, alongY);
     float4 p = mul(view.shadowViewProj, float4(position, 1.0));
-    return shadowTaps(shadowMap, shadowSampler, float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), view.shadow.y, p.z);
+    float2 slope = texelSlope(view.shadowViewProj, alongX, alongY, 2.0 * view.shadow.y);
+    return planeTaps(shadowMap, float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5), view.shadow.y, p.z, slope);
 }
 
-float shadowTaps(DepthTexture2D shadowMap, SamplerComparisonState shadowSampler, float2 uv, float texel, float depth)
+// How much the depth of the surface's plane changes from a texel of the map to the next, right and down. @p texelClip is
+// a texel's width in the clip space of @p toMap. 0 for a plane that the light runs along.
+float2 texelSlope(float4x4 toMap, float3 alongX, float3 alongY, float texelClip)
 {
+    float3 a = mul(toMap, float4(alongX, 0.0)).xyz;
+    float3 b = mul(toMap, float4(alongY, 0.0)).xyz;
+    float det = a.x * b.y - a.y * b.x;
+    if (abs(det) < 1e-30)
+        return float2(0.0);
+    float2 g = float2(a.z * b.y - b.z * a.y, b.z * a.x - a.z * b.x) / det;
+    return float2(g.x, -g.y) * texelClip;
+}
+
+// A texel passes where the surface's plane, at that texel, is at least as near the sun as what the map holds (reversed
+// depth). With the point's own depth instead, a surface at a flat angle to the sun is shaded by one that meets it from
+// behind and has a smaller slope bias. The depth only moves towards the sun: past an edge the plane goes on behind what is
+// really there. The casters' bias keeps surfaces off themselves.
+float planeTaps(DepthTexture2D shadowMap, float2 uv, float texel, float depth, float2 slope)
+{
+    float2 at = uv / texel - 0.5;
+    float2 first = floor(at);
+    float2 f = at - first;
+    int2 last = int2(int(round(1.0 / texel)) - 1);
     float sum = 0.0;
-    for (int j = -1; j <= 1; j++)
+    for (int j = -1; j <= 2; j++)
     {
-        for (int i = -1; i <= 1; i++)
-            sum += shadowMap.SampleCmpLevelZero(shadowSampler, uv + float2(i, j) * texel, depth);
+        float high = j == -1 ? 1.0 - f.y : (j == 2 ? f.y : 1.0);
+        for (int i = -1; i <= 2; i++)
+        {
+            float wide = i == -1 ? 1.0 - f.x : (i == 2 ? f.x : 1.0);
+            float held = shadowMap.Load(int3(clamp(int2(first) + int2(i, j), int2(0), last), 0));
+            float there = depth + max(dot(slope, float2(i, j) - f), 0.0);
+            sum += there >= held ? wide * high : 0.0;
+        }
     }
     return sum / 9.0;
 }
@@ -182,7 +208,7 @@ float shadowTaps(DepthTexture2D shadowMap, SamplerComparisonState shadowSampler,
 // The same with the sun's map split into quarters (render/lights/sun_maps.h): the first that holds the point answers.
 // It must hold it in depth too, since what lies below a quarter's depths would pass for shaded. Across, the filter's
 // reach stays inside the quarter. A point that none holds is outside the picture's surfaces, and lit.
-float quartersVisibility(ViewData view, DepthTexture2D shadowMap, SamplerComparisonState shadowSampler, float3 position)
+float quartersVisibility(ViewData view, DepthTexture2D shadowMap, float3 position, float3 alongX, float3 alongY)
 {
     float share = view.shadow.w;
     float inside = 1.0 - 5.0 * view.shadow.y / share;
@@ -192,7 +218,8 @@ float quartersVisibility(ViewData view, DepthTexture2D shadowMap, SamplerCompari
         if (abs(p.x) < inside && abs(p.y) < inside && p.z >= 0.0)
         {
             float2 uv = (float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5) + float2(i % 2, i / 2)) * share;
-            return shadowTaps(shadowMap, shadowSampler, uv, view.shadow.y, p.z);
+            float2 slope = texelSlope(view.sunQuarters[i], alongX, alongY, 2.0 * view.shadow.y / share);
+            return planeTaps(shadowMap, uv, view.shadow.y, p.z, slope);
         }
     }
     return 1.0;

@@ -36,7 +36,7 @@ How to use it: [the guide](../scripting/procedural-graphs.md#twisting-and-bendin
   short false lines on sides that are seen at a very flat angle.
 
 ## Faults found
-Neither was fixed here. The first is fixed since.
+Neither was fixed here. Both are fixed since.
 
 - **UberTopo: the bottom of a solid block wasn't drawn.** Fixed in [UberTopo#76](https://github.com/joeedh/UberTopo/pull/76), pinned with `5b03991`. `proc.extrude` makes its lowest floor with the front up (`shape/faces/extrude.cc` says so), and
   `proc.body.finish` with `inside` = `solid` leaves it that way. Such faces are now turned round when they are drawn.
@@ -45,7 +45,8 @@ Neither was fixed here. The first is fixed since.
 - **forgedcc's renderer: a faint dark line on a sunlit wall where a floor meets it from inside,** when the sun is at a flat angle to the wall.
   - *To see it:* a straight generated block of 20 × 9 m with two storeys of 3 m and `inside` = `empty`, a sun at (-98, -12, 85) that looks at the origin,
     a camera at (2, -8, 4) that looks at (6, -4.5, 3), and no ambient occlusion. The line is at a height of 3 m. With the sun at (-60, -80, 85) there is none.
-  - Bending, ambient occlusion and shadows from the environment don't cause it. The bias of the sun's shadow map is a likely cause, but this wasn't checked.
+  - Bending, ambient occlusion and shadows from the environment don't cause it. It was the bias of the sun's shadow map, fixed on 2026-12-31
+    ([cause](../debugging/rendering.md#a-faint-dark-line-on-a-sunlit-wall-where-a-floor-meets-it-from-inside)).
 
 ## Tests
 - **`bent_shapes.test.ts`:** 6 tests, on WARP and on an RTX 5050.
