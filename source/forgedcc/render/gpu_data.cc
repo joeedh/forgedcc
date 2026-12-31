@@ -15,6 +15,16 @@ void store3(float *dst, const float3 &v, float w)
   dst[3] = w;
 }
 
+/* Stores a map's matrix for looking points up. A surface square to the light has no slope for the casters' bias, and what is
+ * left of that is less than the rounding of the point that is compared: it would shadow itself in specks. So the point is
+ * moved to the light by @p rounding, in the world's units. */
+void storeLookup(float *dst, const Mat4d &viewProjection, double rounding, double depthSpan)
+{
+  Mat4d nearer = viewProjection;
+  nearer.at(2, 3) += rounding / depthSpan;
+  storeRows(dst, nearer);
+}
+
 } // namespace
 
 void storeRows(float *dst, const Mat4d &m)
@@ -37,15 +47,20 @@ void storeViewProjection(GpuView *g, const ViewMatrices &v)
 void storeSunShadow(GpuView *g, const ShadowView &shadow, uint32_t mapSize)
 {
   if (shadow.valid && mapSize > 0) {
-    storeRows(g->shadowViewProj, shadow.viewProjection);
+    storeLookup(g->shadowViewProj, shadow.viewProjection, shadow.rounding, shadow.depthSpan);
     g->shadow[0] = 1.0f;
     g->shadow[1] = 1.0f / float(mapSize);
     g->shadow[3] = shadow.split ? float(mapSize / kSunQuarterSide) / float(mapSize) : 0.0f;
     for (uint32_t i = 0; shadow.split && i < kSunQuarters; i++) {
+      const SunQuarter &q = shadow.quarters[i];
+      if (q.valid) {
+        storeLookup(g->sunQuarters[i], q.viewProjection, shadow.rounding, q.depthSpan);
+        continue;
+      }
       Mat4d outside;
       outside.at(0, 0) = 0.0;
       outside.at(0, 3) = 2.0;
-      storeRows(g->sunQuarters[i], shadow.quarters[i].valid ? shadow.quarters[i].viewProjection : outside);
+      storeRows(g->sunQuarters[i], outside);
     }
   }
 }
@@ -150,11 +165,7 @@ void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float inte
   store3(g->environmentToward, float3(float(d[0]), float(d[1]), float(d[2])), shadow.valid ? 1.0f : 0.0f);
   store3(g->environmentLight, float3(float(e[0]), float(e[1]), float(e[2])), 0.0f);
   if (shadow.valid) {
-    /* A surface square to the light has no slope for the casters' bias, and what is left of that is less than the
-     * rounding of the point that is compared: it would shadow itself in specks. So the point is moved to the light. */
-    Mat4d nearer = shadow.viewProjection;
-    nearer.at(2, 3) += shadow.rounding / shadow.depthSpan;
-    storeRows(g->environmentViewProj, nearer);
+    storeLookup(g->environmentViewProj, shadow.viewProjection, shadow.rounding, shadow.depthSpan);
   }
 }
 
