@@ -1,6 +1,7 @@
 #include "forgedcc/render/gpu_data.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace forgedcc::render {
@@ -153,7 +154,7 @@ void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float inte
     /* A surface square to the light has no slope for the casters' bias, and what is left of that is less than the
      * rounding of the point that is compared: it would shadow itself in specks. So the point is moved to the light. */
     Mat4d nearer = shadow.viewProjection;
-    nearer.at(2, 3) += shadow.rounding / shadow.depthSpan;
+    nearer.at(2, 3) += getenv("EXP_OFF") ? 0.0 : shadow.rounding / shadow.depthSpan; /* CLAUDENOTE: experiment */
     storeRows(g->environmentViewProj, nearer);
   }
 }
