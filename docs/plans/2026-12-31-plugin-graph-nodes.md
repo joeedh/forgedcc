@@ -175,6 +175,8 @@ The message for a type that isn't registered gets a second sentence: if a plugin
   topic `plugins` and `docs/scripting/procedural-graphs.md` point to it.
 
 - **`document.open` lists missing node types** as it lists missing block types (`missingTypes`). That runs no graph.
+- **If a new version fails after its checks passed, the loaded version is gone too** (coredcc removes the plugin then). The answer to `plugin.load` says so plainly, and the
+  records of the two processes don't list the plugin any more. (From forge-planner's review of coredcc#35.)
 
 ### Crashes
 - A command that crashes runs once. A node that crashes runs again each time the document is shown, and the plugin is loaded again after a restart.
@@ -205,6 +207,9 @@ The message for a type that isn't registered gets a second sentence: if a plugin
 
 - Stages 1 and 2 are one PR, 3 and 4 another. UberTopo's `UBERTOPO_COREDCC_TAG` has to move to coredcc's merge first.
 - New tests go into existing test programs, since there is a limit of 200.
+- **State, 2026-12-31:** stages 1 and 2 are in [coredcc#35](https://github.com/joeedh/coredcc/pull/35), reviewed by forge-planner and not merged yet. Stage 3 is being built.
+- **Stage 5 is the first test of a compiled plugin that has a part.** It loads one, then a corrected build of it (another DLL), and a second plugin that has nodes too. All
+  must reach the same class of part: `typeKey<T>` only matches if that class stays in a `.cc` file of the host.
 
 ## For forge-planner
 - Part 1 changes coredcc: node types and API structs that can be replaced and removed, and parts of a plugin.
