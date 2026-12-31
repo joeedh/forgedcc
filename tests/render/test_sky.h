@@ -11,8 +11,8 @@
 namespace rtest {
 
 /** The cases, for the usage line. sky_hash is sky_again's other process. */
-constexpr const char *kSkyCases = "sky_even|sky_gradient|sky_spot|sky_open|sky_ao|sky_soft|sky_below|sky_surfaces|"
-                                  "sky_stale|sky_odd|sky_output|sky_again|sky_hash";
+constexpr const char *kSkyCases = "sky_even|sky_gradient|sky_spot|sky_open|sky_ao|sky_soft|sky_below|sky_above|"
+                                  "sky_surfaces|sky_stale|sky_odd|sky_output|sky_again|sky_hash";
 
 /** Runs case @p which; false if it isn't one of these. */
 bool runSkyCase(const char *which, forgedcc::render::Renderer &r, bool hardware);

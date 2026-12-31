@@ -149,6 +149,9 @@ A light with a size, or a sun with an `angle`, casts each sample from another po
 - The directions are Halton (3, 2): the lights' points with their axes swapped. With (2, 3), each quarter of the sky had
   its own strip of the pixel, and upright corners got a bright line
   ([why](../debugging/rendering.md#a-thin-bright-line-in-the-corner-between-two-walls-with-shadows-from-the-environment)).
+- The point that is looked up is moved towards the light by 16 float steps of the farthest receiver's distance
+  (`ShadowView::rounding`), 0.02 mm at 10 m. A surface square to the light has no slope for the bias, and would shadow itself
+  ([why](../debugging/rendering.md#specks-of-shadow-on-a-floor-with-nothing-over-it-lit-from-straight-above)).
 - Diffuse light is the irradiance minus the blocked light, so AO doesn't multiply it. Highlights keep the split sum and
   AO.
 - Directions come from the picture itself, halved to at most 1,024 columns. A 64 × 32 copy with a limit on one
