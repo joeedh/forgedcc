@@ -1,6 +1,7 @@
 #include "forgedcc/render/gpu_data.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace forgedcc::render {
@@ -37,7 +38,10 @@ void storeViewProjection(GpuView *g, const ViewMatrices &v)
 void storeSunShadow(GpuView *g, const ShadowView &shadow, uint32_t mapSize)
 {
   if (shadow.valid && mapSize > 0) {
-    storeRows(g->shadowViewProj, shadow.viewProjection);
+    /* CLAUDENOTE: experiment. */
+    Mat4d nearer = shadow.viewProjection;
+    nearer.at(2, 3) += getenv("EXP_SUN") ? shadow.rounding / shadow.depthSpan : 0.0;
+    storeRows(g->shadowViewProj, nearer);
     g->shadow[0] = 1.0f;
     g->shadow[1] = 1.0f / float(mapSize);
     g->shadow[3] = shadow.split ? float(mapSize / kSunQuarterSide) / float(mapSize) : 0.0f;
@@ -153,7 +157,7 @@ void storeEnvironmentPlace(GpuView *g, const EnvironmentPlace &place, float inte
     /* A surface square to the light has no slope for the casters' bias, and what is left of that is less than the
      * rounding of the point that is compared: it would shadow itself in specks. So the point is moved to the light. */
     Mat4d nearer = shadow.viewProjection;
-    nearer.at(2, 3) += shadow.rounding / shadow.depthSpan;
+    nearer.at(2, 3) += getenv("EXP_OFF") ? 0.0 : shadow.rounding / shadow.depthSpan; /* CLAUDENOTE: experiment */
     storeRows(g->environmentViewProj, nearer);
   }
 }

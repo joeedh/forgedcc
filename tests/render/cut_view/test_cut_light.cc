@@ -260,7 +260,22 @@ void testSky()
     return;
   }
   /* CLAUDENOTE: temporary experiment: which samples, pixels and objects differ. */
-  for (int n = 2; n <= 32; n++) {
+  for (int i = 0; i < 3; i++) {
+    RenderSettings s = lookSettings();
+    s.sunDirection = i == 0 ? double3(0, 0, -1) : i == 1 ? double3(0, 1, 0) : double3(0.6, 0, -0.8);
+    s.environmentIntensity = 0.0;
+    s.sunIntensity = 3.0;
+    const RenderResult r = draw(cut, s, "exp sun");
+    int dark = 0, lit = 0, between = 0;
+    for (int k = 0; k < r.width * r.height; k++) {
+      if ((r.idPixels[k] & 0xffff) == 3) {
+        const int v = channel(r, k % r.width, k / r.width, 0);
+        dark += v < 10, lit += v > 100, between += v >= 10 && v <= 100;
+      }
+    }
+    printf("exp sun %d: floor: %d dark, %d between, %d lit\n", i, dark, between, lit);
+  }
+  for (int n = 2; n <= 32; n += n < 4 ? 1 : 7) {
     RenderSettings s = lookSettings();
     s.environmentShadows = true;
     s.accumulate = n;

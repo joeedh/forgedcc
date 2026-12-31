@@ -36,9 +36,8 @@ jobs:
           exe=$(find build/native-clang -name forgedcc_cut_view_tests.exe | grep RelWithDebInfo | head -1)
           samples=$(find build/native-clang -name forgedcc_samples_tests.exe | grep RelWithDebInfo | head -1)
           run() { echo "=== $*"; env "$@" "$exe" sky warp 2>&1 | tail -170; env "$@" "$samples" 2>&1 | tail -25; }
-          run EXP_PLACE=4
-          run EXP_PLACE=0
-          run EXP_X=0.013 EXP_Y=0.0
-          run EXP_X=0.0 EXP_Y=0.013
-          run EXP_X=0.013 EXP_Y=0.013
+          for d in warp hardware; do
+            for v in EXP_OFF=1 EXP_ON=1 EXP_SUN=1; do echo "=== $v $d"; env $v "$exe" sky $d 2>&1 | tail -170; done
+          done
+          "$samples" 2>&1 | tail -25
           exit 0
