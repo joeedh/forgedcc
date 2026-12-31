@@ -6,7 +6,8 @@
  * materials come from the names, from pairs and from a single material. The same scene is made again of six objects of one box,
  * each with a single material. Colors, depth and normals have to be the same bytes: with lights and shadows, after a pair is
  * changed on one of the two objects, and, for `cut`, with planes through all three boxes, through one, and along a border. Only
- * on the cut faces themselves may depth and normals differ in their last bits.
+ * on the cut faces themselves may depth and normals differ in their last bits, and in a cut picture a few pixels' colors by one
+ * step of 255.
  * Exits 0 on success, 1 on a failure, 77 when asked for hardware on a machine that has none. */
 #include "../mesh_block.h"
 #include "../cases.h"
@@ -22,6 +23,7 @@
 #include "coredcc/command/executor.h"
 #include "coredcc/command/set_property.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -187,6 +189,17 @@ template <class T> bool sameBytes(const litestl::util::Vector<T> &a, const lites
   return a.size() > 0 && a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0;
 }
 
+/* The largest difference of two colors in a channel, in steps of 255. */
+int stepsApart(uint32_t a, uint32_t b)
+{
+  int most = 0;
+  for (int shift = 0; shift < 32; shift += 8) {
+    const int d = std::abs(int(a >> shift & 255) - int(b >> shift & 255));
+    most = d > most ? d : most;
+  }
+  return most;
+}
+
 /* Draws both scenes and compares them. */
 void compare(Scene &parts, Scene &singles, RenderSettings s, const char *what)
 {
@@ -206,14 +219,22 @@ void compare(Scene &parts, Scene &singles, RenderSettings s, const char *what)
   CHECK(a.warningList.size() == b.warningList.size());
   /* The cut's faces are objects of their own. */
   CHECK(s.cut.on || (a.objectsDrawn == 2 && b.objectsDrawn == 6));
-  int different = 0, shown = 0;
+  int different = 0, shown = 0, steps = 0;
   for (int i = 0; i < int(a.displayPixels.size()) && i < int(b.displayPixels.size()); i++) {
     different += a.displayPixels[i] != b.displayPixels[i];
+    steps = std::max(steps, stepsApart(a.displayPixels[i], b.displayPixels[i]));
     shown += a.idPixels[i] != 0;
   }
-  printf("%s: %d pixels shown, %d with another color\n", what, shown, different);
+  printf("%s: %d pixels shown, %d with another color, by %d of 255 at most\n", what, shown, different, steps);
   CHECK(shown > 2000);
-  CHECK(sameBytes(a.displayPixels, b.displayPixels));
+  if (s.cut.on) {
+    /* The face filled in other triangles casts shadows too, and its depth in the sun's map differs in the last bits. At a
+     * shadow's edge that can turn one comparison, and so round a color the other way: 1 pixel here, 2 with other biases. */
+    CHECK(a.displayPixels.size() == b.displayPixels.size() && different <= 4 && steps <= 1);
+  }
+  else {
+    CHECK(sameBytes(a.displayPixels, b.displayPixels));
+  }
   if (!CHECK(a.depthPixels.size() == b.depthPixels.size() && a.normalPixels.size() == b.normalPixels.size())) {
     return;
   }
