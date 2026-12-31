@@ -7,13 +7,13 @@
 - Read at coredcc `75f90cf`, UberTopo `5dfa5b89`, forgedcc `7d325f9`.
 - It builds on [C++ plugins](../plugins.md) and coredcc's plan `docs/plans/2026-12-26-cpp-plugins.md`.
 
-## For the owner to decide
-**May a saved document need a plugin?**
-- Today none does. You approved that on 2026-12-26 for plugins with only commands. A graph with a plugin's node changes it: without the plugin the
-  document still opens and saves without losing anything, but the object shows an error instead of its shape.
-- **Recommended: yes.** A node that can't be saved in a document would be of little use.
-- The error names the node type, and its name starts with the plugin's id: `mytools.fin` comes from the plugin `mytools`.
-- The plugin's source isn't stored in the document. Opening a file would then compile and run native code from it.
+## Decided by the owner (2026-12-31)
+- **A saved document may need a plugin.** Until now none did; the owner had approved that on 2026-12-26 for plugins with only commands.
+  - Without the plugin the document still opens and saves without losing anything, but the object shows an error instead of its shape.
+  - The error names the node type, and its name starts with the plugin's id: `mytools.fin` comes from the plugin `mytools`.
+  - The plugin's source isn't stored in the document. Opening a file would then compile and run native code from it.
+- **How the work is done:** in worktrees, with PRs. Only the tests that a change needs are run locally, and nothing in WSL.
+  `forgedcc-ci-monitor` deals with failures on CI.
 
 ## What it looks like
 ```cpp
