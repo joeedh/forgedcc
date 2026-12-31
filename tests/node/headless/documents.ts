@@ -48,7 +48,7 @@ describe('documents', () => {
     const opened = await other.open('document.open', {path: fileAt('table.forge')})
     assert.deepEqual(
       {...opened, document: '', blocks: 0},
-      {document: '', path: saved.path, blocks: 0, missingTypes: [], missingBlocks: 0, issues: {total: 0, first: []}}
+      {document: '', path: saved.path, blocks: 0, missingTypes: [], missingNodeTypes: [], missingBlocks: 0, issues: {total: 0, first: []}}
     )
     assert.equal(opened.blocks, 3)
     assert.deepEqual(await other.get('scene.objects["Table"]'), object, 'the same ref')

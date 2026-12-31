@@ -4,6 +4,7 @@ import {test} from 'node:test'
 
 import {gone, type Any} from '../headless/client.ts'
 import {during, holding, pause} from '../headless/hold.ts'
+import {failsLate, fin, highFin, MAKE_FIN} from '../plugins/nodes.ts'
 import {crash, slow, small} from '../plugins/sources.ts'
 import {compilerOf, expected, noCompiler, pluginTest} from '../plugins/support.ts'
 import {spoils, textOf, Tools, type ToolsOptions} from './client.ts'
@@ -47,8 +48,27 @@ pluginTest('a plugin as tools: a mistake, its correction, running it, and removi
   assert.deepEqual(loaded.commands.map((c: Any) => c.id), ['a.twice'])
   assert.equal(await twice(t, 'a', 21), 42)
   assert.deepEqual(await ids(t), ['a'])
-  assert.deepEqual(await plugin(t, 'plugin_remove', {id: 'a'}), {id: 'a', commands: ['a.twice']})
+  assert.deepEqual(await plugin(t, 'plugin_remove', {id: 'a'}), {id: 'a', commands: ['a.twice'], nodes: []})
   await t.fails('command_run', {id: 'a.twice'}, /a\.twice/)
+  await t.close()
+})
+
+pluginTest('a plugin with a node: what the tools say of it, and the way out when it crashes in every call', async () => {
+  const t = await opened()
+  const [node] = (await plugin(t, 'plugin_load', {code: highFin})).nodes
+  assert.deepEqual([node.type, node.inputs.map((i: Any) => i.name)], ['proc.plugin.mytools.fin', ['span', 'height', 'width']])
+  assert.deepEqual((await plugin(t, 'plugin_list')).map((p: Any) => p.nodes), [[node.type]])
+  const path = (await t.call('script_run', {code: MAKE_FIN})).result
+  const shown = async () => (await t.call('document_summary', {list: 'objects'})).objects.items[0].bounds?.max.map((x: number) => Number(x.toFixed(3)))
+  assert.deepEqual(await shown(), [4, 0.3, 5])
+  await t.call('path_set', {path: `${path}.inputs.span`, value: 950})
+  const wayOut = 'If it ended the process, .*such as document_summary or a render\\. First load a corrected plugin with plugin_load, or remove it with plugin_remove'
+  for (let i = 0; i < 2; i++) await t.fails('document_summary', {}, new RegExp(wayOut))
+  await t.fails('document_summary', {}, new RegExp(`ended 3 times.*It was started again.*${wayOut}`))
+  await plugin(t, 'plugin_load', {code: fin})
+  assert.deepEqual(await shown(), [950, 0.3, 2.5])
+  assert.deepEqual(await plugin(t, 'plugin_remove', {id: 'mytools'}), {id: 'mytools', commands: [], nodes: [node.type]})
+  assert.equal(await shown(), undefined)
   await t.close()
 })
 
@@ -92,6 +112,12 @@ pluginTest('a call that is cancelled after the compiler finishes all the same, a
   assert.equal(await twice(t, 'a', 1), 2)
   await cancelled('plugin_remove', {id: 'a'})
   await t.fails('path_get', {path: 'scene.name'}, /plugin_remove, was cancelled while it ran, but finished all the same: the plugin a is removed\./)
+  assert.deepEqual(await ids(t), [])
+
+  /* One that fails and takes the loaded version with it. */
+  await plugin(t, 'plugin_load', {code: small('a')})
+  await cancelled('plugin_load', {code: failsLate('a')})
+  await t.fails('path_get', {path: 'scene.name'}, /plugin_load, was cancelled while it ran, and failed: .*no plugin a is loaded now\./)
   assert.deepEqual(await ids(t), [])
   await t.close()
 })

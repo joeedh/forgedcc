@@ -119,14 +119,14 @@ pluginTest('a new version takes the place of the old one, whose steps are undone
     assert.equal(await faces(), count, step)
   }
 
-  assert.deepEqual(await c.call('plugin.remove', {id: 'mytools'}), {id: 'mytools', commands: ['mytools.poke']})
+  assert.deepEqual(await c.call('plugin.remove', {id: 'mytools'}), {id: 'mytools', commands: ['mytools.poke'], nodes: []})
   assert.deepEqual(await c.call('plugin.list'), [])
   assert.deepEqual(await c.about('catalog', {match: 'mytools'}), [])
   await c.about('undo')
   assert.equal(await faces(), 9)
   await c.about('redo')
 
-  /* A document never needs a plugin. */
+  /* A document never needs a plugin for what its commands did. */
   const saved = join(out, 'poked.forge')
   await c.about('document.save', {path: saved})
   await c.open('document.open', {path: saved})
@@ -191,7 +191,7 @@ pluginTest("the worker's time limit does not count the compiler", async () => {
   const c = await opened({args: ['--time-limit', String(limit)]})
   const [pid] = c.workerPids()
   /* Another text each time, or the build would be kept. */
-  const code = small('slow', {before: `/* ${Date.now()} */${slow(32)}`})
+  const code = small('slow', {before: `/* ${Date.now()} */${slow(40)}`})
   const start = performance.now()
   assert.equal((await c.call('plugin.load', {code})).compiled, true)
   const took = (performance.now() - start) / 1000
