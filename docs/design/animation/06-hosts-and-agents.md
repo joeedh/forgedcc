@@ -14,12 +14,14 @@ Part of [the animation and rigging design](README.md). Nothing here is built.
   - Such a host shows every object at its stored values. A character's mesh is drawn in its rest shape, with
     the mesh object's own transform, because nothing reads the binding. A prop that is attached to a socket
     is drawn where its stored channels put it.
+  - Two points of that round trip were not verified: whether attachments of unregistered types keep their
+    references, and whether a graph of an unregistered kind is saved as it was loaded
+    ([What was checked](what-was-checked.md)).
 - **The host decides when time moves,** because coredcc has no clock. A host sets `scene.frame` and calls
   `evaluateScene`.
 - **How much memory the pose cache gets,** and whether frames are computed ahead.
 - **Who deforms:** the host's renderer on the GPU, coredcc's results on the CPU, or both
   ([part 4](04-deformation.md)).
-- **Whether holds last across a change of time** ([part 1](01-driven-values.md), "When a hold ends").
 
 ## Playing
 The transport belongs to the host, because only the host knows its display and its audio.
@@ -36,7 +38,15 @@ The transport belongs to the host, because only the host knows its display and i
 forgedcc has no notion of time today. `forgedcc::render` draws the document as it is.
 
 - **`render` gets a `frame` setting** (and `time`, in seconds, as an alternative). With the setting,
-  `render` evaluates the scene at that frame, draws, and leaves the document's own frame unchanged.
+  `render` draws the scene at that frame, and the document's own frame is the same afterward.
+  - `evaluateScene` takes its time from `scene.frame`, and a Library has one table of driven values. So a
+    picture of another frame needs one of two mechanisms. Which of the two is right is open.
+  - **A visit:** the host sets the frame outside undo, evaluates, draws, sets the frame back and evaluates
+    again. Listeners get two rounds of notifications, and the scene's pass runs twice. Holds are not applied
+    during a visit, and they are in place after it ([part 1](01-driven-values.md), "When a hold ends").
+  - **A state of its own:** the sources and the scene's pass write into buffers that the caller owns, and the
+    Library's evaluated state stays as it is. The programs allow this already, because they take a tick and
+    scratch memory. The scene evaluator and the table would have to be changed for it.
 - **A sheet can show several frames.** `renderSheet` puts several views into one picture today. With a list of
   frames, it puts several times into one picture, so a model can see a motion without a video.
 - **One call writes a run of frames to numbered picture files.** This design includes no video encoder. The
@@ -97,8 +107,8 @@ gizmo, so the system has to offer a model other ways to work.
 - **A model builds rigs from scripts.** A rig is blocks and a graph, and a model builds it as it builds a
   shading network. When no node offers a kernel that the rig needs, the model writes a C++ plugin, which
   forgedcc compiles and loads while it runs (`docs/plugins.md`).
-- **A model can pose a character by giving goals.** A model finds the place where a hand should be more
-  easily than it finds four joint angles. A rig's IK controls already take goals.
+- **A model can pose a character by giving goals.** A model usually knows where a hand should be, but
+  not the four joint angles that put the hand there. A rig's IK controls already take goals.
   - A command that solves several controls for several goals at once (a full-body solve) is not part of this
     design.
 
@@ -139,8 +149,14 @@ rule on third-party libraries keeps those out of coredcc.
 UberTopo's procedural graphs can place parts with joints of one degree of freedom (`fastened`, `revolute`,
 `slider`). The values of those joints are inputs of a run.
 
-- **Such a value is animated as a driven member.** A curve or a rig's number drives the input, as it drives
-  any `Animatable` member.
+- **Such a value would be animated as a driven member.** A curve or a rig's number would drive the input, as
+  it drives any `Animatable` member. Two things are missing for that:
+  - The input has to be a member that a datapath reaches and that UberTopo marks `Animatable`. Whether a
+    joint's value is such a member today, and not a part of a list value, was not verified.
+  - The generated block has to read the evaluated value and run again when that value moves. Today
+    `generated_state` decides whether a block is stale. It "looks at `graph`, `output`, the version of each
+    graph that the last update used, and the stamps of their heights" (UberTopo
+    `dcc/proc/generated_block.h`). A driven change writes nothing stored, so no version moves.
 - **Each frame is then a changed run of the graph.** UberTopo measured a changed run at 0.2 to 0.6 s for an
   operation over 100,000 rows. A changed run of a small graph (a door, a crane, a drawbridge) is not
   measured. It has to be far faster for this way to work, and a scene with thousands of moving parts is out
@@ -154,5 +170,5 @@ UberTopo's procedural graphs can place parts with joints of one degree of freedo
   - A run is on the main thread, so the pose cache's background tasks can't compute such an object.
 - **A faster way would be UberTopo's to design.** If a run gave each moving part as a copy with a transform,
   a changed value would change only transforms and no geometry would be made again. A generated block can
-  already give repeated bodies as copies (`dcc/proc/generated_copies.h`). This design asks only that the
-  values of the joints can be driven.
+  already give repeated bodies as copies (`dcc/proc/generated_copies.h`). This design asks UberTopo only for
+  the two missing things above.

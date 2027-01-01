@@ -15,10 +15,10 @@ no stages, no order of work and no plan.
   geometry in UberTopo", with the owner's note that the exact system would be designed later.
 - **The code was read, not run.** Facts about today's code come from coredcc at `75f90cf` and UberTopo at
   `5dfa5b89`, the commits in forgedcc's main checkout when this was written.
-  - forgedcc's master pins a later coredcc (`b9d3b75`, 15 commits on) and an earlier UberTopo (`f3586296`,
-    120 commits back).
-- **The design was changed after a pressure test,** in which a fresh subagent tried to prove the design's
-  claims false. [What was checked](#what-was-checked) lists what broke and what was never verified.
+  - forgedcc's master pins later commits of both: coredcc `b9d3b75` (15 commits on) and UberTopo `f3586296`
+    (120 commits on).
+- **The design was changed after two pressure tests,** in which fresh subagents tried to prove the design's
+  claims false. [What was checked](what-was-checked.md) lists what broke and what was never verified.
 - **Every number called a target is a goal,** not a measurement. Numbers called measured are the other
   repositories' own, with their source.
 - **Names are proposals:** block types, commands, modules and functions.
@@ -40,8 +40,8 @@ Fast:
 - A shot of 10 heroes and 100 background characters evaluates in a few milliseconds, so playback keeps its
   rate with time left for the renderer.
 - A finished shot plays from a cache at almost no cost, and the cache fills in the background.
-- A changed value in a rig's graph compiles nothing. A change of the graph's structure compiles that one rig
-  again, with a target of 50 ms for a hero.
+- A changed number in a rig's graph compiles nothing. A change of the graph's structure compiles that one
+  rig again, with a target of 50 ms for a hero.
 
 [Part 5](05-evaluation-and-speed.md) has the numbers.
 
@@ -119,12 +119,15 @@ notion of time in forgedcc's renderer, and any evaluated value other than an obj
 6. [Hosts, scripts and agents](06-hosts-and-agents.md): what a host decides, playing, forgedcc, the script
    API, what an agent needs, other hosts, interchange, generated mechanisms.
 
+[What was checked](what-was-checked.md) records the two pressure tests: what each broke, how the design
+changed, and what was never verified.
+
 ## Where the code would go
 
 ### In coredcc
 | Module | May use | Holds |
 |---|---|---|
-| `animrun/` | `base` only | the run part: curve math, clip and bind programs, the decoder of a channel's columns, the rig interpreter and its kernels, pose buffers, the pose cache. No Library, no Context |
+| `animrun/` | `base`, and the transform models of `scene/` | the run part: curve math, clip and bind programs, the decoder of a channel's columns, the rig interpreter and its kernels, pose buffers, the pose cache. No Library, no Context |
 | `anim/` | `animrun`, `api`, `command`, `scene` | `coredcc.Action`, the `coredcc.Animation` attachment, binding, the key and curve commands, holds, the animation source |
 | `rig/` | `animrun`, `anim`, `graph`, `command`, `scene`, `draw`, `tool` | `coredcc.Skeleton`, `coredcc.Rig`, the `coredcc.Pose`, `coredcc.SkinBinding` and `coredcc.Attach` attachments, the rig compiler, the rig source, drawing and moving controls |
 | `api/` (additions) | | the `DrivenValues` table, `getEvaluated` and `setEvaluated` |
@@ -134,6 +137,10 @@ notion of time in forgedcc's renderer, and any evaluated value other than an obj
 - **`animrun/` resembles the run part that decision 12 asks of a procedural system, but it is not that run
   part.** Decision 12's run part is "on litestl and UberTopo only". `animrun/` is inside coredcc and uses
   coredcc's `base`.
+- **`animrun/` calls transform models** (`TransformModel::evaluate`, `setWorld`): for a control of another
+  transform type, for an object that a rig reads, and for an attached object. The models are pure, and they
+  are in `scene/`. If `scene/` can't be linked without the Library, the models have to move to a module of
+  their own. That is coredcc's to decide.
 - **The build target of `animrun/` sets the floating-point flags itself**
   ([part 5](05-evaluation-and-speed.md), "The same result everywhere").
 - **`anim/` doesn't need `rig/`, and `rig/` uses `anim/`.** The rig module registers a control's channel with
@@ -174,6 +181,10 @@ This list lets each repository's session judge the cost. None of the changes is 
 - `scene/`: `applyDelta`, `setWorld` and drags get a third answer for a channel, "held", beside free and
   driven. Their undo records gain the holds.
 - `scene/`: a frame range on a scene.
+- `scene/`: an object's bounds from a module, beside the data block's `Spatial`, so that a bound mesh's box
+  follows its character ([part 4](04-deformation.md), "Picking and bounds").
+- `scene/` and `api/`: a picture of another frame, by a visit or by an evaluation into a state of its own
+  ([part 6](06-hosts-and-agents.md), "forgedcc").
 - `api/`: the driven table, `getEvaluated`, `setEvaluated`, and a watcher's option to follow the evaluated
   value.
 - `api/`: a module registers how the evaluated values of its type are read and edited (`addAccess`), for
@@ -185,8 +196,8 @@ This list lets each repository's session judge the cost. None of the changes is 
 - `scene/`: the `Deformable` capability, and an optional slot for shapes in `RenderGeometry`.
 - `tool/`: a capability for parts that turn and scale, beside `TransformableElements`.
 - `drive/`: a node that drives a property, and one that reads an evaluated value.
-- `graph/`: nothing, if the flat view passes a string through a group's interface to an inner node. That has
-  to be confirmed in code ([part 3](03-rigs.md), "Names inside components").
+- `graph/`: nothing. A name set on a group node reaches the node inside the group
+  ([part 3](03-rigs.md), "Names inside components").
 
 **litestl**
 - Dual quaternions. SIMD helpers, if measurements ask for them.
@@ -197,11 +208,14 @@ This list lets each repository's session judge the cost. None of the changes is 
 - Storage for sparse shapes.
 - The kernels, the adaptor and the commands.
 - Skin attributes in the complex's render geometry.
+- For mechanisms: a joint's value as an `Animatable` member, and a generated block that runs again when the
+  evaluated value moves ([part 6](06-hosts-and-agents.md)).
 
 **forgedcc**
 - A time in `forgedcc::render`, and everything in [part 6](06-hosts-and-agents.md), "forgedcc".
 - The `skin` pass and its CPU fallback ([part 4](04-deformation.md)).
 - The mesh pages: storage usage on the vertex buffers, and a range of every stream for each deformed object.
+- The search that decides whether the sun's map is split counts a deformed object with its box.
 - The extractor reads evaluated values, and names the range that changed.
 
 ## Decisions this asks of the owner
@@ -218,9 +232,9 @@ Each item is a choice that the design made and that the owner could decide diffe
    ([Part 1](01-driven-values.md))
 4. **An edit of a value that curves drive goes into a hold,** until the value is keyed or the time changes.
    The design adds `setEvaluated` for such edits, and `setValue` keeps writing the stored value.
+   ([Part 1](01-driven-values.md))
    - Today a write to a path changes the stored value of a driven channel and nothing on screen moves, and a
      drag leaves a driven channel out. The other choice is to keep that for animated values too.
-   ([Part 1](01-driven-values.md))
 5. **Cycles can be resolved only by splitting rigs into phases,** not joint by joint. A dependency that
    phases can't express is not supported. ([Part 5](05-evaluation-and-speed.md))
 6. **A frame has no state from the frame before.** This animation system leaves out springs, cloth and other
@@ -242,6 +256,16 @@ Each item is a choice that the design made and that the owner could decide diffe
 12. **Who takes the design further.** The coredcc parts belong to Track A (`forge-planner`), and the kernels
     belong to Track B (an UberTopo session). This session has told neither session about the design.
 
+## What the design leaves open
+The design names these four questions and doesn't answer them:
+- **How a picture of another frame is evaluated:** by a visit to that frame, or into a state of its own
+  ([part 6](06-hosts-and-agents.md), "forgedcc").
+- **How a host sets the frame while it plays without making undo steps:** through a command's interactive
+  slot, or outside undo ([part 6](06-hosts-and-agents.md), "Playing").
+- **How the drawing and picking of controls reach a character's object,** when the capabilities that answer
+  them belong to data blocks ([part 3](03-rigs.md), "Working with controls").
+- **What forgedcc's renderer does with gathered light when geometry moves** ([part 4](04-deformation.md)).
+
 ## Not in this design
 - A plan, stages, or an order of work.
 - A graph editor for rigs, a curve editor, a dope sheet or a timeline: those are UI on path.ux.
@@ -257,87 +281,15 @@ Each item is a choice that the design made and that the owner could decide diffe
 - SIMD over several curves or several characters at once.
 
 ## What was checked
-
-### By reading, before the design
-- Four surveys of coredcc, UberTopo, litestl and forgedcc.
-- First-hand reads of `scene/overrides.h`, `drive/drive.h`, `tool/elements.h`, `command/undo_strategies.h`,
-  `api/resolve.h`, `props/unit_settings.h`, `scene/scene.h`, `scene/transform.h` and the strategy's §4, §6,
-  §7 and §16.
-
-### The pressure test
-- A fresh subagent got the first version of the seven files (commit `1586ebd`) and the code, but not the
-  reasoning behind the design.
-- Its task was to list the claims that the design depends on and to try to prove each one false, and to
-  construct scenarios in which the design fails.
-- It read code and documents. It built nothing and ran nothing.
-- The session then checked a sample of its findings against the code, and they held.
-
-### What broke, and what changed
-
-| Claim in the first version | What the test found | Change |
-|---|---|---|
-| A held edit is written to the stored value | Layers mix with the stored value. A key under an ADD layer would record nothing, and the pose would shift at every other frame | A hold kept beside the stored value, and `setEvaluated` ([part 1](01-driven-values.md)) |
-| The rig's compiler folds constants, and dragging a parameter compiles nothing | `structureHash()` leaves values out. `graph/flat.h` says a host that folds has to hash the folded values itself | No folding. A constant phase runs once for each table of constants ([part 3](03-rigs.md)) |
-| Sink nodes are the roots of a rig's graph, and a node names its joint in a parameter | A root is a node of the def itself, so a sink in a group can't be one. A group's def is shared by the nodes that use it, so it can't hold a name for each of them | A pose flows along links, the output node is the only root, and names are string inputs ([part 3](03-rigs.md)) |
-| A write to a driven value is refused today | Nothing is refused today. A path write changes the stored value unseen, and a drag leaves the channel out | "What happens today" in [part 1](01-driven-values.md), and decision 4 |
-| A deformed object costs 24 bytes a vertex, and no pass changes | A draw has one `baseVertex`, so a range has every stream. The page buffers have no storage usage | 36 bytes a vertex with one UV set, and storage usage ([part 4](04-deformation.md)) |
-| A listener tests `aspects & kDrivenAspect` | An untagged write posts `kAllAspects`, which contains the bit, and no member is tagged | `kDrivenAspect` is posted alone, and a listener tests for equality ([part 1](01-driven-values.md)) |
-| The same bits across compilers would need coredcc's own sine and cosine | litestl has them, in `math/detmath.h` | [Part 5](05-evaluation-and-speed.md), and decision 11 |
-| The joints' boxes contain every deformed vertex | True for linear skinning only | A margin, and exact bounds from the CPU ([part 4](04-deformation.md)) |
-| A bind program copies the stored values of targets under a REPLACE layer below full weight | An ADD layer starts from the stored value too | Every target except one under a REPLACE layer at a constant weight of 1 ([part 2](02-curves-and-actions.md)) |
-| A key edit makes the cache stale for the segments beside the key | The command also changes the AUTO tangents of the neighbouring keys | A longer stretch ([part 5](05-evaluation-and-speed.md)) |
-| coredcc is built without fused multiply-adds | Only when it is built under UberTopo | `animrun/` sets its own flags ([part 5](05-evaluation-and-speed.md)) |
-
-Smaller errors were corrected as well:
-- litestl's solver uses SSE2 and AVX2 intrinsics. The first version named SSE2 only.
-- `set_positions` refuses a face that is no longer flat only when the complex doesn't allow projectable
-  faces.
-- The times of `set_positions` are 3.4 to 3.9 s on a busy machine.
-- `core.transform.trs` has `rotationEuler` and `rotationQuaternion`, and no channel named `rotation`.
-- The first version didn't say that forgedcc's master pins another UberTopo commit than the one read.
-- A Bezier handle with no extent in time can't be stored as a slope, so "without loss" was too strong.
-- Keying had no formula for scale channels under an ADD layer, and none for quaternions.
-- Two quotations were inexact.
-- `poolUsable()` is declared in coredcc (`bvh/parallel.h`). The first version placed it in litestl.
-- A hero's instance is about 120 KB before its registers. The first version said 100 KB in all.
-
-### Scenarios that showed gaps
-
-| Scenario | Change |
-|---|---|
-| A driver graph reads an object that a rig drives | The sources notify before the graphs run, so the graph is not one evaluation late ([part 5](05-evaluation-and-speed.md), "A frame") |
-| A stored value is edited while frames are cached | Rules for which cache entries go stale ([part 5](05-evaluation-and-speed.md)) |
-| A held edit is redone at another time | The undo record keeps the tick ([part 1](01-driven-values.md)) |
-| Two controls swap names | One set of current and former names, and a command that swaps ([part 3](03-rigs.md)) |
-| A graph drives the character's own object, or one of its ancestors | The diagnostic covers both ([part 1](01-driven-values.md)) |
-| A transform model written in a script is asked for another frame | It runs on the main thread, inside the call ([part 5](05-evaluation-and-speed.md)) |
-| The normals of a deformed complex | Normals are computed for each render vertex ([part 4](04-deformation.md)) |
-| A layer with a `scale` other than 1 | The action's time is a double and is not rounded ([part 2](02-curves-and-actions.md)) |
-| A generated object's joints change on each frame | The limits are listed ([part 6](06-hosts-and-agents.md)) |
-| A host without the modules opens a document with animation | What it shows, and what it needs to read keys ([part 6](06-hosts-and-agents.md)) |
-| A file's def data claims `Animatable` | The flag is read from the registered def only ([part 1](01-driven-values.md)) |
-
-The test also found statements that contradicted each other, and they were made consistent: "an edit never
-waits for a compile" beside a 50 ms compile, "no change in `scene/`" beside the list of providers,
-`getEvaluated` with no route to control channels, `anim/` and `rig/` called independent, and a binding with
-fixed fields beside a list of deformers. Wording that belonged in a plan was removed.
-
-### What survived
-- The other quotations, symbols, limits and measured numbers that the design cites.
-- The math: the tick and its divisors, the Hermite coefficients, the Bezier control points, the keying
-  formulas for numbers, and the sizes.
-
-### What was never verified
-- **No target.** Nothing was built, no test was run, no prototype was written, and no target was measured.
-  The test judged two targets to be the least certain ([part 5](05-evaluation-and-speed.md), "Targets").
-- **Whether anything in coredcc's undo or save path reacts to a post of `kDrivenAspect`.**
-- **Claims about production data:** how many channels of a shot are constant, and how many curves are
-  weighted.
-- **Two points marked "has to be confirmed in code":** a string passed through a group's interface
-  ([part 3](03-rigs.md)), and a Bytes payload shared by a save and a snapshot
-  ([part 2](02-curves-and-actions.md)).
-- **The 15 later coredcc commits** that forgedcc's master pins. They add plugin parts, replaceable node types
-  and API structs. They were listed and not read in full.
-- **The parts written after the test.** Holds, the pose that flows through the graph, the keying formulas for
-  quaternions and the bounds margin are answers to the test's findings. No second test has tried to prove
-  them false.
+[What was checked](what-was-checked.md) has the full record. In short:
+- **The code was read and not run.** Nothing was built, no test was run, no prototype was written, and no
+  target was measured.
+- **Two pressure tests tried to prove the design false.** A fresh subagent ran each test. The subagent got
+  the files and the code, but not the reasoning behind the design.
+  - The first test broke eleven claims. The largest were that a held edit could be written to the stored
+    value, that the rig's compiler could fold constants, and that sink nodes could be the roots of a rig's
+    graph.
+  - The second test read the answers to the first, and broke eleven more. The largest were that a rig's
+    program depends on the graph alone, that a bound mesh's bounds reach coredcc's scene evaluator, and that
+    a generated block notices a driven value.
+- **No third test has checked the changes that answer the second test.**
