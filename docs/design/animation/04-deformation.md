@@ -10,8 +10,11 @@ Part of [the animation and rigging design](README.md). Nothing here is built.
 - **Deformation never writes the geometry's block.** The block holds the rest shape. A deformed shape is
   derived from it, as an evaluated value is derived from a stored one ([part 1](01-driven-values.md)).
   - A complex allows no other approach. `Editor::set_positions` sorts rows, classifies faces again and checks
-    for crossings. It took 3.4 to 3.9 s for about 100,000 triangles (UberTopo's
-    `2026-12-28-faster-set-positions.md`). It also refuses a face that bends.
+    for crossings, and moving every corner of about 100,000 triangles takes seconds. UberTopo's
+    `2026-12-28-faster-set-positions.md` measured 3.4 to 3.9 s on a machine that other programs kept busy, and
+    it names 1.5 to 2 s as what is left after its stages.
+  - `set_positions` also refuses a face that stops being flat, unless the complex allows projectable faces
+    (`topo/edit/editor.h`).
 - **A deformed mesh has the triangles of the rest shape.** Deformation moves vertices and changes no
   connectivity, so the tessellation is made once.
 - **A deformed shape belongs to an object, not to a block.** Two characters may share one mesh and differ in
@@ -40,15 +43,16 @@ The binding is `coredcc.SkinBinding`, an attachment on the mesh's object.
 | `method` | LINEAR, DUAL_QUATERNION, or a mix by a column of the mesh |
 | `shapes` | the names of the mesh's shapes in use, each with a stored weight |
 | `smooth` | the number of rounds and the strength of a smoothing after skinning; 0 rounds by default |
+| `margin` | how far the joints' boxes are grown for the object's bounds ("forgedcc's renderer", below) |
 
 - **Joints are named,** so a binding survives a skeleton that gains joints or changes their order. Former names
   count ([part 3](03-rigs.md)).
 - **A shape's weight is an `Animatable` member.** A curve can drive it, and so can a rig's named number.
 - **A bound mesh is drawn in its character's space.** The mesh object's own transform is not applied again, as
   in glTF. The matrix between the two spaces at binding time is folded into `inverseBind`.
-- **The order of deformers is fixed at first:** shapes, then skinning, then smoothing. The record is a list of
-  deformers, each with a type and parameters, so that a lattice or a wrap can be added later. A kit could add
-  one too.
+- **The three steps run in a fixed order:** shapes, then skinning, then smoothing. The record has a field for
+  each step and no list of deformers. A lattice or a wrap is not part of this design, and would need such a
+  list.
 
 ## What crosses to UberTopo
 
@@ -83,16 +87,22 @@ and a plain mesh both call them.
 - **Smoothing after skinning** (delta mush): the kernel relaxes the skinned shape, and then adds back the
   detail that the rest shape has compared with the relaxed rest shape. The kernel needs each vertex's
   neighbours, which UberTopo has.
-- **Normals:** a normal is transformed by its vertex's mixed matrix. For meshes that shapes change strongly,
-  the kernel can compute the normals again from the moved triangles.
+- **Normals are computed for each render vertex,** and not for each vertex of the mesh.
+  - Two render vertices that come from one vertex of the mesh can have different normals. A complex has one
+    normal "for a whole face, or one per vertex on a face with a surface" (`dcc/complex_render.h`), and
+    forgedcc's extractor averages normals for objects that ask for smooth shading.
+  - The kernel takes rest normals in the order of the render vertices, and transforms each normal by the
+    mixed matrix of its vertex.
+  - For meshes that shapes change strongly, the kernel can compute the normals again from the moved
+    triangles.
 
 The kernels are written as follows:
 - **No vertex depends on another vertex** (smoothing aside), so the kernels run with `parallel_for_chunks`,
   which is deterministic.
-- **The kernels use SIMD, four floats at a time.** litestl has no SIMD helpers yet. Its only intrinsics are in
-  one solver file, in SSE2.
-- **The kernels follow UberTopo's floating-point rules** (`/fp:precise`, no fast-math). So a deformed shape is
-  the same for any number of threads.
+- **Deformation kernels process four floats at a time with SIMD instructions.** litestl has no SIMD helpers
+  yet. Its only intrinsics are in the kernels of its supernodal solver, in SSE2 and AVX2, chosen at run time.
+- **Deformation kernels follow UberTopo's floating-point rules** (`/fp:precise`, no fast-math). So a deformed
+  shape is the same for any number of threads.
 - **Target:** a million vertices with four influences in 4 ms on four threads
   ([part 5](05-evaluation-and-speed.md)).
 
@@ -110,7 +120,8 @@ The kernels are written as follows:
   - **The pair of columns needs its own mixing rule.** Today a new vertex gets its floats interpolated and its
     integers copied from the first source. That is wrong for influences: two source vertices with different
     joints would mix weights that belong to different joints. The rule for the pair is to join the joints,
-    add the weights, keep the K largest, and normalize.
+    add the weights, keep the K largest, and normalize. litestl's columns have a hook for such a rule: a
+    column may write its sibling slots itself in a Custom mix (`attr/column_base.h`).
 - No column holds a list of varying length for each vertex, so K is fixed.
 
 ### Shapes
@@ -139,15 +150,19 @@ coredcc's `scene/` gets a new capability, which a geometry's block type implemen
 struct Deformable : IfaceRef {
   /** How it can be deformed: influences for a vertex, its shapes. Versioned. */
   DeformLayout layout() const;
-  /** Positions and normals for the vertices of its RenderGeometry, in that order. */
-  Status deform(const DeformInput &in, DeformOutput &out) const;
+  /** Positions and normals for the vertices of its RenderGeometry, in that order.
+   *  `restNormals` may be empty: the block's own normals are then used. */
+  Status deform(const DeformInput &in, std::span<const float> restNormals, DeformOutput &out) const;
 };
 ```
 
 - **The results are in the order of the render vertices,** so a renderer writes them where the rest positions
   were.
   - A complex's render geometry has separate vertices for each face. The complex's adaptor deforms each
-    vertex of the complex once and copies the result to that vertex's render vertices.
+    vertex of the complex once and copies the position to that vertex's render vertices.
+  - A normal can't be copied that way, so each render vertex's normal is transformed for itself ("The
+    kernels", above). A reader that made its own normals, as forgedcc's extractor does for smooth shading,
+    passes them in.
 - **coredcc's rig module keeps the results** for each bound object, keyed by the versions of the pose and of
   the geometry, within a memory budget. A renderer, a pick and a cut share them.
 - The GPU result is tested against the CPU result. The CPU result is exact, and a host with no GPU can use
@@ -173,20 +188,24 @@ that, for three reasons:
 
 ## forgedcc's renderer
 Today the renderer has positions, normals, face numbers and up to four UV sets as separate streams, and meshes
-are ranges in shared pages. The vertex shader applies an object's matrix and a copy's matrix. Compute shaders
-are used for the environment only. No part of the renderer has a time.
+are ranges in shared pages. Compute shaders are used for the environment only. No part of the renderer has a
+time.
 
 - **A `skin` pass runs at the start of a frame,** as a compute shader. For each deformed object, it writes
   positions and normals into that object's own range of the pages.
-- **Every later pass draws that range as it draws any mesh.** The prepass, the main pass, the sun's four maps,
-  the cubes of point lights and the line passes need no change, and no material program gets a second version.
+- **An object's own range holds every stream of the mesh.** A range is "the same elements in each of them,
+  since a draw has one `baseVertex`" (`render/pages/mesh_pages.h`). The `skin` pass writes the positions and
+  normals of the range. The face numbers and UV sets are copied into the range once, when the range is made.
+- **Every later pass then draws that range as it draws any mesh.** The prepass, the main pass, the sun's four
+  maps, the cubes of point lights and the line passes need no change, and no material program gets a second
+  version.
+- **The page buffers need one more usage.** They are made for vertices and for copies (`Vertex | CopyDst`,
+  `render/pages/mesh_pages.cc`). A compute pass can write a buffer only if the buffer also has storage usage.
 - **Skinning in the vertex shader was turned down.** A frame draws a mesh many times, once in each of those
   passes, and each pass would skin the mesh again.
-- **Memory:** a deformed object takes 24 bytes for each vertex. All characters that use a mesh share its rest
-  copy.
-- **Bounds need no read-back.** Each joint keeps the box of the rest positions it moves, in the joint's own
-  space. A frame's box is the union of those boxes after each is moved by its joint. The shadow fits and the
-  object's bounds in coredcc use that box.
+- **Memory:** a deformed object takes 24 bytes for each vertex for its positions and normals, 4 bytes for the
+  face number and 8 bytes for each UV set. That is 36 bytes with one UV set. All characters that use a mesh
+  share its rest copy.
 - **Some readers need positions on the CPU:** the cut view, bounced light's ray trees and a pick's BVH.
   - A frame that uses one of those readers deforms the objects concerned on the CPU and uploads those
     positions. The picture and the CPU work then agree exactly.
@@ -197,11 +216,29 @@ are used for the environment only. No part of the renderer has a time.
 - **The two ways may differ by rounding.** So the tests follow forgedcc's habit: the kernels are checked
   against the same math written again in plain C++, and pictures from the GPU are checked against pictures
   from the CPU within a tolerance.
-- **This design doesn't say how cached light treats moving geometry.** Bounced light is gathered before the
-  frame, and a plan for the renderer has to settle what happens when the geometry moves.
+- **What the renderer does with gathered light when geometry moves is open.** The renderer gathers bounced
+  light before the frame, and deformation changes the geometry that the light was gathered from.
+
+### Bounds without a read-back
+- **Each joint keeps the box of the rest positions it moves,** in the joint's own space. A frame's box is the
+  union of those boxes after each is moved by its joint. The shadow fits and the object's bounds in coredcc
+  use that box.
+- **The box contains every vertex under linear skinning.** A linearly skinned vertex is a weighted mean of
+  points that lie inside the moved boxes.
+- **The box doesn't contain the results of the other kernels.** A vertex mixed by dual quaternions, moved by a
+  shape or smoothed afterward can lie outside every moved box. An earlier version of this design called the
+  box conservative for all of them, and the pressure test showed otherwise.
+- **The binding therefore stores a margin,** and the boxes are grown by the margin.
+  - The shapes' share of the margin is exact: the largest delta of each shape in use, times the largest
+    weight that the shape may get, summed over the shapes.
+  - This design has no exact margin for dual quaternions and smoothing. Their share is measured when the mesh
+    is bound, over a set of test poses, and is an estimate.
+- **A reader that needs exact bounds takes them from positions deformed on the CPU.** Picking does that
+  (below).
 
 ## Picking and bounds
-- An object with a binding gets its bounds from the joints' boxes. Those bounds are conservative and cheap.
+- An object with a binding gets its bounds from the joints' boxes and the margin. Those bounds are cheap, and
+  they are an outer limit only as far as the margin is right.
 - A pick that reaches such an object deforms it on the CPU, once for a pose, and keeps the result.
 - coredcc's BVH can be refitted when only positions changed (`bvh/any_source.h`, `refit`).
 
@@ -210,5 +247,4 @@ are used for the environment only. No part of the renderer has a time.
   kernels over its own arrays.
 - **A generated object's joints are not skinning.** The parts of such an object move rigidly, by values that
   go into a run of the object's graph ([part 6](06-hosts-and-agents.md)).
-- **`Lattice` complexes are not deformed.** `ubertopo.Complex` is registered for doubles only. Generators use
-  `Lattice` to keep Booleans possible, and a bent face would end that.
+- **`Lattice` complexes are not deformed.** `ubertopo.Complex` is registered for doubles only.

@@ -22,29 +22,36 @@ The principle has these consequences:
 - Frames other than the current one can be computed in the background. Cached playback works this way.
 - A pose at another time can be computed without changing the document (for ghosts, paths of motion and
   bakes).
-- The run part can be tested with no document. Decision 12 asks the same split of a procedural system: a run
-  part, and an author part that links the rest of coredcc.
+- The run part can be tested with no document.
+  - Decision 12 asks a similar split of a procedural system: "a run part, on litestl and UberTopo only, and
+    an author part that links coredcc".
+  - The two splits are not the same. The run part of this design is inside coredcc and uses coredcc's `base`.
 
 ## A frame
 The host sets `scene.frame` and calls `evaluateScene`. The sources are asked in a fixed order
 ([part 1](01-driven-values.md), "The order of sources in a frame").
 
-1. **Curves.** The time is converted to a tick. Each animation that can change with time is evaluated into its
-   value slots. The values then go to three places: object channels are kept for `overridesOf`, control
-   channels go into the inputs of their rig instance, and all other values go into the `DrivenValues` table.
+1. **Curves.** Evaluation first converts the time to a tick. It then evaluates each animation that can change
+   with time into the animation's value slots, and puts held values over the results. The values then go to
+   three places: object channels are kept for `overridesOf`, control channels go into the inputs of their rig
+   instance, and all other values go into the `DrivenValues` table.
 2. **Rigs.** The units (below) run level by level. Each unit takes its results from the cache, or gathers its
    inputs and runs its program. The results are joint matrices, the channels of attached objects, and named
    numbers for the table.
-3. **Driver graphs** run as they do today.
-4. **Publishing.** The table posts notifications for the members that moved. The sources notify the objects
-   whose channels moved, with `kDrivenAspect`.
+3. **Notifying.** The curve and rig sources notify the objects whose channels moved, with `kDrivenAspect`. The
+   table posts notifications for the members that moved. This step comes before the driver graphs, so a
+   graph that reads one of those objects or members is evaluated in this frame.
+4. **Driver graphs** run as they do today. The table then posts again, for the members that a graph drove.
 5. **The scene's pass** runs over the notified objects only ([part 1](01-driven-values.md), "What has to
    change in the scene evaluator").
 6. **Readers.** A renderer finds new versions of palettes and deforms the meshes. It finds the members that
    moved and updates its materials and lights.
 
+An earlier version of this design notified after the driver graphs. The pressure test showed that a graph
+which reads a rig-driven object would then be one evaluation late.
+
 ## Units
-A unit is the smallest piece of work that one thread evaluates as a whole.
+Evaluation is divided into units. One thread evaluates a whole unit, and no unit is split between threads.
 
 | Unit | Depends on |
 |---|---|
@@ -64,6 +71,8 @@ A unit is the smallest piece of work that one thread evaluates as a whole.
   little. This is the main difference from a system that schedules each channel.
 - **An object that a rig reads** is evaluated before the scene's pass, with its transform type's model, along
   its chain of parents. `SceneDrivers` does the same with its transform nodes. Few objects are read by rigs.
+  - The character's own object is evaluated the same way when one of its rig's inputs is a place in the
+    world.
 
 ### Cycles
 Two characters that hold each other's hands depend on each other as wholes, although no joint depends on
@@ -73,8 +82,9 @@ itself.
   units on the cycle fail, as objects on a cycle of drivers do.
   - No unit is evaluated with values of the previous frame. A pose would then depend on which frame came
     before it, and a cached frame would differ from a computed one.
-- **Phases resolve such a cycle.** A rig may name phases (`body` and `hands`, for example) and assign parts of
-  its graph to them.
+- **Phases resolve such a cycle.** A rig may name phases (`body` and `hands`, for example). A `rig.phase` node
+  on a pose link ends a phase: the nodes that the link's pose depends on belong to that phase or to an earlier
+  one ([part 3](03-rigs.md)).
   - A phase reads only its own results and those of earlier phases.
   - Each phase of each instance is a unit.
   - The two characters then evaluate in this order: A's body, B's body, A's hands (which read B's body), B's
@@ -89,7 +99,8 @@ itself.
 | The time | animations that have a channel that isn't constant; rig phases whose inputs moved, or that read the time |
 | A control, by hand | that character's phases, and the units that depend on them |
 | A key | one page of a clip program is rebuilt; the animation runs; the units that depend on it run |
-| A value in a rig's graph | a new table of constants is made; every instance of that rig runs |
+| A stored value that layers mix with | the animation's table of stored values is replaced; the animation runs; the units that depend on it run |
+| A value in a rig's graph | a new table of constants is made and the constant phase runs once; every instance of that rig runs |
 | The structure of a rig's graph | a new program is compiled; the rig's instances are made again |
 | The document's structure | binding, for the blocks that the change log names |
 
@@ -107,22 +118,32 @@ The pose cache makes playback of a finished scene cost almost nothing, and it ma
 - **The cache doesn't keep two things:**
   - Values of plain properties and object channels. Curves are cheap enough to evaluate each time.
   - Deformed positions. The GPU computes them from a cached palette. A CPU cache of positions, for meshes
-    with heavy smoothing, can be added under the same rules.
+    with heavy smoothing, would follow the same rules.
 - **An edit names the stretch of time that it can affect,** and the cache entries in that stretch become
   stale.
-  - A key edit affects the segments beside the key, or the whole curve if the curve repeats.
+  - A key edit affects the stretch from the key before the first key that the command wrote to the key after
+    the last one. The command also writes the neighbours of an edited key, because it computes their AUTO
+    tangents again ([part 2](02-curves-and-actions.md)). So the stretch is usually two segments to each side
+    of the edited key. If the curve repeats, the whole curve is affected.
   - That stretch goes stale for the animation's unit and, through the graph of units, for every unit that
     depends on it.
   - A change of a rig's values or structure makes every entry of that rig stale.
-  - A held control makes only the current frame's entry unusable.
+  - A change of a stored value that an animation mixes with makes every entry of that character stale, and
+    so does a change of a control that has no curve. Such a value counts at every time.
+  - A hold makes only the current frame's entry unusable. A hold writes no stored value
+    ([part 1](01-driven-values.md)).
 - **Tasks on litestl's pool fill the cache.** They compute frames outward from the playhead, within the
   scene's range and a memory budget.
   - The main thread never waits for a cache task.
   - A result is accepted only if the versions it was computed from are still current.
-- **Playing a cached frame costs one copy of the results** (29 KB for a hero) and one version increment.
-- **Some units can't be cached.** A unit that reads something only the main thread can evaluate (a transform
-  model written in a script, for example) is evaluated live at the current time. Every other unit is cached
-  as usual.
+- To play a cached frame, coredcc only copies the frame's results (29 KB for a hero) and increments one
+  version.
+- **Some units can't run on a worker.** A unit that reads something only the main thread can evaluate (a
+  transform model written in a script, for example) is not cached.
+  - Such a unit is evaluated on the main thread: live at the current time, and inside the call for a request
+    at another time ("Poses at other times", below).
+  - `TransformModel::evaluate` is pure, so such a unit still gives one pose for one time.
+  - Every other unit is cached as usual.
 
 ## Poses at other times
 Other code can use the call that fills the cache. The call returns the results of chosen units at chosen
@@ -143,8 +164,8 @@ ticks. It serves:
   - A nested `parallel_for` can starve the pool. So a unit runs on one thread and starts no parallel loop. The
     main thread spreads a mesh's deformation over threads; a unit never does.
   - `get_stringkey` takes no lock. So programs hold indices and no names.
-- **A browser's main thread can't use the pool** (`poolUsable()`). Everything then runs inline, in the same
-  order and with the same results.
+- **A browser's main thread can't use the pool** (coredcc's `poolUsable()`, `bvh/parallel.h`). Everything then
+  runs inline, in the same order and with the same results.
 - **An edit can replace a program while a worker still runs it.** Programs are immutable and
   reference-counted, so the worker finishes on the old program. The version check then drops the worker's
   result.
@@ -152,13 +173,22 @@ ticks. It serves:
 ## The same result everywhere
 - **One thread evaluates a unit, in the program's order.** So a result doesn't depend on the number of
   threads, and a cached result equals a computed one.
-- **The code is compiled without fast-math and without fused multiply-adds.** UberTopo's rules forbid
-  fast-math, and litestl compiles with `-ffp-contract=off`.
+- **The run part has to be compiled without fast-math and without fused multiply-adds.**
+  - UberTopo's build sets those flags, and coredcc gets them only when it is built under UberTopo:
+    "UberTopo's flags above apply to coredcc too" (`UberTopo/CMakeLists.txt`).
+  - Built on its own, coredcc sets them for the BVH's kernels only (`bvh/CMakeLists.txt`). So `animrun/` has to
+    set the flags for itself.
 - **Iterative solvers run a fixed number of rounds.**
-- **The design doesn't promise the same bits from two compilers.** Sines, cosines and arc tangents come from
-  the C library, and the libraries of MSVC, clang and WASM may differ in the last place. A test should
-  measure the difference. If the owner wants bit equality across builds, coredcc needs its own versions of
-  those functions.
+- Builds from two different compilers may produce results that differ in their bits. Sines, cosines and arc
+  tangents come from the C library, and the libraries of MSVC, clang and WASM may differ in the last place. A
+  test should measure the difference.
+  - litestl has functions without that difference. `math/detmath.h` has a sine, a cosine, an arc tangent and
+    others that "give the same bits under every conforming compiler and platform". They work in doubles, and
+    UberTopo uses them.
+  - A rig that used those functions would do its trigonometry in doubles and round the results to floats.
+    What that costs a rig is not measured.
+  - An earlier version of this design said that coredcc would have to write such functions. The pressure test
+    found litestl's.
 
 ## Targets
 The targets are goals for a plan to confirm with a prototype before the plan relies on them. The machine is
@@ -183,6 +213,12 @@ the one that coredcc's numbers come from, a Core Ultra 9. The sizes of the test 
 A frame at 24 frames a second has 41.7 ms, and a frame at 60 has 16.7 ms. The scene above should take under
 6 ms for curves, rigs and the scene's pass together. The renderer gets the rest of the frame.
 
+The pressure test judged two targets to be less certain than the others:
+- **The deformation target is close to what memory delivers.** A vertex with four influences reads and writes
+  about 96 bytes, so a million vertices in 4 ms move about 24 GB a second over four threads.
+- **The target for the whole shot asks four threads for 3.3 times the speed of one,** and the main thread's
+  gathering and publishing count against it.
+
 ## What is measured today
 These numbers are coredcc's and UberTopo's own, from their documents. They are the reason why the design
 doesn't build on the parts named.
@@ -195,7 +231,7 @@ doesn't build on the parts named.
 | `graph/`: a chain of 10,000 nodes, evaluated in full | 8.3 ms, about 0.8 µs a node | coredcc `graph-evaluation.md` |
 | `graph/`: memory for a cached kernel with its inputs | about 0.7 KB | `graph/instance.h` |
 | A transform node for every object in the drivers' graph | 70 ms for an epoch move, 1,848 bytes each | `scene-evaluation.md` |
-| UberTopo's `set_positions`, every corner of about 100,000 triangles | 3.4 to 3.9 s | UberTopo `2026-12-28-faster-set-positions.md` |
+| UberTopo's `set_positions`, every corner of about 100,000 triangles | 3.4 to 3.9 s on a busy machine; 1.5 to 2 s named as what is left | UberTopo `2026-12-28-faster-set-positions.md` |
 | A complex's render geometry filled, 200,000 triangles | 52 ms | UberTopo `2026-12-20-b3-render-geometry.md` |
 | UberTopo's procedural run, unchanged | 0.1 to 0.2 ms | UberTopo `2026-12-24-placement-record-outcome.md` |
 | The same, a changed run over 100,000 rows | 0.2 to 0.6 s for an op | the same |
@@ -203,12 +239,13 @@ doesn't build on the parts named.
 ## Memory
 - **A program:** 16 bytes for each operation. A hero's program is tens of kilobytes, and its instances share
   it.
-- **An instance:** about 100 KB for a hero.
+- **An instance:** about 120 KB for a hero, with its registers on top ([part 3](03-rigs.md), "An instance").
 - **Keys:** 42 bytes for a key, and about 56 bytes for a compiled segment.
   - A hand-keyed shot of 5,000 channels with 30 keys each has 6 MB of keys and 8 MB of compiled segments.
   - Data with a key on every frame should be stored as samples, at 4 or 8 bytes each.
 - **The pose cache:** the host sets a budget. At 29 KB a frame, 1 GB holds 34,000 frames of a hero.
-- **Deformed objects on the GPU:** 24 bytes for each vertex of each object.
+- **Deformed objects on the GPU:** 36 bytes for each vertex of each object that has one UV set
+  ([part 4](04-deformation.md), "forgedcc's renderer").
 
 ## What was turned down
 
@@ -218,6 +255,7 @@ doesn't build on the parts named.
 | coredcc's graph evaluator for rigs | about 0.8 µs a node, the main thread only, heap memory for a matrix; decision 10 keeps it for small graphs |
 | UberTopo's procedural evaluator for rigs | it caches whole collections by their content and runs on one thread; it is made for results that change when someone edits, not 24 times a second; and decision 14 puts the skeletal system in coredcc |
 | Writing animated values into blocks | [part 1](01-driven-values.md), "Driven values are kept beside stored values" |
+| Writing a posed value into the stored value | the layers mix with the stored value, so the pose would move every other frame ([part 1](01-driven-values.md), "A hold") |
 | One graph of every channel and bone, ordered on each frame | it handles every cycle, and its scheduling cost is what makes such systems slow |
 | Skinning in each pass's vertex shader | [part 4](04-deformation.md), "forgedcc's renderer" |
 | A runtime library from outside (ozz-animation, ACL) | third-party libraries stay out of coredcc and UberTopo, and the data has to stay editable |

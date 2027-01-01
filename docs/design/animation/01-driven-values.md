@@ -9,7 +9,10 @@ Part of [the animation and rigging design](README.md). Nothing here is built.
 ## Terms
 - **Stored value:** the value that the block holds. A save writes it, and undo records it.
 - **Driven value:** a value that a source computes for a member, at a time.
-- **Evaluated value:** the driven value where a member has one, and the stored value elsewhere.
+- **Held value:** a value that a person gave an animated target at the current time and hasn't keyed yet
+  ("Editing a driven value", below).
+- **Evaluated value:** the held value where a target is held, the driven value where a member has one, and the
+  stored value elsewhere.
 - **Source:** the code that computes driven values. There are three sources: animation curves, rigs, and the
   driver graphs that exist today.
 - **Target:** one member of one block, or one component of a vector member.
@@ -21,6 +24,8 @@ uses the same word for every member.
 - **A driven value never replaces a stored one.** `scene/overrides.h` states this rule for channels: "A driven
   channel's stored value stays what it is: the commands don't write it." This design applies the rule to
   every member.
+  - One command is an exception today and stays one: `setTransformType` "bakes the driven values into the new
+    type" (`scene-evaluation.md`).
 - The alternative is to write each frame's values into the blocks, as Blender does. This design turns the
   alternative down for three reasons:
   - A save would write the values of whichever frame the document was at. forgedcc's saves reuse the blocks
@@ -34,7 +39,7 @@ uses the same word for every member.
 | Kind | Example | Where the driven value is kept | Who reads it |
 |---|---|---|---|
 | A channel of an object's transform | `objects["cam"].location[0]` | `ChannelOverrides`, through `OverrideProvider` (exists) | `evaluateScene`, `computeState`, the commands |
-| A channel of a rig's control | `objects["hero"].pose.controls["hand_L"].rotation[1]` | the rig instance's input buffer ([part 3](03-rigs.md)) | the rig's program |
+| A channel of a rig's control | `objects["hero"].pose.controls["hand_L"].rotationEuler[1]` | the rig instance's input buffer ([part 3](03-rigs.md)) | the rig's program |
 | Any other member | `lights["key"].illuminance`, `materials["skin"].custom["wet"].value` | the `DrivenValues` table (new) | the code that reads the member |
 
 - **Most channels of a production scene are control channels.** A character has thousands of them. Their
@@ -54,7 +59,6 @@ struct DrivenMember {
   StableRef target;        // the whole member: its owner and keys
   uint32_t components;     // bit i: component i is driven
   double values[16];       // a Bool, an Int or an Enum as a double
-  ChangeAspects aspects;   // what a change of it posts
 };
 
 class DrivenValues {
@@ -69,12 +73,17 @@ public:
   /* For sources. A target is registered once, when something is bound to it. */
   Result<TargetIndex> addTarget(Context &ctx, const StableRef &target, int source);
   void set(TargetIndex target, uint32_t components, std::span<const double> values);
-  /** Posts one notification for each member whose evaluated value moved. */
+  /** Posts one notification for each member whose evaluated value moved since the last call. */
   void publish(ChangeBus &bus);
+
+  /* For a module that keeps evaluated values in buffers of its own. */
+  void addAccess(StructTypeId owner, EvaluatedAccess access);
 };
 
-/** The evaluated value at a path: the driven components over the stored value. */
+/** The evaluated value at a path. */
 Result<PropValue> getEvaluated(Context &ctx, const ResolvedPath &rp);
+/** An edit of the evaluated value: a stored write, a hold, or a refusal that names the source. */
+Status setEvaluated(Context &ctx, const ResolvedPath &rp, const PropValue &value);
 ```
 
 The sketch shows the shape of the API, not its final signatures.
@@ -83,17 +92,23 @@ The sketch shows the shape of the API, not its final signatures.
   - A `ResolvedPath` can't be kept between frames. It "holds raw pointers into live data" (`api/resolve.h`),
     and nothing checks whether a kept one is still valid.
   - A `ResolvedPath` has a durable address, its `canonical` member, which is a `StableRef`. `addTarget` keeps
-    the `StableRef` and what it learned about the member: its kind, its number of components, its range, and
-    the aspects it posts.
+    the `StableRef` and what it learned about the member: its kind, its number of components and its range.
   - Targets are resolved again when the ChangeBus's epoch moves. Watchers do the same today.
 - **A frame does no datapath work.** A source calls `set` with an index and numbers. Sources don't call
   `setValue`, because `setValue` copies the whole `PropertyDef` on each write, writes the stored value, and
   returns Busy while a graph evaluates.
+- **`getEvaluated` and `setEvaluated` reach all three kinds of target.** The table answers for its own
+  targets. `api/` can't see an object's provider or a rig's buffers, because `scene/` and the rig module are
+  built on top of `api/`. So a module registers two functions for a type with `addAccess`: one reads the
+  evaluated value of a member of that type, and one takes an edit of it.
+  - `scene/` registers the two functions for an object's channels, and asks the `OverrideProvider`.
+  - The rig module registers them for the controls of a pose, and reads the rig instance's inputs.
 - **These kinds of value may be driven:** Bool, Int, Float, Enum, Vec2, Vec3, Vec4, Quat and Mat4. The table
   holds all of them as doubles. A double holds an Int exactly up to 2^53.
   - Strings, pointers, lists, structs and bytes are not driven.
-  - A member inside a list or a struct value (a color ramp's stop, for example) could be added later.
-    `ResolvedPath::Inside` addresses such a member, and the table's key would grow by the steps inside it.
+  - A member inside a list or a struct value (a color ramp's stop, for example) is not driven in this design.
+    `ResolvedPath::Kind::Inside` addresses such a member, so the table's key could grow by the steps inside
+    the value.
 - **Sources have an order: curves, then rigs, then driver graphs.** When two sources drive one component, the
   later source wins. Channels follow that rule today: "the graphs win where both drive a channel"
   (`drive/drive.h`).
@@ -105,6 +120,9 @@ The sketch shows the shape of the API, not its final signatures.
   of that member reads the evaluated value.
 - `addTarget` refuses a member without the flag, and the channel gets a diagnostic. So a curve can't be bound
   to a member whose readers would ignore the curve.
+- **`addTarget` reads the flag from the def that a kit registered in this process.** The flag also travels in
+  files as def data (`props/def_data.h`), and a flag that came from a file says nothing about the readers in
+  this process. A member of a placeholder is never a target.
 - A custom property's `value` is an ordinary member, so it can carry the flag. Its readers are scripts and
   graphs, and both get an evaluated read (below).
 
@@ -114,11 +132,10 @@ There are three kinds of reader, and each needs its own way to the evaluated val
 1. **Datapath readers** (a property sheet, a script, a watcher).
    - `getValue` keeps its meaning and gives the stored value. `scene-evaluation.md` says the same about
      channels today: "Setting a path writes the stored value and doesn't see the driven one."
-   - `getEvaluated` is new. It also answers for an object's channel, by asking the `OverrideProvider`, so one
-     call covers all three kinds of target.
+   - `getEvaluated` is new, and one call covers all three kinds of target (above).
    - A watcher gets an option to follow the evaluated value. `publish` posts to the ChangeBus, so a watcher
      with that option fires during playback.
-   - In TS: `get(ctx, path, {evaluated: true})`.
+   - In TS: `get(ctx, path, {evaluated: true})` and `set(ctx, path, value, {evaluated: true})`.
 2. **Native readers of a block's data** (forgedcc's extractor reading a `render.Light`, for example). These
    readers use C++ structs and no datapaths, so `getEvaluated` doesn't reach them.
    - The kit that owns the type provides an evaluated read: a function that copies the values its readers
@@ -131,43 +148,92 @@ There are three kinds of reader, and each needs its own way to the evaluated val
    value is described under "Drivers for any property" (below).
 
 ## Notifications
-- `publish` compares each target's new value with its previous one. For each target that moved, it posts
-  `ChangeBus::notify(owner, member, aspects | kDrivenAspect)`.
-- `kDrivenAspect` tells a listener that the stored data didn't change. The save state and undo ignore
-  notifications that carry it.
-- **The member's own aspects decide what the change costs.** `ApiMember::posts(aspects)` exists (A7, stage W1),
-  but no member of the data model is tagged yet (stage W3 was put off).
-  - An untagged member posts every aspect, as a write to it does today. Animating an untagged member each
-    frame then costs as much as editing it each frame.
-  - So cheap animation of properties depends on A7's tagging, for the members that get the flag.
-- Control channels post nothing. A rig's results are versioned and polled, as render geometry is
-  ([part 4](04-deformation.md)).
+- `publish` compares each target's new value with the value it published last. For each target that moved, it
+  posts `ChangeBus::notify(owner, member, kDrivenAspect)`.
+- **The notification carries `kDrivenAspect` and no other aspect.** `SceneDrivers` notifies driven objects the
+  same way today (`drive/drive.h`).
+  - A listener recognizes a driven change by `aspects == kDrivenAspect`.
+  - Testing the bit alone tells a listener nothing. A write to an untagged member posts `kAllAspects`
+    (`api/struct.h`), and `kAllAspects` contains the bit. No member of the data model is tagged today:
+    `ApiMember::posts` exists (A7, stage W1), and the stage that would tag the members (W3) was put off.
+- **A driven change leaves the stored data as it was,** so a host must not mark the document as changed
+  because of one.
+  - forgedcc saves with `saveLibrary(…, {repeated: true})`, which doesn't go by notifications. forgedcc's
+    saves need no change.
+  - A host that keeps a "modified" mark from the ChangeBus has to apply the test above.
+- **The notification carries the member's name.** A listener that caches what it read from a block then
+  reads only that member again. So an animated member costs its readers one member, and not the whole block.
+- **A listener that asks for one aspect only doesn't get driven changes,** unless it also asks for
+  `kDrivenAspect`. Each such listener has to be checked. A graph that reads a block asks for every aspect by
+  default (`graph/exec_context.h`), so graphs do get them.
+- Control channels post nothing during a frame. A rig's results are versioned and polled, as render geometry
+  is ([part 4](04-deformation.md)). A watcher that follows a control channel is registered with the rig's
+  source, and the rig's source compares only the watched channels.
 
 ## Editing a driven value
-Today a command skips a driven channel. Skipping is right for a channel that a graph computes. It is wrong for
-a keyed channel, because an animator moves animated controls all day.
 
-- **An edit of a target that curves drive does three things:** it starts from the evaluated value, it writes
-  the stored value, and it puts a hold on the target.
-  - While a target is held, its evaluated value is the stored value. The curves still exist and are still
-    evaluated for other times.
-  - A drag already starts from the evaluated value: it "reads overrides once, at its start"
-    (`scene-evaluation.md`).
-- **The write is an ordinary write** through the existing paths and commands, with their undo.
-  - The undo record also says whether the edit made the hold.
-  - Undoing the edit restores the stored value. If the edit made the hold, undo also removes the hold, and
-    the target shows the curve's value again.
-- **A hold ends** when a key is set from the held value, when the time changes, or when a command clears it.
-  - Setting a key copies the held value into the layer being edited, at the current time
-    ([part 2](02-curves-and-actions.md), "Keying").
+### What happens today
+- **A write to a path writes the stored value,** and "doesn't see the driven one" (`scene-evaluation.md`). On
+  a driven channel the write succeeds and nothing on screen moves.
+- **A drag leaves a driven channel out.** "`applyDelta` and drags never fail on a driven or locked channel.
+  The solver sees the driven value, the free channels do what they can, and the object is counted in
+  `driven`" (`scene-evaluation.md`).
+- Leaving a channel out is right for a channel that a graph computes. It is wrong for a keyed channel, because
+  an animator moves animated controls all day.
+
+### A hold
+- **An edit of a target that curves drive goes into a hold.** A hold is a value kept beside the stored value,
+  for one target. While a target is held, its evaluated value is the held value.
+- **The edit doesn't write the stored value.** The layers of an animation mix with the stored value
+  ([part 2](02-curves-and-actions.md), "How layers mix"). A write to the stored value would therefore move the
+  target at every other time as well.
+  - An earlier version of this design wrote the stored value. The pressure test showed that a key under an ADD
+    layer then recorded nothing ([README](README.md), "What was checked").
+- The curves still exist while a target is held, and they are still evaluated for other times.
+- **An edit starts from the evaluated value.** A drag already does: it "reads the overrides once, at its
+  start" (`scene-evaluation.md`).
+- **A target that a rig's output or a driver graph drives takes no hold.** Nothing can turn a hand-set value
+  back into the inputs of a graph.
+
+### Which call does what
+- **`setValue` keeps its meaning and writes the stored value,** as `getValue` reads the stored value. On a
+  target that curves drive, the stored value is the base that the layers mix with.
+  - Such a write can leave the picture unchanged. forgedcc's headless mode should tell the caller, in a
+    notice, that the target is driven.
+- **`setEvaluated` edits the value that a person sees.** The call has three cases:
+  - On a target that nothing drives, it writes the stored value.
+  - On a target that curves drive, it sets a hold.
+  - On a target that a rig's output or a driver graph drives, it is refused, and the Status names the source.
+- **The scene's commands take the same three cases.** `applyDelta`, `setWorld` and a drag ask the provider
+  about each channel. A channel that can be held counts as free, and its new value goes into a hold. A channel
+  that a graph or a rig's output drives is left out and counted in `driven`, as today.
+- A gizmo, a property sheet and a script that poses a character use `setEvaluated` or the commands.
+
+### Undo of a held edit
+- **The undo record keeps the target, the tick, and the hold before and after the edit.** The hold before the
+  edit may be "none". Undo and redo set the hold to the recorded state, and they write no stored value.
+- **A hold belongs to the tick at which it was made** ("When a hold ends", below). Undo and redo of a held edit
+  therefore apply only while the scene is at the record's tick. At another tick the step changes nothing,
+  because the hold that the step concerns was dropped when the time changed.
+  - A host that records each change of time as an undo step never meets the other tick. Steps are undone in
+    reverse order, so the scene is back at the record's tick when the held edit's turn comes.
+
+### When a hold ends
+- A hold ends when a key is set from the held value, when the time changes, or when a command clears it.
+  - Setting a key writes the held value into the layer being edited, at the current time
+    ([part 2](02-curves-and-actions.md), "Keying"). The key command's undo record keeps the hold that the
+    command ended, so undoing the key brings the held value back.
   - With auto-key, the end of a gesture sets the keys.
   - A host setting keeps holds across a change of time, for people and agents who pose first and key later.
+    With that setting a hold belongs to no tick, and undo and redo of a held edit apply at any time.
 - **Holds are not saved in files.** A hold means only that a person changed the value at the current time and
   hasn't keyed it yet.
-- **A target that a rig's output or a driver graph drives takes no hold.** A write to such a target is
-  refused, and the Status names the source. Today's behaviour is the same, with a less helpful message.
-- coredcc needs one addition for holds: a source says, for each target, whether a write is held or refused.
-  The commands and `setValueUndo` ask the source before they skip a driven target.
+
+### What coredcc needs for holds
+- `setEvaluated`, beside `getEvaluated`.
+- A source that says, for each of its targets, whether an edit is held or refused.
+- A third answer for a channel in the scene's commands, beside free and driven. The commands' undo records
+  hold stored values today, and they would gain the holds.
 
 ## Time
 These parts exist today (`scene/scene.h`, `props/unit_settings.h`):
@@ -223,8 +289,18 @@ The order is fixed, because each source reads what the sources before it made:
 2. **Rigs.** They read control values, and the states of objects and of other rigs.
 3. **Driver graphs.** They read objects' states, which may now come from a rig.
 
-- **A rig can't read an object that a driver graph drives,** because the graph runs after the rig. Binding
-  such an input gives a diagnostic that names the graph.
+- **The curve and rig sources notify their objects before the driver graphs run.** A graph that reads such an
+  object is then evaluated in the same frame: "An inner provider notifies its objects with kDrivenAspect (or
+  any aspect): graphs that read them are evaluated again" (`drive/drive.h`). The table publishes at the same
+  point, for a graph that reads a driven member. It publishes again after the graphs, for the members that a
+  graph drove.
+- **A rig can't read what a driver graph computes in the same frame,** because the graphs run after the rigs.
+  Three kinds of binding therefore give a diagnostic that names the graph:
+  - an input bound to an object that a driver graph drives;
+  - an input bound to an object that has such an object among its ancestors;
+  - an input that is a place in the world, when a graph drives the character's own object or one of its
+    ancestors. A rig brings such an input into its own space with the character's world transform
+    ([part 3](03-rigs.md)).
 - A rigger has two ways to resolve that diagnostic: move the driver into the rig's graph, or drive the
   object from the rig.
 
