@@ -67,6 +67,10 @@ Evaluation is divided into units. One thread evaluates a whole unit, and no unit
   blocks.
 - **Units are sorted into levels.** The units of one level don't depend on each other and run in parallel. A
   level with few units runs inline.
+- **Small units share a task.** A background character's units take tens of microseconds, and a task for
+  each would cost a noticeable part of that. So the loop over a level gives a worker a run of units at a
+  time. ozz-animation's sample for many characters splits its characters the same way
+  (`samples/multithread/README.md`).
 - **A frame schedules tens to hundreds of units,** not tens of thousands of nodes. So scheduling costs a frame
   little. This is the main difference from a system that schedules each channel.
 - **An object that a rig reads** is evaluated before the scene's pass, with its transform type's model, along
@@ -75,11 +79,19 @@ Evaluation is divided into units. One thread evaluates a whole unit, and no unit
     world.
 
 ### Cycles
-Two characters that hold each other's hands depend on each other as wholes, although no joint depends on
-itself.
+Two characters can depend on each other as wholes although no joint depends on itself. Each may hold the
+other's hand, or look at the other's head.
 
-- **A cycle between units gives a diagnostic** that names the units and the inputs that close the cycle. The
-  units on the cycle fail, as objects on a cycle of drivers do.
+- **A cycle between units gives a diagnostic** that names the units and the inputs that close the cycle.
+- **The binding that closes a cycle is left out, and everything else is evaluated.** The input of that
+  binding reads its default, as an unbound input does.
+  - The bindings are taken in a fixed order, by the names of their characters and inputs. A binding is left
+    out when it would close a cycle with the bindings taken before it. So the same binding is left out on
+    every run and on every thread.
+  - The first three versions of this design failed every unit on the cycle, as coredcc fails the objects on
+    a cycle of drivers. One binding then stopped two characters. Blender goes on as well: it warns, and
+    evaluates without waiting for one relation of the cycle
+    (`depsgraph/intern/builder/deg_builder_cycle.cc`).
   - No unit is evaluated with values of the previous frame. A pose would then depend on which frame came
     before it, and a cached frame would differ from a computed one.
 - **Phases resolve such a cycle.** A rig may name phases (`body` and `hands`, for example). A `rig.phase` node
@@ -89,15 +101,41 @@ itself.
   - Each phase of each instance is a unit.
   - A binding to another character's joint depends on one phase of that character: the last phase that
     writes the joint or one of its ancestors ([part 3](03-rigs.md), "What a rig reads from outside").
-  - In the example, each character poses its right arm in `body` and its left arm in `hands`, and each left
-    hand holds the other character's right hand. A's `hands` phase reads B's right hand, which B's `body`
-    phase writes last. B's `hands` phase reads A's right hand in the same way. The units run in this order:
-    A's body and B's body, then A's hands and B's hands.
+  - In the example of the hands, each character poses its right arm in `body` and its left arm in `hands`,
+    and each left hand holds the other character's right hand. A's `hands` phase reads B's right hand,
+    which B's `body` phase writes last. B's `hands` phase reads A's right hand in the same way. The units
+    run in this order: A's body and B's body, then A's hands and B's hands.
   - If each character's `hands` phase wrote the hand that the other character reads, the two phases would
     depend on each other, and the cycle would get the diagnostic. The rigger then decides which hand leads,
     and poses that hand in an earlier phase.
 - **Phases are coarser than the ordering in Maya and Blender,** which order single channels and bones. This
   design accepts that limit on purpose. A dependency that phases can't express is not supported.
+- **Named phases cost more than the first three versions of this design said.** The study of Blender's code
+  showed two limits:
+  - A rigger has to foresee the cycle. Two characters that look at each other are a cycle, unless their rig
+    poses the eyes in a later phase than the head. A rig without phases is one unit, and A then waits for
+    B's head while B waits for A's.
+  - A rig's phases are the same for every character and every shot. In the example of the hands, a couple
+    whose left hands lead needs the left arm in the earlier phase, and one rig can't serve both couples.
+  - Blender has neither limit. It orders the steps of single bones, and it builds that order from each
+    scene's constraints (`depsgraph/intern/builder/deg_builder_relations_rig.cc`).
+- **Proposal: the compiler finds the phases.** This changes decision 5, which the owner confirmed as it
+  was written, and no pressure test has tried it.
+  - Every operation depends on some of the rig's outside inputs, directly or through the operations that it
+    reads. The compiler follows a pose joint by joint to find them: a solver for the left arm doesn't
+    depend on what an earlier solver did to the right arm.
+  - The operations that depend on the same set of inputs form a phase. A phase reads only the phases whose
+    sets are part of its own.
+  - A binding to another character's joint depends on that character's phases that write the joint or one
+    of its ancestors.
+  - Such phases have a cycle only when the operations themselves have one. All operations of a phase depend
+    on the same inputs. So when a binding leads into a phase, every operation of the phase depends on the
+    binding's source, and a cycle of phases is a cycle of operations.
+  - The scheduler would split an instance into its phases only when the instance lies on a cycle of whole
+    instances. Every other instance stays one unit.
+  - Riggers would name no phases, and the `rig.phase` node would go. In return the compiler needs a pass
+    that follows each joint through the pose links, and an operation on a whole pose (a mix of two poses,
+    for example) has to run on a part of the joints.
 
 ## What is computed again
 
@@ -137,8 +175,12 @@ The pose cache makes playback of a finished scene cost almost nothing, and it ma
   stale.
   - A key edit affects the stretch from the key before the first key that the command wrote to the key after
     the last one. The command also writes the neighbours of an edited key, because it computes their AUTO
-    tangents again ([part 2](02-curves-and-actions.md)). So the stretch is usually two segments to each side
-    of the edited key.
+    tangents again. An AUTO tangent depends on its key and the two keys next to it
+    ([part 2](02-curves-and-actions.md), "Keys"), so the stretch is two segments to each side of the edited
+    key.
+  - The study of Blender's code showed that this depends on the rule for AUTO tangents, which the first
+    three versions of this design didn't state. Under Blender's default rule for new curves, one edit
+    changes tangents along a whole run of keys.
   - The stretch has no end on a side where the curve has no further key, because the curve's values beyond
     its first and last keys come from those keys. If the curve repeats, the whole curve is affected. A
     channel's first key affects every time, because the target was not driven before.
@@ -222,7 +264,7 @@ the one that coredcc's numbers come from, a Core Ultra 9. The sizes of the test 
 
 | What | Target | Why it should be reachable |
 |---|---|---|
-| 10,000 channels at one time | 0.25 ms, one thread | 25 ns each: a test of the remembered segment, and a cubic |
+| 10,000 channels at one time | 0.25 ms, one thread | 25 ns each: a test against the segment's copy in the scratch, and a cubic |
 | A hero's rig | 0.5 ms, one thread | 1,500 calls of small kernels over flat arrays |
 | 10 heroes and 100 background characters, curves and rigs | 3 ms, four threads | about 10 ms of independent units |
 | A million vertices with 4 influences, on the CPU | 4 ms, four threads | 16 ns a vertex for a thread |
@@ -241,6 +283,20 @@ The first pressure test judged two targets to be less certain than the others:
   about 96 bytes, so a million vertices in 4 ms move about 24 GB a second over four threads.
 - **The target for the whole shot asks four threads for 3.3 times the speed of one,** and the main thread's
   gathering and publishing count against it.
+
+The study of ozz-animation's code looked at four targets again. ozz's repository has no measured times, so
+these are judgments from reading and not measurements:
+- **The curves:** plausible with the copy of each channel's current segment
+  ([part 2](02-curves-and-actions.md), "Evaluating"). The 25 ns don't cover a weighted segment, which runs
+  a solver.
+- **A hero's rig:** plausible while the kernels stay small. The target counts neither the passes that bring
+  matrices up to date after a solver ([part 3](03-rigs.md), "Running a program") nor the cost of
+  `rig.ik.chain`, `rig.ik.spline` and `rig.rbf`.
+- **Deformation:** too optimistic with normals. The 16 ns count neither the normals' cofactor matrix nor
+  the copy to a complex's render vertices, and the kernel may not use fused multiply-adds. A hero's mesh
+  also has 8 influences where the row has 4.
+- **The whole shot:** too optimistic. The first test's reason stands: four threads would have to give 3.3
+  times the speed of one.
 
 ## What is measured today
 These numbers are coredcc's and UberTopo's own, from their documents. They are the reason why the design
@@ -263,6 +319,9 @@ doesn't build on the parts named.
 - **A program:** 16 bytes for each operation. A hero's program is tens of kilobytes, and its instances share
   it.
 - **An instance:** about 120 KB for a hero, with its registers on top ([part 3](03-rigs.md), "An instance").
+- **Scratch for curves:** 64 bytes for each channel that is not constant, which is 320 KB for a hero whose
+  5,000 channels all change. Each task that evaluates the animation at a time of its own has such a
+  scratch.
 - **Keys:** 42 bytes for a key, and about 56 bytes for a compiled segment.
   - A hand-keyed shot of 5,000 channels with 30 keys each has 6 MB of keys and 8 MB of compiled segments.
   - Data with a key on every frame should be stored as samples, at 4 or 8 bytes each.

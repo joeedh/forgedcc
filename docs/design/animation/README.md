@@ -22,6 +22,8 @@ no stages, no order of work and no plan.
     (130 commits on).
 - **The design was changed after three pressure tests,** in which fresh subagents tried to prove the design's
   claims false. [What was checked](what-was-checked.md) lists what broke and what was never verified.
+- **Two other code bases were then studied:** ozz-animation and Blender, from the owner's checkouts. Both
+  studies changed the design, and the study of Blender opened decision 5 again.
 - **Every number called a target is a goal,** not a measurement. Numbers called measured are the other
   repositories' own, with their source.
 - **Names are proposals:** block types, commands, modules and functions.
@@ -250,6 +252,10 @@ Each item is a choice that the design made and that the owner could decide diffe
      drag leaves a driven channel out. The other choice is to keep that for animated values too.
 5. **Cycles can be resolved only by splitting rigs into phases,** not joint by joint. A dependency that
    phases can't express is not supported. ([Part 5](05-evaluation-and-speed.md))
+   - The owner confirmed this on 2026-12-31. The study of Blender's code then showed that named phases cost
+     more than the design had said. Two characters that look at each other are a cycle unless their rigger
+     foresaw it, and one rig can't serve two shots that need opposite orders.
+   - Part 5 now describes phases that the compiler finds, as a proposal. **The owner hasn't answered it.**
 6. **A frame has no state from the frame before.** This animation system leaves out springs, cloth and other
    simulation. A simulation would be a cached bake applied on top of the animation system's result.
    ([Part 5](05-evaluation-and-speed.md))
@@ -276,7 +282,7 @@ Each item is a choice that the design made and that the owner could decide diffe
       UberTopo session) the kernels. Neither session was told about the design.
 
 ## What the design leaves open
-The design names these four questions and doesn't answer them:
+The design names these six questions and doesn't answer them:
 - **How a picture of another frame is evaluated:** by a visit to that frame, or into a state of its own
   ([part 6](06-hosts-and-agents.md), "forgedcc").
 - **How a host sets the frame while it plays without making undo steps:** through a command's interactive
@@ -284,6 +290,10 @@ The design names these four questions and doesn't answer them:
 - **How the drawing and picking of controls reach a character's object,** when the capabilities that answer
   them belong to data blocks ([part 3](03-rigs.md), "Working with controls").
 - **What forgedcc's renderer does with gathered light when geometry moves** ([part 4](04-deformation.md)).
+- **Whether the compiler finds a rig's phases,** in place of the rigger
+  ([part 5](05-evaluation-and-speed.md), "Cycles"). The proposal changes decision 5.
+- **How dual quaternions carry a joint's scale in full.** Part 4 splits the scale off and leaves out the
+  correction that Blender makes to each translation ([part 4](04-deformation.md), "The kernels").
 
 ## Not in this design
 - A plan, stages, or an order of work.
@@ -314,4 +324,11 @@ The design names these four questions and doesn't answer them:
   - The third test read the answers to the second, and broke seven claims. The largest were that a binding
     could read a joint as an earlier phase leaves it, that two kinds of layer above an edited one can't be
     taken out (there are three), and that a hold fits a Library with two scenes.
-- **No fourth test has checked the changes that answer the third test.**
+- **Two studies compared the design with other code:** ozz-animation's runtime, and Blender's actions,
+  curves, constraints, dependency graph and armature deform.
+  - The largest findings: normals were wrong on joints with scale, two characters that look at each other
+    were a cycle, and the stretch that a key edit makes stale relied on a rule for AUTO tangents that the
+    design never stated.
+  - The Blender study derived the keying formulas for quaternions again by hand, and they hold.
+- **No fourth test has checked the changes that answer the third test, or the changes after the two
+  studies.**

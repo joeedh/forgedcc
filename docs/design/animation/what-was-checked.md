@@ -1,7 +1,8 @@
 # What was checked
 
-This file records how the [animation and rigging design](README.md) was checked: what was read, what two
-pressure tests broke, how the design changed each time, and what was never verified.
+This file records how the [animation and rigging design](README.md) was checked: what was read, what three
+pressure tests broke, what two studies of other code showed, how the design changed each time, and what
+was never verified.
 
 ## By reading, before the design
 - Four surveys of coredcc, UberTopo, litestl and forgedcc.
@@ -16,7 +17,7 @@ pressure tests broke, how the design changed each time, and what was never verif
   behind the design.
 - The subagent's task was to list the claims that the design depends on, to try to prove each one false, and
   to construct scenarios in which the design fails.
-- Both tests read code and documents. They built nothing and ran nothing.
+- The tests read code and documents. They built nothing and ran nothing.
 - After each test, the session checked the main findings against the code before it changed the design.
 
 ## The first test
@@ -169,6 +170,73 @@ These points are in "What was never verified", below:
 - whether the `skin` pass may read a mesh's rest copy and write a character's range in one page buffer;
 - whether a frame that is set without an undo step marks the document as changed for forgedcc's save.
 
+## The studies of ozz-animation and Blender
+After the owner answered the decisions, two fresh subagents compared the design with other code. Each had
+one code base, and both worked from the owner's checkouts.
+- **ozz-animation** (`C:/dev/ozz-animation`): the runtime's sampling, blending, local-to-model, IK and
+  skinning jobs, and the offline builders.
+- **Blender** (`C:/dev/blender/blender` at `2a6bb27278f`): layered actions, F-curves and their handles, the
+  mixing and keying of the NLA, the Child Of constraint, the dependency graph's builders for rigs, and
+  armature deform. Blender is under the GPL. The study took methods from it and no code.
+- Both studies read and ran nothing. The session checked the main findings in the two code bases before it
+  changed the design.
+
+### What was wrong, and what changed
+| What the design said | What the code showed | The change |
+|---|---|---|
+| A normal is transformed by its vertex's mixed matrix | That is wrong for a joint with scale. ozz takes a second palette for such joints | The cofactor matrix of the mixed matrix (part 4) |
+| A key edit makes two segments to each side stale | Only under a rule for AUTO tangents that reads two neighbours, and the design had no rule. Blender's default solves over a whole run of keys | AUTO reads its key and its two neighbours (part 2) |
+| Characters that hold hands are the example of a cycle | Two characters that look at each other are a cycle too, unless the rigger foresaw it. One rig's phases can't serve two shots that need opposite orders | Part 5 states both limits and proposes phases that the compiler finds. Decision 5 is open again |
+| The units on a cycle fail | Blender evaluates without one relation of the cycle | The binding that closes the cycle is left out, in a fixed order (part 5) |
+| An ADD layer on a scale can't be keyed when `below` is 0 | When the value is 0 too, every key fits. Blender writes 1 | The same (part 2) |
+| A cursor remembers each channel's segment | A frame would read seven columns for each channel across megabytes. ozz interpolates from a buffer for each character | A copy of the current segment in the scratch, 64 bytes a channel (part 2) |
+| Samples of a `QUAT` group are interpolated spherically | ozz normalizes a linear mix. The two differ by 0.0012° for samples 10° apart | The same (part 2) |
+| Dual quaternions mix rigid motions | Joints have scale. Blender keeps a scale matrix beside each dual quaternion and fixes the signs | A second array of scale and shear, and the rule for signs. Blender's correction of the translation is left open (part 4) |
+| A joint comes after its parent | ozz orders joints depth-first, so a limb is one range | The same, and passes over a range after a solver (part 3) |
+
+### What was added
+- **Layers:** a weight for each mask entry, `outside` (what a layer gives outside its part), a name, and a
+  command that sets a field on the layers of one name on several blocks.
+- **Keying:** a refusal is for one target; keys that could not show are refused (a muted layer, a solo
+  elsewhere, a masked target, a time outside the part); the first and last key of a cyclic channel are kept
+  together; the result names the weight that a key was divided by.
+- **Curves:** an INT channel may interpolate and is rounded; sampled channels are stored by time.
+- **Commands:** `makeAdditive`; `reduce` measures its error on the joints below; `bake` can write where a
+  target ends up; `matchIkFk` and `matchSpace` take a range of frames.
+- **Rigs:** switches on `rig.childOf` for each axis of the parent's transform; an output of `rig.ik.twoBone`
+  that says whether the goal was in reach, and a soft end of the reach.
+- **Scheduling:** small units share a task.
+
+### What was looked at and not taken
+- **ozz's mix of layers,** a weighted sum divided by the sum of the weights, in which the order of the
+  layers doesn't count. The design keeps a stack of layers, as Maya and Blender's NLA have.
+- **ozz's fallback to the rest pose** when the weights of all layers sum to less than a threshold. In a
+  stack, the value below the first layer is the stored value.
+- **ozz's additive rotation,** a normalized mix of the identity and the layer's rotation. The design keeps
+  the power ([part 2](02-curves-and-actions.md), "How layers mix").
+- **Registers with four joints to an element,** by component. That layout suits operations on whole poses,
+  and most of a rig's operations touch single joints.
+- **Leaving out one weight of a vertex and computing it as 1 minus the others.** The weights are stored in
+  groups of four floats, so nothing would be saved.
+- **ozz's 16-bit translations and its estimated reciprocals and square roots.**
+- **Blender's smoothing of automatic handles** over a run of keys ([part 2](02-curves-and-actions.md),
+  "Keys").
+- **Blender's modifiers on curves,** such as noise and stepped time.
+- **A reach of a full turn for an ADD layer on a rotation.** Blender's power doesn't take the short way
+  round, so a layer at weight `w` reaches `w·360°`. The design takes the short way and reaches `w·180°`.
+
+### What the studies confirmed
+- **The keying formulas.** The Blender study derived the REPLACE key for a `QUAT` group, both limits of
+  reach, and the third case of a layer above again, by hand. All hold. The formulas for numbers equal the
+  inverses in Blender's NLA. Blender can't take out a full REPLACE above or a multiplication by 0 either.
+- **Holds.** Blender writes animated values into the block, so the next change of frame overwrites an edit
+  that was not keyed. A hold loses the edit at the same moment, by a stated rule.
+- **The layout of a character's data.** ozz and the design agree on joints that follow their parents in one
+  pass, on shared immutable data with buffers for each character, on playback state outside the clip, on signs of
+  quaternions fixed when keys are written, on constant channels folded away, and on a palette of joint
+  transforms times inverse bind matrices with 16-bit joint numbers.
+- **Neither repository has a measured time that bears on a target.**
+
 ## What survived all three tests
 - **The quotations.** The third test compared those in the changed text with the code word for word, at
   the commits that forgedcc's master pins.
@@ -184,6 +252,11 @@ These points are in "What was never verified", below:
 - **No target.** Nothing was built, no test was run, no prototype was written, and no target was measured.
   The first test judged two targets to be the least certain ([part 5](05-evaluation-and-speed.md),
   "Targets").
+- **The changes after the two studies.** No pressure test tried to prove them false. They include the
+  cofactor matrix for normals, the binding that is left out of a cycle, the copy of each channel's segment,
+  the rule for AUTO tangents, and the proposal of phases that the compiler finds.
+  - The Blender study's checks of the quaternion formulas were derivations by hand. No numbers were run.
+  - The studies' judgments of the targets come from reading ozz's code, which has no timings.
 - **The changes that answer the third test.** No fourth test tried to prove them false. The changes include
   a hold that belongs to a scene and a tick, a binding that depends on the last phase that writes a joint,
   the third case of a layer that can't be taken out, and the three things that `scene/` needs for a bound

@@ -45,8 +45,13 @@ The cost of this choice is that a joint can't be parented to, selected or keyed 
 sockets (below) provide those abilities where they are needed.
 
 ## A skeleton
-- **Joints are kept in one list, and each joint comes after its parent.** The commands keep that order. So one
-  loop over the list computes every joint's transform in the rig's space.
+- **Joints are kept in one list, in depth-first order:** each joint comes after its parent, and everything
+  below a joint follows the joint without a gap. The commands keep that order.
+  - One loop over the list computes every joint's transform in the rig's space.
+  - A limb is one range of the list. A pass that brings a limb's matrices up to date runs over that range
+    and stops at its end. ozz-animation orders its joints this way, and its pass takes such a range
+    (`runtime/skeleton.h`, `runtime/local_to_model_job.h`).
+  - The first three versions of this design asked only that a joint comes after its parent.
 - A joint has:
   - a name, unique in the skeleton, and its **former names**;
   - the index of its parent, or none;
@@ -183,8 +188,15 @@ The node names in the table are proposals. The table shows which kinds of node a
     it puts its target at a fixed offset from the parent.
   - `inverse` is an input of the node. A command sets it to the inverse of the parent's transform at the
     current pose, so the child doesn't jump when the node starts to act.
+  - The node has a switch for each axis of the parent's location, rotation and scale, as Blender's
+    constraint has. A part that is switched off is taken out of the parent's transform and out of
+    `inverse`. So a prop can follow a hand's place and not its turning.
   - A rig that wires `inverse` to an input of the graph's interface gets a value for each character, which
     the character's pose holds. A literal on the node is one value for every character of the rig.
+- **`rig.ik.twoBone` has an output that says whether its goal was in reach.** A rig can give that output out
+  as a named number, and a model that poses by goals reads it ([part 6](06-hosts-and-agents.md)).
+  - The node also has an input that softens the end of the limb's reach, so that an arm doesn't snap
+    straight when its goal moves away. ozz-animation's solver has both (`runtime/ik_two_bone_job.h`).
 - **An iterative solver runs a fixed number of iterations,** so a pose is the same on every thread and on
   every run.
 - **`rig.curve` holds a curve of the kind that part 2 describes,** as a value parameter of the node
@@ -289,6 +301,15 @@ The sketch shows the shape of the program, not its final layout.
   - An input from outside (a target 2 km from the origin, for example) is brought into the rig's space in
     doubles before it enters a register.
 - **Control channels come in as doubles.** The first operations that read them convert them to floats.
+- **A joint's matrix in the rig's space goes out of date when an operation writes a joint above it.** An IK
+  solver reads the matrices above its chain and writes rotations, and every joint below the chain then has
+  an old matrix.
+  - The compiler puts a pass over the range of those joints before the next operation that reads one of
+    them. It knows which joints each operation reads and writes, and depth-first order makes the joints
+    below a chain one range.
+  - ozz-animation's solvers work the same way: they return corrections to local rotations, and the caller
+    converts the changed part of the skeleton again.
+  - How many such passes a hero's program has is not known, and the target below doesn't count them.
 - **Target:** a hero with 600 joints and 1,500 operations in 0.5 ms on one thread
   ([part 5](05-evaluation-and-speed.md)). The loop itself costs a few nanoseconds for each operation, so the
   kernels account for most of the time.
@@ -371,6 +392,11 @@ An instance is the part that each character has for itself, beside the shared pr
   step.
 - **Commands on poses:** `core.rig.pose.reset`, `mirror`, `copy`, `paste`, `matchIkFk`, and `matchSpace`,
   which changes a control's space and keeps the control where it is.
+  - `matchIkFk` and `matchSpace` also take a range of frames. They then match and key the controls at
+    every frame of the range, or at those that have a key. The poses come from the call that fills the
+    cache ([part 5](05-evaluation-and-speed.md), "The pose cache").
+  - Without the range, a change of space in the middle of a shot keeps one frame in place and moves every
+    other frame. Blender meets the same need by keying a transform as it is after its constraints.
 - **A saved pose is stored as an action with one key for each channel,** so a library of poses needs no
   record type of its own. The rig module uses the animation module for saved poses.
 

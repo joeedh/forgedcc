@@ -78,12 +78,23 @@ and a plain mesh both call them.
 - **Shapes:** each vertex that a shape moves gets `p + Σ weight·delta`. A shape may have stages between zero
   and full weight.
   - A corrective shape is an ordinary shape whose weight a rig computes, for instance with `rig.rbf`.
-- **Linear skinning:** `Σ w·(M·p)` over a vertex's influences.
+- **Linear skinning:** the kernel mixes the palette entries of a vertex's influences into one matrix,
+  `M = Σ w·Mᵢ`, and the position is `M·p`. The vertex's normal needs the mixed matrix too (below).
 - **Dual-quaternion skinning:** the same influences are mixed as rigid motions. This method keeps the volume
   of a twisting limb.
   - A column can mix the two methods for each vertex.
   - litestl has quaternions with `slerp` and no dual quaternions. Dual quaternions are a small addition to
     litestl or to UberTopo.
+  - **A rigid motion can't carry a joint's scale.** The first three versions of this design didn't say
+    what then happens to a stretched limb. A binding that uses dual quaternions gets a second array in its
+    `DeformInput`: each entry's scale and shear as a 3×3 matrix, which the rig module splits off. The
+    kernel mixes those matrices linearly, applies the mix to the rest position, and then applies the mixed
+    rigid motion.
+  - Blender works this way, and it also corrects each translation for the scale at the vertex
+    (`blenlib/intern/math_rotation_c.cc`). This design doesn't work that correction out.
+  - Each influence's dual quaternion is negated when its rotation lies in the other hemisphere from the
+    vertex's first influence, and the mixed one is normalized. Two influences with opposite signs would
+    otherwise cancel.
 - **Smoothing after skinning** (delta mush): the kernel relaxes the skinned shape, and then adds back the
   detail that the rest shape has compared with the relaxed rest shape. The kernel needs each vertex's
   neighbours, which UberTopo has.
@@ -91,8 +102,23 @@ and a plain mesh both call them.
   - Two render vertices that come from one vertex of the mesh can have different normals. A complex has one
     normal "for a whole face, or one per vertex on a face with a surface" (`dcc/complex_render.h`), and
     forgedcc's extractor averages normals for objects that ask for smooth shading.
-  - The kernel takes rest normals in the order of the render vertices, and transforms each normal by the
-    mixed matrix of its vertex.
+  - The kernel takes rest normals in the order of the render vertices.
+  - **A normal is transformed by the cofactor matrix of its vertex's mixed matrix, and then normalized.**
+    With `a`, `b` and `c` as the columns of the mixed matrix's 3×3 part, the result is
+    `n.x·(b×c) + n.y·(c×a) + n.z·(a×b)`.
+    - The mixed matrix itself is right only for a rotation, and joints have scale. A joint stretched to 1.5
+      times its length leaves a normal at 45° to the stretch 23° off.
+    - The cofactor matrix is the inverse transpose times the determinant. It needs no division, and it
+      exists for a joint that is scaled flat.
+    - It costs three cross products for each render vertex. ozz-animation takes a second palette of inverse
+      transposes instead (`geometry/runtime/skinning_job.h`), and a mix of inverse transposes is not the
+      inverse transpose of the mix.
+    - With dual quaternions, the normal goes through the cofactor matrix of the mixed scale and shear, and
+      then through the mixed rotation.
+    - A joint with a negative scale turns its triangles inside out, and the cofactor matrix turns the
+      normals with them. Whether forgedcc's renderer draws such triangles right was not checked.
+    - The first three versions of this design used the mixed matrix. A test of the CPU against the GPU
+      would not have caught the error, because both would have made it.
   - For meshes that shapes change strongly, the kernel can compute the normals again from the moved
     triangles.
 
@@ -195,8 +221,8 @@ struct Deformable : IfaceRef {
 A renderer can deform by itself when it has the rest mesh, the influences, the shapes and each frame's
 palette.
 - **Influences need nothing new.** `RenderGeometry` gives named attributes of up to four floats, and its guide
-  uses `weights` as its example. A mesh gives its groups under their own names: `skin.joints0` and `skin.weights0`, and
-  further pairs when K is 8 or 16. A float holds a joint's number exactly.
+  uses `weights` as its example. A mesh gives its groups under their own names: `skin.joints0` and
+  `skin.weights0`, and further pairs when K is 8 or 16. A float holds a joint's number exactly.
 - **Shapes need one new, optional slot:** the list of shapes, each as render vertices and deltas.
 - **The palette** comes from the rig module, for each bound object and frame, with its version.
 

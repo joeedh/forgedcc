@@ -114,6 +114,8 @@ gizmo, so the system has to offer a model other ways to work.
   forgedcc compiles and loads while it runs (`docs/plugins.md`).
 - **A model can pose a character by giving goals.** A model usually knows where a hand should be, but
   not the four joint angles that put the hand there. A rig's IK controls already take goals.
+  - A solver says whether its goal was in reach ([part 3](03-rigs.md), "Node families"). So a model learns
+    from a number, and not from a picture, that a hand didn't arrive.
   - A command that solves several controls for several goals at once (a full-body solve) is not part of this
     design.
 
