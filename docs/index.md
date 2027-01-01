@@ -40,6 +40,10 @@
   [DCC host integration strategy](https://github.com/joeedh/coredcc/blob/master/docs/plans/2026-12-01-dcc-host-integration-strategy.md)
   (`C:\dev\coredcc\docs\plans\2026-12-01-dcc-host-integration-strategy.md`). forgedcc owns its Tracks C and D.
 
+## Design
+Designs that no plan exists for yet.
+- [Animation and rigging for coredcc](design/animation/README.md): a proposal to coredcc and UberTopo, not built: driven values for any property, curves and actions in layers, skeletons and rigs compiled to flat programs, deformation on the CPU and the GPU, a pose cache, targets, and the decisions it asks of the owner.
+
 ## Plans
 Each is pressure-tested by a fresh agent before it is implemented, and records what survived and what broke.
 - [S3: one native image as a `.node`](plans/2026-12-01-s3-one-native-image.md): coredcc, UberTopo and one litestl in `forgedcc.node`, loaded under plain Node.

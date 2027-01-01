@@ -1,0 +1,270 @@
+# 4. Deformation
+
+This part describes how a pose moves a mesh: which record binds a mesh to a character, what UberTopo computes
+and from which inputs, how a renderer gets the result on the CPU or computes it on the GPU, and what each of
+the three repositories needs.
+
+Part of [the animation and rigging design](README.md). Nothing here is built.
+
+## The rules
+- **Deformation never writes the geometry's block.** The block holds the rest shape. A deformed shape is
+  derived from it, as an evaluated value is derived from a stored one ([part 1](01-driven-values.md)).
+  - A complex allows no other approach. `Editor::set_positions` sorts rows, classifies faces again and checks
+    for crossings, and moving every corner of about 100,000 triangles takes seconds. UberTopo's
+    `2026-12-28-faster-set-positions.md` measured 3.4 to 3.9 s on a machine that other programs kept busy, and
+    it names 1.5 to 2 s as what is left after its stages.
+  - `set_positions` also refuses a face that stops being flat, unless the complex allows projectable faces
+    (`topo/edit/editor.h`).
+- **A deformed mesh has the triangles of the rest shape.** Deformation moves vertices and changes no
+  connectivity, so the tessellation is made once.
+- **A deformed shape belongs to an object, not to a block.** Two characters may share one mesh and differ in
+  pose.
+- **A pose reaches UberTopo as plain data** (decision 14, strategy §6). UberTopo's deformation code links
+  neither coredcc nor a skeleton.
+
+## Who has what
+
+| Piece | Where | Why there |
+|---|---|---|
+| Which character a mesh follows, which joints it uses, the bind matrices, the method | coredcc, an attachment | the binding is part of the skeletal system, and an Unreal host reads the same record |
+| Joint transforms for a frame | coredcc, a rig instance's results | [part 3](03-rigs.md) |
+| Weights and shapes for each vertex | the geometry's block: columns of a complex, arrays of a plain mesh | they are data of each element, and they follow the vertices through edits |
+| The arithmetic: skinning, shapes, smoothing, normals | UberTopo, over plain arrays | decision 14 |
+| Deforming on the GPU | forgedcc's renderer | Dawn is allowed in forgedcc only |
+
+## The binding
+The binding is `coredcc.SkinBinding`, an attachment on the mesh's object.
+
+| Field | What it is |
+|---|---|
+| `character` | the object whose pose deforms this mesh |
+| `joints` | the names of the joints this mesh uses. A vertex's weights refer to places in this list |
+| `inverseBind` | for each of those joints, a 3×4 matrix of doubles. It goes from the mesh's space to the joint's space, as the two were when the mesh was bound |
+| `method` | LINEAR, DUAL_QUATERNION, or a mix by a column of the mesh |
+| `shapes` | the names of the mesh's shapes in use, each with a stored weight |
+| `smooth` | the number of rounds and the strength of a smoothing after skinning; 0 rounds by default |
+| `margin` | how far the joints' boxes are grown for the object's bounds ("forgedcc's renderer", below) |
+
+- **Joints are named,** so a binding survives a skeleton that gains joints or changes their order. Former names
+  count ([part 3](03-rigs.md)).
+- **A shape's weight is an `Animatable` member.** A curve can drive it, and so can a rig's named number.
+- **A bound mesh is drawn in its character's space.** The mesh object's own transform is not applied again, as
+  in glTF. The matrix between the two spaces at binding time is folded into `inverseBind`.
+- **The three steps run in a fixed order:** shapes, then skinning, then smoothing. The record has a field for
+  each step and no list of deformers. A lattice or a wrap is not part of this design, and would need such a
+  list.
+
+## What crosses to UberTopo
+
+```cpp
+/** What deforms one mesh for one character at one time. Plain arrays. */
+struct DeformInput {
+  std::span<const float> palette;       // 12 floats for each joint of the binding
+  std::span<const float> shapeWeights;  // one for each shape of the binding
+  uint64_t version;                     // moves when either does
+};
+```
+
+- **A palette entry is the joint's transform multiplied by the joint's inverse bind matrix.** The product
+  takes a rest position straight to the character's space.
+  - coredcc's rig module computes the palette in doubles and rounds it to floats.
+  - glTF calls the same product a joint matrix, and a GPU skinning shader takes it as its input.
+- A kernel needs the `DeformInput` and the mesh's own arrays, and nothing else.
+
+## The kernels
+The kernels are in UberTopo. They work on arrays and have no complex in their signatures. A complex's adaptor
+and a plain mesh both call them.
+
+- **Shapes:** each vertex that a shape moves gets `p + Σ weight·delta`. A shape may have stages between zero
+  and full weight.
+  - A corrective shape is an ordinary shape whose weight a rig computes, for instance with `rig.rbf`.
+- **Linear skinning:** `Σ w·(M·p)` over a vertex's influences.
+- **Dual-quaternion skinning:** the same influences are mixed as rigid motions. This method keeps the volume
+  of a twisting limb.
+  - A column can mix the two methods for each vertex.
+  - litestl has quaternions with `slerp` and no dual quaternions. Dual quaternions are a small addition to
+    litestl or to UberTopo.
+- **Smoothing after skinning** (delta mush): the kernel relaxes the skinned shape, and then adds back the
+  detail that the rest shape has compared with the relaxed rest shape. The kernel needs each vertex's
+  neighbours, which UberTopo has.
+- **Normals are computed for each render vertex,** and not for each vertex of the mesh.
+  - Two render vertices that come from one vertex of the mesh can have different normals. A complex has one
+    normal "for a whole face, or one per vertex on a face with a surface" (`dcc/complex_render.h`), and
+    forgedcc's extractor averages normals for objects that ask for smooth shading.
+  - The kernel takes rest normals in the order of the render vertices, and transforms each normal by the
+    mixed matrix of its vertex.
+  - For meshes that shapes change strongly, the kernel can compute the normals again from the moved
+    triangles.
+
+The kernels are written as follows:
+- **No vertex depends on another vertex** (smoothing aside), so the kernels run with `parallel_for_chunks`,
+  which is deterministic.
+- **Deformation kernels process four floats at a time with SIMD instructions.** litestl has no SIMD helpers
+  yet. Its only intrinsics are in the kernels of its supernodal solver, in SSE2 and AVX2, chosen at run time.
+- **Deformation kernels follow UberTopo's floating-point rules** (`/fp:precise`, no fast-math). So a deformed
+  shape is the same for any number of threads.
+- **Target:** a million vertices with four influences in 4 ms on four threads
+  ([part 5](05-evaluation-and-speed.md)).
+
+## Weights and shapes on a mesh
+
+### Influences
+- **Each vertex has two columns:** `skin.joints`, K integers of 16 bits, and `skin.weights`, K floats.
+  - K is 4, 8 or 16, and a mesh has one K.
+  - The influences of a vertex are sorted by falling weight and padded with zeros. The weights sum to 1.
+- **The column types exist in principle.** litestl's columns take any trivially copyable type without
+  padding, such as `std::array<float, 8>`.
+- **UberTopo has to add three things:**
+  - The array types aren't among the registered column types, so a stream of them can't be read yet.
+  - A script's `addColumn` takes nine scalar and vector types, and none of them is an array.
+  - **The pair of columns needs its own mixing rule.** Today a new vertex gets its floats interpolated and its
+    integers copied from the first source. That is wrong for influences: two source vertices with different
+    joints would mix weights that belong to different joints. The rule for the pair is to join the joints,
+    add the weights, keep the K largest, and normalize. litestl's columns have a hook for such a rule: a
+    column may write its sibling slots itself in a Custom mix (`attr/column_base.h`).
+- No column holds a list of varying length for each vertex, so K is fixed.
+
+### Shapes
+- A shape is a delta for each vertex it moves. Most shapes move few vertices.
+- **The design asks two things of shape storage.** A shape follows its vertices through edits as an attribute
+  does. A shape that moves 500 of 200,000 vertices doesn't take the memory of 200,000 deltas.
+- UberTopo chooses how to store shapes: a sparse column, or pages that are shared while they are empty.
+
+### Making and editing weights
+These commands act on the geometry, so they are UberTopo's, under names like `ubertopo.skin.*`:
+- `bind` (first weights from the nearest joints, then smoothed), `normalize`, `prune` (to K), `mirror`,
+  `transfer` (from another mesh), `smooth`.
+- Painting weights is a stroke brush. coredcc has `StrokeBrush` and `core.stroke.apply`.
+- `ubertopo.shape.add`, `remove`, `fromCurrent` (the difference between the shape as edited and the rest).
+- **`applyDeformation`** turns the current deformed shape into a new rest shape. This command is the only
+  place where a deformed shape goes through the editor, and the editor may refuse faces that bend.
+
+## How a reader gets a deformed shape
+Both ways start from the block's `RenderGeometry` at rest. A renderer reads it once and keeps it, as for any
+mesh.
+
+### On the CPU
+coredcc's `scene/` gets a new capability, which a geometry's block type implements:
+
+```cpp
+struct Deformable : IfaceRef {
+  /** How it can be deformed: influences for a vertex, its shapes. Versioned. */
+  DeformLayout layout() const;
+  /** Positions and normals for the vertices of its RenderGeometry, in that order.
+   *  `restNormals` may be empty: the block's own normals are then used. */
+  Status deform(const DeformInput &in, std::span<const float> restNormals, DeformOutput &out) const;
+};
+```
+
+- **The results are in the order of the render vertices,** so a renderer writes them where the rest positions
+  were.
+  - A complex's render geometry has separate vertices for each face. The complex's adaptor deforms each
+    vertex of the complex once and copies the position to that vertex's render vertices.
+  - A normal can't be copied that way, so each render vertex's normal is transformed for itself ("The
+    kernels", above). A reader that made its own normals, as forgedcc's extractor does for smooth shading,
+    passes them in.
+- **coredcc's rig module keeps the deformed positions** for each bound object, keyed by the versions of the
+  pose and of the geometry, within a memory budget. A renderer, a pick and a cut share them.
+  - Normals also depend on the rest normals that a caller passed in. They are kept for each set of rest
+    normals, so a pick and a renderer get the same answers whichever of them asks first.
+- The GPU result is tested against the CPU result. The CPU result is exact, and a host with no GPU can use
+  it.
+
+### On the GPU
+A renderer can deform by itself when it has the rest mesh, the influences, the shapes and each frame's
+palette.
+- **Influences need nothing new.** `RenderGeometry` gives named attributes of up to four floats, and its guide
+  uses `weights` as its example. A mesh gives `skin.joints0` and `skin.weights0`, and also `skin.joints1` and
+  `skin.weights1` when K is 8. A float holds a joint's number exactly.
+- **Shapes need one new, optional slot:** the list of shapes, each as render vertices and deltas.
+- **The palette** comes from the rig module, for each bound object and frame, with its version.
+
+### Why the block's render geometry is not reported as changed
+Deformation could be modelled as a change of the block's render geometry on each frame. This design doesn't do
+that, for three reasons:
+- `RenderGeometry` answers for a block, and a deformed shape belongs to an object.
+- A complex's `fill` writes everything, on one thread, and has no list of changes. It took 52 ms for 200,000
+  triangles. A character would pay that cost on each frame.
+- The capability's list of changes has no entry for positions alone. Its `vertices` entry means positions and
+  every attribute.
+
+## forgedcc's renderer
+Today the renderer has positions, normals, face numbers and up to four UV sets as separate streams, and meshes
+are ranges in shared pages. Compute shaders are used for the environment only. No part of the renderer has a
+time.
+
+- **A `skin` pass runs at the start of a frame,** as a compute shader. For each deformed object, it writes
+  positions and normals into that object's own range of the pages.
+- **An object's own range holds every stream of the mesh.** A range is "the same elements in each of them,
+  since a draw has one `baseVertex`" (`render/pages/mesh_pages.h`). The `skin` pass writes the positions and
+  normals of the range. The face numbers and UV sets are copied into the range once, when the range is made.
+- **Every later pass then draws that range as it draws any mesh.** The prepass, the main pass, the sun's four
+  maps, the cubes of point lights and the line passes need no change, and no material program gets a second
+  version.
+- **One CPU step of the sun's maps does need a change.** The search that decides whether the map is split
+  looks for the nearest surface in view, in groups of a mesh's CPU triangles
+  (`render/lights/triangle_groups.h`). For a deformed object those triangles are the rest shape. The search
+  would count a deformed object with its box, as it counts a clump of copies today
+  (`docs/renderer/shadows.md`).
+- **The page buffers need one more usage.** They are made for vertices and for copies (`Vertex | CopyDst`,
+  `render/pages/mesh_pages.cc`). A compute pass can write a buffer only if the buffer also has storage usage.
+  - The pass binds one object's range at a time. WebGPU's default limit for a storage binding is 128 MiB, and
+    a stream of a page can reach 256 MiB (`render/pages/page_plan.h`). forgedcc's device raises two other
+    limits today, and not that one (`gpu/device.cc`).
+- **Skinning in the vertex shader was turned down.** A frame draws a mesh many times, once in each of those
+  passes, and each pass would skin the mesh again.
+- **Memory:** a deformed object takes 24 bytes for each vertex for its positions and normals, 4 bytes for the
+  face number and 8 bytes for each UV set. That is 36 bytes with one UV set. All characters that use a mesh
+  share its rest copy.
+- **Some readers need positions on the CPU:** the cut view, bounced light's ray trees and a pick's BVH.
+  - A frame that uses one of those readers deforms the objects concerned on the CPU and uploads those
+    positions. The picture and the CPU work then agree exactly.
+  - A renderer setting says GPU, CPU or automatic. Automatic means the GPU unless a reader on the CPU needs
+    the object in this frame.
+  - The cache can already upload a changed range of positions and normals. The extractor never names a range
+    today, because `readMesh` makes new `GeometryBuffers` on each call.
+- **The two ways may differ by rounding.** So the tests follow forgedcc's habit: the kernels are checked
+  against the same math written again in plain C++, and pictures from the GPU are checked against pictures
+  from the CPU within a tolerance.
+- **What the renderer does with gathered light when geometry moves is open.** The renderer gathers bounced
+  light before the frame, and deformation changes the geometry that the light was gathered from.
+
+### Bounds without a read-back
+- **The binding keeps a box for each joint.** The box encloses the rest positions that the joint moves, in
+  the mesh's rest space. A frame's box is the union of those boxes after each is moved by its joint's palette
+  matrix. The shadow fits use that box.
+- **The box contains every vertex under linear skinning.** A linearly skinned vertex is a weighted mean of
+  points that lie inside the moved boxes.
+- **The box doesn't contain the results of the other kernels.** A vertex mixed by dual quaternions, moved by a
+  shape or smoothed afterward can lie outside every moved box. An earlier version of this design called the
+  box conservative for all of them, and the first pressure test showed otherwise.
+- **The binding therefore stores a margin.** Each joint's box is grown by the margin in rest space, before
+  the palette matrix moves the box. A joint's scale then scales the margin as well.
+  - The shapes' share of the margin is an upper limit: the largest delta of each shape in use, times the
+    largest weight that the shape may get, summed over the shapes. Shapes are added in rest space, before
+    skinning.
+  - This design has no limit for dual quaternions and smoothing. Their share is measured when the mesh is
+    bound, over a set of test poses, and is an estimate.
+- **A reader that needs exact bounds takes them from positions deformed on the CPU.** Picking does that
+  (below).
+
+## Picking and bounds
+- **Today an object's box comes from its data block.** The scene evaluator takes the box from the block's
+  `Spatial` and moves it by the object's world transform. It makes the box again only when the block posts a
+  change of topology or positions (`scene/evaluator.cc`). Two characters that share a mesh would get the same
+  rest box, and no box would follow a pose.
+- **`scene/` therefore needs an object's bounds from outside the block.** The rig module gives the box of a
+  bound object (the joints' boxes with the margin) and tells the evaluator when the box moved.
+  - The box is in the character's space, so the evaluator moves it by the character's world transform.
+  - Without this change the scene's BVH keeps the rest box, and a pick misses a character that has walked
+    away from it.
+- Those bounds are cheap, and they are an outer limit only as far as the margin is right.
+- A pick that reaches such an object deforms it on the CPU, once for a pose, and keeps the result.
+- coredcc's BVH can be refitted when only positions changed (`bvh/any_source.h`, `refit`).
+
+## Other kinds of geometry
+- **A plain triangle mesh** (an imported character, for example) implements `Deformable` with the same
+  kernels over its own arrays.
+- **A generated object's joints are not skinning.** The parts of such an object move rigidly, by values that
+  go into a run of the object's graph ([part 6](06-hosts-and-agents.md)).
+- **`Lattice` complexes are not deformed.** `ubertopo.Complex` is registered for doubles only.
