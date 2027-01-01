@@ -19,7 +19,7 @@ Two parts, each a PR of its own:
 All on this machine, under the usual load of other sessions, with `forgedcc_render_tests` built at `4d72216` plus
 scratch timers (not committed).
 
-**Where a cube case spends its time:** in the checking code, not the GPU.
+**Where a cube case spends its time:** a cube test case spends its time in the test's checking code, not on the GPU.
 - `cube_faces` on WARP: 132 s wall, 150 s of CPU, almost all on one thread. forgedcc-1 measured 37 to 58 s on a
   quieter machine.
 - `cube_above` on WARP: the first frame 5.9 s (making the pipelines), the second 16 ms; checking each view 0.9 s.
@@ -47,8 +47,8 @@ of 16, lights above them, 512² faces, 512² picture, 1 sample, best of 15 frame
 - Culling each caster alone draws 40% to 45% of today's casters, and saves 15% to 20% of the frame at 16 lights.
 - At one light it saves nothing measurable.
 - On the RTX 5050 the 16 lights' frame takes 12.5 ms either way, so the GPU isn't the problem there.
-- Most of what 16 lights cost is therefore not wasted draws. It is the 96 faces and the taps in the main pass. That
-  is outside this item ("Not in this plan").
+- Most of what 16 lights cost is therefore not wasted draws. Most of the cost comes from drawing the 96 cube faces and
+  from the shadow taps in the main pass. That cost is outside this item ("Not in this plan").
 
 ## Part 1: faster cube tests
 The tests must judge exactly what they judge now. **The check:** every case prints, for each run, its counts (deep in
@@ -72,7 +72,8 @@ must be the same, character for character, on both adapters.
 
 ### 1b. Stop the grid once it disagrees
 - In `runOne`, leave the 13 × 13 loop as soon as `closed > 0 && open > 0`. Such a pixel is skipped today after the
-  full grid. Nothing it does after that point is counted.
+  full grid. The loop's work after `closed` and `open` are both above 0
+  changes none of the test's counts.
 
 ### 1c. Two threads, if needed
 - If a case still takes over 20 s on WARP here, `runOne` splits the rows between 2 threads. The pressure test expects
@@ -113,19 +114,19 @@ must be the same, character for character, on both adapters.
   - The direct draws come before the face's one `ExecuteBundles`, which resets the pass's state.
 - **Bundles are encoded exactly as today:** when a group's version changed and a face sees it, even if every face then
   draws it directly. So `bundlesEncoded` doesn't change in any test. The cost is a bundle that may go unused.
-- **The sun's map is unchanged.** It is one view, and its fit already holds every caster.
+- **The sun's map is unchanged.** The sun's map draws one view. The fit of that view already contains every caster, so this change leaves the map alone.
 - `castersDrawn` counts what is drawn.
 
 ### Why direct draws, and not groups of 1 or a bundle per face
-- **Groups of 1** gave the same times on WARP. But they give the sun's map and every face 101 bundles instead of 8,
+- **Groups of 1** would reach the same frame times on WARP (the scratch build's, above). But groups of 1 give the sun's map and every face 101 bundles instead of 8,
   and they change the grouping rules that `cast_groups` and the rules tests pin down.
-- **A bundle per face** would have to be made again whenever a light moves.
+- **A bundle per face** is rejected because every light movement would force the bundle to be encoded again.
 - **Direct draws** need no new state, and only a partly seen group pays for them. A group drawn this way costs one
   bounds test a member, and one draw call a member drawn.
 
 ### What it may break
-- **Depth is the same.** The same triangles reach each face, in another order. Depth-only, with the depth test that
-  keeps the nearest, that gives the same texels.
+- **The cube maps' depth values don't change.** Each face receives the same triangles as before, in a different
+  order. The pass writes only depth and its depth test keeps the nearest fragment, so the order doesn't change any texel.
 - **`render_rules_lights`, `render_soft_rules` and `render_soft_switch`** count bundles encoded, on the first frame and
   after a light or a panel moves. Encoding as today keeps them passing unchanged.
 - **`render_rules_lights`** also asserts at least 3 × casters drawn with a sun and two cubes. Each caster is in some
@@ -136,7 +137,7 @@ must be the same, character for character, on both adapters.
 ### Expected
 - `cube_many`: casters drawn fall from 313, 1,192 and 4,096 to 125, 485 and 1,857.
 - 16 lights on WARP: from about 390 ms to about 330 ms, plus the direct draws' few ms. Fewer or no lights: unchanged.
-- **A scene whose groups are all wholly inside one face each gains nothing,** and pays nothing either.
+- **A scene in which every group lies wholly inside one face gets no speed-up** from this change, and no extra cost.
 
 ### Tests
 - `cube_many` becomes a real case, `render_cube_draws`. It checks the counts above exactly (`castersDrawn`) and doesn't
@@ -177,7 +178,8 @@ It read the code and ran two scratch programs (an adversarial slab test and a co
 - **"Wholly inside" needed a new function,** and a floor, a group of one, would always lose its bundle. Draft 2 uses
   the bundle when the face sees every member.
 - **3 to 5 times was optimistic:** about 3 times, so `cube_faces` likely needs the 2 threads.
-- **Timeouts to 180 s:** not on this machine's numbers. CI's MSVC runner was already over 180 s.
+- **Lowering the timeouts to 180 s was wrong:** times from this machine don't justify it. CI's MSVC runner already
+  took over 180 s.
 
 **Added:** baselines run twice, pictures compared byte for byte, the dump before and after, the direct draws before
 `ExecuteBundles`, and the bounds kept out of the group's signature.
@@ -187,7 +189,7 @@ It read the code and ran two scratch programs (an adversarial slab test and a co
 - **Built as planned:** `Scene` keeps each object's box (`ObjectBox`, `reaches`); `trace`, `blocked`, `crosses` and
   `onFace` test it before the triangles; the grid stops when its points disagree; `runOne` judges every other row on a
   second thread and prints the first 8 wrong pixels in the picture's order.
-- **One change from the plan:** the boxes are padded by 1e-6 of the scale, not 1e-9. A larger pad is no less exact
+- **The box padding differs from the plan:** the boxes are padded by 1e-6 of the scale, not 1e-9. A larger pad is no less exact
   (only triangles a ray can't touch are skipped) and leaves more room for rounding.
 - `onFace` tests boxes only up to 2 lifts along its ray: a hit farther than that is never counted.
 - **The same results:** the 6 cube cases' output, character for character, and their 76 pictures, byte for byte, on
@@ -216,7 +218,8 @@ It read the code and ran two scratch programs (an adversarial slab test and a co
 - **`render_cube_draws`** (`tests/render/test_cube_draws.cc`): 100 boxes in blocks of 16 and a floor draw exactly 125,
   485 and 1,857 casters under 1, 4 and 16 lights (313, 1,192 and 4,096 before), and none with 16 unshadowed lights;
   on the first frame and the fifth.
-- **Frames** (best of 5, printed, not judged; before: best of 15 from "What was measured"):
+- **Frame times** for `render_cube_draws` are printed by the test without being judged. Each time is the best of 5 runs. The
+  "before" times are the best of 15 runs, from "What was measured".
 
 | Lights | WARP before | WARP after | RTX 5050 after |
 |---|---|---|---|

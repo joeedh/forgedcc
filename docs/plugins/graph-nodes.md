@@ -10,7 +10,7 @@ forgedcc has. Read [C++ plugins](../plugins.md) first: how to load a plugin, rea
   makes, and its faces have keys like all others.
 - **Write a [command](../plugins.md#a-whole-plugin) instead** to change a mesh once. A command works on a mesh, and what it did stays in the document without
   the plugin.
-- **A document with the node needs the plugin.** Without it the document opens, but the graph shows nothing. See [Documents and plugins](#documents-and-plugins).
+- To show a document that uses the node, forgedcc needs the plugin. Without the plugin the document still opens, but the graph shows nothing. See [Documents and plugins](#documents-and-plugins).
 
 ## A plugin with a node
 `mytools.fin` makes an upright triangular fin from three sizes and a material.
@@ -84,7 +84,7 @@ COREDCC_PLUGIN("mytools", setup)
 
 - **The name** starts with the plugin's id and a dot: `mytools.fin`. The node's type in a graph is `proc.plugin.mytools.fin`.
 - **`plugin_node`** adds one node. For several, write `CDCC_TRY(dcc::plugin_node(p, ...));` for each before the last `return`. A plugin can also have commands.
-- **Inputs, parameters and outputs have numbers** in the function. Each of the three counts from 0, in the order in which `setup` adds them.
+- The function refers to inputs, parameters and outputs by number. Each of the three counts from 0, in the order in which `setup` adds them.
   - `call.number(kSpan)` is the first input. If you move a line in `setup`, move the name in the `enum` too.
 - **A link or a value gives an input.** A parameter has only a value. Prefer an input for whatever a graph could work out.
 - **Inputs and parameters share their names,** so a node can't have both an input and a parameter `width`. The names `length` and `active` are taken.
@@ -114,7 +114,7 @@ forgedcc.updateGenerated(ctx) // run the graph
 return {node, state: cdcc.get(ctx, 'generated["Fin"].state'), error: cdcc.get(ctx, 'generated["Fin"].error')}
 ```
 
-- **`state` is `Ready`** and `error` is empty if all went well. Then look at the object with `render`.
+- If all went well, the result has `state` set to `Ready` and an empty `error`. Then look at the object with `render`.
 - **Set `inside` of `body.finish` to `solid`** for a thing that is filled with its material, such as a fin, a stair or a beam. The value it starts with, `empty`,
   makes every space a room: the cut view then shows the thing hollow, without a warning, and its underside isn't drawn. The plugin can't choose this.
 - **The fin is grey, with a warning,** until the document has a material called `brick`. The node only gives the name.
@@ -130,10 +130,10 @@ return {node, state: cdcc.get(ctx, 'generated["Fin"].state'), error: cdcc.get(ct
   - Give it what tells the element apart: a word for the place in your code, and a number, as in `call.make_id("face", i)`.
   - The ids say which face is which after a change. So keep the words and numbers when you correct the function.
 - **Points of a shape are whole steps** of 1/8192 m, about 0.12 mm. `shape::to_steps` turns metres into steps. A coordinate can be up to 8,192 m.
-- **A face's corners run counter-clockwise** when seen from its front. `side[0]` is the space in front of it and `side[1]` the one behind it. Leave a
+- List a face's corners counter-clockwise as seen from the face's front. Set `side[0]` for the space in front of the face, and `side[1]` for the space behind it. Leave a
   side unset if the outside is there.
 - **Faces that meet along an edge need the same points on it.** If another face ends in the middle of the edge, both list that point too.
-- **`maker.point` returns the point that is there already** if you call it twice for one place. So faces can ask for their corners by place.
+- If you call `maker.point` twice for one place, the second call returns the point that the first call made. So faces can ask for their corners by place.
 - **A face with holes** gets a list of loops in place of `one_loop`: the outer one first, then the holes, which run clockwise.
 - **A result that isn't finite,** such as NaN, is an error.
 
@@ -260,7 +260,7 @@ coredcc::Status setup(coredcc::PluginSetup &p)
 COREDCC_PLUGIN("yard", setup)
 ```
 
-- **A row's second value** is what random nodes draw from. Make it with `ident::derive` from words and numbers, and not from an id of `make_id`.
+- Random nodes draw from the second value of each row. Make it with `ident::derive` from words and numbers, and not from an id of `make_id`.
 - **`number_column`** gives null and calls `fail` itself if the table has no such column with numbers.
 
 ## Changing a node
@@ -273,17 +273,17 @@ the document.
 - **A value without a place is ignored but not lost.** The block's `warnings` name it, for example `the value of input span (5) is ignored: the node has no such
   input`. It counts again when a version of the node has that input.
   - `document.summary` has these `warnings` in its list `generated`, and a script reads `generated["Fin"].warnings`.
-- **A changed default** counts for all nodes where nobody has set the value.
+- If you change a default, every node where nobody has set the value takes the new default.
 - **Loading a plugin is no undo step.** Undo works across it, also for values that the new version has no place for.
 - **Results of the old function aren't used any more.** The faces keep their keys if the names in `make_id` are the same.
 
 ## Documents and plugins
 - **A document has only the names of the nodes' types,** with their values and links. It doesn't have the plugin or its source. So keep the source file with the
   document, and give `plugin.load` its `path`.
-- **A source sent as `code` isn't kept for good.** forgedcc deletes it once nobody has used it for 30 days.
+- forgedcc keeps a source that you sent as `code` only for a limited time. forgedcc deletes it once nobody has used it for 30 days.
 - **Load the plugin before or after you open the document.** `document.open` lists the types that are missing in `missingNodeTypes`, with the number of nodes and the
   names of up to 10 graphs.
-- **Without the plugin,** nothing is lost. The graph has the error `the node type proc.plugin.mytools.fin isn't registered`, and its objects show nothing. The nodes
+- You lose no data if you open the document without the plugin. The graph has the error `the node type proc.plugin.mytools.fin isn't registered`, and its objects show nothing. The nodes
   keep their values and links, also when the document is saved. Load the plugin, and the objects are back.
 
 ## When a node crashes
@@ -298,7 +298,7 @@ forgedcc's process each time.
   forgedcc's process again with the same document and the same plugins. The node then still crashes, so correct it first.
 - **A new version can fail while it is put in place,** after all checks. That is rare. The version that was loaded before is then gone too, and the error says
   so. Load a plugin that works.
-- **An endless loop** is ended at the time limit for a request, and is then like a crash.
+- forgedcc stops an endless loop when the request reaches its time limit, and then treats it like a crash.
 
 ## What a plugin can't have
 - **No types, enums or lists of its own.** Its nodes use those that forgedcc has.

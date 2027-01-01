@@ -57,7 +57,7 @@ Written by `forge-planner`. coredcc's half is built: [render-instances.md](https
 
 ### Where the transforms are
 - **A second storage buffer** in bind group 2 (and in the shadow maps' group 1) holds each copy's transform: three rows of four floats, 48 bytes.
-  - The transform is relative to **its clump's centre**, and the centre is in the matrix of the clump's slot. The error is then below
+  - Each copy's transform is stored relative to **the centre of its clump**. The matrix of the clump's slot holds that centre. The error is then below
     0.002 mm at any distance. Relative to the list's origin it would reach 2 mm at 10 km.
   - Moving the camera or the object writes only the clumps' slots.
   - When any list changes, the buffer is written again as a whole. That is 432 KB for the power line, and keeping track of free ranges
@@ -167,7 +167,7 @@ After stage 2, UberTopo's block for generated objects can give its wires, poles 
 - **Shadows** of the sun and of point lights against the same scene of objects, also the positions in the maps.
 - **What is written:** an unchanged frame writes nothing; a moved camera writes the slots and no transforms; a changed list writes the
   transforms and the meshes that are new, and no others.
-- **Nothing else changes:** the 104 files of `forgedcc_render_dump` are the same byte for byte on WARP and hardware.
+- **Other output stays unchanged.** All 104 files of `forgedcc_render_dump` must be byte-for-byte identical on WARP and on hardware.
 - **The extractor,** with a test block: two blocks that share a prototype, another active UV set, two objects whose materials ask for
   different UV sets of one block, a changed list, a bad list, a prototype whose
   fill fails, materials by every step of the rule.
@@ -175,8 +175,8 @@ After stage 2, UberTopo's block for generated objects can give its wires, poles 
 - **The cut and bounced light** against the same scene of objects.
 
 ## 8. Speed limits
-At 512². Other sessions build on this machine, and medians moved up to five times between runs. So the limits are for the **best** of at least 60 frames,
-old and new taking turns. A stage that misses one stops and reports. "Measured" is the pressure test's prototype.
+At 512². Other sessions build on this machine, and medians moved up to five times between runs. Each speed limit below therefore applies to the **best** of at least 60 frames,
+with the old and new programs taking turns. A stage that misses one stops and reports. "Measured" is the pressure test's prototype.
 
 | What | Limit | Measured |
 |---|---|---|
@@ -262,7 +262,7 @@ so stage 1 begins with the tests of section 7 that cover them.
 **4,000 ordinary boxes, at most 3% slower:** the old program, the new one and a copy of the old one took turns. GPU timestamps came from
 a temporary change to both programs, which isn't committed. The copy shows how much of a difference is noise.
 - **WARP,** best of 64 frames, on 3 cores, for the four cases (camera still or moved, with and without the sun):
-  - Whole frame: −0.4%, +0.5%, +2.2% and +0.2%. The copy: +0.2%, +0.4%, +3.0% and +0.7%.
+  - For the whole frame, the new program differed from the old one by −0.4%, +0.5%, +2.2% and +0.2%. The copy of the old one differed by +0.2%, +0.4%, +3.0% and +0.7%.
   - GPU time: −0.1%, +0.5%, +2.3% and +0.7%. The copy: +0.4%, +0.6%, +2.7% and +0.9%.
   - An earlier run on a busier machine, without the copy, differed by −4 to +20% and settled nothing.
 - **RTX 5050,** 120 frames: the plain best can't be used, because the card changes its clock between runs. The old program's first run had the full
@@ -299,7 +299,7 @@ a temporary change to both programs, which isn't committed. The copy shows how m
 - With whole poles in three materials: 21.2 for a moved pole and 66.8 for the first picture.
 - **Scenes without copies are as fast as before:** `forgedcc_render_times 4000 hardware 512 --repeat 40`, the old and the new program in turns, 5 runs each.
   The best whole frame was 27.7 to 31.0 ms before and 27.4 to 31.8 ms now (one run of the new program had 14.5, at a higher GPU clock).
-- **The 104 files of `forgedcc_render_dump`** are the same byte for byte as on master `b58b744`, on WARP and the RTX 5050.
+- **All 104 files that `forgedcc_render_dump` writes on this branch** match, byte for byte, those from master `b58b744`, on both WARP and the RTX 5050.
 
 **Pictures:** five copies, turned, mirrored, scaled and one with a material of its own, against an object for each. No pixel's color, depth or
 normal differs by more than the tests allow, on WARP and the RTX 5050.
@@ -335,8 +335,8 @@ number, is tested.
 ## 14. Stage 3, built (2026-12-26)
 
 **What the fifth target costs scenes without copies: nothing that can be measured.** A temporary switch, which isn't committed, let one program draw blocks of 13
-frames with four and with five targets in turns, so both had the same GPU clock. The first 3 frames of a block weren't counted. This is the ratio of a
-pair of blocks' medians, five targets to four, over 40 pairs:
+frames with four and with five targets in turns, so both had the same GPU clock. The first 3 frames of a block weren't counted. For each of 40 pairs of blocks, the median frame time with
+five targets was divided by the median with four. The table gives those ratios:
 
 | Scene | Lower quartile | Median | Upper quartile |
 |---|---|---|---|
@@ -347,7 +347,7 @@ pair of blocks' medians, five targets to four, over 40 pairs:
 | 100 boxes at 1024², faces, WARP | 0.957 | 0.995 | 1.049 |
 
 - So the target is always there, and a scene without copies doesn't need a version of the pass of its own.
-- **The old and the new program in turns** can't show it. Best times on the RTX 5050 differed by −19 to +27% from one case to the next, because the card changes its clock.
+- **Running the old and the new program in turns** can't measure the cost of the fifth target. Best times on the RTX 5050 differed by −19 to +27% from one case to the next, because the card changes its clock.
   Over 8 rounds of 200 frames, the medians of the best times differed by −1.7% (100 boxes, faces) and +1.5% (4,000 boxes, outlines).
 
 **Section 8's limits still hold.** The best times of the old and the new program at 512² on the RTX 5050, in milliseconds. One run of each, and the card's clock was lower
@@ -370,7 +370,7 @@ than for section 12. WARP was measured with the new program only:
 
 - **Turning the copies at the pixels into keys** takes 25 ms for a picture that shows 100,000 different copies, 0.25 µs a copy. That happens only with `faces`.
 - 4,000 ordinary boxes without faces, lines or scattering run the same passes and shaders as before.
-- **The 104 files of `forgedcc_render_dump`** are the same byte for byte as on master `9fa248f`, on WARP and the RTX 5050.
+- **All 104 files that `forgedcc_render_dump` writes after stage 3** match, byte for byte, those from master `9fa248f`, on both WARP and the RTX 5050.
 
 **Tested,** on WARP and the RTX 5050 (`ctest -R which_copy`)
 - **`instanceAt` against coredcc's `pick`** at 10,800 pixels of two objects that share a list and a mesh of their own: the object and the key agree at each one, and
@@ -380,9 +380,9 @@ than for section 12. WARP was measured with the new program only:
 - **A fence of touching boards** against an object for each board: no pixel differs with outlines, with cavity or with scattering.
 
 **What differs from draft 2**
-- **The number at a pixel is the row in the scene's buffer of transforms,** not the place in the object's list. The shader has it at hand, and it differs
-  between lists too. `FrameOutputs::copyRows` says which rows are whose, and the CPU makes the place and the key from it.
-- **It is read back only if the scene has copies.**
+- **For a copy, the prepass writes the copy's row in the scene's buffer of transforms to the pixel,** instead of the copy's place in the object's list. The shader already has the row, and
+  copies in different lists get different rows. `FrameOutputs::copyRows` says which rows are whose, and the CPU makes the place and the key from it.
+- **The renderer reads those numbers back from the GPU only when the scene has copies.**
 - **Cavity and scattering need the prepass with face numbers when the scene has copies,** so that they can tell copies apart.
 - **Light doesn't scatter between copies any more.** The blur skips samples on another copy. That is one more texture read a sample.
 

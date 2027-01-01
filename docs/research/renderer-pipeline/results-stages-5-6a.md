@@ -61,7 +61,7 @@ Built on branch `renderer-5`, on master f23ee3e and the docs commit c1d36b3.
     matters.
   - **The prepass runs in every sample only when AO or lines are on;** otherwise it runs in sample 0, as does
     `back_faces`.
-- **The tests,** all passing on WARP and the RTX 5050:
+- The tests below all pass on WARP and on the RTX 5050.
   - `render_average_exact`: 7 samples against each drawn alone, summed in C++; the worst relative error is 0.
   - `render_average_one`: N = 1 is byte for byte a render without the setting, also right after N = 16.
   - `render_average_rules`: the first call writes 95,560 bytes and encodes 2 bundles; again, 0 and 0; one moved
@@ -150,7 +150,7 @@ Built on branch `renderer-6a`, on master b07d461.
     nothing new, and `renderkit_scan` passes.
   - **The soft ranges** (for sliders) are mine: 0 to 200,000 lux, 0 to 100,000 cd and 0 to 100,000 nits.
 - **What a script or a saved file sees beyond the plan:**
-  - **The three members carry units** (lux, candela, cd/m²) for a window to show. No window was looked at.
+  - The light block declares **units for its three new members** (lux, candela, cd/m²), so that a UI window can show the units. No window was looked at.
   - **A write of `kind`, `intensity` or one of the three members posts every aspect of the block,** through the
     update function, besides the member's own post. Watchers re-read the block's paths, and graph kernels that follow
     the block run again; nothing else changes.
@@ -173,7 +173,7 @@ Built on branch `renderer-6a`, on master b07d461.
   - `renderkit_light` reads `illuminance` where it read the C++ `intensity`. The tests that use `intensity` by path
     (`render_extract_lights`, `scene_match`, `forgedcc_smoke` and others) are unchanged and pass.
 - **The review:**
-  - **Undo after a change of kind** is exact: above.
+  - As described above, **undo after a change of the light's kind** restores the old values exactly.
   - **An `intensity` in a version 2 file** stays in `unread`: above.
   - **An older forgedcc with a version 2 file,** tried: b07d461's `forgedcc_render_dump` drew a version 2 copy of
     `scene_lights_v1.coredcc` with its boxes and camera, but "lights from settings": the five lights were placeholders.

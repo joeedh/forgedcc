@@ -201,7 +201,7 @@ test('render: two documents share an image file; one is let go of, then changed,
   assert.equal(again.imagesUploaded, 1, 'let go of, so uploaded again')
   assert.equal(differing(before, again), 0)
 
-  /* bricks.png changes, and the second document is the first to read it again. */
+  /* Change bricks.png, then have the second document reread it before the first one does. */
   writeFileSync(join(dir, 'bricks.png'), bricks(1.8))
   const point = (cdcc.invoke(b.ctx, "render.image.open(path='bricks.png' name='Changed')") as Record<string, cdcc.Ref>)
     .image

@@ -43,7 +43,7 @@ function picture(name: string, look: Look) {
   say(`${name}: ${r.totalMs.toFixed(0)} ms on ${r.adapter}`)
 }
 say(`${cdcc.get(ctx, 'generated["Beam"].faces.length')} faces of the beam`)
-/* The driver is in the right lane, 1.2 m above it, and looks into the bend. */
+/* This camera shows a driver's view into the bend, from 1.2 m above the right lane */
 picture('road-barrier-driver', {from: at(-6, 1.7, 1.2), to: at(24, 1.5, 0.7), fovY: 0.75})
 picture('road-barrier-above', {from: at(28, 34, 50), to: at(28, -6, 0), fovY: 0.95})
 picture('road-barrier-posts', {from: at(20, 7.5, 1.5), to: at(27, 4.6, 0.4), fovY: 0.7})

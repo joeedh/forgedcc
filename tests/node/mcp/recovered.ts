@@ -32,7 +32,7 @@ test('the ten newest are kept, documents of one name side by side, and files of 
   const second = files.keep({id: id(2), file: house, bytes: bytes('2')})
   assert.deepEqual([readFileSync(first, 'utf8'), readFileSync(second, 'utf8')], ['1', '2'])
   assert.match(basename(first), /^house\.\d{4}-.*Z\.doc-00000001\.forge$/)
-  /* Somebody saved to this one, so it is a file of theirs now. */
+  /* Simulate a user saving to the first copy, which makes it the user's own file. */
   writeFileSync(first, 'theirs')
   utimesSync(first, new Date(), new Date(Date.now() + 60_000))
   /* What a server left that was killed while it wrote: long ago, and just now. */

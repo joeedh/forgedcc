@@ -6,8 +6,8 @@
  * - **Relative to the camera's origin:** the GPU sees positions minus the camera's position, in
  *   float, so a large world keeps its precision near the camera. `origin` is that position.
  * - **Reversed depth:** the near plane maps to depth 1 and the far plane to 0 (clear to 0,
- *   compare greater). Clip space is WebGPU's: x right, y up, depth 0 to 1.
- * - **Pixels:** (0, 0) is the top-left corner of the image; a pixel's centre is at +0.5.
+ *   compare greater). In WebGPU's clip space, x points right, y points up and depth runs from 0 to 1.
+ * - **Pixels** are counted from the top-left corner of the image, which is (0, 0), and a pixel's centre is at +0.5.
  */
 
 #include "forgedcc/render/world.h"
@@ -40,8 +40,8 @@ Mat4d relativeTo(const Mat4d &world, const double3 &origin);
 /** Whether @p m mirrors (a negative determinant), which turns a mesh's triangles round: an odd number of negative
  * scales, as (−1, 1, 1). */
 bool mirrors(const Mat4d &m);
-/** A flat transform's determinant isn't exactly 0 in floats, and can have either sign. This share of the product of the
- * columns' lengths is well above that error. */
+/** A flat transform's determinant isn't exactly 0 in floats, and can have either sign. A determinant within kFlatShare times the
+ * product of the columns' lengths counts as 0, and that limit is well above the rounding error. */
 constexpr double kFlatShare = 1e-6;
 /** Whether @p m makes what it places flat, so that it has no inside: as good as scaled to 0 along an axis, turned or not. */
 bool flattens(const Mat4d &m);
@@ -63,7 +63,7 @@ struct Ray {
 /** The ray in the world through the point (@p x, @p y) of the image, in pixels. */
 Ray pixelRay(const RenderCamera &camera, uint32_t width, uint32_t height, double x, double y);
 
-/** The direction "frame all" looks from by default: in front, to the right and above (z is up). */
+/** By default "frame all" looks at the scene from the front, the right and above (z is up). */
 constexpr double kFrameFrom[3] = {1.0, -1.4, 0.9};
 
 /**

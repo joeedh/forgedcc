@@ -9,8 +9,8 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
   And each test started a process that compiled every shader again: only `forgedcc.node` used the disk cache.
 - **Fix:** `gpu/device.cc` reports Microsoft's software adapter as a CPU, the tests use `gpu::processDiskCache()`, and a test runs many
   cases on one renderer ([building.md](../building.md), "Test programs and their time").
-- **How to spot it next time:** tests that draw very different things but take the same time. Print the adapter's name:
-  each GPU test does, in its first line.
+- **How to spot it next time:** suspect this when tests that draw very different things take the same time. Check the
+  adapter's name, which each GPU test prints in its first line.
 
 ### A test crashes or fails only since it shares an executable with other test files
 - **Symptom:** after the test files of a group were put into one executable (2026-12-29), a few crashed or failed that had passed alone,
@@ -26,8 +26,8 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
   file format limit: compile with /bigobj" for a file under `extern/UberTopo/source/ubertopo/tests/dcc/`.
 - **Cause:** a dcc test or benchmark grew past `cl`'s section limit after an UberTopo pin. UberTopo's own CI
   doesn't build them with `cl` at RelWithDebInfo, so forgedcc's MSVC job is the first to fail.
-- **Fix:** in UberTopo, where the target is made: `ut_test` gives every dcc test `/bigobj` (UberTopo#17), and the
-  benchmarks' loop gives it to them (UberTopo#22).
+- **Fix:** add the option in UberTopo, which makes these targets. `ut_test` now gives every dcc test `/bigobj`
+  (UberTopo#17), and the loop that makes the benchmarks gives them `/bigobj` too (UberTopo#22).
 - **How to spot it next time:** `gh run view <id> --log-failed | grep C1128`. A new test that isn't made with
   `ut_test` needs `/bigobj` of its own.
 
@@ -48,7 +48,7 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **Fix:** run the `ctest.exe` beside the CMake that configured the build directly (its folder is
   `CMAKE_COMMAND` in `CMakeCache.txt`), as `tools/s3.mjs` does. coredcc's `docs/building.md` notes the same for
   label patterns.
-- **How to spot it next time:** the error names the second alternative of the pattern as a command.
+- **How to spot it next time:** look for an error that reports the pattern's second alternative as a command.
 
 ### S3 tests fail with "does not contain a CMakeLists.txt" in coredcc's extern/litestl
 - **Symptom:** `host_litestl_config_*` and `spike_napi` fail, and the report says coredcc's own `extern/litestl`
@@ -131,7 +131,7 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
   so a second run is safe. That was not enough: in run 51418081055 both tries got stuck. Since then the suites are
   bundled by the native `esbuild` package, not `esbuild-wasm`, as coredcc's `tests/wasm` has been since coredcc `4e591cc`.
   An old `tests/node/node_modules` with only `esbuild-wasm` makes the test skip: run `npm ci` there.
-- **How to spot it next time:** the log says "trying it again (2 of 2)". If that gets common, look at esbuild-wasm's
+- **How to spot it next time:** the test prints "trying it again (2 of 2)" in its log. If that gets common, look at esbuild-wasm's
   version and Node's.
 
 ### The node tests crash at once under MSVC, but pass under clang
@@ -168,8 +168,8 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **Fix:** `forgedcc_define_path(<target> <NAME> <path>)` (`cmake/ForgedccPaths.cmake`) defines the path as `C:/./dev/...`.
   That is the same folder, but sccache doesn't recognize it as a base directory, so it stays in the key. Only sources that
   use the path lose the sharing.
-  - Configuring stops when a target of forgedcc's own, or one of its sources, has a compile definition with a plain
-    absolute path. Not seen: a path that a script writes into a generated source.
+  - Configuring stops if a compile definition on any of forgedcc's own targets (or on one of their sources) contains a
+    plain absolute path. This check doesn't see a path that a script writes into a generated source.
   - **UberTopo's tests** have such paths too (`UT_PROC_DATA_DIR` and three more), and `test_proc_run` deletes the folder that
     `UT_PROC_GRID_DIR` names. `forgedcc_rewrite_defined_paths` changes them in forgedcc's build when it is configured.
     coredcc has none: it compiles its fixture in as bytes.

@@ -18,8 +18,8 @@ What a render can be asked for in general, its settings and its result are in [R
 - **At most 16** point, area and spot lights together are drawn; a warning names each light left out.
 - **`intensity` still works** for reading and writing: `lights["Sun"].intensity` is the member for the light's kind.
   Undo puts back all three members. The catalog and the property window don't show it; use the members.
-- **Files saved before** (light payload version 1) had one `intensity`; it is read into the member for the light's
-  kind, and the picture is the same. Version 2 files, from before lights had sizes, draw the same picture too.
+- **Files saved with light payload version 1** stored a single `intensity` for each light. Loading such a file puts
+  that `intensity` into the member that matches the light's kind, and the picture is the same. Version 2 files, from before lights had sizes, draw the same picture too.
   Saved again, a file is version 3, which an older forgedcc keeps as a placeholder and doesn't draw.
 
 ## Area lights and spots
@@ -32,8 +32,8 @@ What a render can be asked for in general, its settings and its result are in [R
   - In nits, `luminance` is how bright the panel's surface is. A larger panel gives more light.
   - Changing `brightnessIn` converts by the panel's area, so the picture stays the same. Undo puts back the exact values.
 - **`radius`** makes a point light a sphere. Its candela stay, so only the highlights and the light nearby change.
-- **A spot** shines in a cone: `spotAngle` is the whole angle from edge to edge (0.8 radians, 46°), and `spotBlend` the
-  share of it, from the edge inwards, where the light fades (0.15; 0 is a sharp edge). `radius` works for it too.
+- **A spot** shines in a cone. `spotAngle` sets the cone's full angle from edge to edge (default 0.8 radians, 46°).
+  `spotBlend` sets what fraction of that angle, measured inwards from the edge, fades out (default 0.15; 0 gives a sharp edge). `radius` works for it too.
 - **Lengths are in metres** for a script, whatever unit the scene shows.
 - **The object's scale changes neither size nor direction,** except that mirroring it along z turns the light round.
 - **What the picture shows:** the light on surfaces and the light's reflection in them. The panel or sphere itself isn't
@@ -75,7 +75,7 @@ So the map is split in four, each part for a range of distances from the camera,
   - **"never"** gives the pictures from before this setting (2026-12-26).
 - **In an animation, give "always" or "never".** While a camera flies towards the ground, "auto" changes its mind at one frame, and up to about 5% of the pixels
   change their color a little there. The parts themselves hold still while the camera moves.
-- **What it changes** on a tile of 2 km, seen from 4 m above its road. The numbers are shares of the ground that faces the sun:
+- **The table shows how splitting changes shadow errors** on a tile of 2 km, seen from 4 m above its road. The numbers are shares of the ground that faces the sun:
 
   | Sun | Wrongly dark, one map | Split | Wrongly lit, one map | Split |
   |---|---|---|---|---|
@@ -103,8 +103,8 @@ So the map is split in four, each part for a range of distances from the camera,
 - **How long:** a sample costs about half a single frame, since it has no multisampling. Measured at 512² with 100
   boxes, 64 samples take 0.6 s on WARP (0.87 s with a shadowed point light) and 7.5 ms on an RTX 5050. At 4096² with
   1,000 boxes and AO, 64 samples take 16.6 s on WARP and 1.3 s on the RTX 5050.
-- **The warning** "Accumulating 64 samples at 4096x4096 takes about 16.6 s, 260 ms a sample. Lower accumulate, or the
-  picture's size, to make it quicker." comes when the samples take over 10 s. The limit is provisional. The first call of
+- **When the samples take more than 10 s,** the result has a warning such as this: "Accumulating 64 samples at 4096x4096
+  takes about 16.6 s, 260 ms a sample. Lower accumulate, or the picture's size, to make it quicker." The 10 s limit is provisional. The first call of
   a kind can take longer than it says: the graphics driver compiles shaders at their first draw, which isn't counted, as
   fewer samples wouldn't shorten it.
   With 2 or 3 samples it never comes, as with a single frame: too few to tell drawing from that compiling.
@@ -126,7 +126,7 @@ centre.
   is 9 mm for each metre.
 - **Close to a light,** nearer than √(area / samples), a blocked surface can be slightly too light. More samples shrink
   that.
-- **A spot with a radius** keeps its cone, which is the centre's, as sharp as `spotBlend` makes it.
+- A spot's `radius` does not change how sharp the cone's edge is; only `spotBlend` does. The cone is cast from the light's centre.
 - **Cost for each light and sample,** at 512² with 100 boxes, on top of a sample without lights (10 ms on WARP): about 9 ms
   for a rectangle, 12 for a disc and 13 for a sphere, or about 0.1 ms each on an RTX 5050. So 64 samples take:
 
@@ -146,7 +146,7 @@ centre.
 environment, at any distance.
 - **How:** each sample picks one direction into the environment, a bright part more often than a dark one, and draws a
   shadow map along it. The diffuse light is the environment's, less what the samples found blocked.
-- **AO and this:** AO guesses from what is near a point how much of the sky it sees. These shadows measure it, so AO no
+- AO estimates sky visibility from nearby geometry only. These shadows measure that visibility, so AO no
   longer darkens the diffuse light. It still darkens the environment's highlights, which have no shadows of their own.
 - **How many samples:** 64 show the shadows with faint steps in them, and 256 are smooth. The error next to a block on a
   floor under an even sky, as a share of the open floor's light:
@@ -157,13 +157,13 @@ environment, at any distance.
   | 64 | 0.018 | 0.10 |
   | 256 | 0.006 | 0.03 |
 
-- **No noise without a shadow:** a surface that nothing stands over is as it was without the setting.
+- **Noise appears only in shadows.** Where nothing stands over a surface, the setting changes nothing.
 - **A sun in the environment's picture** casts a shadow, as sharp as the sun is small there. Pictures wider than 1,024
   columns are halved for this until they fit, so a smaller sun counts as 0.35° to 0.7° wide. The diffuse light itself comes
   from nine harmonics, as without the setting. So where all of a small sun is blocked, a few percent of its light can be
   left, or be missing from other lights there.
-- **A thin sheet,** one without thickness, lets light through to a shading normal that leans away from it, as it does the
-  sun's.
+- **Thin sheets** (surfaces without thickness) let environment light through to a shading normal that leans away from the
+  sheet. The sun's shadows behave the same way.
 - **Objects left out of shadows** (`render.object.setCastShadows`) are left out of these too.
 - **In a single frame** it does nothing. The warning "environmentShadows does nothing in a single frame. Set accumulate to
   64 or more to see shadows from the environment." comes when the script set it, not when the preset "studio" did.

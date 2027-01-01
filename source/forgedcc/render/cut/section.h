@@ -42,7 +42,7 @@ class FaceBuilder {
 public:
   /** @p corners: about how many there will be. */
   FaceBuilder(RenderMesh *out, const double3 &normal, size_t corners);
-  /** The vertex for corner number @p key, at @p point if it is new. */
+  /** Returns the vertex of corner @p key, adding it at @p point on the first call. */
   uint32_t corner(uint32_t key, const std::function<float3()> &point);
   /** Triangles with two corners at one vertex are left out. */
   void triangle(uint32_t a, uint32_t b, uint32_t c);

@@ -8,7 +8,7 @@ An Electron window that opens a `.forge` file and lets a person look around it. 
   ([headless.md](../headless.md)). Pictures are the renderer's own, and Electron loads no native code.
   - It needs a RelWithDebInfo build, `npm ci` in `tests/node`, and `node` 22.13 or newer on the `PATH`.
   - `FORGEDCC_ADAPTER` is `hardware` unless the environment says otherwise: WARP is too slow to orbit with.
-- **Not used:** drawing the meshes again with WebGL. That would be a second renderer that shows materials, lights,
+- **Rejected design:** the viewer does not draw the meshes again with WebGL. Drawing them with WebGL would be a second renderer that shows materials, lights,
   copies and script objects differently.
 - **One addition to the headless mode:** `render` takes `eye` and `target` (both or neither), a perspective camera in
   place of `views`.
@@ -30,7 +30,7 @@ An Electron window that opens a `.forge` file and lets a person look around it. 
   - Object list: a checkbox hides an object.
 - **Framing:** the union of the objects' `bounds` from `document.summary`. Objects past its first 200 are asked for page
   by page.
-- **Speed:** one request is in flight at a time. Moves that arrive meanwhile are folded into the next. While dragging,
+- **Speed:** the viewer keeps only one request in flight. Moves that arrive meanwhile are folded into the next. While dragging,
   the picture is 512 pixels; at rest it is the pane's size, at most 2048.
 
 ## Electron's safety settings
@@ -57,4 +57,4 @@ A fresh agent ran experiments on the hardware adapter.
   paging at 1120 objects), speed (40 to 100 ms at 512), empty and junk files, the MCP server's tests.
 - **Broke, and changed above:** named views jumped on the first drag (orthographic, then perspective); the exact pole spins
   the picture; unbounded zoom goes inside solids; load problems were silent; a reload could name a removed object.
-- **Not measured:** WARP, and bounced light in a heavy interior.
+- **Not measured:** the pressure test took no measurements on WARP or of bounced light in a heavy interior.

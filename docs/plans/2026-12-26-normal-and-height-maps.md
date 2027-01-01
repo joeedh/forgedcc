@@ -3,7 +3,7 @@
 Status: **draft 2** (2026-12-26). Draft 1 was pressure-tested, and [what broke](#pressure-test) is changed here. **Approved by the owner (2026-12-26).** All three stages are built: [1](#stage-1-what-came-out), [2](#stage-2-what-came-out) and [3](#stage-3-what-came-out).
 
 - **Read at:** forgedcc `c5fbc1d`.
-- **Asked for by** `forge-planner` for the owner (2026-12-26).
+- **Requested by:** `forge-planner`, for the owner, on 2026-12-26.
 - **Extends** [C4, shading networks](2026-12-13-c4-shading-networks.md) and [C4b, image textures](2026-12-20-c4b-image-textures.md), which left
   normal maps and bump out.
 
@@ -23,7 +23,7 @@ that a brick wall or tree bark shows its relief under light, with `BOX` projecti
 | **Normal Map**, `render.shader.normalMap` | Color; Strength (1, from 0 to 10) | `convention`: `OPENGL` (default, green is up) or `DIRECTX` | Normal |
 | **Bump**, `render.shader.bump` | Height (float); Strength (1, from 0 to 1); Distance (0.005); Normal (vec3, unlinked the surface's own) | | Normal |
 
-- **Distance** is how high a Height of 1 is above a Height of 0, in scene units. A negative one turns the relief inside out.
+- **Distance** sets the height difference, in scene units, between the places where Height is 0 and where Height is 1. A negative Distance turns the relief inside out.
 - **Both together:** link Normal Map's output to Bump's Normal, and Bump's output to Principled.
 - **Both nodes need images opened with `colorSpace='data'`.** A warning names an image opened as `srgb`. The compiler marks the images that are read as numbers
   (`NetworkImage`), and the extractor, which knows the color space, warns.
@@ -39,8 +39,8 @@ that a brick wall or tree bark shows its relief under light, with `BOX` projecti
 | Memory and layout | 16 bytes a vertex, and a vertex buffer for programs that ask | none |
 | A map baked by another program | exact | the frame turns slightly from triangle to triangle on curved surfaces |
 
-- **The two directions** are worked out from `ddx` and `ddy` of the position and of the node's Vector, which Image Texture computes already. They lie in the
-  surface, at right angles to its own (interpolated) normal, and have length 1.
+- **The two directions** are worked out from `ddx` and `ddy` of the position and of the node's Vector, which Image Texture computes already. The two directions have length 1 and are perpendicular to
+  the interpolated normal of the surface.
   - **`BOX`:** the directions in which u and v grow fastest (their gradients). On a slanted face these two aren't at right angles, and forcing them turned the relief by up to 30°.
   - **`FLAT`:** as MikkTSpace has them, since bakers use it: the first along u, the second at right angles to it.
 - **Only the map's angles count,** as with MikkTSpace. Stretching an image doesn't make its relief flatter.
@@ -61,16 +61,16 @@ A color alone doesn't say which way its image lies. So **the compiler follows Co
   approximation where sides mix. If the images' projections or Vectors differ, a note says that the first one's is used.
   - Mix Color's Factor isn't followed: a mask there says nothing about the relief.
   - The notes are made in `layOut`, so they are still there after only a value changed.
-- **No image behind it:** the surface's own normal, and a note.
+- **No image behind Color:** when the compiler finds no Image Texture node, the surface keeps its own normal and the compiler adds a note.
 - **An image that can't be read, or a node without an image,** leaves the normal as it is. The warning or note is there already.
 - **Outside a `CLIP` image** there is no relief. The place in the image decides, as alpha is only a number in a `data` image.
 
 ### 4. Mirrors and scales
-- **The second direction's sign** comes from the derivatives, not from an assumption. So mirrored UVs, mirrored objects and mirrored copies need no case of
+- **The shader computes the sign of the second direction** from the derivatives of the position and the Vector. So mirrored UVs, mirrored objects and mirrored copies need no case of
   their own: the image is mirrored, and what stands out still stands out.
 - **The own normal** already points outward on mirrored objects and copies.
 - **Scales that aren't uniform:** a normal map keeps its angles. A bump's height is in scene units, so a stretched image has gentler slopes.
-- **Copies** are covered because the position is the final one and the Vector is the copy's mesh's own.
+- **Copies** need no extra handling, because the shader uses each copy's final position and reads the Vector from the mesh that the copy draws.
 
 ### 5. Bump: how the slope is found
 - **The compiler writes the nodes behind Height four more times,** each reading a place shifted along the surface by half a step, both ways along two
@@ -78,8 +78,8 @@ A color alone doesn't say which way its image lies. So **the compiler follows Co
   - Shifted: Geometry's Position and Object Position, UVs, and the unlinked Vectors of Image Texture and Noise.
   - Not shifted: normals, the side that `BOX` picks, the mipmap that is read, and whether a place is outside a `CLIP` image. So no false edges appear.
   - Nodes that don't depend on the place are not written again. A Bump behind another Bump's Height counts as constant, so the code can't explode.
-- **The two directions:** the pixel's longer axis on the surface, and the one at right angles to it.
-- **The step** is the same in both: the pixel's longer axis, but at least one texel of the finest image behind Height. The shader asks the texture for its size.
+- The shader reads heights along the longer axis of the pixel on the surface and along the line perpendicular to it.
+- **The shader uses one step length for both directions.** The step is as long as the longer axis of the pixel, and at least one texel of the finest image behind Height. The shader asks the texture for its size.
   - Closer than that, a linear filter gives a flat facet for each texel, and the GPU's filter weights (1/256 of a texel) show as steps. A difference across
     a whole texel is smooth.
   - Farther away or at a flat angle, the mipmap that is read has already averaged everything smaller than the longer axis.
@@ -88,7 +88,7 @@ A color alone doesn't say which way its image lies. So **the compiler follows Co
 - **An image whose coordinates don't change** along the surface, as on faces without UVs, asks for no step. The step is at most 256 pixels.
 - **Noise finer than the image's texel is lost** when one Bump reads both close up. Two Bumps, one linked to the other's Normal, keep both. The guide says so.
 - **So the picture's size doesn't matter:** close up the step is a texel, whatever the size. Far away, a larger picture shows finer relief, as it does with colors.
-- **16-bit heights** are half floats on the GPU, about 11 bits near 1. At the distances that suit the pack the error is at most 0.7° at full size. It grows with Distance: 4° at 0.05.
+- **On the GPU a 16-bit height is stored as a half float,** which has about 11 bits of precision for values near 1. At the distances that suit the pack the error is at most 0.7° at full size. It grows with Distance: 4° at 0.05.
 - **8-bit heights show steps** close up: 3° for each level at brick's Distance. The guide says to use 16-bit files.
 
 ### 6. Which parts of a frame see the new normal
@@ -109,12 +109,12 @@ A color alone doesn't say which way its image lies. So **the compiler follows Co
 | Cut faces | own | they don't draw the network |
 
 - **Bounced light's correction,** in `lighting.slang` only. The gathered light was found for the own normal. The environment's part of it is changed by the
-  difference between the environment's light on the new normal and on the own one, times the share that arrives. Where the two normals are equal, the difference is exactly 0.
+  difference between the environment's light on the new normal and on the own one, times the share that arrives. When the new normal equals the own normal, this correction is exactly 0.
   Light from a lamp that bounced shows no relief. The highlight's part of the gathered light (`around`) uses the own normal. The sum is kept at 0 or above.
 
 ### 7. Light from below, and normals that face away
 All of these apply only where `bent` is true.
-- **A light behind the real surface gives nothing:** 0 where `dot(own, l)` or `dot(new, l)` isn't above 0, decided before anything is divided. A light near the
+- **Lights behind the real surface are cut off:** a light contributes 0 where `dot(own, l)` or `dot(new, l)` isn't above 0, decided before anything is divided. A light near the
   horizon fades: it is multiplied by `g + g² − g³`, with `g = dot(own, l) / (dot(new, l) · dot(own, new))` kept from 0 to 1 and the last factor at least 0.0001.
   This is Chiang and others' rule (2019), which Cycles uses. It avoids a hard edge.
 - **Lights with a size** use one factor for the formula and for the samples of soft shadows alike, so in full shadow they still cancel.
@@ -123,7 +123,7 @@ All of these apply only where `bent` is true.
   - Limit: within 20% of adding up the light direction by direction. If this misses it, the numbers go to the owner.
   - **It missed the limit and isn't built:** see [stage 1](#stage-1-what-came-out).
 - **The environment's highlight** whose reflection points below the real surface is lessened by `(1 + dot(r, own))²`.
-- **A normal that faces away from the camera** is turned back, before the rules above. With v towards the camera, the limit is `c = min(0, dot(own, v))`. A normal below it
+- **A normal that faces away from the camera** is first turned back towards the camera, and the other rules of this section then use the turned normal. With v towards the camera, the limit is `c = min(0, dot(own, v))`. A normal below it
   becomes `c v + √(1 − c²) p`, where p is the unit direction of the normal's part across v. Without such a part, it is the own normal.
 
 ### 8. Distance: relief that is smaller than a pixel
@@ -140,13 +140,13 @@ roughness and what it should become when one pixel covers 16 and 256 texels:
 | fish_scales | 0.36 | 0.46 | 0.59 |
 
 - **Rough materials hardly need it. Smooth ones do:** without it, distant fish scales look wet.
-- **What is done (stage 3):** the averaged normal's length says how much was lost (Toksvig, 2005). The compiler hands it from Normal Map to
+- **What is done (stage 3):** the shader estimates how much relief was lost from the length of the averaged normal (Toksvig, 2005). The compiler hands it from Normal Map to
   Principled, which raises the roughness: `α² + 2 · strength² · (1 − L) / L`, at most 1. By this rule fish scales reach 0.42 and 0.52. The
   averaged roughness map alone gives 0.38 and 0.41, so this makes up about half to two thirds of what is missing.
   - It works when Color comes straight from an image and Normal straight from a Normal Map, or through Bump's Normal. With `blend`, the sides' losses are weighted as their relief is.
   - **An 8-bit map's normals aren't exactly 1 long,** which would dull a polished surface close up. So the first 0.004 of loss is ignored, before Strength, and
     the correction grows from nothing at full size to all of it at the first mipmap.
-- **Bump** gets nothing: a mipmap of heights doesn't say what was lost. The guide says so.
+- **Bump** gets no roughness correction, because a mipmap of heights doesn't record how much relief was averaged away. The guide says so.
 
 ### 9. What doesn't change
 - **Programs without a Normal link** get the same text as before, apart from the compiler's version. `bent` is false there, so none of section 7 is in their code.
@@ -157,7 +157,7 @@ roughness and what it should become when one pixel covers 16 and 256 texels:
 ## Stages
 One pull request each. The owner merges.
 
-1. **The Normal input, the light rules, and Normal Map.**
+1. **Build Principled's Normal input, the light rules and the Normal Map node.**
    - Principled's input, `own` and `bent`, section 7, bounced light's correction, the node with `BOX` and UVs, the `data` warning.
    - Pictures of brick, bark and pebbles with and without the map.
 2. **Bump.** The shifted copies of the nodes, the step, and Distance for each set of the pack. Pictures beside the normal maps.
@@ -169,21 +169,21 @@ Built 2026-12-26 on `forgedcc/normal-maps-1`.
   - The planned rule: off by 3.0% in the middle case, by more than 20% in 18.3% of the cases, and by 14 times at worst.
   - The best other rule tried clips the light at both horizons and fades the diffuse light and the highlight separately. It was off by more than 20% in 8.3% of the cases, and by 43% at worst.
   - Without a rule, relief is too bright where a large panel is partly below the real surface. With soft shadows, a closed object should block that light itself.
-  - **The owner decided (2026-12-26) that it stays this way.**
+  - **The owner decided (2026-12-26) that lights with a size keep no horizon rule.**
 - **Relief has a shader module of its own,** `relief.slang`, which only networks with relief import. An unlinked Normal takes no room in the values.
 - **Without a map nothing changed:** all 104 dump files are the same on both adapters. The median time went from 46.06 to 46.10 ms.
 - **The coarse cylinder** with 12 sides shows no turn of the relief between its sides, so stored tangents aren't needed for it.
-- **Not checked:** the band up to 0.15 outside a `CLIP` image's edge.
+- **Not checked:** relief within 0.15 outside the edge of a `CLIP` image.
 
 ### Stage 2: what came out
 Built 2026-12-26 on `forgedcc/normal-maps-2`.
-- **Bump and the normal maps look the same** on brick, heavy bark and pebbles at the Distances below.
-- **The slope** is within 6% (rms) of the exact one at 0°, 60° and 80°, level and rolled, on both adapters.
+- **Bump matches the normal maps by eye** on brick, heavy bark and pebbles when Bump uses the Distances listed under "Distances that match the pack".
+- **Bump's computed slope** differs from the exact slope by at most 6% (rms). This holds at 0°, 60° and 80°, with the camera level and rolled, on both adapters.
 - **Jumps from pixel to pixel, close up:** at most 2.6% of the typical slope on tall waves, which is the test's limit. Heights that change little from texel to texel
-  jump more: up to 4.9% on hardware and 5.5% on WARP, with 50 pixels to a texel. The first version of the test had a limit of 3% on such heights and failed. The likely cause is
-  the GPU's rounding of what it reads.
+  jump more: up to 4.9% on hardware and 5.5% on WARP, with 50 pixels to a texel. The first version of the test had a limit of 3% on such heights and failed. I think the larger jumps come from
+  the GPU rounding the texture values that it reads.
 - **Added to the step's rule:** a texel counts by its shortest extent on the surface, a nearly square pixel leans towards the screen's axis, and a face seen edge-on gets no relief.
-- **Cost** at 512², best times, the machine about 30% busy. On hardware the differences are within the noise:
+- **Cost:** the table gives the best frame times at 512², measured while the machine was about 30% busy. On hardware the differences are within the noise:
 
 | | WARP | RTX 5050, 64 samples |
 |---|---|---|
@@ -208,7 +208,7 @@ Built 2026-12-26 on `forgedcc/normal-maps-3`. The guide is in [surfaces.md](../r
 | Polished metal, steep, two sides blended | 48% and 620% | 49% and 623% |
 
 - **A floor of fish scales** from near to far: the error in its far third falls from 75% to 31%. Far scales are blurrier than in the large picture, and the brightest part is about a fifth too dark.
-- **Close up** a polished surface is the same to the last bit, with the correction and without.
+- **Close up,** the roughness correction changes nothing on a polished surface: the pictures with and without it are the same to the last bit.
 - **Without a Normal Map nothing changed:** all 104 dump files are the same on both adapters.
 - **Not tried:** weighting blended sides by the square of their weight, and a smaller ignored loss for 16-bit maps.
 
@@ -230,14 +230,14 @@ No test reads the pack. Images are made by the tests, a few texels each. All on 
 - **Copies,** plain and mirrored, against an object for each.
 - **Light from behind** a tilted surface gives 0, and brightness falls evenly towards the horizon. A large panel across the horizon, against integration.
 - **Bounced light** in a colored environment with a tilted normal: never below 0, and the same as before with an untilted one.
-- **Data outputs** are byte for byte the same with and without a map.
+- **Adding a map doesn't change any data output,** compared byte for byte.
 - **A network saved before this** opens and draws the same: `tests/data/scene_materials_v1.coredcc`.
 - **`forgedcc_render_dump`:** all 104 files the same before and after each stage, on both adapters. **`forgedcc_render_times`:** at most 1% slower by the rule in `building.md`.
 - **Stage 3:** a distant plane against the mean of the same plane drawn 16 times larger. A polished material keeps its roughness close up.
 
 ## Risks
 - **Turning frames on coarse curved meshes** could show triangles with `FLAT`. A coarse cylinder with UVs is looked at in stage 1. The way out is stored tangents.
-- **Eight images a network** is the limit from C4b. A full set of the pack takes four or five, so mixing two full sets is refused, as today with a warning. Raising the
+- **C4b limits a network to eight images.** A full set of the pack takes four or five, so mixing two full sets is refused, as today with a warning. Raising the
   limit is possible (the adapters here allow it) but not in this plan.
 - **Far from an object's origin** the directions get less exact: about 4° at 1,000 units with pixels of 0.0001 units.
 - **WARP** pays for Bump's four extra reads of each image, up to three sides each. The cost is measured in stage 2 and written in the guide.

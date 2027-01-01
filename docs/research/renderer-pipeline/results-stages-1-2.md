@@ -58,7 +58,7 @@ What differs from the text above:
   target there (the "Risks" item).
 - `FramePlan::Life` has `standIn`. `FrameContext` has the pass's `position`, `view(name)` and `store(name)` (store
   when a later pass or an output uses the target, else discard), and the pool is not const: bind groups are kept in it.
-- **A target's texture usage is the same in every frame** (`targetUsages`): attachment, binding if any pass reads it,
+- **A target's texture usage flags don't change between frames** (`targetUsages`). The flags are attachment, binding if any pass reads it,
   copy source if it can be an output. Otherwise `normal` would need a new texture whenever the normals were asked for.
 - `sun_map` is not pooled and the main pass only `Reads` it. Without the shadow pass the plan marks it a stand-in, and
   the renderer binds what it binds today: the real map once a picture has made it, the 1×1 `noShadow_` before.
@@ -102,8 +102,8 @@ Built on branch `renderer-2a`, in three commits: the code with its tests, the gu
 - **Differences from the plan:**
   - **`scene_position` renders 256 pixels square, not a size the plan named.** At 64 pixels the 1 m box failed by a
     little: 1.04e-5 of the distance against 1e-5. The cause is D3D12's vertex snapping to 1/256 of a pixel. It moves the
-    depth by that fraction of the depth's slope across a pixel, and a small image has a steep slope per pixel. At 256
-    pixels the largest error is 3.9e-6 on WARP and 5.1e-6 on the RTX 5050 at 1 m, and 6e-7 at 1 km.
+    depth by that fraction of the depth's slope across a pixel, and a small image has a steep slope per pixel. With an image of 256
+    pixels, the largest depth error at a distance of 1 m is 3.9e-6 on WARP and 5.1e-6 on the RTX 5050. At 1 km it is 6e-7.
   - **The depth PNG has grey and alpha, and its background is transparent.** Without alpha, the background would look
     the same as the farthest depth. `writePng` now takes 2 channels.
   - **The ends of `legend()` are fixed here.** It lists the objects whose id appears in the id pixels, in the id
@@ -156,7 +156,7 @@ Built on branch `renderer-2b`. Experiment B1 came first; then the code, its test
     so the front faces leave a hole one pixel wide and the far side's back face shows through. A depth bias can't
     close a hole in the front faces.
   - None of those pixels lies in a 2×2 square of marks. Of the controls' 386,300 marked pixels, 386,064 (99.94%) do.
-  - **So claim 25 broke for T-junctions, and the plan's fallback was built:** a mark is drawn only where it is part
+  - **Claim 25 therefore broke for T-junctions.** I built the plan's fallback, which draws a mark only where it is part
     of a whole 2×2 square (`inMarkedSquare` in `post.slang`; `output::backFaceDrawn` in C++, the same rule). The pass
     keeps a bias of −4 with a slope of −1 (`RendererTuning`), which clears the thin wedge and plate on WARP.
 - **What was built:** every row of the table, with these choices.

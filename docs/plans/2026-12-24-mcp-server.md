@@ -6,7 +6,7 @@ the trial, changed the guide. **The plan is done.**
 It continues the [headless mode](2026-12-23-headless-mode.md), whose section "Later: the MCP server" this plan replaces.
 
 ## Goal
-- An agent in Claude Code, or in any other MCP client, builds, inspects, renders and saves forgedcc documents without a program
+- An agent in Claude Code (or in any other MCP client) builds, inspects, renders and saves forgedcc documents without a program
   written for it. One command adds the server:
   `claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp`
 - The headless mode stays as it is, for programs that want plain JSON-RPC. Both use the same table of methods, the same worker, and
@@ -20,9 +20,9 @@ From the [specification of 2026-07-28](https://modelcontextprotocol.io/specifica
 - **There are two eras.** Since 2026-07-28 there is no handshake: each request carries its version, and `server/discover` says what
   the server can do. Older clients open with `initialize`. Claude Code speaks the new one from v2.1.323 (2.1.358 is installed here), and
   falls back to the old one if the server doesn't answer the first question in time.
-- **A connection is not a conversation.** Several agents may use one server process, and state has to be named in each request. Our
+- Several agents may share one server process over one connection, so each request has to name the state it uses. Our
   `document` id already does that.
-- **A tool's mistake is a result, not an error:** `isError: true` with text, so that the model reads it. JSON-RPC errors are for broken
+- When a tool fails, the server answers with a normal result that has `isError: true` and some text, so that the model reads it. JSON-RPC errors are for broken
   requests.
 - **A cancelled request** gets no answer, and its work should stop soon.
 - **Limits in Claude Code:**
@@ -65,7 +65,7 @@ This machine, WARP, the build of master (`afe0752`), 150 boxes in the scene.
 - **Relative paths** start at `CLAUDE_PROJECT_DIR` when it is set, as Claude Code advises, and at the working folder otherwise. Answers give
   full paths.
 - **A slow first start does no harm.** Bundling with a cold file cache takes 7 s, and Claude Code may then use the older protocol for that
-  session. The server speaks that one as well, with the same tools, and is well within the 30 s. `docs/mcp.md` has the user
+  session. The server also supports the older protocol, with the same tools, and it starts well within the 30 s. `docs/mcp.md` has the user
   run `--prepare` before `claude mcp add`, which avoids it; nothing runs it by itself. A question that the client gave up on may still be
   waiting in stdin when the server is ready, with `initialize` behind it, so a test sends both at once.
 - **The worker starts with the first tool call that needs it.** Clients may start a server only to ask about its protocol; the SDK's
@@ -103,14 +103,14 @@ This machine, WARP, the build of master (`afe0752`), 150 boxes in the scene.
 - What isn't marked counts as reaching outside, so each tool says explicitly that it doesn't.
 - `render` has no `path` and gives images. `render_to_file` needs a `path`, and replaces a file that is there.
 - `render` is split so that a user can always allow looking without also allowing files to be written.
-- The list never changes. Commands that come and go, such as those of later C++ plugins, are reached through `catalog` and
+- The list never changes. Commands that come and go (those of later C++ plugins, for example) are reached through `catalog` and
   `command_run`.
 
 ### Results
 - **Text:** the method's JSON as it is, once. No `structuredContent`: the specification then asks for the text as well, and a client may show
   the model both.
-- **Pictures:** an image after the text. A comparison has two, and the text says which is which.
-- **Refusals** (`-32000`), **wrong parameters** (`-32602`) and **a process that ended** (`-32002`) become results with `isError`: the message
+- **Pictures:** an image after the text. A comparison returns two images, and the text identifies each one.
+- The server turns refusals (`-32000`), wrong parameters (`-32602`) and a process that ended (`-32002`) into results with `isError`. Each result gives the message
   first, then the status and the rest, such as what a script printed.
 - **Sizes.** One rule for every tool, since names, cuts, comparisons and scripts can all make a long result:
   - Text over 30,000 characters is cut there. A line says how long it was and how to ask for less. The limit in tokens decides this
@@ -169,7 +169,7 @@ The client decides when the server ends, and nobody reads its stderr.
 ### Safety
 - **Scripts can do anything the user can.** So can `document_save` and `render_to_file`, for files. The client asks the user before a call, and
   rules in Claude Code allow or deny each tool by name, such as `mcp__forgedcc__script_run`. The guide says so. This is no sandbox.
-- **Nothing listens on a port:** stdin and stdout only.
+- The server uses only stdin and stdout, and it listens on no port.
 - **A document can hold text written by a stranger,** such as names. It reaches the model as part of a JSON value, never as
   instructions of the server.
 
@@ -199,8 +199,8 @@ A new builder agent and a PR for each.
 
 ## For forge-planner
 Not urgent. `script_api` shows a model the comments in `bind/ts` of coredcc, so a function without one is only a signature. In the order of use:
-- **`run`:** its comment doesn't say that an input left out can have the value of an earlier run (`lastUsed` is true by default). That is the one a
-  script is most likely to get wrong. forgedcc's guide says it for now.
+- **`run`:** its comment doesn't say that an input left out can have the value of an earlier run (`lastUsed` is true by default). A script is more
+  likely to get `run` wrong than any other function in this list. For now, forgedcc's guide explains this behaviour of `run`.
 - **Without a comment:** `undo`, `redo`, `canUndo`, `canRedo`, `historyState`; `float`, `list`, `quat`, `payload`, `enumParam`, `flagsParam`,
   `pointerParam`; `removeGraphNode`, `removeGraphLink`, `graphDiagnostics`, `disableDrivers`, `driverDiagnostics`.
 - **From the trial (stage 4):**
@@ -272,25 +272,25 @@ a slow first start does.
 - A prepared start takes 0.3 s to the answer to `initialize`.
 
 **What stage 2 changed**
-- **`undo` and `redo` that were cancelled** get a notice as well. The list under "Cancelling" had left them out.
-- **What counts as a change** is the undo history first, and the document's bytes second. Setting a value that was already set changes no bytes but adds a
-  step, and without a notice `undo` would take back the wrong one. A change that `undo` doesn't take back, such as another active scene, is said
-  to be one.
+- When `undo` or `redo` is cancelled, the server now sends a notice as well. The list under "Cancelling" had left them out.
+- To decide whether something changed, the server looks first at the undo history and then at the document's bytes. Setting a value that was already set changes no bytes but adds a
+  step, and without a notice `undo` would take back the wrong one. If a change can't be taken back by `undo` (switching the active scene, for example), the notice
+  says so.
 - **A script that failed** gives a notice too if it cost the undo history.
-- **Notices have kinds.** One about the document goes when another document is opened, and one about a file stays. After a restart, "undo takes it
+- There are two kinds of notice. The server drops a notice about the document when another document is opened, but keeps a notice about a file. After a restart, "undo takes it
   back" is left out of those that wait, since the history is gone.
 - **What a script did outside the document,** such as writing a file, isn't known, so there is no notice for it.
 - **After three deaths** two more cases came up. If forgedcc's process can't start at all, the document is kept and each call tries again. If a document
   that can't be opened can't be written to a file either, it stays in memory.
-- **A copy is written twice** if a call that still ran ends in time: first what was known when stdin closed, then the newer one, which replaces it.
+- If a call that was still running ends in time, the server writes the copy twice. The first write holds what was known when stdin closed, and the second, newer one replaces it.
   If that call saved the document, the copy is removed.
 - **The original file and the time** are in a small JSON file beside each copy. It is written first, so a copy never lacks one.
-- **Copies that somebody saved to** are never removed. A model that opens a copy and saves without a path would otherwise lose its work to the limit
+- The server never removes a copy that somebody saved to. A model that opens a copy and saves without a path would otherwise lose its work to the limit
   of ten.
 - **The folder** has a fallback for systems without `LOCALAPPDATA`, and `FORGEDCC_RECOVERED` names another. The tests use that, so the
   renderer's cache stays where it is.
 - **Measured:** from closing stdin until the copy is there, 10 ms for one box and 27 ms for 4,000 boxes (14 MB).
-- **Not covered:** a cancellation that arrives when the answer is already on its way. The client drops that answer, and there is no notice.
+- The server does not handle a cancellation that arrives after it has already sent the answer. The client drops that answer, and gets no notice.
 
 **What stage 3 changed**
 - **Names in the texts.** The plan said that there was nothing to keep in step, but the documents name the headless mode's methods, such as
@@ -307,8 +307,8 @@ a slow first start does.
 - **The documents were reworded** where a model would have been misled: what the statuses mean, the statuses of a restart, the room that
   comes out filled, and `cdcc.run`'s inputs, which can have the values of an earlier run.
 - **An example was added to the geometry guide,** and the scripts of all topics are now run by the test. Those of `headless.md` had never been tested.
-- **Comments of forgedcc's library** were extended, first of all `box`: its size is three lengths, not two corners.
-- **`script_api` finds no commands.** When nothing matches, it says that `catalog` does.
+- We extended comments in forgedcc's library, starting with `box`. The comment now says that a box's size is given as three lengths, not as two corners.
+- Because `script_api` doesn't search commands, its answer when nothing matches now tells the model to use `catalog` for them.
 - **Measured:** a prepared start takes 0.31 s to the answer to `initialize`, as before. `--prepare` takes 4.4 to 5.5 s in place of 4.0 to 4.6 on the same busy machine.
   `script_api` answers in about 20 ms the first time, when it reads the index, and in 5 ms or less after that.
 - **Not covered:** a pull request that changes only the documents doesn't start CI (`paths-ignore` in `ci.yml`), although `forgedcc_mcp` tests
@@ -328,7 +328,7 @@ a slow first start does.
   original bookcase unchanged.
 - **What worked without a hint:** each run read `guide` before its first script, and looked functions up in `script_api` and commands in `catalog`. No box
   was made from two corners. No result was cut.
-- **What misled,** and is now in the guide:
+- The guide now covers these things, which had misled the model:
   - `{"path": …}` for a block doesn't work in a script, and an enum is a number there.
   - `validate` accepts an open mesh, and looks at one mesh only. Nothing said that no command finds overlaps.
   - Deleting an object leaves its mesh behind.

@@ -29,7 +29,7 @@ public:
 private:
   struct Line {
     litestl::util::string about;
-    /** The first object, and what else is to say of it. */
+    /** `first` names the first object that the line is about; `detail` holds further text about that object. */
     litestl::util::string first, detail;
     int objects = 0;
   };

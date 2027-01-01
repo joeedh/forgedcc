@@ -224,7 +224,7 @@ One non-indexed draw:
 ## 1b. C++ WebGPU backend (`sc:source/webgpu/wgpu_backend.{h,cc}`)
 
 **`WebGpuBackend`**
-- It is a `GPUResourceObserver` (wgpu_backend.h:38).
+- `WebGpuBackend` derives from `GPUResourceObserver` (wgpu_backend.h:38).
 - Constructed from a manager, a context and a colour format (wgpu_backend.cc:83-91).
 - Frame calls:
   - `beginFrame(WgpuTarget&, rgba)` and `endFrame` (:395-439).

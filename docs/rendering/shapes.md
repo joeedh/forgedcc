@@ -22,10 +22,10 @@ and beside objects. Light from the sun, from point lights and from emission is n
   of the drawn objects' bounds; `result.aoRadius` says what that came to. Moving an object can change that radius, so
   set it when two renders will be compared.
 - **`ao.strength`** goes from 0 (no darkening) to 1. Other values are refused.
-- **Both are checked with AO off too.** A radius that is negative or not a number, or a strength outside 0 to 1, is
-  refused whether or not `ao.on` is set. Valid values with AO off change nothing in the picture.
-- **The warning** "Ambient occlusion is on, but the environment light is too weak to show it. Raise the environment's
-  brightness." comes when the environment's mean light is under a tenth of the brightest direct light's. The
+- **The renderer checks `ao.radius` and `ao.strength` even when AO is off.** It refuses a radius that is negative or not a number, and a strength outside 0 to 1,
+  whether or not `ao.on` is set. Valid values with AO off change nothing in the picture.
+- When the environment's mean light is under a tenth of the brightest direct light's, the renderer warns: "Ambient occlusion is on, but the environment light is too weak to show it. Raise the environment's
+  brightness." The
   default settings' environment (0.05) is that weak against their sun (3): raise `environmentIntensity` or
   `environmentColor`. It doesn't come with bounced light, where AO darkens only the environment's reflections.
 - **How it works.** GTAO (ground-truth ambient occlusion) on the screen, at half size, from the depth and normals,
@@ -39,12 +39,11 @@ and beside objects. Light from the sun, from point lights and from emission is n
 With `faces` on, `result.faceAt(x, y)` names the face under a pixel, as pointer text a script can resolve, for example
 `@block(ubertopo, 67bd…).faces["0003bd3d858f6119f55f43be163ccb7d"] : ubertopo.Face`.
 - **Only complexes and [generated objects](../scripting/procedural-graphs.md#generated-objects) have faces.** An object of another type gives "" everywhere, as does the background.
-  - A generated object's face is `….faces["<placement>/<face>"] : ubertopo.GeneratedFace`. It says what it is, such as a wall or a window.
+  - A generated object's face is `….faces["<placement>/<face>"] : ubertopo.GeneratedFace`. Its members say which kind of face it is, such as a wall or a window.
   - To read a face's members in a script, get its path with `elementPath`.
 - **The path is the face's persistent id.** An edit that removes or adds faces leaves the other faces' paths as they
   were (`scene_faces`).
-- **The paths are looked up when the result is made**, for every face in the picture: a face's number on the GPU is
-  its row, which is good only for that version of the geometry. That takes about 0.6 µs a face (10,000 faces in 6 ms,
+- **The renderer looks up the paths when it makes the result,** for every face in the picture. It cannot do this later, because the number that the GPU gives a face is the face's row, and a row number is valid only for the version of the geometry that was drawn. That takes about 0.6 µs a face (10,000 faces in 6 ms,
   experiment B4), so `faceAt` itself is a table lookup.
 - **`faceColorsPath`** writes each face of each object in a color of its own, black for the background: a picture of
   where the faces are.

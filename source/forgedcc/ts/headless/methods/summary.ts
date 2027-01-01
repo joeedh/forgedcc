@@ -1,4 +1,4 @@
-/** What is in the document, to find things by. */
+/** Lists the document's contents, so that a client can find things in it. */
 import {ParamsError} from '../errors.ts'
 import type {Style} from '../style.ts'
 import {generatedProblems} from '../../generated.ts'

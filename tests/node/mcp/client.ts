@@ -67,7 +67,7 @@ export class Tools {
     return [...log.matchAll(/worker (\d+) started/g)].map((m) => Number(m[1]))
   }
 
-  /** A call as it is; one about the document names it. */
+  /** Calls a tool with exactly the given arguments, so a caller must name the document in `args` if the tool needs it. */
   async raw(name: string, args: Any = {}, signal?: AbortSignal): Promise<CallToolResult> {
     const r = (await this.client.callTool({name, arguments: args}, {signal, timeout: 120_000})) as CallToolResult
     const [text, ...pictures] = r.content

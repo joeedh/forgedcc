@@ -183,8 +183,8 @@ Details: `docs/building.md`. Through `tools\devshell.cmd` (VS 18; from Git Bash 
 - Plans go in `docs/plans/` and must be committed to the repo, not left in a scratch folder
   or only in the conversation.
 - Pressure-test every plan before implementing it, which means trying to falsify it. Always
-  do this in a fresh subagent: give it the plan and the code, but not your reasoning, so its
-  attempt is not anchored on the author's view. Tell it to:
+  do this in a fresh subagent. Give the subagent the plan and the code, but withhold your own
+  reasoning, so that the author's view does not steer the subagent's attempt. Tell it to:
   - List the claims the plan depends on (about the code, the data, performance, APIs) and
     try to prove each one false: read the code, run a quick experiment, or find a
     counterexample.

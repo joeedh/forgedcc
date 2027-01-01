@@ -100,7 +100,8 @@ export function runScript(document: OpenDocument, code: string): ScriptAnswer | 
   let promise: PromiseLike<unknown> | undefined
   const fail = (e: unknown) => {
     printed.close()
-    /* What import() gave is useless, and what the script then did with it only hides the reason. */
+    /* The script can't use what import() returned, so an error from using it would hide the cause.
+     * Report the import instead. */
     const why = imported ? new ScriptMistake(importMessage, thrownAt(e)) : thrownBy(e)
     return failure(why, printed, takeBack(document, couldUndo))
   }

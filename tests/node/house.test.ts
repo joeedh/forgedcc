@@ -47,7 +47,8 @@ const shell = (ctx: Context) => {
   return {house, faces, storey, upper, chimney}
 }
 
-/** Three openings in each front: two windows and a door below, three windows above. */
+/** Cuts three openings in the front wall of each floor. The lower floor gets two windows and a door, and the upper floor
+ * gets three windows. */
 const openings = (ctx: Context, built: ReturnType<typeof shell>) => {
   for (const [x0, z0, x1, z1] of [[0.8, 1, 1.8, 2], [2.6, 0.2, 3.4, 2.2], [4.2, 1, 5.2, 2]]) {
     cutHole(ctx, 'House', built.faces[FRONT], opening(x0, z0, x1, z1))

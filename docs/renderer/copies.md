@@ -10,7 +10,7 @@ repeated detailed bodies as copies. What a user sees is in
 - `RenderPlacements` (`world.h`) is a list of copies, and `RenderObject::placements` names it. An object can have a mesh, a
   list, or both. Objects can share a list and give it different materials (`placementMaterials`).
 - `makePlacements` (`placements.h`) makes one from arrays like those of coredcc's `InstanceList`:
-  - A **group** is the copies of one mesh with the same material of their own that are all mirrored or all not.
+  - A **group** contains all the copies of one mesh that have the same material of their own. Mirrored copies and unmirrored copies go into separate groups.
   - A **clump** is up to 256 neighbouring copies of a group. Their middles lie within a quarter of the whole list's longest
     side. Without that limit, two wires at the two ends of a line would be one caster as large as the scene.
 - **Give a group the same `key` from version to version.** The key and the clump's number in its group find what the GPU has. With
@@ -83,7 +83,7 @@ line. A body that is a copy has to look and act as if it were in the block's own
 - **Keys:** `instanceAt` gives a body's key. `RenderResult::instanceIsBody` says which keys are bodies'.
   `compareRenders` leaves these out, because the same body has a key when it is a copy and none when it is in the mesh. Its face tells which body it is.
 - **What still differs** when a kind of bodies becomes copies, or stops being copies:
-  - **The object's box:** that of a turned body as a copy is the box round its mesh's turned box, so it can be larger. An automatically framed camera
+  - **The object's box** can grow. For a turned body that is drawn as a copy, the renderer takes the box around the turned bounding box of the body's mesh. An automatically framed camera
     moves a little then, and the sun's shadow map is fitted a little differently, which moves the edges of shadows. In a close picture of a pole, 1,895
     of 102,400 pixels had another color; without shadows none had. `useCameraOf` keeps the camera.
   - **Cavity** isn't drawn across the gap between two bodies that are copies.
@@ -121,8 +121,8 @@ What that means for other code:
     than 1 million splits of segments in one round or 4 million walls (`arrange.h`), 32 million objects in cells (`cells.h`), 8 million pairs of
     objects, or 1 billion pairs in cells (`overlap.h`). Each is counted before the memory is taken. Of boxes 1.2 mm apart, 450 are still
     compared; the time until the cut gives up is at most about 15 s, with 720. 2,000 take 0.2 s.
-- **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires and insulators are to a power line. What such a copy
-  shares with that mesh, or with another copy of the object, isn't an overlap. The faces are still triangulated together, so that no two of them lie in
+- **`RenderPlacements::attached`** marks a list whose copies are fastened to their object's own mesh, as wires and insulators are to a power line. The cut does not count the volume that such a copy
+  shares with that mesh (or with another copy of the object) as an overlap. The faces are still triangulated together, so that no two of them lie in
   one plane. The extractor sets the mark for UberTopo's generated blocks (`copiesAreAttached` in `extract/complex_facts.h`).
 - **At most 20,480 copies are cut** (`kMaxCutCopies`), and no more once their pieces have 8 million triangles (`kMaxCutTriangles`). A piece is a kept
   part with its filled face; copies that are cut alike share it, and it counts once. Objects' own meshes don't count.

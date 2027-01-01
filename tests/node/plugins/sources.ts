@@ -136,8 +136,8 @@ COREDCC_PLUGIN("leaves", setup)
 `
 
 /**
- * What takes the compiler a while: @p parts times about 0.25 s on a fast machine. The compiler works it out itself, so
- * nothing else has to be waited for, and it ends even if a test forgets it.
+ * C++ that takes about 0.25 s to compile per part in @p parts, on a fast machine. The delay comes from compile-time
+ * evaluation, so a test waits on nothing but the compiler, and the compile finishes even if the test forgets it.
  */
 export const slow = (parts: number) => `
 template <int N> struct Slow {

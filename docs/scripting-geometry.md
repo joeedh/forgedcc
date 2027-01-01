@@ -73,7 +73,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
 ## Editing
 - **`setPositions(ctx, name, vertices, positions, {split, expectVersion})`** moves many vertices at once. Every position is
   written before any face is checked, so a face's corners move together.
-  - A move that bends a face throws, naming the face and saying by how much it would be bent. Rounding doesn't count, so a shape can
+  - If a move would bend a face, it throws an error that names the face and says how far the face would bend. Rounding doesn't count, so a shape can
     be turned by its corners.
   - With `split: true` the faces that would bend are split into triangles first, and only those. The result has the new `version`
     and the triangles.
@@ -104,7 +104,7 @@ The [headless mode](headless.md) runs such scripts for another program, and give
   undo step when there is nothing to divide, and `setPositions` and `setColumn` add none when all the values are there already.
 
 ## Bending, twisting and smoothing
-A mesh bends only where it has corners, and a finished box has them only at its ends. So cut it into bands first, and then move its vertices.
+A mesh bends only where it has corners, and a finished box has corners only at the box's ends. So cut the box into bands first, and then move the vertices.
 
 **The order:**
 1. Cut the holes, with `cutHole`. A bent face can't have a new hole.
@@ -113,9 +113,9 @@ A mesh bends only where it has corners, and a finished box has them only at its 
 4. Call `shadeSmooth`, so that the bend looks smooth in pictures ("Smooth shading" below).
 
 **Where the cuts go:**
-- **`along`** is the direction in which the bands follow each other: `[0, 0, 1]` to twist about z, `[1, 0, 0]` to bend a plate that is long in x.
-- **`count`** is the number of bands between `from` and `to`, which are the two ends of the mesh if they are left out. A bend in the middle needs both,
-  and gets cuts there too.
+- Set `along` to the direction in which the bands follow each other: `[0, 0, 1]` to twist about z, `[1, 0, 0]` to bend a plate that is long in x.
+- Set `count` to the number of bands between `from` and `to`. If you leave out `from` and `to`, they are the two ends of the mesh. For a bend in the middle, give both `from` and `to`;
+  the mesh then gets cuts at those two places as well.
 - **`at`** is a list of places instead, one for each cut: `{along: [1, 0, 0], at: [0.1, 0.3, 0.7]}` for uneven bands, or a single cut.
 - **A place is a distance** along `along`, or a point `[x, y, z]`, which is easier for a slanted direction. Both are in the mesh's own coordinates, before
   the object's location, rotation and scale. `position()` of a vertex gives the same ones. **A `box` starts at its origin and isn't centered on it:** its places go from 0 to
@@ -191,7 +191,7 @@ their normals. `shadeFlat(ctx, object)` makes it flat again. The mesh itself doe
 - **25 degrees,** the default, suits most bends and keeps 90 degree edges sharp.
 - **A real edge at or below the angle disappears,** and so does its line in `inspect`. So don't use it for low roofs, for prisms with 15 sides or more that should have flat sides, or for
   objects with shallow grooves. Take a smaller angle there, or stay flat.
-- **Coarse shapes in hard light** look wrong with it: the shading is round, but the edge of the light follows the flat pieces. Cut more bands.
+- Smooth shading looks wrong on a coarse shape in hard light: the shading is round, but the edge of the light follows the flat pieces. Cut more bands.
 - **Objects that share their data** need the same angle. Otherwise the smallest counts, and flat if one has none. A render warns of it.
 - More about it, and what it does inside: [Averaged normals](rendering/smooth-shading.md).
 
@@ -218,7 +218,7 @@ return sum / 6
 - **To compare pictures before and after a bend,** cut the bands and call `triangulate` first, and render then. A comparison knows a face by its key, so every pixel of
   a face that was divided in between counts as changed.
 - **A refused move or cut changes nothing.** A place outside the mesh is refused, and the message says how far the mesh reaches.
-- **A shape that runs through itself is refused** with `FaceIntersection`. Make the radius larger or the angle smaller. Only
+- forgedcc refuses a shape that runs through itself, with the error `FaceIntersection`. Make the radius larger or the angle smaller. Only
   [open sheets](#sheets-that-cross) can be allowed to cross.
 
 ## Sheets that cross
@@ -232,13 +232,13 @@ cloth are meant to cross, so their faces can get permission:
 **When to use it:**
 - **Yes:** leaves, grass, cloth, and other open sheets that are meant to cross.
 - **A sheet through a solid,** such as a banner in a wall: make it an object of its own. Objects may cross.
-- **Not to get rid of a refusal.** An accident isn't refused any more then. Move the faces apart, or make them share edges.
+- Don't allow crossing just to get rid of a refusal, because forgedcc then no longer refuses faces that cross by accident. Move the faces apart, or make them share edges.
 
 **What to know:**
 - **Only the front of a face is drawn,** where its corners run counter-clockwise. A leaf seen from both sides needs a second face with corners of its own,
   turned over. It may lie at the same place, but for `shadeSmooth` leave a gap of about 0.001, or a bent leaf's normals aren't averaged.
-- **Sheets that lie flat on each other and face the same way flicker,** or either one shows. Leave a gap.
-- **Edges at the same place** can count as joined, though they share no corner. Sheets that enclose a space, such as six cards placed as a box, are filled
+- When two sheets lie flat on each other and face the same way, the picture flickers, or shows either sheet. Leave a gap.
+- **Edges at the same place** can count as joined, though they share no corner. Sheets that enclose a space (six cards placed as a box, for example) are filled
   in a [cut](rendering/views.md#cutting), and `shadeSmooth` averages two sheets that meet end to end. A gap prevents both.
 - **`ubertopo.complex.validate`** lists the pairs that cross with permission in `crossings`, and [says more](headless.md#looking-inside-a-model-and-checking-an-edit).
 

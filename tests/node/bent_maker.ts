@@ -165,7 +165,7 @@ export function makeTerrace(ctx: Context, {angle = 60, at = [0, 0, 0] as Vec, ro
     const {length, depth, storeys, bands} = TERRACE
     let shape = block(g, [[0, 0], [length, 0], [length, depth], [0, depth]], storeys, 3, roof ? 0 : 0.6)
     if (roof) shape = g.add('roof.pitched', 'shape', {shape, kind: 'gable', pitch: 0.7})
-    /* Every second bay of the street side has a door on the ground. */
+    /* Put a ground-floor door in every second bay on the street side. */
     shape = withWindows(g, shape, {spacing: 3, margin: 0, width: 1.2, height: 1.5, sill: 0.9}, 0.15, (rows, walls) => {
       const wall = g.add('attr.join', 'items', {items: rows, from: walls}, {by: 'wall', prefix: 'wall_'})
       const street = g.logic('and', g.is(g.get(wall, 'wall_corner'), 'a'), g.equal(g.get(wall, 'wall_number'), 0))

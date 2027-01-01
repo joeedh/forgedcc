@@ -259,7 +259,8 @@ struct RenderSettings {
    * The picture's linear radiance before `exposure`, the tone map, the lines and the sharpening, as a Radiance `.hdr`
    * (stage 6d). Under the scene's lights the values are nits already multiplied by the exposure of result.ev100;
    * result.hdrToNits turns them back. Under the settings' or inspection lights they are in those lights' relative
-   * units. The format has no alpha: with `transparent` the background is black, and a warning says so.
+   * units. A `.hdr` file stores no alpha, so with `transparent` forgedcc writes a black background and adds a
+   * warning.
    */
   litestl::util::string hdrPath;
   litestl::util::string depthPath;
@@ -350,8 +351,8 @@ struct RenderSettings {
 };
 
 /**
- * Checks @p s, and gives the renderer's frame settings from it. An error says what is wrong and what to do. The
- * lights, the camera and the exposure are filled in later, from the document.
+ * Checks @p s, and gives the renderer's frame settings from it. A returned error describes the problem and tells the
+ * caller how to fix it. The lights, the camera and the exposure are filled in later, from the document.
  */
 coredcc::Status toFrameSettings(const RenderSettings &s, render::FrameSettings *fs);
 

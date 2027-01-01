@@ -19,7 +19,7 @@ export type OnLost = (plugin: LoadedPlugin, why: string) => void
 
 export class PluginSet {
   private list: LoadedPlugin[] = []
-  /** A document that nobody has opened, with all plugins. */
+  /** A spare session: all plugins are loaded into its document, and no client has opened that document. */
   private spare: Session | undefined
   private changed = false
 

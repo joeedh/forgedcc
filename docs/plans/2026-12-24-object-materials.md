@@ -19,8 +19,8 @@ render.material.assign(target='scene.objects["House"]' name='roof' material='mat
 ```
 
 ### Not in this plan
-- **Drawing instances** (coredcc's `RenderInstances`). That needs a plan of its own. Section 9 says what this one leaves
-  ready for it.
+- **Drawing instances** (coredcc's `RenderInstances`). That needs a plan of its own. Section 9 says which parts of the present plan
+  are ready for instance drawing.
 - **Writing the numbers.** Which block gives them is UberTopo's: the block that shows a graph's output
   (`forgedcc-procedural` plans it), and later a column of face materials for complexes modelled by hand.
 - **Two-sided materials.** A sheet such as a fence is invisible from behind, because the main pass draws front faces only.
@@ -43,8 +43,8 @@ render.material.assign(target='scene.objects["House"]' name='roof' material='mat
 ### The rule
 For a triangle whose number has the name `brick`, on an object with some data, the first of these that exists:
 1. the material that the **object's** slot has for `brick`;
-2. the material that the **data's** slot has for `brick`;
-3. the document's **material called `brick`**, if exactly one is;
+2. the material that the slot on **the object's data** has for `brick`;
+3. the **material named `brick`** among the document's materials, when exactly one material has that name;
 4. the object's single material, as today;
 5. the data's single material, as today;
 6. the default grey, as today.
@@ -129,7 +129,8 @@ struct RenderWorld { /* ... */ litestl::util::Vector<RenderMaterial> partMateria
 - **-1 means one draw with `material`,** also when the mesh has parts. An object whose parts all have the same material
   block goes this way, so it costs what it does today.
 - **`material` with `partMaterials`** is the material that covers the largest area, all its parts together, in the mesh's own
-  space. Of two with the same area it is the one whose part comes first. Only the cut view may read it then (section 5):
+  space. When two materials cover the same area, the one whose part comes
+  first wins. Only the cut view may read it then (section 5):
   everything else goes through one function, `forEachMaterial(world, object, fn)`.
 - **`validate()`** checks both, and each part's material as it checks `material`: its values, its shader, and that the mesh
   has the UV sets the shader reads.
@@ -165,11 +166,11 @@ struct RenderWorld { /* ... */ litestl::util::Vector<RenderMaterial> partMateria
 | Sun, cube and environment shadow maps | The whole mesh in one draw, with the object's first slot: unchanged |
 | AO, lines, sharpening, the scattering blur, tone map | Read images: unchanged |
 
-- **Whether the frame scatters at all** (`Renderer::worldScatters`) and the warning about scattering that is too small
-  (`scatterTooSmall`) read `o.material` today. Both have to ask every part, or a small wax part of a brick house would be
+- **Two checks read only `o.material` today:** `Renderer::worldScatters`, which says whether the frame scatters at all,
+  and `scatterTooSmall`, which warns about scattering that is too small. Both have to ask every part, or a small wax part of a brick house would be
   drawn without its scattered light.
-- **Two parts of one object that both scatter** blur into each other, since the blur compares ids. That is right for a face
-  with two paints, and is what one object does today.
+- **Two parts of one object that both scatter** blur into each other, since the blur compares ids. Blurring between the parts is
+  correct for a face with two paints, and an object with one material blurs the same way today.
 - **A border between two materials isn't an outline** unless the faces differ there.
 
 ### The cut view
@@ -189,8 +190,8 @@ struct RenderWorld { /* ... */ litestl::util::Vector<RenderMaterial> partMateria
    belong to the version. A block without the slot costs a capability query, as now.
 2. **Materials:** each object's names through the rule of section 3, and each material found is converted once a frame, as
    now. An object whose slot is absent shares its data's answers with the other objects of that data.
-3. **UV sets:** for a mesh that has to be read, those that the networks of all its names read. For any other, those of the names
-   that its triangles use.
+3. **UV sets:** for a mesh that has to be read, collect the UV sets that the networks of all the mesh's names read. For any
+   other mesh, collect only the UV sets that are read by the names that its triangles use.
 4. **Meshes:** `readMesh` takes `groupedIndices()` in place of `indices()`, and one part for each group. It also adds up each
    part's area. The mesh's entry keeps the areas, and which names have triangles.
 5. **Objects:** `partMaterials` from the names that have triangles, or -1 when they are all the same material block. Only now

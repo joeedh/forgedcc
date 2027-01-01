@@ -35,7 +35,7 @@ Crossing cards in one mesh, against the same cards as separate objects, on WARP:
   - It was left as it is. A test in `tests/node/crossing.test.ts` says what it does today, so a fix will show there.
 - **Averaged normals join two sheets that end at the same place,** also without a shared corner.
 - **A leaf with its back at the same place isn't averaged,** since four sides meet at each edge between its pieces. A gap of 0.001 helps.
-- **Sheets that lie flat on each other and face the same way** show a mix of both. With a gap of 0.001 the right one is in front, for cards 2 wide that were seen from up to 29 away.
+- The picture mixes two sheets that face the same way and lie flat on each other. With a gap of 0.001 the right one is in front, for cards 2 wide that were seen from up to 29 away.
 
 ## Tests
 - **`tests/node/crossing.test.ts`** (ctest `forgedcc_script_geometry`), 13 tests: the options, keys and ids, refusals with their texts, undo and redo, saving, pieces and
@@ -60,7 +60,7 @@ Crossing cards in one mesh, against the same cards as separate objects, on WARP:
 
 ## What differs from the plan
 - **Taking the permission away is a function of its own,** `forbidCrossing`, and not an argument of `allowCrossing`. A call then says what it does.
-- **An empty list of faces is refused** by both. Without a list they mean every face, so a filter that found nothing would otherwise be easy to mistake.
+- `allowCrossing` and `forbidCrossing` both **refuse an empty list of faces**. Without a list they mean every face, so a filter that found nothing would otherwise be easy to mistake.
 - **All tests are script suites.** Nothing needed a C++ test.
 
 ## With later UberTopo pins

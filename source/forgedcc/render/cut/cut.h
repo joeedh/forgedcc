@@ -27,7 +27,7 @@ enum class CutState : int32_t {
   LeftOut,
   /** The plane goes through its mesh, or through one of its copies. */
   Cut,
-  /** Nothing of it is cut, but only some of what it draws is kept. */
+  /** The plane cuts no part of the object, but it removes some of what the object draws and keeps the rest. */
   Parted,
 };
 

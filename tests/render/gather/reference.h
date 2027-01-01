@@ -11,7 +11,8 @@ namespace forgedcc::render::gather {
 
 using litestl::util::Vector;
 
-/** A world with all that rays need of it. The world must outlive it, and stay where it is. */
+/** A world with all that rays need of it. The caller must keep @p world alive, at the same address, for as long as the Traced
+ * object exists. */
 class Traced {
 public:
   explicit Traced(const RenderWorld &world);
@@ -54,7 +55,7 @@ struct Judged {
   double ofMeanMost = 0.0, ofMeanWorst = 0.0;
   /** All the gathered light over all of the reference's. */
   double whole = 0.0;
-  /** About how much of an error is the reference's own: from its two halves. */
+  /** Estimates the noise of the reference itself, as shares of the light, by comparing the reference's two halves. */
   double noiseMedian = 0.0, noiseMost = 0.0;
   int places = 0;
 };

@@ -16,8 +16,8 @@ constexpr WGPUTextureFormat kLinearDepthFormat = WGPUTextureFormat_R32Float;
 constexpr WGPUTextureFormat kIdFormat = WGPUTextureFormat_R32Uint;
 /* The face number plus 1, 0 for none (stage 3b). */
 constexpr WGPUTextureFormat kFaceFormat = WGPUTextureFormat_R32Uint;
-/* Which copy of a list it is (FrameOutputs::copy says how), 0 for none. The same format as the faces', so that one
- * stand-in does for both. */
+/* Holds the number of the copy in its list that a pixel shows (encoding: FrameOutputs::copy), or 0 for no copy.
+ * It uses the faces' format, so that one stand-in texture does for both. */
 constexpr WGPUTextureFormat kCopyFormat = kFaceFormat;
 /* The normal of the pixel's triangle, packed by mesh.slang (packPlane), for the pass `lines`. */
 constexpr WGPUTextureFormat kPlaneFormat = kFaceFormat;

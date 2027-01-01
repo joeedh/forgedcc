@@ -8,7 +8,7 @@ For the plan [Bounced light](../../plans/2026-12-24-bounced-light.md). Measured 
 - **Machine:** Core Ultra 9 386H with 16 cores, RelWithDebInfo. Other programs kept 5 to 11 cores busy the whole time.
 - **Settings:** a point at every 4th pixel, 32 rays, cells at least 32 pixels wide, 8 aimed rays from each point and 1 at each
   bounce, paths ended by chance.
-- **Worlds** are made in C++, not by a script. The house has six rooms, a sun and one lamp unless the table says otherwise.
+- **Worlds** are made in C++, not by a script. The test house has six rooms, and a sun and one lamp light it. Some tables use other lights and say so.
 
 ## Times
 In ms, with 8 threads, without building the tree. Medians of 5 runs.
@@ -26,15 +26,15 @@ In ms, with 8 threads, without building the tree. Medians of 5 runs.
 
 - **Run again by another session** with 10 to 11 cores busy elsewhere: 932 ms for the 521,616 house (best run 697), and
   1,745 ms with six lamps. The light was the same, bit for bit.
-- **One thread** takes 5.4 s for the 521,616 house at 512² (one run).
+- With only **one thread,** the gather for the 521,616 house at 512² takes 5.4 s (one run).
 - **Draft 1's setting** (every 2nd pixel, 16 rays, 4 bounces) takes 1.2 to 1.9 s in the houses, and 3.4 s with six lamps.
 - **Every lamp gets a shadow ray at every bounce,** which is why six lamps cost twice as much as one.
 - **Cell size:** 16 pixels took 1,040 ms in the 521,616 house and 64 pixels took 630 ms (single runs).
 - **Building the tree,** 8 threads: about 20 ms for 30,000 triangles, 0.31 to 0.44 s for 500,000, 1.0 to 2.2 s for 2 million.
 
 ## Errors
-At the points of a 512 × 384 picture, about 490 of them, against long path tracing in the same program. An error is a share of
-all light at the point.
+At the points of a 512 × 384 picture, about 490 of them, against long path tracing in the same program. Each error in the table is given as a fraction of
+all the light at that point.
 
 | Room | Median, 95% below | All light against the reference | Noise of the reference | Without aimed rays |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ all light at the point.
 - **The 0.1 m panel can't be judged:** the reference is as noisy as the result.
 - **A closed glowing box** has πL / (1 − a) on average within 0.11%, for a of 0, 0.5 and 0.8. With aimed rays the worst point is
   6.4% off.
-- **The same bytes** with 1 and 8 threads.
+- A run with 1 thread and a run with 8 threads produce **identical bytes.**
 
 ## What it showed about the plan
 - **The test for walls lets light out of thin gaps.** A glowing panel 1 cm below the ceiling lit the ceiling around it: points
@@ -115,7 +115,7 @@ Rooms lit by a glowing panel alone, with fewer paths (`render_gather_panels`, `r
 - All lamps at the first bounce and one after it was no better (2.8%, 16.7%, 687 ms), so it was left out.
 
 ### Thin gaps: nothing changed
-- **The idea** was to keep apart the hits that a surface covers closely. With panels 1 cm below the ceiling:
+- I tested **the idea** of storing ray hits separately when another surface covers the hit point at a short distance. With panels 1 cm below the ceiling:
 
 | Panel | As it is | Kept apart if covered within 1/8 of the cell |
 |---|---|---|
@@ -127,8 +127,8 @@ Rooms lit by a glowing panel alone, with fewer paths (`render_gather_panels`, `r
 - **Why stage 0 found rooms too bright:** a strip of ceiling beside the panel is very bright and narrower than the distance
   between two points. The blur spreads it to the points around. Judged at every 25th point, the sum depends on whether one of
   those falls into the strip. With every point judged, the 1.2 m panel's room has 0.999 of the light it should have.
-- **Other heights** of the ray that looks for walls, 1/32 to 1/4 of the cell, gave identical errors in rooms whose wall ends 1 or
-  3 cm above the floor.
+- I also tried **other heights** for the ray that looks for walls, from 1/32 to 1/4 of the cell. In rooms where a wall ends 1 or
+  3 cm above the floor, all these heights gave identical errors.
 
 ### Two rooms seen from above
 The most light in a dark room, as a share of the mean light beside it.
@@ -183,11 +183,10 @@ Measured on 2026-12-25, after the owner's choice.
 - **What went wrong:** with 256 paths, `render_gather_panels` failed for the 0.1 m panel (median 11.6%, limit 9.7%). It had passed
   with 128 by a lucky draw. Over eight cameras the median was 6 to 15% with either number.
 - **Why:** the panel's sides glow and light a narrow, very bright strip of ceiling. Few rays find it.
-  - A reference of 8,192 paths a point mostly misses the strip. It is too dark, and yet its two halves agree. With 32,768 paths its
+  - A reference of 8,192 paths a point mostly misses the strip. The reference is too dark, although the two halves of its paths give matching results. With 32,768 paths its
     noise went up, from 1.7 to 4.0%, instead of down to half.
   - One picture's light is up to 11% off in all, to either side.
-- **No bias:** over 16 cameras and every point, the gathered light was 0.995 of the reference's, and 0.977 of a reference whose
-  rays aren't aimed, which is noisier.
+- I found **no bias.** Summed over every point and 16 cameras, the gathered light was 0.995 times the reference's light. It was 0.977 times the light of a second reference that does not aim its rays and is therefore noisier.
 - **The tests now:** `render_gather_small_panels` compares all the light over four cameras (0.3% and 1.6% off, limit 5%). The errors at
   points are judged in `render_gather_long`, against 32,768 paths. The limits for them are the same as before.
 
@@ -214,10 +213,9 @@ The furnished house of 108,168 triangles at 512², with a sun and one lamp. Medi
 | Hardware, 3 rounds | 14.7 | 916 | 903 | 10.8 |
 | Hardware again, 2 rounds, quieter machine | 10.5 | 863 | 842 | 15.6 |
 
-- **Load:** about 60% of all cores before the WARP rounds; it wasn't noted during them or the first hardware rounds. About 20%
-  for the last row.
-- **Under the owner's 2 s** at 512² on both. At 1024 × 768 the same house takes 2.0 to 2.7 s to gather.
-- **Reading the light costs WARP** about 130 ms a frame in the house. On hardware the difference is less than the noise.
+- Before the WARP rounds, other work was using about 60% of all cores. I did not record the **load** during the WARP rounds or the first hardware rounds. During the run in the last row the load was about 20%.
+- At 512², WARP and hardware both gather in less than 2 s, the limit that the owner set. At 1024 × 768 the same house takes 2.0 to 2.7 s to gather.
+- In the house, reading the gathered light in the shader takes WARP about 130 ms a frame. On hardware the difference is less than the noise.
 
 ### The default frame, with the setting off
 `forgedcc_render_times 100 warp 512 --cores 3 --repeat 15`, the build before stage 2 and the one after it in turns. Best render time
@@ -228,7 +226,7 @@ of each run, in ms.
 | 30 to 67% | 51.8, 51.3, 48.3, 44.6 | 45.9, 49.2, 47.2, 45.2 |
 | 30 to 38% | 46.2, 44.6, 45.1, 44.1 | 43.9, 44.1, 45.5, 44.7 |
 
-- **Not slower:** in the quieter runs the mean of the best times is 1% lower than before. Single runs differ by up to 5%, so
+- I found no slowdown in the default frame. In the quieter runs, the mean of the best times is 1% lower than before. Single runs differ by up to 5%, so
   a difference of 1 or 2% can't be ruled out.
 
 ### Errors at full size
@@ -251,9 +249,8 @@ numbers to within 0.1%.
 
 - **Slats:** the library's own points there are already 8.1%, 54% off. The two sides of a slat get very different light, and its edge
   is less than a pixel high.
-- **Leaks:** a dark room beside a lit one, and one outdoors, get exactly 0 with walls of 5 cm, in five views. When the shader didn't ask
-  on which side of the wall a pixel is, up to 43% came through.
-- **A glowing box** from 1 × 1 to 130 × 63 and 2 × 256 pixels: the worst pixel is 5.8% off.
+- I tested for **leaks** through walls 5 cm thick, in five views. A dark room beside a lit room receives exactly 0 light, and so does a dark room beside the lit outdoors. Before the shader checked which side of the wall a pixel is on, up to 43% of the light came through.
+- I rendered **a glowing box** at picture sizes from 1 × 1 to 130 × 63 pixels, and at 2 × 256 pixels. The worst pixel is 5.8% off.
 
 ### Highlights: the share, and the rest from all round
 Pictures in `C:\dev\artifacts`, named `bounced-light-<what>_forgedcc_gi-planner_2026-12-25.png`.
@@ -264,7 +261,7 @@ Pictures in `C:\dev\artifacts`, named `bounced-light-<what>_forgedcc_gi-planner_
 | No share | `metal-highlight-no-share`: shines with a sky that can't be seen | `glossy-floor-highlight-no-share`: the floor glows far too brightly |
 | **The share, and the rest evenly from all round** | `metal-lamp-room-with`: takes the room's color | `glossy-floor-with`: as with the share alone |
 
-- **None shows the window's mirror image** on the floor. That needs rays along the reflection, which the plan leaves out.
+- None of these methods **shows the window's mirror image** on the floor. That needs rays along the reflection, which the plan leaves out.
 
 ### What the pictures show
 - **The house** (`house-with`): no leaks and no halos along edges. A room without lamp or sun is nearly black behind its door.

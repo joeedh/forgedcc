@@ -35,8 +35,8 @@ thread, transparency, textures on materials (C4).
   moved object writes its slot only. A camera turned about its position writes only the view. A mesh edit
   sends its changed range. Membership and growth re-encode only the lists they touch. A failed material program
   draws with the fixed material and is reported. A destroyed mesh never reaches a submit.
-- **Times** (step 10, 1024²): a cold frame is about 1.1 s on WARP and 0.7 to 1.6 s on the RTX 5050, most of it
-  the renderer starting. After that, 31 to 82 ms a frame on WARP and 7 to 16 ms on the GPU, for 1 to 1,000
+- We measured frame times in step 10 at 1024². A cold frame takes about 1.1 s on WARP and 0.7 to 1.6 s on the RTX
+  5050, mostly because the renderer has to start. After that, 31 to 82 ms a frame on WARP and 7 to 16 ms on the GPU, for 1 to 1,000
   boxes. The risks about WARP's speed and IBL on WARP didn't happen.
 - **Checked on:** WARP and the RTX 5050 at every step, clang and MSVC, and S3's whole run in Debug (323 tests
   at step 9). CI passed every step's push (steps 8 to 10: runs 47015272489, 47018622708, 47019176078).
@@ -67,8 +67,8 @@ thread, transparency, textures on materials (C4).
   into a hit test. Track A step 3 (the render-geometry capability) is not built.
 - **UberTopo's complex block implements no capability** (`complex_block.h`: "No Spatial in the spike").
   - `FaceTess` triangulates one face, wound with its front, with no normals and no plane normal.
-  - It says it is "not a render mesh": curved carriers are ignored and triangles can be thin. For the planar
-    models of milestone 1 it is correct.
+  - Its comments warn that the output is "not a render mesh", because `FaceTess` ignores curved carriers and can make thin
+    triangles. For the planar models of milestone 1 the output is correct.
 - **forgedcc's `addBox` puts the complex in no scene.** `newScene`, `newObject`, `Scene::add` and
   `Context::setScene` exist; the host calls none of them.
 - **Change reporting:** `Scene::lastChanges()` covers transforms and bounds only. Geometry edits come through the
@@ -77,7 +77,7 @@ thread, transparency, textures on materials (C4).
 - **Threads:** the Library is single-threaded. UberTopo's columns are copy-on-write with atomic counts, but taking
   the copy (`share()`) writes on the source (reference counts, and checksums under `LITESTL_ATTR_CHECKS`), so a
   snapshot is made on the owning thread.
-- **No camera, light or material data exists** in coredcc; `View`/`ViewMath` (draw/view.h) is the nearest thing.
+- coredcc has no camera, light or material data. The closest it has are `View` and `ViewMath` (draw/view.h).
 - **The spike's GPU code is thin:** S2 uploaded one texel, read back with one blocking map, made pipelines
   synchronously, and made no mips. `gpu::ProgramLayout` knows no storage textures.
 
@@ -374,7 +374,7 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
   - The readback ring has five slots, one for each output. Every ticket is taken, even after a failure.
   - `render()` is split into `encodePrepass`, `encodeMain` and `encodePost`, which share `drawObjects`.
 - **Tests:**
-  - `render_world_view`: `GpuView::forward` is the camera's −z.
+  - `render_world_view` checks that `GpuView::forward` points along the camera's −z axis.
   - `render_prepass`, on the main test's scene, at every interior pixel of the same grid (the rays 1.5 pixels
     around hit the same face, the sphere, or nothing):
     - ids: plane 5,129, box 1,316, sphere 689, metal box 189, background 2,772, none wrong;
@@ -500,8 +500,8 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     - With 256 samples it keeps 0.93, and with 1024 it keeps 0.98.
     - 1024 costs 0.7 s on WARP and 0.07 to 0.1 s on the RTX 5050, once per environment. The test fits the blur,
       so that the prefilter's sampling is tested apart from it.
-  - **The lookup table's own error at 1024 samples:** up to 1.1e-2 in A at the grazing column (NoV = 0.004),
-    against 65,536 samples, and at most 3.3e-3 elsewhere at the 16 points. 4096 samples only halve it at grazing.
+  - At 1024 samples, the lookup table itself differs from a 65,536-sample one by up to 1.1e-2 in A at the grazing
+    column (NoV = 0.004). At the other places among the 16 points it differs by at most 3.3e-3. 4096 samples only halve it at grazing.
     Kept at 1024; the 2e-3 test is against the same estimator, as the plan says.
   - Some first-run sizes for step 10: the cubes, with a 64×64 frame, take 0.70 s on WARP and 0.07 s on the RTX
     5050. An unchanged second frame takes 1 ms.
@@ -534,7 +534,7 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     everything. Under MSAA those pixels blend, as they should. Fixed; `docs/debugging.md` has the entry.
   - **`render_ibl_image` took 28 s** after step 6 went to 1024 prefilter samples: it computed the C++ mean
     direction for every texel of every level, twice. Each texel is now computed once, for every third texel
-    each way plus every edge row and column. It takes 4.8 s, and the fit and the errors are the same.
+    each way plus every edge row and column. The test now takes 4.8 s and reports the same fit and errors as before.
 
 ### Step 8, done (2026-12-02)
 - **What's new:**
@@ -643,8 +643,8 @@ floats read back from the targets, never the 8-bit PNG (its step is 3.9e-3).
     makes its faces non-planar, which UberTopo refuses. The test changes a face's weight instead.
   - **A stale object file** kept a deliberate break alive after it was restored (`docs/debugging.md`).
 - **Departures from the plan:**
-  - **The renderer and its device are never destroyed.** A document's render state may outlive any point at
-    which they could go, and the DLLs stay loaded anyway. Each document drops its own cache.
+  - forgedcc never destroys the renderer or its device, because a document's render state may outlive every point at
+    which forgedcc could destroy them. Destroying them would also not unload the DLLs. Each document drops its own cache.
   - **The tone-mapped HDR picture isn't written** (the goal's "optionally the HDR picture (PFM)"); depth, normals
     and ids are.
   - **Whether `Complex::version()` follows the geometry store** was asked, since `complex.h` says it ignores the
@@ -716,7 +716,7 @@ unit normals meet `validate`'s 1e-4; meshes are already keyed by the carrying bl
   mesh with `ObjectEval::dataWorld()`, which coredcc's comment says will gain an offset of the data that the
   object's own `state.world` won't have. Say which of the two applies to an object's own geometry.
 
-**Answered, coredcc `6fd6220` (forge-planner, 2026-12-03):** all four are in the plan.
+forge-planner answered on 2026-12-03 (coredcc `6fd6220`) and added all four to the plan.
 - A grown tail is marked as runs in `changedPositions()`, every attribute's list and `changedIndices()` (§3.5).
 - A block's own bounds are widened to float, and every position written in that fill must lie inside them or the
   update fails; positions the fill didn't write aren't checked again (§3.3).
@@ -782,9 +782,9 @@ Feedback on UberTopo's UV plan (`docs/plans/2026-12-02-uv-generation.md`, §4.3,
 - **One shared `TessCache` would fit**, and would save rebuilding every face after any edit:
   - **Partial updates:** a way to learn which faces changed since a stamp the reader keeps, so the renderer can
     send only their vertex ranges. Even "these faces changed, or all of them" is enough.
-  - **Threads:** taking a copy on the JS thread and reading it on another thread later (a render thread, in
-    milestone 4) is the pattern. Shared `RcBuffer` pages suit that.
-  - **Staleness:** one stamp to compare with `!=` is enough.
+  - **Threads:** the renderer will take a copy on the JS thread and read it later on another thread (a render
+    thread, in milestone 4). Shared `RcBuffer` pages suit that.
+  - **Staleness:** to detect stale data, the renderer only needs one stamp that it can compare with `!=`.
 - **Status values:** `NoTess` and `Curved` matter to a renderer. A `Curved` face's T(f) is only an approximation of
   what should be drawn, so it should be reported, not silently drawn flat. The face's normal (area-weighted, from
   the triangles) would be useful next to the triangles, since every consumer that shades computes it.
@@ -809,7 +809,7 @@ Feedback on UberTopo's UV plan (`docs/plans/2026-12-02-uv-generation.md`, §4.3,
   measured on both.
 - **IBL prefiltering on WARP** (compute, 512² cubes, importance sampling) may take seconds. It is cached per
   environment and per process; tests use small cubes.
-- **A large ground plane** spreads the shadow map thin. Accepted for C2; cascades or a fit to the visible
+- A large ground plane stretches the shadow map over a wide area, which leaves few texels for each part of it. This is accepted for C2; cascades or a fit to the visible
   receivers' depth range come later. *They came on 2026-12-26: [four maps by distance](2026-12-26-sun-shadows-on-large-objects.md).*
 
 ## Pressure test

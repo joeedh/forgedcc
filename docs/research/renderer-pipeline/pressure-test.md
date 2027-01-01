@@ -62,8 +62,8 @@ experiment can tell, and names its row in "Before building".
     costs nothing measurable. See stage 5's outcome.
 
 ## Pressure test
-2026-12-17, by a fresh agent, against draft 1 and the code at the pins. It compiled nothing and drew nothing: it read the
-code and ran simulations in Python. I then checked each finding against the code. B1 to B10 are the
+2026-12-17, by a fresh agent, against draft 1 and the code at the pins. The agent read the code and ran simulations in
+Python, but did not compile or draw anything. I then checked each finding against the code. B1 to B10 are the
 rows of "Before building".
 
 ### What survived

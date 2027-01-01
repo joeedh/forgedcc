@@ -8,7 +8,7 @@ import {styleOf, type MethodName} from '../style.ts'
 const style = styleOf('mcp')
 const {name} = style
 
-/* A client takes whatever isn't said to be the worst: that a tool destroys things, and reaches beyond this program. */
+/* For a hint that is left out, a client assumes the worst: the tool destroys things and reaches beyond this program. */
 const reads: ToolAnnotations = {readOnlyHint: true, openWorldHint: false}
 const changes: ToolAnnotations = {readOnlyHint: false, openWorldHint: false}
 const anything: ToolAnnotations = {readOnlyHint: false, openWorldHint: true}

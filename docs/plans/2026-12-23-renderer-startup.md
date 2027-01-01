@@ -15,7 +15,7 @@ Measured with timers around each part (one box, headless `render`, RelWithDebInf
 | The environment's prefiltered cube, 1,024 samples a texel | 1.75 s | 0.01 s |
 | Dawn's device | 0.07 s | 0.7 s |
 | The rest: DLLs, shader modules, lookup table, the frame itself | about 0.4 s | about 0.2 s |
-| **First picture** | **7.6 s** | **6.1 s** |
+| Total until the first picture | 7.6 s | 6.1 s |
 
 The first four rows give the same result every time. **So keep the results on disk.** A rough test of Dawn's part: the pipelines took 0.08 s in the second process.
 
@@ -36,7 +36,7 @@ The first four rows give the same result every time. **So keep the results on di
   wrong counts as a miss, and the next store replaces the file.
 - **Writing:** to a temporary name in the same folder, then renamed over the old one. So a reader sees a whole file or none, and a killed process leaves only a
   temporary file. Renaming over a file that another process reads fails; the old file then stays and the temporary one is deleted.
-- **Every failure is silent** and means "not cached": the cache is never a reason for a render to fail.
+- The cache treats **every failure** as "not cached" and reports nothing, so a cache failure never makes a render fail.
 - **Size:** when a process opens the cache, and again after every 32 MB it stores, temporary files older than a day go; and if the rest is over 256 MB, the files used longest ago
   go until 192 MB are left. A load marks a file as used, at most once a day.
 - **Every key names the code that makes the value,** as a hash of its sources, and `tools/gpu-deps.json`, the pinned Dawn, DXC and Slang. All checkouts and builds share the folder, so
@@ -48,7 +48,7 @@ The first four rows give the same result every time. **So keep the results on di
 - Tests that draw through `forgedcc::render` use the process's renderer, so `forgedcc_add_test` gives them a folder in the build.
 
 ### What goes in
-1. **Compiled programs** (`gpu/shader_compiler.cc`): `CompiledProgram`, that is, the WGSL, entry points and bindings, and the warnings it was compiled with.
+1. The cache stores **compiled programs** (`gpu/shader_compiler.cc`). A `CompiledProgram` holds the WGSL, the entry points, the bindings and the compiler warnings.
    - Key: the pins, our compiler code (which has the options of the session), the names and contents of all the session's embedded files, the module's name or its source text, and the entry points. Not the
      name of a module made from text: networks' modules are numbered.
    - Only sessions made from embedded files. A session with search paths reads files that can change, so it isn't cached.
@@ -75,11 +75,11 @@ The first four rows give the same result every time. **So keep the results on di
 6. Times here and in `docs/headless.md`; `docs/rendering.md` says where the cache is and how to turn it off.
 
 ## Left out
-- **Compiling the shaders when forgedcc is built.** It would save the very first process 2.8 s, and the C++ tests as well. But shading networks still need Slang at run time, and
+- This plan does not include **compiling the shaders when forgedcc is built**. Doing so would save 2.8 s in the very first process, and would save time in the C++ tests too. But shading networks still need Slang at run time, and
   Dawn's blobs depend on the driver, so the cache is needed either way.
-- **Fewer samples for the mirror-like level of the cube.** Its 1,024 samples nearly all point the same way, and it is three quarters of the work. It would speed up new environments on WARP, but
+- The plan could have given **fewer samples to the mirror-like level of the cube**. The 1,024 samples of that level nearly all point the same way, yet computing the level takes three quarters of the time for the cube. It would speed up new environments on WARP, but
   it changes pictures.
-- **The 0.7 s for a hardware device.** It is spent in the driver.
+- The driver takes 0.7 s to make a hardware device, and this plan does not try to reduce that.
 
 ## Times reached
 One box, headless `render`, RelWithDebInfo, the first picture of a process, runs with and without the cache in turn:
@@ -88,7 +88,7 @@ One box, headless `render`, RelWithDebInfo, the first picture of a process, runs
 |---|---|---|
 | Without the cache | 7.3 to 7.4 s | 6.2 to 6.4 s |
 | Filling it (the very first process) | 7.6 to 7.7 s | 6.3 to 6.5 s, once 7.1 s |
-| **From it** | **0.56 to 0.58 s** | **1.1 s**, of which the device 0.7 s |
+| Loading from a full cache | 0.56 to 0.58 s | 1.1 s, of which the device takes 0.7 s |
 
 - The very first picture is 1 to 5% slower, except for one run of seven.
 - After these runs the folder had 104 files, 1.3 MB.

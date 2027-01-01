@@ -28,8 +28,8 @@ node tools/headless.mjs [--addon <forgedcc.node>] [--log <file>] [--time-limit <
 - **Requests run one at a time,** in the order they arrive. You can send the next before the last is answered.
 - **A request without an `id` runs but gets no answer.** Batches, and lines over 16 MB, are refused.
 - **stdout carries only answers.** A few messages for people go to stderr.
-- **One document is open at a time.** `document.new` and `document.open` give an id, and every request about the document
-  names it as `document`.
+- forgedcc keeps **one document open** at a time. `document.new` and `document.open` return an id, which you pass as
+  `document` in every request about that document.
 
 ## A whole session
 This client builds a table, finds that its legs run into the top, and repairs it. The lines are copied from a run. Refs, bytes and
@@ -43,7 +43,7 @@ pictures are shortened with `…`, and so are the paths. `->` marks what the cli
 <- {"jsonrpc":"2.0","id":2,"result":{"document":"doc-61a880d3"}}
 ```
 
-**Find a command and run it.** The first try has a misspelled input, and the error suggests the right name.
+To **run a command**, first find it with `catalog` and then call it. In this example the first call misspells an input, and the error suggests the right name.
 ```
 -> {"jsonrpc":"2.0","id":3,"method":"catalog","params":{"document":"doc-61a880d3","match":"complex box"}}
 <- {"jsonrpc":"2.0","id":3,"result":[{"id":"ubertopo.complex.box","description":"Makes a box from origin to origin + size, …"}]}
@@ -70,7 +70,7 @@ pictures are shortened with `…`, and so are the paths. `->` marks what the cli
 ```
 `overlaps` says that both legs share an area of 0.01 with the top: they are 0.1 too long. In the picture those two squares are yellow.
 
-**Shorten the legs, and draw the same picture again.**
+The next requests **shorten the legs** and then draw the same picture again.
 ```
 -> {"jsonrpc":"2.0","id":10,"method":"script.run","params":{"document":"doc-61a880d3","code":"for (let i = 1; i <= 4; i++) cdcc.set(ctx, `scene.objects[\"Leg ${i}\"].transform.scale`, [1, 1, 0.9])"}}
 <- {"jsonrpc":"2.0","id":10,"result":{"result":null,"printed":""}}
@@ -101,7 +101,7 @@ Every method with its parameters, how values are written, and what the errors me
 
 ## Scripts
 Use a script to make a mesh from numbers, to read a whole mesh, or to do many edits as one step.
-- **`code` is the body of a function.** What it returns is `result`, and what it prints with `console` is `printed`.
+- forgedcc runs **`code`** as the body of a function. The answer has the function's return value in `result` and its `console` output in `printed`.
 - **It is given:**
   - `ctx`, the document, which most functions take first;
   - `cdcc`, coredcc's library: `cdcc.run`, `cdcc.get`, `cdcc.set` and more;
@@ -115,7 +115,7 @@ Use a script to make a mesh from numbers, to read a whole mesh, or to do many ed
     `cdcc.run(ctx, 'ubertopo.complex.validate', {block: cdcc.get(ctx, 'complexes[0]')})`. `{path: …}` doesn't work in a script.
 - **`cdcc.get(ctx, path)` and `cdcc.set(ctx, path, value)`** read and write one value, by the paths that `path.describe` explains.
 - **Read the parts of a transform one by one:** `location`, `rotationEuler` and `scale`. `cdcc.get` of the whole `transform` gives only a reference.
-- **A script is one undo step.** If it throws, the document is as it was before.
+- One undo takes back **everything a script did**. If the script throws, forgedcc leaves the document as it was before.
   - Undo doesn't cover everything a script can do, such as changing the active scene. If such a script fails, the document is loaded
     again, and `undoHistoryLost` in the error says that the undo history is gone.
 - **Types are allowed but not checked.** `import`, `enum` and `await` don't work, and a script can't return a promise.
@@ -182,11 +182,11 @@ Undo doesn't take that back.
 What `changes` says:
 - **It covers only what this picture shows.** A part that is hidden behind another in it isn't listed, also if it was added or deleted.
 - `same`: no shape changed in the picture. `changedPixels` counts the pixels where one did.
-- `shadedPixels`: pixels where only the color changed. **After a change of a material `same` is true** and this is above 0.
+- `shadedPixels`: pixels where only the color changed. For example, **a material change** gives `same: true` with `shadedPixels` above 0.
   - **Compare `inspect` pictures,** or give the first render `"bouncedLight": false`. With bounced light, moving one object changes the
     color of most of a room a little.
-- `documentChanged`: something in the document changed, seen or not. **If it is true, `same` is true and `shadedPixels` is 0, the edit
-  is not in this picture:** it is cut away, hidden, behind something, outside the picture or very small. Look from another side. Changing the
+- `documentChanged`: something in the document changed, seen or not. When `documentChanged` and `same` are true and
+  `shadedPixels` is 0, the picture does not show the edit. The edited thing may be cut away, hidden, behind something, outside the picture or very small. Look from another side. Changing the
   selection counts too. It is null if forgedcc could not tell.
 - `objects`: what is seen at the changed pixels, before or after.
 - `faces`: how many of their faces are seen there, and the first 100, each as a ref. A generated building's face says what it is: read
@@ -253,15 +253,15 @@ run('render.scene.setCamera', {camera})
 ```
 Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
 
-- **The sky's color is also the background.** Without a color it is grey. There is no ground until you make one, such as a wide, thin box.
-- **The camera's exposure** is that of the view `camera`, and in `studio` of every view. Without a camera it is 15, for which a sun and a sky
+- forgedcc paints the background in the sky's color. The sky is grey if you give it no color. There is no ground until you make one, such as a wide, thin box.
+- The view `camera` uses **the camera's exposure**. In `studio`, every view uses it. Without a camera it is 15, for which a sun and a sky
   with their first values look a little dark. `ev100` gives another: one step less makes the picture twice as bright.
   `render.scene.setCamera` chooses between several cameras.
 - **A picture that isn't square** takes `width` and `height` in place of `size`. A camera has no aspect of its own: its field of view is the
   vertical one, and the width follows. In [the viewer](viewer.md), a `camera` render gives the window its shape.
 - **Soft shadows** need samples and a light with a size: a sun's `angle` (0.0093 for the real one), a point light's or a spot's `radius`, or an area light.
 - **Angles are in radians,** also a camera's `fieldOfView`.
-- **Light bounces between surfaces,** and the sky lights only what it reaches. A room that no light reaches is really dark: give it a lamp.
+- forgedcc computes **light that bounces** between surfaces. Light from the sky falls only on surfaces that the sky can reach. A room that no light reaches is really dark: give it a lamp.
   - It takes about a second for each new picture of a furnished house, and for each view. `"bouncedLight": false` leaves it out, for a quick look.
   - Dim rooms lit only through a window have soft blotches on their walls. For the final picture, give `"rays": 128`: a new picture of a
     furnished room at 768 pixels then takes 2.4 seconds in place of 0.9 on a graphics card.
@@ -283,8 +283,8 @@ Then render with `{"views": ["camera"], "preset": "studio", "samples": 64}`.
 - **There is no sandbox.** A script can do anything that the user who started forgedcc can do, with files and the network too. Run only
   scripts you would run yourself.
 - **Only the program that started it can use it.** Nothing listens on a port. <!-- not in the guide tool -->
-- **The undo history is lost** when forgedcc's process has to be started again.
-- **Each change costs a save of the whole document** to memory, which is what a restart goes back to. For a few boxes that takes a few
+- A restart of forgedcc's process clears **the undo history**.
+- After each change, forgedcc **saves the whole document** to memory. A restart loads that copy. For a few boxes that takes a few
   milliseconds. What didn't change is taken from the last save, so with 4,000 boxes, or with a mesh of 90,000 faces, moving one object
   costs about a quarter of a second. Changing that mesh itself costs about 0.4 seconds, and making 4,000 boxes 0.9 seconds. The answer comes
   first, so it is the next request that waits. Many small edits of a large document are faster in one script.

@@ -1,7 +1,8 @@
 /**
- * An L-shaped house whose upper floor is set back and has a pitched roof (outlined_house_maker.ts). This file computes the roof
- * itself: its height at a point is the pitch times half the side of the largest square around the point that fits between the
- * walls with slopes. That holds for outlines along the axes. Other outlines are tested in UberTopo.
+ * An L-shaped house whose upper floor is set back and has a pitched roof (outlined_house_maker.ts). The test computes the expected
+ * roof height itself. At a point, the height equals the pitch times half the side of the largest square that is centred on
+ * the point and fits between the walls that carry roof slopes. This formula is valid only for outlines whose walls run
+ * along the axes. UberTopo tests other outlines.
  */
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
@@ -27,9 +28,11 @@ interface Roof {
   pitch: number
   kind: 'gable' | 'hip'
 }
-/** The height of the house at a point: of the roof, or of the terrace around the upper floor. Undefined within 5 cm of a wall. */
+/** Returns the height of the house at (x, y), which is the height of either the roof or the terrace around the upper
+ * floor. Returns undefined within 5 cm of a wall. */
 function heightAt({setback, pitch, kind}: Roof, x: number, y: number): number | undefined {
-  /** How far a point is inside of the ground floor's walls: in the L, but not in the part that is cut out of it. */
+  /** Returns how far the point is inside the walls of the upper floor (the ground floor's L moved in by `setback`).
+   * The result is negative outside those walls. If `ends` is false, the walls at the east and north ends are ignored. */
   const inside = (ends: boolean) =>
     Math.min(x - west, y - south, Math.max(corner - x, inner - y), ...(ends ? [east - x, north - y] : [])) - setback
   const edge = inside(true)

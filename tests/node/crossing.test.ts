@@ -64,7 +64,7 @@ test('makeComplex with crossing makes sheets that may cross, and without it warn
   /* the same edit where it is allowed */
   nudge(ctx, 'Leaves', topologyKey(ctx, 'Leaves', [-1, 0, 0]))
   assert.equal(check(ctx, 'Leaves').valid, true)
-  /* `crossing: false` is the same as nothing */
+  /* passing `crossing: false` behaves like leaving `crossing` out */
   make(ctx, CARDS, {name: 'Off', crossing: false})
   assert.equal(check(ctx, 'Off').marked, 0)
 })
@@ -104,7 +104,7 @@ test('allowCrossing: all sheets, some by keys or ids, one undo step, and a fresh
   cdcc.undo(ctx)
   cdcc.undo(ctx)
 
-  /* one card has it, and the other two not: the message names one of them */
+  /* allow crossing for only one card: the error message names one of the two other cards */
   assert.equal(allowCrossing(ctx, 'Leaves', [keys[0]]).changed, 1)
   refused(ctx, 'Leaves', () => nudge(ctx, 'Leaves', corner), new RegExp(`allow it for face (${keys[1]}|${keys[2]}) too with ubertopo\\.complex\\.setCrossing`))
   assert.equal(allowCrossing(ctx, 'Leaves', idsOf(keys)).changed, 2)
@@ -408,7 +408,7 @@ test('render: the cut view fills six cards of one mesh placed as a box, though t
       assert.deepEqual([compare(many, one).cut, new Set(areas(many))], [0, new Set([0])], 'separate objects are not joined')
     })
   }
-  /* not without the lid, and not with a gap below it */
+  /* the cut view does not fill the box if the lid is missing or if there is a gap below the lid */
   const raised = CUBE.map((c, i) => (i === 1 ? c.map((p, j) => (j % 3 === 2 ? p + 0.001 : p)) : c))
   for (const cards of [CUBE.filter((_, i) => i !== 1), raised]) {
     bothWays(cards, change, (one, many) => {

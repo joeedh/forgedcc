@@ -38,8 +38,8 @@ farthest in skin.
   | RTX 5050, 1024² | 18–23 ms | 21–22 ms |
   | WARP, 512² | 46 ms | 154 ms |
 
-  The blur's cost grows with the pixels that scatter. On WARP, which runs the GPU's work on the CPU, it triples a frame
-  that is all skin: turn it off there for quick looks.
+  The blur's cost grows with the pixels that scatter. On WARP, which runs the GPU's work on the CPU, scattering triples the
+  time of a frame that is all skin, so turn scattering off on WARP for quick previews.
 
 ## Image textures
 A material's shading network can draw an image file with the Image Texture node. `tests/node/image.test.ts` builds a brick
@@ -73,7 +73,7 @@ settings.imageFolder = 'C:/textures'           // where relative paths start
 - **What goes wrong shows magenta:** a node without an image (with a note), a deleted image block, or a file that can't be
   read (with a warning naming the path). A network may have at most 8 Image Texture nodes with an image; past that it is
   refused, and the material draws its own fields.
-- **Not drawn by the network:** cut faces. They have the cut's color, or with `cut.colorFrom` "object" the material's own base
+- **The shading network doesn't draw cut faces.** Cut faces have the cut's color, or with `cut.colorFrom` "object" the material's own base
   color.
 
 ### The PBR texture maps
@@ -89,7 +89,7 @@ checkout ([building](../building.md)).
   of each.
 - **Scale:** an image covers 1 unit with `BOX`. The catalog doesn't say how large a set is in reality, so scale Vector until it
   looks right.
-- **A file of about 130 bytes** is a Git LFS pointer, not an image. The images weren't downloaded: run `git lfs pull` in the main
+- **If a map file is only about 130 bytes,** it contains a Git LFS pointer instead of an image, which means the images weren't downloaded: run `git lfs pull` in the main
   checkout's submodule.
 
 ### Relief from normal and height maps
@@ -178,7 +178,7 @@ Bumps stack on each other in the same way. A Normal Map has no Normal input, so 
   `srgb`, the relief is wrong, and a warning says so.
 - **Strength:** on a Normal Map it multiplies the slopes, from 0 (flat) to 10. On a Bump it is the share of Distance that counts, from 0 to
   1. To make a Bump steeper, raise Distance.
-- **Distance** is how high white is above black, in scene units. A negative one turns the relief inside out. These give about the relief of
+- **Distance** sets the height difference, in scene units, between black and white in the height input. A negative Distance turns the relief inside out. These give about the relief of
   the set's normal map when an image covers 1 unit:
 
   | Set | Distance |
@@ -231,17 +231,17 @@ cdcc.set(ctx, `${network}.nodes[#${image}].params.projection`, 'FLAT')
     cdcc.set(ctx, 'scene.objects[0].data.activeAttributes.uvSet', 'Other')     // one undo step
     ```
   - Changing it redraws without compiling anything, and reads only that model again.
-  - A model with no active set, or whose active set it doesn't have, shows one color with a warning.
+  - A model shows one color, with a warning, if it has no active set (or if its active set names a set that the model doesn't have).
   - A network reads at most 4 sets. The active set counts as one of them even when it is also named.
 - **`BOX` or UVs?** Use `BOX` for a material that repeats, such as bricks or wood: it needs no UVs. Use UVs for an image made
   for one model, such as a painted or baked one.
-- **The command** cuts the model into charts, lays them flat and packs them. `block` is the object's data
+- Running `ubertopo.complex.unwrap` cuts the model into charts, lays the charts flat and packs the charts. The command's `block` argument is the object's data
   (`scene.objects[0].data`). It is one undo step. Running it again replaces the set's UVs, and with the default charting its
   seams too.
 - **`maxAngle`** is how far a face may turn from its chart's direction, in radians: 1.31 (75°) by default. Flat
   sides that can unfold together without stretching, such as a roof and the walls beside it, then share a chart. A smaller
   angle, such as 0.5, keeps more sides apart, at the cost of more seams. Shapes that can't unfold flat may stretch slightly.
-- **`resolution`** is the image's size in pixels. Give the real one, since `padding` is counted in the same pixels.
+- Set **`resolution`** to the actual size in pixels of the image that you will use, since `padding` is counted in the same pixels.
 - **`padding`** is the least gap between charts, 4 by default. Color from one chart can reach another across it, because a
   filtered pixel reads a little past its face's edge.
   - 4 is meant for a model seen at about one image pixel for each picture pixel.
@@ -254,7 +254,7 @@ cdcc.set(ctx, `${network}.nodes[#${image}].params.projection`, 'FLAT')
   pages lie over each other. The node can't tell pages apart.
 - **Time:** the command can't be stopped. A model with many long, thin strips can take minutes.
 - **Editing the model keeps its UVs.** Moving a corner stretches the image. Unwrap again to undo the stretch.
-- **Faces without UVs** read (0, 0) all over, so they show one color, and a warning says how many there are. So do faces with
+- **Every point of a face without UVs** reads UV (0, 0), so the face shows a single color. A warning reports how many faces have no UVs. So do faces with
   curved edges, whose inner points have no UVs. A set the model doesn't have is named in a warning, with those it has.
 - **Limits:** a material can read four UV sets. An empty `set` is refused.
 - **The cut view** keeps the image in place on the faces it cuts.
@@ -296,7 +296,7 @@ them, and with the block's own mesh if it has one.
   [`RenderInstances`](https://github.com/joeedh/coredcc/blob/master/docs/render-instances.md). A script can't make one itself, but a
   [procedural graph](../scripting/procedural-graphs.md#generated-objects) does it by itself: UberTopo lists its wires as copies of
   thin tubes, and detailed bodies that it places 8 times or more, such as the insulators of a power line.
-- **It is one object:** it has one id, and is moved, hidden, isolated and framed as a whole.
+- **All the copies belong to one object,** which has a single id. Moving, hiding, isolating or framing that object affects all its copies together.
 - **Comparing two renders** goes by the copies' keys: another copy at a pixel is a change, and another order of the list isn't. The
   bodies of a generated object are the exception: their faces are compared, and not their keys.
 - **Materials** go by name, as for the parts of a mesh ([Several materials in one object](../materials.md)). All copies of a mesh have its

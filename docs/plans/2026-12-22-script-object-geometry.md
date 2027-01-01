@@ -16,8 +16,8 @@ Draft 2, after the pressure test below.
   (`object_shadows.cc`).
 
 ## The change
-- **The geometry's source.** It is the object's data block when there is one. Otherwise, it is the object itself when the
-  object has `RenderGeometry`. Everything about geometry is keyed by the source:
+- **The geometry's source.** An object that has a data block takes its geometry from that block. An object that has no
+  data block but has `RenderGeometry` provides the geometry itself. Everything about geometry is keyed by the source:
   - `asked`, `meshes_`, `used`, the world's mesh ids, `data_` and `dataOf`, and `faceRef`;
   - `buildMesh`'s `activeAttribute` call;
   - and `warnUnreadable`'s grouping (`results[other.index].data == e.data`). Without that, every script object shares the
@@ -48,11 +48,11 @@ Draft 2, after the pressure test below.
   - Around every `version()` call, for any source: if a sticky error is pending before the call, the frame is refused
     with it, as `buildMesh` does now. If one is pending after, it is taken and that object is skipped with a warning:
     "Object 'o1' wasn't drawn: its renderGeometry.version failed: <message>".
-  - The object goes into `unreadable_`, so `hide`, `isolate` and `frameOn` still accept its name. Nothing else is
-    remembered, so it is asked again next frame.
+  - The object goes into `unreadable_`, so `hide`, `isolate` and `frameOn` still accept its name. The extractor remembers nothing else
+    about the failure, so it calls `version` on that object again next frame.
 - **A version that isn't a whole number from 1 to 2^53:** `GeometryBuffers::update` refuses it, so the object isn't read
-  and is named in a warning. A NaN version is never equal to the last one, so it is read and warned about every frame.
-  `rendering.md` says so.
+  and is named in a warning. A NaN version never compares equal to the previous NaN, so the extractor reads that object's version again
+  and warns about the object every frame. `rendering.md` documents this.
 - A rebuild calls `version` twice, once in the extractor and once in `GeometryBuffers::update`, and `fill` once.
 
 ## Guards

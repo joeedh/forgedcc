@@ -34,7 +34,7 @@ yes if S2 passes), or WGSL written to be portable.
 - **It also needs** `dxguid.lib`, `onecore_apiset.lib` and `user32.lib`.
   - `onecore_apiset.lib` replaces the module's `KERNEL32.dll` imports with `api-ms-win-*` sets.
   - The module also gains `dbghelp.dll` and `MSVCP140_ATOMIC_WAIT.dll`.
-- **D3D12 needs an HLSL compiler at run time, and the package has none.**
+- **The Dawn package contains no HLSL compiler, but Dawn's D3D12 backend needs one at run time.**
   - DXC is Dawn's default (`use_dxc`).
   - Dawn looks for `dxcompiler.dll` (or, with `use_dxc` off, `d3dcompiler_47.dll`) beside its own module, not in
     System32. Without one, every D3D12 device fails.
@@ -44,7 +44,7 @@ yes if S2 passes), or WGSL written to be portable.
   - **WARP is reachable** by its LUID: `IDXGIFactory4::EnumWarpAdapter`, then `wgpuInstanceRequestAdapter` with
     Dawn's `RequestAdapterOptionsLUID` chained. It reports vendor `0x1414`, device `0x008c`, type CPU.
   - Compute and render work on it with DXC and with FXC.
-  - Whether GitHub's `windows-2025-vs2026` runner has WARP for D3D12 is **not checked**.
+  - I have **not checked** whether GitHub's `windows-2025-vs2026` runner provides the WARP adapter for D3D12.
 - **API at this revision:**
   - asynchronous calls return futures, waited on with `wgpuInstanceWaitAny`. A wait with a timeout needs the
     instance feature `TimedWaitAny`.
@@ -212,7 +212,7 @@ yes if S2 passes), or WGSL written to be portable.
 1. **Slang to WGSL** for every entry point, through the API.
    - The bindings computed from reflection (by the rules above) are compared with the `@group`/`@binding` in the
      WGSL text.
-2. **Dawn,** on WARP (always) and on hardware (where there is one):
+2. The probe runs these **Dawn** steps on WARP every time, and also on the hardware adapter if the machine has one:
    - each WGSL into `CreateShaderModule`; `GetCompilationInfo` must have no errors, and warnings are recorded;
    - then every compute and render pipeline in an error scope, with bind group layouts from reflection, none
      written by hand.
@@ -220,12 +220,12 @@ yes if S2 passes), or WGSL written to be portable.
    - `brdf_eval` on 1,024 inputs in two strata: uniform, and near the specular peak;
    - **the check:** against a C++ **float** implementation of the same formulas, relative error under 1e-5 (or
      absolute under 1e-7);
-   - float against double is **reported**, not checked: it measures the formulas, not the GPU.
+   - the probe also **reports** how far the float results differ from the double results. The probe does not fail on that difference, because the GPU plays no part in the comparison of float with double.
 4. **A picture:**
    - a shadow pass into `depth32float`, then a sphere on a plane, at 256×256 into `RGBA16Float`;
    - the environment map and the lookup texture are constant, sampled with `SampleLevel`, so C++ can evaluate the
      same shading;
-   - **pass:** five pixels, two of them in the plane's shadow, equal C++'s shading to 1e-3. A shadow map left
+   - To **pass**, the probe checks five pixels (two of them lie in the plane's shadow), and each must match the C++ shading within 1e-3. A shadow map left
      cleared would fail the shadowed pixels.
    - The image is written as a `.pfm` beside the report.
 5. **Timing** (median of 10, and the first, reported apart):
@@ -305,7 +305,7 @@ yes if S2 passes), or WGSL written to be portable.
 - **Slang's WGSL:** the shader rules above come from five failures; more will appear as the node library grows.
   The coverage network catches some at build time.
 - **WARP on CI** is unchecked until step 7.
-- **WARP times say little about hardware.** The local GPU run is the one that informs the limits.
+- **Times measured on WARP do not predict times on a hardware GPU.** I set the time limits from the run on the local GPU.
 
 ## Pressure test
 One run by a fresh agent with the draft, the code and the downloaded packages. It built probes in its scratch
@@ -325,14 +325,14 @@ timing), an addon loaded from Node, and a float-against-double check.
 ### Broke, and what changed
 - **`forceFallbackAdapter` gives no WARP, and hardware on Vulkan when the SDK is installed.** → WARP by LUID, with
   the adapter's identity checked.
-- **No HLSL compiler in the package, and Dawn doesn't look in System32.** → DXC pinned and shipped beside Dawn's
-  module.
+- **The Dawn package has no HLSL compiler, and Dawn doesn't search System32 for one.** → We pin a DXC version and ship
+  it in the same directory as Dawn's module.
 - **Dawn needs `dxguid` and `onecore_apiset`.** → Linked into `forgedcc_dawn.dll`.
 - **The Debug package: 1.47 GB, no debug information.** → Dawn in its own release-CRT DLL, used by both
   configurations.
 - **`slang.dll` forwards eagerly to `slang-compiler.dll`; a missing DLL fails the addon or loads another Slang.** →
   `slang-compiler.dll` loaded by full path, version checked.
-- **The module directory isn't needed.** → Not shipped.
+- **The tester found that Slang runs without its module directory.** → We don't ship that directory.
 - **Five WGSL failures** (comparison sampling, `bool`, `half`, read-write storage textures, uniformity). → Shader
   rules, and a network with a conditional sample.
 - **Library modules emit nothing alone.** → Checked through entry points and a coverage network.
@@ -345,7 +345,7 @@ timing), an addon loaded from Node, and a float-against-double check.
 - **A cleared shadow map would pass the image check.** → A real shadow pass, and shadowed pixels in the check.
 - **Timing measured cache hits:** repeated sources, and module creation without the backend compile. → Nonces, and
   pipelines timed apart.
-- **The limits didn't discriminate** (20 and 6 times above what was measured). → Re-based: 100 ms and 500 ms.
+- **The old time limits were too loose to catch a slowdown** (they were 20 and 6 times the measured times). → We lowered the limits to 100 ms and 500 ms.
 - **SYSTEM include directories would hide warnings in headers that compile cleanly.** → Not SYSTEM.
 
 ### Unverified
@@ -354,8 +354,7 @@ timing), an addon loaded from Node, and a float-against-double check.
 - That a `.def`-exported release-CRT DLL builds inside a Debug configuration of Ninja Multi-Config (step 2).
 
 ## Outcome (2026-12-01)
-**S2 passes: Slang's WGSL runs on Dawn, for the PBR shader and for generated networks.** Steps 1 to 7 and 9 are
-done; step 8 (the same WGSL on NW.js's own WebGPU) is not.
+**S2 passes.** Slang generated WGSL for the PBR shader and for generated shading networks, and Dawn ran that WGSL. I finished steps 1 to 7 and step 9; step 8 (the same WGSL on NW.js's own WebGPU) is not.
 
 ### What was built
 - `tools/install-gpu-deps.mjs` and `tools/gpu-deps.json`: Dawn `0f88ff9`, DXC `v1.9.2609`, Slang `v2026.23`,
@@ -386,7 +385,7 @@ done; step 8 (the same WGSL on NW.js's own WebGPU) is not.
   - Both are under the proposed limits (100 ms and 500 ms). The owner accepted them, 2026-12-01.
 
 ### Findings
-1. **A parameter block field's binding is its own offset.** The pressure test read it as one too low; the WGSL says
+1. **Slang's reflection gives the binding number of a parameter block field as the field's offset, with nothing added.** The pressure test concluded that this number was one too low; the WGSL says
    otherwise for Slang 2026.23. The probe now checks reflection against the WGSL text, so a Slang upgrade that
    changes this fails a test.
 2. **Slang drops resources no entry point uses from the WGSL.** Their bindings stay in the reflection with no stage,
@@ -395,7 +394,7 @@ done; step 8 (the same WGSL on NW.js's own WebGPU) is not.
    renders into, which WebGPU rejects. `gpu::ProgramLayout` takes the pipeline's entry points.
 4. **Generated code must not return early** before a texture sample: an early return makes the rest non-uniform.
    The generator chooses with `select` at the end.
-5. **The stable GGX form** (`|n × h|²` for `1 - NoH²`) is required, not a nicety: 52% error near the peak without it.
+5. The shader must use **the numerically stable form of GGX**, which computes `1 - NoH²` as `|n × h|²`. Without that form, the error near the peak is 52%.
 6. **Dawn finds DXC only beside its own module**, so the DLLs travel together; `PATH` has two other Slangs on this
    machine (the Vulkan SDK's, and the owner's 2026.14), which loading by full path keeps out.
 

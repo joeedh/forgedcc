@@ -15,7 +15,7 @@ coredcc's side is its plan `docs/plans/2026-12-13-a6-compiled-graphs.md` (at `12
 renderer draws the material with a shader compiled from the network. Editing a value in the network doesn't
 recompile; editing its structure does, in about 100 ms on the GPU.
 
-**Not in C4** (each is later work, named so nothing waits on it by accident):
+**Not in C4** (each item below is later work, and is listed so that no stage of C4 waits on that item by accident):
 - Image textures, UV sets and the image block. They need an image block with a color-space field
   (`docs/color.md`), texture upload, and UVs from the geometry source. That is C4b.
 - Normal and bump inputs, displacement, alpha, transparency and volumes. The prepass and shadow pass stay as
@@ -68,8 +68,8 @@ Checked in the code on 2026-12-13 (forgedcc `51abeaa`, coredcc `12446c6` for G1 
   like C3's blocks, so another host that loads the kit can open, edit and save a network without forgedcc.
 - **forgedcc owns the meaning:** the compiler (`render/network/`), each node's Slang body
   (`render/shaders/nodes.slang`), the program cache and the renderer's changes.
-- **The kit registers coredcc's graph commands itself** (`registerGraphCommands`, which is idempotent), so it
-  works in a bare Runtime and in a host that loads it first.
+- **The kit calls `registerGraphCommands` to register coredcc's graph commands.** The call is idempotent, so the kit
+  works in a bare Runtime and in a host that loads the kit before registering those commands.
 - The kit's source scan (`tests/renderkit/`) keeps checking that it includes nothing of forgedcc's.
 
 ### 2. The kind, the closure and the node types
@@ -97,7 +97,7 @@ Checked in the code on 2026-12-13 (forgedcc `51abeaa`, coredcc `12446c6` for G1 
 
 - The defaults of Principled's inputs are `render.Material`'s defaults, so a new Principled node draws like a
   new material.
-- **Detail** is a value; the shader loops to it, capped at 15, and the compiler warns above that.
+- The compiler treats **Detail** as a value. The shader uses Detail as its loop count, capped at 15, and the compiler warns when Detail is above 15.
 - **A ramp's stops** are a value with a largest length of 32 (`maxCount`), so moving a stop never recompiles.
   A file or another host with more is cut to 32, with a warning.
 - **Geometry:**
@@ -142,7 +142,7 @@ runs in the extractor, which has no GPU: its result is text and numbers.
   - An output's `isActive` param (named `active` until N3, which coredcc reserves) says which. `render.shader.setActiveOutput(network, node)` sets it on one output
     and clears it on the others, as one undo step; milestone 4's editor calls it when an output is selected.
     The nodes aren't reordered.
-  - `newNetwork`'s output is active. An output added later isn't, unless it is the network's only one.
+  - `newNetwork`'s output is active. An output that is added later isn't active, unless that output is the only one in the network.
   - With no active output, or several (after a paste), the first added among them (node order) draws, with a
     warning. Node ids are random, so the lowest id would be an arbitrary one (changed in N4).
   - Only the chosen output is passed to `flattenGraph` as the root, so `active` never changes the program. From
@@ -199,7 +199,7 @@ runs in the extractor, which has no GPU: its result is text and numbers.
 
 - For a material with a network of kind `render.shader`: flatten (G4), compile to text and values (§5), and
   put both in the world's materials table. Each network once a frame.
-- **Before G5,** the view is flattened and the text generated every frame. G5's `current` and `structureHash`
+- Until coredcc's G5 lands, the extractor flattens the view and generates the text every frame. G5's `current` and `structureHash`
   let it skip both when nothing changed.
 - A block a pointer names is out of scope until images (C4b).
 
@@ -236,8 +236,8 @@ runs in the extractor, which has no GPU: its result is text and numbers.
 - **N5, per node:** each node computes, through Emission Color with lights off, a value at interior pixels that
   a C++ port of its function gives, to 1e-3. Noise against a C++ port of the same noise; Position doesn't move
   with the camera.
-- **N5, Mix Shader:** factor 0 and 1 give A's and B's pixels, 0.5 their mean; a chain of 20 mixes that read one
-  node twice is one lobe.
+- **N5, Mix Shader:** a factor of 0 gives A's pixels, a factor of 1 gives B's pixels, and a factor of 0.5 gives the
+  mean of A's and B's pixels. A chain of 20 mixes that read one node twice compiles to one lobe.
 - **N6:** a script under Node, through coredcc's TS graph API, builds a network, assigns it, renders a picture
   to `c:/dev/artifacts`, edits a value (no compile, counted) and a structure (one compile, timed). The time is
   reported, not a gate: S2's 84 ms on the GPU was one pipeline, and WARP took 87 ms.
@@ -266,7 +266,7 @@ beyond them; "Pressure test" says how, and the sections above are the revised de
 1. **Node types in the portable kit (`render`), or in forgedcc's own?** Recommended: the kit, so a network
    opens in any host with the kit. forgedcc keeps the code.
 2. **The first node set** (§2): enough for a procedural material without images. Images and UVs are C4b.
-3. **Mix Shader mixes results, not parameters** (§4). Recommended, as Blender does.
+3. **Should Mix Shader blend the two shaders' results rather than their parameters?** (§4) Recommended: yes, because Blender does.
 4. **Several output nodes:** the lowest id draws, with a warning. Blender uses the active one, which coredcc
    doesn't have.
 
@@ -306,16 +306,16 @@ this revision (exposure in `extract.cc:46-65`, camera-relative positions in `vie
   N3, after G3; N1 keeps what G1 and G2 allow.
 - **Code and value params need G5** (`valueParam`, `values`). The compiler keeps its own table until then (§2).
 - **Exposure and ranges are applied on the CPU,** which a linked input can't get. Both move to the GPU (§5, §6).
-- **The luminance weights had no home.** They go in `ViewData` (§6).
+- The shader also needs the luminance weights, which the plan had not provided. The weights now go in `ViewData` (§6).
 - **Programs dropped after one unused render would thrash** between documents, and one values buffer in the
   renderer would mix documents' offsets. The buffer is the document's, and programs are released after 8
   unused renders (§6).
 - **Memory grew without bound:** Slang can't unload a module, and `PipelineSet` can't release a pipeline. A
   session of its own, replaced after 64 modules, unique module names, and a release (§6).
-- **Claim 7, the time, was for one pipeline,** and C2 makes two. Only the frame's sample count is made, and the
-  time is reported, not a gate.
+- **Claim 7 gave the compile time for one pipeline,** but C2 makes two pipelines for a program. So only the pipeline for the
+  frame's sample count is made, and the time is reported, not a gate.
 - **A 32-bit hash as the program id could collide.** The full text maps to the id (§6).
-- **§7 had the extractor compiling,** but it has no GPU. It makes text and values; the renderer compiles.
+- §7 of the plan said that the extractor would compile the shader. That was wrong, because the extractor has no GPU. The extractor makes text and values, and the renderer compiles them.
 
 **Found unwritten, now in the design**
 - Position is camera-relative on the GPU (the origin goes in `ViewData`); Object Position is tile-local.
@@ -540,7 +540,7 @@ warnings.
     last frame's.
   - **Refilled:** flattened again to the same hash: `layOut` alone makes the values and their notes; the text is
     kept.
-  - **Compiled:** a new hash, the first frame, or a network refused: the whole compile.
+  - **Compiled:** The compiler compiles the whole network again when its hash changes. It also does so on the first frame, and when it refused the network before.
 - A note that depends on a value is made in `layOut`, so a refill makes it again: Noise's Detail moved there from
   `emit.cc`, which makes no notes now.
 - The extractor keeps a `KeptEntry` per network handle and drops those an extract didn't draw. `ExtractCounts`
@@ -590,8 +590,8 @@ CI 49371611844: debug and MSVC green; native-clang-release failed only on coredc
 ## For ubertopo
 
 - **Please move UberTopo to coredcc `4bf9b13` and litestl `20b5e1d` (or later)** (2026-12-14).
-  - litestl `20b5e1d` (litestl PR #51) fixes a foreignHandle leak when a call runs out of stack. It is the cause
-    of the intermittent `testapp_napi` failure above (forge-planner's diagnosis).
+  - litestl `20b5e1d` (litestl PR #51) fixes a foreignHandle leak when a call runs out of stack. According to forge-planner's
+    diagnosis, that leak causes the intermittent `testapp_napi` failure above.
   - coredcc `4bf9b13` pins that litestl. UberTopo `ed7bdea` still has litestl `319ba7d` and
     `UBERTOPO_COREDCC_TAG` `8f2ee35`.
   - forgedcc builds against UberTopo's litestl, so it gets the fix only once UberTopo moves. forgedcc then moves

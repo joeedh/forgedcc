@@ -39,7 +39,7 @@ export const sources = [
 
 export const tsc = join(testsNode, 'node_modules', 'typescript', 'bin', 'tsc')
 const esbuild = join(testsNode, 'node_modules', 'esbuild', 'bin', 'esbuild')
-/* The MCP server's SDK. The sources that import it are outside tests/node, so both tools have to be told where it is. */
+/* The sources that import the MCP server's SDK are outside tests/node, so tell tsc and esbuild where the SDK is. */
 const packages = join(testsNode, 'node_modules')
 const mcpSdk = join(packages, '@modelcontextprotocol/server')
 export const installed = () => [tsc, esbuild, mcpSdk].every((f) => existsSync(f))

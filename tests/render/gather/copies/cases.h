@@ -10,7 +10,8 @@
 
 namespace forgedcc::render::gather {
 
-/** Prints a measured difference beside its limit, and fails if it is above. Both in %. */
+/** Prints a measured difference @p off beside its @p limit, and records a failure if the difference exceeds the
+ * limit. Both are in %. */
 inline void within(const char *what, double off, double limit)
 {
   const bool ok = off <= limit;

@@ -247,7 +247,7 @@ forgedcc's extractor (C2's `render/extract/`) gains a pass over the evaluated sc
 - **A material deleted while assigned:** the slot reads empty, and the next place in §3.4's order is used; undo
   brings it back.
 - **A material on a data block shared by objects with different object slots:** each object resolves alone.
-- **A light with intensity 0:** no light; not an error.
+- A light with **intensity 0** is valid and gives no light.
 - **The scene camera's object no longer holds a camera** (its data was changed), **or left the scene:** reported,
   and the settings' camera is used.
 - **Undo past `render.camera.newObject`** removes the camera and empties the scene's camera; redo brings back the
@@ -255,7 +255,7 @@ forgedcc's extractor (C2's `render/extract/`) gains a pass over the evaluated sc
 - **Two scenes:** each has its own `SceneView`; a camera object in one scene isn't usable as the other's.
 - **Loading a file whose kit isn't loaded:** coredcc keeps the blocks as placeholders (strategy §6); that is
   coredcc's, not C3's.
-- **The Unreal host** reads the same members and converts as §3.2 and §3.5 say. Nothing in the kit refers to
+- **The Unreal host** converts this kit's light and material members as §3.2 and §3.5 describe. Nothing in the kit refers to
   forgedcc's renderer.
 
 ## 5. Steps
@@ -411,8 +411,8 @@ Each ends with its tests passing on WARP and the RTX 5050 locally and on CI, com
   - Without a target: "Choose a point for 'Sun' to look at (target)."
   - The light's intensity description says "For a sun, in lux: …" instead of "A sun's in lux".
   - Cast Shadows: "forgedcc draws shadows only from the sun it draws, the brightest."
-  - The rest already says what a thing is, gives its unit and a sense of scale, and says what to do after an
-    error.
+  - The other descriptions already say what a thing is, give its unit and a sense of scale, and say what to do
+    after an error.
 - S3 native-clang-debug: 347 of 347 (the smoke test is one of them, now with 9 cases).
 
 ## Outcome (2026-12-03)
@@ -450,7 +450,7 @@ All ten held:
 ### What was learned
 - **Commands that make a block shouldn't remember their inputs.** coredcc's `invoke` fills what a call leaves out
   from the last call (`docs/debugging.md`).
-- **clang-cl and MSVC warn differently.** C4458 (a local hiding a member) broke CI's MSVC job for three steps.
+- MSVC reports **warnings that clang-cl does not**. C4458 (a local hiding a member) broke CI's MSVC job for three steps.
   Building the changed targets with the `native-msvc` preset before a push catches it (`docs/debugging.md`).
 - **Pre-exposure keeps the numbers small.** At EV100 15, 100 000 lux is 2.5 in the shader, so photometric units
   cost nothing in precision. A dark or blown-out picture gets a warning with an EV100 to try, which caught the
@@ -473,9 +473,9 @@ In addition to §9:
   on C3's side.
 - **`render.lookAt` may belong in coredcc** as `core.object.lookAt`. It needs only an object's evaluated world
   frame and `applyDelta`. Every host's cameras and lights want it, and so do spot lights later.
-- **coredcc's remembered inputs:** a command that makes a block wants its value inputs not remembered. Making that
-  the default for a command with a block output, or saying so in coredcc's command docs, would save the next kit
-  the bug (`docs/debugging.md`).
+- **coredcc's remembered inputs:** a command that makes a block wants its value inputs not remembered. coredcc
+  could make that the default for a command with a block output (or say so in its command docs). Either change
+  would save the next kit the bug (`docs/debugging.md`).
 - When O3 makes inputs required, `render.lookAt`'s `target` and `render.material.assign`'s `target` can drop their
   own checks.
 

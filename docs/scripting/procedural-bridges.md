@@ -9,7 +9,7 @@ A road in a graph can cross a river on a beam bridge, and a brook on a culvert: 
 ## Bridges and culverts
 
 **Make the parts in this order:**
-1. **Water:** dig all beds and add all rivers first. The first `proc.water.river` gets the key `river`, the next ones `river B` and `river C`.
+1. **Water:** before any other step, dig all river beds and add all rivers. The first `proc.water.river` gets the key `river`, the next ones `river B` and `river C`.
 2. **The road's line:** `proc.ground.follow` on the ground from before the beds were dug.
 3. **Gaps:** `proc.water.crossings` gives a table with a row for each stretch over water. `proc.curve.raise` lifts the line to the `height` of each row.
    - `room` is how far the road is above the water. A bridge needs the free room plus the deck's `thickness`, and a culvert the free height plus 0.7 m.
@@ -24,7 +24,7 @@ A road in a graph can cross a river on a beam bridge, and a brook on a culvert: 
 - **`forgedcc.generatedOverlaps` lists parts that are meant to overlap:** deck and culvert go 5 cm into the walls, piers into deck, water and ground. A `tolerance` of 0.06 hides the first two.
 - **For a cut view or to hide parts,** show each output in an object of its own. In one object, water and earth look alike where they are cut.
 
-**Example: a road over a river and a brook.**
+**The example below builds a road that crosses a river and a brook.**
 ```ts
 // The names that the bodies give their faces.
 const looks = {meadow: [0.2, 0.32, 0.1], soil: [0.3, 0.2, 0.12], stream: [0.02, 0.06, 0.08], asphalt: [0.06, 0.06, 0.065], concrete: [0.5, 0.49, 0.46], railing: [0.5, 0.52, 0.54]}
@@ -115,7 +115,7 @@ These were seen with UberTopo's example `bridge_and_culvert`, which has a tile o
 - **A click** gives the `class` of the face: `top`, `edge`, `side` and `bottom` on a deck, `abutment` on the walls beside it, and `top`, `slope`, `head wall` and `roof` on a culvert.
   A pier has the `rowKey` `river/1`. Deck, culvert and railings have none, and `rowsOf` finds nothing for a pier, because its row comes from a node and not from a list.
 - **A cut view along the brook** (`cutAt('right', x)`) shows the tunnel open, with the water below it, and concrete and earth filled. The yellow strip under the water is where it reaches into the ground.
-- **The joints** between the road, the deck and the culvert don't flicker.
+- The joints between the road, the deck and the culvert don't flicker when viewed.
 - **At the edge of the tile** a strip of 10 cm beside and below the water flickers, because the ends of water and ground are in one plane there. Hide the edge from the camera.
 - **A change takes** about 130 ms when the brook moves and 65 ms when the road does, without the picture.
 - **When a culvert is refused,** only its object is `Failed`. The ground is still drawn, with an open gap in the road.

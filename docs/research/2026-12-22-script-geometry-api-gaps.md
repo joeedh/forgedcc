@@ -11,11 +11,10 @@ missing or broken. It diagnoses; it does not plan.
 - **Paths** name their repository: `forgedcc:`, `coredcc:` (`extern/coredcc`), `UberTopo:` (`extern/UberTopo`),
   `litestl:` (`extern/UberTopo/source/litestl`). `dcc/` is `UberTopo: source/ubertopo/dcc/`, `bind/` is
   `coredcc: source/coredcc/bind/`.
-- **Status marks:** **works**, **broken** (exists but fails), **missing**, **in flight** (forgedcc PR #64 or another
-  branch), **unverified**.
+- Each finding carries one of these status marks: **works**, **broken** (exists but fails), **missing**, **in flight** (forgedcc PR #64 or another
+  branch) or **unverified**.
 - **Two sweeps were done by subagents,** also by reading only: litestl's binding system (used in §2.5 and §4) and
-  coredcc's script lifecycle (used in §2.2, §5 and §6). Where a finding is theirs and this session did not read the
-  lines itself, it says "the litestl sweep" or "the coredcc sweep".
+  coredcc's script lifecycle (used in §2.2, §5 and §6). When this session did not itself read the lines behind a subagent's finding, it says "the litestl sweep" or "the coredcc sweep".
 
 ## 1. Summary
 
@@ -49,8 +48,8 @@ The gaps that matter most, most important first.
     `Context`.
 11. **Two written rules contradict this work** and need the owner: the strategy says "UberTopo gets no bindings of its
     own", and forgedcc's `CLAUDE.md` forbids changing UberTopo or coredcc through the submodule checkouts.
-12. **The pins are ahead of the record.** The submodule checkouts are at coredcc `01aa33a` and UberTopo `bde3e51`;
-    forgedcc's gitlinks and `docs/tasklist.md` still say `868c6cf` and `8780c56`. Nothing has been built at the new
+12. The submodule checkouts are at newer commits (coredcc `01aa33a`, UberTopo `bde3e51`) than forgedcc records:
+    its gitlinks and `docs/tasklist.md` still say `868c6cf` and `8780c56`. Nothing has been built at the new
     pins.
 
 ## 2. What a script can reach today
@@ -76,7 +75,7 @@ For UberTopo geometry (a complex). "Path" means coredcc's datapath (`cdcc.get`, 
   `beginGesture`, `beginInteractive`, `writeInteractive`, `commitInteractive`, `cancelInteractive`, `defineCommand`,
   `defineObjectType`, `defineTransformType`, `defineKit`, `pick`, `saveLibrary`, `loadLibrary`, `PathReader`
   (`coredcc: source/coredcc/bind/ts/index.ts:154-264`, `run.ts:138-165`, `library.ts:87-118`, `scene.ts:556`).
-- **It knows nothing of UberTopo.** `bind/` may not depend on it. A complex is reached only as a block with a datapath
+- coredcc's script library knows nothing of UberTopo, because `bind/` may not depend on UberTopo. A complex is reached only as a block with a datapath
   and commands.
 - **What a script can register** (the bound `register*` and `new*Def` facades, `bind/manager.cc:194-629`,
   `bind/tool_facades.cc:584-605`, `bind/kit_facades.cc:208`): commands, graph node types, transform types, object
@@ -115,11 +114,11 @@ For UberTopo geometry (a complex). "Path" means coredcc's datapath (`cdcc.get`, 
     ("only exec may call runSub", `coredcc: source/coredcc/command/executor/executor.cc:148-153`). The block was
     already created, and a script command that makes a block directly is refused anyway (`executor.cc:342-351`).
     Inferred from code.
-  - **`Root`, not `FakeUser`** (`box.cc:53`). The owner chose `FakeUser`. A duplicate keeps `FakeUser` and drops
+  - The block gets the `Root` flag instead of `FakeUser` (`box.cc:53`). The owner chose `FakeUser`. A duplicate keeps `FakeUser` and drops
     `Root` (`coredcc: source/coredcc/lib/duplicate.cc:161`).
   - **Ids come from the block's name** (`box.cc:75`, `:105`), so two solids of one name and shape share ids.
   - **A failed build says only** "the box's complex didn't build" (`box.cc:38`): the Builder's report is dropped.
-  - **Not gated:** none calls `script::hostGate` (§3.5).
+  - None of them calls `script::hostGate`, so nothing gates them (§3.5).
 - **Render to script:** `RenderResult.faceAt(x, y)` gives a face's path as text, looked up through UberTopo's
   `render_face_ref` (`forgedcc: source/forgedcc/host/render/document.cc:259`, `result.cc:28`;
   `UberTopo: dcc/complex_render.h:208-226`). It needs a GPU render with `faces` on.
@@ -158,7 +157,7 @@ All registered by `register_complex` (`UberTopo: dcc/complex_api.h:352-463`).
   - RenderGeometry has `version` and `fill` and no `changes` (`complex_render.h:18`, `:195-200`).
 - **Attachments:** the kit registers none. The active UV set is coredcc's (`activeAttributes.uvSet` on the data
   block; `coredcc: docs/render-geometry.md:336-339`).
-- **Only `double`.** `ubertopo.Complex` is the double complex's block type (`complex_api.h:22`).
+- Only the `double` complex is covered: `ubertopo.Complex` is its block type (`complex_api.h:22`).
 - **Tests of these from a script** (`forgedcc: tests/node`): `weight` set, undone and redone (`smoke.test.ts:41-61`);
   `co` read (`:63-72`); `unwrap` with undo (`uv.test.ts:136-229`); a save and load compared by pixels
   (`smoke.test.ts:301-357`, GPU only). **No script test** writes `co`, runs `drag`, `setOccupancy`, the layout
@@ -204,7 +203,7 @@ All registered by `register_complex` (`UberTopo: dcc/complex_api.h:352-463`).
 - **The block.** `ComplexBlock<C>` holds the complex, its editor and its journal. All three are private; only
   `EditCommand`, `EditSession` and the provider are friends (`dcc/complex_block.h:304-308`). In builds with the write
   guard, a write from elsewhere aborts.
-- **`EditCommand<C, Self>`** (`dcc/edit_command.h:212-834`) is the only writer:
+- Only `EditCommand<C, Self>` (`dcc/edit_command.h:212-834`) writes:
   - `exec` runs `Self::edit(EditSession&, ctx)`. Each `EditSession::txn` is one journal transaction, and the command
     keeps a `{generation, id}` handle for it (`:114-145`, `:196-204`).
   - `undo` undoes its handles newest first, `redo` oldest first, each by `undo_expect`/`redo_expect` (`:310-382`).
@@ -309,7 +308,7 @@ All registered by `register_complex` (`UberTopo: dcc/complex_api.h:352-463`).
   there (`complex_block.h:289-296`; `UberTopo: source/ubertopo/topo/tess_cache.h:46-51`).
 - **UberTopo uses worker threads inside a call** (edge flattening, `dcc/complex_spatial.h:202`), and returns when
   they are done.
-- **Nothing checks the thread** on the way from JS into C++.
+- No code checks which thread a call from JS into C++ runs on.
 
 ### 3.8 What a TS binding for UberTopo would sit on
 
@@ -337,7 +336,7 @@ Three places it could sit. They are not exclusive.
 
 ## 4. Gap table
 
-"Matters" is for the goal: **high** blocks it, **medium** limits it, **low** is a wart.
+The "Matters" column rates each gap against the goal: a **high** gap blocks the goal, a **medium** gap limits it, and a **low** gap is only a wart.
 
 | # | Area | What exists | What is missing or broken | Evidence | Status | Repos a fix touches | Matters |
 |---|---|---|---|---|---|---|---|
@@ -462,7 +461,7 @@ Three things are compared: an object of a **script object type** (`defineObjectT
 - **PR #64 was built on `868c6cf`** and asks for `hostGate` and `geometryVersion` "once pinned". It has its own
   `extract::geometryVersion(lib, data)` (`forgedcc: source/forgedcc/render/extract/read_mesh.cc:43`), a different
   function from coredcc's `geometryVersion(rt, g)`.
-- **litestl is one commit everywhere** (`818e036` in UberTopo's and coredcc's gitlinks).
+- UberTopo's and coredcc's gitlinks both point to the same litestl commit, `818e036`.
 
 ## 7. Decisions for the owner
 
@@ -521,7 +520,7 @@ The first two are the ones the strategy leaves open.
 
 ## 8. What was not checked, and why
 
-- **Nothing was run.** Every behaviour above is read from code. The ones most worth a first experiment: `addBox`
+- This research ran no code. Every behaviour above is read from the source. The ones most worth a first experiment: `addBox`
   inside a script command; `cdcc.set` on a complex in a redo-less script command; a quad corner moved by path;
   `drag` from a script; a redo after a script command threw.
 - **The subagents' findings were spot-checked, not re-read.** Checked here: the save refusal, the duplicate's flags,
@@ -536,7 +535,7 @@ The first two are the ones the strategy leaves open.
 - **`topo::write`'s format** and what an older file does with new columns.
 - **litestl's `io/`** (out of scope) and its WASM runtime (UberTopo is N-API only).
 - **coredcc's test app, path.ux, faberforge:** not read.
-- **`C:\dev\coredcc` and `C:\dev\UberTopo`:** not read, by instruction. Other sessions may have newer work there.
+- The session was told not to read `C:\dev\coredcc` or `C:\dev\UberTopo`, and did not. Other sessions may have newer work there.
 - **Performance numbers:** none measured. "O(n)" and "quadratic" are from the code's shape.
 
 ## 9. Checked after the report
@@ -585,7 +584,7 @@ Read from code only, at the pins in the header.
 - **Results out.** Outputs are declared with `CommandDef::output` (`coredcc: command/command.h:248`), and `run`
   returns them as JS values (`bind/ts/run.ts:69-79`). So `made`, the keys each op made, reaches the script.
 - **One transaction, checked once.**
-  - A non-interactive `EditCommand`'s `exec` opens no outer transaction. Each `EditSession::txn` is the outermost one
+  - A non-interactive `EditCommand`'s `exec` opens no outer transaction. So no transaction encloses any `EditSession::txn`
     (`UberTopo: dcc/edit_command.h:111-145`, `:266-273`).
   - `EditSession::editor()` gives the editor (`:97`), and `options()` is mutable (`topo/edit/editor.h:151`).
   - Primitives add to `txn_touched_` in every mode (`topo/edit/editor_impl_txn.h:722-736`, `:786-788`).
@@ -609,7 +608,7 @@ Read from code only, at the pins in the header.
   whose getter returns any `PropValue` (`UberTopo: dcc/complex_api.h:405-438`). A `bytesProp` member returning
   `PropValue::ofBytes` reaches TS as a `Uint8Array` (`core.ts:396-399`). A large complex may need its snapshot
   split across members to stay under the 64 MiB cap.
-- **Limits, none of them about bindings:**
+- The following limits apply, and none of them comes from the bindings:
   - A script command that runs the batch needs a `redo` slot (a no-op is enough), because of the re-run rule (G17).
   - Building the ops costs about one N-API call per field of each op (`structOf`, `core.ts:463-470`). This hasn't
     been measured. Bulk moves of positions should go as Bytes, in a separate `setPositions`.
@@ -619,8 +618,8 @@ Read from code only, at the pins in the header.
 ## 11. Topology views for the TS iterators (2026-12-22)
 
 From the session's discussion with the owner. A **topology view** is a copy of one complex's topology at one
-version, held in TS as typed arrays. The TS iterators walk the view, never the live complex. (It is not called a
-snapshot here: coredcc's `snapshotUndo` and UberTopo's copy-on-write `Complex` copies already use that word.)
+version, held in TS as typed arrays. The TS iterators walk the view, never the live complex. (This document avoids the word
+"snapshot" for a view, because coredcc's `snapshotUndo` and UberTopo's copy-on-write `Complex` copies already use that word.)
 
 - **How it is read:** `cdcc.get` of read-only Bytes members on `ubertopo.Complex`, written by UberTopo's C++
   from the live columns (§10, "Reads"). Each arrives as a fresh `Uint8Array`, viewed as `Uint32Array` and
@@ -661,4 +660,4 @@ snapshot here: coredcc's `snapshotUndo` and UberTopo's copy-on-write `Complex` c
     keeps open. Absent and Constant pages have no buffer; TS fills them.
   - Some embedders refuse external ArrayBuffers: Electron since v21, under V8's memory sandbox
     (`napi_no_external_buffers_allowed`). Whether NW.js (DEC-006) allows them must be checked first.
-- **The iterators' interface is the same over either storage,** which stays private to the module.
+- Callers of the iterators see the same interface whichever storage is underneath. The storage stays private to the module.

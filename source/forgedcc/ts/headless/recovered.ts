@@ -1,6 +1,7 @@
 /**
- * Documents whose changes were not saved when the MCP server ended. Each is a file that document_open reads, and beside
- * it a small one that says which document it was. Several servers may write and remove here at the same time.
+ * Documents whose changes were not saved when the MCP server ended. Each is saved as a file that document_open can read,
+ * with a small JSON file beside it that records which document it was. Several servers may write and remove here at the
+ * same time.
  */
 import {existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
@@ -72,7 +73,7 @@ export class RecoveredFiles {
     const of = (file !== null && this.about(file)) || {file}
     const name = `${stemOf(of.file)}.${now.toISOString().replace(/[:.]/g, '-')}.${id}`
     mkdirSync(this.folder, {recursive: true, mode: 0o700})
-    /* The document comes last: where there is one, what it is stands beside it. */
+    /* Write the JSON file first, so that every saved document has its description beside it. */
     this.put(`${name}.json`, JSON.stringify({file: of.file, time: now.toISOString()}), now)
     let path: string
     try {
@@ -151,7 +152,8 @@ export class RecoveredFiles {
     }
   }
 
-  /** Removes what is over the limit, but never @p last, whatever the clocks of those who wrote the others said. */
+  /** Removes the copies over the limit. It never removes @p last, even if other writers' clocks give that copy an older
+   * time. */
   private prune(last: string) {
     const others = this.list().filter(({path}) => path !== last)
     for (const {path} of others.slice(recoveredLimit - 1)) this.remove(path)

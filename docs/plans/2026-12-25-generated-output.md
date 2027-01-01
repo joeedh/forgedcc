@@ -46,9 +46,9 @@ Each of them calls `update` before its own evaluation, and none is called by a r
 | The headless lists of objects (`hide`, `isolate`) | `ts/headless/render/objects.ts` |
 | The summary's list of objects, its list `generated`, and its warnings | `ts/headless/summary.ts`, `ts/headless/methods/summary.ts` |
 
-- **Accumulated frames** run the graphs once and not for each sample.
+- **An accumulated frame runs the graphs only once,** not once for each sample.
 - **Comparing** needs no call of its own: `compareRenders` works on two finished results, and the headless `compareWith` renders again.
-- **Not covered:** coredcc's functions that a script calls itself. See "For forge-planner".
+- **This plan doesn't cover** coredcc's functions that a script calls itself. See "For forge-planner".
 
 ## Decisions
 - **The functions find the `Generators` through an extension of the Runtime,** because a script has a Context and not the host.
@@ -137,7 +137,7 @@ UberTopo's half is `ubertopo/dcc/proc/generated_faces.h`.
   closed ring, and an open complex gets the same warning. It is true, so the cut view is unchanged.
 
 ### What cuts really do
-- **G1:** at 14 of 15 places on the three axes nothing is filled and nothing is warned of. The other place is the parapet above.
+- **G1:** cuts were tried at 15 places on the three axes. At 14 of them, the cut filled nothing and gave no warning. The other place is the parapet above.
 - **G1's walls have one side.** Behind a cut their backs aren't drawn, so the ground is seen through them. `backFaces` "marked" shows them.
 - **Poles, arms and insulators** are filled. Where an arm crosses its pole in the same object, the shared part is counted once.
 - **A mirrored placement** gives the same results as one that isn't mirrored.

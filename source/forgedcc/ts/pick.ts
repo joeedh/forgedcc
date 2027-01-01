@@ -104,11 +104,11 @@ function faceOfGenerated(ctx: Context, hit: PickedObject): {key: string; path: s
 
 /**
  * The key of the vertex, edge or face nearest the pixel (x, y): the best hit that is an element of a complex, or a face of a
- * generated object. Undefined when no such hit is there, such as on a light.
+ * generated object. Returns undefined when there is no such hit (on a light, for example).
  *
  * - A wire of a generated object has no key. When the best hit is on one, the result is undefined, as the wire hides what is
  *   behind it. `cdcc.pick` says which object the wire is in.
- * - A repeated body that is drawn as a copy, such as an insulator, has keys like any other body.
+ * - A repeated body that is drawn as a copy (an insulator, for example) has keys like any other body.
  * - A key of a generated object's face stays right after its graph has changed, as long as the graph still makes the face.
  * - Two faces of a generated object can have the same key, if its block shows several outputs. When the best hit is on such a
  *   face, the result is undefined.

@@ -23,7 +23,7 @@ second pressure test found faults that are corrected ("Second pressure test").
 | 4 | The marks in the render mesh | forgedcc | this plan |
 | 5 | The cut reads them | forgedcc | this plan |
 
-**Without 1 and 2 no user sees a difference.** Nothing else that makes geometry in a document states a mark:
+**Users will see no difference until steps 1 and 2 are done.** Apart from those two steps, no code that creates geometry in a document sets a mark:
 - UberTopo's `dcc/` doesn't mention occupancy, and its commands make an object, set a property or drag.
 - forgedcc's `addBox` and `addSolid` state nothing. They are test helpers.
 - UberTopo's Booleans state marks, but a document can't hold a CSG tree or its result.
@@ -35,7 +35,7 @@ the strategy already (§7, and §14's Track B, steps 2 and 4). The extractor rea
 ## For ubertopo-1
 **Done** in UberTopo `6f8becc` (2026-12-20), with the marks readable as a face's `occupancyFront` and `occupancyBack`.
 
-The owner agreed on 2026-12-20 to ask for this. It is a request: the names are only examples, and the design is yours.
+The owner agreed on 2026-12-20 to ask for this. The following is a request. The names in it are only examples, and you (ubertopo-1) decide the design.
 
 **1. A command that says whether a space is solid or empty,** for a script or an agent on a document's complex.
 - It takes a space (see 2) and one of solid, empty or unknown. Unknown takes a mark back.
@@ -45,7 +45,7 @@ The owner agreed on 2026-12-20 to ask for this. It is a request: the names are o
 - If the regions are out of date, the command either rebuilds them in the same undo step or refuses and says what to do.
 
 **2. A way to name a space.** Scripts see a complex's `faces`, and no regions.
-- **By a face and a side:** "the space in front of this face", or behind it. This fits what a script has:
+- The first way names a space **by a face and a side**, such as "the space in front of this face" or "the space behind this face". This fits what a script has:
   `forgedcc::render`'s `faceAt(x, y)` gives the face under a pixel as `<data>.faces["<id>"] : ubertopo.Face`. The region is
   looked up when the command runs, so nothing has to stay valid across edits.
 - For a face seen in a room, the room is in front of it. Front is the side its normal points to.
@@ -53,7 +53,7 @@ The owner agreed on 2026-12-20 to ask for this. It is a request: the names are o
 **3. Reading it back,** if it is cheap to add: the mark of the space on each side of a face, as read-only properties or from a
 query. An agent could then check what it did, or ask before it marks.
 
-**Not asked for here:** marks by primitives, modeling commands and Booleans in documents. They belong to the modeling
+This request does **not ask for** primitives, modeling commands or Booleans in documents to set marks. They belong to the modeling
 vocabulary, and the cut will use their marks without a change.
 
 **What forgedcc does with it:** it reads `topo::occupancy()` for the two regions of each face (`.f.region`) when it extracts a
@@ -72,8 +72,8 @@ The owner agreed on 2026-12-20 to ask for this too. It is a request again: the n
 **What is asked:**
 - The same marking as `setOccupancy`, with a complex and a point in place of a face and a side. One more command, or another
   input of the one there is.
-- The point is in the complex's own coordinates or in the world's, through an object. Whichever it is, the description should
-  say so. A script mostly has world positions.
+- The point is in the complex's own coordinates or in the world's, through an object. The command's description should
+  say which of the two coordinate systems it expects. A script mostly has world positions.
 - Refused, with nothing changed: a point in the outside, and one on a face or too near to one to tell.
 - Solids that cross: a point can lie in several spaces at once. Refusing it, with a message that says so, is enough.
 - If it is cheap, the answer says which space was marked, for example by its volume or one of its faces, so that a script can
@@ -90,7 +90,7 @@ in `tests/render/cut/test_cut_spaces.cc` has such a model.
    - Moving a vertex leaves the regions out of date. They are then built on a copy. If that fails, the mesh says so
      (`spacesLost`), and the cut warns.
    - `RenderMesh::validate` checks their sizes and numbers.
-2. **Each wall of the section knows the spaces on its two sides.** One with the same space on both sides says nothing.
+2. The cut records, for **each wall of the section, the spaces on the wall's two sides.** A wall that has the same space on both sides gives the cut no information.
    - A triangle split at T-junctions gives its spaces to every piece.
    - A repeated triangle that is dropped leaves its spaces with the one kept, turned round if it is wound the other way.
    - Triangles that were peeled off as open count too, for the spaces only. So a room without its ceiling is still right
@@ -100,8 +100,8 @@ in `tests/render/cut/test_cut_spaces.cc` has such a model.
 4. **A cell is filled** when a solid space counts above 0 there, or when an unknown one does and today's rule fills it.
 5. **If a space isn't closed** along the section, the cut passes a missing wall. That space is left out, and cells that no
    other space holds are judged by the faces, with a warning.
-6. **The warning about a mesh that isn't closed** stays for open triangles that aren't between two spaces, as a box without its
-   lid, and comes also when a space isn't closed and nothing is filled. It doesn't come when only the marks left a cell empty.
+6. The cut still gives **the warning about a mesh that isn't closed** when open triangles don't lie between two spaces (a box
+   without its lid is an example). The cut also gives the warning when a space isn't closed and nothing is filled. It gives no warning when a cell is empty only because of the marks.
 
 A mesh without `spaces` takes today's path. The rays to the outside are needed only where an unknown space decides.
 
@@ -149,7 +149,7 @@ A mesh without `spaces` takes today's path. The rays to the outside are needed o
 UberTopo built the second request as `ubertopo.complex.setOccupancyAt` (UberTopo `6598c83`, its plan
 `docs/plans/2026-12-20-occupancy-at-point.md`). The owner approved using it here on 2026-12-20.
 
-**The command, as ubertopo-1 describes it:**
+ubertopo-1 gave this description of `ubertopo.complex.setOccupancyAt`:
 - Inputs: `object` (a scene object whose data is a complex), `point` (world coordinates, through the object's world matrix
   at the scene's time), `value` (`UNKNOWN`, `SOLID`, `EMPTY`).
 - Outputs: `face` and `side`, the same form `setOccupancy` takes, so a script can check which space it marked.
@@ -158,7 +158,7 @@ UberTopo built the second request as `ubertopo.complex.setOccupancyAt` (UberTopo
 - In a wrongly nested model (the test `nested`), a point in both the L and the room marks the room, without a refusal.
 
 **What forgedcc changes:**
-1. **The pin:** UberTopo `0993fae` to `6598c83`. coredcc stays at `d4f718a`, its tag.
+1. forgedcc changes the UberTopo pin from `0993fae` to `6598c83`. The coredcc pin stays at `d4f718a`, the commit that UberTopo's `UBERTOPO_COREDCC_TAG` names.
 2. **No renderer code.** The cut reads the marks, whichever command made them.
 3. **Tests,** in `tests/render/cut_view/test_cut_rooms.cc`, on the same house (a block of 6 × 4 × 4, rooms 1 to 3 and
    4 to 5 in x, 1 to 3 in y and z, every face looking out of its own box), each in a fresh document, since marking a room

@@ -59,7 +59,7 @@ too.
 
 ## The sun
 One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, reversed and with a depth bias. It holds one of two things:
-- **One map over everything in view** (`fitShadow` in `shadow.h`): it covers the whole box of every receiver that is partly in view. On a
+- **One map over everything in view** (`fitShadow` in `shadow.h`): the single map covers the whole box of every receiver that is partly in view. On a
   terrain 2 km wide a texel is then 1.4 m, however close the camera is.
 - **Four maps in its quarters** (`lights/sun_maps.h`), each for a part of the view between two distances. The texture stays the same, so
   nothing is made again when one follows the other.
@@ -71,7 +71,7 @@ One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, rever
   high, so the size of a picture doesn't change its shadows.
 - **The nearest surface is found cheaply.** The nearest box is asked first, and a small scene ends there. Then come the meshes, nearest
   first, by groups of 64 triangles, and only a group nearer than what was found has its triangles looked at. A clump of copies counts with its box.
-- **The groups** (`lights/triangle_groups.h`) take the triangles in the mesh's own order and stay with the mesh in the cache. When an edit in
+- **The cache keeps the groups of each mesh** (`lights/triangle_groups.h`). A group holds consecutive triangles in the order that the mesh lists them. When an edit in
   place says which vertices and indices changed, only their groups get new boxes. **An edit in a document doesn't say it yet,** so it makes
   all groups of that mesh again: 6 ms for 340,000 triangles.
 - **Never split:** a map of 16 texels or fewer, and a frame that draws no picture.
@@ -84,8 +84,8 @@ One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, rever
 - **Texels are steady.** Their size comes from a list, each a fourth root of two larger than the one before, and their edges lie at whole
   texels from the world's origin. Otherwise shadows' edges would crawl while the camera moves.
 - **Depth** runs to the nearest caster over the map, so casters outside the view keep their shadows.
-- **The point that is looked up is moved towards the sun** by `ShadowView::rounding`, with one map too, as for
-  [the environment](../debugging/rendering.md#specks-of-shadow-on-a-floor-with-nothing-over-it-lit-from-straight-above). Without it, a floor
+- The shader shifts each point by `ShadowView::rounding` towards the sun and then looks it up in the map. It does so with one map as well as with four, and
+  the shadows of [the environment](../debugging/rendering.md#specks-of-shadow-on-a-floor-with-nothing-over-it-lit-from-straight-above) do the same. Without it, a floor
   under a sun straight above has dark specks.
 - **Each texel is compared with the surface's own plane there** (`planeTaps` in `lighting.slang`), with one map too. The filter is that of 3×3 bilinear
   taps, made of their 4×4 texels. The plane's slope comes from the position's derivatives, and the depth only moves towards the sun.
@@ -93,7 +93,7 @@ One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, rever
   ([why](../debugging/rendering.md#a-faint-dark-line-on-a-sunlit-wall-where-a-floor-meets-it-from-inside)).
   - **It costs a little contact shadow** where one map is coarse: under a ledge 0.2 m deep on 60 m of ground, up to 1.5% more of the pixels are lit by
     mistake. The four maps don't show it.
-- **The lookup** (`quartersVisibility` in `lighting.slang`) takes the first map that holds the point, **across and in depth**. Without the check
+- **The shader function `quartersVisibility` in `lighting.slang`** uses the first map whose area and depth range both contain the point. Without the check
   in depth, everything below a near map's depths would count as shaded, such as the ground seen from a tower's roof. A point that no map holds is lit.
 - **The boxes of everything drawn are collected once a frame** (`lights/fit_boxes.h`). The one map, the four maps and every sample of a wide sun or of
   the environment are fitted to that list. It is a local of `Renderer::render`, so no edit can leave it out of date.
@@ -115,9 +115,9 @@ One cube of `pointShadowSize` faces a casting light, in one cube array.
 A plain 512² cube gives a 20 mm part lit from 0.3 m blurred shadows, and from 2 m none
 ([experiment 4](../research/renderer-pipeline/experiments.md)). So the cube's space is turned and stretched so that
 the casters fill one face. For a light at p, casters with bounds of centre c and half diagonal r, and d = |c − p|:
-- **d > 1.5 r:** Z points at c, and k = 0.98 · √(d² − r²) / r, at most 1,000. X is a helper × Z (the world's z, or x
+- **When d > 1.5 r,** the Z axis points at c, and k = 0.98 · √(d² − r²) / r, capped at 1,000. X is a helper × Z (the world's z, or x
   when Z is near vertical), and Y = Z × X.
-- **Otherwise:** the world's axes and k = 1.
+- **When d ≤ 1.5 r,** the cube keeps the world's axes, and k = 1.
 - M has the rows k·X, k·Y, Z. M is linear, so points on one ray from the light stay on one ray in the same order.
 - Depth is near / m, with m the largest component of |M·(x − p)|, and near = 1e-4 · (d + r). There is no far plane.
 - A receiver outside the fitted face is lit: no caster stands between it and the light.

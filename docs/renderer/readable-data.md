@@ -36,8 +36,8 @@ Ids 1 to 64 differ by at least 27 in some channel, and ids 1 to 4,096 all differ
   neighbours that join it at less than 20°. There is room for 0.05 pixels, and for a millionth of the depth, for rounding.
   - A triangle narrower than a pixel may have no pixel to give its plane. So on one object a small offset also passes, in
     proportion to the neighbours' tilt.
-- **Behind a crest** (`behindCrest`): just before a crest the ground is seen edge-on, and its plane reaches nearly any
-  depth behind it. If the depth grows by over 3 pixels more than the planes on the far side explain, it is a step.
+- **Behind a crest** (`behindCrest`): the camera sees the ground just in front of a crest edge-on, so the plane of that
+  ground reaches nearly any depth behind the crest. If the depth grows by over 3 pixels more than the planes on the far side explain, it is a step.
 - **The steps between pixels come from the matrix's rows.** Differences of two points far from the camera are rounded too
   much: a box turned black in a far orthographic view (`bent_far`).
 - **What it misses:** steps under a pixel deep at the crests of gentle ground, and some where both surfaces are seen edge-on.
@@ -47,8 +47,8 @@ Ids 1 to 64 differ by at least 27 in some channel, and ids 1 to 4,096 all differ
 
 ## Comparing two renders (`host/render/compare.h`)
 - Ids, faces and copies compare by name, so only renders of one document, before and after an edit.
-- **A depth changed** when the point moved along the surface's normal by more than 1/32 of the pixel's footprint:
+- **The comparison reports a changed depth** when a pixel's point moved along the surface's normal by more than 1/32 of the pixel's footprint:
   |Δdepth| × max(|cos θ|, 1/64) > footprint / 32. A relative tolerance on depth failed for another triangulation of the
   same surface.
-- **An edge pixel is the same** when both renders hit it, depths agree to 1/32 of a footprint, and each render's surface
-  there is one of the other's 8 neighbours.
+- **The comparison counts an edge pixel as unchanged** when both renders hit something there, their depths agree to 1/32 of
+  a footprint, and the surface that each render has at the pixel also appears at one of the 8 neighbouring pixels of the other render.

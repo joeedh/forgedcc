@@ -17,7 +17,7 @@ The renderer as it is now is described in [docs/renderer/](../../renderer/README
 | `network_versions` | a network drawn with each version that exists gives the same bytes with everything off |
 
 - The tolerances for AO are proposals. The first measured errors may move them, and the PR says so if they do.
-- **Time:** AO adds at most 8 ms at 512² and 28 ms at 1024² on WARP. The prototype took 6.6 and 23 ms.
+- On WARP, AO had 8 ms to spend at 512² and 28 ms at 1024². The prototype took 6.6 and 23 ms.
 
 ### Outcome (2026-12-18)
 Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then the code, its tests and the docs.
@@ -57,7 +57,7 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
   WARP and on the RTX 5050, for the fixed material and for networks. For the owner:
   `c:/dev/artifacts/stage3a-ao-off_forgedcc_forgedcc-1_2026-12-18.png` and `stage3a-ao-on_…`, `ao_corner`'s scene
   (a box and a sphere on a floor, the environment only) on the RTX 5050.
-- **Tests** (all on WARP and the RTX 5050, the same numbers on both):
+- **Tests:** I ran each of the following tests on WARP and on the RTX 5050. Both adapters gave the same numbers.
   - `ao_plane`: the automatic radius is 5% of the diagonal; the largest error is 0.0000 orthographic and 0.0003 in
     perspective. **Tolerance moved:** texels within 8 of the picture's edge are recorded, not checked; they reach
     0.0234, since many of their samples fall off the screen.
@@ -82,13 +82,13 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
   - **512², 6 rounds:** the unchanged frame's render medians were 45.29 ms before and 45.09 ms after (−0.5%). With AO
     on: 54.93 ms, **+9.6 ms (+21%)**. Round to round they stayed within 1.9 ms.
   - **1024², 4 rounds:** 133.27 ms before, 134.19 ms after (+0.7%). With AO on: 167.21 ms, **+33.9 ms (+25%)**.
-  - **AO is over the stage's budget** of 8 ms at 512² and 28 ms at 1024², by about 20%. But the whole frame is 2.4
+  - AO needs about 20% more time than its budget gives it (8 ms at 512², 28 ms at 1024²). But the whole frame is 2.4
     times as slow as stage 2b measured on the same program (45.3 against 18.85 ms), so the machine was in the slow
     state B2 also saw, and the budget came from the prototype's 6.6 and 23 ms, measured in the fast one. In
     proportion, AO adds 21–25% to the frame; it was not measured in the fast state.
   - The default frame plans the two AO passes away and runs today's main pass with the plain version.
-  - **The owner accepted AO's cost as it is (2026-12-18),** on condition that it is timed on the hardware adapter
-    before stage 3b. It was, below.
+  - **On 2026-12-18 the owner accepted the current cost of AO.** The condition was that AO be timed on the hardware adapter
+    before stage 3b. The timing was done and is reported below.
   - **On the RTX 5050** (`forgedcc_render_times 100 hardware <size> --cores 3 --repeat 40`), 6 rounds at each size,
     the same three programs in turns. The unchanged frame's render medians:
 
@@ -123,8 +123,9 @@ Built on branch `renderer-3a`. B2 came first (experiment 5's result above); then
 - `lines_smooth`: a cylinder of 64 facets has lines only at its rims and its silhouette.
 - `lines_cavity`: 1 on flat areas, above 1 on a convex edge, below 1 on a concave one.
 - `lines_sharpen`: no pixel leaves the range of its neighbours; a flat picture is unchanged.
-- `extract_faces` (no GPU): for a box, an L-shaped solid and a solid with a face removed, the three vertices of every
-  triangle have one number, it is in the role's range, and it is the row of the face that the triangle lies on.
+- `extract_faces` (no GPU): uses a box, an L-shaped solid and a solid with a face removed. The test checks that the three
+  vertices of every triangle carry the same face number. It checks that this number is in the role's range and equals the row of the
+  face that the triangle lies on.
 - `scene_faces`: `faceAt` on each side of a box gives a path that resolves, and the six are different. After an edit that
   removes a face, the others keep their paths.
 - `post_plain`: a red whose radiance is (0.8, 0.05, 0.05) comes back within 1 of 255.
@@ -172,7 +173,7 @@ and B3 came first, each before the part it decides; neither went against the pla
   master's (4338eeb) on WARP and on the RTX 5050. For the owner, the design's part at 512 × 384 on the RTX 5050:
   `c:/dev/artifacts/stage3b-inspect_forgedcc_forgedcc-1_2026-12-18.png` (inspect, the final lights),
   `stage3b-inspect-plan-lights_…` (inspect under the plan's 0.5 and 1.5, on WARP) and `stage3b-face-colors_…`.
-- **Tests** (all on WARP and the RTX 5050, the same numbers on both):
+- **Tests:** I ran each of the following tests on WARP and on the RTX 5050. Both adapters gave the same numbers.
   - `lines_outline`: a stepped part of 200 mm from two sides; 2,152 and 2,620 line pixels, none without a change of
     face, object or depth within 1 pixel by C++ rays; 1,986 and 2,305 changes, none without a line within 1 pixel. The
     0.1 mm step: 159 and 123 changes, all outlined.
@@ -256,8 +257,8 @@ and B3 came first, each before the part it decides; neither went against the pla
 ## Stage 3c: comparing two renders
 
 ### Tests
-- **Tests:** one box moved among ten gives its bounds and only its name; the same document drawn twice is `same`; a face
-  triangulated another way is `same`.
+- **Tests:** when one box of ten is moved, the comparison reports that box's bounds and only its name. A document that is drawn twice
+  compares as `same`, and so does a face that is triangulated another way.
 
 ### Found while building (2026-12-18): the depth tolerance does not hold
 - **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
@@ -291,7 +292,7 @@ and B3 came first, each before the part it decides; neither went against the pla
     first render's normal.
   - That is a margin of 10 over the worst case measured.
   - Normals are required, as ids and depth are.
-  - **The limit it implies:** a move of less than 1/32 of a pixel isn't seen. For the design's part at 512 × 384, a
+  - **So moves under 1/32 of a pixel go unreported.** For the design's part at 512 × 384, a
     footprint is about 0.5 mm, so a 0.1 mm step is still found.
   - **Seen almost edge-on,** the cosine counts as 1/64 at least. So there a depth must move by 2 footprints along
     the view to count.
@@ -334,15 +335,15 @@ something, on the depth tolerance, ran during the build; see the section above.
   - `scene_compare_same`: a document drawn twice is the same, with no shaded pixel.
   - `scene_compare_triangulation`: the edge split is the same; the L moved 1 mm toward the camera has 9,453 changed
     pixels.
-  - `scene_compare_tolerance`: the edge split is the same in all 9 views (three heights, 256 to 1024 wide), and
-    prints the table above.
+  - `scene_compare_tolerance`: after the edge split, the comparison reports `same` in all 9 views (three heights, 256 to
+    1024 wide). The test also prints the table above.
   - `scene_compare_small_move`: a move along the end face's normal of 1/8 of a footprint changes 99.9 to 100% of that
     face's pixels, and under 0.2% of the top's, which slides in its own plane. A move of 1/64 changes no pixel of the
     end face. This holds at 256 and 1024 wide in perspective and 512 wide orthographic.
   - `scene_compare_grazing`: a slab's top is seen at |cos θ| from 0.010 to 0.017 (under the 1/64 floor) and from 0.040
     to 0.066. The edge split is the same; a move of 1/8 of a footprint along its normal changes all of its pixels.
   - `scene_compare_edges`: made-up results, without a GPU.
-    - An edge moved 1 pixel at the same depth is the same.
+    - The comparison reports `same` for an edge that moved 1 pixel at the same depth.
     - These are changes: the edge moved 2 pixels, or 1 pixel with the depth 1/16 of a footprint off; a face renamed;
       normals tilted on one face.
   - `scene_compare_refused`: eight refusals, each checked against its whole message.

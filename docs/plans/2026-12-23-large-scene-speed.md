@@ -10,7 +10,7 @@
 Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter (WARP), one run each. "4,000 boxes" is
 4,000 objects with a complex each. "Grid" is one complex with 300 × 300 faces.
 
-- **Every change costs a save of the whole document.** The worker saves it to memory after each request that may have
+- After every change, forgedcc saves the whole document. The worker saves the document to memory after each request that may have
   changed something, and the next request waits for that (`source/forgedcc/ts/headless/document.ts`, `keep`).
 
 | | 4,000 boxes | Grid |
@@ -36,7 +36,7 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
   then the picture.
 - **`cutAreas` and `overlaps` have no limit.** 4,000 objects in one place gave so many overlaps that the answer failed
   with "Invalid string length".
-- **Cutting itself is fast:** 0.22 s for 4,000 boxes. The first picture of a cut spends 2.2 s in the renderer, uploading
+- Cutting 4,000 boxes takes only 0.22 s. The first picture of a cut spends 2.2 s in the renderer, uploading
   8,000 meshes.
 
 ## Stage 1: coredcc, a save that will be repeated
@@ -54,7 +54,7 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
 - In a repeated save, `ComplexProvider::serialize` keeps the complex's stream in its `ComplexBlock`, with a stamp, and
   gives those bytes again while the stamp is the same. Other saves, undo snapshots and duplicates neither keep nor use
   them.
-- **The stamp** holds everything `topo::try_write` reads:
+- A complex's **stamp** records everything that `topo::try_write` reads:
   - for each of the nine groups it writes, `AttrGroup::version()` **and** `schema_version()`;
   - the geometry store's `version()`;
   - by value: the frame (its doubles by their bits), `regions_dirty`, whether it is frozen, and the seven floors. Floors
@@ -83,7 +83,7 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
 - **`cutAreas` and `overlaps`:** `RenderSettings::cut.most`, 0 for all, limits each list to the largest by area, before
   any text is made. Equal areas keep their order. `cutAreaCount` and `overlapCount` say how many there are. The headless
   mode asks for 200 and gives both counts.
-- **`docs/headless.md`** says what the limits are, and that `FORGEDCC_ADAPTER=hardware` draws later pictures of 4,000 boxes
+- Add to **`docs/headless.md`** what the limits are, and that `FORGEDCC_ADAPTER=hardware` draws later pictures of 4,000 boxes
   about twice as fast (corrected 2026-12-24; it said 2 to 6 times).
 
 ## What this leaves alone
@@ -110,7 +110,7 @@ Measured 2026-12-23 on the owner's machine: RelWithDebInfo, the software adapter
 - **Broke: "members are read through the ref".** A path can't begin with a ref. The list itself is made fast instead.
 - **Broke: keeping bytes from the second save on.** The first change would have gained nothing, and any program that saves
   twice would have kept a second copy of every complex. The option says it instead.
-- **Broke: one expected time for every change.** The table above separates them.
+- **Broke: one expected time for every change.** The table in "Expected" now gives each kind of change its own time.
 - **Found: the limit on overlaps must apply in C++**, before 8 million strings are made, and `applyVisibility` compared
   every name with every other.
 - **Survived:** the rest of the stamp, refusing to save during an edit, reading either compression mode, comparing digests
@@ -147,6 +147,6 @@ Times in milliseconds through the headless mode (WARP, one run each, some a medi
 
 - **The grid:** the wait after another object's change went from about 2,000 to 200 ms, and to 380 ms after the grid itself was made.
 - **4,000 objects that share one complex:** a wait of 50 ms.
-- **Not faster:** pictures of the whole scene, and the first cut, whose time goes into making 8,000 GPU meshes of their own.
+- Pictures of the whole scene and the first cut are no faster than before. The first cut spends its time making a separate GPU mesh for each of 8,000 meshes.
   Keeping many meshes in one buffer is the next thing to look at, and needs a plan.
 - **`forgedcc::drawnObjects`** returns a `RenderResult` with only its id table, so scripts have no new type to learn.

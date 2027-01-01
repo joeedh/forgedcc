@@ -45,7 +45,7 @@
 - **Where only few copies are cut, copies are as fast as objects or faster.** One exception is within the noise: the cut power line in turn with the uncut one on WARP took 269 ms against 238 at best, but 286 against 298 by the medians.
 - **In the large forest, sorting 100,000 copies by the plane and making the shortened list** take most of the 63 ms of cutting.
 
-**The limits of section 8 of the copies plan still hold.** Best times on the RTX 5050 unless it says WARP; "before" is the program of master `556d165` in turns with the new one:
+**Section 8 of the copies plan sets limits on the cut view, and the new program meets them.** The table gives best times on the RTX 5050 unless it says WARP. "Before" is the program built from master `556d165`, run in turns with the new program:
 
 | What | Limit | Before | Now |
 |---|---|---|---|

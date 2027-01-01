@@ -129,7 +129,7 @@ test('names: each part has its material, and an assignment for a name changes on
       for (let x = 0; x < r.width; x++) {
         if (r.idAt(x, y) === 0) continue
         const at = values(r.positionAt(x, y))[0]
-        /* Not where two of them, or one and the background, share a pixel. */
+        /* Skip the pixels that two squares share, or that a square shares with the background. */
         if (Math.abs(at - Math.round(at)) > 0.1 && r.idAt(x, y - 1) && r.idAt(x, y + 1)) seen[Math.floor(at)].add(look(r.colorAt(x, y)))
       }
     }

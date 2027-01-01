@@ -14,7 +14,7 @@ A plugin is C++ code that is compiled and loaded while forgedcc runs. It adds co
   script is too slow.
 - **Write a node** for a shape that a procedural graph makes again whenever one of its values changes.
 - **It needs no permission step,** and it can do anything that forgedcc's process can. There is no sandbox.
-- **Not every build of forgedcc can load plugins.** `plugin.info` says whether this one can, and in which folders the headers are.
+- **Some builds of forgedcc can't load plugins.** `plugin.info` reports whether your build can load them, and which folders hold the headers.
 
 ## A whole plugin
 `mytools.poke` puts a corner over the middle of each face that it is given, and makes the face a fan of triangles.
@@ -144,7 +144,7 @@ COREDCC_PLUGIN("mytools", setup)
 - **`plugin.list`** lists the plugins that are loaded, with the names of their commands and nodes.
 - **Plugins belong to the session, not to the document.** They stay when another document is opened. A saved document never contains a
   plugin. If its graphs have nodes of a plugin, it needs that plugin: see [Documents and plugins](plugins/graph-nodes.md#documents-and-plugins).
-- **Compiling takes a few seconds the first time** after forgedcc was built, and mostly less than a second after that. That depends on the machine and its
+- **After you build forgedcc, the first plugin compile takes a few seconds.** Later compiles mostly take less than a second. That depends on the machine and its
   load. An unchanged plugin isn't compiled again. The time limit for a request doesn't count the compiler, which has 5 minutes of its own.
 
 ## Reading the compiler's errors
@@ -176,8 +176,8 @@ COREDCC_PLUGIN("mytools", setup)
   after the last successful request, and its undo history is gone. The error says so.
 - **The plugins are loaded again** from their kept builds, and the error names them. A plugin that ends the process while it is loaded again is left
   out, and the error or the next request's notice names it.
-- **A plugin that crashes while it is loaded** isn't loaded. If there was a version before it, that one is back.
-- **If forgedcc was built again meanwhile,** its plugins have to be loaded again with `plugin.load`, and a notice says so.
+- **forgedcc doesn't load a plugin that crashes during loading.** It restores the previous version of the plugin, if there was one.
+- **If you rebuild forgedcc,** load your plugins again with `plugin.load`. A notice tells you to.
 - **A node that crashes** does so in every request that shows the document: see
   [When a node crashes](plugins/graph-nodes.md#when-a-node-crashes).
 - **Don't run the same command again unchanged.** Correct the plugin first. Save the document before you try a new operator on something that matters.
@@ -214,7 +214,7 @@ COREDCC_PLUGIN("mytools", setup)
   | `ed.set_may_cross(faces, true)` | lets [open sheets cross](scripting-geometry.md#sheets-that-cross), in the `txn` that makes them |
   | `ed.set_attr(group, row, column, bytes)` | writes a value, see [below](#values-on-elements) |
 
-- **`split_edge`** needs a point that is *exactly* on the edge, or it refuses with `NotOnEdge`. Rounding makes that rare on a slanted edge.
+- **`split_edge` refuses a point that isn't *exactly* on the edge,** with the error `NotOnEdge`. Rounding makes that rare on a slanted edge.
   `split_edges` takes fractions instead and works on every straight edge: `const topo::EdgeCut cut[] = {{e, 0.5}};` is the middle.
 - **Both parts get new ids** from `split_edge` and `split_face`. To keep an element's id, remove it and make it again with the id that it had.
 - **`make_face`** refuses flags with projection bits (`ReservedFaceFlags`). To copy the flags of a face, clear them:
@@ -233,7 +233,7 @@ The text is a `const char *`, so a `std::string` needs `.c_str()`, and `Status::
 
 ### Flat faces
 - **Every face has to be flat,** or the edit is refused with `NonPlanarFace`. Rounding is allowed: a millionth of the face's narrow side, at most 0.000025.
-- **Triangles are always flat.** `ops::set_positions_split` moves vertices and splits the faces that would bend. See [Bending in a plugin](#bending-in-a-plugin).
+- **You can move the corners of a triangle without bending it.** For other faces, `ops::set_positions_split` moves vertices and splits the faces that would bend. See [Bending in a plugin](#bending-in-a-plugin).
 
 ### Values on elements
 UVs and other values are columns of the groups `k.verts`, `k.edges`, `k.coedges` (a face's corners, where UVs are) and `k.faces`. An element that a
@@ -278,10 +278,10 @@ struct Values {
   `ident::derive_generator(k.face_id(f), "mytools.poke.side", uint64_t(i))`. The text names the place in your code, and the number tells several
   elements apart. Read the id before you remove the element.
 - **Don't use random numbers or a counter.** Running it again after an undo then gives other keys.
-- **`DuplicateId`** means that a live element has the id already: two calls derived it from the same things.
+- **You get the error `DuplicateId`** if two calls derive an id from the same things, because a live element already has that id.
 
 ### Checking the result
-- **Each `txn` is checked,** around what it touched. What isn't valid is refused and taken back, and the error names an element.
+- **UberTopo checks the elements around everything that a `txn` touched.** It refuses and undoes an invalid change, and the error names an element.
   After `s.on_commit()` that happens once at the end, so the steps on the way needn't be valid.
 - **Rebuild the regions at the end** if `regions_dirty` is set, as the example does. They say what is inside.
 - **An open mesh is valid,** so a face that you forgot isn't refused. After the first tries, run `ubertopo.complex.validate`:
@@ -304,14 +304,14 @@ Three functions of UberTopo cut and move a mesh as the script functions do. Call
 - `bands` is an `ops::CutBandsResult`. After a refusal its `message` says what is wrong, if it isn't empty.
 - `split` is an `ops::TriangulateResult`: `face_ids` are the new faces, and `source_ids` the face that each came from. `bands.pieces` is one too.
 - **Move all vertices in one call,** after the cuts, and collect them after the cuts too.
-- **`projectable` isn't needed.** In a mesh that was made with it, a bent face folds in ways that you can't choose, and a thin plate can get much too thick. It can't
+- Don't create your mesh with `projectable`, because you can't choose how such a mesh folds a bent face. A thin plate can also get much too thick. It can't
   be turned on later, and a plugin must not write it.
 
 ## A command that changes nothing
 It isn't an `EditCommand`, so it has the five functions of every command itself. `measure.length` adds up the lengths of a complex's edges, and gives
 the sum as an output.
 
-- **A command that never changes anything** has the flag `NoUndo`, as this one does.
+- Set the flag `NoUndo` on every command that changes nothing, as the command above does.
 - **A command that edits, but finds nothing to do in this run,** calls `ctx.setChangedNothing(true)` in its `exec` instead. The run succeeds, adds no
   undo step, and what could be redone still can be. Say it only when it is true: a change made all the same can't be undone.
   - In an `EditCommand`, let the session decide: `ctx.setChangedNothing(s.changed_nothing());` at the end of `edit`, after its last change.

@@ -54,7 +54,8 @@ struct ShadowView {
   Bounds3d receivers;
   /** The least distance of the receivers' boxes along the view direction; below 0 for one that reaches behind the camera. */
   double nearestBox = 0.0;
-  /** With quarters, the shadow is in them, and what is above is only what one map would have been. */
+  /** True when the sun's map is split. The shadow is then in `quarters`, and the members above only describe
+   * what a single map would have been. */
   bool split = false;
   SunQuarter quarters[kSunQuarters];
 };

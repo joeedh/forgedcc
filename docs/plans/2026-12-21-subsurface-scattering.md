@@ -2,10 +2,10 @@
 
 - **State:** draft 2, 2026-12-21, after a pressure test (last section). The owner answered its questions the same day
   ("Questions for the owner"). Nothing is built.
-- **What it is:** the implementation plan for item 9 of the renderer's pipeline, "Scattering". The high-level design
+- This document plans the implementation of item 9 of the renderer's pipeline, "Scattering". The high-level design
   ([the pipeline design](2026-12-17-renderer-pipeline.md), "Subsurface scattering") was approved by the owner on
   2026-12-17. This plan says how to build it on today's code, and what to measure first.
-- **Short on time?** Read "What it gives", "Decisions this plan makes" and "Questions for the owner".
+- You can get the essentials from the sections "What it gives", "Decisions this plan makes" and "Questions for the owner".
 - **Strategy:** coredcc `docs/plans/2026-12-01-dcc-host-integration-strategy.md`, §8.
 - **Read at:** forgedcc `9dafba8`, UberTopo `0c1de7d`, coredcc `868c6cf`.
 
@@ -47,7 +47,7 @@ These come from the approved design and aren't reopened here.
   | `subsurfaceRadius` | three numbers, one per color channel | (1.0, 0.2, 0.1) | 0 and up |
   | `subsurfaceScale` | length | 0.05 m | 0 and up |
 
-- **The profile** is Burley's, `R(r) = (e^(−r/d) + e^(−r/3d)) / (8π d r)`, whose integral over the plane is 1 and whose
+- The scattering uses Burley's profile, `R(r) = (e^(−r/d) + e^(−r/3d)) / (8π d r)`. Its integral over the plane is 1, and its
   mean radius is 2.5 d.
 - **From the members to `d`:** `subsurfaceRadius × subsurfaceScale` is `ℓ` for each channel, and **`d = ℓ / 4π`**,
   whatever the base color (B17, 2026-12-21).
@@ -112,8 +112,8 @@ These come from the approved design and aren't reopened here.
     as `2 d_max` (10 cm with the defaults) let light leak between fingers of one object.
   - **Normalizing:** the accepted taps' weights are normalized per channel to sum to 1. So a pixel is never brighter than
     its brightest tap, and an evenly lit surface stays as it was. It doesn't keep energy near an object's edges: a lit
-    spot on a small object sends out about 0.7 to 1.1 of its light, depending on where it is. That is accepted, and the
-    guide says so.
+    spot on a small object sends out about 0.7 to 1.1 of its light, depending on where it is. The plan accepts this
+    loss of energy, and the guide mentions it.
   - **Tap count (owner, 2026-12-22):** 24 taps in a single frame, 12 in each sample of an accumulated frame (B13).
   - **Full size on every adapter (owner, 2026-12-22):** no half-size blur. WARP pays about 40 ms a frame at 512², and
     only when something scatters; pictures stay the same on both adapters.
@@ -181,7 +181,7 @@ These come from the approved design and aren't reopened here.
   scattered light.
 
 ### What it doesn't do
-- **Thin parts and light from behind,** as the design says.
+- As the design says, it doesn't handle thin parts or light from behind.
 - **Light across a cut.** In the cut view, a cut face is filled with its own color and doesn't scatter. A scattering
   object's cut surface lies on the cut plane, so its blur stops there.
 - **Objects hidden behind others,** and parts off screen: their light can't reach the visible surface, as with AO.
@@ -211,8 +211,8 @@ Each stage is its own PR, with its tests and an outcome in this plan.
      `scatterDistanceOf` (`d = ℓ / 4π`, at least 1 µm) in C++ and Slang, `Shading` (the version and `separate`; the
      scattering part comes with stage 2's pass), `Surface.subsurface`, `scatterDistance` and `diffuseColor`, `Lit.scatter`
      and `shape`, the fixed material's row, `RenderShader::scatters`, and compiler version 5.
-   - **The split** is a multiply by `1 − w · view.scatter.x` on the diffuse color, which is exactly 1 when nothing
-     scatters, so no sum's rounding changes.
+   - To split the light, the shader multiplies the diffuse color by `1 − w · view.scatter.x`. That factor is exactly 1
+     when nothing scatters, so no sum's rounding changes.
    - **A Subsurface of 0 is the literal 0** in a network's text, and a refill whose Subsurface crosses 0 compiles
      again (`viewScatters`), since the structure hash alone doesn't see it.
    - **Checks:** all 104 dump files match `sha256_before_scattering.txt` on WARP and on the RTX 5050; the affected
@@ -255,7 +255,7 @@ Each stage is its own PR, with its tests and an outcome in this plan.
      | Unchanged frame | no bundle encoded, nothing uploaded, the same picture |
      | A network against the fixed material with the same values | the same bytes, on both adapters |
 
-   - **Not tested:** a program that fails to compile. Its objects draw through the fixed material's pipeline, with
+   - No test covers a program that fails to compile. Its objects draw through the fixed material's pipeline, with
      `id.z` 0, as before this plan.
    - The stage 1 test `scatter_unchanged` now turns scattering off itself, since "studio" turns it on.
    - **B16** (`tests/render/experiment_b16.cc`, run by hand): a checkered sphere and a painted ellipsoid head, off,

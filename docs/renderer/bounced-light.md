@@ -18,7 +18,7 @@ How scripts ask for it is in [the guide](../rendering/bounced-light.md), and why
   - `warning`, `times` and `counts`.
 - **What the light holds:** the environment, what glows, and everything that surfaces reflect. The sun's and the lamps' own
   light at the points isn't in it, as the renderer adds that.
-- **The same input gives the same bytes,** with any number of threads. Random numbers depend only on the number of a point or
+- **The gathered light does not depend on the number of threads:** the same input always produces the same bytes. Random numbers depend only on the number of a point or
   hit, and threads write only their own results.
 
 ## The steps
@@ -41,21 +41,21 @@ How scripts ask for it is in [the guide](../rendering/bounced-light.md), and why
 
 ### Copies
 What an object draws through a list (`RenderPlacements`, [copies.md](copies.md)) isn't written out in the flat tree. `CopyTrees` has it.
-- **A mesh that copies use has one tree** (`MeshTree`), in the mesh's own space. A **tree on top** has a box for each copy.
+- **Each copied mesh gets a single `MeshTree`,** built in the mesh's own space and shared by all its copies. A **tree on top** has a box for each copy.
   - A copy's box is put around the placed boxes of 32 nodes of its mesh's tree. That is tighter than the mesh's box turned.
 - **A ray** goes through the tree on top, near copies first. It is taken into the space of each mesh whose box it meets. Its direction isn't
   normalised there, so distances along it stay those of the world.
 - **`Scene` asks both trees,** in `closest`, `closestFront`, `blocked`, `open` and `empty`. `empty` may call a box filled that isn't, but never the
   other way round.
-- **What a ray met is a `TriangleRef`:** a triangle and a copy. The copy is -1 for a triangle of the flat tree; otherwise the triangle is one of the copy's
+- **A ray hit is returned as a `TriangleRef`,** which holds a triangle and a copy. The copy is -1 for a triangle of the flat tree; otherwise the triangle is one of the copy's
   mesh. Whatever keeps a triangle keeps the pair.
 - **Of two hits at the same distance** the flat tree's counts, then the lower copy's, then the lower triangle's. So threads don't change the bytes.
 - **Mirrored copies need nothing:** a ray meets the same side of a triangle in both spaces.
 - **Kept:** the last two trees on top, which share the meshes' trees. A mesh's tree goes when neither uses its id and version any more.
-  - Any change to a list, or to an object that draws one, makes the tree on top again: about 13 ms for 4,000 copies, 140 ms for 100,000.
+  - Any change to a list (or to an object that draws one) makes the tree on top again: about 13 ms for 4,000 copies, 140 ms for 100,000.
   - A picture without copies drops nothing.
-- **The scene's centre** (`sceneCentre`) is rounded when there are copies, to a grid of about 1/16 of the scene's diagonal, and it is that of the scene
-  before a cut. Without this, a copy that moves at the scene's edge, or a cut plane that moves, would make every tree again.
+- **The scene's centre** (`sceneCentre`) is computed from the scene before any cut. When there are copies, it is rounded to a grid of about 1/16 of the
+  scene's diagonal. Without this, a copy that moves at the scene's edge, or a cut plane that moves, would make every tree again.
 - **The offset** at which rays start (`rayOffset`) is exact and worked out for each picture.
 - **Limits:**
   - 1,048,576 copies, counted for each object that draws them. Over it there is no light, and a `warning`.
@@ -81,7 +81,7 @@ What an object draws through a list (`RenderPlacements`, [copies.md](copies.md))
     program or value depends on it.
 
 ### Lights along a path
-- At each bounce the sun is asked, and **one lamp**, picked by the light that it could give there. Its light is divided by the
+- At each bounce the path tests the sun. It also tests **one lamp**, chosen at random in proportion to the light that the lamp could give there. Its light is divided by the
   chance of the pick, so the mean stays right. More lamps cost almost nothing.
 - Lamps with a size, glowing triangles and an environment picture's bright parts are aimed at, and are also met by chance. The
   two are weighted against each other (the balance heuristic), so neither counts twice.
@@ -101,8 +101,8 @@ What an object draws through a list (`RenderPlacements`, [copies.md](copies.md))
 
 ### The blur
 - It runs along rows and then along columns, outwards from the centre, and stops at the first point that isn't linked.
-- Two neighbours are **linked** if their normals are alike, one lies in the plane of the other, and a short ray between them
-  is free. The ray is needed: the floors on both sides of a thin wall lie in one plane. Without it, seen from above, the
+- The blur **links** two neighbouring points if their normals are alike, each lies near the plane of the other, and no triangle blocks a
+  short ray between them. The ray is needed: the floors on both sides of a thin wall lie in one plane. Without it, seen from above, the
   points beside a 5 cm wall got up to 97% of the lit room's light.
 
 ### For whoever reads it
@@ -134,8 +134,8 @@ What an object draws through a list (`RenderPlacements`, [copies.md](copies.md))
 ### The two textures
 `BouncedLight` owns them: `rgba16float` for the light and the share, and `rgba32float` for the points. They are in bind group
 0, so they can't come from the pool. They grow with the picture and don't shrink; the picture's size is in the view's record.
-- **A point's texel** holds its position less the camera's, and one whole number: its normal in 16 bits, and two links of 4 bits,
-  to the right and down. A link says that the two are on different surfaces, that they may share light, or at which of 14 places
+- **Each texel of the points texture stores the position of a point relative to the camera,** plus one integer that packs the point's data:
+  its normal in 16 bits and two links of 4 bits, to the right and down. A link says that the two are on different surfaces, that they may share light, or at which of 14 places
   between them a wall stands. A float holds whole numbers up to 2^24.
 
 ### Reading between points
@@ -146,7 +146,7 @@ What an object draws through a list (`RenderPlacements`, [copies.md](copies.md))
    in space and, above all, by how alike their normals are. Points across a wall are left out.
 4. If the camera saw nothing there either, the pixel gets the environment's light, as without the setting.
 
-**Limits:** on things thinner than 4 pixels, light that changes across them is smoothed out. Slats of a blind 3 pixels deep, before
+**Limits:** the lookup smooths away changes in light across an object that is thinner than 4 pixels. Slats of a blind 3 pixels deep, before
 a bright sky, are off by 13% at the median; balusters 1 or 2 pixels wide in an evenly lit room by 2%.
 
 ### When light is gathered
@@ -154,8 +154,8 @@ a bright sky, are off by 13% at the median; balusters 1 or 2 pixels wide in an e
 - **Not in an unchanged frame.** A hash of all that the light depends on is kept beside the textures: size, rays, camera,
   exposure, sun, lamps, environment, materials, and the visible objects' meshes, versions and places. With copies it also has the lists' ids and
   versions, the materials and meshes of their groups, and the scene's centre. Such a frame writes nothing and encodes nothing.
-- **What was said about copies is said again:** `BouncedLight::problems()` keeps the two warnings beside the hash, for frames that gather nothing.
-- **Documents:** one renderer serves them all. Each has a `RenderCache`, whose `serial()` is never used twice in the
+- **A frame that gathers nothing repeats the warnings about copies:** `BouncedLight::problems()` keeps the two warnings beside the hash.
+- **All documents share one renderer.** Each has a `RenderCache`, whose `serial()` is never used twice in the
   process, and the serial is kept with the hash. The hash alone wouldn't do: meshes of two documents can have the same ids and
   versions, and a new cache can be at an old one's address.
 - **The trees** are kept in the document's own `LightGatherer`, in its `RenderCache`. So two documents or views drawn in
@@ -170,7 +170,7 @@ without bounced light, and `FrameOutputs::problems` has the library's warning.
 The scene is cut before the renderer sees it. So light comes in where the cut opened a room, and the cut's own faces are objects
 that get light like others.
 - **A cut copy has a mesh of its own,** which counts in full among the 8 million triangles. So a cut picture can lose its bounced light when the uncut one has
-  it. The warning then says that the cut is the reason (`RenderWorld::wholeTriangles`).
+  it. In that case the warning names the cut as the reason (`RenderWorld::wholeTriangles`).
 
 ## Tests
 `ctest -R render_gather`, about 30 s; the case `long` has the label `long`. Each prints its errors beside their limits.
@@ -182,7 +182,7 @@ that get light like others.
 - `test_kept.cc`: trees that are kept, numbers of threads, limits.
 - `test_average.cc`: the average colors of shading networks.
 - `copies/` (`ctest -R render_gather_copies`): copies against an object for each copy.
-  - `test_rays.cc`: ray by ray, every query and all that a hit tells. It is the sharpest: a mistake in one copy of 200 shows.
+  - `test_rays.cc`: ray by ray, every query and all that a hit tells. This is the most sensitive of the copy tests, and it catches a mistake in one copy of 200.
   - `test_light.cc`: all the light, path tracing, and light that is found by chance. `test_kept.cc`: which trees are made again. `test_limits.cc`: the limits.
   - `forgedcc_gathered_copies_times`, run by hand, tells times ([building.md](../building.md)).
 - `forgedcc_gather_times`, run by hand, tells times, compares settings and draws pictures.

@@ -30,7 +30,7 @@ export type Json = null | boolean | number | string | Json[] | {[name: string]: 
 
 const tags: ReadonlySet<string> = new Set(['ref', 'path', 'hex', 'struct'])
 
-/** The field's name if @p x has only one and it is a tag. */
+/** Returns the name of @p x's field if @p x has exactly one field and that field's name is a tag. */
 function tagOf(x: object): string | undefined {
   const keys = Object.keys(x)
   return keys.length === 1 && tags.has(keys[0]) ? keys[0] : undefined

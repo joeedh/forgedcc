@@ -41,16 +41,16 @@ came out yes, so neither fallback was needed. Claim 3 of "Pressure test" (the ta
     grown material values or `shadowMapSize` no longer touches a shadow bundle.
   - New counts `castGroups`, `castersDrawn` and `shadowMaps`, in `FrameCounts` and in scripts' `RenderResult`.
 - **Differences from the plan:**
-  - **The view is 1,024 bytes, not 992** (`GpuView` grew in 3a). A move that changes the sun's fit writes
+  - **The view takes 1,024 bytes, 32 more than the plan's 992,** because `GpuView` grew in 3a. A move that changes the sun's fit writes
     176 + 1,024 + 64 = 1,264 bytes, against 176 + 2 × 1,024 before.
   - **"A program that was pending becomes ready" doesn't happen in a frame.** `render()` waits up to
     `pipelineWaitSeconds` for every pipeline before it draws, so no frame draws a program pending. `rules_cast` checks
     the row if it does happen, and otherwise prints that it didn't.
   - **"An object left out of shadows"** has no flag yet; stage 4b adds it, and the row with it.
   - **Groups are updated in place when no caster came or went:** the bounds, items and signatures change where they
-    are, without the map from old signatures. The rules are the same, but the plan didn't say how to do it cheaply.
+    are, without the map from old signatures. This update follows the plan's rules. The plan didn't say how to apply them cheaply.
     At 1,000 boxes on the RTX 5050 this took the cache's cost for groups from 113 to 52 µs a frame.
-  - **The first frame of a cache groups afresh** instead of joining the casters one by one.
+  - **When a cache draws its first frame, it groups all the casters in one step** instead of joining them one by one.
   - **A group made afresh can be wider than the limit for joining,** which applies to joins only. In `rules_cast`, a
     sphere that came back after its mesh was empty started a group of its own for this reason. That still encodes one
     bundle, as the table says for an object added.
@@ -86,7 +86,7 @@ came out yes, so neither fallback was needed. Claim 3 of "Pressure test" (the ta
       - The object buffer grew: 4 lists and all 6 groups.
       - The floor removed: 2 lists and 0 groups, since its group went with it.
       - One object removed and another added in its slot: 0 lists and 2 groups.
-    - Every frame is the same, byte for byte, as a new cache's, whose groups are made afresh. That covers the display,
+    - Every frame matches, byte for byte, the frame from a new cache, which makes all its groups again. That covers the display,
       the tone-mapped picture, the ids and the sun's map.
   - `forgedcc_smoke`: the box is one group in one map.
 - **Picture for the owner:** `c:/dev/artifacts/stage4a-groups_forgedcc_forgedcc-1_2026-12-18.png`: 1,000 boxes on the
@@ -145,7 +145,7 @@ Built on branch `renderer-4b`, on master 11be6c5.
 - **Pressure test:** this stage has no record of its own; the plan's "Pressure test" section (the last) covers every
   stage, this one included. B7 settles claims 8 and 9 there.
 - **The gate, B7** (the row of "Before building" that blocks 4b), on WARP and the RTX 5050:
-  - **Without a rasterizer bias, surfaces lit at a grazing angle shadow themselves.** The normal offset and the half
+  - **The test showed that surfaces lit at a grazing angle shadow themselves** when the rasterizer adds no bias. The normal offset and the half
     texel of depth are enough for faces, seams and light from above 9°. Below that, on the floor and the box's side
     of `cube_graze` and the ceiling of `cube_room` with the light 2 cm under it, up to a fifth of the deep lit points
     came out at 0.84 to 0.89. Both adapters agree to within a few points.
@@ -183,13 +183,12 @@ Built on branch `renderer-4b`, on master 11be6c5.
 - **The pressure test's notes for 4b, checked:**
   - **A light straight above or below:** the helper is the world's x once Z is within 26° of vertical
     (|Z.z| ≥ 0.9). `cube_fit` and `cube_above` cover it.
-  - **The spot's direction** has its place in `GpuLight.right`, for 6b; a point light stores −1 and −2 as its cones'
-    cosines.
+  - **`GpuLight.right` holds the spot's direction,** for 6b. A point light stores −1 and −2 as its cones' cosines.
   - **The bias across scales:** every cube case gives the same counts in metres and in millimetres. The bias is a
     slope in depth, and depth is near / m, which has no unit.
   - **A light among the casters** gets the world's axes and k = 1. `cube_faces`, `cube_graze` and `cube_room` all
     have the light inside the casters' bounds, with no wrong point.
-- **Tests,** all passing on WARP and the RTX 5050:
+- **All of these tests pass on WARP and the RTX 5050:**
   - `render_cube_fit` (no GPU): the corners inside the +Z face, the axes, k and near on both sides of the switch, a
     light straight above, and the faces' matrices against WebGPU's cube lookup.
   - `render_cube_faces`, `_small`, `_far`, `_graze`, `_above` and `_room`, as the plan's table, against rays in C++.
@@ -224,14 +223,14 @@ Built on branch `renderer-4b`, on master 11be6c5.
 
   - The load was 2–28% on the RTX 5050. On WARP it was under 25% for all but 5 of the 30 runs; 2 rounds of 3 agree to
     within 2% in every column.
-  - **WARP misses the plan's limits:** one light adds 21 ms, not at most 14, and 16 lights take 542 ms, not at most
-    250. Timed apart, with the casters or the taps switched off, 16 lights at 100 boxes spend:
+  - **WARP exceeds the plan's limits.** One light adds 21 ms (the limit is 14), and 16 lights take 542 ms (the limit
+    is 250). Timed apart, with the casters or the taps switched off, 16 lights at 100 boxes spend:
     - about 250 ms drawing the casters: 4,344 draws into 96 faces, 57 µs a draw. Experiment 3 drew 4,432 in 62 to
       65 ms. Neither the faces' size (128 or 512) nor the copies of the face records change it.
     - about 225 ms in the taps, against 141 to 152 ms in experiment 3 with one sample a pixel.
     - about 30 ms for 96 faces with nothing drawn.
   - The RTX 5050 stays far under the limits.
-  - **The owner accepted WARP's cost as it is (2026-12-19).** Fewer draws a cube face could come later.
+  - **On 2026-12-19 the owner accepted WARP's current cost.** A later change could reduce the draws for each cube face.
 - **The suite** (`node tools/s3.mjs native-clang-release --jobs 2`, one run, no retry): 657 of 658. The one failure is
   UberTopo's `test_uv_expect_tutte_sd_long`, which stopped on "allocation error of size 1003514376 (Vector data)"
   while other sessions held much of the machine's memory; 4b changes nothing it runs. It was not run again, by the

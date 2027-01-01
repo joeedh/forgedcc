@@ -38,15 +38,15 @@ cdcc.defineKit(ctx, {id: 'mykit'}, () =>
 For the triangles called `brick`, the first of these that exists:
 1. the material assigned to the **object** for `brick`;
 2. the material assigned to the object's **data** (its mesh) for `brick`;
-3. the document's **material called `brick`**, if there is exactly one;
+3. a material in the document **with the name `brick`**, if only one material has that name;
 4. the material assigned to the object without a name;
 5. the material assigned to its data without a name;
 6. the default grey.
 
-- **So it is enough to make a material with the right name.** Nothing has to be assigned.
+- **You don't have to assign a material to the `brick` triangles.** Make a material named `brick`, and they use it.
 - **Triangles without a name** start at step 4. An object whose mesh has no names is drawn with its single material.
-- **Names have to match exactly:** `Brick` isn't `brick`.
-- **Two materials with the same name** are both passed over in step 3, and a warning says so. A duplicated material keeps its name, so this
+- **Names are case-sensitive and must match exactly.** A material named `Brick` doesn't match `brick`.
+- **If two materials have the same name,** step 3 uses neither of them and a warning reports it. A duplicated material keeps its name, so this
   can happen by accident. Rename one, delete one, or assign the right one.
 - **A material assigned without a name fills the gaps.** It doesn't paint parts that steps 1 to 3 have found a material for.
 - **A deleted material is skipped,** and an undo brings it back.
@@ -70,7 +70,7 @@ run('render.material.assign', {target: house, name: 'roof'})           // takes 
   - It draws nothing and doesn't read the triangles, so names that no triangle has are listed too.
   - The names of its list of copies come after those of its own mesh, and `instances` is the number of copies. The
     wires and the insulators of a power line are such copies. A wire's material is found by the name `wire`, for example.
-  - A `materialNames` that throws, or a list that can't be read, gives that object an `error` in place of its names.
+  - If `materialNames` throws (or the list can't be read), the object gets an `error` in place of its names.
 - **`document.summary`** of the [headless mode](headless.md) has the same as `materials` for each object with names, or `materialsError`. It lists at
   most 50 names an object. When there are more, `materialCount` says how many.
 
@@ -86,7 +86,7 @@ A render lists them in its result. They only speak of names that some triangle h
 | `'House' has a mesh of 300 parts with materials, and at most 256 can be drawn, so it is drawn with its single material.` | Use fewer names |
 | `Object 'House' wasn't drawn: ...` | The script's `materialNames` failed, or it gave other names without a new `version`. One line names all objects that share the mesh |
 
-- **A part is all triangles with one number,** and parts whose numbers follow each other and have the same name are joined. A mesh with a number for each
+- **All triangles with the same number form one part.** If parts with consecutive numbers have the same name, they are joined. A mesh with a number for each
   name therefore has a part for each name that is used, and one more for triangles without a name.
 
 ## In pictures

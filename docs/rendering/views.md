@@ -71,7 +71,7 @@ face where they are cut. The document doesn't change.
 - **Many copies in one object** ([surfaces.md](surfaces.md#many-copies-in-one-object)) are cut one by one, like objects of their own:
   - `cutAreas()` has one line for the object, with the area of its own mesh and its cut copies together. What several of them fill counts once.
   - `overlaps()` counts copies with their object too, and each part of the plane once for two objects. When copies of one object overlap, the
-    line names it twice, as `0.2 <object> and <object>`. The area is what two or more of them fill.
+    line names it twice, as `0.2 <object> and <object>`. That line's area is the part of the cut that two or more of the copies fill.
   - Where copies overlap, `instanceAt` gives the one that comes first in the object's list. It stays the same one when the plane moves or
     when other copies come and go.
   - The wires of a generated power line are fastened to it, and so are its insulators. What such a copy shares with its own object or with another
@@ -120,9 +120,9 @@ by its faces.
 - **No overlap in the picture doesn't mean there is none.** A cut shows one only where the plane passes through it.
 - **A mesh must be closed to be filled.** One missing triangle leaves the solid unfilled. The warning comes only when nothing
   else of the object is filled, or when its spaces are marked.
-- **A room inside thick walls can be filled** as if it were solid, until you mark it as empty: "Rooms that stay open", below.
+- forgedcc may **fill a room inside thick walls** as if it were solid. Mark the room as empty to prevent that, as "Rooms that stay open" below describes.
 - **Parts that only touch** aren't reported. An overlap must be wider than the error of 32-bit positions.
-- **Along an overlap's corners** a pixel can show a quarter of what is behind it: 3 pixels in about 158,000 in the tests.
+- The tests found 3 pixels in about 158,000, along the corners of overlaps, that show a quarter of what is behind them.
 
 **The warnings** name up to 3 objects each and count the rest:
 - "'Lid' isn't a closed solid, so its cut face isn't filled. Set backFaces to "marked" to see its inside."

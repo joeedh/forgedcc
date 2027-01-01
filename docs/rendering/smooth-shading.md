@@ -33,7 +33,7 @@ forgedcc.shadeFlat(ctx, 'Ball')         // flat again
 
 **When not to use it:**
 - **Low roofs and other shallow edges.** The two sides of a roof with a slope of 10 degrees meet at 20 degrees.
-- **Prisms with 15 sides or more** that are meant to have flat sides. Theirs meet at 24 degrees or less.
+- **Averaging also smooths a prism with 15 sides or more,** even if you want its sides to look flat. Neighbouring sides of such a prism meet at 24 degrees or less.
 - **Coarse shapes in hard light.** The surface looks round but its shadow is cast by the flat pieces, so the edge of the light can run in steps.
   Cut more bands, or use a softer light.
 - **A twist without cuts across it.** Its sides look smooth, but `inspect` can draw short false lines along the edges. Cut it 8 times across, as the guide does.
@@ -48,7 +48,7 @@ forgedcc.shadeFlat(ctx, 'Ball')         // flat again
 - **A corner only averages faces within the angle of its own face.** So the tip of a cone keeps its shape: opposite sides are not averaged.
 - **Flat parts stay flat.** If one flat part takes up much more of a corner than any other, its normal is used as it is. So the flat end of a
   bent plate has no gradient.
-- **Faces that have smooth normals already keep them,** and aren't joined to their neighbours. These are:
+- **forgedcc doesn't average a face that already has smooth normals,** or join it to its neighbours. Such faces are:
   - a script object's own normals;
   - the ground of a generated terrain.
 - **Bent faces of a complex made with `projectable`** are drawn flat, with one normal each, and are averaged as other faces are.
@@ -64,7 +64,7 @@ Objects with the same mesh share one set of normals, so they need the same angle
   render.object.setSmoothNormals, or data of its own."
 
 ## Results of a render
-- **`normalAt` and the normals written to files** are the averaged ones. `normalAt` always has the length 1. In a `.pfm` file a normal between two corners can be a
+- **A render's `normalAt` and normal files give the averaged normals.** `normalAt` always has the length 1. In a `.pfm` file a normal between two corners can be a
   little shorter.
 - **Comparing:** turning it on or off changes most of an object's pixels. After a small edit, the faces next to the edited ones change too, because they share corners.
 - **Time:** about 110 ms for a mesh of 100,000 triangles, once after each change of the mesh or the angle. A render without changes averages nothing.

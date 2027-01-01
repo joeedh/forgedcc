@@ -18,7 +18,7 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 - **Clients can cut the scene, hide and isolate objects, and compare two renders** (the owner, 2026-12-23; coredcc's session
   suggested it).
 - **Clients will also be able to invoke C++ plugins** once that system exists (the owner, the same day; strategy §10, "C++
-  plugins"). Nothing is built for it now; "Later: C++ plugins" says what it asks of this design.
+  plugins"). This plan builds nothing for C++ plugins; the section "Later: C++ plugins" lists the requirements that plugins put on this design.
 
 ## The protocol
 **JSON-RPC 2.0 over stdin and stdout, one message a line.** MCP's stdio transport frames its messages the same way
@@ -44,7 +44,7 @@ eventually become an mcp server)". Strategy §10. The owner also asked to look a
 | `render` | `views`, `size` (768 by default), `preset`, `cut`, `hide`, `isolate`, `compareWith`, `path` | a PNG as base64, or the file's path if `path` is given; the render's `id`; warnings; with `cut`, areas and overlaps; with `compareWith`, what changed |
 | `shutdown` | | |
 
-- **Every request about a document names it:** `document`, the id that `new` or `open` gave. One document is open at a time,
+- **Every request about a document names the document** in its `document` field, with the id that `new` or `open` returned. One document is open at a time,
   and the id of an earlier one is refused.
   - MCP requires this of anything that lasts from one request to the next. It also protects a client that has lost track.
 - `document.new` and `document.open` refuse to drop unsaved changes unless `discard` is true.
@@ -112,10 +112,10 @@ reading a whole mesh through topology views.
 - Types are allowed but not checked. `import`, `enum` and `await` don't work, and the message says so. A script that returns
   a promise is an error.
 - **A script is one undo step** (`undoGroup`).
-- **A script that throws leaves the document as it was:**
+- If **a script throws, the server restores the document** to the state it had before the script:
   - `undoGroup` takes back its commands, and `recover` ends an interactive command it left open;
   - then the server saves the document to memory and compares it with the checkpoint (see below), and compares the active
-    scene. If both are the same, nothing else happens and the undo history stays;
+    scene. When the document and the active scene both match the checkpoint, the server does nothing more, and the undo history is kept;
   - if not, because the script did something undo doesn't cover, the checkpoint is loaded. The error then says that the
     undo history is gone.
 - The result is turned into JSON before the undo step closes. What has no JSON form becomes text, so an odd result never
@@ -142,10 +142,10 @@ client  <-- stdin/stdout, JSON-RPC -->  front process  <-- Node's IPC -->  worke
   - The user's file is written only by `document.save`.
 - **An abort doesn't end the session.** The kernel aborts on a broken invariant and takes its process with it. The front
   process starts a new worker and loads the checkpoint.
-  - The error says that this happened, and that the undo history is gone. If the worker died between requests, the next
-    answer about the document says so.
+  - The error says that this happened, and that the undo history is gone. If the worker died between requests, the server reports the death in
+    its next answer about the document.
   - After three deaths in a row without a successful request between them, the session ends with an error.
-- **A request that never returns can be stopped.** After a time limit (120 s, an option), the worker is ended in the same way.
+- **The server can stop a request that never returns.** When the request exceeds a time limit (an option, 120 s by default), the server ends the worker and recovers as it does after an abort.
 - **When stdin closes,** the requests already received are finished and answered, then both processes end. Unsaved changes
   are lost, and stderr says so.
 
@@ -163,7 +163,7 @@ This has its own plan now: [forgedcc as an MCP server](2026-12-24-mcp-server.md)
 - **Commands can appear and disappear while a session runs.** `catalog` reads them each time and nothing is kept, so
   `command.run` works for a plugin's commands without a change. The table of methods stays the same.
 - **A plugin's mistake can end the worker.** The session survives that, as it does an abort.
-- **A checkpoint holds the document, not the plugins.** After a restart they have to be loaded again before the document.
+- **A checkpoint does not contain the loaded plugins.** It contains only the document, so after a restart the server has to load the plugins again before it loads the document.
 - Compiling, loading and replacing plugins will need methods of their own, designed with that system.
 - **Models don't ask for permission to use them** (the owner, 2026-12-25), so there is no approval step.
 - An experiment says what works so far: `docs/research/2026-12-25-cpp-plugin-experiment.md`.
@@ -244,8 +244,8 @@ Built on 2026-12-23, on the branch `agent-harness`.
 - **Until stage 2, a worker that dies ends the session,** with an error for each open request.
 
 **What stage 2 has to know**
-- **Two saves are not always identical.** After `core.object.delete`, a save had 25 bytes more than a save of the same document after
-  loading it. So a document is saved again right after a load, and compared with that. A restored checkpoint needs the same.
+- **Saving the same document twice can give different bytes.** After `core.object.delete`, a save was 25 bytes larger than a save of the same document after
+  loading it. So the server saves a document again right after loading it, and compares later saves with that second save. A restored checkpoint needs the same.
 - The checkpoint belongs where `OpenDocument.touched` is called, and the restart at the marked place in `front.ts`. The document's id has to
   survive the restart.
 - A restart loads the worker from the bundle's folder again, so nothing may delete that folder while a session runs. Old folders are not
@@ -271,7 +271,7 @@ Built on 2026-12-23, on the branch `agent-harness`: checkpoints, restarts, the t
 **What a client sees**
 - **A worker that ended gives the error -32002,** with `data.status`:
   - `Ended`: it was during this request. The message says why, what state the document is back at, and that the undo history is gone.
-  - `NotRun`: it was before this request, which names a document and was **not run**. An error can't be overlooked as a field in a
+  - `NotRun`: the worker ended before this request arrived. Because the request names a document, the server did **not run** the request. An error can't be overlooked as a field in a
     result can. It is given once; until then `info` has the same text as `restarted`.
 - Requests that waited behind one that ended the worker do run, on the restored document.
 - **`script.run`** gives `result` and `printed`. `printedDropped` counts the characters past the first 1,000,000. `resultCut` is true
@@ -283,7 +283,7 @@ Built on 2026-12-23, on the branch `agent-harness`: checkpoints, restarts, the t
 **What differs from the plan, or was left open**
 - **A checkpoint is made after a refused command too,** since it may have changed something, and after `document.save`, for the
   file's name. Nothing is sent when nothing changed.
-- **Each change costs a whole save.** For 90,000 faces it took 1.9 s here, not the 0.65 s of the pressure test. The answer isn't
+- **The server saves the whole document after each change.** For 90,000 faces one save took 1.9 s on this machine, while the pressure test had measured 0.65 s. The answer isn't
   delayed, but the next request is, also after a script that only read. A script that throws costs two.
 - Scripts run in strict mode, so a variable without `const` or `let` is an error instead of a global that later scripts see.
 - A script that returns with an interactive command open fails, and is taken back.
@@ -351,7 +351,7 @@ Built on 2026-12-23, on the branch `agent-harness`, with a native build of this 
 **Cutting objects that share a complex**
 - **The cause was as described.** Objects that the plane cuts alike share a cut mesh and a cut face, and `SceneCut::apply` lent each to the
   world once for every object. The second time it moved out a mesh that was already empty, and `restore` then kept the empty one.
-- **The fix:** a mesh that is already lent isn't lent again in that frame. `restore` didn't change. It also runs when the renderer
+- To **fix** this, `SceneCut::apply` no longer lends a mesh a second time in the same frame. `restore` didn't change. It also runs when the renderer
   refuses the frame.
 - **Tests:** `cut_view_linked`, `cut_view_linked_places` and `cut_view_linked_overlap`, in `tests/render/cut_view/test_cut_linked.cc`. They failed with
   the reported error before the fix. They check exact areas, and the pictures against rays:

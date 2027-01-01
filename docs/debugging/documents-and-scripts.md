@@ -9,7 +9,7 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
   the two left the request marked as lost, even with no document open and a request that can't make one.
 - **Fix:** `Supervisor.keep` marks a request lost without a document only for `document.new` and `document.open`. `restarts.ts`
   tests both cases deterministically, by ending the worker after the answer and before the checkpoint (`diesOnceAfter`).
-- **How to spot it next time:** a restart notice that names a request which changes nothing. Look at where the kill lands
+- **How to spot it next time:** watch for a restart notice that names a request which changes nothing. Look at where the kill lands
   relative to the `kept` message, not at the request.
 
 ### A new block made by a command has the previous call's values
@@ -19,8 +19,8 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **Cause:** coredcc's `invoke` fills inputs the call didn't give from the command's last-used values
   (`LastUsedStore`), and only then from their defaults. Every input of a top-level command is remembered unless
   its def has `PropAccess::NotRemembered` (or is a Pointer or a Collection).
-- **Fix:** inputs that describe a block being made are `NotRemembered`, so what a call leaves out is the default
-  (`kits/renderkit/src/material.cc`). Remembering is right for an operator's settings (an extrude's distance), not
+- **Fix:** mark the inputs that describe a new block as `NotRemembered`. An input that a call leaves out then takes
+  its default (`kits/renderkit/src/material.cc`). Remembering is right for an operator's settings (an extrude's distance), not
   for the values of a new thing.
 - **How to spot it next time:** a value that depends on what ran before. Run the same call in a fresh document; or
   read `commandDefaults["<command>"]` on the root, which shows what the next call would take.

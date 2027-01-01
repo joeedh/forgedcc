@@ -54,13 +54,13 @@ export class Session {
 
   /**
    * Runs a method once the calls before it are done. Undefined if @p signal was aborted before its turn: then it never
-   * runs. One that runs already can't be stopped, unless it is a plugin that is still compiled, and the next waits for it.
+   * runs. A call that has started can't be stopped (except while a plugin is still compiling), and the next call waits for it.
    */
   call(method: string, params: string, signal: AbortSignal, parent?: true): Promise<Answer | undefined> {
     const answer = this.last.then(() => {
       if (signal.aborted || this.ended) return undefined
       const text = `{"method":${JSON.stringify(method)},"params":${params}}`
-      /* Any id: it says that somebody gets the answer. */
+      /* The request below gets id 0. Any id tells forgedcc's process that a caller will receive the answer. */
       if (!parent) this.used = true
       /* A parent's has no id, so that a crash during it is told to the client. */
       return this.run({kind: 'request', id: parent ? undefined : 0, method, text, parent}, signal)

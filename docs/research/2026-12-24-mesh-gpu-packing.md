@@ -38,7 +38,7 @@ to right.
   no shadows). That is two mesh passes, so 8,000 draws. A one-box document was drawn first, so pipelines were ready.
 - **Runs:** each variant ran in its own process, one after another. "Later picture" is the median of 3 to 9 pictures. First
   pictures and cuts were measured once to three times per variant, so treat differences under about 15% as noise.
-- **Load:** the WARP cut with packing ran at 58% load, and the one without it at 53%.
+- The machine's **load** was 58% during the WARP cut with packing and 53% during the WARP cut without packing.
 - **Same pictures:** the PNG files of all variants had the same hash for each scene and adapter. Ids, depth and normals weren't
   compared.
 - **Words:** *measured* is from these runs; *estimated* is calculated from them; *inferred* is a cause that fits the numbers but
@@ -153,8 +153,7 @@ The edit extruded one face of one box. Small parts are left out, so columns don'
 ### B. Cheaper steps that keep buffers per mesh
 - **One buffer for each mesh, with its streams at offsets.** A quarter of the buffers, so about 0.75 s less on a first cut and a
   quarter of the memory (estimated). It still costs 64 KB for each small mesh.
-- **Keep the buffers of dropped cut meshes and reuse them.** This helps the second cut and stops the growth, but not the first cut
-  (estimated).
+- **Keeping and reusing the buffers of dropped cut meshes** is another alternative. I estimate that reuse would speed up the second cut and stop the memory growth, but would not speed up the first cut.
 - Both need nearly as much bookkeeping as packing and gain less.
 
 ### C. Packing: pages with sub-allocation
@@ -184,7 +183,7 @@ a range of vertices and a range of indices in one page, and is drawn with `first
   vertex.
 - **Transparency:** no pass draws transparent materials today; only the background can be transparent. Packing keeps the order
   of draws, so it wouldn't get in the way later.
-- **Limits:** the default `maxBufferSize` is 256 MiB and `maxVertexBuffers` is 8 [5]. The extractor already stops at 256 MiB for each buffer
+- The relevant device **limits** have these defaults: 256 MiB for `maxBufferSize`, and 8 for `maxVertexBuffers` [5]. The extractor already stops at 256 MiB for each buffer
   (`render/extract/read_mesh.h:47`). A mesh too large for a normal page gets a page of its own.
 
 ### D. Instancing equal meshes
@@ -253,7 +252,7 @@ a range of vertices and a range of indices in one page, and is drawn with `first
   - All vertex buffers of a draw share one `baseVertex`, so the UV and face buffers of a page must have the same layout as its positions.
   - Neighbouring ranges should be uploaded in one write. The 24,000 separate writes cost 76 ms on hardware.
   - Start with small pages (suggested: 64 Ki vertices, doubling to 1 Mi), so that a small document doesn't pay for a large one.
-- **Risks:** a stale range shows another mesh's triangles, where today it would be an error or nothing. UV sets that few meshes have
+- One of the **risks** is a stale range. With packing, a stale range would draw another mesh's triangles, while today the same mistake gives an error or draws nothing. UV sets that few meshes have
   waste space in a page.
 - **Test:**
   - The allocator alone, without a GPU: random allocations and frees, no overlaps, and everything joined again at the end.
@@ -276,7 +275,7 @@ a range of vertices and a range of indices in one page, and is drawn with `first
   objects too, so it would also gain less.
 - **Cuts of large scenes are rare,** and memory isn't a concern. Then stage 1 alone may be enough.
 - **The memory isn't the 64 KB alignment.** The prototype's saving would still stand, since it was measured, but cheaper fixes might exist.
-- **Most documents have under about 100 objects.** Then all of this is some tens of ms at most (estimated), and startup (6 to 8 s) is the better target.
+- **Most documents may have fewer than about 100 objects.** For such documents I estimate that packing saves at most some tens of milliseconds, so work on the startup time (6 to 8 s) would gain more.
 - **A newer Dawn packs small buffers itself.** I didn't check whether that is planned.
 - **The prototype left out hard parts:** it never freed a range, had one page, and left out UV sets and mirrored objects. Freeing adds work that
   isn't in the numbers; I expect it to be small (estimated).
@@ -286,7 +285,7 @@ a range of vertices and a range of indices in one page, and is drawn with `first
 2. Is WARP a target for speed, or only for tests and machines without a GPU? Stage 3 depends on this.
 3. Is several GB of memory for a cut of 4,000 objects a problem in your use? If so, stage 2 is urgent whatever the times say.
 4. May `RenderMesh` get a mark for short-lived meshes, so that a cut has its own pages?
-5. Should startup come before stage 2? It is the largest single wait measured here, and packing doesn't touch it.
+5. Should startup come before stage 2? Startup takes longer than any other single step that this report measured, and packing would not make startup any faster.
 
 ## Sources
 Dawn's sources are at the pinned revision `0f88ff9bbaa18dd32720943eb31cbc91d5f8df0b`. The web pages were read

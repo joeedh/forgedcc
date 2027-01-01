@@ -15,8 +15,8 @@ What a render can be asked for in general, its settings and its result are in [R
   distance along the view direction is the depth. In a 256-pixel square image (`scene_position`), it is on a box's
   face within 1e-5 of the distance: the largest seen was 6e-7 on a box 1 km away and 5.1e-6 on one 1 m away. A
   smaller image is less exact on a near box, because the GPU places vertices on a grid of 1/256 of a pixel.
-- **`cameraTarget`** is the point on the view axis at the depth of the scene's centre (or at the near clip, when the
-  centre is behind the camera). `cameraUp` is the camera's own up, at right angles to its view.
+- **`cameraTarget`** returns a point on the view axis. The point has the same depth as the scene's centre, or lies at the
+  near clip when the centre is behind the camera. `cameraUp` is the camera's own up, at right angles to its view.
 
 ## The `.hdr` file
 `settings.hdrPath` writes the light of the picture itself, before it is turned into a picture: linear Rec. 709, without
@@ -49,7 +49,7 @@ when it is a picture, but it still lights the objects and is reflected in them.
 - **Outlines** along the object's edge have the edge's alpha. In a single frame an outline is found at pixels' centres,
   so a pixel that objects cover only outside its centre shows their color without the line, as it does in the opaque
   picture. With `accumulate` the line keeps its color to the edge.
-- **Back faces marked** are opaque magenta.
+- **When back faces are marked,** they are drawn in opaque magenta.
 - **With `hdrPath`** the `.hdr` has a black background, and its edge pixels are darker by what isn't covered. A warning
   says so.
 - **Exposure:** the warning for an almost black or white picture (mean brightness under 2% or over 98%) looks at the
