@@ -26,3 +26,6 @@ Tests of other repositories that fail now and then in forgedcc's builds, and wha
   memory (2026-12-16, 17:10 UTC). **S3 retries `testapp_napi` with coredcc's own litestl, and a pass there hides a first failure:**
   read the line "without coredcc's own litestl: … fail" in every S3 log. The retry leaves that litestl initialized;
   deinitialize it after (`git -C extern/coredcc submodule deinit extern/litestl`).
+- Fixed in the `b9d3b75` pin: coredcc's `testapp_napi`, ta0's "a renderer crash is detected and its artifacts are kept", failed in 3 of 30 CI
+  runs with "the app exits after its renderer crashed" (2026-12-31), and passed on the retry. On Windows the app exits only once the
+  crash dump is written, for up to 60 s, and the test waited 35 s. A failure at 95 s is a hang at exit, as above.
