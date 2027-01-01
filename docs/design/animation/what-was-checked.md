@@ -87,7 +87,7 @@ The second test read the second version (commit `64a7b5e`) and tested what had c
 | A bound object's bounds in coredcc come from the joints' boxes | The scene evaluator takes a box from the data block's `Spatial`, and makes it again only when the block posts a change | `scene/` needs an object's bounds from a module ([part 4](04-deformation.md), "Picking and bounds") |
 | A changed value in a rig's graph compiles nothing | An enum literal is a string, and a string is structure | True for numbers only ([part 3](03-rigs.md)) |
 | The sun's maps need no change | The search that decides the split reads a mesh's CPU triangles | A deformed object counts with its box ([part 4](04-deformation.md)) |
-| forgedcc's master pins an earlier UberTopo | It pins a later one, 120 commits on | The README's status, and "What was never verified" |
+| forgedcc's master pins an earlier UberTopo | It pins a later one | The README's status, and "What was never verified" |
 | The keying formulas cover every channel | BOOL, INT and ENUM channels had no mixing rule. An ADD layer that scales by 0 can't be taken out. At the exact limit of a quaternion's reach the short way is not defined | A rule for those kinds, the second layer named, and the limits made strict ([part 2](02-curves-and-actions.md)) |
 | The action's time is an unrounded double | A stepped channel on a scaled layer misses a key by a fraction of a tick | The tick is rounded in the same way when a key is set and when a layer is evaluated ([part 2](02-curves-and-actions.md)) |
 | The cache's staleness rules are complete | No rule for a key beyond a curve's ends, a channel's first key, a layer's settings, an object moved by hand, or a rest transform | The rules are extended ([part 5](05-evaluation-and-speed.md)) |
@@ -156,5 +156,7 @@ The second test also found contradictions, and they were resolved:
 - **The later commits that forgedcc's master pins.**
   - coredcc: 15 commits. They add plugin parts, replaceable node types and API structs. They were listed and
     not read in full.
-  - UberTopo: 120 commits. Of the files that the design cites, `dcc/proc/generated_block.h` and
-    `CMakeLists.txt` differ. The sentences quoted from them are the same in both commits.
+  - UberTopo: 130 commits, up to `09df50e7`. Of the files that the design cites,
+    `dcc/proc/generated_block.h` and `CMakeLists.txt` differ. One quoted sentence changed: `generated_state`
+    now also looks at `ProcOps::revision`, and [part 6](06-hosts-and-agents.md) quotes the later text. The
+    other quoted sentences are the same.

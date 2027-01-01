@@ -155,8 +155,9 @@ UberTopo's procedural graphs can place parts with joints of one degree of freedo
     joint's value is such a member today, and not a part of a list value, was not verified.
   - The generated block has to read the evaluated value and run again when that value moves. Today
     `generated_state` decides whether a block is stale. It "looks at `graph`, `output`, the version of each
-    graph that the last update used, and the stamps of their heights" (UberTopo
-    `dcc/proc/generated_block.h`). A driven change writes nothing stored, so no version moves.
+    graph that the last update used, the stamps of their heights, and ProcOps::revision" (UberTopo
+    `dcc/proc/generated_block.h`, at the commit that master pins). A driven change writes nothing stored, so
+    none of these moves.
 - **Each frame is then a changed run of the graph.** UberTopo measured a changed run at 0.2 to 0.6 s for an
   operation over 100,000 rows. A changed run of a small graph (a door, a crane, a drawbridge) is not
   measured. It has to be far faster for this way to work, and a scene with thousands of moving parts is out

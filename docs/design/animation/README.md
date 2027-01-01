@@ -15,8 +15,8 @@ no stages, no order of work and no plan.
   geometry in UberTopo", with the owner's note that the exact system would be designed later.
 - **The code was read, not run.** Facts about today's code come from coredcc at `75f90cf` and UberTopo at
   `5dfa5b89`, the commits in forgedcc's main checkout when this was written.
-  - forgedcc's master pins later commits of both: coredcc `b9d3b75` (15 commits on) and UberTopo `f3586296`
-    (120 commits on).
+  - forgedcc's master pins later commits of both: coredcc `b9d3b75` (15 commits on) and UberTopo `09df50e7`
+    (130 commits on).
 - **The design was changed after two pressure tests,** in which fresh subagents tried to prove the design's
   claims false. [What was checked](what-was-checked.md) lists what broke and what was never verified.
 - **Every number called a target is a goal,** not a measurement. Numbers called measured are the other
