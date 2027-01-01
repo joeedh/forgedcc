@@ -2,5 +2,6 @@ build/
 node_modules/
 # Written by tools/editor.mjs
 /tsconfig.json
+keys
 # commentlint
 .commentlint-cache/
