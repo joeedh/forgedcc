@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      comment-lint:
+        specifier: ^0.5.1
+        version: 0.5.1
       electron:
         specifier: ^45.8.2
         version: 45.8.2
@@ -24,6 +27,11 @@ packages:
 
   '@types/node@24.19.5':
     resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
+
+  comment-lint@0.5.1:
+    resolution: {integrity: sha512-9bb8PguigURI1A1pv92YZMRonEUfZXhVCWnVRUetrykEX08KkTdsrS80ETf/xKwUy98zdJEKdgViF737LOWzHw==}
+    engines: {node: '>=16'}
+    hasBin: true
 
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
@@ -89,6 +97,8 @@ snapshots:
   '@types/node@24.19.5':
     dependencies:
       undici-types: 7.24.6
+
+  comment-lint@0.5.1: {}
 
   debug@4.4.3:
     dependencies:
