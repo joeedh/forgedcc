@@ -25,5 +25,5 @@ export function click(ctx: Context, target: Vec, normal: Vec) {
   }, 16.5, 16.5)
   assert.ok(hit, `nothing at ${target}`)
   const member = (name: string) => cdcc.get(ctx, `${hit.path}.${name}`)
-  return {point: hit.pick.point as Vec, normal: hit.pick.normal as Vec, material: member('material'), class: member('class'), placement: member('placement')}
+  return {block: hit.generated, rowKey: member('rowKey'), point: hit.pick.point as Vec, normal: hit.pick.normal as Vec, material: member('material'), class: member('class'), placement: member('placement')}
 }

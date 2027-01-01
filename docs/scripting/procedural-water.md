@@ -22,7 +22,7 @@ water costs. [Procedural graphs from scripts](procedural-graphs.md) says how a s
 - **Water is opaque.** A dark color with a `roughness` of about 0.05 looks best, with a Bump node for small waves.
 - **It reaches a few metres into the banks,** so that no gap shows at the shore. `forgedcc.generatedOverlaps` and a cut view show this strip.
 - **To keep trees away,** ask `proc.water.at` for the `distance` to the shore, and remove places with `proc.column.compare` and `proc.filter`.
-- **A road crosses water on a dam.** `proc.water.cover` gives the ground with the water on top, from which `proc.ground.follow` gives the road its heights. There are no bridges yet.
+- **A road crosses water on a dam.** `proc.water.cover` gives the ground with the water on top, from which `proc.ground.follow` gives the road its heights. Or it crosses on a [bridge or a culvert](procedural-bridges.md#bridges-and-culverts).
 - **Two rivers can't join, and no river leaves a lake.** Both are errors, as is a lake that runs out over the edge of the tile. That error names the highest level at which it stays inside.
 
 **Example: a lake 2 m deep, and a river 8 m wide that flows into it.**

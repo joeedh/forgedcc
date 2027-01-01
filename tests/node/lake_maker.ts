@@ -67,10 +67,15 @@ export function makeLake(ctx: Context): Lake {
   return {ctx, graph, objects: Object.fromEntries(objects) as Record<Part, Ref>}
 }
 
-/** Materials by the names that the graph gives its faces. The water is dark and shiny, with small waves as relief. */
+/** Materials by the names that the graph gives its faces. */
 export function paintLake(ctx: Context) {
   paintStand(ctx)
   paint(ctx, 'leaves', [0.06, 0.13, 0.035], 0.85)
+  paintWater(ctx)
+}
+
+/** The material `water`: dark and shiny, with small waves as relief. */
+export function paintWater(ctx: Context) {
   paint(ctx, 'water', [0.012, 0.03, 0.035], 0.06)
   cdcc.run(ctx, 'render.material.newNetwork', {material: cdcc.get(ctx, 'materials["water"]') as Ref})
   const net = 'materials["water"].network'

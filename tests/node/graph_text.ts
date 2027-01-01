@@ -79,14 +79,28 @@ function readGraph(text: string): Map<string, Definition> {
 /** The members of a list's rows that are three numbers, by the type of the row. */
 const VECTORS: Record<string, string[]> = {connector: ['at', 'x', 'z']}
 
-/** By place, such as `d4/101.size`. A list is an array with an object for each row. A grid isn't in it. */
+/** The heights of a grid in a values text, by its place, such as `d3/11.heights`: its rows from the south, one after the other. */
+export function readGrid(text: string, place: string) {
+  const lines = text.split(/\r?\n/)
+  const first = lines.findIndex((line) => line.startsWith(`grid ${place} `))
+  if (first < 0) throw new Error(`no grid at ${place}`)
+  const [rows, columns] = lines[first].split(' ').slice(-2).map(Number)
+  const heights = lines.slice(first + 1, first + 1 + rows).flatMap((line) => words(line).slice(1).map(Number))
+  if (heights.length !== rows * columns) throw new Error(`${heights.length} heights, and not ${rows} x ${columns}`)
+  return {rows, columns, heights: Float64Array.from(heights)}
+}
+
+/** By place, such as `d4/101.size`. A list is an array with an object for each row. A grid isn't in it: see readGrid. */
 function readValues(text: string) {
   const values = new Map<string, Writable>()
   let rows: Record<string, Writable>[] = []
   let fields: string[] = []
   let vectors: string[] = []
+  let inGrid = false
   for (const line of text.split(/\r?\n/)) {
     const w = words(line)
+    if (w[0] !== 'row') inGrid = w[0] === 'grid'
+    if (inGrid) continue
     if (w[0] === 'value') values.set(w[1], valueOf(w.slice(2)))
     else if (w[0] === 'list') {
       rows = []
