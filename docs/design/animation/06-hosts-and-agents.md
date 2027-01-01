@@ -1,105 +1,108 @@
 # 6. Hosts, scripts and agents
 
-What a host has to do to have animation, what forgedcc adds, what a script and an agent get, what other
-hosts do with the same records, and how animation comes in from other programs.
+This part describes what a host has to do to get animation, what forgedcc adds, what a script and an agent
+can do, what other hosts do with the same records, and how animation comes in from other programs.
 
 Part of [the animation and rigging design](README.md). Nothing here is built.
 
 ## What a host decides
 - **Whether it has animation at all.** The strategy makes the module optional, "because in Unreal Sequencer
-  owns animation" (§6). A host that doesn't call the modules' register functions has none.
-  - Its documents still load. A block whose type isn't registered "stays a placeholder that keeps its payload
-    and schema" (coredcc `schemas.md`), so an action or a rig survives a round trip through such a host.
+  owns animation" (§6). A host that doesn't call the modules' register functions has no animation.
+  - Such a host still loads documents that contain animation. A block whose type isn't registered "stays a
+    placeholder that keeps its payload and schema" (coredcc `schemas.md`), so an action or a rig survives a
+    round trip through that host.
 - **When time moves.** coredcc has no clock. A host sets `scene.frame` and calls `evaluateScene`.
 - **How much memory the pose cache gets,** and whether frames are computed ahead.
-- **Who deforms:** its renderer on the GPU, coredcc's results on the CPU, or both
+- **Who deforms:** the host's renderer on the GPU, coredcc's results on the CPU, or both
   ([part 4](04-deformation.md)).
 
 ## Playing
-The transport is the host's, because only the host knows its display and its audio.
-- **Each displayed frame,** the host picks the scene's frame from its clock, sets it, evaluates and draws.
+The transport belongs to the host, because only the host knows its display and its audio.
+- **For each displayed frame,** the host picks the scene's frame from its clock, sets it, evaluates and draws.
 - **When evaluation is too slow,** the host chooses between showing every frame late and skipping frames to
-  keep time. Both are the same call with another frame number: a frame never depends on the one before it
-  ([part 5](05-evaluation-and-speed.md)).
-- **Setting the frame during playback is not an undo step.** `scene.frame` is a saved member, and scrubbing
-  must not fill the undo stack. A host writes it through a command's interactive slot or outside undo. Which
-  of the two is for a plan.
+  keep time. Skipping needs no special support: no frame depends on the frame before it
+  ([part 5](05-evaluation-and-speed.md)), so the host evaluates whichever frame number it wants next.
+- **Setting the frame during playback must not make an undo step.** `scene.frame` is a saved member, and
+  scrubbing must not fill the undo stack. A host can write the frame through a command's interactive slot or
+  outside undo. A plan has to choose between the two.
 - **Sound** is outside this design. A host that plays sound makes its clock follow the sound.
 
 ## forgedcc
-forgedcc has no notion of time today: `forgedcc::render` draws the document as it is, and the headless
-`render` method makes one still.
+forgedcc has no notion of time today. `forgedcc::render` draws the document as it is, and the headless
+`render` method makes one still picture.
 
-- **`render` gets a `frame`** (and `time`, in seconds, as the other way to say it). It means: evaluate the
-  scene at that frame, draw, and leave the document's own frame as it was.
-- **A sheet over frames.** `renderSheet` puts several views into one picture today. With a list of frames it
-  puts several times into one picture, which is how a model sees a motion without a video.
-- **A run of frames to files:** one call that writes numbered pictures. Encoding video is not forgedcc's job,
-  since it would need a third-party encoder.
-- **Ghosts and paths of motion** as render settings: a character drawn at other frames in a flat color, and
-  a joint's path as a line. Both come from "Poses at other times" ([part 5](05-evaluation-and-speed.md)).
-- **`compareRenders` works across frames** as it is, since it compares two results.
-- **Motion blur** needs nothing new from coredcc: the renderer's accumulated samples can each ask for a time
-  inside the shutter.
+- **`render` gets a `frame` setting** (and `time`, in seconds, as an alternative). With the setting,
+  `render` evaluates the scene at that frame, draws, and leaves the document's own frame unchanged.
+- **A sheet can show several frames.** `renderSheet` puts several views into one picture today. With a list of
+  frames, it puts several times into one picture, so a model can see a motion without a video.
+- **One call writes a run of frames to numbered picture files.** forgedcc doesn't encode video, because that
+  would need a third-party encoder.
+- **Ghosts and paths of motion are render settings.** A ghost is the character drawn at another frame in a
+  flat color, and a path of motion is a joint's path drawn as a line. Both use "Poses at other times"
+  ([part 5](05-evaluation-and-speed.md)).
+- **`compareRenders` already works across frames,** because it compares any two results.
+- **Motion blur needs nothing new from coredcc.** Each of the renderer's accumulated samples can ask for a
+  time inside the shutter.
 - **The extractor reads evaluated values** for the members it draws from: a light's brightness, a camera's
   focal length, a material's values ([part 1](01-driven-values.md), "How a reader gets the evaluated value").
 - **`document.summary`** lists actions, rigs and characters, with the frame range.
-- **The viewer** gets a timeline with a play button. It is a thin client of the headless mode, so this is
-  the `frame` setting and little else.
+- **The viewer gets a timeline with a play button.** The viewer is a thin client of the headless mode, so the
+  timeline needs little more than the `frame` setting.
 
 ## Scripts
-The TS names are proposals, verb-first as coredcc's TS layer has them.
+The TS names are proposals. They are verb-first, as in coredcc's TS layer.
 
 | Function | What it does |
 |---|---|
 | `get(ctx, path, {evaluated: true})` | the evaluated value at a path |
 | `insertKeys(ctx, targets, {frame})` | keys from the evaluated values |
-| `readKeys(action, channel)`, `writeKeys(ctx, action, channel, columns)` | a channel's keys as typed arrays, both ways |
+| `readKeys(action, channel)`, `writeKeys(ctx, action, channel, columns)` | a channel's keys as typed arrays, in both directions |
 | `evaluatePoses(ctx, object, frames)` | joint matrices and named numbers at those frames, as typed arrays |
 | `sampleValues(ctx, paths, frames)` | evaluated values of members at those frames |
 | `bakeCurves(ctx, targets, range)` | evaluated values into keys or samples |
 | `listAnimationProblems(ctx)` | every diagnostic of binding and evaluation, as records |
 
-- **A script edits data and never runs inside a frame.** No callback of a script is called for each frame
-  or each channel. That keeps playback off the script's thread, and it is why a rig's node can't be a script
-  ([part 3](03-rigs.md)).
-- **Bulk data crosses as typed arrays,** one call for a channel or for a range of frames.
-- **Every edit is a command,** so it is undone like any other, and an agent's script can be grouped into one
-  step with `undoGroup`.
+- **A script edits data and never runs inside a frame.** No script callback is called for a frame or for a
+  channel. Playback therefore stays off the script's thread. For the same reason, a rig's node can't be a
+  script ([part 3](03-rigs.md)).
+- **Bulk data crosses as typed arrays,** with one call for a channel or for a range of frames.
+- **Every edit is a command.** So it is undone like any other edit, and `undoGroup` can group an agent's
+  script into one step.
 
 ## Agents
-forgedcc is "a DCC host for agents". A model works without a timeline to watch and without a hand on a
-gizmo, which changes what the system has to offer.
+forgedcc is "a DCC host for agents". A model can't watch a timeline and has no hand on a gizmo, so the
+system has to offer a model other ways to work.
 
-- **State as numbers.** A model checks a motion by asking where things are: `evaluatePoses` and `sampleValues`
-  at chosen frames. "The left foot is on the ground from frame 12 to 20" is then a comparison of numbers, not
-  a judgement of a picture.
-- **Many times in one picture.** A sheet over frames and ghosts show a motion in a single image.
-- **Any frame in any order.** A frame depends on no earlier one, so frame 30 can be asked before frame 10,
-  and twice gives the same answer. Systems that carry state from frame to frame can't promise that.
-- **Problems as data.** A channel that didn't bind, a write that was refused, a cycle between two rigs: each is
-  a record with the paths involved, which a model can read and fix. None is a silent skip, and none is only a
-  line in a log.
-- **Edits in bulk.** A model writes a curve as arrays in one call. Setting 300 keys one by one would cost
+- **A model reads state as numbers.** It checks a motion by asking where things are, with `evaluatePoses` and
+  `sampleValues` at chosen frames. A check such as "the left foot is on the ground from frame 12 to 20"
+  becomes a comparison of numbers and needs no judgement of a picture.
+- **A model sees many times in one picture.** A sheet over frames and ghosts show a motion in a single image.
+- **A model can ask for any frame in any order.** No frame depends on an earlier one, so frame 30 can be asked
+  before frame 10, and asking twice gives the same answer. A system that carries state from frame to frame
+  can't promise that.
+- **A model gets problems as data.** A channel that didn't bind, a write that was refused and a cycle between
+  two rigs each produce a record with the paths involved, which a model can read and fix. No problem is
+  skipped silently, and no problem is only a line in a log.
+- **A model edits in bulk.** It writes a curve as arrays in one call. Setting 300 keys one by one would cost
   300 tool calls.
-- **Rigs from scripts.** A rig is blocks and a graph, which a model builds as it builds a shading network.
-  A kernel that no node offers is a C++ plugin, which forgedcc compiles and loads while it runs
-  (`docs/plugins.md`).
-- **Posing by goals.** A model says where a hand should be more easily than it finds four angles. The rig's
-  IK controls are that interface. A command that solves several controls for several goals at once (a
-  full-body solve) could be added on top, and is not part of this design.
+- **A model builds rigs from scripts.** A rig is blocks and a graph, and a model builds it as it builds a
+  shading network. When no node offers a kernel that the rig needs, the model writes a C++ plugin, which
+  forgedcc compiles and loads while it runs (`docs/plugins.md`).
+- **A model can pose a character by stating goals.** Saying where a hand should be is easier for a model than
+  finding four joint angles. A rig's IK controls already take goals. A command that solves several controls for several goals at
+  once (a full-body solve) could be added later, and is not part of this design.
 
 ## Other hosts
-- **An Unreal host registers neither module.** Sequencer owns animation there, and Control Rig owns rigs.
-  - What such a host takes from a document is data: a skeleton, a binding, curves. It reads them as it reads
-    any block, with the kit registered or from the placeholder's schema.
+- **An Unreal host registers neither module.** Sequencer owns animation in Unreal, and Control Rig owns rigs.
+  - An Unreal host takes data from a document: a skeleton, a binding, curves. It reads them as it reads any
+    block, with the kit registered or from the placeholder's schema.
 - **A host with its own renderer** uses the CPU results, or deforms by itself from the palette and the
   mesh's attributes ([part 4](04-deformation.md)).
 - **A browser host** runs everything inline when it has no pool of threads, with the same results.
 
 ## Animation from other programs
-Importers are kits or host code, not part of coredcc: most formats need a parser from outside, which the
-rule on third-party libraries keeps out of coredcc.
+Importers are kits or host code, and not part of coredcc. Most formats need a third-party parser, and the
+rule on third-party libraries keeps those out of coredcc.
 
 | What | glTF | FBX | USD | Here |
 |---|---|---|---|---|
@@ -110,23 +113,24 @@ rule on third-party libraries keeps out of coredcc.
 | Curves | samplers: STEP, LINEAR, CUBICSPLINE | curves with tangents and weights | time samples | keys, or samples |
 | Rotations | quaternions | Euler, with pre- and post-rotation | quaternions | either; `core.transform.fbx` has the pre- and post-rotations |
 
-- **An imported character has a rig without a graph:** a control for each joint ([part 3](03-rigs.md)). It
-  plays at once, and a rigger can add a graph later.
-- **Rig logic doesn't travel.** No exchange format carries constraints and solvers that another program
-  understands. Going out, a rig is baked: joint transforms sampled at each frame.
-- **glTF is the first format,** since forgedcc can read JSON and buffers with its own code.
-- **Rates differ between files.** Keys are in ticks, so a 30 fps clip in a 24 fps scene keeps its keys
-  where they were in time.
+- **An imported character gets a rig without a graph:** a control for each joint ([part 3](03-rigs.md)). The
+  character plays at once, and a rigger can add a graph later.
+- **Rig logic can't be exchanged.** No exchange format carries constraints and solvers in a form that another
+  program understands. On export, a rig is baked: its joint transforms are sampled at each frame.
+- **glTF is the first format,** because forgedcc can read JSON and buffers with its own code.
+- **Files may have different frame rates.** Keys are stored in ticks, so a clip made at 30 frames a second
+  keeps its keys at the same times in a scene that runs at 24.
 
 ## Mechanisms that a graph generates
 UberTopo's procedural graphs can place parts with joints of one degree of freedom (`fastened`, `revolute`,
-`slider`), whose values are inputs of a run.
+`slider`). The values of those joints are inputs of a run.
 
-- **Animating such a value is a driven member:** a curve or a rig's number drives the input, as it drives any
-  `Animatable` member.
-- **Each frame is then a changed run of the graph.** That is fast for small results and slow for large ones:
-  UberTopo measured 0.2 to 0.6 s for an operation over 100,000 rows.
-- So this works today for a door, a crane or a drawbridge, and not for a scene of thousands of moving parts.
-- **A faster way is UberTopo's to design:** a run that gives each moving part as a copy with a transform
-  would let a value change only transforms, with no geometry made again. This design asks nothing more of it
-  than that the joints' values can be driven.
+- **Such a value is animated as a driven member.** A curve or a rig's number drives the input, as it drives
+  any `Animatable` member.
+- **Each frame is then a changed run of the graph.** A changed run is fast for small results and slow for
+  large ones: UberTopo measured 0.2 to 0.6 s for an operation over 100,000 rows.
+- So this works today for a door, a crane or a drawbridge, and not for a scene with thousands of moving
+  parts.
+- **A faster way would be UberTopo's to design.** If a run gave each moving part as a copy with a transform,
+  a changed value would change only transforms and no geometry would be made again. This design asks only
+  that the values of the joints can be driven.
