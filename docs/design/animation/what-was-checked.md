@@ -121,25 +121,75 @@ The second test also found contradictions, and they were resolved:
 - **Nothing in coredcc's undo or save path listens on the ChangeBus.** Only `drive/`, `graph/` and `scene/`
   do. So a post of `kDrivenAspect` can't mark or record anything there.
 - **`SceneDrivers` posts `kDrivenAspect` alone** (`drive/provider.cc`), as the design's table would.
-- **Among the files that the design cites, the 15 later coredcc commits change two:** a comment in
-  `api/change_bus.h`, and `docs/modules.md`.
+- **Among the files that the design cites, the 15 later coredcc commits change three:** a comment in
+  `api/change_bus.h`, `docs/modules.md`, and `api/struct.h`. The default of `posts` that the design cites
+  from `api/struct.h` is the same. The second test counted two, and the third test found the third.
 - **The math held:** the keying formulas for numbers and scale channels, the formula for a quaternion under a
   REPLACE layer and both reach limits, the tick counts, the sizes, and the containment of linear skinning in
   the joints' boxes.
 
-## What survived both tests
-- The other quotations, symbols, limits and measured numbers that the design cites.
-- The math: the tick and its divisors, the Hermite coefficients, the Bezier control points, the keying
-  formulas, and the sizes.
+## The third test
+The third test read the third version (commit `732abc1`) and tested what had changed since the second.
+
+### What broke, and what changed
+
+| Claim in the third version | What the test found | Change |
+|---|---|---|
+| Two kinds of layer above the edited one can't be taken out | A REPLACE layer above at a weight under 1 limits a quaternion too: the mix stays within `tan(β/2) < (1 − u) / u` of that layer's key | A third case ([part 2](02-curves-and-actions.md), "Keying") |
+| More than 4,096 changed members make a host read every watcher | True, and the count is of distinct pairs of an owner and a member from any poster, so a shot of 5,000 channels passes it on every frame. Part 1 also said that targets are resolved again when the ChangeBus's epoch moves, and the overflow moves that counter | Targets follow the Library's epoch, which the overflow doesn't move. The cost of the limit is stated ([part 1](01-driven-values.md)) |
+| Binding one object's range keeps the `skin` pass under the 128 MiB limit | A range of more than 131,072 elements has a page of its own, so a stream over 128 MiB is always one object's range | An object of more than 11 million vertices needs the limit raised ([part 4](04-deformation.md)) |
+| A Library has one time for its driven values, as driver graphs have today | `overridesOf` carries a time, and a provider answers for that time or fails. `SceneDrivers` evaluates again when it is asked outside an evaluation | The table holds one time, and the sources follow the provider's contract ([part 1](01-driven-values.md)) |
+| An evaluation into a state of its own needs changes to the scene evaluator and the table | `SceneDrivers` would have to change too. Asked for another time, it evaluates and posts notifications | [Part 6](06-hosts-and-agents.md) |
+| An object's box comes from its data block | Also from the object's own `Spatial`, when the data block has none. A `Spatial` can be asked each time | The order is stated, and what coredcc may have already ([part 4](04-deformation.md), "Picking and bounds") |
+| Among the cited files, the 15 later coredcc commits change two | Three. `api/struct.h` changed too, and the default of `posts` that the design cites is the same | "What the second test settled", above |
+
+### Scenarios that showed gaps
+
+| Scenario | What went wrong | Change |
+|---|---|---|
+| Two scenes in one Library, and a hold in one of them | Evaluating the other scene either dropped the hold or laid it over the other scene's time. The undo record didn't say whose tick it kept | A hold belongs to a scene and a tick, and applies only there ([part 1](01-driven-values.md)) |
+| A picture of the document's own frame, asked for with the `frame` setting | It was a visit, so it drew without the hold, and a picture without the setting drew with it | A hold applies whenever its scene is evaluated at its tick ([part 1](01-driven-values.md)) |
+| A binding that reads a joint "as an earlier phase leaves it" | An instance has one matrix for each joint, so a later phase overwrote what the binding read, and a cached frame kept only the last value | A binding depends on the last phase that writes the joint or an ancestor, and reads the final matrix ([part 3](03-rigs.md), [part 5](05-evaluation-and-speed.md)) |
+| A whole control keyed on an ADD layer | Its enum channel got a key that can't bind in an ADD layer, and the key ended the hold | The command leaves such a channel out and keeps its hold ([part 2](02-curves-and-actions.md)) |
+| Two controls swap names, and a layer's mask is a pattern | A pattern can't be rewritten. The command's list also lacked sockets and other characters' bindings to the rig's joints | The list is longer, and the result lists matching patterns ([part 3](03-rigs.md)) |
+| A character is moved by hand | The evaluator moves a box by the bound object's own world transform, and nothing told it that the box moved | The box is moved by the character's world transform ([part 4](04-deformation.md)) |
+| A key edited in an action that two layers play, or that a layer repeats | The stale stretch was in the action's ticks only | Each layer maps the stretch to the scene's ticks ([part 5](05-evaluation-and-speed.md)) |
+
+The third test also found contradictions, and they were resolved:
+- Keying a BOOL, INT or ENUM target refused on any higher REPLACE layer, and mixing counts only a layer with a
+  weight above 0.
+- The table of what is computed again left out the order of joints, and a control's transform type and
+  custom channels, which part 3 counts as structure.
+- A visit set the frame "outside undo", and the README lists how to do that as open.
+- This file said that the keying formulas and the sizes survived both tests, and the second test had changed
+  both.
+
+### What the third test could not settle
+These points are in "What was never verified", below:
+- whether the `skin` pass may read a mesh's rest copy and write a character's range in one page buffer;
+- whether a frame that is set without an undo step marks the document as changed for forgedcc's save.
+
+## What survived all three tests
+- **The quotations.** The third test compared those in the changed text with the code word for word, at
+  the commits that forgedcc's master pins.
+- **The facts about today's code that the changed text cites:** the pins and the counts of later commits,
+  the listeners on the ChangeBus, the evaluator's test for a new box, the usage of the page buffers, the two
+  device limits that are raised, the search for the sun's split, and the key of a rig's structure.
+- **The numbers that the second test's changes introduced:** 58 KB for a hero's cached frame, 17,000 frames
+  in 1 GB, 0.7 ns for half a tick, the strict limits of a quaternion's reach, and the rounding of a tick.
+- **From the first version:** the tick and its divisors, the Hermite coefficients, the Bezier control points,
+  the keying formulas for numbers and scale channels, and 147 days for exact ticks in a double.
 
 ## What was never verified
 - **No target.** Nothing was built, no test was run, no prototype was written, and no target was measured.
   The first test judged two targets to be the least certain ([part 5](05-evaluation-and-speed.md),
   "Targets").
-- **The changes that answer the second test.** No third test tried to prove them false. The changes include
-  the rig's own structure in the program's hash, the rule for BOOL, INT and ENUM targets, a binding that
-  reads one phase, the two mechanisms for a picture of another frame, and the bounds that `scene/` takes
-  from a module.
+- **The changes that answer the third test.** No fourth test tried to prove them false. The changes include
+  a hold that belongs to a scene and a tick, a binding that depends on the last phase that writes a joint,
+  the third case of a layer that can't be taken out, and the three things that `scene/` needs for a bound
+  object's box.
+- **Whether a plain field's accessor lets coredcc's helper put driven values over a copy of a struct**
+  ([part 1](01-driven-values.md), "How a reader gets the evaluated value").
 - **Numbers called measured.** They were copied from the other repositories' documents and not measured
   again.
 - **Claims about production data:** how many channels of a shot are constant, and how many curves are
@@ -151,8 +201,12 @@ The second test also found contradictions, and they were resolved:
   item of a list, a Bytes payload can be shared by a save and a snapshot, and forgedcc's project file has no
   sections.
 - **Whether a transform model written in a script is bound to the script's thread.**
-- **WebGPU's default limit of 128 MiB for a storage binding** comes from the specification. Dawn's value
-  was not checked.
+- **Three rules of WebGPU that part 4 relies on** come from the specification and were not checked in Dawn:
+  the default limit of 128 MiB for a storage binding, the default alignment of 256 bytes for a binding's
+  offset, and the rule that a buffer written as storage in a dispatch can't be used in another way there.
+- **Whether a frame that is set without an undo step marks the document as changed** for forgedcc's save.
+- **How `scene/` registers a `Spatial` that is "asked each time".** So it is not known how much of what a
+  bound object's box needs is in coredcc already.
 - **The later commits that forgedcc's master pins.**
   - coredcc: 15 commits. They add plugin parts, replaceable node types and API structs. They were listed and
     not read in full.

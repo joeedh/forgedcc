@@ -71,8 +71,11 @@ Actions and skin bindings refer to joints and controls by name, so a rule for re
   - A caller can drop a former name on purpose, which frees the name.
 - **Two parts swap names through one command that takes a list of pairs.** The command leaves no former
   names. In the same undo step it rewrites everything in the Library that holds one of the names:
-  - the string inputs of the rig's graph;
-  - the poses of the characters that use the rig, the rig's sets of controls, and the masks of layers;
+  - the string inputs of the rig's graph, and the joint names in the rig's sockets;
+  - the poses of the characters that use the rig, and the rig's sets of controls;
+  - the poses of other characters that bind an input to one of this rig's joints or sockets;
+  - the masks of layers that list names. A mask may also be a list of patterns (`*_L`, for example), and a
+    pattern can't be rewritten. The command's result lists the patterns that match a swapped name;
   - the joint lists of skin bindings;
   - the channels of actions. The command rewrites an action that a character of this rig is bound to, and an
     action whose slot's note names the rig. It can't tell whether any other action means this rig, and it
@@ -304,9 +307,13 @@ An instance is the part that each character has for itself, beside the shared pr
 - **A pose binds each input** to an object, to a joint or socket of another character, or to nothing. An
   unbound input has the default of its interface socket.
 - Each binding is a dependency between two evaluated things ([part 5](05-evaluation-and-speed.md), "Units").
-- **A binding to another character's joint or socket reads the pose of one phase of that character.** By
-  default that is the phase that sets the joint last. A binding may name an earlier phase, and it then reads
-  the joint as that phase leaves it ([part 5](05-evaluation-and-speed.md), "Cycles").
+- **A binding to another character's joint or socket depends on one phase of that character:** the last
+  phase that writes the joint or one of the joint's ancestors ([part 5](05-evaluation-and-speed.md),
+  "Cycles").
+  - The compiler knows which joints each phase writes, because joint names and the joints' parents are
+    structure.
+  - No later phase moves the joint, so the binding reads the joint's final matrix. An instance keeps one
+    matrix for each joint, and no copy of a pose between two phases.
 - **An input that is a place in the world is brought into the rig's space** with the inverse of the
   character's world transform, in doubles. So the character's world transform has to be final before the rig
   runs ([part 1](01-driven-values.md), "The order of sources in a frame").

@@ -241,8 +241,12 @@ Each animation has one bind program. It holds:
   - ADD on a scale channel: `key = 1 + (value / below − 1) / w`
   - A layer with a weight of 0 can't be keyed, and neither can an ADD layer on a scale channel whose `below`
     is 0. The command reports both.
-- **A BOOL, INT or ENUM target is keyed with its value as it is.** If a higher REPLACE layer touches the
-  target, the key would not show, and the command refuses and names that layer.
+- **A BOOL, INT or ENUM target is keyed with its value as it is.**
+  - If a higher REPLACE layer touches the target with a weight above 0, the key would not show. The command
+    refuses and names that layer.
+  - If the edited layer is an ADD layer, the key could not bind. The command leaves the channel out, keeps
+    the channel's hold, and names the channel in its result. A control that is keyed as a whole on an ADD
+    layer gets keys for its other channels.
 - **A `QUAT` group is keyed as a whole.** The command first negates `value` if the dot product of `below`
   and `value` is negative. The formulas use two numbers: `c`, the dot product after that step, which is never
   negative, and `α`, the angle of the rotation that takes `below` to `value`, from 0° to 180°.
@@ -258,11 +262,15 @@ Each animation has one bind program. It holds:
       weight of 1 reaches any angle.
   - When `value` is out of the layer's reach, no key gives it, and the command reports that.
 - **Layers above the edited layer are taken into account.** When a layer above also touches the target, the
-  command first takes that layer's effect out of the value. Two kinds of layer can't be taken out: a REPLACE
-  layer at full weight, which hides everything below it, and an ADD layer that multiplies a scale by 0. The
-  command then refuses and names the layer.
+  command first takes that layer's effect out of the value. In three cases the command can't, and it then
+  refuses and names the layer:
+  - The layer above is a REPLACE layer at full weight, which hides everything below it.
+  - The layer above is an ADD layer that multiplies a scale by 0.
+  - The layer above is a REPLACE layer at a weight `u` under 1, the target is a `QUAT` group, and the value
+    is too far from that layer's own key. Whatever is below, the mix stays within `tan(β/2) < (1 − u) / u`
+    of the key, where `β` is the angle between the mix and the key. At a weight of 1/2 that is under 90°.
 - **The key ends the target's hold.** The command's undo record keeps the hold, so undoing the key at the
-  key's tick brings the held value back ([part 1](01-driven-values.md), "When a hold ends").
+  key's tick brings the held value back ([part 1](01-driven-values.md), "When a hold applies and ends").
 - The command creates a channel when the channel's first key is set. New keys get the layer's default
   tangent kind.
 - Keying a control keys the channels that a keying rule names: all of its channels, those that changed, or a

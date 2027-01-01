@@ -87,14 +87,15 @@ itself.
   one ([part 3](03-rigs.md)).
   - A phase reads only its own results and those of earlier phases.
   - Each phase of each instance is a unit.
-  - A binding to another character's joint depends on one phase of that character: the phase that sets the
-    joint last, or an earlier phase that the binding names ([part 3](03-rigs.md), "What a rig reads from
-    outside").
-  - In the example, each character's binding names the other's `body` phase. So A's `hands` phase reads B's
-    hand as B's `body` phase leaves it, and B's `hands` phase does the same with A's hand. The units run in
-    this order: A's body and B's body, then A's hands and B's hands.
-  - If both bindings read the joint as it is set last, the two `hands` phases depend on each other, and the
-    cycle gets the diagnostic.
+  - A binding to another character's joint depends on one phase of that character: the last phase that
+    writes the joint or one of its ancestors ([part 3](03-rigs.md), "What a rig reads from outside").
+  - In the example, each character poses its right arm in `body` and its left arm in `hands`, and each left
+    hand holds the other character's right hand. A's `hands` phase reads B's right hand, which B's `body`
+    phase writes last. B's `hands` phase reads A's right hand in the same way. The units run in this order:
+    A's body and B's body, then A's hands and B's hands.
+  - If each character's `hands` phase wrote the hand that the other character reads, the two phases would
+    depend on each other, and the cycle would get the diagnostic. The rigger then decides which hand leads,
+    and poses that hand in an earlier phase.
 - **Phases are coarser than the ordering in Maya and Blender,** which order single channels and bones. This
   design accepts that limit on purpose. A dependency that phases can't express is not supported.
 
@@ -108,7 +109,7 @@ itself.
 | A stored value that layers mix with | the animation's table of stored values is replaced; the animation runs; the units that depend on it run |
 | A number in a rig's graph, a joint's rest transform, a control's offset or limits | a new table of values is made and the constant phase runs once; every instance of that rig runs |
 | The structure of a rig's graph: a node, a link, a string or an enum literal | a new program is compiled; the rig's instances are made again |
-| The structure of a skeleton or a rig: a joint or a control added, removed, renamed or moved to another parent; a socket | the same |
+| The structure of a skeleton or a rig: a joint or a control added, removed, renamed or moved to another parent; the order of joints; a control's transform type or custom channels; a socket | the same |
 | A layer's weight, offset, scale, mute or mask | binding, if the layer's targets change; the animation runs; the units that depend on it run |
 | An object that a rig reads, moved by hand | the units that read it run |
 | The document's structure | binding, for the blocks that the change log names |
@@ -141,7 +142,10 @@ The pose cache makes playback of a finished scene cost almost nothing, and it ma
   - The stretch has no end on a side where the curve has no further key, because the curve's values beyond
     its first and last keys come from those keys. If the curve repeats, the whole curve is affected. A
     channel's first key affects every time, because the target was not driven before.
-  - That stretch goes stale for the animation's unit and, through the graph of units, for every unit that
+  - The stretch is in the action's ticks. Each layer that plays the action maps the stretch to the scene's
+    ticks with its own offset and scale, so one key edit can make several stretches of the scene stale. For a
+    layer that repeats, every repetition is stale.
+  - Those stretches go stale for the animation's unit and, through the graph of units, for every unit that
     depends on it.
 - **Every other edit makes all entries stale** for the units that depend on what was edited:
   - a rig's values or structure, a skeleton, a rest transform;

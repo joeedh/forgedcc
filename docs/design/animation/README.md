@@ -17,7 +17,7 @@ no stages, no order of work and no plan.
   `5dfa5b89`, the commits in forgedcc's main checkout when this was written.
   - forgedcc's master pins later commits of both: coredcc `b9d3b75` (15 commits on) and UberTopo `09df50e7`
     (130 commits on).
-- **The design was changed after two pressure tests,** in which fresh subagents tried to prove the design's
+- **The design was changed after three pressure tests,** in which fresh subagents tried to prove the design's
   claims false. [What was checked](what-was-checked.md) lists what broke and what was never verified.
 - **Every number called a target is a goal,** not a measurement. Numbers called measured are the other
   repositories' own, with their source.
@@ -119,7 +119,7 @@ notion of time in forgedcc's renderer, and any evaluated value other than an obj
 6. [Hosts, scripts and agents](06-hosts-and-agents.md): what a host decides, playing, forgedcc, the script
    API, what an agent needs, other hosts, interchange, generated mechanisms.
 
-[What was checked](what-was-checked.md) records the two pressure tests: what each broke, how the design
+[What was checked](what-was-checked.md) records the three pressure tests: what each broke, how the design
 changed, and what was never verified.
 
 ## Where the code would go
@@ -181,8 +181,8 @@ This list lets each repository's session judge the cost. None of the changes is 
 - `scene/`: `applyDelta`, `setWorld` and drags get a third answer for a channel, "held", beside free and
   driven. Their undo records gain the holds.
 - `scene/`: a frame range on a scene.
-- `scene/`: an object's bounds from a module, beside the data block's `Spatial`, so that a bound mesh's box
-  follows its character ([part 4](04-deformation.md), "Picking and bounds").
+- `scene/`: a bound object's box comes from the rig module and is moved by the character's world transform,
+  so that the box follows the character and its pose ([part 4](04-deformation.md), "Picking and bounds").
 - `scene/` and `api/`: a picture of another frame, by a visit or by an evaluation into a state of its own
   ([part 6](06-hosts-and-agents.md), "forgedcc").
 - `api/`: the driven table, `getEvaluated`, `setEvaluated`, and a watcher's option to follow the evaluated
@@ -214,7 +214,8 @@ This list lets each repository's session judge the cost. None of the changes is 
 **forgedcc**
 - A time in `forgedcc::render`, and everything in [part 6](06-hosts-and-agents.md), "forgedcc".
 - The `skin` pass and its CPU fallback ([part 4](04-deformation.md)).
-- The mesh pages: storage usage on the vertex buffers, and a range of every stream for each deformed object.
+- The mesh pages: storage usage on the vertex buffers, a range of every stream for each deformed object, and
+  rest streams that the `skin` pass can read while it writes.
 - The search that decides whether the sun's map is split counts a deformed object with its box.
 - The extractor reads evaluated values, and names the range that changed.
 
@@ -284,7 +285,7 @@ The design names these four questions and doesn't answer them:
 [What was checked](what-was-checked.md) has the full record. In short:
 - **The code was read and not run.** Nothing was built, no test was run, no prototype was written, and no
   target was measured.
-- **Two pressure tests tried to prove the design false.** A fresh subagent ran each test. The subagent got
+- **Three pressure tests tried to prove the design false.** A fresh subagent ran each test. The subagent got
   the files and the code, but not the reasoning behind the design.
   - The first test broke eleven claims. The largest were that a held edit could be written to the stored
     value, that the rig's compiler could fold constants, and that sink nodes could be the roots of a rig's
@@ -292,4 +293,7 @@ The design names these four questions and doesn't answer them:
   - The second test read the answers to the first, and broke eleven more. The largest were that a rig's
     program depends on the graph alone, that a bound mesh's bounds reach coredcc's scene evaluator, and that
     a generated block notices a driven value.
-- **No third test has checked the changes that answer the second test.**
+  - The third test read the answers to the second, and broke seven claims. The largest were that a binding
+    could read a joint as an earlier phase leaves it, that two kinds of layer above an edited one can't be
+    taken out (there are three), and that a hold fits a Library with two scenes.
+- **No fourth test has checked the changes that answer the third test.**
