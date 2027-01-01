@@ -14,11 +14,11 @@ Stage 4 of UberTopo's plan
    ordinary copies are compared as before.
 5. **Patterns:** noise, box images and bumps run through bodies in the object's space. Wires and ordinary copies keep that of their own mesh.
 6. **The cut view** cuts up to 20,480 copies in place of 16,384.
-7. **The setting is on** in every document.
+7. Every document has the setting turned on.
 8. The guides.
 
 ## Different from the plan
-- **The limit is 20,480 and not 65,536.** With 65,536 turned bodies the first cut picture takes 21 s and 5.9 GB on WARP, and with 65,536 overlapping ones 82 s
+- The cut view's limit is 20,480 copies, although the plan said 65,536. With 65,536 turned bodies the first cut picture takes 21 s and 5.9 GB on WARP, and with 65,536 overlapping ones 82 s
   there and 79 s on the graphics card. 20,480 is the highest number measured that stays under 10 s on both adapters. The table is in
   [copies.md](../renderer/copies.md#in-the-cut-view). Bodies that overlap their neighbours take longer than 10 s also at 20,480: 15 to 23 s.
 - **A switch for tests,** `forgedcc::listGeneratedBodies`, is a binding, so that C++ and node tests compare both ways in one binary.
@@ -51,7 +51,7 @@ insulators that become copies. The posts are 2,000 bodies in a row, which all do
 - **How exact this is:** two more scenes, bollards and a street, have no bodies that become copies, so off and on draw the same there. Their times still
   differed by up to about 20 % (a street with 16 samples on WARP: 1,025 and 819 ms), because the machine had other work. Smaller differences in the table say little.
 - **Slower on WARP:** 16 samples of the line took 19 % longer, and cutting the 2,000 posts again 53 % longer. The plan knew of both kinds.
-- **On the graphics card** everything measured is faster. The first cut of the posts takes a tenth of the time.
+- On the graphics card, every measured case is faster with the setting on. The first cut of the posts takes a tenth of the time.
 
 ## Pictures compared
 - **Wires and ordinary copies are unchanged byte for byte,** on both adapters: the render dump's 104 files, 39 pictures of three documents with wires (plain, cut,

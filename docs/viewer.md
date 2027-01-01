@@ -32,19 +32,19 @@ pnpm viewer --mcp [--port <n>] [file.forge]
 ```
 The viewer then serves the [MCP server](mcp.md)'s tools at `http://127.0.0.1:7345/mcp`. It shows the line that adds it to
 Claude Code, `claude mcp add --transport http …`, in the window and the terminal. The window follows what the model does.
-- **One document.** You and the model work on the same one. The model saves it; the viewer never does.
+- You and the model work on the same single document. The model saves it; the viewer never does.
 - **Opening a file** is refused while the model has unsaved changes. After it, the model's next call about the document
   is refused once, which tells it what you opened.
-- **Reload** reads the model's document again, not the file.
+- When you click **Reload**, the viewer fetches the model's document again and does not open the file on disk.
 - **Closing the window** writes unsaved work where [the MCP server keeps it](mcp.md). Ctrl+C in the terminal may not.
-- **Relative paths** of the model start where you ran `pnpm viewer`.
+- The model's relative paths start in the folder where you ran `pnpm viewer`.
 
 **After a crash.** forgedcc's process can end while the model works, and is then started again
 ([what the model is told](mcp.md)). The window shows the document again by itself, except when C++ plugins with
 [nodes for graphs](plugins/graph-nodes.md) are loaded:
 - **Then it waits,** and keeps the last picture. Every request for the objects or a picture runs the graphs. A node that crashes would
   end the process again each time.
-- **The line at the bottom says so,** and names the nodes. The viewer can't tell whether one of them was the cause, so it also waits after
+- The line at the bottom of the window tells you that the viewer is waiting, and names the nodes. The viewer can't tell whether one of them was the cause, so it also waits after
   other crashes.
 - **It goes on by itself** after the model loads, replaces or removes a plugin.
 - **Reload tries at once,** and so does opening a file. Moving the camera or hiding an object doesn't.

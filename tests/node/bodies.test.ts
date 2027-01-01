@@ -133,7 +133,7 @@ test('render: the faces of bodies that are copies', {skip: gpu}, (t) => {
   check('9 posts')
   cdcc.set(ctx, posts.count, 12)
   check('12 again, cut lower', lowCut)
-  /* What a path says is right for the post at the pixel. */
+  /* Check that the face path taken from a pixel has the class and material of the post drawn there. */
   ok(fd.listGeneratedBodies(ctx, true))
   using r = draw(ctx)
   const paths = new Set<string>()

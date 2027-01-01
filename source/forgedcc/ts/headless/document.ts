@@ -139,7 +139,7 @@ export class OpenDocument {
     /* The copy's bytes differ from the file's (`saveCopy`), so what was saved is known by the copy. If that can't be
      * made, the file is written all the same, and the document counts as changed. */
     this.countAsSaved()
-    /* The file, or that nothing is unsaved, may be new even if the bytes aren't. */
+    /* Set this even if the bytes are unchanged, because the file path or the saved state may have changed. */
     this.unsent = true
     return {path: file, bytes: bytes.length, report}
   }

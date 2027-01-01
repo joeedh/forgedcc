@@ -184,7 +184,7 @@ test('procedural: a wire has no key and hides what is behind it, and an insulato
   cdcc.loadLibrary(ctx, readFileSync(join(process.env.FORGEDCC_ROOT as string, 'extern/UberTopo/source/ubertopo/tests/data/proc/kept/documents/power-line-1.document')))
   ok(fd.useFirstScene(host))
   updateGenerated(ctx)
-  /* From above on the first pole and what leaves it: 4 m in 400 pixels. */
+  /* A view from above of the first pole and what leaves it, covering 4 m in 400 pixels. */
   const top: cdcc.ViewSpec = {
     viewport: [0, 0, 400, 400],
     view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1],

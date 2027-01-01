@@ -197,8 +197,8 @@ struct RendererTuning {
   int32_t backFaceDepthBias = -4;
   float backFaceSlopeBias = -1.0f;
   /** The point lights' cube faces' depth bias and its slope part (stage 4b; reversed depth, so negative). The lookup
-   * moves the point along its normal; B7 found that light under about 9° above a surface still shadowed it, so the
-   * plan's fallback, a slope bias, is on. */
+   * moves the point along its normal. Experiment B7 found that a surface still shadowed itself under light less than
+   * about 9° above it, so the renderer also applies the plan's fallback, a slope bias. */
   int32_t cubeDepthBias = 0;
   float cubeSlopeBias = -1.5f;
   /** False gives every point light a plain cube, as one among the casters has: for tests of the fit (stage 6c). */

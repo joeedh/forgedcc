@@ -7,7 +7,8 @@
  * while it ran: nobody got its answer.
  *
  * It also has the list of C++ plugins, and compiles them. A new worker loads them one by one before it opens the document,
- * from the builds that were kept. One that ends it, or that it refuses, is left out.
+ * from the builds that were kept. The supervisor leaves out a plugin that ends the worker
+ * (or that the worker refuses).
  *
  * A node of a plugin can crash in every request that shows the document, since each runs the graphs. Restarting the worker and
  * loading or removing a plugin run none, so a corrected plugin ends that.
@@ -84,7 +85,7 @@ export class Supervisor {
   private keeping: {after: string; done: Promise<void>} | undefined
   /** Set when a checkpoint never came: the request whose changes are lost. */
   private lostRequest: string | undefined
-  /** What the next request about a document has to be told. */
+  /** Notices to report in the answer to the next request about a document. */
   private notices: Notice[]
   /** The loaded plugins, in the order in which they are loaded again. */
   private plugins: readonly LoadedPlugin[]
@@ -122,7 +123,7 @@ export class Supervisor {
     return this.building !== undefined
   }
 
-  /** Something else that the next request about a document has to be told. */
+  /** Adds @p notice to those that the next request about a document reports. */
   tellLater(notice: Notice) {
     this.notices.push(notice)
   }
@@ -141,9 +142,9 @@ export class Supervisor {
   }
 
   /**
-   * Runs a request, on a new worker if the last one died. One at a time. One that is @p cancelled before it begins never
-   * runs. After that nobody gets its answer, and the next request about the document is told what it did. @p signal ends the
-   * compiler of a request for a plugin.
+   * Runs a request, on a new worker if the last one died. Requests run one at a time. A request does not run if @p cancelled
+   * returns true before it begins. If a running request is cancelled, nobody receives its answer, so the next request about
+   * the document reports what the cancelled request did. Aborting @p signal stops the compiler in a plugin request.
    */
   async run(request: Request, cancelled = notCancelled, signal: AbortSignal = neverAborted): Promise<Outcome> {
     let plugin: ForWorker | undefined
@@ -168,7 +169,7 @@ export class Supervisor {
           this.options.watcher?.plugins()
         }
         const dropped = cancelled()
-        /* A refusal that nobody got may have been the notices themselves. */
+        /* A cancelled request that was refused keeps the old notices, because its unread answer may have carried them */
         if (request.parent) this.notices.push(...a.notices)
         else if (a.ok || !dropped) this.notices = a.notices
         const done = kept.then((k) => {
@@ -356,7 +357,8 @@ export class Supervisor {
     return undefined
   }
 
-  /** Loads the plugins into the new worker. False if one of them ended it: then there is another worker, and a plugin less. */
+  /** Loads the plugins into the new worker. Returns false if a plugin ended the worker. The supervisor then has a new
+   * worker and one plugin fewer. */
   private async loadPlugins(): Promise<boolean> {
     const load = styleOf(this.options.worker.frontEnd).name('plugin.load')
     for (const plugin of this.plugins) {

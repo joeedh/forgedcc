@@ -76,7 +76,7 @@ test('a line over 16 MB is refused without being kept, and one just under it is 
   assert.match((await refusal).error!.message, /at most 16 MB/)
   const taken = c.answer('fits')
   send(limit, 'fits')
-  /* Read whole: what refuses it is coredcc, or nothing does. */
+  /* The server reads the whole line, so any error must come from coredcc and not from the size limit. */
   assert.notEqual((await taken).error?.code, -32600)
   await c.call('info')
   await c.close()

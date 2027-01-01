@@ -64,7 +64,7 @@ bool flatAt(const Pixels &p, int pixel);
 double mostOnFlat(const Pixels &p, const std::function<double3(uint32_t, uint32_t)> &a,
                   const std::function<double3(uint32_t, uint32_t)> &b, int *pixels);
 
-/** Prints an error beside its limit, and fails if it is above. */
+/** Prints @p error and @p limit, and records a failure if @p error exceeds @p limit. */
 void within(const char *what, double error, double limit);
 
 /** Errors of the picture against path tracing at some pixels, as shares of all light at the pixel, and of the mean light

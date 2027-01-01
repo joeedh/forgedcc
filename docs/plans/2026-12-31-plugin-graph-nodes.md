@@ -44,7 +44,7 @@ The type names here are only examples; the real ones are those of the op table.
   - The name has to start with the plugin's id and a dot.
   - Two plugins `my` and `my.tools` could both want `my.tools.fin`. The second one is refused, and the error names the first.
 - **Sockets and parameters use types that exist.** A plugin can't add types, enums or lists in this version. An unknown type name is refused, with suggestions.
-- **A plugin's node has no version of its own.** It is always 1, and there are no migration steps. After a change, values and links are matched by name:
+- **A plugin's node has no version number of its own.** The version of such a node is always 1, and the node has no migration steps. After a change, values and links are matched by name:
 
   | What changed | What happens |
   |---|---|
@@ -62,7 +62,7 @@ The type names here are only examples; the real ones are those of the op table.
   and the step stays until the plugin is back.
 - **Undo works across loading, replacing and removing,** also of values that the present version has no place for: undo puts them back into the node, where they
   wait. Loading, replacing and removing are not undo steps themselves, as for commands.
-- **All or nothing,** as for commands: if a node or a command of the plugin is wrong, nothing changes.
+- As with commands, **loading a plugin is atomic:** if any node or command of the plugin is wrong, the load changes nothing.
 
 ## Part 1: coredcc
 
@@ -71,7 +71,7 @@ New: `NodeTypeRegistry::replace(NodeTypeDef)`, `remove(name)` and `checkReplaceT
 - **Only for types of compiled kinds** such as `ubertopo.procedural`. For evaluated types they give FailedPrecondition: instances keep state
   for each kernel, and `replaceKernel` already covers what is needed there.
 - **The old `NodeType` is kept as retired,** with a stable address, like a replaced `CommandDef`. The new one is another object.
-- **Only the kit that owns the type may do it,** in its scope, and not while a graph evaluates.
+- coredcc allows this replacement only to **the kit that owns the node type.** The kit must make the call inside its own scope, while no graph is evaluating.
 - **Each graph is told** through the list of defs that `store()` goes through now. New `GraphDef::typeRemoved(old)`:
   - It copies the old type's sockets into the node, because the file keeps the sockets of a node without a type.
   - It turns enum parameters, also those in lists, from numbers into the names of their items (`storedValue`). A number means nothing without the type.
@@ -81,7 +81,7 @@ New: `NodeTypeRegistry::replace(NodeTypeDef)`, `remove(name)` and `checkReplaceT
 - **Replacing is `typeRemoved` and then `typeAdded`,** so a replaced type goes the way of a type that is registered after its graph was loaded, which works today.
 - **`stamp_` (through `rt_.touch()`) and the ChangeBus epoch move,** so topologies are built again.
 - **Retired types and structs have lists of their own.** `validate` and the listings (`size()`, `at(i)`) see only those of today.
-- **Nothing retired is freed** before the Runtime ends. That is fine for corrections by hand, and `docs/plugins.md` says it.
+- The Runtime **frees the memory of retired types only when the Runtime itself is destroyed.** The memory this costs is acceptable when a person corrects plugins by hand, and `docs/plugins.md` documents the behavior.
 - **References of a removed parameter stay** in the node and keep their block alive, as they do for an unknown node. Loading the old version shows them again.
 - **A removed name can be registered again,** also by the same kit. `KitRegistry::releaseOwner` is there already.
 
@@ -171,7 +171,7 @@ The message for a type that isn't registered gets a second sentence: if a plugin
 - **`rowsOf` keeps the lists of the node types for each document** (`ts/rows.ts`). It has to read them again when the nodes changed.
 - **A new document** gets the plugins before it is opened, as today, so their nodes are there when graphs are read. If one can't be loaded, the notice says
   which nodes will be missing (`plugins/loaded.ts` relies on "a document never needs a plugin" today).
-- **Compiling:** a precompiled header for op headers, if measuring shows that it is worth it.
+- To speed up **compiling,** add a precompiled header for the op headers if measurements show that the gain justifies it.
 - **Guide:** `docs/plugins.md` gets a section with a whole example that a test compiles, and loses "nothing registered but commands". The MCP server's
   topic `plugins` and `docs/scripting/procedural-graphs.md` point to it.
 
@@ -220,8 +220,8 @@ The message for a type that isn't registered gets a second sentence: if a plugin
   - No precompiled header: the first plugin after a build takes 3.9 s, and a changed one 0.4 to 0.8 s, on the machine that `docs/plugins.md` names.
   - The viewer waits after any crash while plugins with nodes are loaded, since it can't tell whether a node was the cause. Only Reload or opening a file count
     as asking: moving the camera draws a picture many times a second.
-  - The viewer hears of a crash only after it, so the edit that makes a node crash still costs one crash, in the viewer's own request. A picture that it had
-    already asked for by then can cost a second one.
+  - The viewer hears of a crash only after it, so the edit that makes a node crash still costs one crash, in the viewer's own request. If the viewer had
+    already requested a picture before it heard of the crash, that request can cause a second crash.
   - A script could list the types of nodes, but not see the inputs of one that no graph has yet. Stage 6 showed that this matters: `forgedcc.nodeTypeInfo` gives them.
 - **Outcome of stage 6** (Sonnet, with the MCP server and its guide only, 2026-12-31): a spiral staircase with five inputs, then a sixth for its thickness.
   - No version failed to compile, and the node worked at the first try. Changed values, refused values, the changed node with its values kept, and a
@@ -231,7 +231,7 @@ The message for a type that isn't registered gets a second sentence: if a plugin
     `forgedcc.nodeTypeInfo` is new.
   - Also added to the guide: `name` is a face's class, points at one place, points on a shared edge, holes, and how an error's last part is meant.
   - Left: no command checks a generated body beyond what `body.finish` checks, or gives its volume. The topic `scripts` doesn't say that `cdcc.undo` can't be called inside a script.
-- **Stage 5 is the first test of a compiled plugin that has a part.** It loads one, then a corrected build of it (another DLL), and a second plugin that has nodes too. All
+- The first test that compiles a plugin containing a part comes in **stage 5.** That test loads the plugin, then loads a corrected build of the plugin (a different DLL), and then loads a second plugin that also has nodes. All
   must reach the same class of part: `typeKey<T>` only matches if that class stays in a `.cc` file of the host.
 
 ## For forge-planner

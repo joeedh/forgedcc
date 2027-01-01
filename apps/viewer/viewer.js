@@ -109,7 +109,7 @@ function loadProblems() {
 function listObjects() {
   const labels = file.objects.map(({ref, name, hidden: inDocument}) => {
     const box = Object.assign(window.document.createElement('input'), {type: 'checkbox'})
-    /* What the document itself hides is never drawn. */
+    /* An object hidden in the document is never drawn, so its box stays off and disabled. */
     box.checked = !inDocument && !hidden.has(ref)
     box.disabled = inDocument
     box.addEventListener('change', () => {

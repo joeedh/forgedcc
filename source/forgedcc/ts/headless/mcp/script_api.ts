@@ -20,7 +20,7 @@ interface Value extends Described {
 }
 export interface ScriptApi {
   values: Value[]
-  /** By name. A second type of the same name has a number: `Int#2`. */
+  /** Keyed by type name. When two types share a name, the second key gets a number suffix: `Int#2`. */
   types: Record<string, Described>
 }
 
@@ -103,7 +103,7 @@ export class ScriptApiSearch {
     if (bare.includes(stem)) return 15
     const said = comment.toLowerCase()
     const at = said.indexOf(stem)
-    /* Of two that say it equally well, the function made for scripts is the more likely answer. */
+    /* When comments match equally well, prefer functions, and entries of the `forgedcc.` script library. */
     const likely = (kind === 'function' ? 1 : 0) + (entry.name.startsWith('forgedcc.') ? 1 : 0)
     if (at >= 0) return (/[a-z]/.test(said[at - 1] ?? '') ? 3 : 8) + likely
     if (text.toLowerCase().includes(stem)) return 5

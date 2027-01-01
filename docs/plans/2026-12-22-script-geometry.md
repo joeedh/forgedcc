@@ -15,8 +15,8 @@ as recommended (2026-12-23). Written from reading code only. §8 records the pre
 - **Checkouts read:** UberTopo `bde3e51` (branch `forgedcc/script-geometry`), coredcc `9ce40e5` (branch
   `forgedcc/script-geometry`, on coredcc master `fc4d1f0`), litestl `818e036`. forgedcc's committed gitlinks are
   still UberTopo `8780c56` and coredcc `868c6cf`.
-- **Notation:** `U:` is UberTopo `source/ubertopo/`, `C:` is coredcc `source/coredcc/`, `L:` is litestl, `F:` is
-  forgedcc. A key is an element's persistent id as 32 lowercase hex digits, high word first
+- **Notation** for paths in this plan: `U:` stands for UberTopo `source/ubertopo/`, `C:` for coredcc
+  `source/coredcc/`, `L:` for litestl and `F:` for forgedcc. A key is an element's persistent id as 32 lowercase hex digits, high word first
   (`U:dcc/complex_block.h:181-190`, `id_key`).
 
 ## 1. Goal and scope
@@ -57,7 +57,7 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
   check on load.
 - **Writing columns of coedges, loops and regions,** which have no lookup by key (§3.6).
 - **Saving script transform types, stroke brushes and node types.** G27 is about object types only.
-- **WASM.** UberTopo is native only (DEC-005).
+- This plan does not cover **WASM**, because UberTopo builds only as native code (DEC-005).
 
 ## 2. The owner's decisions this builds on
 
@@ -144,8 +144,8 @@ into it. Every edit is undoable, and the document saves and loads. Agents model 
     uint32_t(f))`. The index is always `uint32_t`, as `int`, `uint32_t` and `size_t` hash differently
     (`U:ident/id.h`);
   - edges get the Builder's default (`edge_id(va, vb)`), and loops theirs;
-  - `seed` defaults to the `name` asked for. Two complexes made from one seed have the same ids. That is harmless,
-    as ids are unique per complex, and it is what makes a regeneration keep its keys;
+  - `seed` defaults to the `name` asked for. Two complexes made from one seed have the same ids. The repeated ids
+    are harmless, as ids only have to be unique within one complex. The same seed also makes a regeneration keep its keys;
   - `vertIds` and `faceIds` inputs give ids explicitly instead (§3.7).
 - **New ids for the operators:** §3.7.
 - **Rows never leave a view** (report §11). Inputs, outputs, paths and kept values name elements by key or id.
@@ -306,7 +306,7 @@ EditCode set_positions(std::span<const VertRef> verts, std::span<const Point> po
 - **Where:** `U:topo/edit/editor_impl_positions.h`, a new `OpKind` at the end of `U:topo/edit/edit_types.h`'s list,
   and the declaration in `editor.h` (about 1 KB, which leaves `editor.h` under 40 KB).
 
-**The command:** `ubertopo.complex.setPositions`.
+The command that moves vertices is `ubertopo.complex.setPositions`.
 
 | Input | Type | Notes |
 |---|---|---|
@@ -585,8 +585,8 @@ fits better than draft 1's script command with a module variable.
   - On a throw: `rewindGroup`, then `endGroup`, then the throw again. The level's commands are undone and dropped, so
     nothing is left to redo. If the rewind itself fails, its error is attached to the throw.
   - Views made inside the body of a block it made and the rewind removed give ViewGone, not StaleView.
-- **Script commands** keep the rule of G17, now documented: one that runs `cdcc.set` on a complex, or any UberTopo
-  edit, needs a `redo`, which may do nothing, since the record redoes its subs.
+- **Script commands** keep the rule of G17, now documented: a command that runs `cdcc.set` on a complex (or any
+  UberTopo edit) needs a `redo`. That `redo` may do nothing, since the record redoes its subs.
 - **`hostGate` (G20)** at the top of every forgedcc facade that takes a `Host`: `Write` for `addBox`, `addBoxAt`,
   `addSolid` and `useFirstScene`; `Read` for `render`, `renderSheet` and `compareRenders`. A facade called from a
   model slot, such as a script object's `geometryFill`, is then refused as coredcc's own are.
@@ -923,7 +923,7 @@ revised where the pressure test broke them; 44 to 60 are new in draft 2.
 28. **Keys are 32 lowercase hex digits, high word first** (`U:dcc/complex_block.h:181-190`). Read.
 29. **A call from TS into C++ costs about 1.5 µs** (coredcc `docs/plans/2026-11-28-p6a-napi-addon.md:465`). So walks
     use views. The walk times are estimated; stage 2 measures them.
-30. **The sizes of §3.1** (`wc -c` at `bde3e51`). Read.
+30. The **file sizes in §3.1** were measured with `wc -c` at `bde3e51`. Read.
 31. **forgedcc's `run.mjs` only aliases `gen_paths.ts`; coredcc's `tests/wasm/run.mjs` bundles a script that writes
     `gen/paths.ts` before `tsc`** (`F:tests/node/run.mjs:28-30`, `:62-66`; coredcc `tests/wasm/run.mjs:107-110`).
     Read.
@@ -1023,7 +1023,7 @@ revised where the pressure test broke them; 44 to 60 are new in draft 2.
 - **A script command without `redo`** that calls `cdcc.set` on a complex is refused (G17). `cdcc.undoGroup` needs
   none, as its commands are top-level.
 - **`cdcc.undoGroup` inside a command's exec** is refused by coredcc: the command is one step already.
-- **A throw inside `cdcc.undoGroup`** rewinds what the body did and leaves nothing to redo. A throw while an
+- A **throw inside `cdcc.undoGroup`** undoes the body's changes, and redo then has nothing to do. A throw while an
   interactive command is open leaves it open unless `withInteractive` or `recover` cancels it.
 - **A save during a drag** is refused as Busy (`U:dcc/complex_block.h:390`). Unchanged.
 - **A document with a script object type, loaded before its kit:** placeholders, which resolve only while the history
@@ -1128,7 +1128,7 @@ scenarios, and listed undefined points. Each finding was checked against the cod
 - **That one explicit seed used twice on one face collides** (scenario "One explicit seed twice"). That holds for
   draft 1's ids by input index. In draft 2 a second extrude of the face derives from the first run's copies, so its
   ids differ. A collision needs one seed on two regions that share a vertex; §3.7 states that rule.
-- **That the `readView` fallback can be dropped** (claim 11's fix). The Bytes members cited are data fields
+- Nothing shows yet that forgedcc can **drop the `readView` fallback** (claim 11's fix). The Bytes members cited are data fields
   (`addField`), not getters, so the fallback stays until a getter-backed member is shown to work.
 
 ### Still unverified
@@ -1190,7 +1190,7 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
 - **The spike facades** run `make` through `runUndoable` with the ids they always derived. Their history has the
   same number of steps as before, since `newObject` was already one: only the block's flag changes, Root to
   FakeUser.
-- **The dump:** all 104 files byte for byte the same as `sha256_before_scattering.txt`, on WARP and on the RTX 5050
+- All 104 files of **the dump** match `sha256_before_scattering.txt` byte for byte, on WARP and on the RTX 5050
   (claim 27 holds).
 - **Run locally:** `test_ops_arrays`, `test_dcc_make`, `test_dcc_commands`, `forgedcc_smoke`,
   `forgedcc_script_geometry` (with `geometry.test.ts`), `host_kits`, `cut_view_result`, `cut_view_rooms`,
@@ -1356,7 +1356,7 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
   scope. Under forgedcc's strict kits a script's first group was refused ("'core.group' is registered outside a
   kit"). It is now registered in a `CoreKitScope`, as `core.property.set` is; `test_bind_kits` checks it, and coredcc's
   `docs/debugging.md` has the entry.
-- **The guide** is `docs/scripting-geometry.md`.
+- See docs/scripting-geometry.md for **the guide**.
 - **CI:** stage 7's coredcc run failed `native-msvc-debug` on MSVC's C4458 in `test_bind_object_save` (a local named
   `key` hid a member), fixed in coredcc `d27b842`. The stage 8 run, at the same fault, was cancelled. The run at
   `d27b842` (51340090379) passed every job, both MSVC builds included. forgedcc `4aa9d00` fails MSVC on that
@@ -1369,8 +1369,8 @@ Settled since by the build (§9): 11, 16's barrier case and 27 hold, 55 broke, a
 - **After the owner's review** ("ok looks good, do the merges"), as D11 says: no PRs, merged by this session.
 - **Merge commits, not rebases:** both masters had moved, and forgedcc's stage commits pin the branches' commits, which
   a rebase would leave off master.
-  - **coredcc `ee1aa47`:** master had one commit, `40ec190`, two lines of the strategy saying this session edits it.
-    No conflict; the merge differs from `d27b842` by those two lines only, so its code is what CI passed.
+  - **coredcc `ee1aa47`:** coredcc's master had one commit, `40ec190`, which adds two lines to the strategy saying that
+    this session edits the strategy. No conflict; the merge differs from `d27b842` by those two lines only, so its code is what CI passed.
   - **UberTopo `943f5e7`:** master had seven commits of its clearance plan (`clearance`, `thickness` and
     `thicknessAt`, with their tests). `docs/debugging.md` conflicted, as both sides added entries at its end; both are
     kept. `register_complex`'s list of commands gained master's three. The pointer

@@ -90,7 +90,7 @@ function plantsIn(ctx: Context, ground: Ref, x: number, y: number, size: number)
   s.faces = true
   s.depth = true
   using r: RenderResult = rendered(ctx, s)
-  /* The foot is the lowest part of a plant, and flat. The first pixel that is found is at the edge of the crown. */
+  /* A plant's foot is flat, and no part of the plant is lower. The first pixel found for a plant is at its crown's edge. */
   const seen = new Map<string, {face: string; foot: number[][]; box: number[]}>()
   for (let py = 0; py < pixels; py++) {
     for (let px = 0; px < pixels; px++) {
@@ -134,7 +134,7 @@ function closeLook(tile: Tile, plants: Plant[], far: number): Look {
       const from = [middle[0] + far * Math.cos(angle), middle[1] + far * Math.sin(angle)]
       const others = plants.filter((p) => !group.includes(p))
       const free = Math.min(...others.map((p) => fromSegment(p.at, from, middle) - p.radius))
-      /* The three beside each other in the picture, and not one behind another. */
+      /* Prefer a view where the three plants stand side by side in the picture, so none hides behind another. */
       const across = group.map((p) => (p.at[0] - middle[0]) * -Math.sin(angle) + (p.at[1] - middle[1]) * Math.cos(angle)).sort((a, b) => a - b)
       const score = Math.min(free, 5) - 0.5 * spread + Math.min(across[1] - across[0], across[2] - across[1], 5)
       if (best && best.score >= score) continue

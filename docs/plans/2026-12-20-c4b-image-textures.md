@@ -24,8 +24,8 @@ such as roughness. It works on a plain box or building without any UV unwrapping
 - **The vertex shader already passes the mesh's own position** (`FragmentIn::local`).
 - **Bind groups:** 0 to 2 are used, and WebGPU promises 4. Group 0 has 8 textures, and 16 a stage are promised.
 - **Lists:** one per program. A list's bundle binds groups 0 to 2 once.
-- **Textures:** `uploadTexture` and `MipGenerator` exist. `MipGenerator` is right only for sizes that are powers of two: at
-  other sizes a level drops the last row and column of the one above. Its only use so far, the environment's cube, is one.
+- **Textures:** `uploadTexture` and `MipGenerator` exist. `MipGenerator` gives correct results only for sizes that are powers of two. For
+  other sizes, each level drops the last row and column of the level above. Its only use so far is the environment's cube, whose size is a power of two.
 - **Readers:** forgedcc reads Radiance `.hdr` files. It has no PNG or JPEG reader.
 - **Paths:** coredcc has the `FilePath` subtype. A document doesn't know where it was saved.
 
@@ -35,7 +35,7 @@ such as roughness. It works on a plain box or building without any UV unwrapping
 - **`render.Image`**, a block with `name`, and:
   - `path`: a file, UTF-8, subtype `FilePath`. A relative path is taken from the render's `imageFolder`.
   - `colorSpace`: `SRGB`, `LINEAR` (linear Rec. 709) or `DATA` (not a color).
-- **The file is the image.** Pixels aren't in the document, as strategy §6 wants. A moved file is a missing image.
+- **The document doesn't store pixels,** as strategy §6 wants. They stay in the file, so if the file is moved, the image is missing.
 - **Command `render.image.open`:** takes `path`, an optional `colorSpace` and an optional `name`, and gives the block.
   - The block is kept (`FakeUser`) until it is deleted, as a new material is. Otherwise one not linked yet could be purged.
   - Without `colorSpace` it is `SRGB`, or `LINEAR` for a path that ends in `.hdr`. The kit reads no files, so it goes by the
@@ -80,17 +80,17 @@ such as roughness. It works on a plain box or building without any UV unwrapping
   - An object's scale stretches the image.
 - **Equal sides:** a 45° face would change side from pixel to pixel. z wins over x, and x over y, unless the other is larger
   by more than 1/1000.
-- **`FLAT`:** x and y of Vector are u and v. Unlinked, it is the mesh's active UV set (stage 4). Until then the compiler
+- **`FLAT`:** the node takes u and v from the x and y of Vector. If Vector is unlinked, it uses the mesh's active UV set (stage 4). Until then the compiler
   reports an unlinked `FLAT`, and the material draws its own values.
 - **v goes up,** as in Blender: (0, 0) is the image's lower left corner.
-- **Color is straight,** not multiplied by alpha. Filtering and mips work on color times alpha and divide after, so colors
+- **The node outputs straight color,** which isn't multiplied by alpha. Filtering and mips work on color times alpha and divide after, so colors
   hidden under transparent pixels don't show at edges. Not for a `DATA` image, whose alpha is just a fourth number: there,
   multiplying would lose the other three (stage 1).
 - **`CLIP`** has a margin of a thousandth, because at 4 samples a pixel's centre can lie just outside its face.
 - **A `DATA` image in Color** gives its numbers as they are. Linked to a float, coredcc's cast takes the luminance, which is
   the value itself for a grey image.
-- **Nothing to show:** with no image set, a deleted one, or a file that can't be read, the node gives magenta with alpha 1
-  everywhere, and a warning says which of the three it is.
+- **If the node has no image to show** (none is set, it was deleted, or its file can't be read), the node gives magenta
+  with alpha 1 everywhere, and a warning says which of the three happened.
 
 ### 3. Reading files
 - **`stb_image.h`** is vendored next to `stb_image_write.h`, with its version recorded: PNG, JPEG and BMP. `.hdr` keeps
@@ -172,8 +172,8 @@ that day. Stage 4a is built ("What stage 4a found", below). Checked at UberTopo 
   of each point is `FacePoints::owner`, and the UV is read through `uv::LayoutView`.
 - **Every asked set gets an entry,** zeros if the model has no such layout, so a list never lacks a buffer.
 - **A face with a corner that has no UV gets 0, 0 at all its corners.** coredcc marks a face without usable UVs the same way.
-- **A mesh is built again when a set is asked that it doesn't have,** and keeps sets nobody asks for until its next build. So
-  switching between two materials doesn't rebuild it each time.
+- **If a material asks for a UV set that a mesh was built without, the mesh is built again.** Sets that nobody asks for any
+  more stay until the next build, so switching between two materials doesn't rebuild the mesh each time.
 - **Warnings are kept with the mesh and repeated in every render:** a set that doesn't exist, with up to 8 names of those that do,
   and how many faces have no UVs.
 - **Names:** `uvMap` takes the layout's own name. UberTopo's source will call it `uv:<name>`, as ubertopo-1 confirmed.
@@ -229,7 +229,7 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
 | A mesh without a set that its list needs would fail the frame | an entry for every asked set, and `validate()` |
 | A second pass for UVs, with a corner kept for every vertex of every mesh | materials first, then one build |
 
-- **Not tried:** the entry points through Slang and Dawn. Stage 4a started with it, and found two faults.
+- **Nobody had tried the entry points through Slang and Dawn.** Stage 4a started by trying them, and found two faults.
 
 #### What stage 4a found
 - **The vertex shader moved into the program.** Draft 3 had an entry point for each count of sets in `mesh.slang`. Appending it
@@ -238,7 +238,7 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
   wrong set without any error, and only a test with two different sets shows it.
 - **`placeVertex`** in `mesh_interface.slang` is the transform without semantics; `transformVertex` calls it. The dump's 62 files
   stayed the same, on WARP and hardware.
-- **A mesh keeps up to 8 sets** when another is asked for. A build for an edit drops the ones nobody asks for.
+- **When a material asks for another set, the mesh keeps the sets it has,** up to a total of 8. A build for an edit drops the ones nobody asks for.
 - **The tests write layouts through UberTopo's test access** (`dcc_test_access.h`), which has undo and redo too.
 - **Tests:** `render_extract_uvs_*`, `network_nodes_uv*`, `render_cut_clip` and `cut_view_uvs`.
 - **Draft 3 had no second pressure test.** What it changed (`set` as a plain parameter, the program's own `uv0` and on, warnings
@@ -259,7 +259,7 @@ A fresh agent, reading only, 2026-12-20, on draft 2.
   - Fixed in UberTopo `c8030cb`, pinned with `0c1de7d` (2026-12-21): the house gets 4 charts by default, without stretch.
 - **`forgedcc::addSolid` is bound for scripts,** for shapes other than cubes. A script can't taper a cube by moving its corners
   one at a time: UberTopo refuses the first move, which bends a flat face.
-- **The margin between charts** in the guide is an estimate, not a measurement.
+- We didn't measure the margin between charts, so treat the figure in the guide as an estimate.
 
 #### For ubertopo-1
 The owner agreed on 2026-12-20 to ask for these now, ahead of UberTopo's current order. The names are examples, and the design
@@ -277,7 +277,7 @@ The UV of points inside a curved face isn't asked for here. It belongs in UberTo
 
 **After the unwrap command: a plan for the first half of B3,** which the owner also agreed to on 2026-12-20.
 - **What it is:** the complex as a source of coredcc's render geometry, over its face triangulation T(f), with layouts as
-  `uv:<name>` and face numbers as `face`. The tessellation of curved faces is the second half, and isn't asked for now.
+  `uv:<name>` and face numbers as `face`. B3's second half, tessellating curved faces, isn't asked for now.
 - **What waits for it:** the active UV set on a complex, face numbers through coredcc, drawing a generated building, and removing
   forgedcc's temporary `render/extract/complex_source.cc`, which may be a useful start.
 
@@ -288,7 +288,7 @@ Nothing is asked of coredcc.
 - **Cut faces** aren't drawn with the network. A cut brick wall shows the cut's color there, or its material's base color with
   `cut.colorFrom` "object".
 - **Far from a mesh's own origin** textures get blocky: at 10,000 units a float's step is about 0.001.
-- **Vector linked to a group's unlinked input** is one point, so the image is one color. Noise does the same.
+- **If Vector is linked to a group's unlinked input,** every pixel reads the same point, so the image shows as one color. Noise does the same.
 
 ## Stages
 | Stage | What | Waits for |
@@ -306,8 +306,8 @@ Stages 1 to 3 are useful alone. Stage 4 is planned here so that the node doesn't
 - **Reading:** each file type and bit depth against known pixels; grey and palette PNGs; a path that isn't ASCII; two spellings
   of one path. Refused, with bounded memory: a cut-off file, an empty one, a PNG and a `.hdr` whose header says 65535², a small
   PNG that unpacks to gigabytes, a network path.
-- **Mips:** an image half black and half white, at 1000×667 and 1023×1, has 0.5 at its last level. A checker wouldn't show the
-  fault.
+- **Mips:** build mips for images that are half black and half white, at sizes 1000×667 and 1023×1. Check that the last mip level is 0.5. A
+  checker image wouldn't reveal a fault in the mips.
 - **Shading, on WARP and hardware, against `node_reference.cc`,** at exact texel centres and whole levels, else with a stated
   tolerance, since WebGPU leaves the filter's exact weights open:
   - each projection, extension and interpolation, and blend 0, 0.5 and 1;
@@ -316,7 +316,7 @@ Stages 1 to 3 are useful alone. Stage 4 is planned here so that the node doesn't
   - world Position and Normal across two objects; `CLIP` at 4 samples, where no dark line may show at the silhouette.
 - **Color:** a sRGB image of one value gives the radiance of the same linear `baseColor`; a `DATA` image isn't converted; a `.hdr`
   above 65,504 gives no infinity; a hidden color under transparent pixels doesn't reach an edge.
-- **Two nodes on one image, then one of them pointed at another:** the pixels are right, and nothing compiles.
+- **Changing an image:** the test gives two nodes the same image, and then gives one of the nodes a different image. It checks that the pixels are right and that no shader compiles.
 - **Two documents on one renderer:** a texture aged out, or a file changed, by the second; the first then draws correctly,
   without a GPU error.
 - **Keeping:** an unchanged frame uploads and encodes nothing; a changed file is read again; each of the three kinds of missing
@@ -335,7 +335,7 @@ Answered on 2026-12-20: yes to all four.
 
 1. **Images stay files beside the document.** Recommended. Packing them needs the project file around the library, which
    doesn't exist yet.
-2. **Box mapping is the node's default,** where Blender's is flat with UVs. Recommended, because nothing here has UVs.
+2. **The node uses box mapping by default,** while Blender's node uses flat mapping with UVs. Recommended, because nothing here has UVs.
 3. **The image block has a color space field with three values** (forge-planner's suggestion in `docs/color.md`).
    Recommended.
 4. **`imageFolder` is a setting of the render,** since a document doesn't know its own folder. Without it, relative paths are
@@ -358,7 +358,7 @@ Answered on 2026-12-20: yes to all four.
 - **Pictures:** the dump's files are the same with the old mip shader and the new one on the hardware adapter, and match the
   saved hashes on WARP. (On hardware `scene_display.png` differs from its saved hash, as it did before this stage.)
 - **Tests:** the full suite passed with clang (25 minutes, 2 jobs). With MSVC, the image, kit, mip and environment tests passed.
-- **Not done here:** the limit on what all kept images take together, and letting go of unused ones. They come with the
+- **This stage doesn't limit the total size of all kept images, or release unused ones.** Both come with the
   textures in stage 2.
 
 ### Stage 2 (2026-12-20, branch `image-textures-2`)
@@ -407,8 +407,8 @@ Answered on 2026-12-20: yes to all four.
   its face, far past the margin of a thousandth this plan gave. The margin now adds one pixel's change in (u, v), from the
   derivatives the node already takes. The cost: a Clip edge inside a face shows up to a pixel more of the image.
 - **The script test** (`tests/node/image.test.ts`): a house of 24 cubes with a brick PNG the test writes, read by a path
-  relative to `imageFolder`. Without the folder it is magenta with one warning; with it, uploaded once and not again; a
-  second image compiles nothing. A second test has two documents on one renderer: the first's texture is let go of while
+  relative to `imageFolder`. Without the folder, the house is magenta and there is one warning. With the folder, the
+  image is uploaded only once, and a second image compiles no shader. A second test has two documents on one renderer: the first's texture is let go of while
   the second renders, then their file changes through the second, and the first draws the new file.
 - **The picture:** `brick-house_forgedcc_forgedcc-1_2026-12-20.png` in the artifacts folder. The bricks run on across the
   cubes, since the network reads Geometry's world Position and Normal.

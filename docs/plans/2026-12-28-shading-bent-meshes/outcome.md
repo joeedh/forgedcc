@@ -120,7 +120,7 @@ Built as part B describes: an object asks for it with an angle, and without one 
 
 - A list of 400 copies of a post makes one mesh, in 14 ms with the rest of the extraction. A render after that needs 0.4 ms.
 
-**The users of the shading normal that nobody had checked,** each seen in pictures, flat and with 25°:
+**We also took pictures of the other code that uses the shading normal,** flat and with 25°, because nobody had checked it.
 
 | What | What the pictures show |
 |---|---|

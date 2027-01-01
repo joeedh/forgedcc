@@ -1,7 +1,7 @@
 # Boundaries between litestl, coredcc, UberTopo and forgedcc
 
 - Date: 2026-12-16. Asked for by the owner. This is a report with recommendations.
-- **Decided** (owner, 2026-12-16): the four questions in §6. The fixes and their order in §4 and §5 are still
+- On 2026-12-16 the owner answered the four questions in §6. The fixes and their order in §4 and §5 are still
   recommendations.
 - Read at: forgedcc `19c3e48`, UberTopo `015b0b0`, coredcc `3db6fda`, litestl `20b5e1d`.
 - Method: six agents surveyed the code and documents. The claims that the recommendations rest on were then
@@ -10,7 +10,7 @@
 
 ## 1. In brief
 
-- **The boundaries are mostly sound, and the code respects them better than the documents do.**
+- I found most **boundaries sound**. The code respects them better than the documents do.
   - UberTopo's kernel (about 64k lines without tests) includes no coredcc header. Only `dcc/` does (2.9k lines).
   - coredcc has no code built for UberTopo or forgedcc, and its modules follow their documented layers.
 - **UberTopo's conflict goes away if "needs coredcc" is asked of each part of a procedural system.**
@@ -20,7 +20,7 @@
   - So UberTopo can own every procedural system and stay independent, if each system has a run part and an
     author part, in separate targets, and only the author part links coredcc.
 - **The graph evaluator lives in UberTopo** (decided). UberTopo's DEC-025 still leaves it open (§3).
-- **coredcc's `GraphDef` is the graph that people edit** (decided). A small bridge compiles it for UberTopo's
+- People **edit coredcc's `GraphDef`** graphs (decided). A small bridge compiles it for UberTopo's
   evaluator.
   - coredcc can already edit, save and undo graphs that another program compiles. forgedcc's shading networks
     use this. The rest of the bridge is unproven, so a spike comes first (§5, step 8).
@@ -68,11 +68,11 @@ The second and third rows are the reason to keep UberTopo independent.
 
 ### Why coredcc's portability doesn't settle it
 coredcc already embeds in Node, WASM and the Unreal Editor, so it is fair to ask why generators shouldn't simply
-depend on it. The reasons are about how generators run, not where:
+depend on it. coredcc's portability does not help, because the problems come from how generators run:
 - **Threads.** coredcc's API is single-threaded, and graph kernels run one at a time on the main thread
   (`docs/embedding.md`, "Threading"). DEC-025 needs evaluation whose result doesn't depend on the thread count,
   and the design wants all cores for batches.
-- **Scale.** A load is limited to 1,048,576 blocks and 2 GiB by default, and a save is one buffer. The target
+- **Scale.** By default coredcc loads at most 1,048,576 blocks and 2 GiB, and it writes a save as one buffer. The target
   worlds have 10⁶ to 10⁸ trees.
 - **Lifetime.** A Monte Carlo batch generates and discards hundreds of worlds. It has no use for a document.
 - **Churn.** forgedcc's task list records 12 pin changes from 2026-12-02 to 2026-12-16. Everything that depends
@@ -136,13 +136,13 @@ use `flattenGraph`, which forgedcc's shader compiler does:
 What this gives:
 - **One bridge, not one adapter per generator.** Each op describes itself once, in a plain table on the run side:
   inputs, outputs, parameters, ranges, units, version. The bridge registers the coredcc node types from it.
-- **A simulation loads the IR as text** and never reads a coredcc file. The design already asks for a text form.
+- A simulation can load **the IR** from text, without reading any coredcc file. The design already asks for a text form.
 - **Wired IDs come free on sockets.** A payload socket has no literal in coredcc, so a `Ref` socket can't be given
   one, which is the hard error DEC-025 wants. A parameter could still hold an ID as a string, so the op table
   should refuse `Ref` parameters.
 
 What it costs, or has to design:
-- **Feedback edges.** `GraphDef::link` refuses to make a cycle. A feedback edge has to be a pair of nodes, one
+- **Feedback edges.** `GraphDef::link` refuses to make a cycle. So the design has to express a feedback edge as a pair of nodes, one
   that reads the state and one that writes it. A link from the first to the second joins them: it runs with the
   data, so it is no cycle, and it survives copy and paste, where a node ID kept in a parameter would not.
 - **Invalid graphs.** coredcc leaves some checks to the evaluator, which never runs on a compiled kind. So the bridge
@@ -169,7 +169,7 @@ What it costs, or has to design:
 
 ### Where generated worlds live
 - **The document holds what a person made:** the graph, its parameters and the overrides.
-- **The output is derived** and stays in the evaluator's store. The document shows it through one block, or one
+- The evaluator can compute **the output** again from those, so the output stays in the evaluator's store. The document shows it through one block, or one
   per tile, marked Transient. No tree or road segment is ever a block.
 - **Turning output into an editable complex** is a separate command that a user runs on purpose.
 
@@ -213,7 +213,7 @@ to move. Reasons to split the author side out, for that review or sooner:
 
 ### UberTopo's adapter is tested only by forgedcc
 - A coredcc change that breaks `dcc/` is found in forgedcc's CI, one repository too late.
-- **Fix:** one CI job in UberTopo with `UBERTOPO_COREDCC=ON`.
+- **Fix:** add one CI job to UberTopo that builds with `UBERTOPO_COREDCC=ON`.
 
 ### forgedcc triangulates UberTopo's geometry
 - coredcc's `RenderGeometry` capability has been ready since 2026-12-03. UberTopo doesn't implement it yet (its
@@ -238,7 +238,7 @@ to move. Reasons to split the author side out, for that review or sooner:
   kit, get a complex from a block.
 
 ### coredcc
-- **Leave it as it is.** Two splits are possible and neither has a user yet:
+- **Leave coredcc's targets unchanged.** coredcc could be split in two places, but no user needs either split yet:
   - `graph/` without `command/`, which three files prevent.
   - `scene/`, 23k lines in one target, which holds picking, tangents and FBX transforms.
 - If a simulation ever has to read coredcc files, `coredcc_api` is enough, without scene, tools or bindings.
@@ -287,7 +287,7 @@ generator graph, such as a road network, and not only a toy.
 1. **Running a generator has to work without coredcc:** yes. Everything in §3 follows from it.
 2. **The evaluator lives in UberTopo:** yes ("Having the evaluator in Ubertopo is a good idea"). Its own target,
    depending on litestl and `ident/` only, is this report's reading. It answers OI-PC-5.
-3. **coredcc's `GraphDef` is the only graph that people edit:** yes. This report recommended it as a compiled kind.
+3. Yes: people edit only coredcc's **`GraphDef`** graphs. This report recommended it as a compiled kind.
 4. **UberTopo stays one repository** for now: "we'll reevaluate that after a few procedural generators are
    implemented".
 
@@ -312,11 +312,11 @@ coredcc's code.
 1. **The strategy needed a correction,** since the owner decided where the evaluator lives. §4's table had procedural
    authoring as "UberTopo, on coredcc's graph", and §7 step 5 said it "builds on coredcc's graph".
    - Done in coredcc `75e8436`, after the owner confirmed it there: §4, §7 step 5, and decision 10 in §16.
-2. **Is the bridge in §3 possible on `graph/` as it is?**
+2. The second question asked whether coredcc can support **the bridge in §3** without changes to `graph/`.
    - Yes, as far as reading shows: groups in a compiled kind, a script as a definition, a feedback pair, and stable
      node IDs. Its additions are in §3 and above.
    - Not checked: that `topology()` works for a compiled kind. The spike should.
-3. **Is anything in §2 or §4 about coredcc wrong?**
+3. I asked forge-planner whether §2 or §4 gets anything wrong about coredcc.
    - No. It agrees with leaving coredcc as it is, and with when to move the kit `render`.
    - For the build change in §4: coredcc master now needs litestl `1bc7694` or later, past the pin in this report.
 
@@ -329,7 +329,7 @@ coredcc's code.
    - a scan that nothing outside `dcc/` includes coredcc, and a CI job with `UBERTOPO_COREDCC=ON`;
    - a guard in the root `CMakeLists.txt`, so that a parent project can supply coredcc as it can litestl;
    - the bridge spike (§5, step 8) as the first step of the evaluator's plan. §3 and §7 list what it has to cover.
-4. **Say what is wrong** in what the report says about UberTopo.
+4. Question 4 asks ubertopo to report any mistake that this report makes about UberTopo.
 
 ## 8. What wasn't checked
 - Nothing was built. That the renderer links without UberTopo, and that forgedcc's root can add the three projects
@@ -352,7 +352,7 @@ One test, 2026-12-16, by a fresh agent that had the draft and the code, and not 
   element identity needs, and it can't express `graph.foreach`. The bridge now reads definitions directly.
 - **"Already tested by shading networks".** They use no feedback, no element identity and no input from other blocks.
   §1 now claims less, and the spike covers those cases.
-- **Scripts and input from the document** were missing. §3 now has both.
+- The draft did not cover **scripts or input from the document**. §3 now covers both.
 - **The build order.** The draft moved the floating-point flags without saying that they must come first.
-- **After forge-planner's review:** the bridge reads `topology()`, not `forEachNode` and `forEachLink`, and has to
-  validate graphs itself.
+- **forge-planner's review** led to two changes in §3. The bridge reads `topology()` (not `forEachNode` and
+  `forEachLink`), and it validates graphs itself.

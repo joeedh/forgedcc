@@ -26,8 +26,8 @@ struct GlowAim {
   double cosHere = 0.0, chance = 0.0;
   float3 radiance;
 };
-/** Three numbers in [0, 1) choose the place. False when nothing can arrive from there: it is behind one of the two
- * surfaces. The ray isn't sent here. */
+/** Three numbers in [0, 1) choose the place. Returns false if light from that place can't arrive, because one of the
+ * two surfaces faces away. This function doesn't send the ray. */
 bool aimAtGlow(const Scene &scene, const double3 &p, const double3 &n, double pick, double x, double y, GlowAim *out);
 
 /** Where a path starts. */

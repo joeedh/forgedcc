@@ -1,6 +1,6 @@
 /**
- * What a client has to be told before its next request about the document is run: that forgedcc's process ended between
- * two requests, that a plugin is gone, or what a request did whose answer nobody got.
+ * Messages that a client must receive before its next request about the document runs. A notice can report that
+ * forgedcc's process ended between two requests, that a plugin is gone, or what an unanswered request did.
  */
 
 export interface Notice {

@@ -134,8 +134,8 @@ private:
     /* Why it couldn't be read. After an extract, the world then has no such mesh. */
     bool failed = false;
     litestl::util::string failure;
-    /* The UV sets on the mesh, and for each what to warn of while it is asked for: said in every extract, not only in
-     * the one that built the mesh. */
+    /* The mesh's UV sets, each with the warnings to report when the set is asked for. Every extract reports them,
+     * including extracts that did not build the mesh. */
     struct UvSet {
       litestl::util::string name;
       litestl::util::Vector<litestl::util::string> warnings;

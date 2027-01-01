@@ -19,11 +19,11 @@ file-level detail is in the header comments, which these pages don't repeat.
 - **Times:** `forgedcc_render_times ... --cores 3 --repeat 15`, the old and new programs in turns, at least 4 rounds,
   with the machine's load written beside the numbers. The default frame on WARP at 512² may not slow by more than 3% at
   the median.
-- **Settings** are checked in one place. An error says what is wrong and what to do.
+- **Settings** are checked in one place. Each error message describes the problem and tells the user how to fix it.
 - **Scripts:** existing fields keep their names, meaning and defaults. New ones are plain members.
 
 ## Left ready for later work
-- **Passes from kits:** `PassDesc` uses names and is checked at startup. Registration, and saying where in the frame a
-  kit's pass goes, aren't built.
+- **Passes from kits:** `PassDesc` uses names and is checked at startup. A kit cannot yet register a pass
+  or say where in the frame the pass goes.
 - **Overlays:** a call without the picture skips the main pass and the programs and keeps `prepass_depth`.
 - **Voxel field:** environment light stays in one shader function.

@@ -35,7 +35,8 @@ struct DecodedImage {
   PixelFormat format = PixelFormat::Rgba8;
   /**
    * The color is multiplied by alpha, so filtering and mips don't bring out colors hidden under transparent pixels: the
-   * shader divides. Only where some alpha is below 1, and never for Data, whose alpha is just a fourth number.
+   * shader divides. True only for an image in which some alpha is below 1. Data images are never premultiplied, because
+   * their alpha is an ordinary fourth value.
    */
   bool premultiplied = false;
   /** Rows from the top, without padding. */

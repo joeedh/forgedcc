@@ -191,7 +191,8 @@ inline constexpr uint32_t kMaxCopies = 1048576;
  * caster of its own in the shadow maps.
  */
 struct RenderPlacements {
-  /** The copies of one mesh that have the same material of their own, and are all mirrored or all not. */
+  /** All the copies of one mesh that have the same material of their own. Mirrored and unmirrored copies are in
+   * separate groups. */
   struct Group {
     /** Nonzero, and no other group of this list has it. It names the group from version to version, whatever its place
      * is, so that what the GPU has for it is kept. */

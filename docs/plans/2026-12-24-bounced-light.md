@@ -31,7 +31,7 @@ settings and the guide, are built** (their outcomes are in section 5).
 ## 2. What was compared
 A standalone C++ simulation, not the renderer. Four scenes of boxes with grey surfaces: a 6 × 5 × 3 m room seen from inside
 (sky through a window; sky and sun through it; closed, with a lamp) and the same house from outside. The reference is path
-tracing. An error is a share of all light at the point.
+tracing. Errors are given as fractions of the total light at the point.
 
 **Bounce lights against gathered light,** both with 9 bounces, as the reference had:
 - Bounce lights: N is lights × samples, so 2 lights in each of 64 samples is N = 128. The best of the ways tried to choose
@@ -47,8 +47,8 @@ tracing. An error is a share of all light at the point.
 - **Why bounce lights lose:** their error is the same over large areas, so it shows as blotches and false shadows, and no blur
   removes it. Their brightness must also be limited near corners, which darkens the picture: by 7 to 13% of the bounced light
   at N = 128. They would also share the limit of 16 lights.
-- **The reference has noise of its own,** most in the window rooms, where it is a large part of gathered light's error. That
-  counts against gathered light, so the comparison stands.
+- **The path-traced reference has its own noise,** mostly in the window rooms, where the noise makes up a large part of the
+  error measured for gathered light. The noise makes gathered light look worse than it is, so the comparison still holds.
 
 **How far to follow the light, and how many points.** A second run, read at the pixels of a 512 × 384 picture, with a better
 reference (30,000 paths a point, no limit on bounces) and 0.5 m cells. "Ended by chance" is explained in section 3.
@@ -61,7 +61,7 @@ reference (30,000 paths a point, no limit on bounces) and 0.5 m cells. "Ended by
 | **every 4th pixel, 32, 5 × 5, ended by chance** | 3.2%, 15% | 4.3%, 14% | 1.4%, 5.4% | 0.7 to 1.0 |
 
 - Four bounces lose 16% of the bounced light in all three rooms. Draft 1 had that as its default.
-- **The bold row is this plan's default.** It is as exact as every second pixel with 16 rays, for about a third fewer rays.
+- **This plan uses the settings in the bold row as its default.** Those settings are as accurate as a point at every second pixel with 16 rays, and cast about a third fewer rays.
 
 **The sky's own light gains too.** With the sky gathered in the same rays (cells of 0.2 m), 95% of the points in the window
 room are within 19% of all light. With `environmentShadows` and 64 samples, 95% are within 82% from the sky's part alone,
@@ -114,8 +114,8 @@ environment picture, or anything thinner than the distance between points. Its r
   - **Walls:** a cell can hold points on both sides of a wall, such as the floor inside and the ground outside. Hits share light
     only if they can see each other, tested with a short ray just above the surface. Its height is a share of the cell's size,
     not a fixed length, since a part may be 20 mm wide or drawn in millimetres.
-  - **Thin gaps:** points above a panel that hangs 1 cm below the ceiling see the points beside it, and mustn't share light with
-    them. Stage 0 found rooms 2 to 5% too bright from this. One idea is to keep apart the hits whose normal soon meets a
+  - **Thin gaps:** Stage 0 found rooms 2 to 5% too bright because light crossed thin gaps. In the case of a panel that hangs
+    1 cm below the ceiling, points above the panel see the points beside it, but mustn't share light with them. One idea is to keep apart the hits whose normal soon meets a
     surface; stage 1 has to find what works.
 
 ### Rays aimed at what is small and bright
@@ -157,7 +157,7 @@ environment picture, or anything thinner than the distance between points. Its r
   before a window, before this is settled.
 - **Accumulated frames** gather once, for the unshifted camera, and every sample reads the same texture. The cost doesn't grow
   with `accumulate`.
-- **An unchanged frame** gathers nothing and writes nothing.
+- When a frame is unchanged, the renderer gathers no light and writes no textures.
   - One renderer serves every document of the process, so the textures say what they were made from: a hash of the document,
     camera, size, settings, lights, materials, visible objects and mesh versions is kept beside them, in the renderer.
   - Two documents or views drawn in turn gather every time.
@@ -214,8 +214,8 @@ Each ends with something that can be judged.
   - the times of stage 0's scenes again: the furnished house, also with six lamps, stays under 2 s at 512² with 8 threads.
   - **Built 2026-12-25,** on branch `forgedcc/bounced-light`. [How it works](../renderer/bounced-light.md), and its
     [times and errors](../research/renderer-pipeline/results-bounced-light.md#stage-1). All tests above exist and pass.
-    - **Times** at 512² with 8 threads: 0.78 s for the house of 521,616 triangles, and 0.82 s with six lamps.
-    - **One lamp a bounce** is kept: the errors stayed as they were.
+    - **Times:** at 512² with 8 threads, gathering takes 0.78 s for the house of 521,616 triangles, and 0.82 s for that house with six lamps.
+    - **Picking one lamp a bounce** was adopted, because the errors did not change.
     - **Networks** count with their average colors if these are a constant, an RGB node or an image. Images are averaged when
       light is gathered, not when the network is compiled, since the compiler doesn't see their pixels.
   - **What turned out differently:**
@@ -223,7 +223,7 @@ Each ends with something that can be judged.
       made errors slightly larger, so it was left out.
     - **The blur needs the ray between neighbours.** Without it, points beside a 5 cm wall got up to 97% of the lit room's light.
       The result says which neighbours are linked, and stage 2 needs that for reading at full size.
-    - **The points that the blur joins share one even sequence** of directions, instead of each turning its own. Without it, the sky
+    - **Points that the blur joins now take their ray directions from one shared, evenly spaced sequence.** Before, each point rotated a sequence of its own. Without it, the sky
       through a window missed section 2's error: 4.5% instead of 3.2%.
     - **An object left out of shadows gives no light if it glows,** as rays pass through it.
     - **256 paths for each cell** instead of 128 would take a third off the largest errors in the room with sky through a window,
@@ -243,11 +243,11 @@ Each ends with something that can be judged.
     - **Highlights: the share alone wasn't enough.** It turned metal black in a room lit by a lamp, as section 3 feared. Without it,
       metal and glossy floors in closed rooms shine with the sky. So the share stays, and the rest of the gathered light is
       reflected as if it came evenly from all round. A mirror shows one color, not the room.
-    - **The second texture holds a position,** not a depth, with the normal and the links packed into one number. The shader then
+    - **The second texture stores each point's position instead of its depth.** It also stores the normal and the links, packed into one number. The shader then
       needs no camera matrix to find a point's plane, and the links need no texture of their own.
-    - **The links aren't enough at full size:** they say that a wall stands between two points, not which pixels are on which side.
+    - **Reading at full size needs more than the links.** A link records that a wall stands between two points, but not which pixels lie on each side of the wall.
       The library now says where the wall stands, too (`Gathered::walls`).
-    - **Things thinner than 4 pixels** often have no point of their own. They take light from 8 × 8 points around, mostly from
+    - **An object thinner than 4 pixels** often gets no gather point. Its pixels take light from 8 × 8 points around, mostly from
       those whose normals are like theirs. Balusters come out well; the edges of a blind's slats don't.
     - **The document's part of the hash** is a serial number of its `RenderCache`, never used twice, since the renderer doesn't
       know documents.
@@ -255,7 +255,7 @@ Each ends with something that can be judged.
   rooms.
   - **Built 2026-12-25,** on branch `forgedcc/bounced-light-settings`. [The guide](../rendering/bounced-light.md) has the settings,
     the times and the limits.
-    - **The preset `studio` turns it on,** in scripts and in the headless mode.
+    - **The preset `studio` turns on bounced light,** both in scripts and in the headless mode.
     - **`environmentShadows` stays in the preset,** for scenes too large for bounced light. It then needs `accumulate` above 1.
     - **Times:** a room of a house with 186 objects takes 0.5 s more at 512² and 1.2 s at 1024 × 768 for each new picture.
   - **What turned out differently:**
@@ -275,7 +275,7 @@ Answered by the owner: 3 on 2026-12-25, when stage 2's times were known, and the
 3. **Should `studio` turn it on?** Yes. It makes rooms right with one sample, but it changes every `studio` picture and adds the
    time of section 4.
 4. **Should the sky light a room that a cut opens?** Yes. Shadows already see the scene as it was cut.
-5. **Is it all right that this work stays on the CPU, also with a hardware adapter?** Yes. WebGPU has no ray tracing. A compute
+5. **May gathering stay on the CPU even when a hardware GPU adapter is available?** Yes. WebGPU has no ray tracing. A compute
    shader with its own tree could come later behind the same texture.
 
 ## 7. For forge-planner

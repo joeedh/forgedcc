@@ -24,7 +24,7 @@ inline void check(bool ok, const char *what, int line)
 }
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-/** Prints a measured error beside its limit, and fails if it is above. */
+/** Prints a measured error beside its limit. The check fails when the error exceeds the limit. */
 inline void within(const char *what, double error, double limit)
 {
   const bool ok = error <= limit;

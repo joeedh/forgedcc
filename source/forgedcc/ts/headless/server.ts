@@ -13,7 +13,7 @@ import {styleOf, type Style} from './style.ts'
 export class Server {
   /** Set by `shutdown`: this answer is the last. */
   ended = false
-  /** What the next request about a document has to be told. The front process keeps them between requests. */
+  /** Notices to report in the answer to the next request about a document. The front process keeps them between requests. */
   notices: Notice[] = []
   /** Documents that were not saved, if the front end keeps them. */
   readonly recovered: RecoveredFiles | undefined
@@ -64,7 +64,7 @@ export class Server {
 
   /** The open document, if @p id is its id. */
   documentNamed(id: string): OpenDocument {
-    /* Before the id is looked at: the document that was made last may be the one that is lost. */
+    /* Report notices before checking the id, because the lost document may be the most recently made one. */
     if (this.notices.length > 0) {
       const text = noticeText(this.notices)
       this.notices = []

@@ -11,7 +11,7 @@
 
 ## The answer in short
 - **Keep the ideas, not the code.** No file of sculptcore's `source/gpu/` or `source/webgpu/` comes into forgedcc.
-- **The interface is webgpu.h itself.** The renderer calls it.
+- **The renderer calls webgpu.h directly.**
   - Natively, the calls go to Dawn, with no layer between them.
   - For the page, a recording implementation of webgpu.h and a TypeScript player come later, with the window
     (milestone 4).
@@ -98,7 +98,7 @@ separates the bundles from the rest.
   (`CreateRenderPipelineAsync`), compilation messages, error scopes and device loss all have futures or callbacks
   in webgpu.h. The renderer is written against them from the start, so the page, where they are asynchronous,
   behaves the same way as native.
-- **The window can wait.** C2 is headless (milestone 1) and needs only Dawn. The page player is milestone 4's work.
+- **C2 doesn't need a window.** C2 is headless (milestone 1) and needs only Dawn. The page player is milestone 4's work.
 - **A render thread can't call JavaScript** (strategy §5, "Threads"). A recording implementation doesn't need to;
   it queues.
 
@@ -163,8 +163,8 @@ These come from places where the page and native differ:
   uploads, bindings by frequency, attribute requests), not for its types. Nothing of its code carries over.
   - **The backend interface is webgpu.h.** "Two implementations" become Dawn, and a recording implementation for
     the page.
-- **§5, "The window",** says the page backend is "what sculptcore and faberforge do now". **That is not quite
-  right:**
+- **§5, "The window",** describes the page backend as "what sculptcore and faberforge do now". We found that parts of this
+  description are wrong:
   - faberforge's TypeScript reads live C++ objects through bindings and caches what it read; nothing is encoded;
   - the 2 ms comes from that cache and three other fixes;
   - sculptcore's C++ backend does drive the browser's WebGPU, but in WASM, through emdawnwebgpu.
@@ -189,15 +189,15 @@ One run by a fresh agent with the draft and the code, not the survey. It ran exp
 - External `ArrayBuffer`s fail under NW.js's V8 sandbox. `@kmamal/gpu` is Dawn and runs on Windows.
 
 ### Broke, and what changed
-- **The 40–71 ms wasn't all N-API:** 12–22 ms was identical uniform writes. The "2 ms" section now says what it came
-  from, and that bundles were never measured alone.
-- **Topology and several color targets are not missing:** faberforge's executor has both. They are listed under
+- **The 40–71 ms wasn't all N-API:** 12–22 ms was identical uniform writes. We rewrote the plan's "2 ms" section, which now
+  names the source of that figure. It also records that nobody measured bundles on their own.
+- **faberforge's executor already supports topology and several color targets.** The plan now lists both under
   what is kept.
-- **The source line count:** about 2,100, not 1,588.
+- The plan had said that the source has 1,588 lines. We counted about 2,100 lines.
 - **Draft 1's own stream was one-way.** Readback, pipeline readiness, compilation messages and device loss are
   asynchronous on the page. Natively they can block, so the two paths would have diverged.
   - **Changed:** the interface is webgpu.h, whose futures carry them, and the page's results return by request id.
-- **The page fails whole submits where native doesn't:**
+- **In these cases the page fails a whole submit, and native doesn't:**
   - a bundle that refers to a destroyed buffer (checked on Dawn);
   - an invalid pipeline.
   - **Changed:** rules for pipeline state, explicit destroy, and checking bundles before use.

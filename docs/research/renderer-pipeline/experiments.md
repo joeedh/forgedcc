@@ -7,8 +7,8 @@ The renderer as it is now is described in [docs/renderer/](../../renderer/README
 ## Experiments
 Run on 2026-12-17, before this plan. The programs were throwaway, so the methods are written down here.
 
-- **Machine:** Core Ultra 9 386H, 32 GB, RTX 5050 Laptop. **Other sessions were building and testing on it the whole
-  time.** WARP times are therefore measured under load, and some repeated ones differ by a factor of two. WARP had 3
+- **Machine:** Core Ultra 9 386H, 32 GB, RTX 5050 Laptop. **Other sessions were building and testing on this machine throughout the
+  experiments,** so all WARP times were measured under load, and some repeated ones differ by a factor of two. WARP had 3
   cores.
 - **Open:** experiment 5 has no result. Its compile ran out of memory, and building stopped there.
 
@@ -19,7 +19,7 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
     starts. It searches in the logarithms of the widths. With plain widths it got stuck at middle roughness.
   - Error: the formula against 32,768 samples of the true lobe, for 144 random rectangles near the mirror direction, at
     NoV 0.05 to 0.98. 1.0 is a fully lit highlight.
-- **Error of the fit itself,** rms and worst:
+- We measured how far the fitted formula is from the true lobe (rms and worst error):
 
   | Roughness | F0 = 0.04 | F0 = 1 |
   |---|---|---|
@@ -34,17 +34,17 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
   | 1.00 | 0.074 / 0.314 | 0.001 / 0.006 |
 
   - The worst cases are at grazing angles.
-- **The table:** what it stores matters more than its size. Worst error at roughness 0.02 and 0.05, F0 = 0.04:
+- **For the lookup table,** the choice of stored values affects the error more than the table's size does. The table below gives the worst error at roughness 0.02 and at 0.05, with F0 = 0.04:
 
   | Stored, as half floats | 16² | 32² | 64² |
   |---|---|---|---|
   | The inverse matrix, as is usual | 0.998, 0.980 | 0.093, 0.322 | 0.029, 0.027 |
   | The lobe's two widths, its skew, and its angle past the mirror direction | 0.231, 0.057 | 0.100, 0.015 | 0.041, 0.005 |
 
-  - **Chosen:** the second row at 64², `rgba16float`, 32 KB. Roughness on one axis, √(1 − NoV) on the other.
+  - **The chosen design** stores the values of the second row in a 64² `rgba16float` table of 32 KB. Roughness on one axis, √(1 − NoV) on the other.
   - The existing `brdfLut` gives the strength, as F0 · A + B, so no second table is needed.
   - Fitting 64² took 39 s on 3 cores with the first version of the fitter.
-- **Sides for a disc,** a polygon of the same area against one of 256 sides, rms and worst:
+- **To choose how many sides approximate a disc,** polygons of the same area were compared with a 256-sided polygon. The figures are rms and worst errors:
   - Diffuse light: 4 sides are off by at most 0.0026.
   - Highlights with 8 sides: roughness 0.3 0.005 / 0.066; roughness 0.5 0.0004 / 0.005.
   - Highlights with 16 sides: roughness 0.05 0.017 / 0.45; 0.10 0.007 / 0.18; 0.2 0.002 / 0.047.
@@ -72,8 +72,8 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
 - Worst single points, 0.3 to 0.5 at 64 samples, are at the shadow edge of a sharp reflection. More samples help
   slowly there.
 - In full shadow the mixed way leaves 0.002 of the light at 64 samples, 0.010 at 16 and 0.05 at 4.
-- **Several lights in the same three targets:** the plan's pressure test simulated one blocked and one open light on the
-  CPU. Sharing the ratio cost about 0.01 of rms error against one ratio a light. The extra bias at single points was at
+- **To test several lights that share the same three targets,** the plan's pressure test simulated one blocked light and one
+  open light on the CPU. Sharing the ratio cost about 0.01 of rms error against one ratio a light. The extra bias at single points was at
   most about 0.08 at 16 samples and 0.06 at 64. That was in doubles, with a constant Fresnel term, the formula taken as
   exact, and two lights.
 - **The Fresnel factor of the diffuse light** (added after the pressure test, 233 random rectangles, Python): the formula
@@ -107,8 +107,8 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
   | Accumulating, 4 targets, discs of 8 sides | 165 to 247 | 618 to 621 |
 
   - With one light, accumulating a rectangle took 11 ms at 512² and 32 ms at 1024² (second run).
-- **What follows,** worked out from these numbers:
-  - One frame with 16 point lights: about 0.2 s at 512² and 0.6 s at 1024².
+- **Estimates calculated from these measurements:**
+  - A single frame with 16 point lights would take about 0.2 s at 512² and about 0.6 s at 1024².
   - 64 samples with 16 sized lights: about 12 to 19 s at 512² and 33 to 40 s at 1024².
   - The formula is now the largest cost, ahead of the taps and the maps.
   - **Averaging isn't in these numbers.** The passes that add each sample to the running sums weren't part of the
@@ -129,14 +129,14 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
 - **Cases:** a 20 mm part with a 0.3 mm rib and a 0.5 mm step, lit from 50 mm, 0.3 m and 2 m; the same part in
   millimetres; a 6 m room in metres and in millimetres; that room with the light 2 cm under the ceiling; the part on a
   table in that room.
-- **One rule served all of them:** move the point along its normal by 1.5 texels, and compare with half a texel of
-  relative depth bias. No deep point was wrong on the CPU, with 1 or 9 taps, at 512². Without the normal offset up to 24%
+- We used the same bias settings for all of these cases: we moved each point along its normal by 1.5 texels and compared depths
+  with a relative bias of half a texel. No deep point was wrong on the CPU, with 1 or 9 taps, at 512². Without the normal offset up to 24%
   of them were.
 - **Metres and millimetres gave the same numbers,** because every term is a share of the distance to the light.
-- **A fixed relative bias is wrong.** 0.0005 was harmless in a room, and let light through a part that was 2 m away.
+- **No fixed relative bias works in every case.** A relative bias of 0.0005 caused no errors in a room, but let light through a part that was 2 m from the light.
 - **The near plane** was 1e-4 of the farthest caster's distance.
-- **In 32-bit floats** (the pressure test's simulation): no wrong point up to k = 1,000 at 512² and 1024² when positions
-  are exact. With positions off by 4 units in the last place, surfaces lit at 85° from their normal went wrong in 0.6%
+- When the pressure test simulated 32-bit floats with exact positions, it found no wrong points for any k up to 1,000, at
+  either 512² or 1024². With positions off by 4 units in the last place, surfaces lit at 85° from their normal went wrong in 0.6%
   (512²) and 2.8% (1024²) of the points at that limit.
 - **Small parts run out of texels,** see difference 2. Picture, plain on the left and fitted on the right, with the light
   at 60 mm, 0.3 m and 2 m (with the extra bias named above):
@@ -145,7 +145,7 @@ Run on 2026-12-17, before this plan. The programs were throwaway, so the methods
 ### 5. The cost of programs with everything off: B2
 - **The question:** every material program gets code for AO, local shadows and area lights. The design measured 11 to 27%
   slower frames on WARP at 512² with all of it switched off. Which way of making a plain version avoids that?
-- **What is known:** nothing beyond the design's number.
+- No measurement has been made beyond the figure from the design.
 - **What to measure,** when the owner allows building again. Stage 3a's table decides from it.
   - Five texts, with the same scene and the same picture: today's; one version with run-time switches; one with a
     specialization constant (`[vk::constant_id]`, which should become a WGSL `override`); one where the switch is known
@@ -201,7 +201,7 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 | B10 | Two panels, one blocked, with four half-float targets, and a light almost touching a surface. Also the time of the averaging passes (claims 7, 11, 12) | 6c | Whether lights share the three highlight targets; the limits on a sample's light **Done (2026-12-19): all lights share the three targets, and both limits stay.** Two panels are within `soft_panel`'s limits, and a panel 1 cm over a floor leaves no dark pixel at 64 samples. The averaging passes take 3.7 ms a sample at 512² on WARP. See stage 6c's outcome. |
 | B11 | Stage 7's method against rays, in C++ first and then on both adapters: the error at 16, 64 and 256 samples, the 64 × 32 copy and the limit, the sequence of directions, and the map's size and bias (added 2026-12-19) | 7 | Whether the stage is built as planned. **Done (2026-12-19): the method holds; the copy and the limit don't.** Directions come from the picture itself, so no limit is needed. The map has 2,048 texels a side. See "B11" in stage 7. |
 
-- **B1 to B7 are small programs** on the library as it is. B2 is the one whose compile ran out of memory. B3, B5 and B6
+- **Each of B1 to B7 can be a small program** that uses the library without changes to it. B2 is the one whose compile ran out of memory. B3, B5 and B6
   fit into one program.
 - **B8 to B11 need the code of the stage before them.** They are the first step of their stage.
 - **Frame times (claim 27) aren't an experiment.** Every pull request measures them.
@@ -210,7 +210,7 @@ order of the stages. All need a compiler, and all but B4 need the GPU.
 ## B11: the experiment (2026-12-19)
 A unit block on a floor, in C++ with exact rays, then the built stage on both adapters. Errors are shares of the open
 floor's irradiance.
-- **The method holds.** The blocked light's error, rms over the floor and the worst point at 256 samples:
+- The method passed this experiment. The table gives the blocked light's error at each sample count (rms over the floor), and the error at the worst point for 256 samples.
 
   | Sky | 16 | 64 | 256 | 1,024 | Worst at 256 |
   |---|---|---|---|---|---|
@@ -226,15 +226,15 @@ floor's irradiance.
     samples the error is 0.022 (worst 0.257); from a copy of 128 × 64 0.007 (0.087), of 256 × 128 0.003 (0.031).
   - **Instead, directions come from the picture itself,** halved only until it is at most 1,024 columns wide. Every
     direction then carries the same light, so a bright texel makes no noise. There is nothing to limit and no note to give.
-- **The sequence is Halton (2, 3),** the light points'. Halton (5, 7) and Sobol are no better, each with or without a shift
+- **Directions come from the Halton (2, 3) sequence,** which the light points also use. Halton (5, 7) and Sobol are no better, each with or without a shift
   of its own. *Since 2026-12-30 the axes are swapped, (3, 2)*, because of the pixel's shift
   ([why](../../debugging/rendering.md#a-thin-bright-line-in-the-corner-between-two-walls-with-shadows-from-the-environment)).
   - R2 in step with the pixel's shift stalls: 0.0104 against 0.0041 at 1,024 samples under the even sky.
   - Sharing the light points' sequence can't bias the picture: the mean of the lights and the mean of the environment
     are added, never multiplied.
-- **The nine harmonics' own error,** which the light has without the setting too, is up to 0.05 of the open floor's light
-  under the spot and 0.017 under the gradient.
-- **The map:** worst error at 256 samples without the harmonics' error, on the RTX 5050, with a floor of 8 m and of 40 m:
+- **The nine spherical harmonics introduce an error of their own,** which is present with or without `environmentShadows`.
+  That error is up to 0.05 of the open floor's light under the spot, and up to 0.017 under the gradient.
+- **To size the shadow map,** the worst error at 256 samples was measured on the RTX 5050 for each map size, with the harmonics' error left out, on floors of 8 m and 40 m:
 
   | Map | Even, 8 m | Even, 40 m | Spot, 8 m | Spot, 40 m |
   |---|---|---|---|---|

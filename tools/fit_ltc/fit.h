@@ -74,7 +74,8 @@ struct Params {
 
 constexpr int kTableSize = 64;
 
-/** The roughness and NoV of texel (@p x, @p y): x is the roughness, y is √(1 − NoV), both from 0 to 1. */
+/** The roughness and NoV of texel (@p x, @p y). The x axis gives the roughness and the y axis gives √(1 − NoV); both
+ * run from 0 to 1. */
 double roughnessAt(int x);
 double cosineAt(int y);
 

@@ -34,7 +34,7 @@ The rule today [read, `lines.slang`, `together`]: two neighbouring pixels are on
 their normals explains. The planes come from the shading normals. If they are not on one surface, the nearer pixel gets a full dark line.
 
 ### Causes
-- **Dots on a twist, a ball and around a hole in a bend** [run].
+- **Dots appear on a twisted mesh, on a ball and around a hole in a bend** [run].
   - Between the two pixels lies a third triangle, narrower than a pixel and tilted by a few degrees. The two pixels' own planes are nearly parallel, so the rule
     allows almost no offset, and the third triangle gives one.
   - The path between the pixels crossed three triangles in 573 of 574 false pairs on a post, 83 of 83 on a ball and 92 of 95 on a rounded cube.
@@ -104,7 +104,7 @@ One picture of each at 512², outlines only, judged against rays through the sam
   On WARP at 512², 28 ms and 41 ms. Both rules ran with the new target written.
 - **The prepass with face numbers has to run for the cavity too.** Today it runs only for outlines, face numbers or copies (`renderer.cc`, `faces`).
 
-**What it makes worse: steps over the crest of gentle ground**
+**The new rule misses more steps than today's rule where a step lies over the crest of gentle ground**
 - Near a crest the ground is seen edge-on, so its own planes allow nearly any change of depth, and the ground behind it passes as the same surface. The limit of 4 pixels in step 2 doesn't
   apply here. In one frame of the generated ground a step 11.8 pixels deep has no line [run].
 - On smooth rolling ground with slopes up to 14°, seen from 8° above the horizon, the new rule missed 42 of 144 pixel pairs with a step of 1 to 4 pixels, 17 of 170 with 4 to 16, and none of 553 above 16
@@ -116,7 +116,7 @@ One picture of each at 512², outlines only, judged against rays through the sam
 - The faint light grid on a flat-shaded ball. It is the cavity on real facets; averaged normals remove it.
 - Short ticks at the edges of a post without cuts across, once its normals are averaged (`bent-shading-posts`, right): 3,256 false pixels over 12 views, 1.8% of its surface [run].
 
-**Other rules I tried** [run], false and missed pixels in 24 views:
+**I also tried these other rules** [run]. The numbers count false and missed pixels in 24 views.
 - **The triangle's plane with today's formula:** black faces go, most dots stay (post 6,778 to 4,151).
 - **Planes, with room for the neighbours' tilt:** few dots (29), but outlines vanish (ground 691 missed, post with 4 across 346).
 - **A fixed amount of room:** loses 692 pixels of real small steps.
@@ -173,8 +173,8 @@ One picture of each at 512², outlines only, judged against rays through the sam
 ### What goes wrong, and what doesn't
 - **Sun and hard light on coarse shapes** [run]. The shadow follows the real facets, so on a ball with 6 pieces a side the light ends in a visible edge, and faint dotted seams show
   (`bent-shading-limits`). The seams are in flat pictures too, but hidden by the facets. With 12 pieces a side both are hard to see. Bounced light softens them.
-- **Point and area lights** looked right on the coarse ball, and the point light on the post too [run, one view each].
-- **The cut view** looked right on the rounded cube and the plate with holes [run, one view each]. Normals are averaged before the cut.
+- **Point and area lights** produced correct-looking pictures of the coarse ball, and so did the point light on the post [run, one view each].
+- **The cut view** drew the rounded cube and the plate with holes correctly, judged by eye [run, one view each]. Normals are averaged before the cut.
 - **Hole rims and thin triangles** [run]: rims stay sharp, hole walls turn smooth, and the long triangles of the post without cuts across show only faint streaks.
 - **Outlines** stay a polygon with any choice. More bands help there.
 - **Normal maps:** relief starts from the shading normal and takes its directions from derivatives [read], so it should work. Not drawn.
@@ -195,12 +195,12 @@ One picture of each at 512², outlines only, judged against rays through the sam
 - **forgedcc, A:** `shaders/lines.slang`, `shaders/mesh.slang`, `passes/prepass.cc`, `passes/lines.cc`, `passes/lists.cc`, `passes/frame.cc`, `pipeline/pipelines.cc`,
   `pipeline/plan.cc`, `formats.h`, and `renderer.cc` (when the prepass writes face numbers).
 - **forgedcc, B:** the attachment and its command in `kits/renderkit`, the averaging as a file of its own in `render/extract`, a helper in `forgedcc-script`, and the docs.
-  - **The limit in the key of a mesh is more than a field** [read]. In `extract.cc` the id of a mesh is the handle of its data block, and `dataOf` and `faceRef` turn it back into one. The id needs the
+  - **Putting the limit in the key of a mesh takes more than adding a field** [read]. In `extract.cc` the id of a mesh is the handle of its data block, and `dataOf` and `faceRef` turn it back into one. The id needs the
     limit, and those two need another way to the block. A change of limit also has to make the mesh stale, because today only a new version of the block does.
   - **Copies** (`instances.cc`) [read]: the prototypes' meshes, `BlockInstances` and `RenderPlacements` are kept once for each block and shared by its objects, and the names of copies are found through the
     block's handle. All of them need the limit too.
   - If two objects with one block and two limits are rare enough, the first version can refuse the second limit with a warning, and the ids can stay as they are.
-- **For ubertopo-1:** nothing for the recommendation. Choice 4 would need the marks on edges.
+- **For ubertopo-1:** the recommendation needs no change in UberTopo. Choice 4 would need the marks on edges.
 - **For forge-planner (coredcc):** nothing.
 
 ## Stages
@@ -230,7 +230,7 @@ One picture of each at 512², outlines only, judged against rays through the sam
 6. The new rule holds at widths above 2, at 4096², and in accumulated frames.
 7. "A flat part keeps its normal" does no harm where a large flat face meets a curved one that isn't tangent to it.
 8. Averaging in the extractor reaches every path to the picture: copies, parts with materials, the cut view and bounced light.
-9. Nobody needs smoothing without asking for it, so flat is the right default.
+9. Flat is the right default, because anyone who needs smoothing will ask for it.
 
 ## What I ran
 - **Existing tests with the new rule,** on WARP and hardware: `faces_prepass`, `lines_outline`, `lines_smooth`, `lines_cavity`, `lines_sharpen` and `post_plain` pass; `lines_width` fails as described.
@@ -248,14 +248,14 @@ or of the averaging in JavaScript.
 - With the added room for rounding, `faces_prepass`, `scene_preset` and the line tests other than `lines_width` pass again. The rest was not repeated.
 - Not run: `pipeline_*` and `gpu_pipelines` (not built).
 
-**What broke, and what changed in the plan**
+**The pressure test broke these claims.** Each entry says how I changed the plan.
 - **Far orthographic cameras** [run]. The draft dropped today's allowance for rounding. A plain box at 512² has 2,806 dark pixels with either rule. From 3,300 view heights away the new rule drew 66,630 and today's still 2,806.
   It starts at about 1,300 view heights, and earlier in larger pictures [inferred]. Views that forgedcc frames itself stay close enough [read]. With a millionth of the depth as extra room the new rule drew 2,806 or 2,807
   at every distance up to 33,000, and the counts of the other pictures changed by at most one pixel. Now in the rule.
 - **The cavity by itself** [run]. Without outlines and face numbers no plane is written, and the rule falls back to shading normals. On the coarse sphere 38,462 pixels differ from the picture with face numbers, by up to
   18 of 255. Now in the costs and the file list.
-- **Claim 3, partly** [run]. Steps up to about 16 pixels deep can lose their line at the crest of gentle ground. Now in "What it makes worse", and in question 1.
-- **Averaging at the tip of a cone** [run]. It was worse than flat shading. The new condition in "How to average" repairs it and costs nearly nothing elsewhere.
+- **Claim 3, partly** [run]. Steps up to about 16 pixels deep can lose their line at the crest of gentle ground. The plan now records this loss under "What it makes worse" and in question 1.
+- **At the tip of a cone, averaged normals were further from the true shape than flat normals** [run]. The new condition in "How to average" repairs it and costs nearly nothing elsewhere.
 - **"The limit in the key of a mesh"** [read] was too short a description. See "What each repository changes".
 
 **Claims that held**
@@ -267,21 +267,21 @@ or of the averaging in JavaScript.
 - **6** [run]: accumulated frames, and lenses down to 0.2°, show no jump in dark pixels. At 2048² with the default width there are at most 25 false pixels a picture. At a width of 8 at 1024² they rise to 1.7% on the ground,
   against 38% today. 4096² was not drawn.
 - **7** [run, simulated]: a flat face beside a curve that starts at 10° or 20° stays exact, and on average the normals are no further off than with flat shading. The edge between them disappears, as every edge below the limit does.
-- **8** [read]: averaging happens on the whole mesh before it is split by material and before the cut. Bounced light uses the triangles' planes for its rays.
+- **8** [read]: the extractor averages the normals of the whole mesh before it splits the mesh by material and before the cut. Bounced light uses the triangles' planes for its rays.
 - **Nothing changes unless asked** [run]: 84 files (pictures, depth, normals and ids of 7 scenes, plain, `inspect` and `studio`) are the same to the byte with and without the prototype, when neither part is on.
 - **Small steps** [run, simulated]: flat laps of 0.1 to 2 pixels, sheets with gaps from 0.09 pixels, stairs, and boxes that touch or cross keep their lines, but for a few where today's rule fails too. On a curved shape, steps
   below about a quarter of a pixel are lost more often than today.
 - **Time to average** [run]: 117 ms for 101,568 triangles.
 
 **The two marks in `bent-marks`** [run]
-- **The box at the top of the coarse sphere is a real edge.** The test mesh is open at both poles, and the line is the rim of that hole.
-- **The dashes on the ground are real, but broken.** They are the ends of crests that hide ground behind them. The dashes are right, and the gaps between them are missed steps.
+- **The coarse sphere has a square mark at its top** because the test mesh has a hole at each pole. The line around that hole is a real edge.
+- **The dashed line on the ground** is a correct outline with gaps. Crests in the ground hide the ground behind them, and the line marks where the crests end. The dashes are right, and the gaps between them are missed steps.
 
 **Simpler ways**
 - **Part A:** none found that is as good.
 - **Part B:** refusing two limits on one block (question 3) saves most of the work in the extractor.
 
-**Claim 9 is the owner's to decide** (question 2). Other users of the shading normal that the draft didn't name: ambient occlusion, the scattering blur, the point lights' shadow lookup and `normalAt` [read]. Smoothing
+**Only the owner can decide claim 9** (question 2). Other users of the shading normal that the draft didn't name: ambient occlusion, the scattering blur, the point lights' shadow lookup and `normalAt` [read]. Smoothing
 changes them too, and none was checked on its own.
 
 **Not checked:** averaged normals with normal maps and UV seams, lists with many copies, `compareRenders` itself after a small edit, undo and saving (nothing exists yet), and adapters other than the RTX 5050 and WARP.
@@ -300,8 +300,8 @@ Both stages are built. What was built, what differs from this plan and what was 
 ## Questions for the owner
 The owner answered yes to all three on 2026-12-28.
 
-1. **Shall part A be built first, by itself?** Recommended: yes. All `inspect` pictures change a little, and wide cavities get stronger. The price is that outlines over the crests of gentle ground can break up where the
-   step behind them is less than about 16 pixels deep. Today such ground is mostly black.
+1. **Shall part A be built first, by itself?** Recommended: yes. All `inspect` pictures change a little, and wide cavities get stronger. However, an outline over a crest of gentle ground can break up where the
+   step behind the crest is less than about 16 pixels deep. Today such ground is mostly black.
 2. **Shall averaged normals be something an object asks for, with flat as the default?** Recommended: yes, with 25° in the guides. The other way is smooth by default, which hides
    shallow real edges.
 3. **May the first version refuse two different limits on objects that share one block?** Recommended: yes, with a warning. Supporting both means new keys for meshes and lists of copies throughout the extractor.

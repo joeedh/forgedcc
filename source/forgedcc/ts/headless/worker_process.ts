@@ -134,7 +134,7 @@ export class WorkerProcess {
   }
 
   private send(m: ToWorker) {
-    /* A failure to send means that the worker is going: 'close' says so. */
+    /* Ignore a send failure: it means the worker is exiting, and its 'close' event reports that. */
     this.child.send(m, () => {})
   }
 }

@@ -19,7 +19,7 @@ import {addUbertopoBuildHandler} from 'ubertopo-dcc/plugin_build.ts'
 
 export type {Diagnostic, PluginBuild} from 'coredcc-script/plugin_build/index.ts'
 
-/* Handlers belong to one copy of coredcc's module: this has to be the one that `compile` comes from. */
+/* Each copy of coredcc's module has its own handlers. Register the handler on the copy that provides `compile`. */
 addUbertopoBuildHandler(addPluginBuildHandler)
 
 /** coredcc's, but for the folder of the kept builds and the kits, which are the same for every plugin of forgedcc. */

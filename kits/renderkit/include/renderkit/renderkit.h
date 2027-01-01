@@ -208,7 +208,7 @@ struct Light {
   /** An area light's sides; a disc's diameter is its width. */
   float width = 1.0f;
   float height = 1.0f;
-  /** A point's or a spot's: above 0 it is a sphere, and its light comes from all over it. */
+  /** Used by point and spot lights. A radius above 0 makes the light a sphere that emits from its whole surface. */
   float radius = 0.0f;
   /** A spot's whole cone, in radians, up to π, and the share of it, from the edge inwards, where the light fades. */
   float spotAngle = 0.8f;
@@ -330,7 +330,7 @@ enum class MaterialFrom : int32_t {
   ObjectPair,
   /** The data's slot has it for the name. */
   DataPair,
-  /** It is the document's only material with the name. */
+  /** No other material in the document has this name. */
   Name,
   /** The object's single material. */
   Object,

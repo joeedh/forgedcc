@@ -29,7 +29,7 @@ function changed(text: string, ...changes: [from: string, to: string][]): string
 
 const sizes = 'const double span = call.number(kSpan), height = call.number(kHeight), width = call.number(kWidth);'
 
-/** The same sockets and another shape: it is twice as high. One that is more than 900 m wide ends the process. */
+/** `fin` with the same sockets but a shape twice as high. A width above 900 m ends the process. */
 export const highFin = changed(fin, [
   sizes,
   `const double span = call.number(kSpan), height = 2 * call.number(kHeight), width = call.number(kWidth);

@@ -35,7 +35,7 @@ A fresh agent read the code (no experiments).
   view takes the camera's EV100, an opt-in leaves scripts unchanged, a camera edit already notifies the viewer.
 - **Broke, and changed:**
   - A camera has no aspect. The window takes the aspect of the model's last `camera` render (a `shot` notification).
-  - `cameraTarget` is a poor pivot to orbit about. The viewer takes where the view ray first enters an object's box,
+  - The viewer does not orbit about `cameraTarget`, which works badly as a pivot. The viewer takes where the view ray first enters an object's box,
     kept within the zoom limits, which also keeps the clip planes usable.
   - Forcing `ev100` needs its own flag, since the camera's always wins: two settings, `sceneExposure` and `forceEv100`.
   - The camera's EV100 is taken for `studio` only, so `inspect` looks as before.

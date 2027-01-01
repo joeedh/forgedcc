@@ -57,14 +57,14 @@ Where the rest is:
 | B1 | [Smaller RelWithDebInfo builds](plans/2026-12-29-smaller-builds.md) | §5 | — | built (2026-12-29, branch `build-size`), pressure-tested: clang-cl 22.5 GB to 9.8 GB, MSVC 12.2 GB. UberTopo's part is [UberTopo#55](https://github.com/joeedh/UberTopo/pull/55), merged and pinned |
 
 ## Open
-What the plans leave open. What waits for a pin is in the two sections after this one.
+This section lists the work that the plans leave open. The two sections that follow list the items that are waiting for a submodule pin.
 - **Generated buildings (K1):** bodies with rooms as copies. coredcc's `RenderInstances` would have to say which spaces of a copy are empty.
 - **Many copies of one mesh (C8):** `faceAt` on copies other than a generated block's bodies needs changes in coredcc and UberTopo
   ([what it needs](plans/2026-12-25-draw-instances.md#what-faceat-on-a-copy-needs)).
 - **Sheets that cross (C13):** the cut view fills cards of one mesh whose edges enclose a space, though they share no corner
   ([what a fix takes](plans/2026-12-29-crossing-sheets.md#known-limits)).
 - **Several materials in one object (C7):** complexes have no names for their parts yet. That is UberTopo's.
-- **Slang to WGSL (S2):** the optional step 8, the same WGSL on NW.js's own WebGPU, is not done.
+- **Slang to WGSL (S2):** nobody has yet tried running the WGSL that Slang produces on NW.js's own WebGPU (step 8, an optional step).
 - **The agent harness (H2):** put off by the owner.
 - **[Open items after scattering](plans/2026-12-22-open-items.md):** two of its eight are left. Item 5 is the section on coredcc's pin below.
   - Item 4: watching the test `scene_area_soft` on CI. No document says that it was done.

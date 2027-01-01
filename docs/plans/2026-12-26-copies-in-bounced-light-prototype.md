@@ -11,7 +11,7 @@
 - **Sharing nearly removes the time to make trees and the memory.** 4 million triangles take 2.2 s and 282 MB in the flat tree, and 14 ms and 0.9 MB with shared
   meshes.
 - **After a copy moved, shared meshes were faster in every scene but the smallest,** also in the dense forests, because the flat tree has to be made again.
-- **When nothing moves, the flat tree is faster in a dense forest.** It is kept from picture to picture, so its 2 to 4 s are paid once.
+- **If nothing moves, a dense forest renders faster with the flat tree.** The renderer keeps the tree from one picture to the next, so you only wait the 2 to 4 s to make it once.
 - **100 million triangles in copies work.** Written out in full they would need about 7 GB (70 bytes for a triangle, from the scenes that fit).
 
 ## 2. The main table
@@ -37,7 +37,7 @@ Medians of 5 rounds. "Shared" is with the tighter boxes of section 5 (`tight32`)
 | The same from among the trees | 4,000 × 1,000 | 2321 / 14 | 412 / 1376 | 3.34 | 594 / 1990 | 2668 / 1390 | 282 / 0.9 |
 
 - The forests are pictures of 256 × 256, the others of 1024 × 1024, all with 8 threads. "ns a ray" is the time that passed for all threads together.
-- **The best times** are within 3% of the medians in most rows, and give the same ratios. The exceptions are the times to make small top trees.
+- **In most rows, the best time is within 3% of the median,** and the best times give the same ratios as the medians. The exceptions are the times to make small top trees.
 - **In 512 × 512** the ratios of the forests were about the same (1.61 at overlap 4 and 2.37 at overlap 16), measured while 6 to 8 other cores were busy.
 
 **Beyond the limit of 8 million triangles,** with shared meshes only:
@@ -79,7 +79,7 @@ mesh's box in the mesh's space.
 - **No single phase is to blame.** At overlap 16 the camera's rays, the first hits, the test for walls and the paths each took 2.5 to 3.8 times as long. The test for
   walls is the largest part from above (675 of 954 ms in full), because a cell between leaves has many hits that don't see each other.
 
-## 4. What the prototype does, and that it is right
+## 4. The prototype and how it was checked
 **It gathers** from ordinary objects in the flat tree and from copies through one tree for each mesh and a tree of boxes on top. All five queries ask both:
 `closest`, `closestFront`, `blocked`, `open` and `empty`. Copies are moved, turned, tilted, scaled unevenly, and every third one is mirrored.
 
@@ -100,7 +100,7 @@ medians are within 1.5%, except the shortest scene (69 and 71 ms).
 - **Where they come from:** the flat tree rounds each corner in the world to 32 bits, and a shared mesh keeps its own corners. A ray that grazes an edge can then hit another leaf. The 31% in the
   forest is likely one such point: there the camera's ray hit surfaces 0.58 m apart. I didn't trace it further.
 - **`empty` never erred on the dangerous side:** no ray was blocked in 200,000 boxes that `empty` called empty. The side of the triangle and the material's color never differed.
-- **One thread and 8 give the same bytes,** in the five ways of sharing that were checked. All ways of sharing give the same light as each other, bit for bit.
+- **We checked five ways of sharing.** Each gave the same bytes with one thread as with 8. All ways of sharing give the same light as each other, bit for bit.
 
 ## 5. Improvements that were tried
 Gathering in the forest, 4,000 × 1,000, medians in ms.
@@ -115,27 +115,27 @@ Gathering in the forest, 4,000 × 1,000, medians in ms.
 | That and 128 nodes | | | 1285 | both |
 | The largest copies opened: 4 boxes for each copy, each standing for a part of the mesh's tree | | | 1236 | the top tree takes 5 times as long and twice the memory |
 
-- **Near copies first** is worth having: any order took 27% longer at overlap 4 (3 rounds, 512 × 512). It is in all other numbers here.
-- **Tighter boxes** are the best bargain: 3 to 13% less time in the forests, no more memory, and little work.
+- **Visiting near copies first helps:** visiting them in any order took 27% longer at overlap 4 (3 rounds, 512 × 512). All other numbers here visit near copies first.
+- **Tighter boxes gain the most for their cost:** they take 3 to 13% less time in the forests, need no more memory, and are little work to add.
 - **Opening copies** gave the most in the worst scene (21%), and nothing with 20,000 triangles in a mesh. It needs a traversal of our own that starts at any node.
-- **None of them closes the gap.** The rest comes from sharing itself.
+- **These improvements don't make shared meshes as fast as the flat tree.** Sharing itself causes the remaining difference.
 
 ## 6. When the flat tree would be the better choice
 - **Trees that are kept:** at overlap 4 the flat tree costs 2.2 s more once and saves 0.4 s in each picture, so it pays from about the 6th picture. At overlap 16 it pays from the 2nd.
   Larger pictures send more rays, so there it pays sooner.
-- **It fits only up to 8 million triangles,** and any copy that moves costs the 2 to 4.5 s again.
+- The renderer can't build a flat tree for more than 8 million triangles. Whenever a copy moves, building the flat tree again takes 2 to 4.5 s.
 - **Meshes used once,** such as the power line's wires: 3,000 wires in lengths of their own need 20.6 MB as trees of their own, and 26.4 MB in the flat tree. With the wires as ordinary objects, gathering
   took 1.15 instead of 1.22 times as long as in full, but making the trees 300 ms instead of 76, and as long again after a pole moved.
 
 ## 7. What the plan has to change
-1. **The scene's centre.** The plan says that only the top tree is made again when a copy moves. But the flat tree stores places less the centre of `world.bounds()`, and those bounds include the copies.
-   A copy that moves at the edge of the scene moves the centre, and then the flat tree has to be made again too. `RayTree::current` doesn't notice this today, where it does no harm. Either the centre must stop following the copies,
+1. **Moving a copy can move the scene's centre.** The plan says that only the top tree is made again when a copy moves. But the flat tree stores each place relative to the centre of `world.bounds()`, and those bounds include the copies.
+   So a copy that moves at the edge of the scene moves the centre, and then the flat tree has to be made again too. Today `RayTree::current` doesn't notice a moved centre, which does no harm yet. Either the centre must stop following the copies,
    or the flat tree must be checked against it. The prototype does the second.
 2. **Mirrored copies need nothing in a shared mesh.** Which side of a triangle a ray meets is the same in the mesh's space and in the world, and the inverse transform gives the right normal.
    `mirrors(o.world) != group.mirrored` is needed only for a copy that is written out in the flat tree.
-3. **A hit is a pair of a copy and a triangle.** One running number for all of them would not fit in 32 bits: 100,000 copies of 20,000 triangles are 2 billion.
+3. **Store the copy and the triangle of each hit separately.** One running number for all of them would not fit in 32 bits: 100,000 copies of 20,000 triangles are 2 billion.
 4. **Tighter boxes and near copies first** belong in the design.
-5. **The top tree is made again as a whole** when anything in the list changes: about 13 ms for 4,000 copies, and 125 to 145 ms for 100,000. If a script moves one copy of many again and again, this is most of what is left.
+5. **The renderer rebuilds the whole top tree whenever anything in the list changes.** That takes about 13 ms for 4,000 copies, and 125 to 145 ms for 100,000. If a script moves one copy of many again and again, this is most of what is left.
 6. **`Scene::empty`** has to test the box as a slanted one in the mesh's space. It says "not empty" a little more often than today, which costs a few rays and is safe.
 7. **Tests against an object for each copy** can't ask for the same bytes. They need to allow a few points to differ, as in section 4.
 
@@ -177,7 +177,7 @@ The second gives the fastest pictures of a still scene, but it needs both ways i
 - **Other programs** kept 1 to 2 cores busy during the runs in sections 2, 3 and 5. The exceptions are the rows for 500 copies (5 cores), apart with 20,000 triangles (3), beyond the limit (3 to 4), and from among the trees at overlap 16 (3).
   An earlier series with 5 to 13 busy cores was repeated and isn't used, except where the text says so.
 - **The forest:** trees 6 m wide and about 9 m high with leaves at random places, 3 m² of leaf over each m² of crown. The overlap was set by the distance between the trees.
-- **Overlap 64** has no numbers: 5 rounds took more than 10 minutes and I stopped them.
+- **I stopped the runs for overlap 64** after 5 rounds took more than 10 minutes, so this document has no numbers for it.
 - **To run it again:** `forgedcc_gathered_copies_times`, whose options are at the top of `tests/render/placements/gathered_copies_times.cc`. The build that counts is `forgedcc_gathered_copies_times_counted`.
 
 ## 10. What was left out

@@ -11,7 +11,7 @@ All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those 
 - **`shutdown`** ends the session. Unsaved changes are lost. The result's `unsaved` says whether there were any.
 
 - **`cancel`** (`id`) takes back a request that waits, or whose plugin is still being compiled. That request fails with the status `Cancelled`.
-  One that already runs in forgedcc can't be stopped. The answer comes at once: `cancelled`, and if not, the `reason`. <!-- not in the guide tool -->
+  One that already runs in forgedcc can't be stopped. forgedcc answers `cancel` immediately. The answer says whether the request was `cancelled`, and gives the `reason` when it was not. <!-- not in the guide tool -->
 
 ### Documents
 - **`document.new`** (`discard?`) makes a document with an empty scene, in place of the open one.
@@ -57,8 +57,8 @@ All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those 
 ### Paths
 A path names a value in the document: `scene.name`, `scene.objects["Table"].transform.location`, `complexes[0].name`.
 - **`path.get`** (`path`) reads a value.
-- **`path.describe`** (`path`) says what is there: its kind, range, unit and default, the members of a struct or of what a pointer
-  points to, and the first 100 items of a collection. Use it to find out which paths there are.
+- **`path.describe`** (`path`) describes the value at the path. It returns the value's kind, range, unit and default. For a struct or a
+  pointer it also lists the members (of the struct, or of the pointed-to value), and for a collection the first 100 items. Use it to find out which paths there are.
 - **`path.set`** (`path`, `value`) writes a value as one undo step. Its result is null. The `weight` of a mesh's face and the `co` of its vertex add no
   step if they have the value already.
 - **Lists:** `list[1]` is one item and `list[1].x` a value in it. The commands `core.list.insert` (`path`, `index?`, `from?`), `core.list.remove`
@@ -148,8 +148,8 @@ The message says why, often with a suggestion, and the document is unchanged. Th
 - `Unsupported`: not in this build, such as rendering in a build without the renderer.
 
 ### When forgedcc's process ends
-It is started again. **The document is then back at its state after the last successful request, and its undo history is gone.** The
-document's id still holds. The `status` says which of two things happened:
+forgedcc starts a new process. **The new process restores the document to its state after the last successful request. The undo history is lost.** The
+document keeps the same id. The `status` says which of two things happened:
 - `Ended`: the process ended during this request, because it crashed or ran out of time. Don't send the same request again
   unchanged. For a render that took too long, ask for a smaller size or fewer views. If a request needs more time, forgedcc has to be
   started with a longer `--time-limit`.

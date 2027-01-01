@@ -7,7 +7,7 @@ document.
 ## Design
 - **HTTP, not stdio.** A stdio server is started by its client, and here the person starts the viewer. Electron's main
   process also can't read stdin reliably on Windows. `tools/headless.mjs --mcp` stays the stdio server.
-- **`tools/headless.mjs --mcp --http <port>`** is the MCP server of `mcp/serve.ts`, over HTTP:
+- The command `tools/headless.mjs --mcp --http <port>` starts the MCP server of `mcp/serve.ts` over HTTP:
   - `createMcpHandler` of the SDK on a `node:http` server, at `http://127.0.0.1:<port>/mcp`, with the same tools.
   - All clients share one `Session`, so one document and one queue of calls.
   - **stdin and stdout are the parent's** (the viewer's), JSON-RPC lines with the headless mode's method names:

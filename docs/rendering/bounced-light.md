@@ -22,7 +22,7 @@ This guide says how to ask for it, what it costs, and what it doesn't do. How it
 - **The light from the environment** is replaced by the light that really arrives, from the sky and from other surfaces.
 - **`environmentShadows` is ignored,** as this light has the sky's shadows already, with any number of samples.
 - **Ambient occlusion** darkens only the reflections of the environment.
-- **The sun, lamps and what glows** look as before. What they light now lights other things.
+- **The direct light from the sun, lamps and glowing surfaces** doesn't change. The surfaces that they light now pass that light on to other surfaces.
 
 ## What the result says
 | Field | Meaning |
@@ -95,7 +95,7 @@ More rays make the blotches in dim rooms fainter. For the room above, by day, at
 - A room with a lamp in it is already even with 32.
 
 ## Exposure
-- **A room that no light reaches is really dark.** Give it a lamp, or let light in.
+- **A room that no light reaches renders black.** Give it a lamp, or let light in.
 - **A room by day needs a lower exposure than the outside.** With a sky of 12,000 nits, about 10 suits a room with a window, and 14 the outside. No
   single exposure shows both well.
 - **A room with a lamp:** about 6 suits a point light of 1,000 candela below the ceiling. An extra dim environment light, which used to
@@ -119,9 +119,9 @@ More rays make the blotches in dim rooms fainter. For the room above, by day, at
 
 ## What it doesn't do
 - **Blotches:** soft patches and streaks on walls and ceilings of dim rooms that are lit only through a window. See "More rays".
-- **Thin things:** light is gathered at every fourth pixel. On things thinner than 4 pixels, such as the slats of a blind, it is
+- **Thin things:** the renderer gathers light only at every fourth pixel. On things thinner than 4 pixels, such as the slats of a blind, it is
   smeared, and their edges can have broken light and dark lines.
-- **Mirrors:** a mirror or polished metal shows one even color, not the room.
+- **Mirrors:** bounced light gives no reflections of the room, so a mirror or polished metal shows one even color.
 - **Darker strips** can appear where a wall meets the floor.
 - **Large scenes:** with more than 8 million triangles the picture is drawn without bounced light. The warning says: "The picture has no bounced light: its objects
   have 9000000 triangles, and the most is 8000000. Hide or isolate objects to draw fewer, or set bouncedLight.on to false."

@@ -104,7 +104,7 @@ export function endsIn(view: View): Map<string, Vec> {
   }))
 }
 
-/** The wires that aren't where they were. A wire that another now hides, or no longer hides, hasn't moved. */
+/** The wires that aren't where they were. A wire has not moved if the only change is that another wire now hides it (or no longer hides it). */
 export function wiresMoved(before: View[], after: View[]): string[] {
   const moved = new Set<string>()
   const check = (p: Seen | undefined, other: Seen | undefined) => {

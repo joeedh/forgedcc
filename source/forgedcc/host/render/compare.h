@@ -17,8 +17,9 @@
  *   within 1/32 of a footprint along the view, where each render's surface is one of the other's 8 neighbours.
  *   Another triangulation flips such pixels. So an edge between faces that meet at a shallow angle may move by up to
  *   a pixel unseen, where their depths there differ by less than that.
- * - **A pixel only shaded** has none of those changes, but another color in the picture. Moving an object refits the
- *   sun's shadow map, so such pixels can be anywhere; they are counted apart.
+ * - **A pixel only shaded** has none of those changes, but another color in the picture. Such pixels are counted
+ *   separately. They can appear anywhere in the picture, because the renderer refits the sun's shadow map when an object
+ *   moves.
  * - **Both results need** ids, depth and normals; faces, with the copies, and the picture are compared when both have
  *   them, and one result with them and the other without is an error naming the setting.
  * - **Within one document:** objects are named by their blocks' ids, which differ between documents, so compare a

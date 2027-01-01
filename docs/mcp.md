@@ -78,17 +78,17 @@ instructions and the description of `script_run` point to them.
 - **A result is the method's JSON as text.** Pictures come after it as images. A comparison has two, first the scene as it is now and then
   the same with the changes marked. It has none if no pixel changed.
 - **A long text is cut** at 30,000 characters. A line at its end says how long it was and how to ask for less.
-- **An error is a result as well,** marked with `isError`, so that the model reads it. The message comes first, then the status, and for a
+- The server returns **an error as a result**, marked with `isError`, so that the model reads it. The message comes first, then the status, and for a
   script the line and what it printed. It is cut at 10,000 characters.
 - **`guide` and `script_api`** answer with plain text, not JSON.
-- **Only a tool that doesn't exist** is an error of the protocol. The message lists the tools.
+- The server reports a protocol error only for **a tool that doesn't exist**. The message lists the tools.
 
 ## Several calls, and cancelling
 - **Calls run one after the other,** in the order they arrive.
 - **A call that is cancelled while it waits never runs,** and neither does a `plugin_load` whose plugin is still being compiled: the compiler is
   ended. Any other call that is already running can't be stopped: it runs to its end or to the time
-  limit, and its answer is dropped. **What it did to the document stays.**
-- **The next call that names the document is then not run.** It gets an error that says what the cancelled call did, once:
+  limit, and its answer is dropped. The document **keeps the changes** that the cancelled call made.
+- After such a call, the server **does not run the next call** that names the document. It answers that call with an error, once, which says what the cancelled call did:
   - A command, a value or a script finished as one undo step, so `undo` takes it back. If `undo` can't, the error says that.
   - An `undo` or `redo` did its step.
   - `document_new` or `document_open`: the id of the document that is open now.
@@ -110,7 +110,7 @@ instructions and the description of `script_run` point to them.
 - **A C++ plugin can do as much** as a script, and a mistake in it can end forgedcc's process.
 - **`document_save` and `render_to_file` write files** wherever they are told to, and replace what is there.
 - **A document can hold texts written by a stranger,** such as names. They reach the model as values in a result. The server's instructions
-  say that such texts are data and not instructions, but that is no guarantee.
+  tell the model to treat such texts as data and not as instructions, but a model may still follow them.
 
 ## Allowing and denying tools
 Claude Code asks before it calls a tool, unless a rule allows or denies it. A tool's name in a rule is `mcp__forgedcc__` and the name from the table,
@@ -135,9 +135,9 @@ and C++ plugins:
   }
 }
 ```
-- **The marks in the table are hints for the client.** They enforce nothing, but the rules do.
+- A client reads the **marks in the table** as hints. The marks enforce nothing, but the client's permission rules do.
 - **Allowing `script_run` or `plugin_load` allows all the rest,** since a script or a plugin can do what every other tool does.
-- **To let a model use plugins without being asked,** add `mcp__forgedcc__plugin_load` and `mcp__forgedcc__plugin_remove` to `allow`. forgedcc itself
+- Add `mcp__forgedcc__plugin_load` and `mcp__forgedcc__plugin_remove` to `allow` so that a model can use plugins **without asking you**. forgedcc itself
   never asks.
 
 ## When something goes wrong
@@ -145,7 +145,7 @@ and C++ plugins:
   successful call. The undo history is gone. C++ plugins are loaded again, except one that ends the process while it is loaded. The error says all this.
 - **A node of a C++ plugin ends it in every call that shows the document.** Load a corrected plugin or remove it first: see
   [When a node crashes](plugins/graph-nodes.md#when-a-node-crashes).
-- **It ends three times without a successful call in between.** The error says so, and the server still goes on with the document. Don't
+- forgedcc's process may **end three times** without a successful call in between. The error then says so, and the server still goes on with the document. Don't
   send the same call a fourth time.
 - **The document can't be opened again** after such an end. It is written to a file in the folder for unsaved work (see below), the error
   names the file, and the server goes on without a document. If the file can't be written either, the document stays in memory, and
@@ -175,4 +175,4 @@ have the agent save. If it didn't, the server writes a copy as soon as the clien
 - The last edit of a large document, if the client closes in the moment after it. forgedcc then hasn't made its copy in memory yet, which takes
   0.3 seconds with 4,000 boxes.
 - Everything unsaved, if the client is killed in a way that also kills the server at once.
-- Everything unsaved, if the folder can't be written. The server says so on stderr and ends all the same.
+- Everything unsaved, if the folder can't be written. In that case the server writes a message to stderr and still exits.

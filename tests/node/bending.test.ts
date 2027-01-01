@@ -85,7 +85,7 @@ test('a twisted box has the right volume with enough bands, and each step is one
   const banded = hash(ctx, 'Post')
   const moved = move(ctx, 'Post', twist(Math.PI / 8, 0.5, 0.5))
   assert.equal(moved.version, topology(ctx, 'Post').version)
-  /* the four sides of every band, and not the two ends */
+  /* the counts cover the four side faces of every band but exclude the two end caps */
   assert.deepEqual([moved.pieces().size, moved.faceKeys().length], [128, 256])
   near(volume(ctx, 'Post'), 4, 0.004)
   const twisted = hash(ctx, 'Post')

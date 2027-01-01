@@ -12,7 +12,7 @@ Built as planned, in one commit for each item, and three that correct them.
 - An object's own mesh without triangles counts as hidden, so the warning "The cut leaves nothing to draw" comes also beside copies.
 
 **Different from the plan**
-- The first round has about 16 points, not 1,000. A sphere's outline of 674 points then takes 2 ms in place of 10, and nothing measured got slower.
+- I made the first round about 16 points instead of 1,000. A sphere's outline of 674 points then takes 2 ms in place of 10, and nothing measured got slower.
 - One more fix: the frame of overlapping faces started at the first corner of the first filled face, which depends on the order of its triangles. It now starts at
   the first segment. Without this the new order changed the last digits of overlaps.
 - The guard against slow orders counts in the test, from the exported order, how many triangles each point replaces. UberTopo is unchanged.
@@ -87,7 +87,7 @@ Built as planned, on the branch `procedural-cut-areas`, one commit for each item
 - 16,384 real copies that overlap in a row, a grid or a diagonal take 0.9 to 1.8 s, and 1.1 s in exactly one place.
 - The machine was fully loaded with other work, so differences of a few percent aren't certain.
 
-**The bounds for one spot** (`copies.md` has all of them)
+The following bounds apply to one spot, and `copies.md` has all of them.
 - About half a million crossings, chosen by measuring. A grid of 16,384 has 65,000, and 16,384 turned boxes lying 4 deep have 325,000 and take 4 to 7 s. Lying 10 deep they are over it.
 - Boxes 1.2 mm apart are compared up to about 460, in 6 s. Between 480 and 720 the cut gives up only after 5 to 15 s, since the entries in cells are counted late.
 - They hold for objects too, not only for copies. 300 objects, moved by 1.2 mm each, still have their overlaps, 400 don't. Both take 18 s.
@@ -117,4 +117,4 @@ Built as planned, on the branch `procedural-cut-areas`, one commit for each item
 **Tests:** new are `rounds`, `once`, `first`, `triangles` and `dense`, about 8 s together. `render_cut`, `cut_view`, `cut_instances`, `scene_instances`,
 `scene_generated`, `forgedcc_headless` and `forgedcc_mcp` pass.
 
-**Not checked:** the other tests, and MSVC (CI does both); the memory of the graphics card itself; the bound of 1 billion pairs in cells has no test, as reaching it takes 24 s.
+I did not check the other tests, MSVC (CI runs both) or the memory of the graphics card itself. No test covers the bound of 1 billion pairs in cells, because reaching the bound takes 24 s.

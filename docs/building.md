@@ -59,8 +59,8 @@ card), and the four repositories together have at most 200 test executables.
   takes longer than most cases. The output says how each case ended. By hand, name the one case.
   - A case that counts compiled programs, or what a renderer keeps, needs a renderer of its own (`test_renderer.cc`'s main).
   - A new case goes in a batch's list. Keep a batch under 2 minutes on WARP: several run at once, and the longest decides the end.
-- **`<name>_hw` is the same batch on the graphics card.** `tools/s3.mjs` leaves them out on a machine without one (`gpu_hw`
-  says so). A software adapter that Windows offers as hardware doesn't count as a card.
+- **`<name>_hw` runs the same cases on the graphics card.** `tools/s3.mjs` leaves out the `_hw` tests on a machine without a card
+  (the `gpu_hw` test reports this). A software adapter that Windows offers as hardware doesn't count as a card.
 - **Compiled shaders are kept between test processes** in the disk cache (`docs/rendering.md`, "Calling it"), in the build's
   `render-cache`. CI keeps that folder between runs, too. After a change to the shaders or to the GPU packages, a run
   compiles again what changed and takes longer. S3's report says how much was kept. `gh workflow run ci -f cold=true`
@@ -90,7 +90,7 @@ Tests link shared libraries, not the static ones: otherwise each has the librari
 - All of forgedcc's test programs are in `build/<preset>/tests/<config>`, with the DLLs.
 - `-DFORGEDCC_TESTS_SHARED=OFF` links forgedcc's tests statically. For UberTopo's and coredcc's, change the root
   `CMakeLists.txt`, which sets `UT_TESTS_SHARED` and `COREDCC_TEST_SHARED`.
-- **An unresolved symbol in a test, though the library has it:** the DLL doesn't export it. The rules are in UberTopo's
+- **A test fails to link with an unresolved symbol that the library defines:** the DLL doesn't export that symbol. The export rules are in UberTopo's
   `tools/test_dll_exports.mjs`.
 - **`forgedcc_check_shared_symbols` or `check_dcc_shared_symbols` fails:** a header has a static variable, of which the DLL and
   the test each have a copy. Move it to a `.cc` file. If the copies can't differ, add it to UberTopo's
@@ -219,6 +219,6 @@ unless only documentation changed, and by hand with `gh workflow run ci`.
   The job named after the preset builds and runs the tests that need the compiler, Node or the build tree. Then `<preset> tests 1 of 2` and `2 of 2` run the
   others side by side, on its programs, an artifact kept for a day.
   - A test's name decides its machine, so a new test needs no entry anywhere. Its command must be a program of the build, or it runs on the first machine.
-  - MSVC on 2026-12-30, with kept shaders: 125 s on the first machine, then 242 s and 190 s, so 6.1 minutes of ctest after one another, not 10.5. The copy is 183 MB,
-    and the two machines have it and are ready about a minute after the first one's tests. The build still takes about 110 minutes.
+  - MSVC on 2026-12-30, with kept shaders: 125 s on the first machine, then 242 s and 190 s, so 6.1 minutes of ctest after one another, not 10.5. The copied artifact is 183 MB.
+    The other two machines have downloaded it and are ready to run about a minute after the first machine finishes its tests. The build still takes about 110 minutes.
   - The programs come without `.obj`, `.pdb`, `.lib` and the like. A test that reads such a file has to start through Node or CMake.

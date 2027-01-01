@@ -11,14 +11,14 @@ This was input for the plan of the plugin system (coredcc's
 
 ## Decided by the owner (2026-12-25)
 - **Models don't ask for permission to use C++ plugins.** So the headless mode and the MCP server get no approval step.
-  A client, such as Claude Code, may still have a prompt of its own.
+  A client (Claude Code, for example) may still have a prompt of its own.
 
 ## How it works
 - **`forgedcc.node` exports the symbols** of coredcc, UberTopo, litestl and forgedcc's host, with the generator that
   coredcc's and UberTopo's test DLLs already use (`cmake -E __create_def`).
 - **A plugin is a DLL linked to that image's import library,** compiled with the flags of one of the host's own files. It
   has one exported function, which registers commands with the `Runtime` it is given.
-- **There is one copy of coredcc's and litestl's state,** the host's. litestl's `typeKey` already gives a type the same
+- A plugin shares the host's copy of coredcc's and litestl's state, so no second copy exists. litestl's `typeKey` already gives a type the same
   address in every DLL.
 - **The plugin tried** is `spike.poke`, an `EditCommand` that adds a corner over a face and makes the face a fan of
   triangles. No existing command adds a vertex, so scripts can't do this.
@@ -55,7 +55,7 @@ Each case ran in its own process.
 | with a precompiled header | 10.0 s (the best of 3), and 8 to 27 s once to make a header of 52 MB |
 | without optimization | 6.5 s (the best of 3) |
 
-- **Compiling is the slow part,** and a precompiled header saves little of it. While other builds ran, it took 29 to 45 s.
+- Most of the time goes into compiling, and a precompiled header saves little of that time. While other builds ran, it took 29 to 45 s.
 - **A likely cause, not checked:** the plugin compiles UberTopo's templates (`Editor<double>`, `EditCommand`) again,
   though the image has them.
 

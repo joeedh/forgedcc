@@ -5,8 +5,8 @@
  * offscreen, writes the files asked for, and says what it drew.
  *
  * - **The renderer** is one per process, made on the first render with the adapter `FORGEDCC_ADAPTER` names
- *   (`warp`, the default, or `hardware`). It is never destroyed: documents' render state may outlive any point
- *   at which it could go, and the DLLs stay loaded anyway. A renderer that failed to start fails every render
+ *   (`warp`, the default, or `hardware`). The process never destroys the renderer, because there is no point at
+ *   which every document's render state is certain to be gone. The DLLs stay loaded in any case. A renderer that failed to start fails every render
  *   with the same status.
  * - **Each document** keeps its render state (RenderState): the extractor, so ids stay the same from render to
  *   render, the render world, and the renderer's cache. The document drops it first when it goes.
@@ -51,7 +51,7 @@ RenderResult renderSheet(Host &h, const RenderSettings &settings, const litestl:
  */
 RenderResult drawnObjects(Host &h);
 
-/** Drops a document's render state (its GPU resources too); null is fine. */
+/** Frees a document's render state, including its GPU resources. @p state may be null. */
 void destroyRenderState(RenderState *state);
 
 /** Binds `forgedcc::render` and its types. */

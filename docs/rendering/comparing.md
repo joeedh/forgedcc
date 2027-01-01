@@ -25,8 +25,8 @@ a `forgedcc::RenderDifference`, worked out on the CPU from what the two results 
   bounds would reframe it. Two cameras that differ in any bit are refused: "The two renders have different cameras.
   Set the second with useCameraOf(first)." Different sizes and sheets are refused too.
 - **What both results need:** `ids`, `depth` and `normals`. A missing one is named, as "The first render has no
-  depth. Set `depth = true`." Faces and the picture are compared when both results have them. If only one has them,
-  that is an error too.
+  depth. Set `depth = true`." Faces and the picture are compared when both results have them. A comparison also fails with an error if
+  only one of the two results has faces, or only one has the picture. The error names the missing setting.
 - **A pixel changed** when:
   - its object or face is another one, or another copy in an object with [many copies](surfaces.md#many-copies-in-one-object). Copies
     are known by their keys, so another order of the list is no change. Like faces, they need `faces` in both results;

@@ -92,7 +92,7 @@ Moving the plane by one step, today's code, median. "Alike": all copies are cut 
 - `forgedcc_cut_copies_times` measures only the cheap case. It needs one with turned copies.
 - With findings 1, 2 and 6 fixed, 16,384 different boxes take 3.2 s with the graphics card (one run).
 - A cut sphere of 992 triangles costs about 165 KB. **Proposal:** 16,384 copies or 8 million triangles, whichever comes first. Pieces cut alike count once.
-- **Some copies left out, or all?** For a picture, some is better: most of it is right, and the warning gives the number. For numbers it is worse, since an area that is too
+- Over the limit, should the cut **leave out some copies, or all of them?** For a picture, leaving out only some is better, because most of the picture is then right and the warning gives the number of copies left out. For numbers it is worse, since an area that is too
   small looks plausible. So cut the first ones, and give no area for that object, as today [judgement].
 
 ## 6. Loss of area in large meshes

@@ -17,13 +17,13 @@ water costs. [Procedural graphs from scripts](procedural-graphs.md) says how a s
 6. **The bodies:** `proc.terrain.body` makes the ground, and `proc.water.body` the water. Give both the ground of step 3.
 
 **Good to know:**
-- **A river has to be at least as wide as the distance between two samples of the ground,** and better twice that. With samples 5 m apart a brook of 2 m is an error.
+- **Make each river at least as wide as the distance between two samples of the ground,** and preferably twice as wide. With samples 5 m apart a brook of 2 m is an error.
 - **Give the graph an output each for ground and water,** and show them in two objects. Then each can be hidden, and the water can have a material of its own.
-- **Water is opaque.** A dark color with a `roughness` of about 0.05 looks best, with a Bump node for small waves.
+- **You can't see through water.** It looks best with a dark color, a `roughness` of about 0.05 and a Bump node for small waves.
 - **It reaches a few metres into the banks,** so that no gap shows at the shore. `forgedcc.generatedOverlaps` and a cut view show this strip.
 - **To keep trees away,** ask `proc.water.at` for the `distance` to the shore, and remove places with `proc.column.compare` and `proc.filter`.
 - **A road crosses water on a dam.** `proc.water.cover` gives the ground with the water on top, from which `proc.ground.follow` gives the road its heights. Or it crosses on a [bridge or a culvert](procedural-bridges.md#bridges-and-culverts).
-- **Two rivers can't join, and no river leaves a lake.** Both are errors, as is a lake that runs out over the edge of the tile. That error names the highest level at which it stays inside.
+- **forgedcc reports an error if you join two rivers or make a river flow out of a lake.** A lake that runs out over the edge of the tile is also an error. That error names the highest level at which it stays inside.
 
 **Example: a lake 2 m deep, and a river 8 m wide that flows into it.**
 ```ts

@@ -3,7 +3,7 @@
 State: **put off by the owner, 2026-12-23**, before its pressure test finished. Nothing was built. First comes
 [a headless mode with a remote protocol](2026-12-23-headless-mode.md), which a harness would later use.
 - Still useful from here: "What was measured first", the tasks and how to check them, and the two UberTopo changes.
-- Nobody but the author has checked the figures and the claims in this file.
+- Only the author has checked this file's figures and claims.
 
 Asked for by forge-planner (strategy §14, milestone 1: "the harness runs a first set of tasks").
 
@@ -21,7 +21,7 @@ Run on 2026-12-23 with the addon already built in `C:\dev\forgedcc`, without bui
 
 - **A process per script is cheap.** Loading the addon, making a document, eight edits and queries and a save took 0.13 s.
   Loading a saved file in a new process and measuring it took 0.08 s. Bundling a script with esbuild took 0.6 s.
-- **A sheet of three views at 512² takes 2.5 s** on WARP, the software adapter.
+- **Rendering a sheet of three 512² views takes 2.5 s** on WARP, the software adapter.
 - **Volume is exact without triangulating:** each face's area vector, summed over its loops, gives the volume of a closed
   surface. A square tube made from arrays, with holes in its end faces, measured 36, the calculated value.
 - **Wrong geometry is accepted without a warning.** This decides what the checks must do:
@@ -65,8 +65,8 @@ failure and not a misread picture.
 
 - In the last two, the prompt doesn't say which part or wall. The agent has to use `clearance` and `thickness`.
 - The given models are irregular, and their keys are checked, so building them again from scratch fails.
-- **Making a model from arrays is allowed.** It is a real command and today's only way to make a hole through a solid. The
-  report says which commands each solution used, so we can see how often agents fall back on it.
+- **An agent may make a model from arrays,** because the command for it is a real one, and today no other command can make
+  a hole through a solid. The report says which commands each solution used, so we can see how often agents fall back on it.
 
 ### Wanted, but blocked by a missing operator
 | Task | Missing |
@@ -85,7 +85,7 @@ These go in one data file with the operator each needs. A task moves to the acti
 The checker runs in its own process on the saved file, after the agent has finished. It never trusts the agent's report.
 
 1. **Structure:** the objects the prompt names exist and no others do; units and transforms are as asked.
-2. **Closed:** every edge has exactly two faces, and the area vectors add up to zero (within 1e-9 of the total area).
+2. **Closed:** We call a model closed if each of its edges has exactly two faces and its face area vectors sum to zero (within 1e-9 of the total area).
 3. **Valid:** UberTopo's full validation finds nothing. This catches surfaces that cross, and needs the new command below.
 4. **Size:** bounds and volume, against the figures worked out by hand, within 1e-4.
 5. **Shape, against a reference model:** both ways, so that neither missing nor extra features pass:
@@ -116,8 +116,8 @@ The checker runs in its own process on the saved file, after the agent has finis
     materials. The filter is a list in the harness; coredcc doesn't change.
 - **Errors as they are.** The harness passes on the ScriptError's code and message, with the script's line. It doesn't
   explain further, because whether an agent can act on our errors is part of what we measure.
-- **Surprises in the commands are fixed at the source or documented,** not hidden in the guide. The `thickness` result of -1
-  is the first: its description should say it.
+- **Surprises in the commands are fixed at the source or documented,** not hidden in the guide. For example, the description
+  of `thickness` should say when it returns -1.
 - At the end, the agent is asked which command it missed. The answers go in the report, not in the score.
 
 ## Running a script safely
@@ -173,7 +173,7 @@ The checker runs in its own process on the saved file, after the agent has finis
   - All of it exists in C++ (`topo/validate.h`, `topo/io.h`); no script can reach it. The strategy (§10) lists both as feedback for
     agents, so agents get the command too.
   - A thin command in `dcc/` with a native test, on a branch in this worktree's submodule, as a PR.
-- **UberTopo, one sentence** in the description of `thickness`: what -1 means.
+- **In UberTopo,** add one sentence to the description of `thickness` that explains what a result of -1 means.
 - **coredcc and litestl: nothing.**
 
 ## Where it goes

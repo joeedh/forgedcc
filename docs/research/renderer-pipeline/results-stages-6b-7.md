@@ -38,10 +38,10 @@ Built on branch `renderer-6b`, on master 5808099.
 - **Differences from the plan:**
   - **A third program version, `Sized`,** beside plain and full. Only a frame with a sized light or a spot of some
     intensity uses it, so no other frame runs any of the new code.
-  - **A disc has 24 sides below roughness 0.15,** not 0.1. With the switch at 0.1, a pixel on the rim of a sharp
+  - The renderer gives a disc light 24 sides when the surface's roughness is below 0.15, although the switch was first at 0.1. With the switch at 0.1, a pixel on the rim of a sharp
     highlight changed by 5.9% of the highlight's brightest there; at 0.15 it changes by 1.8%. At 0.3, 1.2%.
   - **Diffuse light uses the highlight's sides,** 8, 16 or 24, because one loop over the edges does both.
-  - **The polygon is cut at the surface's horizon** as well as at the lobe's own. At grazing views the fitted lobe reaches
+  - The shader clips the light's polygon at the surface's horizon as well as at the lobe's horizon. At grazing views the fitted lobe reaches
     below the surface, so a light under the floor would have shown in it.
   - **`area_table` expects 0.041 at roughness 0.02,** the stored table's error in experiment 1's second table. The first
     table's 0.000 is the fit's alone, without the table's rounding and interpolation.
@@ -68,8 +68,8 @@ Built on branch `renderer-6b`, on master 5808099.
 
   - `area_light` covers 720 points: 680 in the light, 85 of them with the highlight more than half lit, and 40 behind the
     panel, which get none. A difference of two half floats is off by up to one of their steps, and the diffuse check allows for that.
-  - **`area_small` judges the diffuse light.** The highlight of a 1 mm light differs from a point light's by 7 to 17% at
-    roughness 0.9, since it is the fitted lobe's and not the exact one. That is within experiment 1's errors.
+  - The test `area_small` judges only the diffuse light. At roughness 0.9, the highlight of a 1 mm light differs from a point light's
+    highlight by 7 to 17%, because the 1 mm light uses the fitted lobe and not the exact one. That is within experiment 1's errors.
   - **Where a panel touches the floor,** a strip of about a three-thousandth of its size right at its foot is too dark:
     the edge's angle comes too close to 180° for a float there.
 - **Other tests:** `area_odd` (panels shining away, in the floor, standing on the point; points inside a sphere, on it and
@@ -92,11 +92,11 @@ Built on branch `renderer-6b`, on master 5808099.
   | RTX 5050, before | 2.37 | 2.40 | 4.43 | | | | | |
   | RTX 5050, after | 2.34 | 2.39 | 4.39 | 2.49 | 4.81 | 4.96 | 4.99 | 4.58 |
 
-  - **16 shadowed rectangles take 243 ms on WARP; the limit is 400.** Nearly all of it is the shadows, which 16 point
-    lights have too.
+  - On WARP, a frame with 16 shadowed rectangles takes 243 ms, under the limit of 400 ms. Nearly all of that time goes
+    into the shadows, and 16 point lights pay for shadows too.
   - **This machine was about 2.3 times faster than on stage 4b's day,** when the same frame without lights took 46 ms and 16
     point lights 542. At that day's speed 16 rectangles would take about 550 ms, over the limit.
-  - **The owner accepted WARP's time as it is (2026-12-19),** at either speed.
+  - On 2026-12-19 the owner accepted WARP's time without changes, whether measured at today's machine speed or at that day's.
   - No light was timed in 12 further rounds, since the first 4 left a doubt (19.4 ms before, 20.4 after).
   - The load was 8 to 100%; two single rounds (a sphere's at 361 ms and a spot's at 1,547) were hit by it, and the
     medians leave them out.
@@ -140,7 +140,7 @@ stage, this one included. B9 and B10 settle claims 6, 7, 11 and 12 there, and ne
 - **Differences from the plan:**
   - **The pass `combine` works out the light, not the tone map.** It writes the mean radiance, cut once to 0 to 65,000, into
     a texture that it shares with the samples' targets. The tone map stays as it was, and tests can read the light.
-  - **The points are Halton's** (bases 2 and 3), not the R2 of the pixel's shift. In step with that shift, R2 gave an error
+  - The sample points on a light come from the Halton sequence (bases 2 and 3), not from the R2 sequence that shifts the pixel. In step with that shift, R2 gave an error
     of 0.085 at 64 samples and 0.077 at 256 in a simulation, and Halton's 0.029 and 0.010. Each light mirrors or turns the
     points in one of 8 ways, by its place in the list.
   - **A sized light that casts no shadow goes wholly into `radiance`,** by the formula, without noise.
@@ -169,16 +169,16 @@ stage, this one included. B9 and B10 settle claims 6, 7, 11 and 12 there, and ne
 
   - **The bold ones are over the limit, and the tests judge only the shadow there.** An open light has the same error in
     those views (0.059 to 0.184 for the post seen from low, 0.162 for metal under the low panel, 0.112 for the near panel).
-    It is the fitted lobe's at grazing angles, within stage 6b's tolerances. More samples don't lower it. The owner
+    The fitted lobe causes this error at grazing angles, and the error is within stage 6b's tolerances. More samples don't lower it. The owner
     accepted this (2026-12-19).
   - **The worst single points are sharp reflections of a shadow's edge,** as the plan says: 0.59 of the light at roughness
     0.05, and 0.79 seen from low, against 0.38 in the simulation. From roughness 0.35 up the shadow is off by at most 0.09.
-  - **The sun's penumbra** from 10% to 90% is 0.241 m wide at angle 0.17 and 0.113 to 0.116 at 0.08, against 0.234 and
-    0.110 by geometry.
+  - We measured the width of the sun's penumbra from 10% to 90%: 0.241 m at angle 0.17 and 0.113 to 0.116 m at 0.08. Geometry
+    predicts 0.234 m and 0.110 m.
   - **Near a light:** without the limit on the distance, `soft_near`'s shadow is off by 0.0175 at 16 samples, and with it by
     0.006. At 16 samples 1 lit pixel of 826 beside the block is black; at 64 none is.
-- **The leak of stage 6b,** on a top that faces away from the panel's centre, behind a wall that blocks all of it: one
-  frame leaves the whole light there, 4 samples 22% of it on average and 53% at worst, 16 and 64 nothing.
+- We measured the leak of stage 6b on a top that faces away from the panel's centre, behind a wall that blocks the whole panel.
+  After one frame, all of the light still reaches the top. With 4 samples, 22% of it does on average and 53% at worst; with 16 or 64 samples, none does.
 - **A spot with a radius:** 0.021 for a cone of 0.5 radians and 0.010 for 1.2, and no light outside the cone.
 - **Other tests:** `soft_rules` (a repeated call writes 0 bytes and encodes nothing; a moved panel writes only records;
   only lights with a size draw their cubes again), `soft_switch` (1 and many samples in turn, a light moved, widened,
@@ -238,12 +238,12 @@ Built on branch `renderer-6d`, on master 382ef40.
   - **"Before exposure" holds only for the settings' and inspection lights.** The extractor multiplies the scene's lights by
     1 / (1.2 · 2^EV100), so their values are exposed. The result says by which EV100 (`ev100`) and gives the factor back
     to nits, `hdrToNits` (1.2 · 2^EV100; 0 when the units are relative).
-  - **The edge's alpha has `average_edge`'s two bounds** at 64 samples, 0.03 on average and 0.08 at worst. No sequence of
+  - At 64 samples, the test holds the alpha at an edge to the same two bounds as `average_edge`: 0.03 on average and 0.08 at worst. No sequence of
     64 points is within 0.03 in every pixel (stage 5).
   - **A warning counts the pixels cut at 65,000** in the `.hdr`. Negative values and NaN are written as 0, infinity as
     65,504.
 - **Alpha on each path:**
-  - **Coverage of 0:** where the 8-bit alpha would be 0, the color is 0 and nothing is divided.
+  - Where the 8-bit alpha would be 0 (no coverage), the shader writes a color of 0 and divides nothing.
   - **Outlines and cavity:** an accumulated factor also holds the samples that show the background, at 1. They are taken
     out first; else a black outline fades to the surface's color where the edge is thinly covered.
   - **Sharpening:** a neighbour counts by its alpha, else every edge is brightened against the black of empty pixels.
@@ -275,7 +275,7 @@ Built on branch `renderer-6d`, on master 382ef40.
   accumulated frame. So the hashes of `average_hash` and `soft_hash` (16 samples with AO and outlines, the second with
   soft shadows) were compared with a build of the sources before this stage: the same on both adapters. `C:\dev\artifacts` has
   `stage6d-transparent-over-checkerboard_forgedcc_forgedcc-1_2026-12-19.png` (inspect and studio, 64 samples).
-- **The default frame's time** (100 boxes, 512², two copies of the old program and the new one in turns):
+- We timed the default frame with 100 boxes at 512², running two copies of the old program and one of the new in turns:
 
   | | Rounds | Before | New against before | The old program's two copies apart |
   |---|---|---|---|---|
@@ -312,7 +312,7 @@ Built on branch `renderer-7`, on master f140430.
   - The main pass takes the blocked light from the environment's diffuse light, through pipelines of their own
     (`ProgramKey::environment`). `combine` makes the mean and cuts it at 0 once, as for soft shadows.
 - **Differences from the plan:**
-  - **Directions come from the picture itself,** not from a 64 × 32 copy. So there is no limit on one direction's light,
+  - The renderer takes the directions from the environment picture itself, not from a 64 × 32 copy. So there is no limit on one direction's light,
     and no note about what a limit took (B11). The owner accepted this (2026-12-20).
   - **A single frame ignores the setting.** The warning comes only when the script set it, not when the preset did, so
     "studio" with one sample keeps its picture byte for byte and gives no note.
@@ -347,7 +347,7 @@ Built on branch `renderer-7`, on master f140430.
   With more than one sample, "studio" pictures change by design, which the owner accepted (2026-12-20). `C:\dev\artifacts` has
   `stage7-sky-off-on-64-256_forgedcc_forgedcc-1_2026-12-19.png` and
   `stage7-studio-before-after_forgedcc_forgedcc-1_2026-12-19.png`.
-- **The default frame's time** (100 boxes, 512², two copies of the old program and the new one in turns):
+- We timed the default frame the same way as in stage 6d (100 boxes, 512², two copies of the old program and one of the new in turns):
 
   | | Rounds | Before | New against before | The old program's two copies apart |
   |---|---|---|---|---|
@@ -357,7 +357,7 @@ Built on branch `renderer-7`, on master f140430.
   Neither is clearly more than chance. Both tables were measured before the specialization constant's id changed, which
   changes no other code.
 
-- **The setting's time** (512², no lights with a size, the whole frame):
+- We also timed the whole frame with the setting, at 512² and with no lights with a size:
 
   | Boxes | Samples | WARP, off | WARP, on | RTX 5050, off | RTX 5050, on |
   |---|---|---|---|---|---|

@@ -71,7 +71,7 @@ describe('generated objects', () => {
     const six = await c.about('render', {compareWith: three.id})
     assert.ok(six.changes.changedPixels > 1000, `the comparison sees the new storeys: ${JSON.stringify(six.changes).slice(0, 300)}`)
     assert.equal((await block('House')).state, 'Ready')
-    /* The faces that changed are named, and each says what it is. */
+    /* The comparison names the changed faces, and each of those faces has a class. */
     const {count, first} = six.changes.faces
     assert.ok(count > 5 && first.length > 0, JSON.stringify(six.changes.faces).slice(0, 300))
     const classes = await Promise.all(
@@ -176,7 +176,7 @@ describe('generated objects', () => {
     assert.equal((await shown()).warnings, undefined)
     await c.refuses('path.set', {path: `${points}[2].x`, value: 1}, /./, 'OutOfRange')
 
-    /* One lamp's foot in the other's. The command compares what the change made, though nothing else asked for it. */
+    /* Move one lamp's foot into the other's. The overlaps command must compare this change itself, without a render first. */
     const overlaps = () => c.run('ubertopo.generated.overlaps')
     const between = ({groups}: Any) => groups.flatMap((g: Any) => g.pairs.filter((p: Any) => p.copyRowKeyA !== p.copyRowKeyB).map(() => `${g.tableA}/${g.tableB}`))
     assert.deepEqual(between(await overlaps()), [])

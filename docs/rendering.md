@@ -118,7 +118,7 @@ A program outside forgedcc renders through the [headless mode](headless.md), whi
 | `instanceAt(x, y)` | With `faces`: the key of the copy there, as 32 hexadecimal digits; "" where no copy is. See [Many copies in one object](rendering/surfaces.md#many-copies-in-one-object) |
 
 - **Pixels** are counted from the top left. A double3 from the result holds its values in `vec`.
-- **The background** has id 0 and depth 0. A position has no spare value for it, so `hit` says whether a pixel has
+- The id and the depth of a background pixel are both 0. A position has no spare value for it, so `hit` says whether a pixel has
   something.
 
 ## Presets

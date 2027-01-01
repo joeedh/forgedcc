@@ -79,8 +79,9 @@ function bundleName(addon) {
 }
 
 /**
- * The folder with front.mjs, mcp.mjs, worker.mjs and script-api.json. A new one is built under another name and then renamed, so that it is
- * whole whenever it is there: of two sessions that start at once, the second finds the first's and drops its own.
+ * The folder with front.mjs, mcp.mjs, worker.mjs and script-api.json. A new folder is built under a temporary name and
+ * then renamed, so a folder with the final name is always complete. When two sessions start at once, the one that
+ * finishes second finds the folder already there and deletes its own copy.
  */
 async function bundles(addon, folder) {
   const done = join(folder, bundleName(addon))

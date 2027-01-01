@@ -271,7 +271,7 @@ pluginTest('of several plugins, one that crashes at a restart is left out, and t
   assert.equal(await c.get('scene.name'), 'Scene', 'nothing more is said')
   assert.equal(c.workerPids().length, 3)
 
-  /* Between two requests: the next one about the document is refused with it. */
+  /* Kill the worker between two requests. The next request about the document is then refused, and reports this. */
   rmSync(stop)
   await c.call('plugin.load', {code})
   writeFileSync(stop, '')

@@ -11,12 +11,12 @@ How to use it: [the guide](../scripting/procedural-graphs.md#twisting-and-bendin
   - both are drawn, their faces picked, their angles changed, undone, saved and loaded
   - what averaged normals hide on a twisted bar and on the terrace
 - **Pictures for people:** `tests/node/pictures/bent_shapes.ts`, run by hand.
-- **The guide** has a part on twisting and bending. Its text on procedural graphs is now a file of its own, because the old file was over 35 KB.
+- **I added a part on twisting and bending to the guide.** Its text on procedural graphs is now a file of its own, because the old file was over 35 KB.
 - **For language models:** the topic `graph_bending` of the MCP server's `guide`, with a whole twisted tower as an example.
 - **No C++ was changed.**
 
 ## What the pictures show
-- **Twisted tower:** closed, with level floors and whole windows. With flat shading, each half of a twisted wall is a facet, and one half of a pane can shine white
+- **The twisted tower** has no gaps in its walls. The floors stayed level and no window was cut apart. With flat shading, each half of a twisted wall is a facet, and one half of a pane can shine white
   in the sun. Averaged normals at 45 degrees remove both, and the edges round the windows stay sharp.
 - **Curved terrace:** closed. The houses change color where they should, and doors, windows, glass and the roof are right.
 - **Leaning towers, square and flat bars, a corkscrew, a coil, a lamp and a railing** look right. The shadows fit the shapes.
@@ -59,7 +59,7 @@ Neither was fixed here. Both are fixed since.
 - a limit of 100 degrees for averaged normals, which rounds the corners
 
 ## What differs from the plan
-- **`end` is the frame at the end of `extent`,** not of the shape. It lies inside a bar that is longer than that, which is easy to get wrong with a lamp's arm.
+- **The frame named `end` is placed where `extent` ends,** which can be before the end of the shape. It lies inside a bar that is longer than that, which is easy to get wrong with a lamp's arm.
 - **The default limit of `shadeSmooth` is too low for twisted bars.** It stays at 25 degrees, which suits bends, and the guide names 45 for a twist.
 
 ## Placed parts that follow
@@ -79,10 +79,10 @@ Stage 5 of UberTopo's plan, on 2026-12-30: the nodes `proc.place.twist` and `pro
 **What the pictures show**
 - Balconies at the floors stand on the wall, and their floors are seen from below. Lamps near an upright edge between the floors look right too.
 - Lamps, downpipes and bollards follow the terrace, and posts the garden wall. The lamp at the frame `end` stands where the curve ends.
-- Under a balcony, the twisted wall leans away from it a little. That is the wall's form and not a wrong place.
+- Under a balcony, the twisted wall leans away from it a little. The gap comes from the wall's shape, so the balcony is not misplaced.
 
 **Good to know**
-- **Between two cuts a part moves on a straight line,** as the corners of the shape do, and not on a circle. Only its turn goes with the height. The first version of the test had this wrong, by 9 mm.
+- **Between two cuts, a part's position moves along a straight line** as the angle changes, like the corners of the shape. It does not follow a circle. Only its turn goes with the height. The first version of the test had this wrong, by 9 mm.
 - **To share values, give the graph inputs of its own** (`graph.input`), with the value in `inputs["angle"].default`. No node of a procedural graph only holds a number.
 
 **Mistakes put in, one at a time.** Each was found:

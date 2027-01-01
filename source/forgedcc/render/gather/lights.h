@@ -34,8 +34,8 @@ struct Lamp {
   }
 };
 
-/** About how much light (irradiance) the lamp gives at @p p, whose normal is @p n, if nothing is in the way. It is above
- * 0 wherever the lamp gives any, so it can say how often to pick it. */
+/** Estimates the light (irradiance) that the lamp gives at @p p, whose normal is @p n, ignoring anything in the way.
+ * The estimate is above 0 wherever the lamp gives light, so callers can use it to set how often they pick the lamp. */
 double lampGuess(const Lamp &lamp, const double3 &p, const double3 &n);
 
 /** A ray at a lamp. */

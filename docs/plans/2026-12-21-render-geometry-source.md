@@ -45,11 +45,11 @@ source of coredcc's `RenderGeometry` (`dcc/complex_render.h`), so the extractor 
 - **Normals are made unit length in the copy.** `GeometryBuffers` lets a squared length be off by 2e-4, and
   `RenderMesh::validate()` allows 1e-4, so without this one block could fail the whole render.
 - **`mesh->computeBounds()` is still called,** as now.
-- **A failure** leaves out the objects that use the data. They count as skipped.
+- If reading a data block's triangles fails, the render leaves out the objects that use the data and counts them as skipped.
   - The warning names up to 8 of them. It is kept with the mesh's entry and repeated in every render until the version changes.
   - An error that was pending in the runtime before the call isn't the block's: the render fails with it and remembers nothing.
-- **The GPU's limit:** WebGPU's default largest buffer is 256 MiB, about 22 million vertices, and coredcc allows more. An array
-  past it is a failure like the others. Today nothing checks it.
+- By default, WebGPU limits a buffer to 256 MiB (about 22 million vertices), while coredcc allows larger arrays. An array
+  over that limit is a failure like the others. Today nothing checks it.
 
 ### What coredcc has no place for
 A new file, `extract/complex_facts.{h,cc}`, holds what only a complex can say. Each function gives nothing for another block.
@@ -140,18 +140,18 @@ I checked the tolerances, the name lookup and the page size in the code. The res
 or a drag (by reading); the cut view with varying normals; the cost of `render_report`; UV set names with a colon; two documents
 on one renderer.
 
-**Not checked** by the pressure test: anything of the new code, its times, AO on coarse smooth faces, and what Dawn does after refusing a buffer.
+The pressure test did not check anything of the new code, its times, AO on coarse smooth faces, or what Dawn does after refusing a buffer.
 
 ## Outcome
 Built on 2026-12-21, on UberTopo `40f74ca`.
 
-- **Old and new readers:** equal on 13 shapes and states, before the old one was removed.
-- **Pictures:** the dump's 62 files are the same on WARP and on hardware. So are the script suites' 9, with the unwrapped shapes.
+- **Old and new readers:** before the old reader was removed, both gave equal results on 13 shapes and states.
+- **Pictures:** WARP and hardware produce the same 62 files from the dump. The script suites' 9 files, with the unwrapped shapes, also match.
 - **Tests:** the 187 that use the extractor pass on the final code. The other render, cut and GPU tests passed on the build before
   the last two fixes, which touch only the extractor. The full local run was on the pin, before this change.
 - **After the pins moved** to UberTopo `662d1ba` and coredcc `868c6cf`, 218 of 218 affected tests pass: the extractor, cut view,
   scene, network, image and smoke tests. The full suite was not run on them locally.
-- **The cut view's bug** was real: without the fix, `cut_view_hidden_edit` finds the area 1.125 where 0.5625 is right.
+- Without the fix, `cut_view_hidden_edit` finds the area 1.125 where 0.5625 is right, which confirms the cut view's bug.
 
 **Times,** in ms. For the boxes, the medians of 15 runs of each version in turn. For the quads, the medians of 8.
 

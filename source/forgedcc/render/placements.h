@@ -3,8 +3,8 @@
 /** \file
  * Makes RenderPlacements (world.h) from a list of copies (docs/renderer/copies.md). No GPU.
  *
- * - **Groups:** the copies of one mesh with the same material of their own that are all mirrored or all not. They are in
- *   the order in which the list first has them.
+ * - **Groups:** copies go in the same group when they have the same mesh, the same material of their own, and are
+ *   either all mirrored or all unmirrored. Groups are ordered by where each first appears in the list.
  * - **Clumps:** a group's copies are sorted along a space-filling curve (Morton's, 10 bits an axis over the whole
  *   list's box) and cut into runs of at most kMaxClumpCopies. A run also ends where the next copy is
  *   further from one of its others than a quarter of the whole list's longest side, by the middles of their boxes and

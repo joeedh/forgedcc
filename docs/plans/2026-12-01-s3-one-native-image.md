@@ -50,7 +50,7 @@ and pass coredcc's whole test suite under UberTopo's floating-point flags?
   `test_dcc_guard.cc` don't compile. Its own `extern/litestl` gitlink is `c88ed58`.
 - litestl: UberTopo's gitlink `4343bc1` (litestl master). `c88ed58` is an ancestor, and `c88ed58..4343bc1` is
   three `attr` commits that touch no TypeScript.
-- One litestl is the rule at master gitlinks. Local checkouts may drift while work is in flight, and converge
+- The submodule gitlinks on the master branches must all name one litestl commit. Local checkouts may drift while work is in flight, and converge
   when their PRs merge (owner, 2026-12-01).
 - When PRs #3 and #5 merge, UberTopo moves its tag to master, and forgedcc follows.
 
@@ -157,8 +157,8 @@ forgedcc/
   - `warning_probe` and `status_nodiscard` aren't registered (see above). Recorded, not worked around.
   - `s3.mjs` runs `npm ci` in `extern/coredcc/tests/wasm` and `pnpm install` in `extern/coredcc/apps/testapp`
     first. Check that they write only ignored files in the submodule (`git status` there stays clean).
-- **UberTopo's suite** in this build, `dcc` tests included. It is the first build of UberTopo with exceptions
-  and RTTI off.
+- **UberTopo's suite** in this build, `dcc` tests included. UberTopo has never been built with exceptions and RTTI
+  off before this build.
   - Release runs all of it. Debug leaves out the label `long` (`test_daylit_road` alone is near its limit in
     Debug), and the report names what was left out.
   - The report checks that `test_dcc_guard` ran its death cases (the write guard is on).
@@ -289,7 +289,7 @@ ran small probes (CMake configure-only projects, clang-cl syntax checks and code
   `UBERTOPO_COREDCC_DIR` would be dropped (coredcc cloned from GitHub) and `LITESTL_NODE_API_HEADERS` ignored.
   They are cache variables with `FORCE` now, `UBERTOPO_COREDCC_DIR` is absolute, and a configure check refuses a
   clone.
-- **No `enable_testing()` at the root,** so ctest would find nothing. Added.
+- **The root had no `enable_testing()` call.** Without it, ctest would find no tests. The call was added.
 - **The write guard is off under Multi-Config.** Set ON explicitly; the report checks that `test_dcc_guard` ran
   its death cases.
 - **UberTopo's Debug suite doesn't fit its limits** (`test_daylit_road`), and its tests can open CRT dialogs.
@@ -349,7 +349,7 @@ RTTI off. Run on 2026-12-01 with clang-cl 22.1.3 (VS 18), CMake 4.3.1 and Node 2
 - **MSVC** is not run yet. The CI job waits on the UberTopo push.
 
 ### Findings
-1. **Exceptions and RTTI off are fine for UberTopo.** It had never been built that way. All of it compiles, and
+1. We were the first to build UberTopo with exceptions and RTTI off, and we found that all of it compiles and
    all of its tests pass in RelWithDebInfo, `long` ones included.
 2. **forgedcc's coredcc pin is UberTopo's.** coredcc comes into the image through UberTopo's
    `UBERTOPO_COREDCC_DIR`, and the configure refuses a coredcc that isn't at `UBERTOPO_COREDCC_TAG`.
@@ -379,8 +379,8 @@ RTTI off. Run on 2026-12-01 with clang-cl 22.1.3 (VS 18), CMake 4.3.1 and Node 2
 - **§5, "One native image": confirmed.** The answer to UberTopo's DEC-005 ("its own addon or a combined one") is
   combined. The layout is now concrete: the host adds UberTopo, which adds litestl and then coredcc from the host's
   submodule.
-- **§5 should say that coredcc's `/WX` doesn't hold in the image** until litestl's headers are warning-free. That
-  is a litestl task, which forgedcc can take.
+- **Add to §5:** coredcc's `/WX` is not applied in the image while litestl's headers still produce warnings.
+  Fixing those warnings is a litestl task, which forgedcc can take.
 - **§13 and §15: add the pin coupling (finding 2).** forgedcc's coredcc moves with UberTopo's tag. A coredcc change
   that milestone 1 needs reaches forgedcc only after UberTopo moves to it, unless the check is relaxed as above.
 - **§8 and §9:** the FP constraint (finding 4) and the flags constraint (finding 5) go into S2's plan, with Dawn and

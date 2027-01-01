@@ -16,8 +16,8 @@
 
 ## Lights with a size
 - Linearly transformed cosines, from a 64² table of the fitted lobe's two widths, skew and angle
-  (`lights/area_table.h`, made by `tools/fit_ltc`). Storing these, not the inverse matrix, is what makes 64² enough
-  ([experiment 1](../research/renderer-pipeline/experiments.md)). Run the fit again when the lobe changes.
+  (`lights/area_table.h`, made by `tools/fit_ltc`). A 64² table is accurate enough only because it stores these values
+  (not the inverse matrix); see [experiment 1](../research/renderer-pipeline/experiments.md). Run the fit again when the lobe changes.
 - The strength is F0·A + B from `brdfLut`.
 - Diffuse light is the form factor times baseColor·(1 − metallic)·(1 − F), with F taken once toward the light's mean
   direction: off by at most 7% at grazing views.

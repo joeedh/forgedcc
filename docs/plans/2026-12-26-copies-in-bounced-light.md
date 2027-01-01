@@ -14,14 +14,14 @@
   - Copies aren't written out in full when a scene stays still. That would be faster there, but it needs both ways in the program, and the light would change slightly at each switch.
 - **Poles of generated buildings wait for this.** Until then they stay in their block's own mesh, so that they don't disappear from bounced light.
 - **Over 1 million glowing triangles in copies,** rays don't aim at copies any more, and a copy that a ray meets by chance still gives its light. A warning says so.
-- **A cut picture may lose its bounced light when the uncut one has it,** because the cut copies' meshes pass 8 million triangles. The warning says that the cut is the reason.
+- **A cut picture may lose its bounced light when the uncut one has it,** because the cut copies' meshes pass 8 million triangles. In that case the warning says that the cut caused the loss.
 
 ## 2. The design
 - **One ray tree for each mesh that copies use,** in the mesh's own space, and a **top tree** with a box for each copy. A ray that meets a copy's box is taken into the mesh's space and asks that mesh's tree.
 - **Ordinary objects stay in the flat tree of today.** Every query asks both. Pictures without copies stay the same byte for byte.
 - **Near copies come first.** Any other order took 27% longer.
 - **Tighter boxes:** a copy's box is put around the placed boxes of 32 nodes of its mesh's tree, not around the mesh's box. That saves 3 to 13% in the forests and costs about 1 ms for 4,000 copies.
-- **A hit is a pair:** the copy, or none, and the triangle in its mesh. One running number for all triangles would not fit in 32 bits.
+- **A ray hit records two things:** which copy was hit (or no copy), and which triangle of that copy's mesh. One running number for all triangles would not fit in 32 bits.
 - **Ties** go to the flat tree first, then to the lower copy, then to the lower triangle. So the bytes don't depend on the number of threads.
 - **coredcc needs no change.**
 
@@ -32,11 +32,11 @@
 | The top tree | a list's id, `version` or `meshVersion`, an object's matrix, whether it is visible, or the scene's centre changes |
 | The flat tree | as today, or the scene's centre changes |
 
-- **The last two top trees are kept,** as the last two flat trees are, so that two views in turn don't make them again. They share the trees of the meshes.
+- **The last two top trees are kept,** just as the last two flat trees are, so that rendering two views alternately doesn't rebuild the top trees. The two top trees share the trees of the meshes.
   - A new top tree takes the meshes' trees from both kept ones, found by the mesh's id and version, before the older one is dropped. A mesh's tree goes when neither kept top tree uses it.
   - A picture without copies drops nothing, so that hiding all copies and showing them again is cheap.
 - **Whether an object casts shadows** is read when a ray meets it. It changes no tree, but it changes the light (`hashOf`, below).
-- **The scene's centre** has the copies in it. A copy that moves at the scene's edge would move the centre, and the flat tree would be made again each time.
+- **The bounds that give the scene's centre** include the copies. A copy that moves at the scene's edge would move the centre, and the flat tree would be made again each time.
   - So in a scene with copies (`hasCopies`: a visible object with a list), the centre is rounded to a grid. The grid is 1/16 of the scene's diagonal, after that is rounded up to a power of two (with `frexp`, not a logarithm).
     The centre then depends on the scene alone, not on what was drawn before, and it changes seldom.
   - It comes from `world.sceneBounds()`, the bounds before a cut, so that a moving plane doesn't move it.
@@ -44,7 +44,7 @@
   - `RayTree::current` compares the centre. Today it doesn't notice such a change.
 - **The rays' offset isn't rounded.** It stays 5e-7 of the diagonal of `world.bounds()` and is worked out for each picture, because no tree has it in it. Rounded up it can be twice as large, and rays then start
   behind a board that lies close to the ground (section 8).
-- **Any change to a list makes the whole top tree again:** about 13 ms for 4,000 copies, and 125 to 145 ms for 100,000. Moving single boxes is left for later.
+- Each change to a list rebuilds the whole top tree, which takes about 13 ms for 4,000 copies, and 125 to 145 ms for 100,000. Moving single boxes is left for later.
 
 ### Limits and warnings
 - **8 million triangles,** with a copied mesh counted once. Over it there is no bounced light, with today's warning.
@@ -71,20 +71,20 @@ It goes by groups, not by copies, so 100,000 copies cost nothing here. (A cut co
 Light is gathered from the world after the cut, and the sky lights a room that a cut opens (decided by the owner).
 [What this plan needs to know](2026-12-26-copies-in-the-cut-view.md#for-stage-5-bounced-light) is written there.
 - A shortened list never has the id of the uncut one, and `meshVersion` alone can change when the plane moves. Both are in the table above. `source` must not be a key.
-- **A cut copy has a mesh of its own,** up to 4,096 of them, and each gets a tree of its own like any mesh. The results have a scene like that: about 3,000 wires, each with its own mesh, whose trees took 76 ms in all
+- **Each cut copy has a mesh of its own** (there can be up to 4,096 cut copies), and each of those meshes gets its own tree, like any other mesh. The results include a scene with that many separate meshes: about 3,000 wires, each with its own mesh, whose trees took 76 ms in all
   against 325 ms in the flat tree.
 - **The flat tree is made again when the plane moves** if the plane cuts or leaves out an ordinary object, which gets another mesh. That is nearly always so for a plane through the ground. The copies' trees don't depend on it,
   but it means that a cut through a large ordinary object costs as much as today.
 - **Trees of meshes that are gone** are dropped by the rule in the table, or a moving plane would fill the memory. With cut meshes of 8 million triangles in all, one set of trees is about 550 MB (70 bytes a triangle), and two are kept, as with the flat tree today.
-- **A plane that moves makes the trees of all cut copies again:** 0.24 s for 4,000 trees of 1,000 triangles cut at once, and 1.3 s for 1,000 of 20,000.
+- **Moving the cut plane rebuilds the trees of all cut copies.** That takes 0.24 s for 4,000 trees of 1,000 triangles cut at once, and 1.3 s for 1,000 trees of 20,000 triangles.
 
 ## 3. What to take care of
 - **Distances:** the direction isn't normalised after it is taken into the mesh's space, so the distance along the ray means the same everywhere.
-- **Mirrored copies need nothing.** The side of a triangle that a ray meets is the same in both spaces, and the inverse transform gives the right normal.
+- **Mirrored copies need no special handling.** The side of a triangle that a ray meets is the same in both spaces, and the inverse transform gives the right normal.
 - **A light's weight:** see "Glowing copies" in section 2.
-- **All five queries** have to know both trees: `closest`, `closestFront`, `blocked`, `open` and `empty`. `empty` may say true only when that is certain. For a copy it tests the box as a slanted one in the mesh's space.
+- **The five queries `closest`, `closestFront`, `blocked`, `open` and `empty`** must each search both the flat tree and the top tree. `empty` may return true only when it is certain. For a copy it tests the box as a slanted one in the mesh's space.
 - **Everything that takes a triangle's number** takes the pair: `surface`, `object`, `normal`, `smoothNormal`, and the points and hits that are kept.
-- **The prototype isn't to be merged as it is.** It has options, counters and a copy of `RayQuery`'s constructor that knows the order of its members. The build keeps none of them. Where `GeometryBvh`'s own queries are as fast,
+- **Don't merge the prototype's code unchanged.** The prototype has options, counters and a copy of `RayQuery`'s constructor that knows the order of its members. The build keeps none of them. Where `GeometryBvh`'s own queries are as fast,
   it uses those.
 
 ## 4. Order of work
@@ -110,7 +110,7 @@ Light is gathered from the world after the cut, and the sky lights a room that a
 - **What gathers again:** a changed material of a copy, a changed mesh with the same list, a moved copy, a moved object that has only copies. And what doesn't: nothing changed, and two views in turn.
   Also: an object with a mesh and copies, a changed `castsShadows` (the light is gathered again, and no tree made), and an object moved in the half that a cut leaves out, where drawing in either order gives the same bytes.
 - **The flat tree stays** when a copy moves at the scene's edge, and when a plane moves that cuts copies only.
-- **A cut and an uncut view in turn,** and a plane that moves 100 times without the memory growing.
+- **Render a cut view and an uncut view alternately,** and move a cut plane 100 times and check that memory doesn't grow.
 - **The limits:** triangles, also over the limit only because of a cut, copies through several objects that share a list, glowing triangles, and flat copies, some of them turned and some flattened by their parent. Each has its warning,
   in the first picture and in a second one that keeps the light.
 - **One thread and many** give the same bytes, also where copies touch.
@@ -149,7 +149,7 @@ Both recommendations were accepted on 2026-12-26.
    - **Draft 2:** copies stop glowing. One lamp too many then darkens the whole picture: by 9% with 40 weak lamps in the test scene, and by 25% with 6 bright ones.
    - Measured at 256 rays a point: found by chance, all the light was within 0.2% in three of four scenes and 0.7% in the noisiest. At the usual 32 rays, 6 bright lamps had half of the points off by more than 5%, against 0.8% when they are aimed at.
 2. **May a cut picture lose its bounced light when the uncut one has it?** It happens when the cut copies' meshes have more than 8 million triangles in all.
-   - **Recommended:** yes, with a warning that says that the cut is the reason. It takes about 1,100 copies of 20,000 triangles in the plane, and that many trees already take over 1.3 s for each place of the plane.
+   - **Recommended:** yes, and show a warning that names the cut as the cause. It takes about 1,100 copies of 20,000 triangles in the plane, and that many trees already take over 1.3 s for each place of the plane.
    - The other way is a higher limit with a cut, which costs memory: about 70 MB for each million triangles, twice.
 
 ### What broke, and the change
@@ -176,7 +176,7 @@ Both recommendations were accepted on 2026-12-26.
 - **When a copy crosses a border of the grid,** the light changes a little: 0.15% for the median point at 256 and 512 pixels, but 6% at 128, likely because its cells are too large for the grid. All the light stays within 0.1%. A copy that goes to and fro over a border
   uses the two kept flat trees.
 - **Odd parents:** mirrored in one axis and in three, tilted and sheared, times 1e6 and 1e-6, 1,000 times along one axis, 1e-4 along one, and 10,000 km away. At most 1 of 1 million rays differed. Copies of 1e-6 under a parent of 1e6 had none.
-- **Thin copies** down to 1e-5 of their thickness: no difference. Below that both ways still block the same rays, but which side is met first is chance.
+- **Copies flattened** to as little as 1e-5 of their thickness gave the same results in the copied and written-out scenes. Below that both ways still block the same rays, but which side is met first is chance.
 - **An object with both a mesh and copies** gives the same bytes as two objects. **Objects left out of shadows** block nothing, in both ways.
 - **The bytes don't depend on the threads:** 1, 3, 8 and 12 threads, also with every copy twice at the same place, where every hit is a tie.
 - **Mirrored copies need nothing, and distances need no care:** in the ray by ray numbers above. With the normal turned for mirrored copies, 67,300 of 539,244 hits were wrong.
@@ -186,7 +186,7 @@ Both recommendations were accepted on 2026-12-26.
 - **`hashOf` by groups:** by reading. A list's `version` and `meshVersion` grow with every change, and ids and versions of cut lists and cut meshes are never used twice.
 
 ### Not checked
-- **Nothing of the design that has no code yet was run:** two kept top trees, the new `hashOf`, the warnings and the limits. They were read against the code that they change.
+- The pressure test did not run the two kept top trees, the new `hashOf`, the warnings or the limits, because they had no code yet. It read those parts of the design against the code that they change.
 - **Drawn pictures.** All numbers are from gathering, without the GPU.
 - **Path tracing of copies.** The scene of objects was the measure, and it has its own tests against path tracing.
 - **More than 3 million copies,** and the peak of memory with two top trees of a million.
@@ -200,7 +200,7 @@ Built on 2026-12-26 on the branch `forgedcc/bounced-copies`. How it works is in 
 - **All of section 2:** the meshes' trees and the tree on top (`gather/copies.h`), the pair for a hit (`TriangleRef` in `tree.h`), the rounded centre from the uncut scene, the exact offset,
   two kept trees on top that share the meshes' trees, the limits, the warnings with every picture, `hashOf`, and the cut view.
 - **All of section 5** except the generated tile of 2 km, which waits for UberTopo: `tests/render/gather/copies/` without a GPU, `tests/render/bounced/test_copies.cc` in the renderer.
-- **Nothing of the prototype's options or counters.**
+- **The build includes none of the prototype's options or counters.**
 
 ### Pictures without copies
 They kept their bytes: 104 files of `forgedcc_render_dump` on WARP and 104 on the graphics card, and the light of the 8 scenes of `forgedcc_gather_times`.
@@ -257,15 +257,15 @@ Both programs in turns on the same day, 3 times each with 2 rounds, medians, 8 t
 
 - **Two rows are more than 10% slower:** the forest at overlap 1 (14%) and that of 7,900 trees (11%). Measured again, 5 times each, they were 21% and 13%, and the forest of 100,000 × 50 was at 10% in place of 6%.
 - **A ray isn't slower.** The time for one is within 6% in every row of the table. In the forests at overlap 1 and 4, seen from above, the new program casts 7 to 13% more rays.
-- **Why more rays:** the prototype used the exact centre, not the rounded one. The centre says where the cells lie, and that says how many rays look for walls between leaves.
+- **The new program casts more rays** because the prototype used the exact scene centre, and the new program uses the rounded centre. The centre says where the cells lie, and that says how many rays look for walls between leaves.
   - With the exact centre in the new code, a temporary switch, two of these forests took 453 and 964 ms against the prototype's 500 and 977. The one of 100,000 × 50 took 889 against 808, with 10% more for each ray, which no other measurement showed.
   - No centre is better in general. Moved up or down in 11 steps, the rays for walls were between 448,000 and 600,000 at overlap 1 (exact centre: 468,000) and between 1.36 and 1.71 million at overlap 16 (exact: 1.61).
     A grid moved by a third of a step was tried, and was better in one scene and worse in the next.
   - So the plan's centre stays. The other way is the exact centre, which makes all trees again whenever a copy moves at the scene's edge.
 
 ### What differs from the plan
-- **Two rows of the times are over the limit,** see above.
-- **The rays' ratio wasn't foreseen:** section 2 says that the rounded centre changes the noise. It also changes the number of rays, by up to 13% either way.
+- **Two rows of the times table exceed the 10% limit,** as described above.
+- Section 2 expected only a change in noise from the rounded centre, but we also measured a change of up to 13% in the number of rays, in either direction.
 - **Path tracing is judged against the scene of objects:** that scene is itself 2.8% brighter in all than the paths and 3.7% off at the median at 32 rays a point. Copies may be at most 0.5 points further off, and at most 5% at the median.
 - **A flat copy in the same list** as others changes roundings for those others. The test has the flat copies in a list of their own.
 

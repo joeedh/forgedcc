@@ -81,10 +81,10 @@ public:
   /** Starts a sync: made(), released() and moved() start again from nothing. */
   void begin();
   /**
-   * Asks for a range of @p kind with room for @p count elements. @p id is 0 for a new range and is set to its name. A
-   * range that has the room stays where it is. One that doesn't is freed now, and place() finds it another. A new
-   * range of 0 elements isn't made, and @p id stays 0. An error, which changes nothing, for a count over the
-   * kind's limit. A range keeps its kind.
+   * Asks for a range of @p kind with room for @p count elements. @p id is 0 for a new range and is set to its name. If the
+   * current range already holds @p count elements, it does not move. Otherwise it is freed now, and place() finds a
+   * new one for it. A new range of 0 elements isn't made, and @p id stays 0. A count over the kind's limit returns an
+   * error and changes nothing. A range keeps its kind.
    */
   coredcc::Status want(PageKind kind, uint32_t count, RangeId *id);
   /** Frees a range and sets @p id to 0; nothing for 0. */

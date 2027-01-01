@@ -112,7 +112,7 @@ pluginTest('other versions of a node: a graph shows the new one, values that fit
   assert.deepEqual([(await c.call('plugin.load', {code: highFin})).loads, await size(c)], [2, [5, 0.4, 6]])
   await nothingUnsaved(c, path)
   assert.deepEqual(await size(c), [5, 0.4, 6])
-  /* Other sockets change the bytes of the document, but nobody edited it. */
+  /* Loading a plugin with different sockets changes the document's bytes, although nobody edited the document. */
   await c.call('plugin.load', {code: otherFin})
   await nothingUnsaved(c, path)
   await c.call('plugin.load', {code: highFin})

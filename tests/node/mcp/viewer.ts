@@ -35,7 +35,7 @@ test('the viewer waits after a crash with nodes from plugins, until a plugin cha
 
 pluginTest('the viewer with a model whose node crashes: it asks once, says why it waits, and goes on after the correction', async () => {
   const [{Headless}, {Shown}] = [await viewer('headless.mjs'), await viewer('shown.mjs')]
-  /* The viewer's own default is the graphics card. */
+  /* Ask for WARP, because the viewer uses the graphics card by default. */
   process.env.FORGEDCC_ADAPTER ??= 'warp'
   const notices: [string, Any][] = []
   let listening = (_url: string) => {}
@@ -47,7 +47,7 @@ pluginTest('the viewer with a model whose node crashes: it asks once, says why i
   }, ['--bundles', join(out, 'bundles'), '--log', join(out, 'mcp-viewer.log')])
   const asked: string[] = []
   const shown: Any = new Shown({call: (method: string, params: Any) => (asked.push(method), headless.call(method, params))}, {discard: false})
-  /** What a request of the viewer gives, and what it asked forgedcc for. */
+  /** Waits for a viewer request and returns its answer along with the methods it called on forgedcc. */
   const ask = async (answer: Promise<Any>) => {
     const {result, ...rest} = await answer
     return {result, ...rest, asked: asked.splice(0)}

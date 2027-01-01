@@ -78,7 +78,7 @@ gate that opens, camera masts, lamps, buildings, a road and trees in one graph, 
   - A placed part can have a size, the same in all directions, from 0.01 to 100. It is the column `scale` in the graph.
   - Plants of one shape are drawn as copies of one mesh, whatever their sizes. A shape with fewer than 8 plants, or with fewer than 100 triangles, is drawn in the
     object's mesh. A script sees no difference in the faces.
-  - A face has the `area` and `thickness` that it has in the plant's size. No member of it is the size itself, so read that from the graph.
+  - A face has the `area` and `thickness` that it has in the plant's size. A face has no member that gives the plant's size itself, so read the size from the graph.
   - `placement` is the same for all faces of one plant, and stays the same after an edit that keeps the plant. `result.instanceAt` gives a plant's key while it is a
     copy, and `""` when it is drawn in the mesh. So use `placement` to tell plants apart.
   - A cut fills each plant in its own size. `cutAreas()` has one line for the whole object. Where two of its plants overlap, the area counts once.
@@ -139,8 +139,8 @@ For a mesh that no graph makes, use [cutBands and setPositions](../scripting-geo
     `sill` 0.05, `wall` as the `class` of its rows, and `proc.face.openings` with `depth` 0. That leaves 0.05 m.
   - Make a tall part, such as a door in front of the wall, as a shape of its own, and twist that with the same values. A placed one doesn't lean with the wall.
   - [UberTopo's guide](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-buildings.md#parts-on-twisted-walls) has each step and the gaps.
-- **On a bent wall along the axis** parts stand on the wall everywhere, and lie flat on it between two cuts. At a cut, a corner of the wall, they turn by the middle
-  of both sides.
+- When **a wall is bent along the axis,** parts stand on the wall everywhere. Between two cuts a part lies flat against the wall. Each cut is a corner of the wall, and a part at a cut turns to the angle halfway
+  between the two sides of the corner.
 - **Parts keep their form.** A wide balcony stays straight on a curved wall. What has to curve, such as a handrail, is a shape to bend.
 - **Attached parts are refused.** Move their parents first, and attach them afterwards with `proc.place.mate`.
 - **All parts keep their keys** when the angle changes.
@@ -149,7 +149,7 @@ For a mesh that no graph makes, use [cutBands and setPositions](../scripting-geo
 - **After a bend** `shadeSmooth(ctx, object)` is enough, with its 25 degrees. Neighbouring bands are only as far apart as the angle of one band.
 - **After a twist use 45 degrees:** `shadeSmooth(ctx, object, 45)`. The two triangles of a band meet at about `angle` × width / `extent`, and more bands don't change that. For a
   bar of 5 cm that turns once in 70 cm it is 26 degrees, so the default leaves it faceted. If the result is more than 40, give a limit a little above it.
-- **Corners of 90 degrees stay sharp** at 45, and so do windows and doors. Shallower edges don't: the ridge of a roof with a slope below 22 degrees, or a chamfer.
+- With a limit of 45 degrees, **corners of 90 degrees stay sharp,** and the edges of windows and doors also stay sharp. Shallower edges don't: the ridge of a roof with a slope below 22 degrees, or a chamfer.
 
 **Example: a twisted tower with windows and balconies.**
 ```ts
@@ -236,7 +236,7 @@ has bends and heights. `proc.curve.chords` makes a path of short straight pieces
   - `from` and `to` are metres along the line. `to` = 0 is its end.
 - **Take the road's own line,** the one that `proc.corridor.fit` gets, for example from `proc.ground.follow`. The barrier then climbs with the road. `proc.corridor.fit` itself
   refuses the path of pieces.
-- **The section** has x to the left of the line and y above it. So a barrier on the right of the road has negative x.
+- In the coordinates of **the barrier's cross section,** x points to the left of the road's line and y points up from it. So a barrier on the right of the road has negative x.
 - **Posts need the path of pieces too:** link `proc.curve.stations` to the output of `proc.curve.chords`, with `spread` = `exact`. On the road's own line they would stand up to
   `deviation` beside the beam.
   - Let them end 5 cm below the top of the beam. Close to a corner between two pieces a post isn't exactly at the beam.
@@ -314,7 +314,7 @@ building, such as windows, doors and materials, and all errors.
 - **A square that is turned gets no gables.** Neither does an end with a cut-off corner. A round tower should have 32 to 48 sides.
 - Slopes have the class `roof`, as flat roofs do, and gables have the class `gable`.
 
-**A floor that is set back** is a second body on the first one. `proc.profile.inset` moves all sides of an outline inwards by `distance` metres, or outwards if it is negative.
+You can give a house an upper floor that is set back by adding a second body on top of the first one. Make the smaller outline with `proc.profile.inset`, which moves every side of an outline inwards by `distance` metres. A negative `distance` moves the sides outwards.
 Give the `proc.extrude` of the upper floor the height of the lower one as its `base`.
 - A wing vanishes without an error when the distance reaches half its width. If the outline would fall apart or nothing would be left, the error names the distance.
 

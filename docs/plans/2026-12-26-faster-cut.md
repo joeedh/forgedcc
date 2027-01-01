@@ -11,9 +11,9 @@ Marks: [run] measured or tried, [read] seen in the code, [inferred] follows from
 - **The slow triangulation has a cause that can be fixed:** the order in which points are inserted. Triangulating separate outlines on their own, draft 1's main change, gains nothing for a terrain with poles in it,
   and isn't built.
 - **What still grew with the square of the number** is an array that each cut face fills. A small table replaces it.
-- **Two loops need the choice of axis,** not one.
-- **"The first copy"** is the first in the document's list. The order that the cut uses today can change when a copy far away is added.
-- **The limit** counts triangles too, and there is a bound for copies that nearly all stand in one spot.
+- Two loops, not one, depend on the choice of axis.
+- In this plan, "the first copy" means the one that the document's list names first. The order that the cut uses today can change when a copy far away is added.
+- Triangles count toward **the limit** too, and copies that nearly all stand in one spot have a bound of their own.
 - The work is in two parts, each with a pull request of its own. The first changes no result.
 
 ## Part A: faster, with the same results
@@ -65,7 +65,7 @@ The first row's times are of `WorldCut` alone. In a whole picture, with other bo
 - **Part B:**
   - Three overlapping crates as copies, a block through them, three copies from two objects, mirrored copies, attached copies, an object with a mesh and a list: exact areas.
   - The same overlap with and without a copy 10 km away: the same first copy.
-  - One copy above the limit, in one object and in the second of two. The limit by triangles, with a small limit set by the test.
+  - Test one copy above the limit, first in one object and then in the second of two. The limit by triangles, with a small limit set by the test.
   - Copies in nearly one spot end with `overlapsUnknown`.
 - Areas are compared with exact values where copies overlap, otherwise with an object for each body. Never with one large mesh (see below).
 - `forgedcc_cut_copies_times` gets a case with turned copies.

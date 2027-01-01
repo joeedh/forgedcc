@@ -22,7 +22,8 @@ using forgedcc::render::LightShape;
 using forgedcc::render::PointLight;
 using forgedcc::render::Renderer;
 
-/** A floor's material: a black and a white dielectric, whose difference is the diffuse light, and a white metal. */
+/** A floor's material: black dielectric, white dielectric or white metal. Subtracting the black floor's picture from
+ * the white dielectric's leaves the diffuse light. */
 enum Finish { Black, White, Metal };
 
 double3 unit(const double3 &v);
@@ -35,7 +36,7 @@ PointLight panel(LightShape shape, const double3 &at, const double3 &target, dou
 PointLight sphere(const double3 &at, double radius, float radiance);
 /** Draws @p w with its radiance read back; with FORGEDCC_TEST_OUT and a @p label, writes the picture too. */
 bool draw(Renderer &r, const RenderWorld &w, uint32_t size, FrameOutputs *out, const char *label = nullptr);
-/** Where the point (@p x, @p y) of the image, in pixels, meets the plane z = 0. */
+/** Returns the point on the plane z = 0 that is seen at image position (@p x, @p y), given in pixels. */
 double3 onFloor(const RenderWorld &w, uint32_t size, double x, double y);
 
 void testSwitch(Renderer &r);

@@ -29,7 +29,7 @@ pressure test and thrown away.
 Both decided as recommended (2026-12-23): build this, after the first picture's startup, and leave merged draws out.
 
 1. **Build this?** It helps scenes with thousands of separate meshes, most of all when they are cut. With under about 100 objects it saves tens
-   of milliseconds at most. *Recommended: yes, if you expect such scenes. If not, startup (6 to 8 s) is the better target.*
+   of milliseconds at most. *Recommended: yes, if you expect such scenes. If you don't expect such scenes, work on reducing startup time (6 to 8 s) instead.*
 2. **Leave merged draws out?** They are the report's stage 3: about 0.1 s off later pictures on WARP, nothing clear on the RTX 5050, and
    the most code. *Recommended: yes, until a real model shows the need.*
 
@@ -113,8 +113,8 @@ buffers go. A range that is found to be needed later, such as turned indices, ca
   with. A range of exactly 1/8 still shares.
 - **A range in a shared page has no spare room.** So a mesh that grows there moves with every edit and is written whole, as today. Only a page
   of its own has the extra quarter.
-- **An outgrown range counts as moved even if it starts at the same element again.** That costs a bundle now and then, and keeps the
-  rule for generations simple.
+- **A mesh that outgrows its range counts as moved, even if its new range starts at the same element as the old one.**
+  This rule sometimes encodes a bundle again without need, and it keeps the rule for generations simple.
 - **Pages of their own also go only at the end of the sync.** While a large mesh moves, its old and new buffers both exist. Today the old
   ones are destroyed first.
 - **An empty page of its own isn't given to another large mesh.** So a second cut makes no buffers only if its meshes share pages. Meshes over the
@@ -169,18 +169,18 @@ machine's load before the runs was 11 to 21%.
 | Memory before any cut | 2.9 GB | 1.8 GB | 2.9 GB | 1.8 GB |
 | Memory after four different cuts | 9.8 GB | 1.9 GB | 9.7 GB (9.6 to 9.8) | 1.9 GB (1.8 to 2.0) |
 
-- **First cut, at most half the time: met.** It takes 38% of the time on the RTX 5050 and 45% on WARP. On WARP the slowest new run took just
+- The first cut is within its target of half the old time: it takes 38% of that time on the RTX 5050 and 45% on WARP. On WARP the slowest new run took just
   under half as long as the fastest old one.
-- **At most 2.5 GB after four cuts: met.** This is the memory that forgedcc's process has committed.
+- **The target of at most 2.5 GB after four cuts was met.** The target counts the memory that forgedcc's process has committed.
 - **Later pictures no slower: met.** The difference is within the spread.
 - **The small scene at most 3% slower: met.** `forgedcc_render_times 100 warp 512 --cores 3 --repeat 15`, eight rounds, load 11 to 26%. The median render time
   went from 46.4 ms (45.9 to 47.8) to 45.2 ms (45.0 to 48.4), so it is about 3% faster.
-- **The same pictures: met.** `forgedcc_render_dump` wrote 104 files on each adapter, before and after, and all are the same byte for byte. So are the
+- **The target of unchanged pictures was met.** `forgedcc_render_dump` wrote 104 files on each adapter, before and after, and all are the same byte for byte. So are the
   PNGs of all the runs in the table.
 
 **What the plan left open, and what was chosen**
-- **A new UV set gets the lowest stream number that is free in its mesh.** The sets that the mesh already has keep theirs.
-- **All ranges are asked for before any is handed out,** so a mesh that grows can use the room that others gave up in the same sync.
+- **A new UV set gets the lowest stream number that is free in its mesh.** Adding a UV set doesn't change the stream numbers of the mesh's existing sets.
+- **A sync collects every request for a range before it allocates the first range,** so a mesh that grows can use the space that other meshes freed in the same sync.
 - **A mesh whose index range moves gives up its turned indices.** They are made again in the same sync if a mirrored object is still drawn.
 - **A mesh without triangles has no ranges.** It gets new ones, and is written whole, when it has triangles again.
 - **Writes wait in one run for each buffer.** That memory is freed at the end of the sync.
@@ -198,7 +198,7 @@ machine's load before the runs was 11 to 21%.
 - **A failed frame** is made by giving a new page's buffer a usage that WebGPU refuses. The next frame uploads every mesh and is right, and the one after it writes
   0 bytes.
 
-**Not checked:** running out of memory for real, several documents at once, real models, and meshes near the 256 MiB limit.
+**Not checked:** I did not test these cases: a real out-of-memory failure, several documents at once, real models, or meshes near the 256 MiB limit.
 
 ## Risks
 - **A stale range draws another mesh's triangles, without an error.** Dawn checks the range of indices, but not the vertices that `baseVertex` leads

@@ -21,8 +21,8 @@ what stored values mean, so that color management can be added later without cha
   - Outlines and cavity multiply the tone-mapped color before the encode, and the result is clipped to 1 again.
   - The exposure check in `host/render/document.cc` measures the PNG's luminance with Rec. 709 weights, weighted by
     the alpha when the background is transparent.
-- **The `.hdr` output** (`hdrPath`, stage 6d) is what the tone map reads: linear Rec. 709, with no sRGB encoding and no
-  clipping below 65,000. The format names no primaries; the environment reader takes it back as the same colors.
+- **The `.hdr` output** (`hdrPath`, stage 6d) holds the values that the tone map takes as input. They are linear Rec. 709,
+  with no sRGB encoding and no clipping below 65,000. The format names no primaries; the environment reader takes it back as the same colors.
   - Under the scene's lights the values are nits / (1.2 · 2^EV100), since lights are exposed before they are drawn.
     `result.hdrToNits` turns them back. Under the settings' lights they are relative, before `exposure`.
   - Each channel is rounded down, within 1/128 of the pixel's largest one.
@@ -31,7 +31,7 @@ what stored values mean, so that color management can be added later without cha
   then tone-maps and encodes. So lay the PNG over a background in linear light (decode both, mix by the alpha, encode)
   to get the edges of the opaque picture: the same with the plain tone map, and close with
   the others, which map the mix and not its parts. Programs that mix the encoded values draw slightly darker edges.
-- **coredcc's `color` socket** (step 6, planned) is RGB in the host's working space and says nothing more. Its
+- **coredcc's `color` socket** (step 6, planned) holds RGB values in the host's working space, and carries no other color information. Its
   conversion from color to float uses luminance weights that are a setting (`SocketTypeRegistry`, default Rec.
   709). A shader takes them as a uniform; they aren't part of a network's structure.
 

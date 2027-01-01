@@ -33,8 +33,8 @@ Today both are refused with a message that says to name a set.
     looks at Image Texture nodes that project `FLAT`, have an image, and have Vector unlinked. It numbers `""` for
     each and keeps the index in a new `Layout::imageUvAt`, which `image()` reads. A node without an image draws
     magenta and asks for no set.
-  - **The limit of four sets** (`kMaxUvSets`) counts `""` apart from the names, even where it turns out to be one of
-    them. The limit is a program's, and a program is shared by meshes with different active sets.
+  - **The limit of four sets** (`kMaxUvSets`) counts `""` separately from the named sets, even when `""` resolves to
+    one of those names for a mesh. The limit is a program's, and a program is shared by meshes with different active sets.
 - **A mesh that is asked for `""` carries a set named `""`** holding the UVs of its block's active set. Its objects'
   programs bind to it by name, as to any set. Meshes with different active sets can share one program.
 - **The extractor resolves the name** for each data block whose mesh has `""`, whether a material asks for it this
@@ -49,8 +49,8 @@ Today both are refused with a message that says to name a set.
     the bare role `uv`, which only a block with one unnamed set answers. A complex, whose sets all have names, doesn't.
     The resolved names go both to `GeometryBuffers` (`uv:<name>`) and to `readFaceFacts`, whose counts of faces
     without UVs need a layout's name, not `""`.
-  - **Two sets that resolve to one name,** among those asked for and those kept, are read once: `GeometryBuffers::init`
-    refuses a name twice. A map from each set to one attribute fills both. This also covers an active name with a
+  - **When two of the asked-for or kept sets resolve to the same name,** that name is read only once, because
+    `GeometryBuffers::init` refuses a duplicate name. A map from each set to its attribute then fills both sets. This also covers an active name with a
     colon, which coredcc allows.
 - **Warnings,** as the named sets' are, kept with the mesh:
   - No active set: "'Box' has no active UV set, so images placed by it show one color. Set its data's
@@ -141,4 +141,4 @@ Built on 2026-12-22, branch `active-uv-set`.
     `scene.objects[0].data.activeAttributes.uvSet`.
   - Two unwraps of one model with the same padding pack the same, so the script test unwraps its second set with other
     gaps.
-- **Not run:** the full suite and the MSVC build (CI's, until 2027-01-05).
+- The full suite and the MSVC build were not run locally. Until 2027-01-05, CI covers the MSVC build.

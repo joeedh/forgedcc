@@ -11,7 +11,7 @@
 ## Goal
 path.ux widgets edit a native document (coredcc) through a supported interface:
 - a host plugs its model into a `DataAPI` under a path prefix, without replacing methods of the instance;
-- one slider drag, or one typed value, is one undo record in that model, and Escape takes a drag back;
+- one slider drag (or one typed value) makes one undo record in that model, and Escape takes a drag back;
 - numbers are shown and typed in the model's own unit text ("2 cm").
 
 A `DataAPI` with no model plugged in behaves exactly as it does today.
@@ -25,8 +25,8 @@ A `DataAPI` with no model plugged in behaves exactly as it does today.
 - **The signals don't reach vector components.** `VectorPanel`'s sliders have no `datapath` attribute. They write
   through the panel from `on_change`, and `beginPathInteractive` returns early when there is no path. Location,
   rotation and scale are all drawn this way.
-- **Nothing routes the signals.** `beginPathInteractive` looks for the hooks on `ctx.api` itself, and `DataAPI` has
-  none.
+- No code yet passes **the signals** on to a model. `beginPathInteractive` looks for the hooks on `ctx.api` itself, and
+  `DataAPI` has none.
 - **Undo runs:** path.ux folds consecutive writes of one user action by a run id (`runId` in
   `ui_base_datapath.ts`), which only `DataPathSetOp` receives.
 - **Number text** is made and read by `units.buildString` and `units.parseValue` at each widget.
@@ -83,7 +83,7 @@ class DataAPI {
   - `false` written to an enum key does nothing and doesn't reach the model. A row of enum buttons sends it for the
     button that goes off, and coredcc refuses it.
 - **`getDescription` and `validPath`** work unchanged on top of those.
-- **A leading `/`** is stripped in all of these. The bare prefix is the model's path `""`.
+- All of these strip **a leading `/`**. The bare prefix is the model's path `""`.
 - **A `rootStruct` argument skips the mounts.** Mass-set filters pass an object as the context and a path relative
   to it.
 - **Selectors:** the model gets `location[0]` with a number, and `order[XYZ]` or `flags[KEY]` with a truth value.
@@ -122,7 +122,7 @@ class DataAPI {
 - **After a cancelled end** the owner calls `refreshPathWatches`, which shows the model's value even if no change was
   seen. Without it, a uniform slider dragged to 0 and cancelled left the panel at zero.
 - **If `beginInteractive` throws,** the drag goes on with ordinary writes, which share a run.
-- **The modal always ends.** A slider's `cancel` pops its modal and ends the drag in a `finally`.
+- A slider's `cancel` pops **its modal** and ends the drag in a `finally`, so the modal closes in every case.
 - **A press on a slider's arrow** begins the drag before the arrow's write, and the release ends it. Otherwise an
   arrow press that becomes a drag is two records, and Escape keeps the first.
 - **A slider removed during a drag** closes its modal as well as ending the drag, when the model was told of the
@@ -133,7 +133,7 @@ class DataAPI {
   - `SliderWithTextbox` sets it on its inner slider and text box with an empty `sub`.
   - The lookup repeats until it finds a `datapath`, and joins the `sub`s: inner slider, `SliderWithTextbox`, panel.
   - The drag begins on the owner's path (`location`), since that is what the panel writes.
-- **Not the color picker.** Its drags are one record through the run. Escape there commits today, and changing that
+- This change leaves out **the color picker**. The picker already records a drag as one record through the run. Escape there commits today, and changing that
   is a separate decision for path.ux.
 
 ### 4. Unit text
@@ -229,7 +229,7 @@ were not run together; step 5 does that.
 - **The most serious finding:** a model that throws anything but a `DataPathError` left the drag's modal up and the
   drag open. Errors are now converted, and the modal ends in a `finally`.
 - **Measured per call:** `get` 14 µs for a component and 24 µs for a vector, `meta` 12 µs, `formatUnit` 5 µs.
-- **Not settled:** the whole path from a widget to coredcc's history (step 5).
+- These results do **not settle** whether the whole path from a widget to coredcc's history works (step 5 tests it).
 
 ## Results (2026-12-15)
 `spikes/d1-pathux` drives path.ux's own widgets at `49113bdd` against a real document. The addon was the native-msvc
@@ -289,7 +289,8 @@ while the property's own unit stays the meter. It ran on a native-msvc RelWithDe
 | Type "3" into location Y | 0.03 is stored; 1 record |
 | Copy a component and paste it on an equal one | 0 records, so the clipboard text kept every digit |
 
-- **The other edits leave the same records** as in the table above.
+- With the scene in centimeters, every other edit in "What an edit leaves in coredcc's history" leaves **the same
+  records** as that table shows.
 - **path.ux needed a fix:** text boxes and path labels kept the old unit's text, since a watcher reports only changed
   values. path.ux#30 fixes it, and without it the spike fails at the first row.
 - **The host must say when units change:** it watches `scene.units.lengthUnit` and calls `notifyChange()` with no path.
@@ -304,7 +305,7 @@ while the property's own unit stays the meter. It ran on a native-msvc RelWithDe
   presses too.
 
 ## Coordination
-- **pathux-uxmodel-designer** (2026-12-15) has nothing planned for these three. Its branch `owner-decisions`
+- **pathux-uxmodel-designer** (2026-12-15) has nothing planned for the model hook, the drag signals or the unit text. Its branch `owner-decisions`
   landed on 2026-12-16, and both D1 branches are rebased onto it (path.ux `55b5496e`, path-controller `5a6a1a8`). The
   undo counts in "Results" were the same afterwards; the times are from before the rebase.
 - No PR was open in path.ux or path-controller on 2026-12-15.

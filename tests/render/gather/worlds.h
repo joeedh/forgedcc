@@ -33,9 +33,9 @@ RenderWorld furnishedHouse(uint32_t triangles, HouseLight light = HouseLight::Su
 RenderWorld thousandBoxes();
 
 /**
- * Two rooms side by side, 4 x 4 x 2.7 m, seen from above through their ceiling, whose back is up there. The left one
- * (x < 0) has a lamp. Without a @p gap no light gets into the right one. The wall between them is @p thick m thick and
- * ends @p gap m above the floor.
+ * Builds two rooms side by side, 4 x 4 x 2.7 m each. The camera looks down through the ceiling, which faces into the
+ * rooms and so shows its back to the camera. Only the left room (x < 0) has a lamp. The dividing wall is @p thick m
+ * thick, and its lower edge is @p gap m above the floor. If @p gap is 0, no light reaches the right room.
  */
 RenderWorld roomsFromAbove(double thick, double gap = 0.0);
 /** The same with one room, x from 0 to 4 and y from 0 to 3.5, on open ground under sky and sun. */
