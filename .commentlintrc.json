@@ -12,7 +12,7 @@
 
   // Extra gitignore-style patterns to skip, on top of .gitignore and
   // .commentlintignore.
-  "exclude"      : ["extern/**"],
+  "exclude"      : ["extern/**", "third_party/**"],
 
   // Extra ignore files to read, beyond .gitignore and .commentlintignore.
   // "ignorePath": [".gitignore"],
