@@ -1,7 +1,8 @@
 /**
  * The tool `guide`: how to work with forgedcc, for a model that has never seen it. Its texts are sections of
  * docs/headless.md, docs/headless/methods.md, docs/scripting-geometry.md, docs/scripting/procedural-graphs.md,
- * docs/scripting/procedural-water.md, docs/plugins.md and docs/plugins/graph-nodes.md, which are bundled with the server.
+ * docs/scripting/procedural-water.md, docs/scripting/procedural-bridges.md, docs/plugins.md and docs/plugins/graph-nodes.md,
+ * which are bundled with the server.
  */
 /// <reference path="../markdown.d.ts" />
 import {posix} from 'node:path'
@@ -11,6 +12,7 @@ import headlessGuide from '../../../../../docs/headless.md'
 import methodsGuide from '../../../../../docs/headless/methods.md'
 import pluginGuide from '../../../../../docs/plugins.md'
 import pluginNodeGuide from '../../../../../docs/plugins/graph-nodes.md'
+import bridgeGuide from '../../../../../docs/scripting/procedural-bridges.md'
 import graphGuide from '../../../../../docs/scripting/procedural-graphs.md'
 import waterGuide from '../../../../../docs/scripting/procedural-water.md'
 
@@ -27,6 +29,7 @@ const documents = {
   'scripting-geometry.md': sectionsOf(geometryGuide),
   'scripting/procedural-graphs.md': sectionsOf(graphGuide),
   'scripting/procedural-water.md': sectionsOf(waterGuide),
+  'scripting/procedural-bridges.md': sectionsOf(bridgeGuide),
   'plugins.md': sectionsOf(pluginGuide),
   'plugins/graph-nodes.md': sectionsOf(pluginNodeGuide),
 }
@@ -104,6 +107,12 @@ const topics: Record<string, Topic> = {
     about: 'the nodes water.lake, water.river and water.body, and terrain.basin, ground.descend and terrain.channel for the ground below them: the order of the steps, roads and trees near water, and a whole graph as an example',
     from: 'scripting/procedural-water.md',
     sections: ['lakes-and-rivers'],
+  },
+  graph_bridges: {
+    title: 'Bridges and culverts in a graph',
+    about: 'the nodes water.crossings, curve.raise, corridor.deck, corridor.supports, corridor.edge and corridor.culvert: a road over a river on a bridge with piers and railings, and over a brook that flows through a tunnel, with a whole graph as an example',
+    from: 'scripting/procedural-bridges.md',
+    sections: ['bridges-and-culverts'],
   },
   values: {
     title: 'Paths and values',

@@ -19,7 +19,7 @@ const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].
 
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
   assert.deepEqual(topicNames, [
-    'scripts', 'geometry', 'bending', 'crossing', 'procedural', 'graph_bending', 'graph_barriers', 'graph_houses', 'graph_water', 'values', 'documents', 'pictures',
+    'scripts', 'geometry', 'bending', 'crossing', 'procedural', 'graph_bending', 'graph_barriers', 'graph_houses', 'graph_water', 'graph_bridges', 'values', 'documents', 'pictures',
     'light', 'errors', 'plugins', 'cpp_errors', 'operators', 'cpp_nodes', 'cpp_node_values', 'cpp_node_changes', 'limits',
   ])
   for (const topic of topicNames) {
@@ -152,8 +152,8 @@ describe('guide and script_api from the server', () => {
     const results: Any[] = []
     /* That of cpp_nodes needs a plugin: headless/plugin_nodes.ts compiles it and runs the script. */
     for (const topic of topicNames.filter((name) => name !== 'cpp_nodes')) for (const script of scriptsOf(topicText(topic))) results.push(await t.script(script))
-    assert.equal(results.length, 12)
-    const [house, open, top, twisted, bent, volume, grass, tower, barrier, outlined, water] = results
+    assert.equal(results.length, 13)
+    const [house, open, top, twisted, bent, volume, grass, tower, barrier, outlined, water, bridges] = results
     assert.deepEqual([twisted.valid, bent.valid], [true, true])
     /* the topic's own script measures the post, and so the plate too */
     const measure = scriptsOf(topicText('bending')).at(-1)!
@@ -165,6 +165,8 @@ describe('guide and script_api from the server', () => {
     assert.deepEqual([barrier.state, barrier.error], ['Ready', ''])
     assert.deepEqual([outlined.state, outlined.error], ['Ready', ''])
     assert.deepEqual(water.states.sort(), [['Ground', 'Ready', ''], ['Water', 'Ready', '']])
+    assert.deepEqual([bridges.state, bridges.error], ['Ready', ''])
+    assert.equal(await t.script(`return cdcc.get(ctx, ${JSON.stringify(bridges.brook)} + '[0].x')`), 45)
     assert.equal(await t.script(`return cdcc.get(ctx, ${JSON.stringify(water.level)})`), 18)
     assert.equal(await t.script(`return cdcc.get(ctx, ${JSON.stringify(outlined.setback)})`), 1)
     assert.equal(await t.script(`return cdcc.get(ctx, ${JSON.stringify(barrier.radius)})`), 40)
@@ -177,13 +179,15 @@ describe('guide and script_api from the server', () => {
     assert.match((await t.script(`const open = ${JSON.stringify(open)}; return ${close}`)).faceKey, /^[0-9a-f]{32}$/)
     assert.deepEqual([top.sides, top.faces], [4, 10])
     assert.ok(Math.abs(top.height - 0.15) < 1e-6, String(top.height))
-    /* The camera of 'light' is at a height of 3 m, and the ground beside the lake at 20 m. */
-    const hide = ['Ground', 'Water'].map((name) => ({path: `scene.objects["${name}"]`}))
-    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64, hide})))
+    /* The camera of 'light' is at a height of 3 m, and the ground of the last two examples at 20 m. */
+    const [lakeParts, crossings] = [['Ground', 'Water'], ['Crossings']].map((names) => names.map((name) => ({path: `scene.objects["${name}"]`})))
+    const picture = JSON.parse(textOf(await t.about('render', {views: ['camera'], preset: 'studio', samples: 4, size: 64, hide: [...lakeParts, ...crossings]})))
     assert.match(picture.id, /^render-/)
     assert.deepEqual(picture.warnings, [])
-    /* The lake by itself: its materials are there. */
-    const lake = JSON.parse(textOf(await t.about('render', {views: ['iso'], size: 64, isolate: hide})))
-    assert.deepEqual(lake.warnings, [])
+    /* Each of the two by itself: its materials are there. */
+    for (const isolate of [lakeParts, crossings]) {
+      const alone = JSON.parse(textOf(await t.about('render', {views: ['iso'], size: 64, isolate})))
+      assert.deepEqual(alone.warnings, [])
+    }
   })
 })
