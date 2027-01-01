@@ -1,14 +1,15 @@
 # Animation and rigging for coredcc: a design
 
-A design for a fast production animation and rigging system whose home is coredcc, with its deformation
-code in UberTopo and its GPU side in forgedcc. It is a design only: it has no stages, no order of work and
-no plan.
+This document is a design for a fast production animation and rigging system. The system's home is coredcc,
+its deformation code is in UberTopo, and its GPU side is in forgedcc. The document is a design only: it has
+no stages, no order of work and no plan.
 
 ## Status
 - **Written 2026-12-31 in forgedcc's session, at the owner's request.** Nothing in it is built.
-- **It is a proposal to two other repositories.** coredcc's session (`forge-planner`) and UberTopo's sessions
-  have not read it and have not agreed to it. Once accepted, its coredcc parts belong in coredcc's `docs/`.
-- **It fills in what the strategy left open.** Strategy §6 places animation as "a new optional coredcc module,
+- **The design proposes changes to two other repositories.** coredcc's session (`forge-planner`) and
+  UberTopo's sessions have not read the design and have not agreed to it. If the design is accepted, its
+  coredcc parts should move to coredcc's `docs/`.
+- **The design fills in what the strategy left open.** Strategy §6 places animation as "a new optional coredcc module,
   an `OverrideProvider` asked before drivers", and says "the real design work is driving any property by
   datapath". Decision 14 says "the skeletal system lives in coredcc, and the code that deforms geometry in
   UberTopo", with the owner's note that the exact system would be designed later.
@@ -27,7 +28,8 @@ Production:
 - Curves that animators edit by hand: tangents, weights, layers, Euler angles.
 - A rig that changes under finished animation without losing it.
 - Undo for every edit, at the cost of the edit and not of the shot.
-- The same pose for the same frame, whatever was evaluated before it and on however many threads.
+- A frame always gives the same pose. The pose doesn't depend on which frames were evaluated before, or on
+  the number of threads.
 - Animation that comes in from other programs and goes out again.
 
 Fast:
@@ -56,8 +58,8 @@ Fast:
 | Joints of generated parts | UberTopo's placement record | mechanisms, which are not skinning |
 | Meshes as ranges of shared GPU buffers | forgedcc `render/pages/` | deformed copies that every pass draws unchanged |
 
-What doesn't exist: keys, curves, actions, a skeleton, weights, deformation, a frame range, a notion of time
-in forgedcc's renderer, and any evaluated value other than an object's channels.
+These things don't exist today: keys, curves, actions, a skeleton, weights, deformation, a frame range, a
+notion of time in forgedcc's renderer, and any evaluated value other than an object's channels.
 
 ## The design in brief
 
@@ -70,10 +72,10 @@ in forgedcc's renderer, and any evaluated value other than an object's channels.
 ```
 
 1. **A driven value never replaces a stored one.** Blocks keep what a person set. Curves, rigs and driver
-   graphs compute evaluated values beside them. Saves and undo never see the playhead.
-   ([Part 1](01-driven-values.md))
-2. **Any member can be driven if its owner promises to read evaluated values.** That promise is the
-   `Animatable` flag. A side table for each Library holds the driven values of such members.
+   graphs compute evaluated values beside the stored ones. The position of the playhead doesn't affect saves
+   or undo. ([Part 1](01-driven-values.md))
+2. **Any member can be driven when its readers read evaluated values.** The member's owner states this with
+   the `Animatable` flag. A side table for each Library holds the driven values of such members.
    ([Part 1](01-driven-values.md))
 3. **An edit of an animated value holds it** until it is keyed or the time changes, so posing an animated
    control works as animators expect. ([Part 1](01-driven-values.md))
@@ -83,16 +85,17 @@ in forgedcc's renderer, and any evaluated value other than an object's channels.
    block in layers. Channels name their targets by datapath. ([Part 2](02-curves-and-actions.md))
 6. **Joints are not objects.** A skeleton is one block with joints as its elements, a rig is one block with
    controls and a graph, and a character is one object with a pose. ([Part 3](03-rigs.md))
-7. **A rig's graph is a coredcc graph of a compiled kind,** turned into a flat program that a small
-   interpreter runs over arrays of floats. Characters of one rig share the program.
-   ([Part 3](03-rigs.md))
+7. **A rig's graph is a coredcc graph of a compiled kind.** A compiler turns the graph into a flat program,
+   and a small interpreter runs the program over arrays of floats. Characters with one rig share the
+   program. ([Part 3](03-rigs.md))
 8. **Deformation never writes the geometry.** UberTopo has the kernels over plain arrays, coredcc hands it
    a palette of matrices, and a renderer may do the same work on the GPU. ([Part 4](04-deformation.md))
-9. **Compile on the main thread, run anywhere.** Programs are immutable and read no block, so characters
-   evaluate in parallel and frames can be computed ahead into a cache.
+9. **Programs are compiled on the main thread and can run on any thread.** Programs are immutable and read
+   no block, so characters evaluate in parallel and frames can be computed ahead into a cache.
    ([Part 5](05-evaluation-and-speed.md))
-10. **A frame depends on no earlier frame.** That makes caching, scrubbing, rendering out of order and an
-    agent's checks all the same call. ([Part 5](05-evaluation-and-speed.md), [part 6](06-hosts-and-agents.md))
+10. **No frame depends on an earlier frame.** So caching, scrubbing, rendering frames out of order and an
+    agent's checks all use the same call. ([Part 5](05-evaluation-and-speed.md),
+    [part 6](06-hosts-and-agents.md))
 
 ## The parts
 1. [Driven values and time](01-driven-values.md): stored, driven and evaluated values; the table; who may be
@@ -119,14 +122,14 @@ in forgedcc's renderer, and any evaluated value other than an object's channels.
 | `api/` (addition) | | the `DrivenValues` table and `getEvaluated` |
 | `scene/` (additions) | | an ordered list of providers, a frame range, the `Deformable` and `TransformableParts` capabilities |
 
-- **`animrun/` is the split that decision 12 asks of a procedural system:** a run part that needs almost
-  nothing, and author parts that link the rest.
+- **`animrun/` follows the split that decision 12 asks of a procedural system:** a run part that needs almost
+  nothing, and author parts that link the rest of coredcc.
 - **`anim/` and `rig/` don't need each other.** A control's channel is a kind of target that `rig/` registers
   with the binder. A host may have property animation without rigs, or posable characters without curves.
-- **Optional means the host doesn't call the register functions.** Nothing else in coredcc links the three
-  modules.
-- **The driven table is not optional.** Driver graphs for any property need it too, with or without
-  animation.
+- **A host leaves the modules out by not calling their register functions.** No other part of coredcc links
+  the three modules.
+- **The `DrivenValues` table is part of coredcc's core and is not optional.** Driver graphs for any property
+  need the table whether or not a host has animation.
 
 ### In UberTopo
 - `deform/`: the kernels over plain arrays.
@@ -149,7 +152,7 @@ in forgedcc's renderer, and any evaluated value other than an object's channels.
 | When time moves, and what is drawn | the host |
 
 ## What existing code would have to change
-Listed so that each repository's session can judge the cost. None of it is started.
+This list lets each repository's session judge the cost. None of the changes is started.
 
 **coredcc**
 - `scene/`: more than one provider of channel overrides, each with `prepare` and its own driven set.
@@ -180,36 +183,36 @@ Listed so that each repository's session can judge the cost. None of it is start
 - The extractor reads evaluated values, and names the range that changed.
 
 ## Decisions this asks of the owner
-Each is a choice the design made that could have gone the other way.
+Each item is a choice that the design made and that the owner could decide differently.
 
-1. **Joints are elements of a skeleton block, not objects.** It costs parenting, selecting and keying a joint
-   as an object, and buys speed and one block for each character. ([Part 3](03-rigs.md))
+1. **Joints are elements of a skeleton block, not objects.** The choice gives up parenting to, selecting and
+   keying a joint as an object. It gains speed, and a character is one block. ([Part 3](03-rigs.md))
 2. **Rigs get their own compiler and interpreter,** beside coredcc's graph evaluator and UberTopo's procedural
-   one. Decision 10 keeps the first "for the small graphs that drive a scene", and decision 14 keeps the
-   skeletal system out of the second. A rig's graph is still a `GraphDef`, so decision 11 holds: one graph
-   that people edit. ([Part 3](03-rigs.md), [part 5](05-evaluation-and-speed.md))
+   evaluator. Decision 10 keeps coredcc's evaluator "for the small graphs that drive a scene", and decision 14
+   keeps the skeletal system out of UberTopo. A rig's graph is still a `GraphDef`, so decision 11 (one graph
+   that people edit) still holds. ([Part 3](03-rigs.md), [part 5](05-evaluation-and-speed.md))
 3. **Evaluated values are never written into blocks,** and `Animatable` becomes a promise that a member's
    readers use the evaluated value. Every kit with animatable members has to keep it.
    ([Part 1](01-driven-values.md))
 4. **An edit of an animated value is held until keyed or until the time changes.** The other choice is to
    refuse the write, as today. ([Part 1](01-driven-values.md))
-5. **Cycles are only broken between phases of rigs,** not between single joints. What phases can't express
-   isn't supported. ([Part 5](05-evaluation-and-speed.md))
+5. **Cycles can be resolved only by splitting rigs into phases,** not joint by joint. A dependency that
+   phases can't express is not supported. ([Part 5](05-evaluation-and-speed.md))
 6. **A frame has no state from the frame before.** Springs, cloth and other simulation are left out of this
    system, and would be a cached bake on top of it. ([Part 5](05-evaluation-and-speed.md))
 7. **Rig math is in 32-bit floats** relative to the character, with the character's place in doubles.
    ([Part 3](03-rigs.md))
 8. **Influences are a fixed number for a mesh** (4, 8 or 16), in two array columns.
    ([Part 4](04-deformation.md))
-9. **The GPU deforms in a compute pass into each object's own buffers,** which costs memory for each
-   character and keeps every other pass as it is. ([Part 4](04-deformation.md))
+9. **The GPU deforms in a compute pass into each object's own buffers.** This costs memory for each
+   character and leaves every other pass unchanged. ([Part 4](04-deformation.md))
 10. **No animation library from outside,** in line with the rule on third-party code in coredcc and UberTopo.
     ([Part 5](05-evaluation-and-speed.md))
-11. **Whether two compilers must give the same bits.** The design promises the same result across thread
-    counts and cache states, and not across compilers, unless coredcc gets its own sine and cosine.
-    ([Part 5](05-evaluation-and-speed.md))
-12. **Who takes it from here.** The coredcc parts are Track A's and the kernels are Track B's. This session
-    has told neither.
+11. **Two compilers need not give the same bits.** The design promises the same result across thread counts
+    and cache states. It doesn't promise the same result across compilers, because that would need coredcc's
+    own sine and cosine. ([Part 5](05-evaluation-and-speed.md))
+12. **Who takes the design further.** The coredcc parts belong to Track A (`forge-planner`), and the kernels
+    belong to Track B (an UberTopo session). This session has told neither session about the design.
 
 ## Not in this design
 - A plan, stages, or an order of work.
