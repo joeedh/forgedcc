@@ -136,7 +136,7 @@ rule on third-party libraries keeps those out of coredcc.
 |---|---|---|---|---|
 | Joints | nodes of a skin | limb nodes | `UsdSkelSkeleton` | a `coredcc.Skeleton` |
 | Bind matrices | `inverseBindMatrices` | clusters | `bindTransforms` | `SkinBinding.inverseBind` |
-| Influences | `JOINTS_n`, `WEIGHTS_n`, four at a time | clusters, any number | `jointIndices`, `jointWeights` | `skin.joints`, `skin.weights`, K for a mesh |
+| Influences | `JOINTS_n`, `WEIGHTS_n`, four at a time | clusters, any number | `jointIndices`, `jointWeights` | `skin.joints0`, `skin.weights0` and further pairs, four at a time, K for a mesh |
 | Shapes | morph targets | blend shapes, with stages | `UsdSkelBlendShape`, with stages | shapes of the mesh |
 | Curves | samplers: STEP, LINEAR, CUBICSPLINE | curves with tangents and weights | time samples | keys, or samples |
 | Rotations | quaternions | Euler, with pre- and post-rotation | quaternions | either; `core.transform.fbx` has the pre- and post-rotations |

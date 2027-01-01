@@ -109,19 +109,39 @@ The kernels are written as follows:
 ## Weights and shapes on a mesh
 
 ### Influences
-- **Each vertex has two columns:** `skin.joints`, K integers of 16 bits, and `skin.weights`, K floats.
+- **Each vertex has K influences, stored in groups of four.** A group is two columns: `skin.joints0`, four
+  integers of 16 bits, and `skin.weights0`, four floats. A mesh with a K of 8 also has `skin.joints1` and
+  `skin.weights1`, and a mesh with a K of 16 has four groups.
   - K is 4, 8 or 16, and a mesh has one K.
   - The influences of a vertex are sorted by falling weight and padded with zeros. The weights sum to 1.
+- **The padding costs little memory, because of how litestl stores a column.** A column is stored in pages,
+  and a page whose elements are all equal takes no memory for them: "Pages are Absent (all elements equal the
+  store default), Constant (one stored value) or Dense" (litestl `attr/paged_store.h`). A page has 4,096
+  elements in UberTopo's attribute design.
+  - Sorting puts a vertex's zeros into its last groups. So a page of `skin.weights1` takes memory only when
+    one of its vertices has more than four influences.
+  - A mesh with a K of 16 whose face needs 16 influences and whose body needs 4 pays for 16 only in the
+    pages that hold the face's vertices. How much that saves depends on how the vertices are ordered.
+  - A part that follows one joint rigidly has the same joints and weights on every vertex. Its pages are
+    Constant and take no memory either.
+  - UberTopo's adaptor can use the same fact for speed: where a page's later groups are Absent, it calls the
+    kernel for four influences.
+  - Dense pages are shared between snapshots and copied when they are written. So the undo step of a weight
+    edit keeps only the pages that the edit touched.
+- **An earlier version of this design stored a vertex's K values in one array column.** A page of such a
+  column is uniform only when whole vertices are equal, so the padding was stored. The owner pointed to the
+  page states on 2026-12-31, and the groups of four follow from them.
 - **The column types exist in principle.** litestl's columns take any trivially copyable type without
-  padding, such as `std::array<float, 8>`.
+  padding, such as `std::array<float, 4>`.
 - **UberTopo has to add three things:**
-  - The array types aren't among the registered column types, so a stream of them can't be read yet.
-  - A script's `addColumn` takes nine scalar and vector types, and none of them is an array.
-  - **The pair of columns needs its own mixing rule.** Today a new vertex gets its floats interpolated and its
-    integers copied from the first source. That is wrong for influences: two source vertices with different
-    joints would mix weights that belong to different joints. The rule for the pair is to join the joints,
-    add the weights, keep the K largest, and normalize. litestl's columns have a hook for such a rule: a
-    column may write its sibling slots itself in a Custom mix (`attr/column_base.h`).
+  - Two value types aren't among the registered column types: four floats, and four integers of 16 bits. A
+    stream of them can't be read yet.
+  - A script's `addColumn` takes nine scalar and vector types, and neither of the two is among them.
+  - **The columns of the groups need their own mixing rule.** Today a new vertex gets its floats interpolated
+    and its integers copied from the first source. That is wrong for influences: two source vertices with
+    different joints would mix weights that belong to different joints. The rule is to join the joints of
+    all groups, add the weights, keep the K largest, and normalize. litestl's columns have a hook for such a
+    rule: a column may write its sibling slots itself in a Custom mix (`attr/column_base.h`).
 - No column holds a list of varying length for each vertex, so K is fixed.
 
 ### Shapes
@@ -175,8 +195,8 @@ struct Deformable : IfaceRef {
 A renderer can deform by itself when it has the rest mesh, the influences, the shapes and each frame's
 palette.
 - **Influences need nothing new.** `RenderGeometry` gives named attributes of up to four floats, and its guide
-  uses `weights` as its example. A mesh gives `skin.joints0` and `skin.weights0`, and also `skin.joints1` and
-  `skin.weights1` when K is 8. A float holds a joint's number exactly.
+  uses `weights` as its example. A mesh gives its groups under their own names: `skin.joints0` and `skin.weights0`, and
+  further pairs when K is 8 or 16. A float holds a joint's number exactly.
 - **Shapes need one new, optional slot:** the list of shapes, each as render vertices and deltas.
 - **The palette** comes from the rig module, for each bound object and frame, with its version.
 

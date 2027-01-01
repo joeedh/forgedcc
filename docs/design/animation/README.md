@@ -9,7 +9,7 @@ no stages, no order of work and no plan.
 - **The design proposes changes to coredcc and UberTopo.** Neither coredcc's session (`forge-planner`) nor
   UberTopo's sessions have read or agreed to these proposed changes. If the design is accepted, its
   coredcc parts should move to coredcc's `docs/`.
-- **The owner has answered eleven of the twelve decisions** that the design asks for
+- **The owner has answered the twelve decisions** that the design asks for
   ([Decisions this asks of the owner](#decisions-this-asks-of-the-owner)). The work on all three
   repositories will be done from a forgedcc session.
 - **The design fills in what the strategy left open.** Strategy §6 places animation as "a new optional
@@ -206,8 +206,8 @@ This list lets each repository's session judge the cost. None of the changes is 
 - Dual quaternions. SIMD helpers, if measurements ask for them.
 
 **UberTopo**
-- Array-valued columns registered for streams and for scripts.
-- A mixing rule for the pair of influence columns.
+- Two column types registered for streams and for scripts: four floats, and four integers of 16 bits.
+- A mixing rule for the influence columns.
 - Storage for sparse shapes.
 - The kernels, the adaptor and the commands.
 - Skin attributes in the complex's render geometry.
@@ -226,8 +226,7 @@ This list lets each repository's session judge the cost. None of the changes is 
 Each item is a choice that the design made and that the owner could decide differently.
 
 **The owner answered on 2026-12-31:**
-- Decisions 1 to 7 and 9 to 11 stand as they are written.
-- Decision 8 is not answered yet. The owner asked for an explanation of it first.
+- Decisions 1 to 11 stand. Decisions 1 and 8 each have a note with what the owner added.
 - Decision 12 has the owner's answer in place of the design's.
 
 1. **Joints are elements of a skeleton block, not objects.** The choice gives up parenting to, selecting and
@@ -256,8 +255,11 @@ Each item is a choice that the design made and that the owner could decide diffe
    ([Part 5](05-evaluation-and-speed.md))
 7. **Rig math is in 32-bit floats** relative to the character, with the character's place in doubles.
    ([Part 3](03-rigs.md))
-8. **Influences are a fixed number for a mesh** (4, 8 or 16), in two array columns.
+8. **Influences are a fixed number for a mesh** (4, 8 or 16), in columns of four.
    ([Part 4](04-deformation.md))
+   - The owner agreed, and pointed to the page states of UberTopo's attribute columns: a page whose
+     elements are all equal takes no memory. The design now stores the influences in groups of four, so
+     that the padding of vertices with few influences falls into such pages.
 9. **The GPU deforms in a compute pass into each object's own range of the pages.** This costs 36 bytes for
    each vertex of each character, and every other pass draws the range as it draws any mesh.
    ([Part 4](04-deformation.md))
