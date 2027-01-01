@@ -3,6 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project rules
+- **New docs:** don't copy the style of existing documents when creating new ones.
 
 ### What this repository is
 - forgedcc is a C++ DCC host for agents: coredcc, UberTopo and its renderer linked into one native
