@@ -2,9 +2,12 @@
   "name": "forgedcc",
   "private": true,
   "scripts": {
-    "viewer": "electron apps/viewer"
+    "viewer": "electron apps/viewer",
+    "lint:comments": "pnpm exec commentlint",
+    "lint": "pnpm lint:comments"
   },
   "devDependencies": {
+    "comment-lint": "^0.5.1",
     "electron": "^45.8.2"
   }
 }
