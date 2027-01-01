@@ -50,6 +50,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   that period are resolved by a dedicated session, `forgedcc-ci-monitor`.
 - Create feature branches and open PRs.  Do this for submodules as well when modifying them.
 
+### Writing documents
+- When writing a document, never copy the style of other documents.
+
 ### PBR texture maps
 - **The catalog is [`extern/pbr-materials/catalog.json`](extern/pbr-materials/catalog.json),** in the main checkout
   `C:/dev/forgedcc/extern/pbr-materials/catalog.json`: 13 tileable sets (asphalt, brick, concrete, grass, bark, rust, ...), with each map's
