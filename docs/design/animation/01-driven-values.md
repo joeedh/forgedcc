@@ -109,6 +109,10 @@ The sketch shows the shape of the API, not its final signatures.
   - A member inside a list or a struct value (a color ramp's stop, for example) is not driven in this design.
     `ResolvedPath::Kind::Inside` addresses such a member, so the table's key could grow by the steps inside
     the value.
+- **A Library has one time for its driven values:** the time of the scene that was evaluated last. Each
+  scene has a frame of its own, and a provider "may be asked about any Transformable, also one of no scene"
+  (`scene/overrides.h`). Driver graphs have this limit today. A host that keeps two scenes at two times in
+  one Library evaluates the scene it shows before it reads values.
 - **Sources have an order: curves, then rigs, then driver graphs.** When two sources drive one component, the
   later source wins. Channels follow that rule today: "the graphs win where both drive a channel"
   (`drive/drive.h`).
@@ -163,6 +167,10 @@ There are three kinds of reader, and each needs its own way to the evaluated val
   - A host that keeps a "modified" mark from the ChangeBus has to apply the test above.
 - **The notification carries the member's name.** A listener that caches what it read from a block then
   reads only that member again. So an animated member costs its readers one member, and not the whole block.
+- **The ChangeBus keeps at most 4,096 changed members between two flushes** (`kMaxPending`,
+  `api/change_bus.h`). With more, "the next flush reads every watcher". So a frame in which more than 4,096
+  driven members move makes a host read every watcher it has. Listeners are called at once and have no such
+  limit.
 - **A listener that asks for one aspect only doesn't get driven changes,** unless it also asks for
   `kDrivenAspect`. Each such listener has to be checked. A graph that reads a block asks for every aspect by
   default (`graph/exec_context.h`), so graphs do get them.
@@ -177,7 +185,7 @@ There are three kinds of reader, and each needs its own way to the evaluated val
   a driven channel the write succeeds and nothing on screen moves.
 - **A drag leaves a driven channel out.** "`applyDelta` and drags never fail on a driven or locked channel.
   The solver sees the driven value, the free channels do what they can, and the object is counted in
-  `driven`" (`scene-evaluation.md`).
+  `driven` or `locked`." (`scene-evaluation.md`)
 - Leaving a channel out is right for a channel that a graph computes. It is wrong for a keyed channel, because
   an animator moves animated controls all day.
 
@@ -187,11 +195,11 @@ There are three kinds of reader, and each needs its own way to the evaluated val
 - **The edit doesn't write the stored value.** The layers of an animation mix with the stored value
   ([part 2](02-curves-and-actions.md), "How layers mix"). A write to the stored value would therefore move the
   target at every other time as well.
-  - An earlier version of this design wrote the stored value. The pressure test showed that a key under an ADD
-    layer then recorded nothing ([README](README.md), "What was checked").
+  - An earlier version of this design wrote the stored value. The first pressure test showed that a key
+    under an ADD layer then recorded nothing ([What was checked](what-was-checked.md)).
 - The curves still exist while a target is held, and they are still evaluated for other times.
-- **An edit starts from the evaluated value.** A drag already does: it "reads the overrides once, at its
-  start" (`scene-evaluation.md`).
+- **An edit starts from the evaluated value.** `applyDelta` already does: it "reads the overrides once, at
+  its start" (`scene-evaluation.md`).
 - **A target that a rig's output or a driver graph drives takes no hold.** Nothing can turn a hand-set value
   back into the inputs of a graph.
 
@@ -217,15 +225,24 @@ There are three kinds of reader, and each needs its own way to the evaluated val
   because the hold that the step concerns was dropped when the time changed.
   - A host that records each change of time as an undo step never meets the other tick. Steps are undone in
     reverse order, so the scene is back at the record's tick when the held edit's turn comes.
+- **One step may set holds and also write stored values.** A drag of a control with one keyed channel and one
+  channel without curves does both. Undo and redo of such a step apply its stored values at any time, and
+  they apply its holds only at the record's tick.
 
 ### When a hold ends
-- A hold ends when a key is set from the held value, when the time changes, or when a command clears it.
+- A hold ends when a key is set from the held value, when the scene's time changes, or when a command clears
+  it.
   - Setting a key writes the held value into the layer being edited, at the current time
     ([part 2](02-curves-and-actions.md), "Keying"). The key command's undo record keeps the hold that the
-    command ended, so undoing the key brings the held value back.
+    command ended. Undoing the key at the key's tick brings the held value back.
   - With auto-key, the end of a gesture sets the keys.
-  - A host setting keeps holds across a change of time, for people and agents who pose first and key later.
-    With that setting a hold belongs to no tick, and undo and redo of a held edit apply at any time.
+- **A change of time ends every hold.** If a hold lasted across a change of time, a pose would depend on
+  earlier edits, and two requests for one frame could give two answers
+  ([part 5](05-evaluation-and-speed.md)).
+- **A visit to another time doesn't end a hold.** A visit is a temporary evaluation at another frame. A host
+  makes one for a picture, says that it is a visit, and then returns to the document's frame
+  ([part 6](06-hosts-and-agents.md), "forgedcc"). The hold is not applied at the visited time, and it is in
+  place again when the visit ends.
 - **Holds are not saved in files.** A hold means only that a person changed the value at the current time and
   hasn't keyed it yet.
 

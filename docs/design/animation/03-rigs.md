@@ -69,9 +69,14 @@ Actions and skin bindings refer to joints and controls by name, so a rule for re
   - Without the rule a curve could bind to the wrong part with no diagnostic. If `hand_L` were renamed and a
     new control took the name `hand_L`, the old curves would move the new control.
   - A caller can drop a former name on purpose, which frees the name.
-- **Two parts swap names through one command that takes a list of pairs.** The command rewrites the channels
-  of the Library's actions and the joint lists of its skin bindings in the same undo step, and it leaves no
-  former names. The command can't rewrite an action in another file, and its result says so.
+- **Two parts swap names through one command that takes a list of pairs.** The command leaves no former
+  names. In the same undo step it rewrites everything in the Library that holds one of the names:
+  - the string inputs of the rig's graph;
+  - the poses of the characters that use the rig, the rig's sets of controls, and the masks of layers;
+  - the joint lists of skin bindings;
+  - the channels of actions. The command rewrites an action that a character of this rig is bound to, and an
+    action whose slot's note names the rig. It can't tell whether any other action means this rig, and it
+    can't rewrite an action in another file. Its result lists both kinds.
 
 ## Controls
 A control is the thing that an animator selects, moves and keys.
@@ -140,8 +145,8 @@ The members of a pose are datapaths, and they are `Animatable`:
   root "a kernel node …, a foreach node, or the `graph.output` node" of the def itself (`graph/flat.h`), so a
   node inside a group can never be a root. Everything that a component contributes therefore leaves the
   component through the component's outputs.
-  - An earlier version of this design used sink nodes as roots. The pressure test showed that a sink inside a
-    group can't be one.
+  - An earlier version of this design used sink nodes as roots. The first pressure test showed that a sink
+    inside a group can't be one.
 
 ### Names inside components
 - **A joint's or a control's name is a string input of the node that uses the name.** Five fingers are five
@@ -150,8 +155,9 @@ The members of a pose are datapaths, and they are `Animatable`:
 - **`flattenGraph` treats a string as structure:** "a program can't take one as a uniform", and a string is
   part of the structure key (`graph/flat.h`). A changed name therefore compiles a new program. That is right
   for a rig, because the compiler turns each name into an index.
-- **One point has to be confirmed in code:** whether the flat view gives an inner node's string input the
-  outer node's string, when the link between them passes through a group's interface.
+- **A name set on a group node reaches the node inside the group.** The flat view describes such an input as
+  "A literal set on the node at `origin`: this node, or a group node it sits under whose input feeds this
+  one" (`graph/flat.h`). So `graph/` needs no change for names.
 
 ### Node families
 The node names in the table are proposals. The table shows which kinds of node a rig needs.
@@ -196,22 +202,35 @@ to its procedural evaluator.
    no longer needed.
 5. **Split into phases,** if the rig names any ([part 5](05-evaluation-and-speed.md), "Cycles").
 
-`flattenGraph` already gives a compiler what it needs to keep a program up to date cheaply:
-- **`structureHash()` identifies the program.** Two rigs with the same structure share a program, and a
-  program is compiled again only when the structure changes.
-- **`values()` lists the numbers that may change without a new program:** value parameters, the literals of
-  sockets, and the defaults of the interface's inputs. These numbers fill the program's table of constants,
-  so dragging a parameter compiles nothing.
+`flattenGraph` already gives a compiler most of what it needs to keep a program up to date cheaply:
+- **`structureHash()` identifies the graph's part of a program.** A host "that adds its own inputs … hashes
+  them with this" (`graph/flat.h`).
+- **The rig's compiler adds the rig's own structure to that hash,** because it turns names into indices. The
+  rig's own structure is:
+  - the skeleton's joints: their names, their parents and their order;
+  - the rig's controls: their names, parents, transform types and custom channels;
+  - the rig's sockets.
+- **A program is compiled again only when the combined hash changes.** Two rigs with equal graphs and equal
+  structure share a program.
+- **`values()` lists the graph's values that may change without a new program:** value parameters, the
+  number literals of sockets, and the defaults of the interface's inputs. They fill the program's table of
+  constants, so dragging a number compiles nothing.
+  - A string literal is structure. An enum literal is structure as well: "An enum's value is a String"
+    (`graph/socket_type.h`). Changing either compiles a new program.
+  - An enum channel of a control (`space`, for example) is not a literal. Its value comes in with the
+    control's channels and changes without a compile.
+- **A joint's rest transform and a control's offset, defaults and limits are values too.** They are in a
+  table of the rig's values, and an edit of one compiles nothing.
 - **`current(root)`** says whether a flattened view is out of date.
 
 **The compiler folds no value into the program.** `graph/flat.h` warns that a host that folds a value "has a
 program that depends on that value, which the key leaves out. It adds the folded values to its own hash, or it
 doesn't fold."
 - The rig's compiler doesn't fold. The phase of constant operations gives the same saving at run time, and
-  the program stays a function of the structure alone.
+  the program stays a function of structure alone: the graph's and the rig's.
 - Merging never depends on a value either. Two constants with equal values are two registers.
-- An earlier version of this design folded constants and merged equal ones. The pressure test showed that
-  this contradicts "dragging a parameter compiles nothing".
+- An earlier version of this design folded constants and merged equal ones. The first pressure test showed
+  that this contradicts "dragging a parameter compiles nothing".
 
 ```cpp
 struct RigOp {                 // 16 bytes
@@ -227,12 +246,13 @@ struct RigProgram {            // immutable; every instance of the rig shares it
   Vector<PhaseRange> phases;   // the constant phase first
   Vector<ControlInput> controls;   // which register a control's channels fill
   Vector<ExternalInput> inputs;
-  Hash128 structure;
+  Hash128 structure;           // the graph's structureHash() with the rig's own structure
 };
 
 struct RigValues {             // immutable; made again when a value changes
   Vector<float> constants;     // literals and value parameters, then what the constant phase computed
   Vector<float> tables;        // the segments of each rig.curve
+  Vector<float> rest;          // joints' rest transforms; controls' offsets, defaults and limits
 };
 ```
 
@@ -284,6 +304,9 @@ An instance is the part that each character has for itself, beside the shared pr
 - **A pose binds each input** to an object, to a joint or socket of another character, or to nothing. An
   unbound input has the default of its interface socket.
 - Each binding is a dependency between two evaluated things ([part 5](05-evaluation-and-speed.md), "Units").
+- **A binding to another character's joint or socket reads the pose of one phase of that character.** By
+  default that is the phase that sets the joint last. A binding may name an earlier phase, and it then reads
+  the joint as that phase leaves it ([part 5](05-evaluation-and-speed.md), "Cycles").
 - **An input that is a place in the world is brought into the rig's space** with the inverse of the
   character's world transform, in doubles. So the character's world transform has to be final before the rig
   runs ([part 1](01-driven-values.md), "The order of sources in a frame").

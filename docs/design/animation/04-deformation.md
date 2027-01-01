@@ -163,8 +163,10 @@ struct Deformable : IfaceRef {
   - A normal can't be copied that way, so each render vertex's normal is transformed for itself ("The
     kernels", above). A reader that made its own normals, as forgedcc's extractor does for smooth shading,
     passes them in.
-- **coredcc's rig module keeps the results** for each bound object, keyed by the versions of the pose and of
-  the geometry, within a memory budget. A renderer, a pick and a cut share them.
+- **coredcc's rig module keeps the deformed positions** for each bound object, keyed by the versions of the
+  pose and of the geometry, within a memory budget. A renderer, a pick and a cut share them.
+  - Normals also depend on the rest normals that a caller passed in. They are kept for each set of rest
+    normals, so a pick and a renderer get the same answers whichever of them asks first.
 - The GPU result is tested against the CPU result. The CPU result is exact, and a host with no GPU can use
   it.
 
@@ -199,8 +201,16 @@ time.
 - **Every later pass then draws that range as it draws any mesh.** The prepass, the main pass, the sun's four
   maps, the cubes of point lights and the line passes need no change, and no material program gets a second
   version.
+- **One CPU step of the sun's maps does need a change.** The search that decides whether the map is split
+  looks for the nearest surface in view, in groups of a mesh's CPU triangles
+  (`render/lights/triangle_groups.h`). For a deformed object those triangles are the rest shape. The search
+  would count a deformed object with its box, as it counts a clump of copies today
+  (`docs/renderer/shadows.md`).
 - **The page buffers need one more usage.** They are made for vertices and for copies (`Vertex | CopyDst`,
   `render/pages/mesh_pages.cc`). A compute pass can write a buffer only if the buffer also has storage usage.
+  - The pass binds one object's range at a time. WebGPU's default limit for a storage binding is 128 MiB, and
+    a stream of a page can reach 256 MiB (`render/pages/page_plan.h`). forgedcc's device raises two other
+    limits today, and not that one (`gpu/device.cc`).
 - **Skinning in the vertex shader was turned down.** A frame draws a mesh many times, once in each of those
   passes, and each pass would skin the mesh again.
 - **Memory:** a deformed object takes 24 bytes for each vertex for its positions and normals, 4 bytes for the
@@ -220,25 +230,35 @@ time.
   light before the frame, and deformation changes the geometry that the light was gathered from.
 
 ### Bounds without a read-back
-- **Each joint keeps the box of the rest positions it moves,** in the joint's own space. A frame's box is the
-  union of those boxes after each is moved by its joint. The shadow fits and the object's bounds in coredcc
-  use that box.
+- **The binding keeps a box for each joint.** The box encloses the rest positions that the joint moves, in
+  the mesh's rest space. A frame's box is the union of those boxes after each is moved by its joint's palette
+  matrix. The shadow fits use that box.
 - **The box contains every vertex under linear skinning.** A linearly skinned vertex is a weighted mean of
   points that lie inside the moved boxes.
 - **The box doesn't contain the results of the other kernels.** A vertex mixed by dual quaternions, moved by a
   shape or smoothed afterward can lie outside every moved box. An earlier version of this design called the
-  box conservative for all of them, and the pressure test showed otherwise.
-- **The binding therefore stores a margin,** and the boxes are grown by the margin.
-  - The shapes' share of the margin is exact: the largest delta of each shape in use, times the largest
-    weight that the shape may get, summed over the shapes.
-  - This design has no exact margin for dual quaternions and smoothing. Their share is measured when the mesh
-    is bound, over a set of test poses, and is an estimate.
+  box conservative for all of them, and the first pressure test showed otherwise.
+- **The binding therefore stores a margin.** Each joint's box is grown by the margin in rest space, before
+  the palette matrix moves the box. A joint's scale then scales the margin as well.
+  - The shapes' share of the margin is an upper limit: the largest delta of each shape in use, times the
+    largest weight that the shape may get, summed over the shapes. Shapes are added in rest space, before
+    skinning.
+  - This design has no limit for dual quaternions and smoothing. Their share is measured when the mesh is
+    bound, over a set of test poses, and is an estimate.
 - **A reader that needs exact bounds takes them from positions deformed on the CPU.** Picking does that
   (below).
 
 ## Picking and bounds
-- An object with a binding gets its bounds from the joints' boxes and the margin. Those bounds are cheap, and
-  they are an outer limit only as far as the margin is right.
+- **Today an object's box comes from its data block.** The scene evaluator takes the box from the block's
+  `Spatial` and moves it by the object's world transform. It makes the box again only when the block posts a
+  change of topology or positions (`scene/evaluator.cc`). Two characters that share a mesh would get the same
+  rest box, and no box would follow a pose.
+- **`scene/` therefore needs an object's bounds from outside the block.** The rig module gives the box of a
+  bound object (the joints' boxes with the margin) and tells the evaluator when the box moved.
+  - The box is in the character's space, so the evaluator moves it by the character's world transform.
+  - Without this change the scene's BVH keeps the rest box, and a pick misses a character that has walked
+    away from it.
+- Those bounds are cheap, and they are an outer limit only as far as the margin is right.
 - A pick that reaches such an object deforms it on the CPU, once for a pose, and keeps the result.
 - coredcc's BVH can be refitted when only positions changed (`bvh/any_source.h`, `refit`).
 

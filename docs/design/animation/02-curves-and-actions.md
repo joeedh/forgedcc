@@ -129,13 +129,17 @@ The attachment holds an ordered list of layers. They are evaluated from the bott
 | `weight` | 0 to 1, with an optional curve of its own in the layer |
 | `mute`, `solo` | for work |
 | `mask` | which targets the layer touches: all, a named set of controls, or a list of patterns |
-| `offset`, `scale` | the action's time from the scene's time: `actionTime = (sceneTick − offset) / scale` |
+| `offset`, `scale` | the action's tick from the scene's tick: `actionTick = round((sceneTick − offset) / scale)` |
 | `start`, `end`, `repeat` | the part of the action that is used, and whether that part loops |
 
 - **Most animations have one layer with no offset.** Such a layer adds nothing to the cost of its curves.
-- **The action's time is computed as a double and is not rounded to a tick.** Keys lie on whole ticks, and a
-  curve has a value at any time between them. A double holds a tick count exactly for the first 147 days, so
-  a layer with a `scale` of 1 gives the exact tick.
+- **The action's tick is computed in doubles and rounded to the nearest whole tick.** A double holds a tick
+  count exactly for the first 147 days, so a layer with a `scale` of 1 gives the exact tick.
+  - A command that sets a key through a layer rounds in the same way. So a key that is set at a frame is
+    found at that frame, also by a channel that steps.
+  - The rounding moves a time by at most half a tick, which is 0.7 ns.
+  - The second version of this design left the time unrounded. The second pressure test showed that a
+    stepped channel on a scaled layer then missed a key by a fraction of a tick.
 - **A layer stores the curve of its own weight,** as in Maya. So the weight of a layer never depends on the
   result of another layer.
 - **A non-linear editor's strips fit this record.** Strips are several clips in a row on one layer, with
@@ -154,6 +158,9 @@ value.
 - **Posing never changes the stored value that the layers start from.** An edit of an animated target goes
   into a hold ([part 1](01-driven-values.md), "Editing a driven value"). Only a plain `setValue` changes the
   stored value.
+- **A BOOL, INT or ENUM target is not mixed by weight.** Such a target takes the value of the highest REPLACE
+  layer that touches it with a weight above 0. An ADD layer can't touch such a target, and binding reports a
+  channel that tries.
 - **Euler channels add as numbers.** Animators expect this from an additive layer, and Maya does the same. A
   layer that must compose rotations exactly uses quaternion channels.
 - A target that no layer touches is not driven, and keeps its stored value.
@@ -166,11 +173,12 @@ targets.
   structure of the document changes. A change of a key's value doesn't cause binding.
 - Each channel's path is resolved once, from the block, and sorted into one of the three kinds of target
   ([part 1](01-driven-values.md)).
-- **A channel can fail to bind in four ways. Each gives a diagnostic, and none is an error:**
+- **A channel can fail to bind in five ways. Each gives a diagnostic, and none is an error:**
   - nothing is at the path (a control that the rig lost, for example);
   - the member isn't `Animatable`;
   - the kinds don't fit (a FLOAT channel on an enum, for example);
-  - two channels of one layer name one target.
+  - two channels of one layer name one target;
+  - a BOOL, INT or ENUM channel is in an ADD layer.
 - **A control and a joint keep their former names** ([part 3](03-rigs.md), "Names that change"), so a path
   with an old name still binds. `FieldLayout` does the same for a field's former names in files.
   - No name is both a current name and a former name in one rig, so an old path can't bind to a different
@@ -202,7 +210,7 @@ Each animation has one bind program. It holds:
 
 ### Evaluating
 `evaluate(bindProgram, tick, scratch) → values[], mask[]`
-1. For each layer, the scene's tick is mapped to the action's time, and the segment of each channel is found.
+1. For each layer, the scene's tick is mapped to the action's tick, and the segment of each channel is found.
    - **A cursor for each channel remembers the last segment.** Playback moves forward, so the next lookup
      tests one or two segments. A jump in time falls back to a binary search.
    - The cursors are kept in the caller's scratch memory and not in the program, so two threads may evaluate
@@ -233,23 +241,28 @@ Each animation has one bind program. It holds:
   - ADD on a scale channel: `key = 1 + (value / below − 1) / w`
   - A layer with a weight of 0 can't be keyed, and neither can an ADD layer on a scale channel whose `below`
     is 0. The command reports both.
+- **A BOOL, INT or ENUM target is keyed with its value as it is.** If a higher REPLACE layer touches the
+  target, the key would not show, and the command refuses and names that layer.
 - **A `QUAT` group is keyed as a whole.** The command first negates `value` if the dot product of `below`
-  and `value` is negative. `c` is the dot product after that step, so `c` is never negative. `α` is the angle
-  of the rotation that takes `below` to `value`, from 0° to 180°.
+  and `value` is negative. The formulas use two numbers: `c`, the dot product after that step, which is never
+  negative, and `α`, the angle of the rotation that takes `below` to `value`, from 0° to 180°.
   - REPLACE: `key = normalize(s·value − (1 − w)·below)`, with
     `s = (1 − w)·c + sqrt(w² − (1 − w)²·(1 − c²))`
   - ADD: `key` is `below⁻¹·value` raised to `1/w`.
   - **A layer at a weight under 1 can turn a target only part of the way from `below`.** Both mixes go the
     short way round, which limits the angle that a key can reach:
-    - REPLACE reaches `tan(α/2) ≤ w / (1 − w)`. That is 90° at a weight of 1/2, and any angle at a weight
-      of 1.
-    - ADD reaches `α ≤ w·180°`.
+    - REPLACE at a weight under 1 reaches `tan(α/2) < w / (1 − w)`. At a weight of 1/2 the layer reaches
+      angles under 90°.
+    - ADD at a weight under 1 reaches `α < w·180°`.
+    - The limit itself is out of reach, because the short way round is not defined there. A layer at a
+      weight of 1 reaches any angle.
   - When `value` is out of the layer's reach, no key gives it, and the command reports that.
 - **Layers above the edited layer are taken into account.** When a layer above also touches the target, the
-  command first takes that layer's effect out of the value. Where it can't (a REPLACE layer at full weight
-  hides everything below it), the command refuses and names the layer.
-- **The key ends the target's hold.** The command's undo record keeps the hold, so undoing the key brings the
-  held value back ([part 1](01-driven-values.md), "When a hold ends").
+  command first takes that layer's effect out of the value. Two kinds of layer can't be taken out: a REPLACE
+  layer at full weight, which hides everything below it, and an ADD layer that multiplies a scale by 0. The
+  command then refuses and names the layer.
+- **The key ends the target's hold.** The command's undo record keeps the hold, so undoing the key at the
+  key's tick brings the held value back ([part 1](01-driven-values.md), "When a hold ends").
 - The command creates a channel when the channel's first key is set. New keys get the layer's default
   tangent kind.
 - Keying a control keys the channels that a keying rule names: all of its channels, those that changed, or a
@@ -288,7 +301,7 @@ A script edits many keys with `write`, which takes arrays. A list-valued input c
   - A Bytes value shares an immutable, reference-counted payload. So a save and a snapshot can share the
     columns without copying them, if the block keeps its columns in that form. This has to be confirmed in
     code.
-- **`animrun/` decodes the columns,** and `animrun/` needs only coredcc's `base`
+- **`animrun/` decodes the columns,** and the decoder needs only coredcc's `base`
   ([README](README.md), "Where the code would go"). A tool or a host without `anim/` reads an action's slots
   and channels from the schema. For the keys it needs that decoder, or a description of the format.
 - **Two existing limits apply:** a Bytes value (one channel here) may have 64 MiB, and a list may have 2^24
