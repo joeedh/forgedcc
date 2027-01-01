@@ -96,6 +96,9 @@ pictures are shortened with `…`, and so are the paths. `->` marks what the cli
 ## Methods
 Every method with its parameters, how values are written, and what the errors mean: [Methods, values and errors](headless/methods.md).
 
+**C++ plugins** add commands and nodes for procedural graphs while forgedcc runs. [Their guide](plugins.md) says how, and
+[a page of its own](plugins/graph-nodes.md) is about the nodes.
+
 ## Scripts
 Use a script to make a mesh from numbers, to read a whole mesh, or to do many edits as one step.
 - **`code` is the body of a function.** What it returns is `result`, and what it prints with `console` is `printed`.

@@ -7,6 +7,7 @@ import {test} from 'node:test'
 
 import {running} from './mcp/client.ts'
 import './mcp/plugins.ts'
+import './mcp/viewer.ts'
 
 /* Last: a test that failed may leave its server, which would keep this process from ending. */
 test('every server was ended', async () => {

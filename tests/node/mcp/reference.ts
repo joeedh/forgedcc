@@ -20,7 +20,7 @@ const scriptsOf = (text: string) => [...text.matchAll(/^```ts\n(.*?)^```$/gms)].
 test('each topic is short, and has no link, no name of the headless mode and nothing left of the marks', () => {
   assert.deepEqual(topicNames, [
     'scripts', 'geometry', 'bending', 'crossing', 'procedural', 'graph_bending', 'graph_barriers', 'graph_houses', 'graph_water', 'values', 'documents', 'pictures',
-    'light', 'errors', 'plugins', 'operators', 'limits',
+    'light', 'errors', 'plugins', 'cpp_errors', 'operators', 'cpp_nodes', 'cpp_node_values', 'cpp_node_changes', 'limits',
   ])
   for (const topic of topicNames) {
     const text = topicText(topic)
@@ -150,7 +150,8 @@ describe('guide and script_api from the server', () => {
   test("the scripts in the guide's topics run, and give what the text says", async () => {
     await t.open({discard: true})
     const results: Any[] = []
-    for (const topic of topicNames) for (const script of scriptsOf(topicText(topic))) results.push(await t.script(script))
+    /* That of cpp_nodes needs a plugin: headless/plugin_nodes.ts compiles it and runs the script. */
+    for (const topic of topicNames.filter((name) => name !== 'cpp_nodes')) for (const script of scriptsOf(topicText(topic))) results.push(await t.script(script))
     assert.equal(results.length, 12)
     const [house, open, top, twisted, bent, volume, grass, tower, barrier, outlined, water] = results
     assert.deepEqual([twisted.valid, bent.valid], [true, true])

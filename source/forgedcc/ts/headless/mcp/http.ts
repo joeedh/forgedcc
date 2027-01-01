@@ -1,7 +1,14 @@
 /**
  * The MCP server over HTTP, on 127.0.0.1, for a parent process that shows the document: the viewer
  * (docs/viewer.md). Clients share one session. The parent's stdin and stdout carry JSON-RPC lines of their own, with
- * the headless mode's method names, and the notifications `listening`, `failed` and `changed`.
+ * the headless mode's method names, and these notifications:
+ * - `listening` with the server's `url`, or `failed` with a `message`;
+ * - `changed` after each call that may have changed the document, and `shot` with the `aspect` of a picture through the scene's camera;
+ * - `crashed` when forgedcc's process ended and was started again, with the `nodes` for graphs that come from C++ plugins. One of
+ *   them may end the process again in every request that shows the document, so a parent that asks by itself should then wait;
+ * - `plugins` when a plugin was loaded, replaced or removed, after which it can ask again.
+ *
+ * Both of the last come before the answer to the request, and before `changed`.
  */
 import {createHash, timingSafeEqual} from 'node:crypto'
 import {createServer, type IncomingMessage, type ServerResponse} from 'node:http'
@@ -21,6 +28,7 @@ import {
 
 import {ErrorCode, errorLine, resultLine, type Id} from '../rpc.ts'
 import {styleOf, type MethodName} from '../style.ts'
+import type {Watcher} from '../supervisor.ts'
 import type {Session} from './session.ts'
 
 /** The largest request body, in bytes, as over stdio. */
@@ -30,6 +38,11 @@ const parentMethods: readonly string[] = ['info', 'document.open', 'document.sum
 
 export const tellParent = (method: string, params?: object) =>
   void process.stdout.write(`${JSON.stringify({jsonrpc: '2.0', method, params})}\n`)
+
+export const parentWatcher: Watcher = {
+  crashed: (nodes) => tellParent('crashed', {nodes}),
+  plugins: () => tellParent('plugins'),
+}
 
 const digest = (text: string) => createHash('sha256').update(text).digest()
 

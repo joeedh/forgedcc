@@ -102,6 +102,7 @@ pluginTest('plugins: a command is compiled, loaded, run, undone and redone', asy
     id: 'mytools',
     path: basename(build.dll),
     commands: ['mytools.area', 'mytools.poke'],
+    parts: [],
     loads: 1,
   })
   assert.deepEqual(plugins(ctx).plugins, [info])

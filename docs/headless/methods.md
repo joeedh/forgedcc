@@ -18,6 +18,8 @@ All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those 
 - **`document.open`** (`path`, `discard?`) opens a file in place of the open document. If that fails, the open document stays.
   - The result has `document`, `path`, the number of `blocks`, and what the load could not read: `missingTypes`, `missingBlocks`
     and `issues`.
+  - `missingNodeTypes` lists the types of nodes in graphs that forgedcc doesn't have now: for each the `type`, how many `nodes` have it, and the names of
+    up to 10 `graphs`. A type such as `proc.plugin.mytools.fin` is from a C++ plugin. Load that plugin, and the graphs work again.
 - Both refuse while the open document has unsaved changes. `discard: true` drops them.
 - **`document.save`** (`path?`) saves to the document's file, or to `path`, which then becomes its file. An existing file is
   replaced. Nothing else ever writes the document's file.
@@ -29,7 +31,7 @@ All but `info`, `cancel`, `shutdown`, `document.new`, `document.open` and those 
   | `objects` (of the active scene) | `path`, `ref`, `name`, `type`, `parent`, `position`, `bounds`, `data`, `hidden`. Positions and bounds are in world space. If it shows copies of meshes, such as the wires and insulators of a power line, `instances` is their number. If its parts have names, `materials`: for each `name` the `material`, and `from`, how it was found; or `materialsError` |
   | `complexes` | `path`, `ref`, `name`, the counts `verts`, `edges` and `faces`, and `bounds` in its own coordinates |
   | `graphs` | `path`, `ref`, `name`, and how many `nodes` it has. These are procedural graphs, such as one that makes a building |
-  | `generated` | `path`, `ref`, `name`, `graph`, `output`, `state`, `error`, `materials`, `wires`, `bodyCopies`, `kindsWithRooms`. Such a block shows what a graph makes. `wires` and `bodyCopies` say how many copies it shows of each. `kindsWithRooms` says how many more kinds of bodies would be copies if the graph said that they are solid |
+  | `generated` | `path`, `ref`, `name`, `graph`, `output`, `state`, `error`, `materials`, `wires`, `bodyCopies`, `kindsWithRooms`. `warnings` is there if the graph has values or links that its nodes don't use. Such a block shows what a graph makes. `wires` and `bodyCopies` say how many copies it shows of each. `kindsWithRooms` says how many more kinds of bodies would be copies if the graph said that they are solid |
   | `materials` | `path`, `ref`, `name`, `baseColor`, `metallic`, `roughness`, `network` |
   | `lights` | `path`, `ref`, `name`, `kind`, `color` |
   | `cameras` | `path`, `ref`, `name`, `projection`, `fieldOfView` |
@@ -72,8 +74,8 @@ A path names a value in the document: `scene.name`, `scene.objects["Table"].tran
 - **`script.run`** (`code`) runs TypeScript. See [Scripts](../headless.md#scripts).
 
 ### C++ plugins
-- **`plugin.load`**, **`plugin.list`**, **`plugin.remove`** and **`plugin.info`** add commands written in C++ while forgedcc runs, for what no
-  command offers. See [C++ plugins](../plugins.md).
+- **`plugin.load`**, **`plugin.list`**, **`plugin.remove`** and **`plugin.info`** are for commands and nodes for graphs that are written in C++ and
+  added while forgedcc runs. See [C++ plugins](../plugins.md) and [Nodes for graphs](../plugins/graph-nodes.md).
 
 ### Pictures
 **`render`** draws the active scene. See [Looking inside a model](../headless.md#looking-inside-a-model-and-checking-an-edit) for how to use it.
@@ -154,6 +156,7 @@ document's id still holds. The `status` says which of two things happened:
 - `NotRun`: something happened before this request that you have to know first, such as an earlier end of the process, so it was not
   run. Check that it still fits, and send it again.
 
-C++ plugins are loaded again. The error or a `NotRun` says which.
+C++ plugins are loaded again. The error or a `NotRun` says which. If one of their nodes made the process end, every request that shows the document
+ends it again: see [When a node crashes](../plugins/graph-nodes.md#when-a-node-crashes).
 
 If the process ends three times without a successful request in between, the session is over. <!-- not in the guide tool -->

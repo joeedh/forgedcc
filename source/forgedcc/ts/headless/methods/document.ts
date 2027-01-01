@@ -2,6 +2,7 @@
 import * as cdcc from 'coredcc-script'
 import type {Context, IoIssue, LoadReport, ReportList} from 'coredcc-script'
 
+import {missingNodeTypes} from '../../node_types.ts'
 import {OpenDocument} from '../document.ts'
 import type {RecoveredFiles} from '../recovered.ts'
 import type {Style} from '../style.ts'
@@ -60,7 +61,7 @@ export const documentMethods = (style: Style) => [
   method({
     name: style.name('document.open'),
     description:
-      'Opens a file in place of the open document. Returns the id that other requests name it by, and what the load could not read. If it fails, the open document stays.',
+      'Opens a file in place of the open document. Returns the id that other requests name it by, and what the load could not read. missingNodeTypes lists the types of nodes in graphs that are not there: those that start with proc.plugin. are from a C++ plugin, which has to be loaded. If it fails, the open document stays.',
     params: {path: {type: 'string', description: `The file. ${style.relativePath}`}, discard},
     required: ['path'],
     run(server, params) {
@@ -72,6 +73,7 @@ export const documentMethods = (style: Style) => [
         path: document.file,
         blocks: report.records,
         missingTypes: missingTypes(document.ctx, report),
+        missingNodeTypes: missingNodeTypes(document.ctx),
         missingBlocks: report.missingBlock,
         issues: issuesOf(report.issues),
         ...aboutRecovered(server.recovered, document.file as string, style),

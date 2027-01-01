@@ -12,7 +12,7 @@ import {serveStdio, StdioServerTransport} from '@modelcontextprotocol/server/std
 import type {FrontOptions} from '../front.ts'
 import type {Params} from '../methods/method.ts'
 import type {RpcError} from '../rpc.ts'
-import {serveHttp, tellParent} from './http.ts'
+import {parentWatcher, serveHttp, tellParent} from './http.ts'
 import {instructions} from './instructions.ts'
 import {answerOf, asTool, referenceTools, type Reference} from './reference.ts'
 import {errorContent, resultContent, textContent} from './results.ts'
@@ -112,7 +112,7 @@ export async function serve({scriptApi, http, ...options}: McpOptions): Promise<
       new Promise<void>((done) => process.stderr.write(`forgedcc mcp: ${text}\n`, () => done())),
       new Promise<void>((done) => setTimeout(done, 200)),
     ])
-  const session = new Session(options, startFolder(say), say)
+  const session = new Session(options, startFolder(say), say, http && parentWatcher)
   const references = referenceTools(scriptApi)
   const all = [...references.map(asTool), ...tools]
 

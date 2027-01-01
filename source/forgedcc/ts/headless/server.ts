@@ -6,7 +6,7 @@ import {methodTable} from './methods/index.ts'
 import {checkParams, type Method, type Params} from './methods/method.ts'
 import {noticeText, type Notice} from './notices.ts'
 import {PluginSet} from './plugins/loaded.ts'
-import type {ForWorker} from './plugins/records.ts'
+import {withoutNodes, type ForWorker} from './plugins/records.ts'
 import {RecoveredFiles} from './recovered.ts'
 import {styleOf, type Style} from './style.ts'
 
@@ -18,7 +18,7 @@ export class Server {
   /** Documents that were not saved, if the front end keeps them. */
   readonly recovered: RecoveredFiles | undefined
   readonly plugins = new PluginSet((plugin, why) =>
-    this.notices.push({about: 'session', text: `The plugin ${plugin.id} is not loaded any more: ${why}. It is from ${plugin.path}.`})
+    this.notices.push({about: 'session', text: `The plugin ${plugin.id} is not loaded any more: ${why}. It is from ${plugin.path}.${withoutNodes(plugin)}`})
   )
   /** Whether this request is the parent's (mcp/http.ts): it leaves alone what a client relies on. */
   parent = false

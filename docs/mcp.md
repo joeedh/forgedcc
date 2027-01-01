@@ -42,8 +42,8 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 | `render_to_file` | Writes a picture to a `.png` file | changing |
 | `script_run` | Runs TypeScript | changing, and reaching outside forgedcc |
 | `plugin_info`, `plugin_list` | Says whether C++ plugins work here and where the headers are, and lists those that are loaded | reading |
-| `plugin_load` | Compiles a [C++ plugin](plugins.md) and loads its commands | changing, and reaching outside forgedcc |
-| `plugin_remove` | Removes a plugin's commands | changing |
+| `plugin_load` | Compiles a [C++ plugin](plugins.md) and loads its commands and nodes | changing, and reaching outside forgedcc |
+| `plugin_remove` | Removes a plugin's commands and nodes | changing |
 
 **What is different from the headless mode:**
 - **Names** have an underscore where the methods have a dot, because the APIs of Claude and OpenAI allow no dots.
@@ -59,8 +59,9 @@ claude mcp add forgedcc -- node C:\dev\forgedcc\tools\headless.mjs --mcp
 A model that has never seen forgedcc guesses, for example that a box takes two corners. Two tools answer such questions, and the server's
 instructions and the description of `script_run` point to them.
 - **`guide`** gives the topics with a line each, or one `topic` as Markdown: `scripts`, `geometry`, `bending`, `crossing`, `procedural`, `graph_bending`, `graph_barriers`, `graph_houses`, `graph_water`, `values`, `documents`, `pictures`,
-  `light`, `errors`, `plugins`, `operators` and `limits`. The texts are sections of the [headless mode's guide](headless.md), of
-  [Geometry from scripts](scripting-geometry.md), of [Procedural graphs from scripts](scripting/procedural-graphs.md), of [Lakes and rivers](scripting/procedural-water.md) and of [C++ plugins](plugins.md), with the tools' names in place of the methods'.
+  `light`, `errors`, `plugins`, `cpp_errors`, `operators`, `cpp_nodes`, `cpp_node_values`, `cpp_node_changes` and `limits`. The texts are sections of the [headless mode's guide](headless.md), of
+  [Geometry from scripts](scripting-geometry.md), of [Procedural graphs from scripts](scripting/procedural-graphs.md), of [Lakes and rivers](scripting/procedural-water.md), of [C++ plugins](plugins.md) and of
+  [Nodes for graphs in C++ plugins](plugins/graph-nodes.md), with the tools' names in place of the methods'.
 - **`script_api`** finds functions of `cdcc` and `forgedcc` by `match`: a name such as `box`, several names, or words for what a function does, such
   as `cut hole`. It answers with the signature, the comment and the types of the parameters, for the best matches in full and for others in a
   line each. Without `match` it lists all names. Commands aren't in it: `catalog` finds those.
@@ -68,7 +69,8 @@ instructions and the description of `script_run` point to them.
 - **For whoever changes these documents:**
   - Their texts are part of the bundle, so a change to them makes the next start bundle again, as a change to the code does.
   - `<!-- not in the guide tool -->` leaves the paragraph, list item or table row it stands in out of `guide`.
-  - `forgedcc_mcp` runs every `ts` example of the topics.
+  - `forgedcc_mcp` runs every `ts` example of the topics. The one in `cpp_nodes` needs a plugin, so `forgedcc_headless_plugins` runs it, after compiling the
+    plugins of [their guide](plugins/graph-nodes.md).
 - **For whoever changes the libraries:** the comments in the source are what `script_api` shows. `tools/script-api.mjs` makes its index
   together with the bundle.
 
@@ -141,6 +143,8 @@ and C++ plugins:
 ## When something goes wrong
 - **forgedcc's process ends during a call,** because it crashed or ran out of time. It is started again, and the document is as it was after the last
   successful call. The undo history is gone. C++ plugins are loaded again, except one that ends the process while it is loaded. The error says all this.
+- **A node of a C++ plugin ends it in every call that shows the document.** Load a corrected plugin or remove it first: see
+  [When a node crashes](plugins/graph-nodes.md#when-a-node-crashes).
 - **It ends three times without a successful call in between.** The error says so, and the server still goes on with the document. Don't
   send the same call a fourth time.
 - **The document can't be opened again** after such an end. It is written to a file in the folder for unsaved work (see below), the error

@@ -25,6 +25,8 @@ export function whatItDid({request: {method, text}, answer, kept}: Finished): No
   const body = () => JSON.parse(answer.body)
 
   if (!answer.ok) {
+    /* A new version that failed can take the loaded one with it, and the message says so. */
+    if (method === name('plugin.load') && answer.plugins) return {about: 'session', text: `${start}, and failed: ${body().message}`}
     if (method !== name('script.run') || !body().data?.undoHistoryLost) return undefined
     return {about: 'document', text: `${start}, and failed. The document is as it was before it, but its undo history is gone.`}
   }

@@ -1,6 +1,7 @@
 # Nodes of procedural graphs from C++ plugins
 
-- **Status:** draft 2, 2026-12-31: changed after [a pressure test](#pressure-test). Nothing built yet.
+- **Status:** draft 2, 2026-12-31: changed after [a pressure test](#pressure-test). Stages 1 to 4 are merged, stage 5 is built, and the trial of stage 6 is done ([the stages](#stages)).
+  How to use it: [the guide](../plugins/graph-nodes.md).
 - **Goal:** a C++ plugin can add nodes to UberTopo's procedural graphs while forgedcc runs, replace them with a corrected
   version, and take them away again. Today a plugin can only have commands.
 - **All repositories may be changed for it** (the owner, 2026-12-31), so coredcc gets real replacement and removal of node types.
@@ -175,6 +176,8 @@ The message for a type that isn't registered gets a second sentence: if a plugin
   topic `plugins` and `docs/scripting/procedural-graphs.md` point to it.
 
 - **`document.open` lists missing node types** as it lists missing block types (`missingTypes`). That runs no graph.
+- **If a new version fails after its checks passed, the loaded version is gone too** (coredcc removes the plugin then). The answer to `plugin.load` says so plainly, and the
+  records of the two processes don't list the plugin any more. (From forge-planner's review of coredcc#35.)
 
 ### Crashes
 - A command that crashes runs once. A node that crashes runs again each time the document is shown, and the plugin is loaded again after a restart.
@@ -205,6 +208,31 @@ The message for a type that isn't registered gets a second sentence: if a plugin
 
 - Stages 1 and 2 are one PR, 3 and 4 another. UberTopo's `UBERTOPO_COREDCC_TAG` has to move to coredcc's merge first.
 - New tests go into existing test programs, since there is a limit of 200.
+- **State, 2026-12-31:**
+  - Stages 1 and 2 are merged, [coredcc#35](https://github.com/joeedh/coredcc/pull/35).
+  - Stages 3 and 4 are merged, [UberTopo#101](https://github.com/joeedh/UberTopo/pull/101).
+  - Stage 5 is built on forgedcc's branch `plugin-graph-nodes`. It pins UberTopo `ddbbc9a5` and coredcc `c7ca7f4`, which have the other stages.
+  - Stage 6 is done, with corrections in the same PR as stage 5.
+- **Outcome of stage 5:**
+  - The guide is a page of its own, [`docs/plugins/graph-nodes.md`](../plugins/graph-nodes.md), since `docs/plugins.md` was already 28 KB. The MCP server's `guide`
+    has it as the topics `cpp_nodes`, `cpp_node_values` and `cpp_node_changes`. The topic `plugins` had become too long, so `cpp_errors` was split from it.
+  - A test compiles the guide's two plugins, runs its script, and checks that the first plugin is the example of `plugin_nodes.h` word for word.
+  - No precompiled header: the first plugin after a build takes 3.9 s, and a changed one 0.4 to 0.8 s, on the machine that `docs/plugins.md` names.
+  - The viewer waits after any crash while plugins with nodes are loaded, since it can't tell whether a node was the cause. Only Reload or opening a file count
+    as asking: moving the camera draws a picture many times a second.
+  - The viewer hears of a crash only after it, so the edit that makes a node crash still costs one crash, in the viewer's own request. A picture that it had
+    already asked for by then can cost a second one.
+  - A script could list the types of nodes, but not see the inputs of one that no graph has yet. Stage 6 showed that this matters: `forgedcc.nodeTypeInfo` gives them.
+- **Outcome of stage 6** (Sonnet, with the MCP server and its guide only, 2026-12-31): a spiral staircase with five inputs, then a sixth for its thickness.
+  - No version failed to compile, and the node worked at the first try. Changed values, refused values, the changed node with its values kept, and a
+    document opened without its plugin all behaved as the guide says.
+  - **It couldn't make the staircase solid:** the cut view showed it hollow. `body.finish` has the input `inside` for this, but the guide's script didn't set it, so its fin was
+    hollow too, and the trial had no way to see that node's inputs. The script sets it now, the guide says what it does, a test cuts the fin, and
+    `forgedcc.nodeTypeInfo` is new.
+  - Also added to the guide: `name` is a face's class, points at one place, points on a shared edge, holes, and how an error's last part is meant.
+  - Left: no command checks a generated body beyond what `body.finish` checks, or gives its volume. The topic `scripts` doesn't say that `cdcc.undo` can't be called inside a script.
+- **Stage 5 is the first test of a compiled plugin that has a part.** It loads one, then a corrected build of it (another DLL), and a second plugin that has nodes too. All
+  must reach the same class of part: `typeKey<T>` only matches if that class stays in a `.cc` file of the host.
 
 ## For forge-planner
 - Part 1 changes coredcc: node types and API structs that can be replaced and removed, and parts of a plugin.

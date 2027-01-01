@@ -8,11 +8,14 @@
  *
  * It also has the list of C++ plugins, and compiles them. A new worker loads them one by one before it opens the document,
  * from the builds that were kept. One that ends it, or that it refuses, is left out.
+ *
+ * A node of a plugin can crash in every request that shows the document, since each runs the graphs. Restarting the worker and
+ * loading or removing a plugin run none, so a corrected plugin ends that.
  */
 import type {Answer, Checkpoint, Kept, Unsaved, WorkerOptions} from './messages.ts'
 import {withoutHints, type Notice} from './notices.ts'
 import {compilePlugin, wantedPlugin, type Wanted} from './plugins/compiler.ts'
-import type {ForWorker, LoadedPlugin} from './plugins/records.ts'
+import {withoutNodes, type ForWorker, type LoadedPlugin} from './plugins/records.ts'
 import {ErrorCode, type Incoming, type RpcError} from './rpc.ts'
 import {styleOf} from './style.ts'
 import {WorkerProcess} from './worker_process.ts'
@@ -44,6 +47,14 @@ export interface Start {
   plugins: readonly LoadedPlugin[]
 }
 
+/** Told, before the answer to the request, what matters to someone who asks for the document again and again by themselves. */
+export interface Watcher {
+  /** forgedcc's process ended and was started again, and these nodes for graphs come from the plugins that it has now. */
+  crashed(nodes: string[]): void
+  /** A plugin was loaded, replaced or removed. */
+  plugins(): void
+}
+
 export interface SupervisorOptions {
   /** The worker's script. */
   script: string
@@ -55,6 +66,7 @@ export interface SupervisorOptions {
   say(text: string): void
   /** What a cancelled request did that the next one has to be told, for a front end whose clients can cancel. */
   cancelled?: {label(request: Request): string; did(finished: Finished): Notice | undefined}
+  watcher?: Watcher
 }
 
 const notCancelled = () => false
@@ -151,7 +163,10 @@ export class Supervisor {
       const a = await answer
       if (a) {
         if (a.ok) this.deaths = 0
-        if (a.plugins) this.plugins = a.plugins
+        if (a.plugins) {
+          this.plugins = a.plugins
+          this.options.watcher?.plugins()
+        }
         const dropped = cancelled()
         /* A refusal that nobody got may have been the notices themselves. */
         if (request.parent) this.notices.push(...a.notices)
@@ -259,15 +274,16 @@ export class Supervisor {
     /* A request without an id gets no answer, so the next one has to say it. */
     else if (this.last) {
       const whose = request.parent ? "the viewer's" : 'an earlier request without an id'
-      this.noteRestart(`forgedcc's process ended during ${whose}, ${request.method} (${why}). ${back}`)
+      this.noteRestart(`forgedcc's process ended during ${whose}, ${request.method} (${why}). ${back}${this.nodesOfPlugins()}`)
     }
     if (!(await this.restart(why))) return this.isOver(true)
-    /* Only now: it may have been cancelled during the restart. */
-    if (cancelled() && this.last) this.notices.push({about: 'document', text: `forgedcc's process ended during ${earlier} (${why}). ${back}`})
     const isLoad = wantedPlugin(request, this.options.worker.frontEnd) !== undefined
+    const nodes = isLoad ? '' : this.nodesOfPlugins()
+    /* Only now: it may have been cancelled during the restart. */
+    if (cancelled() && this.last) this.notices.push({about: 'document', text: `forgedcc's process ended during ${earlier} (${why}). ${back}${nodes}`})
     const hint = isLoad ? ' The plugin was not loaded.' : timedOut && request.method.startsWith('render') ? this.slowRender : ''
     const plugins = request.id !== undefined && !cancelled() ? this.pluginsAfterRestart() : ''
-    const message = `forgedcc's process ended during this request (${why}).${hint} ${back}${plugins}`
+    const message = `forgedcc's process ended during this request (${why}).${hint} ${back}${plugins}${nodes}`
     return refused({code: ErrorCode.restarted, message, data: {status: 'Ended'}})
   }
 
@@ -301,6 +317,19 @@ export class Supervisor {
     return texts.map((text) => ` ${text}`).join('')
   }
 
+  private get nodes(): string[] {
+    return this.plugins.flatMap((plugin) => plugin.nodes)
+  }
+
+  /** What to do if a node of a plugin ended the process; empty if no plugin has nodes. */
+  nodesOfPlugins(): string {
+    const {nodes} = this
+    if (nodes.length === 0) return ''
+    const {name} = styleOf(this.options.worker.frontEnd)
+    const has = nodes.length > 1 ? `These nodes for graphs are from plugins: ${nodes.join(', ')}. If one of them` : `A node for graphs is from a plugin: ${nodes[0]}. If it`
+    return ` ${has} ended the process, it does so again in every request that shows the document, such as ${name('document.summary')} or a render. First load a corrected plugin with ${name('plugin.load')}, or remove it with ${name('plugin.remove')}: these two run no graph.`
+  }
+
   /** Starts a new worker, loads the plugins and opens the checkpoint in it. */
   private async restart(why: string): Promise<boolean> {
     if (this.ending) return false
@@ -323,6 +352,7 @@ export class Supervisor {
     this.keep(kept, 'the restart')
     this.lostRequest = undefined
     this.notices = [...withoutHints(this.notices), ...this.leftOut]
+    this.options.watcher?.crashed(this.nodes)
     return undefined
   }
 
@@ -335,8 +365,8 @@ export class Supervisor {
       if (answer && answer.refused === undefined) continue
       this.plugins = this.plugins.filter((p) => p !== plugin)
       const text = answer
-        ? `The plugin ${plugin.id} was not loaded again: ${answer.refused}. Load it again with ${load}, from ${plugin.path}.`
-        : `The plugin ${plugin.id} is not loaded any more, since loading it again ended forgedcc's process (${await worker.gone}). Correct it before you load it again. It is from ${plugin.path}.`
+        ? `The plugin ${plugin.id} was not loaded again: ${answer.refused}. Load it again with ${load}, from ${plugin.path}.${withoutNodes(plugin)}`
+        : `The plugin ${plugin.id} is not loaded any more, since loading it again ended forgedcc's process (${await worker.gone}). Correct it before you load it again. It is from ${plugin.path}.${withoutNodes(plugin)}`
       this.leftOut.push({about: 'session', text})
       this.options.log(text)
       if (answer) continue
