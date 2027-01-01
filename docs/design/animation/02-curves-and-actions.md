@@ -30,7 +30,7 @@ A channel animates one number.
 
 | Field | What it is |
 |---|---|
-| `target` | a datapath from the block the slot is bound to: `location`, `pose.controls["hand_L"].rotation`, `custom["wet"].value` |
+| `target` | a datapath from the block the slot is bound to: `location`, `pose.controls["hand_L"].rotationEuler`, `custom["wet"].value` |
 | `component` | which component of a vector member, or none |
 | `kind` | FLOAT, INT, BOOL or ENUM. The last three only step |
 | `group` | none, or `QUAT` with a place 0 to 3 in the group |
@@ -55,29 +55,32 @@ A channel of keys holds these columns, with one entry for each key:
 
 - **Tangents are stored. Evaluation never derives them.** The command that changes a key or its neighbours
   computes the AUTO tangents. So evaluating a segment reads two keys and nothing else.
-- **The same record holds the curves of other programs without loss:**
+- **The same record holds the curves of other programs:**
   - glTF's CUBICSPLINE has a slope in and a slope out for each key, unweighted.
   - A tangent handle of Blender or Maya is a slope and a weight.
   - FBX's tangents are also slopes and weights, in FBX's own units.
+  - One kind of handle is lost. A handle that reaches no distance in time and some distance in value has no
+    finite slope. An importer gives that handle a weight of 0, and the handle's pull on the value is gone.
 
 ### A segment
 A segment lies between two keys. `dt` is the number of seconds between the keys, and `u` runs from 0 to 1.
 
-- **An unweighted segment** (both weights are 1/3) is a Hermite cubic in `u`. The cubic compiles to four
-  numbers:
+- When both weights of a segment are 1/3, the segment is unweighted, and its value follows a Hermite cubic in
+  `u`. The cubic compiles to four numbers:
   - `c0 = v0`
   - `c1 = dt·m0`
   - `c2 = 3(v1 − v0) − dt(2·m0 + m1)`
   - `c3 = 2(v0 − v1) + dt(m0 + m1)`
   - `value = ((c3·u + c2)·u + c1)·u + c0`
-  - `m0` is the first key's `slopeOut`, and `m1` is the second key's `slopeIn`.
+  - The first key's `slopeOut` supplies `m0`, and the second key's `slopeIn` supplies `m1`.
 - **A weighted segment** is a Bezier curve in two dimensions (time and value), with the control points
   `(t0, v0)`, `(t0 + w0·dt, v0 + w0·dt·m0)`, `(t1 − w1·dt, v1 − w1·dt·m1)` and `(t1, v1)`.
   - With weights from 0 to 1, time never runs backward along the curve, so each time has exactly one value.
   - Evaluation solves the cubic of the time coordinate for the curve's parameter. It uses Newton's method,
     falls back to bisection when a step leaves the interval, and stops after a fixed number of steps. The
     value coordinate is then computed from the parameter.
-  - When both weights are 1/3, the parameter equals `u`, and the curve is the unweighted cubic above.
+  - With both weights at 1/3, solving for the parameter gives `u` itself, so this method produces the
+    unweighted cubic described above.
 - **A LINEAR segment** is a straight line between the two keys.
 - **A STEP segment** keeps the first key's value until the second key.
 
@@ -93,8 +96,8 @@ Most curves of a shot are unweighted, so most segments take the cheap path.
 - OSCILLATE: the curve alternates between running forward and running backward.
 
 ### Rotations
-- **Euler angles** are animated by three channels. The rotation order comes from the target's `rotationMode`.
-  `core.transform.trs` has six orders.
+- A rotation in Euler angles is animated by three channels, one for each angle. The target's `rotationMode`
+  sets the rotation order. `core.transform.trs` has six orders.
   - A command unwraps a curve whose keys jump by a full turn.
 - **A quaternion** is animated by four channels in a `QUAT` group. Their order is x, y, z, w, as in litestl
   and in `core.transform.trs`.
@@ -111,9 +114,10 @@ Samples are for motion capture, simulations and bakes: data that has a value at 
 edits key by key.
 - A channel of samples has a start, a step in ticks, and the values (float32 or float64).
 - Evaluation interpolates linearly between two samples. A `QUAT` group is interpolated spherically.
-- **Samples are not compressed at first.** If measurements later show a need, the first scheme would store a
-  range and 16 bits for each sample of a track, with a stated error. coredcc would have to write that code
-  itself, because the rule on third-party libraries keeps a compression library out of coredcc.
+- **Samples are stored uncompressed.** The format tag of the field ("Files", below) leaves room for a
+  compressed form, such as a range and 16 bits for each sample of a track, with a stated error. coredcc would
+  have to write that code itself, because the rule on third-party libraries keeps a compression library out
+  of coredcc.
 
 ## An animation: layers
 The attachment holds an ordered list of layers. They are evaluated from the bottom up.
@@ -125,15 +129,18 @@ The attachment holds an ordered list of layers. They are evaluated from the bott
 | `weight` | 0 to 1, with an optional curve of its own in the layer |
 | `mute`, `solo` | for work |
 | `mask` | which targets the layer touches: all, a named set of controls, or a list of patterns |
-| `offset`, `scale` | the action's time from the scene's time: `actionTick = (sceneTick − offset) / scale` |
+| `offset`, `scale` | the action's time from the scene's time: `actionTime = (sceneTick − offset) / scale` |
 | `start`, `end`, `repeat` | the part of the action that is used, and whether that part loops |
 
 - **Most animations have one layer with no offset.** Such a layer adds nothing to the cost of its curves.
+- **The action's time is computed as a double and is not rounded to a tick.** Keys lie on whole ticks, and a
+  curve has a value at any time between them. A double holds a tick count exactly for the first 147 days, so
+  a layer with a `scale` of 1 gives the exact tick.
 - **A layer stores the curve of its own weight,** as in Maya. So the weight of a layer never depends on the
   result of another layer.
 - **A non-linear editor's strips fit this record.** Strips are several clips in a row on one layer, with
-  cross-fades between them. A layer would get a list of placements in place of a single one. This design
-  leaves strips out until a user needs them.
+  cross-fades between them. A layer would get a list of placements in place of a single one. Strips are not
+  part of this design.
 
 ### How layers mix
 Layers are mixed for each target, from the bottom layer up. The value below the first layer is the stored
@@ -144,6 +151,9 @@ value.
 | REPLACE | `below + w·(x − below)` | normalized mix of `below` and `x` by `w`, the short way round |
 | ADD | `below + w·x`; a scale channel multiplies, `below·(1 + w·(x − 1))` | `below` times `x` raised to `w` |
 
+- **Posing never changes the stored value that the layers start from.** An edit of an animated target goes
+  into a hold ([part 1](01-driven-values.md), "Editing a driven value"). Only a plain `setValue` changes the
+  stored value.
 - **Euler channels add as numbers.** Animators expect this from an additive layer, and Maya does the same. A
   layer that must compose rotations exactly uses quaternion channels.
 - A target that no layer touches is not driven, and keeps its stored value.
@@ -161,8 +171,10 @@ targets.
   - the member isn't `Animatable`;
   - the kinds don't fit (a FLOAT channel on an enum, for example);
   - two channels of one layer name one target.
-- **A control and a joint keep their former names** ([part 3](03-rigs.md)), so a path with an old name still
-  binds. `FieldLayout` does the same for a field's former names in files.
+- **A control and a joint keep their former names** ([part 3](03-rigs.md), "Names that change"), so a path
+  with an old name still binds. `FieldLayout` does the same for a field's former names in files.
+  - No name is both a current name and a former name in one rig, so an old path can't bind to a different
+    part.
 - The diagnostics are data that a script can list ([part 6](06-hosts-and-agents.md)).
 
 ## The compiled form
@@ -176,19 +188,21 @@ Each slot of an action has one clip program.
 - **Channels are grouped in pages of 64.** Each page is immutable and reference-counted. A key edit rebuilds
   one page, and the new program shares its other pages with the previous version.
 - **A channel that never changes is folded into a constant.** A channel with one key, or with all keys
-  equal, is written once and skipped afterward. A large share of the channels in production data is constant.
+  equal, is written once and skipped afterward. How large a share of production channels is constant has to
+  be measured on real shots.
 - **Weighted segments are marked** and go through the slower solver.
 
 ### A bind program
 Each animation has one bind program. It holds:
 - The layers, each with its clip program and a map from the clip's channels to value slots.
 - The targets of the slots: an object channel's index, a control channel's index, or a `DrivenValues` target.
-- Copies of the stored values that a REPLACE layer at less than full weight mixes with. The copies are in a
-  small table of their own, and the table is replaced when one of those stored values changes.
+- Copies of the stored values that the layers mix with. A target needs a copy unless its lowest layer is a
+  REPLACE layer with a constant weight of 1. The copies are in a small table of their own, and the table is
+  replaced when one of those stored values changes.
 
 ### Evaluating
 `evaluate(bindProgram, tick, scratch) → values[], mask[]`
-1. For each layer, the scene's tick is mapped to the action's tick, and the segment of each channel is found.
+1. For each layer, the scene's tick is mapped to the action's time, and the segment of each channel is found.
    - **A cursor for each channel remembers the last segment.** Playback moves forward, so the next lookup
      tests one or two segments. A jump in time falls back to a binary search.
    - The cursors are kept in the caller's scratch memory and not in the program, so two threads may evaluate
@@ -197,10 +211,12 @@ Each animation has one bind program. It holds:
 3. The layer is mixed into the values by its mode and weight.
 4. `QUAT` groups are normalized.
 
+- **Holds are not part of a bind program.** On the main thread, at the current time, the animation source
+  puts each held value over the result of `evaluate`. A task that evaluates another time never sees a hold.
 - **Target:** 10,000 channels in 0.25 ms on one thread, which is 25 ns for each channel
   ([part 5](05-evaluation-and-speed.md)).
 - **SIMD could evaluate four channels at a time** once the segments are found, because the cubic has no
-  branch. This design leaves SIMD out until a measurement shows a need.
+  branch. SIMD evaluation of curves is not part of this design.
 - Animations don't depend on each other, so they are evaluated in parallel.
 
 ## Editing
@@ -209,14 +225,31 @@ Each animation has one bind program. It holds:
 `core.anim.key.insert` sets keys at a time, for a list of targets.
 - **The key takes the target's evaluated value.** After an edit, the evaluated value is the held value
   ([part 1](01-driven-values.md)).
-- **The key is written into the layer being edited.** The key's number is chosen so that the mix of the
-  layers gives the evaluated value. `below` is the mix of the layers under the edited layer:
+- **The key is written into the layer being edited.** The command chooses the key's number so that the mix of
+  all layers gives the evaluated value. `below` is the mix of the layers under the edited layer, and that mix
+  starts from the stored value:
   - REPLACE at weight `w`: `key = below + (value − below) / w`
   - ADD at weight `w`: `key = (value − below) / w`
-  - A layer with a weight of 0 can't be keyed, and the command reports that.
+  - ADD on a scale channel: `key = 1 + (value / below − 1) / w`
+  - A layer with a weight of 0 can't be keyed, and neither can an ADD layer on a scale channel whose `below`
+    is 0. The command reports both.
+- **A `QUAT` group is keyed as a whole.** The command first negates `value` if the dot product of `below`
+  and `value` is negative. `c` is the dot product after that step, so `c` is never negative. `α` is the angle
+  of the rotation that takes `below` to `value`, from 0° to 180°.
+  - REPLACE: `key = normalize(s·value − (1 − w)·below)`, with
+    `s = (1 − w)·c + sqrt(w² − (1 − w)²·(1 − c²))`
+  - ADD: `key` is `below⁻¹·value` raised to `1/w`.
+  - **A layer at a weight under 1 can turn a target only part of the way from `below`.** Both mixes go the
+    short way round, which limits the angle that a key can reach:
+    - REPLACE reaches `tan(α/2) ≤ w / (1 − w)`. That is 90° at a weight of 1/2, and any angle at a weight
+      of 1.
+    - ADD reaches `α ≤ w·180°`.
+  - When `value` is out of the layer's reach, no key gives it, and the command reports that.
 - **Layers above the edited layer are taken into account.** When a layer above also touches the target, the
   command first takes that layer's effect out of the value. Where it can't (a REPLACE layer at full weight
   hides everything below it), the command refuses and names the layer.
+- **The key ends the target's hold.** The command's undo record keeps the hold, so undoing the key brings the
+  held value back ([part 1](01-driven-values.md), "When a hold ends").
 - The command creates a channel when the channel's first key is set. New keys get the layer's default
   tangent kind.
 - Keying a control keys the channels that a keying rule names: all of its channels, those that changed, or a
@@ -230,6 +263,7 @@ The names are proposals, on the pattern of `core.driver.add`.
   within an error), `unwrap` (Euler jumps), `setExtrapolation`.
 - **Actions:** `core.anim.action.new`, `duplicate`, `addSlot`, `retarget` (rename targets by a table).
 - **Animations:** `core.anim.bind`, `unbind`, `core.anim.layer.add`, `remove`, `move`, `set`.
+- **Holds:** `core.anim.hold.clear`.
 
 A script edits many keys with `write`, which takes arrays. A list-valued input crosses to native code as a
 `Float64Array` today.
@@ -254,7 +288,10 @@ A script edits many keys with `write`, which takes arrays. A list-valued input c
   - A Bytes value shares an immutable, reference-counted payload. So a save and a snapshot can share the
     columns without copying them, if the block keeps its columns in that form. This has to be confirmed in
     code.
+- **`animrun/` decodes the columns,** and `animrun/` needs only coredcc's `base`
+  ([README](README.md), "Where the code would go"). A tool or a host without `anim/` reads an action's slots
+  and channels from the schema. For the keys it needs that decoder, or a description of the format.
 - **Two existing limits apply:** a Bytes value (one channel here) may have 64 MiB, and a list may have 2^24
   items.
-- **Large sampled data belongs outside the library section** (strategy §6). Until forgedcc's project file has
-  sections, a channel of samples stays in its block, within the Bytes limit.
+- **Large sampled data belongs outside the library section** (strategy §6). forgedcc's project file has no
+  sections today, so a channel of samples stays in its block, within the Bytes limit.
