@@ -243,6 +243,16 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **Fix:** one `ImageFiles` for each renderer (`rtest::imageFiles()` in `tests/render/node_gpu.h`), and a case restores the globals it changes.
 - **How to spot it next time:** run the failing case by itself, `<executable> <case> warp`. If it passes, look for what is numbered or global.
 
+### A faint dark line on a sunlit wall where a floor meets it from inside
+- **Symptom:** a dark line on a wall without thickness, along a floor behind it, when the sun is at a flat angle to the wall. In a block of
+  two storeys with the sun 5° off the wall, 1.85% of the pixels were darker than rays say, and 5.7% at 2°.
+- **Cause:** the sun's map pushes a caster back by 3 texels of its own slope. A point of the wall was compared, with its one depth, with texels up to
+  2 away, where the wall is much nearer to the sun. The wall's bias covers that, but the floor's is small. So the floor's edge passed for an occluder.
+- **Fix:** each texel is compared with the depth of the wall's plane there (`planeTaps` in `lighting.slang`).
+- **What doesn't do:** planes with bilinear comparisons leave part of the line, since one comparison is for four texels. A bias for the wall's
+  slope on top removes it, but lights more of what is under a ledge. The shift for the rounding (below) is far too small to matter here.
+- **How to spot it next time:** turn the sun towards the wall: the line goes. The test is `render_sun`'s case `wall`.
+
 ### Specks of shadow on a floor with nothing over it, lit from straight above
 - **Symptom:** with shadows from the environment, the same surface has other shades when its triangles differ. `cut_view`'s case `sky` failed
   (2026-12-30): a model that was cut and one made cut differed in 153 pixels, by one whole sample's light.
@@ -255,5 +265,5 @@ Part of the [debugging guide](../debugging.md), which says how an entry is writt
 - **How to spot it next time:** draw with 2 samples, where one sample is half the light. Turn the light by 1°: if the specks go, it is this.
   The test is `sky_above` (`forgedcc_render_tests sky_above warp`).
 - **After the fix `scene_materials` failed** (2026-12-31): one pixel of 2,903 differed by one step of 255 between two scenes whose cut face is filled in
-  other triangles. No shadow was wrong: with the shift scaled from 0 to 8 times, the step came and went at other pixels. A caster made of other
-  triangles has another last bit in the map, which can turn a comparison at a shadow's edge. So cut pictures there may differ by one step in a few pixels.
+  other triangles. No shadow was wrong: with the shift scaled from 0 to 8 times, the step came and went at other pixels. The likely cause,
+  not proven, is that a caster made of other triangles has another last bit in the map, which can turn a comparison at a shadow's edge. So cut pictures there may differ by one step in a few pixels.

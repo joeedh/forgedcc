@@ -7,6 +7,8 @@
  * - wide: a sun 5 degrees wide in an accumulated frame.
  * - square: a floor with nothing over it and the sun straight above, level and tilted, from several places: it doesn't shadow
  *   itself, with one map or four.
+ * - wall: a wall that the sun grazes, with a floor that meets it from inside: the floor's edge doesn't shade it. With a ledge on
+ *   the wall, whose shadow stays.
  * - again: maps of other sizes, odd ones too. Frames after the camera, the sun, or the mesh changed are those that a new
  *   cache draws, and a small scene's picture is the same with the split off and at its default.
  * - kept: nothing of a frame's fit is left in the next one, whatever changed in between, also when the next needs maps only for
@@ -53,7 +55,8 @@ int maps(const FrameOutputs &o)
 struct Limits {
   double dark, leak, mean;
 };
-/* The default's picture is within @p limits of the rays; one map's isn't, and is @p worse times farther from them. */
+/* The default's picture is within @p limits of the rays; one map's is more than @p worse times farther from them, or, when that
+ * is 0, within them too. */
 void against(Bench &b, const std::string &name, Scene *s, const Limits &limits, double worse)
 {
   b.prepare(s);
@@ -62,7 +65,8 @@ void against(Bench &b, const std::string &name, Scene *s, const Limits &limits, 
   CHECK(out.shadow.split && int(out.counts.shadowMaps) == maps(out) && split.pixels > 5000);
   CHECK(split.dark < limits.dark && split.leak < limits.leak && split.mean < limits.mean);
   const Errors one = say((name + ", one map").c_str(), b.errors(*s, b.settings(SunShadowSplit::Never), &out));
-  CHECK(!out.shadow.split && out.counts.shadowMaps == 1 && one.mean > worse * split.mean);
+  CHECK(!out.shadow.split && out.counts.shadowMaps == 1);
+  CHECK(worse > 0.0 ? one.mean > worse * split.mean : one.dark < limits.dark && one.leak < limits.leak && one.mean < limits.mean);
 }
 
 TileOptions tileOf(double elevation)
@@ -99,7 +103,7 @@ void testGap(Bench &b)
 {
   Scene s;
   s.world = makeGap();
-  against(b, "the gap", &s, Limits{0.4, 0.05, 0.05}, 2.5);
+  against(b, "the gap", &s, Limits{0.4, 0.05, 0.05}, 0.0);
   FrameOutputs out;
   b.draw(s.world, b.settings(SunShadowSplit::Auto), &out);
   printf("%d maps for four slices\n", maps(out));
@@ -181,6 +185,43 @@ void testSquare(Bench &b)
         CHECK(floor > 100000 && specks == 0);
       }
       b.forget();
+    }
+  }
+}
+
+void testWall(Bench &b)
+{
+  struct Kind {
+    const char *name;
+    bool ground, ledge;
+    Limits limits;
+  };
+  /* One map over all of the ground is too coarse for a ledge 0.2 m deep. */
+  const Kind kinds[] = {{"a block", false, false, {0.05, 0.02, 0.05}},
+                        {"on ground", true, false, {0.05, 0.02, 0.15}},
+                        {"with a ledge", true, true, {0.05, 0.15, 0.4}}};
+  /* Towards the sun, 5, 2, 11 and 7 degrees off the wall. */
+  for (const Kind &k : kinds) {
+    for (const double3 &sun : {double3(-98, -12, 85), double3(-98, -4, 85), double3(-98, -25, 85), double3(60, -8, 30)}) {
+      Scene s;
+      s.world = makeStoreys(k.ground, k.ledge);
+      double3 to = sun;
+      to.normalize();
+      s.world.lights.sun.direction = float3(float(-to[0]), float(-to[1]), float(-to[2]));
+      s.world.lights.sun.intensity = float(1.0 / -to[1]);
+      b.prepare(&s);
+      for (const SunShadowSplit split : {SunShadowSplit::Always, SunShadowSplit::Never}) {
+        const bool one = split == SunShadowSplit::Never;
+        if (one && k.ledge) {
+          continue;
+        }
+        char name[96];
+        snprintf(name, sizeof(name), "%s, sun from %.0f, %.0f, %s", k.name, sun[0], sun[1], one ? "one map" : "split");
+        FrameOutputs out;
+        const Errors e = say(name, b.errors(s, b.settings(split), &out));
+        CHECK(out.shadow.valid && out.shadow.split == !one && e.pixels > 200000);
+        CHECK(e.dark < k.limits.dark && e.leak < k.limits.leak && e.mean < k.limits.mean);
+      }
     }
   }
 }
@@ -392,6 +433,9 @@ int main(int argc, char **argv)
     else if (which == "square") {
       testSquare(b);
     }
+    else if (which == "wall") {
+      testWall(b);
+    }
     else if (which == "again") {
       testSizes(b);
       testAgain(r);
@@ -400,7 +444,7 @@ int main(int argc, char **argv)
       testKept(r);
     }
     else {
-      printf("usage: forgedcc_sun_tests tile|scenes|wide|square|again|kept [warp|hardware]\n");
+      printf("usage: forgedcc_sun_tests tile|scenes|wide|square|wall|again|kept [warp|hardware]\n");
       return false;
     }
     return true;

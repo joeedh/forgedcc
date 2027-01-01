@@ -87,6 +87,12 @@ One `depth32float` map of `shadowMapSize` texels a side, 2,048 by default, rever
 - **The point that is looked up is moved towards the sun** by `ShadowView::rounding`, with one map too, as for
   [the environment](../debugging/rendering.md#specks-of-shadow-on-a-floor-with-nothing-over-it-lit-from-straight-above). Without it, a floor
   under a sun straight above has dark specks.
+- **Each texel is compared with the surface's own plane there** (`planeTaps` in `lighting.slang`), with one map too. The filter is that of 3×3 bilinear
+  taps, made of their 4×4 texels. The plane's slope comes from the position's derivatives, and the depth only moves towards the sun.
+  With one depth for all, a floor's edge shades the wall that it meets
+  ([why](../debugging/rendering.md#a-faint-dark-line-on-a-sunlit-wall-where-a-floor-meets-it-from-inside)).
+  - **It costs a little contact shadow** where one map is coarse: under a ledge 0.2 m deep on 60 m of ground, up to 1.5% more of the pixels are lit by
+    mistake. The four maps don't show it.
 - **The lookup** (`quartersVisibility` in `lighting.slang`) takes the first map that holds the point, **across and in depth**. Without the check
   in depth, everything below a near map's depths would count as shaded, such as the ground seen from a tower's roof. A point that no map holds is lit.
 - **The boxes of everything drawn are collected once a frame** (`lights/fit_boxes.h`). The one map, the four maps and every sample of a wide sun or of

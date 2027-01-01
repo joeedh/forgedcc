@@ -52,6 +52,9 @@ RenderWorld makeTower();
 RenderWorld makeGap();
 /** A box of 1 m on a plane @p size metres wide. */
 RenderWorld makePlaneAndBox(double size);
+/** A block of 20 × 9 m whose walls have no thickness, with a floor inside, 3 m up, that ends at them. With @p ground it stands
+ * on 60 m of it, and with @p ledge the front wall has a ledge. Seen from close to where the floor meets the front wall (−y). */
+RenderWorld makeStoreys(bool ground, bool ledge);
 /** @p across times @p across trees on ground 3 m apart, as copies in one object. */
 RenderWorld makeForest(int across);
 /** A floor of @p n boxes, each an object of its own with the same mesh. */

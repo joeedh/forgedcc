@@ -119,8 +119,8 @@ void runPoles(Bench &b)
   }
 }
 
-/* The shader's lookup (lighting.slang, sunVisibility), on a map read back. */
-double lookUp(const FrameOutputs &o, const double3 &point)
+/* The shader's lookup (lighting.slang, sunVisibility), on a map read back, for a point of a surface with the normal @p flat. */
+double lookUp(const FrameOutputs &o, const double3 &point, const double3 &flat)
 {
   const double size = o.sunMap.width, side = o.shadow.split ? std::floor(size / kSunQuarterSide) : size;
   double3 p = o.shadow.viewProjection.point(point);
@@ -134,20 +134,28 @@ double lookUp(const FrameOutputs &o, const double3 &point)
     return 1.0;
   }
   const double u = (p[0] * 0.5 + 0.5) * side - 0.5, v = (0.5 - p[1] * 0.5) * side - 0.5;
-  const auto lit = [&](int x, int y) {
+  /* The slope of the surface's plane over a texel, from two directions in it (texelSlope). */
+  const Mat4d &toMap = o.shadow.split ? o.shadow.quarters[which].viewProjection : o.shadow.viewProjection;
+  double3 across = flat.cross(std::fabs(flat[2]) < 0.9 ? double3(0, 0, 1) : double3(1, 0, 0));
+  across.normalize();
+  const double3 a = toMap.direction(across), b = toMap.direction(flat.cross(across));
+  const double det = a[0] * b[1] - a[1] * b[0];
+  const double slopeX = det != 0.0 ? (a[2] * b[1] - b[2] * a[1]) / det * 2.0 / side : 0.0;
+  const double slopeY = det != 0.0 ? -(b[2] * a[0] - a[2] * b[0]) / det * 2.0 / side : 0.0;
+  const auto lit = [&](int x, int y, double depth) {
     x = std::clamp(x + which % 2 * int(side), 0, int(size) - 1);
     y = std::clamp(y + which / 2 * int(side), 0, int(size) - 1);
     float d = 0.0f;
     std::memcpy(&d, o.sunMap.data.data() + (size_t(y) * o.sunMap.width + size_t(x)) * 4, 4);
-    return float(p[2]) >= d ? 1.0 : 0.0;
+    return float(depth) >= d ? 1.0 : 0.0;
   };
   const int x0 = int(std::floor(u)), y0 = int(std::floor(v));
   const double fx = u - x0, fy = v - y0;
   double sum = 0.0;
-  for (int j = -1; j <= 1; j++) {
-    for (int i = -1; i <= 1; i++) {
-      sum += (1 - fy) * ((1 - fx) * lit(x0 + i, y0 + j) + fx * lit(x0 + i + 1, y0 + j)) +
-             fy * ((1 - fx) * lit(x0 + i, y0 + j + 1) + fx * lit(x0 + i + 1, y0 + j + 1));
+  for (int j = -1; j <= 2; j++) {
+    for (int i = -1; i <= 2; i++) {
+      const double wide = i == -1 ? 1 - fx : (i == 2 ? fx : 1), high = j == -1 ? 1 - fy : (j == 2 ? fy : 1);
+      sum += wide * high * lit(x0 + i, y0 + j, p[2] + std::fmax(slopeX * (i - fx) + slopeY * (j - fy), 0.0));
     }
   }
   return sum / 9.0;
@@ -183,7 +191,7 @@ void runMoving(Bench &b)
       const double3 origin = viewMatrices(s.world.camera, f.width, f.height).origin;
       const std::vector<float> v = visibilityOf(picture, s.open, s.sky);
       for (size_t i = 0; i < places.size(); i++) {
-        const double now = lookUp(out, s.seen.point[places[i]] - origin);
+        const double now = lookUp(out, s.seen.point[places[i]] - origin, s.seen.flat[places[i]]);
         if (step == 0) {
           off += std::fabs(now - v[places[i]]) > 0.1 ? 1 : 0;
         }

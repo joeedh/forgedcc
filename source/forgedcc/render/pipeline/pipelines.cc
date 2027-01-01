@@ -14,7 +14,7 @@ namespace {
 
 /* The shadow pass's bias, away from the sun (reversed depth, so negative): the 3×3 filter with
  * bilinear taps compares a point with the map up to 2 texels away, so a surface needs 2 texels of
- * its own slope, and some to spare. */
+ * its own slope, and some to spare. The lookup allows for the slope of the surface it is for (planeTaps in lighting.slang). */
 constexpr int32_t kShadowDepthBias = -16;
 constexpr float kShadowSlopeBias = -3.0f;
 

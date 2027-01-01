@@ -228,8 +228,8 @@ void compare(Scene &parts, Scene &singles, RenderSettings s, const char *what)
   printf("%s: %d pixels shown, %d with another color, by %d of 255 at most\n", what, shown, different, steps);
   CHECK(shown > 2000);
   if (s.cut.on) {
-    /* The face filled in other triangles casts shadows too, and its depth in the sun's map differs in the last bits. At a
-     * shadow's edge that can turn one comparison, and so round a color the other way: 1 pixel here, 2 with other biases. */
+    /* 1 pixel differs by one step here, 2 with other biases. Likely, not proven: the face filled in other triangles casts
+     * shadows too, its depth in the sun's map differs in the last bits, and that turns a comparison at a shadow's edge. */
     CHECK(a.displayPixels.size() == b.displayPixels.size() && different <= 4 && steps <= 1);
   }
   else {
