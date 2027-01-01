@@ -114,42 +114,43 @@ For a mesh that no graph makes, use [cutBands and setPositions](../scripting-geo
   - A bend goes from `z` towards `x` of the axis. For a terrace along x with its gardens towards +y, take `z` (1, 0, 0) and `x` (0, 1, 0). The bend's radius is 57.3 × `extent` /
     `angle`, and the shape can't reach its centre.
 - **Cut windows and doors first.** Twisted walls become triangles, and `proc.face.openings` needs flat walls. After a bend, upright walls are still flat.
-- **Give `bands` when the angle will change.** The faces then keep their keys and materials at every angle. With 0 the node takes a band for each 10 degrees, so another
-  angle can mean other faces.
+- **Give `bands` when the angle will change,** so that the faces keep their keys and materials at every angle. With 0 the node takes a band for each 10 degrees,
+  and another angle can mean other faces.
   - Take one band for each storey of a tower and for each window or house of a terrace. Then no cut goes through a window.
   - A band can turn by 45 degrees at most.
-- **Wide thin plates need more bands when they are twisted:** at least `angle` × width / thickness / 34. That is for plates with
-  windows or bumps on one side only. Solid bars and towers don't need it.
-- **A shape that stands in itself** is found only by `proc.body.finish` with `check` = `full`. The default `quick` lets it pass. Use `full` at least once after you have
-  chosen the angle and the bands.
-- **Materials come after the twist or bend.** The column `band` of `proc.shape.faces` then has the number of each face's band, so that every house of a terrace can have a
-  color of its own.
-- **For a part at the end,** such as a lamp's head, take the frame `end`. It is at the end of `extent`, so a bar that is longer goes on beyond it.
+- **Wide thin plates need more bands when they are twisted:** at least `angle` × width / thickness / 34. This is for plates with
+  windows or bumps on one side only, not for solid bars and towers.
+- **A shape that stands in itself** is found only by `proc.body.finish` with `check` = `full`, not by the default `quick`. Use `full` at least once after
+  choosing the angle and the bands.
+- **Materials come after the twist or bend.** Then the column `band` of `proc.shape.faces` has each face's band, so every house of a terrace can have its own
+  color.
+- **For a part at the end,** such as a lamp's head, take the frame `end`. It is at the end of `extent`, so a longer bar goes on beyond it.
 - **Finish parts that are seen from below with `inside` = `solid`,** such as a balcony or a lamp. The bottom of a building with rooms (`empty`) isn't drawn from below.
 
 **Parts that follow the shape,** such as balconies, lamps, downpipes and posts: place them on the straight shape, for example with `proc.place.at`, and give their table to
 `proc.place.twist` or `proc.place.bend`. The outputs are the moved `items`, and the same `end`.
-- **Give both nodes the same `axis`, `angle`, `extent` and `bands`,** as the example does with inputs of the graph. With other values the parts stand beside the
-  walls, without an error.
-- **`extent` has to be given.** 0 is an error here, because a table doesn't know where the shape ends.
+- **Give both nodes the same `axis`, `angle`, `extent` and `bands`,** as the example does with inputs of the graph. Otherwise the parts stand beside the walls,
+  with no error.
+- **`extent` can't be 0 here,** because a table doesn't know where the shape ends.
 - **On a twisted wall** parts can be up to width × angle of a band (in radians) / 4 beside it: 0.39 m for 12 m and 7.5 degrees. So cut windows
   and doors instead of placing them, and:
   - Put balconies at the floors, where parts are exactly on the wall, with a band and a row in `storeys` of `proc.extrude` for each storey.
   - Divide a large blank wall into flush panels before the twist. For storeys of 3 m: `proc.layout.grid` with `spacing` 3, `margin` 0, `width` 1.5, `height` 2.9 and
     `sill` 0.05, `wall` as the `class` of its rows, and `proc.face.openings` with `depth` 0. That leaves 0.05 m.
-  - Make a tall part, such as a door in front of the wall, as a shape of its own, and twist that with the same values. A placed one doesn't lean with the wall.
+  - Make a tall part, such as a door in front of the wall, a shape of its own twisted with the same values. A placed one doesn't lean with the wall.
   - [UberTopo's guide](https://github.com/joeedh/UberTopo/blob/master/docs/design/procedural-buildings.md#parts-on-twisted-walls) has each step and the gaps.
-- When **a wall is bent along the axis,** parts stand on the wall everywhere. Between two cuts a part lies flat against the wall. Each cut is a corner of the wall, and a part at a cut turns to the angle halfway
-  between the two sides of the corner.
+- **On a wall bent along the axis,** parts stay on the wall and lie flat against it between two cuts. Each cut is a corner of the wall, and a part at a cut
+  turns halfway between its two sides.
 - **Parts keep their form.** A wide balcony stays straight on a curved wall. What has to curve, such as a handrail, is a shape to bend.
 - **Attached parts are refused.** Move their parents first, and attach them afterwards with `proc.place.mate`.
 - **All parts keep their keys** when the angle changes.
 
 **Smooth shading:** the picture shows every band until the object gets [averaged normals](../rendering/smooth-shading.md).
-- **After a bend** `shadeSmooth(ctx, object)` is enough, with its 25 degrees. Neighbouring bands are only as far apart as the angle of one band.
+- **After a bend** `shadeSmooth(ctx, object)` and its 25 degrees are enough: neighbouring bands differ only by the angle of one band.
 - **After a twist use 45 degrees:** `shadeSmooth(ctx, object, 45)`. The two triangles of a band meet at about `angle` × width / `extent`, and more bands don't change that. For a
   bar of 5 cm that turns once in 70 cm it is 26 degrees, so the default leaves it faceted. If the result is more than 40, give a limit a little above it.
-- With a limit of 45 degrees, **corners of 90 degrees stay sharp,** and the edges of windows and doors also stay sharp. Shallower edges don't: the ridge of a roof with a slope below 22 degrees, or a chamfer.
+- **At 45 degrees, corners of 90 degrees stay sharp,** and so do the edges of windows and doors. Shallower edges don't, such as a chamfer or the ridge of a roof
+  with a slope below 22 degrees.
 
 **Example: a twisted tower with windows and balconies.**
 ```ts
