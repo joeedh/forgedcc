@@ -169,12 +169,22 @@ The node names in the table are proposals. The table shows which kinds of node a
 |---|---|---|
 | Sources | `rig.rest`, `rig.control`, `rig.joint.get`, `rig.time` | the rest pose, a control's transform and channels, a joint's transform in a pose, the time |
 | Transforms | `rig.compose`, `rig.invert`, `rig.blend`, `rig.split`, `rig.join`, `rig.swingTwist` | products, inverses, weighted mixes, parts of a transform |
-| Constraints | `rig.aim`, `rig.parent`, `rig.point`, `rig.orient`, `rig.scale`, `rig.limit` | each with an offset and a weight |
+| Constraints | `rig.aim`, `rig.parent`, `rig.childOf`, `rig.point`, `rig.orient`, `rig.scale`, `rig.limit` | each with an offset and a weight |
 | Chains | `rig.fk`, `rig.ik.twoBone`, `rig.ik.chain`, `rig.ik.spline`, `rig.twist`, `rig.ribbon` | forward chains, a limb with a pole and stretch, a chain of any length, joints along a curve, twist spread over joints. Each takes a pose and gives a pose |
 | Numbers | `rig.math`, `rig.remap`, `rig.curve`, `rig.rbf`, `rig.switch` | arithmetic, a range to a range, a curve as a function, a reader of poses, a choice |
 | Spaces | `rig.space` | a control's transform in the space that an enum channel names |
 | Poses | `rig.joint.set`, `rig.merge`, `rig.phase` | a joint's transform set in a pose, two poses joined, the end of a phase ([part 5](05-evaluation-and-speed.md), "Cycles") |
 
+- **`rig.childOf` makes a control or a joint follow a parent that the graph chooses,** as Blender's Child Of
+  constraint does. Its result is `parent · inverse · child`.
+  - The parent is usually an input of the rig that a pose binds to an object ("What a rig reads from
+    outside", below). So a hand can follow a prop, a vehicle or another character's socket.
+  - The child keeps its own channels under the parent, and curves on them still work. `rig.parent` differs:
+    it puts its target at a fixed offset from the parent.
+  - `inverse` is an input of the node. A command sets it to the inverse of the parent's transform at the
+    current pose, so the child doesn't jump when the node starts to act.
+  - A rig that wires `inverse` to an input of the graph's interface gets a value for each character, which
+    the character's pose holds. A literal on the node is one value for every character of the rig.
 - **An iterative solver runs a fixed number of iterations,** so a pose is the same on every thread and on
   every run.
 - **`rig.curve` holds a curve of the kind that part 2 describes,** as a value parameter of the node
@@ -336,6 +346,11 @@ An instance is the part that each character has for itself, beside the shared pr
     `scene/` needs only the list of providers that every new source needs ([part 1](01-driven-values.md)).
   - `core.transform.trs` can't represent shear. An attached object that needs shear uses
     `core.transform.matrix`.
+  - **An object follows a joint through a socket.** A joint is not an object, so an object can't name a
+    joint as its parent ("Why joints are not objects", above).
+  - A graph node could do the same with more freedom: a `drive/` node that gives a joint's or a socket's
+    transform in the world to a driver graph, which then drives an object in any way it likes. This design
+    doesn't include that node. The owner named it as a later option.
 
 ## Working with controls
 - **Drawing:** the rig module implements `OverlayDrawable`. It writes each control's shape into the DrawList

@@ -9,6 +9,9 @@ no stages, no order of work and no plan.
 - **The design proposes changes to coredcc and UberTopo.** Neither coredcc's session (`forge-planner`) nor
   UberTopo's sessions have read or agreed to these proposed changes. If the design is accepted, its
   coredcc parts should move to coredcc's `docs/`.
+- **The owner has answered eleven of the twelve decisions** that the design asks for
+  ([Decisions this asks of the owner](#decisions-this-asks-of-the-owner)). The work on all three
+  repositories will be done from a forgedcc session.
 - **The design fills in what the strategy left open.** Strategy §6 places animation as "a new optional
   coredcc module, an `OverrideProvider` asked before drivers", and says "the real design work is driving any
   property by datapath". Decision 14 says "the skeletal system lives in coredcc, and the code that deforms
@@ -222,8 +225,18 @@ This list lets each repository's session judge the cost. None of the changes is 
 ## Decisions this asks of the owner
 Each item is a choice that the design made and that the owner could decide differently.
 
+**The owner answered on 2026-12-31:**
+- Decisions 1 to 7 and 9 to 11 stand as they are written.
+- Decision 8 is not answered yet. The owner asked for an explanation of it first.
+- Decision 12 has the owner's answer in place of the design's.
+
 1. **Joints are elements of a skeleton block, not objects.** The choice gives up parenting to, selecting and
    keying a joint as an object. It gains speed, and a character is one block. ([Part 3](03-rigs.md))
+   - The owner added two points. Objects may need to follow joints later, which a graph node could do: the
+     design has sockets for that, and names the node as a later option ([part 3](03-rigs.md), "What a rig
+     gives"). A rig should also have a node that makes a part follow an object, with an inverse matrix as
+     an input, like Blender's Child Of constraint: that is `rig.childOf` ([part 3](03-rigs.md), "Node
+     families").
 2. **Rigs get their own compiler and interpreter,** beside coredcc's graph evaluator and UberTopo's procedural
    evaluator. Decision 10 keeps coredcc's evaluator "for the small graphs that drive a scene", and decision 14
    keeps the skeletal system out of UberTopo. A rig's graph is still a `GraphDef`, so decision 11 (one graph
@@ -254,8 +267,11 @@ Each item is a choice that the design made and that the owner could decide diffe
     and cache states. The same bits across compilers are possible with litestl's `detmath` functions, which
     work in doubles. Their cost for a rig is not measured, so the design doesn't promise them.
     ([Part 5](05-evaluation-and-speed.md))
-12. **Who takes the design further.** The coredcc parts belong to Track A (`forge-planner`), and the kernels
-    belong to Track B (an UberTopo session). This session has told neither session about the design.
+12. **Who takes the design further.** The owner's answer: the work is done as one effort across the
+    submodules. A forgedcc session starts agents for the coredcc and the UberTopo parts, and no session of
+    those repositories takes them.
+    - The design had asked whether Track A (`forge-planner`) takes the coredcc parts and Track B (an
+      UberTopo session) the kernels. Neither session was told about the design.
 
 ## What the design leaves open
 The design names these four questions and doesn't answer them:
