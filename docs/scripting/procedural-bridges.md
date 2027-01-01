@@ -116,7 +116,6 @@ These were seen with UberTopo's example `bridge_and_culvert`, which has a tile o
   A pier has the `rowKey` `river/1`. Deck, culvert and railings have none, and `rowsOf` finds nothing for a pier, because its row comes from a node and not from a list.
 - **A cut view along the brook** (`cutAt('right', x)`) shows the tunnel open, with the water below it, and concrete and earth filled. The yellow strip under the water is where it reaches into the ground.
 - The joints between the road, the deck and the culvert don't flicker when viewed.
-- **At the edge of the tile** a strip of 10 cm beside and below the water flickers, because the ends of water and ground are in one plane there. Hide the edge from the camera.
 - **A change takes** about 130 ms when the brook moves and 65 ms when the road does, without the picture.
 - **When a culvert is refused,** only its object is `Failed`. The ground is still drawn, with an open gap in the road.
 

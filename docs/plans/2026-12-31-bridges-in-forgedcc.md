@@ -1,11 +1,11 @@
 # Bridges and culverts in forgedcc
 
-- **Status:** built 2027-01-01 on the branch `procedural-bridges`. The new permanent test was compiled and traced by hand, but not run.
+- **Status:** built and merged on 2027-01-01 ([#189](https://github.com/joeedh/forgedcc/pull/189)). The new permanent test wasn't run on the owner's machine; it passed on CI with clang.
 - **This is stage 5** of UberTopo's [plan for bridges and culverts](https://github.com/joeedh/UberTopo/blob/master/docs/plans/2026-12-31-bridges.md). That plan was pressure-tested there.
 - **For scripts:** [the guide](../scripting/procedural-bridges.md).
 
 ## What was built
-- **The pin:** UberTopo `f3586296` ([record](../tasklist.md#pins)). forgedcc's C++ needed no change.
+- **The pin:** UberTopo `f3586296` ([record](../tasklist/pins/from-2026-12-30.md)). forgedcc's C++ needed no change.
 - **The test** `tests/node/bridge.test.ts`, in the ctest `forgedcc_procedural`. `bridge_maker.ts` makes UberTopo's example `bridge_and_culvert` from its text.
 - **Pictures:** `tests/node/pictures/bridge.ts`, run by hand.
 - **The guide** and the topic `graph_bridges` of the MCP server. It has 8,772 characters of the 10,000 that are allowed.
@@ -29,7 +29,8 @@ Throwaway programs looked at the example on an RTX 5050 Laptop GPU.
 - **A refused culvert leaves a hole.** Only the culvert's object is `Failed`. The road is still drawn with the open gap.
 
 ## For UberTopo
-- **Water flickers at the edge of a tile.** The ends of `water.body` and `terrain.body` are in one plane there. The water reaches about 10 cm into the ground, so both are drawn in this strip,
+- **Repaired on 2027-01-01** ([UberTopo#114](https://github.com/joeedh/UberTopo/pull/114)): the water now ends 4 mm inside the edge. This is what was found:
+- **Water flickered at the edge of a tile.** The ends of `water.body` and `terrain.body` are in one plane there. The water reaches about 10 cm into the ground, so both are drawn in this strip,
   below the bed and beside the banks.
   - **To see it:** draw `bridge_and_culvert` with the camera at (-45, -60, 62) and the target (-41, -45, 55.5).
   - **It isn't new.** It comes from `water.body`, which is older than the bridges. The river in the guide's example has it too.
