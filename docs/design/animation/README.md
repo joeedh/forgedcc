@@ -20,7 +20,7 @@ no stages, no order of work and no plan.
   `5dfa5b89`, the commits in forgedcc's main checkout when this was written.
   - forgedcc's master pins later commits of both: coredcc `b9d3b75` (15 commits on) and UberTopo `09df50e7`
     (130 commits on).
-- **The design was changed after three pressure tests,** in which fresh subagents tried to prove the design's
+- **The design was changed after four pressure tests,** in which fresh subagents tried to prove the design's
   claims false. [What was checked](what-was-checked.md) lists what broke and what was never verified.
 - **Two other code bases were then studied:** ozz-animation and Blender, from the owner's checkouts. Both
   studies changed the design. After the study of Blender the owner changed decision 5, on 2027-01-01.
@@ -251,13 +251,16 @@ Each item is a choice that the design made and that the owner could decide diffe
    ([Part 1](01-driven-values.md))
    - Today a write to a path changes the stored value of a driven channel and nothing on screen moves, and a
      drag leaves a driven channel out. The other choice is to keep that for animated values too.
-5. **The compiler finds the phases that resolve a cycle between characters,** and a rigger names none. A
-   joint is the smallest thing that is ordered. A joint that depends on itself is not supported: the
-   binding that closes the cycle is left out. ([Part 5](05-evaluation-and-speed.md), "Cycles")
+5. **The compiler finds the phases that resolve a cycle between characters,** and a rigger names none.
+   The order is worked out for whole joints, and for nothing smaller. A joint that depends on itself is
+   not supported: the binding that closes the cycle is left out.
+   ([Part 5](05-evaluation-and-speed.md), "Cycles")
    - The design first had phases that a rigger named, and the owner confirmed those on 2026-12-31. The
      study of Blender's code then showed that two characters that look at each other were a cycle unless
      their rigger foresaw it, and that one rig couldn't serve two shots that need opposite orders.
-   - The owner chose phases that the compiler finds, on 2027-01-01.
+   - The owner chose phases that the compiler finds, on 2027-01-01. A fourth pressure test then tried
+     them. The argument for them held, and four claims around it broke and were changed
+     ([what was checked](what-was-checked.md), "The fourth test").
 6. **A frame has no state from the frame before.** This animation system leaves out springs, cloth and other
    simulation. A simulation would be a cached bake applied on top of the animation system's result.
    ([Part 5](05-evaluation-and-speed.md))
@@ -284,7 +287,7 @@ Each item is a choice that the design made and that the owner could decide diffe
       UberTopo session) the kernels. Neither session was told about the design.
 
 ## What the design leaves open
-The design names these five questions and doesn't answer them:
+The design names these six questions and doesn't answer them:
 - **How a picture of another frame is evaluated:** by a visit to that frame, or into a state of its own
   ([part 6](06-hosts-and-agents.md), "forgedcc").
 - **How a host sets the frame while it plays without making undo steps:** through a command's interactive
@@ -294,6 +297,9 @@ The design names these five questions and doesn't answer them:
 - **What forgedcc's renderer does with gathered light when geometry moves** ([part 4](04-deformation.md)).
 - **How dual quaternions carry a joint's scale in full.** Part 4 splits the scale off and leaves out the
   correction that Blender makes to each translation ([part 4](04-deformation.md), "The kernels").
+- **What a rig's number input can be bound to.** Part 3 answers that for transform inputs only, so one
+  character's named number can't reach another character's rig today ([part 3](03-rigs.md), "What a rig
+  reads from outside").
 
 ## Not in this design
 - A plan, stages, or an order of work.
@@ -330,5 +336,9 @@ The design names these five questions and doesn't answer them:
     were a cycle, and the stretch that a key edit makes stale relied on a rule for AUTO tangents that the
     design never stated.
   - The Blender study derived the keying formulas for quaternions again by hand, and they hold.
-- **No fourth test has checked the changes that answer the third test, or the changes after the two
-  studies.**
+- **A fourth, narrow test tried the phases that the compiler finds,** after the owner chose them.
+  - The argument that such phases form a cycle only when a value depends on itself held.
+  - Four claims around it broke. The largest: a binding to another character's joint didn't wait for that
+    character's object, and two writes to one joint could land in the wrong order.
+- **No test has checked the answers to the fourth test, the other changes after the two studies, or the
+  changes that answer the third test.**

@@ -1,6 +1,6 @@
 # What was checked
 
-This file records how the [animation and rigging design](README.md) was checked: what was read, what three
+This file records how the [animation and rigging design](README.md) was checked: what was read, what four
 pressure tests broke, what two studies of other code showed, how the design changed each time, and what
 was never verified.
 
@@ -19,6 +19,9 @@ was never verified.
   to construct scenarios in which the design fails.
 - The tests read code and documents. They built nothing and ran nothing.
 - After each test, the session checked the main findings against the code before it changed the design.
+- Each table below has the change that was made at the time. A later test or study may have changed the
+  same text again, and the parts have the design as it is now.
+- The first three tests read the whole design. The fourth read one part of it, after the two studies.
 
 ## The first test
 The first test read the first version (commit `1586ebd`).
@@ -237,7 +240,52 @@ one code base, and both worked from the owner's checkouts.
   transforms times inverse bind matrices with 16-bit joint numbers.
 - **Neither repository has a measured time that bears on a target.**
 
-## What survived all three tests
+## The fourth test
+On 2027-01-01 the owner chose phases that the compiler finds (decision 5). A fresh subagent then tried to
+prove that part of the design false (commit `eb858aa`). It read the design, Blender's dependency graph and
+coredcc's `drive/`.
+
+### What broke, and what changed
+| Claim | What the test found | Change |
+|---|---|---|
+| A binding to another character's joint waits for that character | The joint's matrix is relative to the character's object, and nothing waited for that object. A reader got the object's place of the frame before. A character that carries the one it reaches for was a cycle that nothing noticed | The binding waits for the other character's object, and a bound place in the world waits for the character's own object ([part 3](03-rigs.md), [part 5](05-evaluation-and-speed.md)). [Part 1](01-driven-values.md) has a fourth diagnostic |
+| With two rules for registers, two phases give the same result in either order | The rule for a joint's earlier value spoke only of the value's readers. A solver's value of a joint that a later node set again could land last, in a whole instance too | A phase runs after every phase whose set is a part of its own. An earlier value goes to the joints' array only when its write and its reads are sure to run before the overwrite ([part 3](03-rigs.md)) |
+| Split instances form a cycle only when a joint depends on itself | A named number could drive a control of another character, or an object that a rig reads, and no unit ordered that | A named number can't drive a control. An object that one drives waits for the number's phase ([part 3](03-rigs.md), [part 5](05-evaluation-and-speed.md)) |
+| `rig.switch` skips the inputs that it doesn't select | An operation behind an input could run before the selector, and the skip then tested the selector of the evaluation before | An operation is skipped only when the selector is sure to run before it ([part 3](03-rigs.md)) |
+| The graph of units is rebuilt when bindings or the document's structure change | A new program has other phases, and nothing rebuilt the graph | A new program rebuilds it ([part 5](05-evaluation-and-speed.md)) |
+| Earlier versions failed the units on a cycle "as coredcc fails the objects on a cycle of drivers" | coredcc leaves out the link that closes a cycle, in order (`drive/sync.cc`) | The sentence is corrected, and the design's rule is compared with that code ([part 5](05-evaluation-and-speed.md)) |
+
+### Smaller gaps that were closed
+- What the constant phase computes is recorded with the phase whose set is empty.
+- The phases of one instance that fall into one level run in the program's order.
+- Part 3 now says that a split instance has a version for each phase.
+- `rig.bound` tells a graph whether an input is bound, and an unbound transform is a place in the rig's
+  space.
+- The binding that is left out of a cycle depends on names, and it is left out for the whole shot. Part 5
+  now says both.
+- Every character of a rig pays for the phases, split or not. Part 5 now says so.
+- A driver graph can't drive a channel of a control ([part 1](01-driven-values.md)). The test had named
+  this as a question that it didn't check.
+
+### What the test could not break
+- **The argument that split instances form a cycle only when a value depends on itself,** once the waits
+  above are added.
+- **The rule that only instances on a cycle of whole instances are split.**
+- **The two examples,** followed step by step, and these variations: hips that depend on both feet, three
+  characters in a ring, a hand goal and a look-at in one rig, a prop on the character's own socket, and
+  two heads that aim at sockets on each other's necks.
+- **The three claims about Blender:** `bone_target_opcode`, the order of single bones, and evaluation past
+  a cycle. One difference: Blender reads whatever value the target of the left-out relation holds, and
+  the design leaves the binding out.
+
+### What the test left open
+- What a number input of a rig is bound to. The README lists it as an open question.
+- How coredcc evaluates an object early, and whether an edit of a link in a `GraphDef` reaches the
+  scheduler.
+- The pose cache for an instance with a version for each phase.
+- Any cost.
+
+## What survived the first three tests
 - **The quotations.** The third test compared those in the changed text with the code word for word, at
   the commits that forgedcc's master pins.
 - **The facts about today's code that the changed text cites:** the pins and the counts of later commits,
@@ -252,9 +300,11 @@ one code base, and both worked from the owner's checkouts.
 - **No target.** Nothing was built, no test was run, no prototype was written, and no target was measured.
   The first test judged two targets to be the least certain ([part 5](05-evaluation-and-speed.md),
   "Targets").
-- **The changes after the two studies.** No pressure test tried to prove them false. They include the
-  cofactor matrix for normals, the binding that is left out of a cycle, the copy of each channel's segment,
-  the rule for AUTO tangents, and the phases that the compiler finds.
+- **The answers to the fourth test.** No test tried to prove them false. They include the waits for
+  characters' objects, the order of phases by their sets, the rule for a joint's earlier values, the phase
+  of a named number, and `rig.bound`.
+- **The other changes after the two studies.** No pressure test tried to prove them false. They include the
+  cofactor matrix for normals, the copy of each channel's segment, and the rule for AUTO tangents.
   - The Blender study's checks of the quaternion formulas were derivations by hand. No numbers were run.
   - The studies' judgments of the targets come from reading ozz's code, which has no timings.
 - **The changes that answer the third test.** No fourth test tried to prove them false. The changes include

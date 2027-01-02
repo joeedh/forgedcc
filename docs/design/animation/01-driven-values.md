@@ -327,14 +327,18 @@ The order is fixed, because each source reads what the sources before it made:
   point, for a graph that reads a driven member. It publishes again after the graphs, for the members that a
   graph drove.
 - **A rig can't read what a driver graph computes in the same frame,** because the graphs run after the rigs.
-  Three kinds of binding therefore give a diagnostic that names the graph:
+  Four kinds of binding therefore give a diagnostic that names the graph:
   - an input bound to an object that a driver graph drives;
   - an input bound to an object that has such an object among its ancestors;
   - an input that is a place in the world, when a graph drives the character's own object or one of its
     ancestors. A rig brings such an input into its own space with the character's world transform
-    ([part 3](03-rigs.md)).
+    ([part 3](03-rigs.md));
+  - an input bound to a joint or socket of another character, when a graph drives that character's object
+    or one of its ancestors. A joint's matrix is relative to its character's object.
 - A rigger has two ways to resolve that diagnostic: move the driver into the rig's graph, or drive the
   object from the rig.
+- **A driver graph can't drive a channel of a control,** for the same reason. `scene.drive.property`
+  refuses such a target, and the driver belongs in the rig's graph.
 
 ## Drivers for any property
 Milestone 6 pairs animation with "drivers for any property". With the table in place, a driver for a property

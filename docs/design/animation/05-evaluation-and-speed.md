@@ -56,16 +56,18 @@ Evaluation is divided into units. One thread evaluates a whole unit, and no unit
 | Unit | Depends on |
 |---|---|
 | An animation: one block's layers | the time |
-| A rig instance | its animation, and what its inputs from outside are bound to |
+| A rig instance | its animation, and everything that its bound inputs read ("Cycles", below, lists it) |
 | A phase of a rig instance that lies on a cycle ("Cycles", below) | the instance's animation, what the phase's inputs are bound to, and the phases it reads |
-| An object's transform that a rig reads | its own animation, and its parents |
+| An object's transform that a rig reads | its own animation, its parents, and a rig whose named number drives one of its channels |
 | An object attached to a socket | the instance that sets the socket, or the phase of a split instance |
 
 - **Dependencies come from bindings and not from running a program.** A pose says what each input is bound
   to, so the graph of units is known before a frame starts.
-- **The graph of units is rebuilt when bindings or the document's structure change,** and not on each frame.
-  The Library's change log names the blocks that an epoch move was about, so a rebuild touches only those
-  blocks.
+- **The graph of units is rebuilt when bindings, a rig's program or the document's structure change,** and
+  not on each frame. The Library's change log names the blocks that an epoch move was about, so a rebuild
+  touches only those blocks.
+  - A new program can have other phases. That changes what the characters of its rig wait for, and what
+    the characters bound to their joints wait for.
 - **Units are sorted into levels.** The units of one level don't depend on each other and run in parallel. A
   level with few units runs inline.
 - **Small units share a task.** A background character's units take tens of microseconds, and a task for
@@ -76,8 +78,10 @@ Evaluation is divided into units. One thread evaluates a whole unit, and no unit
   little. This is the main difference from a system that schedules each channel.
 - **An object that a rig reads** is evaluated before the scene's pass, with its transform type's model, along
   its chain of parents. `SceneDrivers` does the same with its transform nodes. Few objects are read by rigs.
-  - The character's own object is evaluated the same way when one of its rig's inputs is a place in the
-    world.
+  - The character's own object is evaluated the same way when one of its rig's bound inputs is a place in
+    the world.
+  - So is the object of a character whose joint or socket an input of another rig is bound to. A joint's
+    matrix is relative to its character's object, so the reader needs that object's place too.
 
 ### Cycles
 Two characters can depend on each other as wholes although no joint depends on itself. Each may hold the
@@ -92,9 +96,9 @@ other's hand, or look at the other's head.
   - The compiler follows a pose joint by joint. A solver for the left arm doesn't depend on what an earlier
     solver did to the right arm, although both wrote to the same pose.
   - The operations that depend on the same set of inputs form a phase. A phase reads only phases whose sets
-    are part of its own, so the phases of one rig never form a cycle among themselves.
-  - The character's own place in the world counts as one of these inputs. An input that is a place in the
-    world is brought into the rig's space with it ([part 3](03-rigs.md), "What a rig reads from outside").
+    are part of its own.
+  - A phase runs after every phase whose set is a part of its own, whether it reads that phase or not. So
+    the phases of one rig never form a cycle among themselves.
   - The phases are part of the program, so every character of a rig has the same phases
     ([part 3](03-rigs.md), "From graph to program").
 - **What a phase waits for comes from the character's pose.** A phase waits for whatever the inputs of its
@@ -102,8 +106,14 @@ other's hand, or look at the other's head.
   in different shots.
   - A binding to another character's joint or socket waits for one phase of that character: the phase that
     computes the joint's final matrix. That phase's set has every input that the joint or one of the
-    joint's ancestors depends on.
-  - When the other character is whole, the binding waits for all of it.
+    joint's ancestors depends on. When the other character is whole, the binding waits for all of it.
+  - The binding also waits for the other character's object, because a joint's matrix is relative to its
+    character's object.
+  - A bound input that is a place in the world waits for the character's own object as well. The input is
+    brought into the rig's space with that object's place ([part 3](03-rigs.md), "What a rig reads from
+    outside"). An input bound to an object or to another character's joint is such an input.
+  - An object whose channel a named number drives waits for the phase that computes the number
+    ([part 3](03-rigs.md), "What a rig gives").
 - **Example: two characters hold hands.** Their rig has an input for each hand's goal, `handGoal_L` and
   `handGoal_R`, and each arm depends on its own goal only.
   - A's left hand holds B's right hand, and B's left hand holds A's right hand. So A's pose binds
@@ -119,17 +129,22 @@ other's hand, or look at the other's head.
   an input `lookAt`. The eyes depend on `lookAt`, and the head doesn't. So A's phase for the eyes waits for
   B's phase for the head, and B's phase for the eyes waits for A's phase for the head. The rigger didn't
   have to foresee the shot.
-- **Split instances form a cycle only when a joint depends on itself.**
+- **Split instances form a cycle only when a value depends on itself:** a joint's matrix, or a named
+  number.
   - Every operation of a phase depends on every input in the phase's set. So a whole phase depends on what
     any of those inputs is bound to, and no wait between two characters is a false one.
-  - Follow the waits around a cycle. They reach a character at a joint that a binding names, and they
-    leave the character from one of its inputs. That input is in the set of the joint's phase, because
-    each phase on the way reads a phase whose set is part of its own. So the joint depends on the input,
-    and through the input's binding on a joint of the next character. Once around the cycle, the first
-    joint depends on itself.
-  - An object on the way changes nothing. An object's place does depend on its parents, and on a socket
-    that the object is attached to.
-- **What remains a cycle** is a joint that depends on itself, as far as the compiler can tell:
+  - Follow the waits around a cycle. They reach a character at a joint, which a binding or an attached
+    object names, or at a named number that drives an object. They leave the character from one of its
+    bound inputs. That input is in the set of the joint's or the number's phase, because every phase on
+    the way has a set that is part of the set before it. So the joint or the number depends on the input,
+    and through the input's binding on a value of the next character. Once around the cycle, the first
+    value depends on itself.
+  - An object on the way changes nothing. An object's place does depend on its parents, on a socket that
+    the object is attached to, and on a named number that drives one of its channels.
+  - The fourth pressure test could not break this argument. It did find three waits that the design had
+    left out: for the other character's object, for the character's own object, and for a named number
+    ([what was checked](what-was-checked.md), "The fourth test").
+- **What remains a cycle** is a value that depends on itself, as far as the compiler can tell:
   - A's left hand follows B's right hand, and B's right hand follows A's left hand.
   - A's head aims at B's head, and B's head aims at A's. Only the place of B's head matters to A, and B's
     aim doesn't move that place. The compiler can't use this: it follows whole joints, and a joint's
@@ -137,27 +152,34 @@ other's hand, or look at the other's head.
     socket on a joint that the aim doesn't turn, the neck for example.
   - The compiler reads the graph and not the values. An operation depends on an input even at a frame
     where a weight of 0 or a `rig.switch` takes the input's effect away.
-- **A joint is the smallest thing that the order knows.** Blender orders bones in the same way: a
-  constraint on a bone waits for the final step of a target bone in another armature (`bone_target_opcode`
-  in `depsgraph/intern/builder/deg_builder_relations.cc`). A system that orders single channels could
-  evaluate the two heads. This design accepts that limit.
-- **A cycle that remains gives a diagnostic** that names the units and the inputs that close the cycle.
-- **The binding that closes a cycle is left out, and everything else is evaluated.** The input of that
-  binding reads its default, as an unbound input does.
-  - The bindings are taken in a fixed order, by the names of their characters and inputs. A binding is left
-    out when it would close a cycle with the bindings taken before it, in the graph with the split
-    instances. So the same binding is left out on every run and on every thread.
-  - The first three versions of this design failed every unit on the cycle, as coredcc fails the objects on
-    a cycle of drivers. One binding then stopped two characters. Blender goes on as well: it warns, and
-    evaluates without waiting for one relation of the cycle
-    (`depsgraph/intern/builder/deg_builder_cycle.cc`).
+- **The order is worked out for whole joints, and for nothing smaller.** Blender orders bones in the same
+  way. A constraint on a bone there waits for the final step of a target bone in another armature
+  (`bone_target_opcode` in `depsgraph/intern/builder/deg_builder_relations.cc`). A system that orders
+  single channels could evaluate the two heads, and this design accepts that it can't.
+- **A cycle that remains gives a diagnostic** that names the units and the bindings that close the cycle.
+- **Evaluation goes on without the binding that closes a cycle.** An input whose binding is left out reads
+  its default, as an unbound input does. A named number whose binding is left out drives nothing.
+  - Parents and attachments to sockets are always kept. They can't form a cycle without a binding, because
+    a rig without a bound input waits for no object.
+  - The bindings of inputs and of named numbers are then taken in a fixed order, by the names of their
+    characters and of the inputs and numbers. A binding is left out when it would close a cycle with what
+    was taken before it, in the graph with the split instances. So the same binding is left out on every
+    run and on every thread.
+  - coredcc's `SceneDrivers` treats its links the same way: "Then readers, time and drivers, one at a time
+    in order: those that would close a cycle are left out" (`drive/sync.cc`).
+  - The binding is left out at every frame of the shot, also at frames where a weight takes the cycle's
+    effect away. Renaming a character can change which binding is left out. The diagnostic names the
+    bindings of the cycle, so a person can unbind another of them.
+  - The first three versions of this design failed every unit on the cycle. One binding then stopped two
+    characters. Blender goes on as well: it warns, and evaluates without waiting for one relation of the
+    cycle (`depsgraph/intern/builder/deg_builder_cycle.cc`).
   - No unit is evaluated with values of the previous frame. A pose would then depend on which frame came
     before it, and a cached frame would differ from a computed one.
 - **How a split instance runs.**
   - The phases of one instance never run at the same time. Those that fall into one level run one after
-    another on one thread.
-  - Two phases of which neither reads the other may run in either order, and the result is the same. The
-    compiler keeps their values apart ([part 3](03-rigs.md), "From graph to program").
+    another on one thread, in the program's order.
+  - Two phases may run in either order when neither set is a part of the other, and the result is the
+    same. The compiler keeps their values apart ([part 3](03-rigs.md), "From graph to program").
   - A split instance gives the same bits as a whole one, because the same operations run on the same
     values.
   - A split instance has a version for each phase. A unit that waits for one phase runs again only when
@@ -178,6 +200,7 @@ other's hand, or look at the other's head.
     count the added operations.
   - A value that crosses from one phase to another can't share its register, so a program needs more
     registers than it would without phases.
+  - Every character of the rig pays these costs, split or not, because all of them share one program.
 
 ## What is computed again
 
@@ -188,7 +211,7 @@ other's hand, or look at the other's head.
 | A key | one page of a clip program is rebuilt; the animation runs; the units that depend on it run |
 | A stored value that layers mix with | the animation's table of stored values is replaced; the animation runs; the units that depend on it run |
 | A number in a rig's graph, a joint's rest transform, a control's offset or limits | a new table of values is made and the constant phase runs once; every instance of that rig runs |
-| The structure of a rig's graph: a node, a link, a string or an enum literal | a new program is compiled; the rig's instances are made again |
+| The structure of a rig's graph: a node, a link, a string or an enum literal | a new program is compiled; the rig's instances are made again; the graph of units is rebuilt |
 | The structure of a skeleton or a rig: a joint or a control added, removed, renamed or moved to another parent; the order of joints; a control's transform type or custom channels; a socket | the same |
 | A layer's weight, offset, scale, mute or mask | binding, if the layer's targets change; the animation runs; the units that depend on it run |
 | An object that a rig reads, moved by hand | the units that read it run |

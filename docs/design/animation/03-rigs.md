@@ -172,7 +172,7 @@ The node names in the table are proposals. The table shows which kinds of node a
 
 | Family | Nodes | What they do |
 |---|---|---|
-| Sources | `rig.rest`, `rig.control`, `rig.joint.get`, `rig.time` | the rest pose, a control's transform and channels, a joint's transform in a pose, the time |
+| Sources | `rig.rest`, `rig.control`, `rig.joint.get`, `rig.time`, `rig.bound` | the rest pose, a control's transform and channels, a joint's transform in a pose, the time, whether a pose binds an input |
 | Transforms | `rig.compose`, `rig.invert`, `rig.blend`, `rig.split`, `rig.join`, `rig.swingTwist` | products, inverses, weighted mixes, parts of a transform |
 | Constraints | `rig.aim`, `rig.parent`, `rig.childOf`, `rig.point`, `rig.orient`, `rig.scale`, `rig.limit` | each with an offset and a weight |
 | Chains | `rig.fk`, `rig.ik.twoBone`, `rig.ik.chain`, `rig.ik.spline`, `rig.twist`, `rig.ribbon` | forward chains, a limb with a pole and stretch, a chain of any length, joints along a curve, twist spread over joints. Each takes a pose and gives a pose |
@@ -202,8 +202,9 @@ The node names in the table are proposals. The table shows which kinds of node a
 - **`rig.curve` holds a curve of the kind that part 2 describes,** as a value parameter of the node
   (`NodeTypeDef::valueParam`). The curve's segments go into a table of the rig's values, so an edit of the
   curve compiles nothing. Maya calls this a driven key.
-- **`rig.switch` evaluates only the input it selects.** The rig's compiler can arrange that, although `graph/`
-  has no lazy inputs.
+- **`rig.switch` evaluates only the input it selects,** where the program is sure to compute the selector
+  first ("From graph to program", step 4). The rig's compiler can arrange that, although `graph/` has no
+  lazy inputs. Any other operation behind the switch runs every time, and the switch ignores its result.
 - **`rig.time` marks a program as depending on the time.** A program without `rig.time` runs again only when
   its inputs change.
 
@@ -228,19 +229,26 @@ to its procedural evaluator.
      reads a joint's local transform depends on the operation that last wrote it. An operation that reads
      a joint's matrix in the rig's space depends also on the operations that wrote the joints above.
    - Put the operations that have the same set into one run of the program, a phase. Order the phases so
-     that each comes after the phases it reads.
+     that each comes after every phase whose set is a part of its own.
+   - An operation is sure to run before another when both are in one phase, or when its phase's set is a
+     part of the other's. The scheduler may run two phases in either order when neither set is a part of
+     the other.
    - Cut an operation over a range of joints where the range crosses into another phase. The pass from
      local space to the rig's space becomes one pass for each phase.
-   - Record, for each joint, the phase that computes its final matrix.
+   - Keep the mark of an operation behind a `rig.switch` only when the selector is sure to run before the
+     operation.
+   - Record the phase that computes each joint's final matrix, and the phase that computes each named
+     number. The constant phase is no unit, so what it computes is recorded with the phase whose set is
+     empty.
 5. **Allocate registers.** Registers go into flat arrays by type, and a register is reused once its value is
    no longer needed.
    - A register is reused only inside a phase. A value that one phase writes and another phase reads keeps
      its register to the end of the program.
-   - The joints' arrays hold each joint's final transform and matrix. An earlier value of a joint shares
-     that place only when its readers run before the operation that writes over it, in every order that
-     the scheduler may choose. Otherwise the earlier value gets a register.
-   - With these two rules, two phases of which neither reads the other give the same result in either
-     order.
+   - The joints' arrays hold each joint's final transform and matrix. A value of a joint that the graph
+     writes over further along goes to the array only when its write and every read of it are sure to run
+     before the operation that writes over it. Otherwise the value goes to a register, and a value that
+     nothing reads is not written.
+   - With these rules, a program gives the same result in every order that the scheduler may choose.
 
 `flattenGraph` already gives a compiler most of what it needs to keep a program up to date cheaply:
 - **`structureHash()` identifies the graph's part of a program.** A host "that adds its own inputs … hashes
@@ -281,7 +289,7 @@ struct RigOp {                 // 16 bytes
 
 struct RigPhase {              // a run of operations that depend on the same inputs from outside
   uint32_t firstOp, opCount;
-  InputSet inputs;             // which inputs of the rig, and whether the character's own place
+  InputSet inputs;             // which inputs of the rig
 };
 
 struct RigProgram {            // immutable; every instance of the rig shares it
@@ -290,6 +298,7 @@ struct RigProgram {            // immutable; every instance of the rig shares it
   RegisterCounts registers;    // how many floats, vec3s, quats, transforms, matrices
   Vector<RigPhase> phases;     // the constant phase first; then each phase after the phases it reads
   Vector<uint16_t> jointPhase; // for each joint, the phase that computes its final matrix
+  Vector<uint16_t> numberPhase;    // the same for each named number
   Vector<ControlInput> controls;   // which register a control's channels fill
   Vector<ExternalInput> inputs;
   Hash128 structure;           // the graph's structureHash() with the rig's own structure
@@ -346,7 +355,8 @@ An instance is the part that each character has for itself, beside the shared pr
   - each joint's transform in the rig's space, as a 3×4 matrix of floats;
   - each control's parent space and its own transform, for the gizmo and for drawing;
   - the named numbers;
-  - a version that moves when any of these results moves.
+  - a version that moves when any of these results moves. An instance that lies on a cycle has a version
+    for each phase ([part 5](05-evaluation-and-speed.md), "Cycles").
 
 - **A hero's instance is about 120 KB, and its registers come on top.** The sum is 40 KB for 5,000 channel
   values, 24 KB for the local transforms of 600 joints, 29 KB for their matrices, and 29 KB for the two
@@ -359,11 +369,16 @@ An instance is the part that each character has for itself, beside the shared pr
 - **A rig names its inputs in its graph's interface:** `ground`, `weapon`, `lookAt`, each a transform or a
   number. The names are part of the rig, because the program is shared.
 - **A pose binds each input** to an object, to a joint or socket of another character, or to nothing. An
-  unbound input has the default of its interface socket.
+  unbound input has the default of its interface socket. The default of a transform is a place in the
+  rig's space.
+- **A graph can ask whether an input is bound,** with `rig.bound`. An arm then follows its goal only while
+  a pose binds one. The answer comes from the pose and waits for nothing.
 - Each binding is a dependency between two evaluated things ([part 5](05-evaluation-and-speed.md), "Units").
 - **A binding to another character's joint or socket reads the joint's final matrix.** It waits for the
   whole character. If that character lies on a cycle, it waits for one phase of the character: the phase
   that computes the joint's final matrix ([part 5](05-evaluation-and-speed.md), "Cycles").
+  - The binding waits for the other character's object as well, because the matrix is relative to that
+    object.
   - The compiler records that phase for each joint. It can do so because joint names and the joints'
     parents are structure.
   - A binding never reads a joint as it was part of the way through the program. An instance keeps one
@@ -377,6 +392,11 @@ An instance is the part that each character has for itself, beside the shared pr
 - **Named numbers.** Each output of the graph's interface other than the pose is a named number. A pose may
   bind a named number to any `Animatable` member by datapath (a shape's weight or a material's wetness, for
   example). The rig then acts as the second source of driven values ([part 1](01-driven-values.md)).
+  - A named number can't drive a channel of a control, and the command refuses such a binding. A rig reads
+    its controls before any rig has its numbers, and a control is not an input that a phase could wait
+    for.
+  - A named number may drive a channel of an object's transform. The object then waits for the phase that
+    computes the number ([part 5](05-evaluation-and-speed.md), "Cycles").
 - **Sockets.** A socket is a named place on the character: a joint and an offset. The rig's block holds its
   sockets as records, and no node makes one. An object is attached to a socket by a `coredcc.Attach`
   attachment, which names the character's object and the socket.
