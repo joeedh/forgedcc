@@ -93,7 +93,8 @@ The sketch shows the shape of the API, not its final signatures.
     and nothing checks whether a kept one is still valid.
   - A `ResolvedPath` has a durable address, its `canonical` member, which is a `StableRef`. `addTarget` keeps
     the `StableRef` and what it learned about the member: its kind, its number of components and its range.
-  - Targets are resolved again when the ChangeBus's epoch moves. Watchers do the same today.
+  - Targets are resolved again when the Library's epoch moves, which it does when blocks are created,
+    deleted, restored or detached. Watchers, `scene/` and `drive/` key what they keep on that epoch today.
 - **A frame does no datapath work.** A source calls `set` with an index and numbers. Sources don't call
   `setValue`, because `setValue` copies the whole `PropertyDef` on each write, writes the stored value, and
   returns Busy while a graph evaluates.
@@ -109,10 +110,14 @@ The sketch shows the shape of the API, not its final signatures.
   - A member inside a list or a struct value (a color ramp's stop, for example) is not driven in this design.
     `ResolvedPath::Kind::Inside` addresses such a member, so the table's key could grow by the steps inside
     the value.
-- **A Library has one time for its driven values:** the time of the scene that was evaluated last. Each
-  scene has a frame of its own, and a provider "may be asked about any Transformable, also one of no scene"
-  (`scene/overrides.h`). Driver graphs have this limit today. A host that keeps two scenes at two times in
-  one Library evaluates the scene it shows before it reads values.
+- **The table holds the values of one scene at one time:** those of the last evaluation.
+  - `getEvaluated` carries no time, and answers from the table.
+  - `overridesOf` carries a time, and a source answers for that time or fails. The provider's contract says
+    so: "If it can't (it only has another time's values, say), it fails" (`scene/overrides.h`).
+    `SceneDrivers` evaluates its graphs first when it is asked outside an evaluation (`drive/drive.h`), and
+    the table's sources follow the same rule.
+  - A host that keeps two scenes at two times in one Library evaluates the scene that it shows before it
+    reads values.
 - **Sources have an order: curves, then rigs, then driver graphs.** When two sources drive one component, the
   later source wins. Channels follow that rule today: "the graphs win where both drive a channel"
   (`drive/drive.h`).
@@ -168,9 +173,14 @@ There are three kinds of reader, and each needs its own way to the evaluated val
 - **The notification carries the member's name.** A listener that caches what it read from a block then
   reads only that member again. So an animated member costs its readers one member, and not the whole block.
 - **The ChangeBus keeps at most 4,096 changed members between two flushes** (`kMaxPending`,
-  `api/change_bus.h`). With more, "the next flush reads every watcher". So a frame in which more than 4,096
-  driven members move makes a host read every watcher it has. Listeners are called at once and have no such
-  limit.
+  `api/change_bus.h`). With more, "the next flush reads every watcher". The count is of distinct pairs of an
+  owner and a member, from any poster.
+  - A shot with 5,000 keyed channels passes the limit on every frame of playback. The host then reads every
+    watcher that it has on every frame. That costs one read for each value that the host shows, however many
+    channels there are.
+  - The overflow moves a counter of the bus's own, which only watchers read. The Library's epoch doesn't
+    move, so no path is resolved again.
+  - Listeners are called at once and have no such limit.
 - **A listener that asks for one aspect only doesn't get driven changes,** unless it also asks for
   `kDrivenAspect`. Each such listener has to be checked. A graph that reads a block asks for every aspect by
   default (`graph/exec_context.h`), so graphs do get them.
@@ -218,31 +228,36 @@ There are three kinds of reader, and each needs its own way to the evaluated val
 - A gizmo, a property sheet and a script that poses a character use `setEvaluated` or the commands.
 
 ### Undo of a held edit
-- **The undo record keeps the target, the tick, and the hold before and after the edit.** The hold before the
-  edit may be "none". Undo and redo set the hold to the recorded state, and they write no stored value.
-- **A hold belongs to the tick at which it was made** ("When a hold ends", below). Undo and redo of a held edit
-  therefore apply only while the scene is at the record's tick. At another tick the step changes nothing,
-  because the hold that the step concerns was dropped when the time changed.
+- **The undo record keeps the target, the scene, the tick, and the hold before and after the edit.** The
+  hold before the edit may be "none". Undo and redo set the hold to the recorded state, and they write no
+  stored value.
+- **A hold belongs to the scene and the tick at which it was made** ("When a hold applies and ends", below).
+  Undo and redo of a held edit therefore apply only while that scene is at the record's tick. At another tick
+  the step changes nothing, because the hold that the step concerns was dropped when the time changed.
   - A host that records each change of time as an undo step never meets the other tick. Steps are undone in
     reverse order, so the scene is back at the record's tick when the held edit's turn comes.
 - **One step may set holds and also write stored values.** A drag of a control with one keyed channel and one
   channel without curves does both. Undo and redo of such a step apply its stored values at any time, and
   they apply its holds only at the record's tick.
 
-### When a hold ends
-- A hold ends when a key is set from the held value, when the scene's time changes, or when a command clears
-  it.
+### When a hold applies and ends
+- **A hold applies whenever values are evaluated for the hold's scene at the hold's tick.** The reason for the
+  evaluation makes no difference. A picture that asks for the document's own frame shows the hold, as a
+  picture without a frame does.
+- **An evaluation for another tick or another scene doesn't apply the hold, and doesn't end it.** A host may
+  evaluate another frame for a picture and return ([part 6](06-hosts-and-agents.md), "forgedcc"), and a host
+  with two scenes evaluates them in turn. The hold is in place when its scene is next evaluated at its tick.
+- **A hold ends in three ways:** a key is set from the held value, the frame of the hold's scene changes, or
+  a command clears the hold.
   - Setting a key writes the held value into the layer being edited, at the current time
     ([part 2](02-curves-and-actions.md), "Keying"). The key command's undo record keeps the hold that the
     command ended. Undoing the key at the key's tick brings the held value back.
   - With auto-key, the end of a gesture sets the keys.
-- **A change of time ends every hold.** If a hold lasted across a change of time, a pose would depend on
-  earlier edits, and two requests for one frame could give two answers
-  ([part 5](05-evaluation-and-speed.md)).
-- **A visit to another time doesn't end a hold.** A visit is a temporary evaluation at another frame. A host
-  makes one for a picture, says that it is a visit, and then returns to the document's frame
-  ([part 6](06-hosts-and-agents.md), "forgedcc"). The hold is not applied at the visited time, and it is in
-  place again when the visit ends.
+  - The frame changes when a command or the host's transport sets `scene.frame`. A host may also set the
+    frame only to draw another time, and then set it back. The host tells coredcc so, and the hold stays
+    ([part 6](06-hosts-and-agents.md), "forgedcc").
+- **No hold lasts across a change of its scene's frame.** If one did, a pose would depend on earlier edits,
+  and two requests for one frame could give two answers ([part 5](05-evaluation-and-speed.md)).
 - **Holds are not saved in files.** A hold means only that a person changed the value at the current time and
   hasn't keyed it yet.
 
@@ -312,14 +327,18 @@ The order is fixed, because each source reads what the sources before it made:
   point, for a graph that reads a driven member. It publishes again after the graphs, for the members that a
   graph drove.
 - **A rig can't read what a driver graph computes in the same frame,** because the graphs run after the rigs.
-  Three kinds of binding therefore give a diagnostic that names the graph:
+  Four kinds of binding therefore give a diagnostic that names the graph:
   - an input bound to an object that a driver graph drives;
   - an input bound to an object that has such an object among its ancestors;
   - an input that is a place in the world, when a graph drives the character's own object or one of its
     ancestors. A rig brings such an input into its own space with the character's world transform
-    ([part 3](03-rigs.md)).
+    ([part 3](03-rigs.md));
+  - an input bound to a joint or socket of another character, when a graph drives that character's object
+    or one of its ancestors. A joint's matrix is relative to its character's object.
 - A rigger has two ways to resolve that diagnostic: move the driver into the rig's graph, or drive the
   object from the rig.
+- **A driver graph can't drive a channel of a control,** for the same reason. `scene.drive.property`
+  refuses such a target, and the driver belongs in the rig's graph.
 
 ## Drivers for any property
 Milestone 6 pairs animation with "drivers for any property". With the table in place, a driver for a property

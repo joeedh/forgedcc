@@ -41,12 +41,17 @@ forgedcc has no notion of time today. `forgedcc::render` draws the document as i
   `render` draws the scene at that frame, and the document's own frame is the same afterward.
   - `evaluateScene` takes its time from `scene.frame`, and a Library has one table of driven values. So a
     picture of another frame needs one of two mechanisms. Which of the two is right is open.
-  - **A visit:** the host sets the frame outside undo, evaluates, draws, sets the frame back and evaluates
-    again. Listeners get two rounds of notifications, and the scene's pass runs twice. Holds are not applied
-    during a visit, and they are in place after it ([part 1](01-driven-values.md), "When a hold ends").
+  - **A visit:** the host sets the frame without an undo step, evaluates, draws, sets the frame back and
+    evaluates again. How a frame is set without an undo step is the open question of "Playing", above.
+    Listeners get two rounds of notifications, and the scene's pass runs twice. The host says that the change
+    of frame is a visit, so holds stay ([part 1](01-driven-values.md), "When a hold applies and ends").
   - **A state of its own:** the sources and the scene's pass write into buffers that the caller owns, and the
     Library's evaluated state stays as it is. The programs allow this already, because they take a tick and
-    scratch memory. The scene evaluator and the table would have to be changed for it.
+    scratch memory. The scene evaluator, the table and `SceneDrivers` would have to be changed for it. Asked
+    for another time, `SceneDrivers` evaluates its graphs again and posts notifications today
+    (`drive/drive.h`).
+  - With either mechanism, a picture of the document's own frame is the picture that `render` draws without
+    the setting, holds included.
 - **A sheet can show several frames.** `renderSheet` puts several views into one picture today. With a list of
   frames, it puts several times into one picture, so a model can see a motion without a video.
 - **One call writes a run of frames to numbered picture files.** This design includes no video encoder. The
@@ -109,6 +114,8 @@ gizmo, so the system has to offer a model other ways to work.
   forgedcc compiles and loads while it runs (`docs/plugins.md`).
 - **A model can pose a character by giving goals.** A model usually knows where a hand should be, but
   not the four joint angles that put the hand there. A rig's IK controls already take goals.
+  - A solver says whether its goal was in reach ([part 3](03-rigs.md), "Node families"). So a model learns
+    from a number, and not from a picture, that a hand didn't arrive.
   - A command that solves several controls for several goals at once (a full-body solve) is not part of this
     design.
 
@@ -131,7 +138,7 @@ rule on third-party libraries keeps those out of coredcc.
 |---|---|---|---|---|
 | Joints | nodes of a skin | limb nodes | `UsdSkelSkeleton` | a `coredcc.Skeleton` |
 | Bind matrices | `inverseBindMatrices` | clusters | `bindTransforms` | `SkinBinding.inverseBind` |
-| Influences | `JOINTS_n`, `WEIGHTS_n`, four at a time | clusters, any number | `jointIndices`, `jointWeights` | `skin.joints`, `skin.weights`, K for a mesh |
+| Influences | `JOINTS_n`, `WEIGHTS_n`, four at a time | clusters, any number | `jointIndices`, `jointWeights` | `skin.joints0`, `skin.weights0` and further pairs, four at a time, K for a mesh |
 | Shapes | morph targets | blend shapes, with stages | `UsdSkelBlendShape`, with stages | shapes of the mesh |
 | Curves | samplers: STEP, LINEAR, CUBICSPLINE | curves with tangents and weights | time samples | keys, or samples |
 | Rotations | quaternions | Euler, with pre- and post-rotation | quaternions | either; `core.transform.fbx` has the pre- and post-rotations |

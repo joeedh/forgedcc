@@ -9,6 +9,9 @@ no stages, no order of work and no plan.
 - **The design proposes changes to coredcc and UberTopo.** Neither coredcc's session (`forge-planner`) nor
   UberTopo's sessions have read or agreed to these proposed changes. If the design is accepted, its
   coredcc parts should move to coredcc's `docs/`.
+- **The owner has answered the twelve decisions** that the design asks for
+  ([Decisions this asks of the owner](#decisions-this-asks-of-the-owner)). The work on all three
+  repositories will be done from a forgedcc session.
 - **The design fills in what the strategy left open.** Strategy §6 places animation as "a new optional
   coredcc module, an `OverrideProvider` asked before drivers", and says "the real design work is driving any
   property by datapath". Decision 14 says "the skeletal system lives in coredcc, and the code that deforms
@@ -17,8 +20,10 @@ no stages, no order of work and no plan.
   `5dfa5b89`, the commits in forgedcc's main checkout when this was written.
   - forgedcc's master pins later commits of both: coredcc `b9d3b75` (15 commits on) and UberTopo `09df50e7`
     (130 commits on).
-- **The design was changed after two pressure tests,** in which fresh subagents tried to prove the design's
+- **The design was changed after four pressure tests,** in which fresh subagents tried to prove the design's
   claims false. [What was checked](what-was-checked.md) lists what broke and what was never verified.
+- **Two other code bases were then studied:** ozz-animation and Blender, from the owner's checkouts. Both
+  studies changed the design. After the study of Blender the owner changed decision 5, on 2027-01-01.
 - **Every number called a target is a goal,** not a measurement. Numbers called measured are the other
   repositories' own, with their source.
 - **Names are proposals:** block types, commands, modules and functions.
@@ -119,7 +124,7 @@ notion of time in forgedcc's renderer, and any evaluated value other than an obj
 6. [Hosts, scripts and agents](06-hosts-and-agents.md): what a host decides, playing, forgedcc, the script
    API, what an agent needs, other hosts, interchange, generated mechanisms.
 
-[What was checked](what-was-checked.md) records the two pressure tests: what each broke, how the design
+[What was checked](what-was-checked.md) records the three pressure tests: what each broke, how the design
 changed, and what was never verified.
 
 ## Where the code would go
@@ -181,8 +186,8 @@ This list lets each repository's session judge the cost. None of the changes is 
 - `scene/`: `applyDelta`, `setWorld` and drags get a third answer for a channel, "held", beside free and
   driven. Their undo records gain the holds.
 - `scene/`: a frame range on a scene.
-- `scene/`: an object's bounds from a module, beside the data block's `Spatial`, so that a bound mesh's box
-  follows its character ([part 4](04-deformation.md), "Picking and bounds").
+- `scene/`: a bound object's box comes from the rig module and is moved by the character's world transform,
+  so that the box follows the character and its pose ([part 4](04-deformation.md), "Picking and bounds").
 - `scene/` and `api/`: a picture of another frame, by a visit or by an evaluation into a state of its own
   ([part 6](06-hosts-and-agents.md), "forgedcc").
 - `api/`: the driven table, `getEvaluated`, `setEvaluated`, and a watcher's option to follow the evaluated
@@ -203,8 +208,8 @@ This list lets each repository's session judge the cost. None of the changes is 
 - Dual quaternions. SIMD helpers, if measurements ask for them.
 
 **UberTopo**
-- Array-valued columns registered for streams and for scripts.
-- A mixing rule for the pair of influence columns.
+- Two column types registered for streams and for scripts: four floats, and four integers of 16 bits.
+- A mixing rule for the influence columns.
 - Storage for sparse shapes.
 - The kernels, the adaptor and the commands.
 - Skin attributes in the complex's render geometry.
@@ -214,15 +219,26 @@ This list lets each repository's session judge the cost. None of the changes is 
 **forgedcc**
 - A time in `forgedcc::render`, and everything in [part 6](06-hosts-and-agents.md), "forgedcc".
 - The `skin` pass and its CPU fallback ([part 4](04-deformation.md)).
-- The mesh pages: storage usage on the vertex buffers, and a range of every stream for each deformed object.
+- The mesh pages: storage usage on the vertex buffers, a range of every stream for each deformed object, and
+  rest streams that the `skin` pass can read while it writes.
 - The search that decides whether the sun's map is split counts a deformed object with its box.
 - The extractor reads evaluated values, and names the range that changed.
 
 ## Decisions this asks of the owner
 Each item is a choice that the design made and that the owner could decide differently.
 
+**The owner answered on 2026-12-31:**
+- Decisions 1 to 4 and 6 to 11 stand. Decisions 1 and 8 each have a note with what the owner added.
+- Decision 5 stood at first. The owner changed it on 2027-01-01, after the study of Blender's code.
+- Decision 12 has the owner's answer in place of the design's.
+
 1. **Joints are elements of a skeleton block, not objects.** The choice gives up parenting to, selecting and
    keying a joint as an object. It gains speed, and a character is one block. ([Part 3](03-rigs.md))
+   - The owner added two points. Objects may need to follow joints later, which a graph node could do: the
+     design has sockets for that, and names the node as a later option ([part 3](03-rigs.md), "What a rig
+     gives"). A rig should also have a node that makes a part follow an object, with an inverse matrix as
+     an input, like Blender's Child Of constraint: that is `rig.childOf` ([part 3](03-rigs.md), "Node
+     families").
 2. **Rigs get their own compiler and interpreter,** beside coredcc's graph evaluator and UberTopo's procedural
    evaluator. Decision 10 keeps coredcc's evaluator "for the small graphs that drive a scene", and decision 14
    keeps the skeletal system out of UberTopo. A rig's graph is still a `GraphDef`, so decision 11 (one graph
@@ -235,15 +251,26 @@ Each item is a choice that the design made and that the owner could decide diffe
    ([Part 1](01-driven-values.md))
    - Today a write to a path changes the stored value of a driven channel and nothing on screen moves, and a
      drag leaves a driven channel out. The other choice is to keep that for animated values too.
-5. **Cycles can be resolved only by splitting rigs into phases,** not joint by joint. A dependency that
-   phases can't express is not supported. ([Part 5](05-evaluation-and-speed.md))
+5. **The compiler finds the phases that resolve a cycle between characters,** and a rigger names none.
+   The order is worked out for whole joints, and for nothing smaller. A joint that depends on itself is
+   not supported: the binding that closes the cycle is left out.
+   ([Part 5](05-evaluation-and-speed.md), "Cycles")
+   - The design first had phases that a rigger named, and the owner confirmed those on 2026-12-31. The
+     study of Blender's code then showed that two characters that look at each other were a cycle unless
+     their rigger foresaw it, and that one rig couldn't serve two shots that need opposite orders.
+   - The owner chose phases that the compiler finds, on 2027-01-01. A fourth pressure test then tried
+     them. The argument for them held, and four claims around it broke and were changed
+     ([what was checked](what-was-checked.md), "The fourth test").
 6. **A frame has no state from the frame before.** This animation system leaves out springs, cloth and other
    simulation. A simulation would be a cached bake applied on top of the animation system's result.
    ([Part 5](05-evaluation-and-speed.md))
 7. **Rig math is in 32-bit floats** relative to the character, with the character's place in doubles.
    ([Part 3](03-rigs.md))
-8. **Influences are a fixed number for a mesh** (4, 8 or 16), in two array columns.
+8. **Influences are a fixed number for a mesh** (4, 8 or 16), in columns of four.
    ([Part 4](04-deformation.md))
+   - The owner agreed, and pointed to the page states of UberTopo's attribute columns: a page whose
+     elements are all equal takes no memory. The design now stores the influences in groups of four, so
+     that the padding of vertices with few influences falls into such pages.
 9. **The GPU deforms in a compute pass into each object's own range of the pages.** This costs 36 bytes for
    each vertex of each character, and every other pass draws the range as it draws any mesh.
    ([Part 4](04-deformation.md))
@@ -253,11 +280,14 @@ Each item is a choice that the design made and that the owner could decide diffe
     and cache states. The same bits across compilers are possible with litestl's `detmath` functions, which
     work in doubles. Their cost for a rig is not measured, so the design doesn't promise them.
     ([Part 5](05-evaluation-and-speed.md))
-12. **Who takes the design further.** The coredcc parts belong to Track A (`forge-planner`), and the kernels
-    belong to Track B (an UberTopo session). This session has told neither session about the design.
+12. **Who takes the design further.** The owner's answer: the work is done as one effort across the
+    submodules. A forgedcc session starts agents for the coredcc and the UberTopo parts, and no session of
+    those repositories takes them.
+    - The design had asked whether Track A (`forge-planner`) takes the coredcc parts and Track B (an
+      UberTopo session) the kernels. Neither session was told about the design.
 
 ## What the design leaves open
-The design names these four questions and doesn't answer them:
+The design names these six questions and doesn't answer them:
 - **How a picture of another frame is evaluated:** by a visit to that frame, or into a state of its own
   ([part 6](06-hosts-and-agents.md), "forgedcc").
 - **How a host sets the frame while it plays without making undo steps:** through a command's interactive
@@ -265,6 +295,11 @@ The design names these four questions and doesn't answer them:
 - **How the drawing and picking of controls reach a character's object,** when the capabilities that answer
   them belong to data blocks ([part 3](03-rigs.md), "Working with controls").
 - **What forgedcc's renderer does with gathered light when geometry moves** ([part 4](04-deformation.md)).
+- **How dual quaternions carry a joint's scale in full.** Part 4 splits the scale off and leaves out the
+  correction that Blender makes to each translation ([part 4](04-deformation.md), "The kernels").
+- **What a rig's number input can be bound to.** Part 3 answers that for transform inputs only, so one
+  character's named number can't reach another character's rig today ([part 3](03-rigs.md), "What a rig
+  reads from outside").
 
 ## Not in this design
 - A plan, stages, or an order of work.
@@ -284,7 +319,7 @@ The design names these four questions and doesn't answer them:
 [What was checked](what-was-checked.md) has the full record. In short:
 - **The code was read and not run.** Nothing was built, no test was run, no prototype was written, and no
   target was measured.
-- **Two pressure tests tried to prove the design false.** A fresh subagent ran each test. The subagent got
+- **Three pressure tests tried to prove the design false.** A fresh subagent ran each test. The subagent got
   the files and the code, but not the reasoning behind the design.
   - The first test broke eleven claims. The largest were that a held edit could be written to the stored
     value, that the rig's compiler could fold constants, and that sink nodes could be the roots of a rig's
@@ -292,4 +327,18 @@ The design names these four questions and doesn't answer them:
   - The second test read the answers to the first, and broke eleven more. The largest were that a rig's
     program depends on the graph alone, that a bound mesh's bounds reach coredcc's scene evaluator, and that
     a generated block notices a driven value.
-- **No third test has checked the changes that answer the second test.**
+  - The third test read the answers to the second, and broke seven claims. The largest were that a binding
+    could read a joint as an earlier phase leaves it, that two kinds of layer above an edited one can't be
+    taken out (there are three), and that a hold fits a Library with two scenes.
+- **Two studies compared the design with other code:** ozz-animation's runtime, and Blender's actions,
+  curves, constraints, dependency graph and armature deform.
+  - The largest findings: normals were wrong on joints with scale, two characters that look at each other
+    were a cycle, and the stretch that a key edit makes stale relied on a rule for AUTO tangents that the
+    design never stated.
+  - The Blender study derived the keying formulas for quaternions again by hand, and they hold.
+- **A fourth, narrow test tried the phases that the compiler finds,** after the owner chose them.
+  - The argument that such phases form a cycle only when a value depends on itself held.
+  - Four claims around it broke. The largest: a binding to another character's joint didn't wait for that
+    character's object, and two writes to one joint could land in the wrong order.
+- **No test has checked the answers to the fourth test, the other changes after the two studies, or the
+  changes that answer the third test.**

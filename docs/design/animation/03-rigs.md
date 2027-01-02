@@ -45,8 +45,13 @@ The cost of this choice is that a joint can't be parented to, selected or keyed 
 sockets (below) provide those abilities where they are needed.
 
 ## A skeleton
-- **Joints are kept in one list, and each joint comes after its parent.** The commands keep that order. So one
-  loop over the list computes every joint's transform in the rig's space.
+- **Joints are kept in one list, in depth-first order:** each joint comes after its parent, and everything
+  below a joint follows the joint without a gap. The commands keep that order.
+  - One loop over the list computes every joint's transform in the rig's space.
+  - A limb is one range of the list. A pass that brings a limb's matrices up to date runs over that range
+    and stops at its end. ozz-animation orders its joints this way, and its pass takes such a range
+    (`runtime/skeleton.h`, `runtime/local_to_model_job.h`).
+  - The first three versions of this design asked only that a joint comes after its parent.
 - A joint has:
   - a name, unique in the skeleton, and its **former names**;
   - the index of its parent, or none;
@@ -71,8 +76,11 @@ Actions and skin bindings refer to joints and controls by name, so a rule for re
   - A caller can drop a former name on purpose, which frees the name.
 - **Two parts swap names through one command that takes a list of pairs.** The command leaves no former
   names. In the same undo step it rewrites everything in the Library that holds one of the names:
-  - the string inputs of the rig's graph;
-  - the poses of the characters that use the rig, the rig's sets of controls, and the masks of layers;
+  - the string inputs of the rig's graph, and the joint names in the rig's sockets;
+  - the poses of the characters that use the rig, and the rig's sets of controls;
+  - the poses of other characters that bind an input to one of this rig's joints or sockets;
+  - the masks of layers that list names. A mask may also be a list of patterns (`*_L`, for example), and a
+    pattern can't be rewritten. The command's result lists the patterns that match a swapped name;
   - the joint lists of skin bindings;
   - the channels of actions. The command rewrites an action that a character of this rig is bound to, and an
     action whose slot's note names the rig. It can't tell whether any other action means this rig, and it
@@ -164,21 +172,39 @@ The node names in the table are proposals. The table shows which kinds of node a
 
 | Family | Nodes | What they do |
 |---|---|---|
-| Sources | `rig.rest`, `rig.control`, `rig.joint.get`, `rig.time` | the rest pose, a control's transform and channels, a joint's transform in a pose, the time |
+| Sources | `rig.rest`, `rig.control`, `rig.joint.get`, `rig.time`, `rig.bound` | the rest pose, a control's transform and channels, a joint's transform in a pose, the time, whether a pose binds an input |
 | Transforms | `rig.compose`, `rig.invert`, `rig.blend`, `rig.split`, `rig.join`, `rig.swingTwist` | products, inverses, weighted mixes, parts of a transform |
-| Constraints | `rig.aim`, `rig.parent`, `rig.point`, `rig.orient`, `rig.scale`, `rig.limit` | each with an offset and a weight |
+| Constraints | `rig.aim`, `rig.parent`, `rig.childOf`, `rig.point`, `rig.orient`, `rig.scale`, `rig.limit` | each with an offset and a weight |
 | Chains | `rig.fk`, `rig.ik.twoBone`, `rig.ik.chain`, `rig.ik.spline`, `rig.twist`, `rig.ribbon` | forward chains, a limb with a pole and stretch, a chain of any length, joints along a curve, twist spread over joints. Each takes a pose and gives a pose |
 | Numbers | `rig.math`, `rig.remap`, `rig.curve`, `rig.rbf`, `rig.switch` | arithmetic, a range to a range, a curve as a function, a reader of poses, a choice |
 | Spaces | `rig.space` | a control's transform in the space that an enum channel names |
-| Poses | `rig.joint.set`, `rig.merge`, `rig.phase` | a joint's transform set in a pose, two poses joined, the end of a phase ([part 5](05-evaluation-and-speed.md), "Cycles") |
+| Poses | `rig.joint.set`, `rig.merge` | a joint's transform set in a pose, two poses joined |
 
+- **`rig.childOf` makes a control or a joint follow a parent that the graph chooses,** as Blender's Child Of
+  constraint does. Its result is `parent · inverse · child`.
+  - The parent is usually an input of the rig that a pose binds to an object ("What a rig reads from
+    outside", below). So a hand can follow a prop, a vehicle or another character's socket.
+  - The child keeps its own channels under the parent, and curves on them still work. `rig.parent` differs:
+    it puts its target at a fixed offset from the parent.
+  - `inverse` is an input of the node. A command sets it to the inverse of the parent's transform at the
+    current pose, so the child doesn't jump when the node starts to act.
+  - The node has a switch for each axis of the parent's location, rotation and scale, as Blender's
+    constraint has. A part that is switched off is taken out of the parent's transform and out of
+    `inverse`. So a prop can follow a hand's place and not its turning.
+  - A rig that wires `inverse` to an input of the graph's interface gets a value for each character, which
+    the character's pose holds. A literal on the node is one value for every character of the rig.
+- **`rig.ik.twoBone` has an output that says whether its goal was in reach.** A rig can give that output out
+  as a named number, and a model that poses by goals reads it ([part 6](06-hosts-and-agents.md)).
+  - The node also has an input that softens the end of the limb's reach, so that an arm doesn't snap
+    straight when its goal moves away. ozz-animation's solver has both (`runtime/ik_two_bone_job.h`).
 - **An iterative solver runs a fixed number of iterations,** so a pose is the same on every thread and on
   every run.
 - **`rig.curve` holds a curve of the kind that part 2 describes,** as a value parameter of the node
   (`NodeTypeDef::valueParam`). The curve's segments go into a table of the rig's values, so an edit of the
   curve compiles nothing. Maya calls this a driven key.
-- **`rig.switch` evaluates only the input it selects.** The rig's compiler can arrange that, although `graph/`
-  has no lazy inputs.
+- **`rig.switch` evaluates only the input it selects,** where the program is sure to compute the selector
+  first ("From graph to program", step 4). The rig's compiler can arrange that, although `graph/` has no
+  lazy inputs. Any other operation behind the switch runs every time, and the switch ignores its result.
 - **`rig.time` marks a program as depending on the time.** A program without `rig.time` runs again only when
   its inputs change.
 
@@ -198,9 +224,31 @@ to its procedural evaluator.
      skeleton's pass from local space to the rig's space is one operation.
    - Mark the operations behind each input of a `rig.switch`, so that the interpreter skips the inputs that
      were not selected.
-4. **Allocate registers.** Registers go into flat arrays by type, and a register is reused once its value is
+4. **Find the phases** ([part 5](05-evaluation-and-speed.md), "Cycles").
+   - Work out the set of the rig's inputs from outside that each operation depends on. An operation that
+     reads a joint's local transform depends on the operation that last wrote it. An operation that reads
+     a joint's matrix in the rig's space depends also on the operations that wrote the joints above.
+   - Put the operations that have the same set into one run of the program, a phase. Order the phases so
+     that each comes after every phase whose set is a part of its own.
+   - An operation is sure to run before another when both are in one phase, or when its phase's set is a
+     part of the other's. The scheduler may run two phases in either order when neither set is a part of
+     the other.
+   - Cut an operation over a range of joints where the range crosses into another phase. The pass from
+     local space to the rig's space becomes one pass for each phase.
+   - Keep the mark of an operation behind a `rig.switch` only when the selector is sure to run before the
+     operation.
+   - Record the phase that computes each joint's final matrix, and the phase that computes each named
+     number. The constant phase is no unit, so what it computes is recorded with the phase whose set is
+     empty.
+5. **Allocate registers.** Registers go into flat arrays by type, and a register is reused once its value is
    no longer needed.
-5. **Split into phases,** if the rig names any ([part 5](05-evaluation-and-speed.md), "Cycles").
+   - A register is reused only inside a phase. A value that one phase writes and another phase reads keeps
+     its register to the end of the program.
+   - The joints' arrays hold each joint's final transform and matrix. A value of a joint that the graph
+     writes over further along goes to the array only when its write and every read of it are sure to run
+     before the operation that writes over it. Otherwise the value goes to a register, and a value that
+     nothing reads is not written.
+   - With these rules, a program gives the same result in every order that the scheduler may choose.
 
 `flattenGraph` already gives a compiler most of what it needs to keep a program up to date cheaply:
 - **`structureHash()` identifies the graph's part of a program.** A host "that adds its own inputs … hashes
@@ -239,11 +287,18 @@ struct RigOp {                 // 16 bytes
   uint32_t a, b, c;            // registers, or where its operands start
 };
 
+struct RigPhase {              // a run of operations that depend on the same inputs from outside
+  uint32_t firstOp, opCount;
+  InputSet inputs;             // which inputs of the rig
+};
+
 struct RigProgram {            // immutable; every instance of the rig shares it
   Vector<RigOp> ops;           // in the order they run
   Vector<uint32_t> operands;
   RegisterCounts registers;    // how many floats, vec3s, quats, transforms, matrices
-  Vector<PhaseRange> phases;   // the constant phase first
+  Vector<RigPhase> phases;     // the constant phase first; then each phase after the phases it reads
+  Vector<uint16_t> jointPhase; // for each joint, the phase that computes its final matrix
+  Vector<uint16_t> numberPhase;    // the same for each named number
   Vector<ControlInput> controls;   // which register a control's channels fill
   Vector<ExternalInput> inputs;
   Hash128 structure;           // the graph's structureHash() with the rig's own structure
@@ -268,6 +323,8 @@ The sketch shows the shape of the program, not its final layout.
 - **The loop is `for (op : ops) kernels[op.kernel](op, registers)`.**
   - A kernel is a plain function over registers.
   - A step makes no virtual call for a value, boxes no value and allocates nothing.
+  - A whole instance runs all phases in the program's order. An instance that lies on a cycle runs one
+    phase for each of its units ([part 5](05-evaluation-and-speed.md), "Cycles").
 - **Registers are flat arrays:** floats, vectors, quaternions, transforms (a translation, a quaternion and a
   scale, which is ten floats), and 3×4 matrices for the places where shear must be kept.
 - **Numbers inside a rig are 32-bit floats,** relative to the character's object.
@@ -276,6 +333,15 @@ The sketch shows the shape of the program, not its final layout.
   - An input from outside (a target 2 km from the origin, for example) is brought into the rig's space in
     doubles before it enters a register.
 - **Control channels come in as doubles.** The first operations that read them convert them to floats.
+- **A joint's matrix in the rig's space goes out of date when an operation writes a joint above it.** An IK
+  solver reads the matrices above its chain and writes rotations, and every joint below the chain then has
+  an old matrix.
+  - The compiler puts a pass over the range of those joints before the next operation that reads one of
+    them. It knows which joints each operation reads and writes, and depth-first order makes the joints
+    below a chain one range.
+  - ozz-animation's solvers work the same way: they return corrections to local rotations, and the caller
+    converts the changed part of the skeleton again.
+  - How many such passes a hero's program has is not known, and the target below doesn't count them.
 - **Target:** a hero with 600 joints and 1,500 operations in 0.5 ms on one thread
   ([part 5](05-evaluation-and-speed.md)). The loop itself costs a few nanoseconds for each operation, so the
   kernels account for most of the time.
@@ -289,7 +355,8 @@ An instance is the part that each character has for itself, beside the shared pr
   - each joint's transform in the rig's space, as a 3×4 matrix of floats;
   - each control's parent space and its own transform, for the gizmo and for drawing;
   - the named numbers;
-  - a version that moves when any of these results moves.
+  - a version that moves when any of these results moves. An instance that lies on a cycle has a version
+    for each phase ([part 5](05-evaluation-and-speed.md), "Cycles").
 
 - **A hero's instance is about 120 KB, and its registers come on top.** The sum is 40 KB for 5,000 channel
   values, 24 KB for the local transforms of 600 joints, 29 KB for their matrices, and 29 KB for the two
@@ -302,11 +369,20 @@ An instance is the part that each character has for itself, beside the shared pr
 - **A rig names its inputs in its graph's interface:** `ground`, `weapon`, `lookAt`, each a transform or a
   number. The names are part of the rig, because the program is shared.
 - **A pose binds each input** to an object, to a joint or socket of another character, or to nothing. An
-  unbound input has the default of its interface socket.
+  unbound input has the default of its interface socket. The default of a transform is a place in the
+  rig's space.
+- **A graph can ask whether an input is bound,** with `rig.bound`. An arm then follows its goal only while
+  a pose binds one. The answer comes from the pose and waits for nothing.
 - Each binding is a dependency between two evaluated things ([part 5](05-evaluation-and-speed.md), "Units").
-- **A binding to another character's joint or socket reads the pose of one phase of that character.** By
-  default that is the phase that sets the joint last. A binding may name an earlier phase, and it then reads
-  the joint as that phase leaves it ([part 5](05-evaluation-and-speed.md), "Cycles").
+- **A binding to another character's joint or socket reads the joint's final matrix.** It waits for the
+  whole character. If that character lies on a cycle, it waits for one phase of the character: the phase
+  that computes the joint's final matrix ([part 5](05-evaluation-and-speed.md), "Cycles").
+  - The binding waits for the other character's object as well, because the matrix is relative to that
+    object.
+  - The compiler records that phase for each joint. It can do so because joint names and the joints'
+    parents are structure.
+  - A binding never reads a joint as it was part of the way through the program. An instance keeps one
+    final matrix for each joint.
 - **An input that is a place in the world is brought into the rig's space** with the inverse of the
   character's world transform, in doubles. So the character's world transform has to be final before the rig
   runs ([part 1](01-driven-values.md), "The order of sources in a frame").
@@ -316,6 +392,11 @@ An instance is the part that each character has for itself, beside the shared pr
 - **Named numbers.** Each output of the graph's interface other than the pose is a named number. A pose may
   bind a named number to any `Animatable` member by datapath (a shape's weight or a material's wetness, for
   example). The rig then acts as the second source of driven values ([part 1](01-driven-values.md)).
+  - A named number can't drive a channel of a control, and the command refuses such a binding. A rig reads
+    its controls before any rig has its numbers, and a control is not an input that a phase could wait
+    for.
+  - A named number may drive a channel of an object's transform. The object then waits for the phase that
+    computes the number ([part 5](05-evaluation-and-speed.md), "Cycles").
 - **Sockets.** A socket is a named place on the character: a joint and an offset. The rig's block holds its
   sockets as records, and no node makes one. An object is attached to a socket by a `coredcc.Attach`
   attachment, which names the character's object and the socket.
@@ -329,6 +410,11 @@ An instance is the part that each character has for itself, beside the shared pr
     `scene/` needs only the list of providers that every new source needs ([part 1](01-driven-values.md)).
   - `core.transform.trs` can't represent shear. An attached object that needs shear uses
     `core.transform.matrix`.
+  - **An object follows a joint through a socket.** A joint is not an object, so an object can't name a
+    joint as its parent ("Why joints are not objects", above).
+  - A graph node could do the same with more freedom: a `drive/` node that gives a joint's or a socket's
+    transform in the world to a driver graph, which then drives an object in any way it likes. This design
+    doesn't include that node. The owner named it as a later option.
 
 ## Working with controls
 - **Drawing:** the rig module implements `OverlayDrawable`. It writes each control's shape into the DrawList
@@ -349,6 +435,11 @@ An instance is the part that each character has for itself, beside the shared pr
   step.
 - **Commands on poses:** `core.rig.pose.reset`, `mirror`, `copy`, `paste`, `matchIkFk`, and `matchSpace`,
   which changes a control's space and keeps the control where it is.
+  - `matchIkFk` and `matchSpace` also take a range of frames. They then match and key the controls at
+    every frame of the range, or at those that have a key. The poses come from the call that fills the
+    cache ([part 5](05-evaluation-and-speed.md), "The pose cache").
+  - Without the range, a change of space in the middle of a shot keeps one frame in place and moves every
+    other frame. Blender meets the same need by keying a transform as it is after its constraints.
 - **A saved pose is stored as an action with one key for each channel,** so a library of poses needs no
   record type of its own. The rig module uses the animation module for saved poses.
 

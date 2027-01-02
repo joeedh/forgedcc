@@ -32,7 +32,7 @@ A channel animates one number.
 |---|---|
 | `target` | a datapath from the block the slot is bound to: `location`, `pose.controls["hand_L"].rotationEuler`, `custom["wet"].value` |
 | `component` | which component of a vector member, or none |
-| `kind` | FLOAT, INT, BOOL or ENUM. The last three only step |
+| `kind` | FLOAT, INT, BOOL or ENUM. BOOL and ENUM only step. An INT channel's curve may have any shape, and its value is rounded to the nearest whole number, as in Blender |
 | `group` | none, or `QUAT` with a place 0 to 3 in the group |
 | `pre`, `post` | what the channel gives before its first key and after its last key |
 | `form` | KEYS or SAMPLES |
@@ -55,6 +55,15 @@ A channel of keys holds these columns, with one entry for each key:
 
 - **Tangents are stored. Evaluation never derives them.** The command that changes a key or its neighbours
   computes the AUTO tangents. So evaluating a segment reads two keys and nothing else.
+- **An AUTO or CLAMPED tangent is computed from its key and the two keys next to it, and from nothing
+  else.** So a command that changes one key rewrites the tangents of at most three keys.
+  - Blender's default for new curves is a rule of another kind. It solves one system of equations over each
+    run of automatic keys, so that the acceleration is continuous (`blenkernel/intern/curve.cc`,
+    `bezier_handle_calc_smooth_fcurve`). One edit then changes tangents along the whole run.
+  - This design doesn't take that rule. The stretch of time that a key edit makes stale would grow from two
+    segments to each side into a whole curve ([part 5](05-evaluation-and-speed.md), "The pose cache").
+  - A curve imported from Blender keeps the slopes that Blender computed, because tangents are stored. A
+    later edit of a key replaces the slopes of that key and its two neighbours by this design's rule.
 - **The same record holds the curves of other programs:**
   - glTF's CUBICSPLINE has a slope in and a slope out for each key, unweighted.
   - A tangent handle of Blender or Maya is a slope and a weight.
@@ -113,7 +122,14 @@ Most curves of a shot are unweighted, so most segments take the cheap path.
 Samples are for motion capture, simulations and bakes: data that has a value at every frame and that nobody
 edits key by key.
 - A channel of samples has a start, a step in ticks, and the values (float32 or float64).
-- Evaluation interpolates linearly between two samples. A `QUAT` group is interpolated spherically.
+- Evaluation interpolates linearly between two samples, and normalizes a `QUAT` group.
+  - The command that writes samples puts each sample of a group in the hemisphere of the sample before it,
+    as the commands do for keys.
+  - Samples are a frame apart, so a spherical interpolation gains nothing: between two rotations 10° apart,
+    the two ways differ by at most 0.0012°. ozz-animation interpolates its rotations the same way
+    (`runtime/sampling_job.cc`).
+  - The first three versions of this design interpolated spherically, which needs trigonometry for each
+    group on each frame.
 - **Samples are stored uncompressed.** The format tag of the field ("Files", below) leaves room for a
   compressed form, such as a range and 16 bits for each sample of a track, with a stated error. coredcc would
   have to write that code itself, because the rule on third-party libraries keeps a compression library out
@@ -124,13 +140,15 @@ The attachment holds an ordered list of layers. They are evaluated from the bott
 
 | Field | What it is |
 |---|---|
+| `name` | for people, and for commands that address the layers of several blocks at once |
 | `action`, `slot` | which curves |
 | `mode` | REPLACE or ADD |
 | `weight` | 0 to 1, with an optional curve of its own in the layer |
 | `mute`, `solo` | for work |
-| `mask` | which targets the layer touches: all, a named set of controls, or a list of patterns |
+| `mask` | which targets the layer touches: all, a named set of controls, or a list of patterns. An entry may have a weight from 0 to 1 |
 | `offset`, `scale` | the action's tick from the scene's tick: `actionTick = round((sceneTick − offset) / scale)` |
 | `start`, `end`, `repeat` | the part of the action that is used, and whether that part loops |
+| `outside` | what the layer gives before and after that part: HOLD (the value at the part's nearer end) or NOTHING |
 
 - **Most animations have one layer with no offset.** Such a layer adds nothing to the cost of its curves.
 - **The action's tick is computed in doubles and rounded to the nearest whole tick.** A double holds a tick
@@ -142,6 +160,16 @@ The attachment holds an ordered list of layers. They are evaluated from the bott
     stepped channel on a scaled layer then missed a key by a fraction of a tick.
 - **A layer stores the curve of its own weight,** as in Maya. So the weight of a layer never depends on the
   result of another layer.
+- **A layer's weight for a target is its `weight` times the weight of the target's mask entry.** Every rule
+  below that names a layer's weight means this product.
+  - An overlay on the upper body that fades out along the spine needs weights in a mask. ozz-animation has
+    a weight for each joint in each layer that it blends (`runtime/blending_job.h`).
+- **With `outside` at NOTHING, a layer passes its targets by outside its part.** The mix goes on as if the
+  layer were not there. Blender's strips have hold, hold forward and nothing.
+- **A layer belongs to one block's animation.** Blender's layers belong to the action and span its slots, so
+  one mute or one weight there covers a shot's hero, camera and lamp.
+  - Here a command sets a field on the layers of one name on several blocks.
+  - One curve that gives the layers of several blocks their weight is not part of this design.
 - **A non-linear editor's strips fit this record.** Strips are several clips in a row on one layer, with
   cross-fades between them. A layer would get a list of placements in place of a single one. Strips are not
   part of this design.
@@ -163,6 +191,13 @@ value.
   channel that tries.
 - **Euler channels add as numbers.** Animators expect this from an additive layer, and Maya does the same. A
   layer that must compose rotations exactly uses quaternion channels.
+- **Raising a quaternion to a power needs trigonometry,** unless the weight is 1, where the power is `x`
+  itself.
+  - ozz-animation mixes the identity and `x` by `w` and normalizes, which needs no trigonometry
+    (`runtime/blending_job.cc`). The result is off the weight's share of the angle by several degrees when
+    the angle is large: a quarter of 170° comes out as 36° and not as 42.5°.
+  - This design keeps the power, so that a layer at a quarter of its weight gives a quarter of its
+    rotation.
 - A target that no layer touches is not driven, and keeps its stored value.
 
 ## Binding: from paths to slots
@@ -199,6 +234,10 @@ Each slot of an action has one clip program.
   equal, is written once and skipped afterward. How large a share of production channels is constant has to
   be measured on real shots.
 - **Weighted segments are marked** and go through the slower solver.
+- **Sampled channels that share a start and a step are stored by time:** one row for each sample time, with
+  a value for each channel. A frame reads two rows that lie next to each other. Stored by channel, a frame
+  would read two values from each of thousands of arrays. ozz-animation sorts its keys by time for the same
+  reason (`runtime/animation.h`).
 
 ### A bind program
 Each animation has one bind program. It holds:
@@ -211,10 +250,21 @@ Each animation has one bind program. It holds:
 ### Evaluating
 `evaluate(bindProgram, tick, scratch) → values[], mask[]`
 1. For each layer, the scene's tick is mapped to the action's tick, and the segment of each channel is found.
-   - **A cursor for each channel remembers the last segment.** Playback moves forward, so the next lookup
-     tests one or two segments. A jump in time falls back to a binary search.
-   - The cursors are kept in the caller's scratch memory and not in the program, so two threads may evaluate
-     one program at two different times.
+   - **The caller's scratch memory holds a copy of each channel's current segment,** as one record of 64
+     bytes: the segment's first and last tick, the reciprocal of its length, `c0` to `c3` and its form. The
+     records of an animation lie in one array, in the order in which they are evaluated.
+   - A frame tests the tick against the record and computes the value from it. The program's columns are
+     read only when the tick has left the segment.
+   - The next segment is usually a neighbour: the one after in playback, and the one before when the cache
+     fills the frames behind the playhead. A jump in time falls back to a binary search.
+   - A record names the page that it was copied from. A key edit replaces a page, and the records from a
+     replaced page are filled again.
+   - The scratch belongs to the caller, so two threads may evaluate one program at two different times. A
+     channel that was folded into a constant has no record.
+   - The first three versions of this design kept only the number of the current segment. A frame then
+     read seven columns for each channel, at places far apart in a program of megabytes. ozz-animation
+     keeps the keys that it is interpolating in a buffer for each character (`runtime/sampling_job.h`), and
+     the records follow that.
 2. The segment's cubic gives the value.
 3. The layer is mixed into the values by its mode and weight.
 4. `QUAT` groups are normalized.
@@ -239,10 +289,17 @@ Each animation has one bind program. It holds:
   - REPLACE at weight `w`: `key = below + (value − below) / w`
   - ADD at weight `w`: `key = (value − below) / w`
   - ADD on a scale channel: `key = 1 + (value / below − 1) / w`
-  - A layer with a weight of 0 can't be keyed, and neither can an ADD layer on a scale channel whose `below`
-    is 0. The command reports both.
-- **A BOOL, INT or ENUM target is keyed with its value as it is.** If a higher REPLACE layer touches the
-  target, the key would not show, and the command refuses and names that layer.
+  - A layer with a weight of 0 can't be keyed.
+  - An ADD layer on a scale channel can't be keyed when `below` is 0 and the value is not. When both are 0,
+    every key gives the value, and the command writes 1, as Blender does.
+  - A small weight puts the key far from the value: at a weight of 0.01, a hundred times as far from `below`
+    as the value is. The command's result names the weight that each key was divided by.
+- **A BOOL, INT or ENUM target is keyed with its value as it is.**
+  - If a higher REPLACE layer touches the target with a weight above 0, the key would not show. The command
+    refuses and names that layer.
+  - If the edited layer is an ADD layer, the key could not bind. The command leaves the channel out, keeps
+    the channel's hold, and names the channel in its result. A control that is keyed as a whole on an ADD
+    layer gets keys for its other channels.
 - **A `QUAT` group is keyed as a whole.** The command first negates `value` if the dot product of `below`
   and `value` is negative. The formulas use two numbers: `c`, the dot product after that step, which is never
   negative, and `α`, the angle of the rotation that takes `below` to `value`, from 0° to 180°.
@@ -258,11 +315,24 @@ Each animation has one bind program. It holds:
       weight of 1 reaches any angle.
   - When `value` is out of the layer's reach, no key gives it, and the command reports that.
 - **Layers above the edited layer are taken into account.** When a layer above also touches the target, the
-  command first takes that layer's effect out of the value. Two kinds of layer can't be taken out: a REPLACE
-  layer at full weight, which hides everything below it, and an ADD layer that multiplies a scale by 0. The
-  command then refuses and names the layer.
+  command first takes that layer's effect out of the value. In three cases the command can't, and it then
+  refuses and names the layer:
+  - The layer above is a REPLACE layer at full weight, which hides everything below it.
+  - The layer above is an ADD layer that multiplies a scale by 0.
+  - The layer above is a REPLACE layer at a weight `u` under 1, the target is a `QUAT` group, and the value
+    is too far from that layer's own key. Whatever is below, the mix stays within `tan(β/2) < (1 − u) / u`
+    of the key, where `β` is the angle between the mix and the key. At a weight of 1/2 that is under 90°.
+- **The command refuses a key that would have no visible effect:**
+  - in a muted layer, or in a layer that a solo on another layer silences;
+  - on a target that the edited layer's mask leaves out;
+  - at a time outside the edited layer's part.
+- **A refusal is for one target.** The command keys the other targets and lists each refused target in its
+  result, with the reason.
+- **On a channel whose `pre` and `post` are CYCLE, the first and the last key are kept together.** A key at
+  the time of one is also written to the other, so the curve stays closed. Blender has the same option for
+  a cyclic action.
 - **The key ends the target's hold.** The command's undo record keeps the hold, so undoing the key at the
-  key's tick brings the held value back ([part 1](01-driven-values.md), "When a hold ends").
+  key's tick brings the held value back ([part 1](01-driven-values.md), "When a hold applies and ends").
 - The command creates a channel when the channel's first key is set. New keys get the layer's default
   tangent kind.
 - Keying a control keys the channels that a keying rule names: all of its channels, those that changed, or a
@@ -274,7 +344,14 @@ The names are proposals, on the pattern of `core.driver.add`.
   which replaces a channel's keys from arrays.
 - **Curves:** `core.anim.curve.bake` (evaluated values to keys or samples, over a range), `reduce` (fewer keys
   within an error), `unwrap` (Euler jumps), `setExtrapolation`.
-- **Actions:** `core.anim.action.new`, `duplicate`, `addSlot`, `retarget` (rename targets by a table).
+  - `bake` can also write where a target ends up, in place of its channels' values: an object's transform
+    after its socket or its parent, as values of the object's own channels. The object then keeps its
+    motion when the attachment is removed. Blender calls this visual keying.
+  - `reduce` measures its error where the error shows. For a joint or a control, that is the place of the
+    joints below it in the rig's space: "A small error on the shoulder can be magnified when propagated to
+    the finger" (ozz-animation, `offline/animation_optimizer.h`).
+- **Actions:** `core.anim.action.new`, `duplicate`, `addSlot`, `retarget` (rename targets by a table), and
+  `makeAdditive`, which takes a reference pose out of every key so that the action suits an ADD layer.
 - **Animations:** `core.anim.bind`, `unbind`, `core.anim.layer.add`, `remove`, `move`, `set`.
 - **Holds:** `core.anim.hold.clear`.
 
