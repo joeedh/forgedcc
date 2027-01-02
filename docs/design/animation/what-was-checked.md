@@ -150,7 +150,7 @@ The third test read the third version (commit `732abc1`) and tested what had cha
 |---|---|---|
 | Two scenes in one Library, and a hold in one of them | Evaluating the other scene either dropped the hold or laid it over the other scene's time. The undo record didn't say whose tick it kept | A hold belongs to a scene and a tick, and applies only there ([part 1](01-driven-values.md)) |
 | A picture of the document's own frame, asked for with the `frame` setting | It was a visit, so it drew without the hold, and a picture without the setting drew with it | A hold applies whenever its scene is evaluated at its tick ([part 1](01-driven-values.md)) |
-| A binding that reads a joint "as an earlier phase leaves it" | An instance has one matrix for each joint, so a later phase overwrote what the binding read, and a cached frame kept only the last value | A binding depends on the last phase that writes the joint or an ancestor, and reads the final matrix ([part 3](03-rigs.md), [part 5](05-evaluation-and-speed.md)) |
+| A binding that reads a joint "as an earlier phase leaves it" | An instance has one matrix for each joint, so a later phase overwrote what the binding read, and a cached frame kept only the last value | A binding depends on the last phase that writes the joint or an ancestor, and reads the final matrix ([part 3](03-rigs.md), [part 5](05-evaluation-and-speed.md)). The phases are now found by the compiler ("The studies", below) |
 | A whole control keyed on an ADD layer | Its enum channel got a key that can't bind in an ADD layer, and the key ended the hold | The command leaves such a channel out and keeps its hold ([part 2](02-curves-and-actions.md)) |
 | Two controls swap names, and a layer's mask is a pattern | A pattern can't be rewritten. The command's list also lacked sockets and other characters' bindings to the rig's joints | The list is longer, and the result lists matching patterns ([part 3](03-rigs.md)) |
 | A character is moved by hand | The evaluator moves a box by the bound object's own world transform, and nothing told it that the box moved | The box is moved by the character's world transform ([part 4](04-deformation.md)) |
@@ -186,7 +186,7 @@ one code base, and both worked from the owner's checkouts.
 |---|---|---|
 | A normal is transformed by its vertex's mixed matrix | That is wrong for a joint with scale. ozz takes a second palette for such joints | The cofactor matrix of the mixed matrix (part 4) |
 | A key edit makes two segments to each side stale | Only under a rule for AUTO tangents that reads two neighbours, and the design had no rule. Blender's default solves over a whole run of keys | AUTO reads its key and its two neighbours (part 2) |
-| Characters that hold hands are the example of a cycle | Two characters that look at each other are a cycle too, unless the rigger foresaw it. One rig's phases can't serve two shots that need opposite orders | Part 5 states both limits and proposes phases that the compiler finds. Decision 5 is open again |
+| Characters that hold hands are the example of a cycle | Two characters that look at each other are a cycle too, unless the rigger foresaw it. One rig's phases can't serve two shots that need opposite orders | Phases that the compiler finds, which the owner chose on 2027-01-01 (part 5). Decision 5 changed |
 | The units on a cycle fail | Blender evaluates without one relation of the cycle | The binding that closes the cycle is left out, in a fixed order (part 5) |
 | An ADD layer on a scale can't be keyed when `below` is 0 | When the value is 0 too, every key fits. Blender writes 1 | The same (part 2) |
 | A cursor remembers each channel's segment | A frame would read seven columns for each channel across megabytes. ozz interpolates from a buffer for each character | A copy of the current segment in the scratch, 64 bytes a channel (part 2) |
@@ -254,11 +254,11 @@ one code base, and both worked from the owner's checkouts.
   "Targets").
 - **The changes after the two studies.** No pressure test tried to prove them false. They include the
   cofactor matrix for normals, the binding that is left out of a cycle, the copy of each channel's segment,
-  the rule for AUTO tangents, and the proposal of phases that the compiler finds.
+  the rule for AUTO tangents, and the phases that the compiler finds.
   - The Blender study's checks of the quaternion formulas were derivations by hand. No numbers were run.
   - The studies' judgments of the targets come from reading ozz's code, which has no timings.
 - **The changes that answer the third test.** No fourth test tried to prove them false. The changes include
-  a hold that belongs to a scene and a tick, a binding that depends on the last phase that writes a joint,
+  a hold that belongs to a scene and a tick, a binding that reads a joint's final matrix,
   the third case of a layer that can't be taken out, and the three things that `scene/` needs for a bound
   object's box.
 - **Whether a plain field's accessor lets coredcc's helper put driven values over a copy of a struct**

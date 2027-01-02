@@ -178,7 +178,7 @@ The node names in the table are proposals. The table shows which kinds of node a
 | Chains | `rig.fk`, `rig.ik.twoBone`, `rig.ik.chain`, `rig.ik.spline`, `rig.twist`, `rig.ribbon` | forward chains, a limb with a pole and stretch, a chain of any length, joints along a curve, twist spread over joints. Each takes a pose and gives a pose |
 | Numbers | `rig.math`, `rig.remap`, `rig.curve`, `rig.rbf`, `rig.switch` | arithmetic, a range to a range, a curve as a function, a reader of poses, a choice |
 | Spaces | `rig.space` | a control's transform in the space that an enum channel names |
-| Poses | `rig.joint.set`, `rig.merge`, `rig.phase` | a joint's transform set in a pose, two poses joined, the end of a phase ([part 5](05-evaluation-and-speed.md), "Cycles") |
+| Poses | `rig.joint.set`, `rig.merge` | a joint's transform set in a pose, two poses joined |
 
 - **`rig.childOf` makes a control or a joint follow a parent that the graph chooses,** as Blender's Child Of
   constraint does. Its result is `parent · inverse · child`.
@@ -223,9 +223,24 @@ to its procedural evaluator.
      skeleton's pass from local space to the rig's space is one operation.
    - Mark the operations behind each input of a `rig.switch`, so that the interpreter skips the inputs that
      were not selected.
-4. **Allocate registers.** Registers go into flat arrays by type, and a register is reused once its value is
+4. **Find the phases** ([part 5](05-evaluation-and-speed.md), "Cycles").
+   - Work out the set of the rig's inputs from outside that each operation depends on. An operation that
+     reads a joint's local transform depends on the operation that last wrote it. An operation that reads
+     a joint's matrix in the rig's space depends also on the operations that wrote the joints above.
+   - Put the operations that have the same set into one run of the program, a phase. Order the phases so
+     that each comes after the phases it reads.
+   - Cut an operation over a range of joints where the range crosses into another phase. The pass from
+     local space to the rig's space becomes one pass for each phase.
+   - Record, for each joint, the phase that computes its final matrix.
+5. **Allocate registers.** Registers go into flat arrays by type, and a register is reused once its value is
    no longer needed.
-5. **Split into phases,** if the rig names any ([part 5](05-evaluation-and-speed.md), "Cycles").
+   - A register is reused only inside a phase. A value that one phase writes and another phase reads keeps
+     its register to the end of the program.
+   - The joints' arrays hold each joint's final transform and matrix. An earlier value of a joint shares
+     that place only when its readers run before the operation that writes over it, in every order that
+     the scheduler may choose. Otherwise the earlier value gets a register.
+   - With these two rules, two phases of which neither reads the other give the same result in either
+     order.
 
 `flattenGraph` already gives a compiler most of what it needs to keep a program up to date cheaply:
 - **`structureHash()` identifies the graph's part of a program.** A host "that adds its own inputs … hashes
@@ -264,11 +279,17 @@ struct RigOp {                 // 16 bytes
   uint32_t a, b, c;            // registers, or where its operands start
 };
 
+struct RigPhase {              // a run of operations that depend on the same inputs from outside
+  uint32_t firstOp, opCount;
+  InputSet inputs;             // which inputs of the rig, and whether the character's own place
+};
+
 struct RigProgram {            // immutable; every instance of the rig shares it
   Vector<RigOp> ops;           // in the order they run
   Vector<uint32_t> operands;
   RegisterCounts registers;    // how many floats, vec3s, quats, transforms, matrices
-  Vector<PhaseRange> phases;   // the constant phase first
+  Vector<RigPhase> phases;     // the constant phase first; then each phase after the phases it reads
+  Vector<uint16_t> jointPhase; // for each joint, the phase that computes its final matrix
   Vector<ControlInput> controls;   // which register a control's channels fill
   Vector<ExternalInput> inputs;
   Hash128 structure;           // the graph's structureHash() with the rig's own structure
@@ -293,6 +314,8 @@ The sketch shows the shape of the program, not its final layout.
 - **The loop is `for (op : ops) kernels[op.kernel](op, registers)`.**
   - A kernel is a plain function over registers.
   - A step makes no virtual call for a value, boxes no value and allocates nothing.
+  - A whole instance runs all phases in the program's order. An instance that lies on a cycle runs one
+    phase for each of its units ([part 5](05-evaluation-and-speed.md), "Cycles").
 - **Registers are flat arrays:** floats, vectors, quaternions, transforms (a translation, a quaternion and a
   scale, which is ten floats), and 3×4 matrices for the places where shear must be kept.
 - **Numbers inside a rig are 32-bit floats,** relative to the character's object.
@@ -338,13 +361,13 @@ An instance is the part that each character has for itself, beside the shared pr
 - **A pose binds each input** to an object, to a joint or socket of another character, or to nothing. An
   unbound input has the default of its interface socket.
 - Each binding is a dependency between two evaluated things ([part 5](05-evaluation-and-speed.md), "Units").
-- **A binding to another character's joint or socket depends on one phase of that character:** the last
-  phase that writes the joint or one of the joint's ancestors ([part 5](05-evaluation-and-speed.md),
-  "Cycles").
-  - The compiler knows which joints each phase writes, because joint names and the joints' parents are
-    structure.
-  - No later phase moves the joint, so the binding reads the joint's final matrix. An instance keeps one
-    matrix for each joint, and no copy of a pose between two phases.
+- **A binding to another character's joint or socket reads the joint's final matrix.** It waits for the
+  whole character. If that character lies on a cycle, it waits for one phase of the character: the phase
+  that computes the joint's final matrix ([part 5](05-evaluation-and-speed.md), "Cycles").
+  - The compiler records that phase for each joint. It can do so because joint names and the joints'
+    parents are structure.
+  - A binding never reads a joint as it was part of the way through the program. An instance keeps one
+    final matrix for each joint.
 - **An input that is a place in the world is brought into the rig's space** with the inverse of the
   character's world transform, in doubles. So the character's world transform has to be final before the rig
   runs ([part 1](01-driven-values.md), "The order of sources in a frame").

@@ -56,9 +56,10 @@ Evaluation is divided into units. One thread evaluates a whole unit, and no unit
 | Unit | Depends on |
 |---|---|
 | An animation: one block's layers | the time |
-| A phase of a rig instance | its animation, its inputs from outside, its earlier phases |
+| A rig instance | its animation, and what its inputs from outside are bound to |
+| A phase of a rig instance that lies on a cycle ("Cycles", below) | the instance's animation, what the phase's inputs are bound to, and the phases it reads |
 | An object's transform that a rig reads | its own animation, and its parents |
-| An object attached to a socket | the phase that sets the socket |
+| An object attached to a socket | the instance that sets the socket, or the phase of a split instance |
 
 - **Dependencies come from bindings and not from running a program.** A pose says what each input is bound
   to, so the graph of units is known before a frame starts.
@@ -82,67 +83,108 @@ Evaluation is divided into units. One thread evaluates a whole unit, and no unit
 Two characters can depend on each other as wholes although no joint depends on itself. Each may hold the
 other's hand, or look at the other's head.
 
-- **A cycle between units gives a diagnostic** that names the units and the inputs that close the cycle.
+- **A rig instance is one unit, unless it lies on a cycle.** The scheduler first builds the graph of units
+  with whole instances. It then splits each instance that lies on a cycle into phases, and each of those
+  phases is a unit. Every other instance stays whole.
+- **The compiler finds a rig's phases, and a rigger names none.**
+  - For each operation, the compiler works out which of the rig's inputs from outside the operation
+    depends on, directly or through the operations that it reads.
+  - The compiler follows a pose joint by joint. A solver for the left arm doesn't depend on what an earlier
+    solver did to the right arm, although both wrote to the same pose.
+  - The operations that depend on the same set of inputs form a phase. A phase reads only phases whose sets
+    are part of its own, so the phases of one rig never form a cycle among themselves.
+  - The character's own place in the world counts as one of these inputs. An input that is a place in the
+    world is brought into the rig's space with it ([part 3](03-rigs.md), "What a rig reads from outside").
+  - The phases are part of the program, so every character of a rig has the same phases
+    ([part 3](03-rigs.md), "From graph to program").
+- **What a phase waits for comes from the character's pose.** A phase waits for whatever the inputs of its
+  set are bound to, and an input that is bound to nothing adds no wait. So one rig gives different orders
+  in different shots.
+  - A binding to another character's joint or socket waits for one phase of that character: the phase that
+    computes the joint's final matrix. That phase's set has every input that the joint or one of the
+    joint's ancestors depends on.
+  - When the other character is whole, the binding waits for all of it.
+- **Example: two characters hold hands.** Their rig has an input for each hand's goal, `handGoal_L` and
+  `handGoal_R`, and each arm depends on its own goal only.
+  - A's left hand holds B's right hand, and B's left hand holds A's right hand. So A's pose binds
+    `handGoal_L` to B's right hand, B's pose binds `handGoal_L` to A's right hand, and `handGoal_R` stays
+    unbound in both.
+  - As wholes, A waits for B and B waits for A. Both are split.
+  - A's phase for the left arm waits for B's phase for the right arm, which waits for no other character.
+    B's phase for the left arm waits for A's phase for the right arm in the same way. The right arms run
+    first, and then the left arms.
+  - In another couple the right hands do the holding. Their poses bind `handGoal_R` and leave `handGoal_L`
+    unbound, and the same rig serves both couples.
+- **Example: two characters look at each other.** Each character's eyes aim at the other's head, through
+  an input `lookAt`. The eyes depend on `lookAt`, and the head doesn't. So A's phase for the eyes waits for
+  B's phase for the head, and B's phase for the eyes waits for A's phase for the head. The rigger didn't
+  have to foresee the shot.
+- **Split instances form a cycle only when a joint depends on itself.**
+  - Every operation of a phase depends on every input in the phase's set. So a whole phase depends on what
+    any of those inputs is bound to, and no wait between two characters is a false one.
+  - Follow the waits around a cycle. They reach a character at a joint that a binding names, and they
+    leave the character from one of its inputs. That input is in the set of the joint's phase, because
+    each phase on the way reads a phase whose set is part of its own. So the joint depends on the input,
+    and through the input's binding on a joint of the next character. Once around the cycle, the first
+    joint depends on itself.
+  - An object on the way changes nothing. An object's place does depend on its parents, and on a socket
+    that the object is attached to.
+- **What remains a cycle** is a joint that depends on itself, as far as the compiler can tell:
+  - A's left hand follows B's right hand, and B's right hand follows A's left hand.
+  - A's head aims at B's head, and B's head aims at A's. Only the place of B's head matters to A, and B's
+    aim doesn't move that place. The compiler can't use this: it follows whole joints, and a joint's
+    matrix holds the joint's place and its turn together. The shot works when each `lookAt` is bound to a
+    socket on a joint that the aim doesn't turn, the neck for example.
+  - The compiler reads the graph and not the values. An operation depends on an input even at a frame
+    where a weight of 0 or a `rig.switch` takes the input's effect away.
+- **A joint is the smallest thing that the order knows.** Blender orders bones in the same way: a
+  constraint on a bone waits for the final step of a target bone in another armature (`bone_target_opcode`
+  in `depsgraph/intern/builder/deg_builder_relations.cc`). A system that orders single channels could
+  evaluate the two heads. This design accepts that limit.
+- **A cycle that remains gives a diagnostic** that names the units and the inputs that close the cycle.
 - **The binding that closes a cycle is left out, and everything else is evaluated.** The input of that
   binding reads its default, as an unbound input does.
   - The bindings are taken in a fixed order, by the names of their characters and inputs. A binding is left
-    out when it would close a cycle with the bindings taken before it. So the same binding is left out on
-    every run and on every thread.
+    out when it would close a cycle with the bindings taken before it, in the graph with the split
+    instances. So the same binding is left out on every run and on every thread.
   - The first three versions of this design failed every unit on the cycle, as coredcc fails the objects on
     a cycle of drivers. One binding then stopped two characters. Blender goes on as well: it warns, and
     evaluates without waiting for one relation of the cycle
     (`depsgraph/intern/builder/deg_builder_cycle.cc`).
   - No unit is evaluated with values of the previous frame. A pose would then depend on which frame came
     before it, and a cached frame would differ from a computed one.
-- **Phases resolve such a cycle.** A rig may name phases (`body` and `hands`, for example). A `rig.phase` node
-  on a pose link ends a phase: the nodes that the link's pose depends on belong to that phase or to an earlier
-  one ([part 3](03-rigs.md)).
-  - A phase reads only its own results and those of earlier phases.
-  - Each phase of each instance is a unit.
-  - A binding to another character's joint depends on one phase of that character: the last phase that
-    writes the joint or one of its ancestors ([part 3](03-rigs.md), "What a rig reads from outside").
-  - In the example of the hands, each character poses its right arm in `body` and its left arm in `hands`,
-    and each left hand holds the other character's right hand. A's `hands` phase reads B's right hand,
-    which B's `body` phase writes last. B's `hands` phase reads A's right hand in the same way. The units
-    run in this order: A's body and B's body, then A's hands and B's hands.
-  - If each character's `hands` phase wrote the hand that the other character reads, the two phases would
-    depend on each other, and the cycle would get the diagnostic. The rigger then decides which hand leads,
-    and poses that hand in an earlier phase.
-- **Phases are coarser than the ordering in Maya and Blender,** which order single channels and bones. This
-  design accepts that limit on purpose. A dependency that phases can't express is not supported.
-- **Named phases cost more than the first three versions of this design said.** The study of Blender's code
-  showed two limits:
-  - A rigger has to foresee the cycle. Two characters that look at each other are a cycle, unless their rig
-    poses the eyes in a later phase than the head. A rig without phases is one unit, and A then waits for
-    B's head while B waits for A's.
-  - A rig's phases are the same for every character and every shot. In the example of the hands, a couple
-    whose left hands lead needs the left arm in the earlier phase, and one rig can't serve both couples.
+- **How a split instance runs.**
+  - The phases of one instance never run at the same time. Those that fall into one level run one after
+    another on one thread.
+  - Two phases of which neither reads the other may run in either order, and the result is the same. The
+    compiler keeps their values apart ([part 3](03-rigs.md), "From graph to program").
+  - A split instance gives the same bits as a whole one, because the same operations run on the same
+    values.
+  - A split instance has a version for each phase. A unit that waits for one phase runs again only when
+    that phase's results moved.
+- **Earlier versions of this design had phases that a rigger named,** with a `rig.phase` node that ended a
+  phase on a pose link. The owner confirmed those, and the study of Blender's code then showed two limits:
+  - A rigger had to foresee each cycle. Two characters that look at each other were a cycle unless their
+    rig posed the eyes in a later phase than the head.
+  - A rig's phases were the same for every character and every shot. Of two couples that hold hands, one
+    with the left hands and one with the right, a rig could serve only one.
   - Blender has neither limit. It orders the steps of single bones, and it builds that order from each
     scene's constraints (`depsgraph/intern/builder/deg_builder_relations_rig.cc`).
-- **Proposal: the compiler finds the phases.** This changes decision 5, which the owner confirmed as it
-  was written, and no pressure test has tried it.
-  - Every operation depends on some of the rig's outside inputs, directly or through the operations that it
-    reads. The compiler follows a pose joint by joint to find them: a solver for the left arm doesn't
-    depend on what an earlier solver did to the right arm.
-  - The operations that depend on the same set of inputs form a phase. A phase reads only the phases whose
-    sets are part of its own.
-  - A binding to another character's joint depends on that character's phases that write the joint or one
-    of its ancestors.
-  - Such phases have a cycle only when the operations themselves have one. All operations of a phase depend
-    on the same inputs. So when a binding leads into a phase, every operation of the phase depends on the
-    binding's source, and a cycle of phases is a cycle of operations.
-  - The scheduler would split an instance into its phases only when the instance lies on a cycle of whole
-    instances. Every other instance stays one unit.
-  - Riggers would name no phases, and the `rig.phase` node would go. In return the compiler needs a pass
-    that follows each joint through the pose links, and an operation on a whole pose (a mix of two poses,
-    for example) has to run on a part of the joints.
+  - The owner chose phases that the compiler finds, on 2027-01-01.
+- **What the found phases cost.**
+  - The compiler needs a pass that follows each joint through the operations.
+  - An operation over a range of joints is cut where the range crosses into another phase. The pass from
+    local space to the rig's space becomes one pass for each phase. The target for a hero's rig doesn't
+    count the added operations.
+  - A value that crosses from one phase to another can't share its register, so a program needs more
+    registers than it would without phases.
 
 ## What is computed again
 
 | What changed | What runs |
 |---|---|
-| The time | animations that have a channel that isn't constant; rig phases whose inputs moved, or that read the time |
-| A control, by hand | that character's phases, and the units that depend on them |
+| The time | animations that have a channel that isn't constant; rig instances whose inputs moved, or that read the time |
+| A control, by hand | that character's instance, and the units that depend on it |
 | A key | one page of a clip program is rebuilt; the animation runs; the units that depend on it run |
 | A stored value that layers mix with | the animation's table of stored values is replaced; the animation runs; the units that depend on it run |
 | A number in a rig's graph, a joint's rest transform, a control's offset or limits | a new table of values is made and the constant phase runs once; every instance of that rig runs |

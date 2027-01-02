@@ -23,7 +23,7 @@ no stages, no order of work and no plan.
 - **The design was changed after three pressure tests,** in which fresh subagents tried to prove the design's
   claims false. [What was checked](what-was-checked.md) lists what broke and what was never verified.
 - **Two other code bases were then studied:** ozz-animation and Blender, from the owner's checkouts. Both
-  studies changed the design, and the study of Blender opened decision 5 again.
+  studies changed the design. After the study of Blender the owner changed decision 5, on 2027-01-01.
 - **Every number called a target is a goal,** not a measurement. Numbers called measured are the other
   repositories' own, with their source.
 - **Names are proposals:** block types, commands, modules and functions.
@@ -228,7 +228,8 @@ This list lets each repository's session judge the cost. None of the changes is 
 Each item is a choice that the design made and that the owner could decide differently.
 
 **The owner answered on 2026-12-31:**
-- Decisions 1 to 11 stand. Decisions 1 and 8 each have a note with what the owner added.
+- Decisions 1 to 4 and 6 to 11 stand. Decisions 1 and 8 each have a note with what the owner added.
+- Decision 5 stood at first. The owner changed it on 2027-01-01, after the study of Blender's code.
 - Decision 12 has the owner's answer in place of the design's.
 
 1. **Joints are elements of a skeleton block, not objects.** The choice gives up parenting to, selecting and
@@ -250,12 +251,13 @@ Each item is a choice that the design made and that the owner could decide diffe
    ([Part 1](01-driven-values.md))
    - Today a write to a path changes the stored value of a driven channel and nothing on screen moves, and a
      drag leaves a driven channel out. The other choice is to keep that for animated values too.
-5. **Cycles can be resolved only by splitting rigs into phases,** not joint by joint. A dependency that
-   phases can't express is not supported. ([Part 5](05-evaluation-and-speed.md))
-   - The owner confirmed this on 2026-12-31. The study of Blender's code then showed that named phases cost
-     more than the design had said. Two characters that look at each other are a cycle unless their rigger
-     foresaw it, and one rig can't serve two shots that need opposite orders.
-   - Part 5 now describes phases that the compiler finds, as a proposal. **The owner hasn't answered it.**
+5. **The compiler finds the phases that resolve a cycle between characters,** and a rigger names none. A
+   joint is the smallest thing that is ordered. A joint that depends on itself is not supported: the
+   binding that closes the cycle is left out. ([Part 5](05-evaluation-and-speed.md), "Cycles")
+   - The design first had phases that a rigger named, and the owner confirmed those on 2026-12-31. The
+     study of Blender's code then showed that two characters that look at each other were a cycle unless
+     their rigger foresaw it, and that one rig couldn't serve two shots that need opposite orders.
+   - The owner chose phases that the compiler finds, on 2027-01-01.
 6. **A frame has no state from the frame before.** This animation system leaves out springs, cloth and other
    simulation. A simulation would be a cached bake applied on top of the animation system's result.
    ([Part 5](05-evaluation-and-speed.md))
@@ -282,7 +284,7 @@ Each item is a choice that the design made and that the owner could decide diffe
       UberTopo session) the kernels. Neither session was told about the design.
 
 ## What the design leaves open
-The design names these six questions and doesn't answer them:
+The design names these five questions and doesn't answer them:
 - **How a picture of another frame is evaluated:** by a visit to that frame, or into a state of its own
   ([part 6](06-hosts-and-agents.md), "forgedcc").
 - **How a host sets the frame while it plays without making undo steps:** through a command's interactive
@@ -290,8 +292,6 @@ The design names these six questions and doesn't answer them:
 - **How the drawing and picking of controls reach a character's object,** when the capabilities that answer
   them belong to data blocks ([part 3](03-rigs.md), "Working with controls").
 - **What forgedcc's renderer does with gathered light when geometry moves** ([part 4](04-deformation.md)).
-- **Whether the compiler finds a rig's phases,** in place of the rigger
-  ([part 5](05-evaluation-and-speed.md), "Cycles"). The proposal changes decision 5.
 - **How dual quaternions carry a joint's scale in full.** Part 4 splits the scale off and leaves out the
   correction that Blender makes to each translation ([part 4](04-deformation.md), "The kernels").
 
